@@ -497,3 +497,53 @@ def test_a_handoff_never_lets_the_former_holder_cite_the_receivers_claim():
     out = P.contribution(REF + "7081945632", "session_01Kucyfnk1i211wFFZpETRgv", src,
                          ["docs/collaboration/RECOVERY.md"], "2026-11-22T16:20:00Z")
     assert out["result"] == "fail"
+
+
+# ---------------------------------------------------------------- round-3 repairs (claim 7321461453)
+
+def test_a_label_is_read_only_when_its_name_ends_at_the_colon():
+    """Found by the round-2 review: with the colon optional, `- Task record:` read as Task, `- Tool:` as To and
+    `- Claimed by:` as Claim, so a check-in, handoff or release could hold or move nothing."""
+    claim = P.parse({"id": 1000001, "body": "\n".join([P.CHECKIN, f"- Session: {A}", "- Task record: #346",
+                                                       "- Task: T-1/a", "- Concern (exclusive): `x/`"])}, f"{REPO}#500")
+    assert (claim["task"], claim["subtask"]) == ("T-1", "a")
+    handoff = P.parse({"id": 1000002, "body": "\n".join([P.HANDOFF, "- Claim: 1000001", "- Tool: none",
+                                                         f"- From: {A}", f"- To: {B}"])}, f"{REPO}#500")
+    assert handoff["to"] == B
+    release = P.parse({"id": 1000003, "body": "\n".join([P.RELEASE, "- Claimed by: 9999999", "- Claim: 1000001",
+                                                         f"- Session: {A}"])}, f"{REPO}#500")
+    assert release["claims"] == [1000001]
+
+
+def test_bold_and_star_forms_of_a_label_still_read_and_a_label_without_a_colon_does_not():
+    for line in ("- **Task:** T-1/a", "- **Task**: T-1/a", "* Task: T-1/a", "  - Task:T-1/a"):
+        item = P.parse({"id": 1000001, "body": f"{P.CHECKIN}\n- Session: {A}\n{line}\n"}, f"{REPO}#500")
+        assert item["task"] == "T-1", line
+    assert P.parse({"id": 1000001, "body": f"{P.CHECKIN}\n- Session: {A}\n- Task T-1/a\n"}, f"{REPO}#500")["task"] is None
+
+
+INDEX96 = Path(__file__).resolve().parents[1] / "fixtures" / "participation" / "kernel96-index-lines.json"
+
+
+def test_the_recorded_trial_comments_read_as_before_except_the_index_task_now_read():
+    """Legacy compatibility: every comment of both recorded trial reads parses as it did under the old grammar,
+    except index line 7080376669, whose `- Task record:` line had hidden its `- Task:` line."""
+    rx = {n: getattr(P, n) for n in dir(P) if n.endswith("_RE") and n not in ("KEY_RE", "ID_RE", "ISSUE_RE")}
+    old_label = r"^[ \t]*[-*][ \t]+(?:\*\*)?{0}(?:\*\*)?:?(?:\*\*)?[ \t]*(?P<v>.*)$"
+    changed = set()
+    for path in (FIXTURE, ROUND2, INDEX96):
+        for key, comments in json.loads(path.read_text()).items():
+            for c in comments:
+                new = P.parse(c, key)
+                saved = dict(rx)
+                try:
+                    for name, r in rx.items():
+                        label = r.pattern[len("^[ \\t]*[-*][ \\t]+(?:\\*\\*)?"):-len("(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*(?P<v>.*)$")]
+                        setattr(P, name, __import__("re").compile(old_label.format(label), r.flags))
+                    old = P.parse(c, key)
+                finally:
+                    for name, r in saved.items():
+                        setattr(P, name, r)
+                if old != new:
+                    changed.add(c["id"])
+    assert changed == {7080376669}

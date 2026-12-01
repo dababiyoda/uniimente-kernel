@@ -76,7 +76,10 @@ GITHUB_WRITES = re.compile(r"^mcp__github__(push_files|create_or_update_file|del
 GIT_WRITE = re.compile(r"(?:^|[;&|(`\s])git(?:\s+-[cC]\s+\S+)*\s+(commit|push)\b")
 GIT_PUSH = re.compile(r"(?:^|[;&|(`\s])git(?:\s+-[cC]\s+\S+)*\s+push\b")
 
-_LABEL = r"^[ \t]*[-*][ \t]+(?:\*\*)?{0}(?:\*\*)?:?(?:\*\*)?[ \t]*(?P<v>.*)$"
+# A label is its name, then a colon (bold may wrap either). Without the colon, `- Task record:` read as Task,
+# `- Tool:` as To and `- Claimed by:` as Claim (found by the round-2 review). Measured on the 302 comments of the
+# recorded #96 and #346 reads: one parse changes, the index line 7080376669, whose Task is now read.
+_LABEL = r"^[ \t]*[-*][ \t]+(?:\*\*)?{0}(?:\*\*)?:(?:\*\*)?[ \t]*(?P<v>.*)$"
 TASK_RE = re.compile(_LABEL.format(r"Task"), re.M | re.I)
 EXCL_RE = re.compile(_LABEL.format(r"Concern \(exclusive\)"), re.M | re.I)
 SHARED_RE = re.compile(_LABEL.format(r"Concern \(shared\)"), re.M | re.I)

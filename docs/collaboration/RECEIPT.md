@@ -132,7 +132,7 @@ Each layer has a single job. A layer that is absent in a client is stated here, 
 **Assurance classes the workflow reports:**
 - `admitted-current`: a claim held now covers every changed file.
 - `admitted-historical`: a claim covered each commit when it was made, and has since ended. That includes a claim handed off and accepted.
-- `legacy-declared`: a board #96 check-in with no Task line. It is declared coordination, not an admission.
+- `legacy-declared`: a board #96 check-in with no Task line, or a PR with commits made before the participation rule began (2026-11-22). Such commits are judged by the coordination in force when they were made (directive §4). It is declared coordination, not an admission. Commits after the rule began still need a covering claim.
 - `none`: no claim covered the work, or a numbered-earlier claim held the work's files when it was committed (`lost`).
 
 **How a contribution is judged (round-3 repairs, 2026-12-01).** Each commit's files must be covered by a claim of the

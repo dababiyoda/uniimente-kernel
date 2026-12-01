@@ -73,6 +73,10 @@ RELEASE = "<!-- uniimente:release -->"
 HANDOFF = "<!-- uniimente:handoff -->"
 ACK = "<!-- uniimente:ack -->"
 RECOVERY = "<!-- uniimente:recovery -->"
+# Task-line check-ins and admission began with the founder directive of 2026-11-22. Work committed before then could
+# not have been admitted: it is judged by the coordination in force at the time (declared, legacy), not as uncovered
+# (directive section 4, temporal provenance; found by trial 3, round 3, B4 on WealthMachineIntelligence #34).
+RULE_START = "2026-11-22T00:00:00Z"
 RECOVERY_GRACE = timedelta(hours=24)   # a claim is stale only this long after its own Recheck time
 # Sessions whose recovery comment ends a stale claim. Recovery admits nobody and transfers nothing. A session id is
 # declared, not authenticated. Changing this set is the integrator's and the founder's decision (#346, Decision A).
@@ -763,10 +767,12 @@ def _covers(scope: list[str], path: str) -> bool:
 
 ASSURANCE = {
     "admitted-current": "the cited claim is active now and its concerns cover every changed file",
-    "admitted-historical": "the cited claim covered every changed file and was active when the work was committed; it "
-                           "ended later (released or handed off), so it is evidence of past authority, not current admission",
-    "legacy-declared": "the task_ref is a check-in without a Task line (board #96 format before 2026-11-22); "
-                       "it is accepted as declared coordination, not as an admitted claim",
+    "admitted-historical": "a claim of the cited lineage covered each changed file when it was committed, and at least "
+                           "one of those claims has since ended (released or handed off): evidence of past authority, "
+                           "not current admission",
+    "legacy-declared": "the task_ref is a board #96 check-in without a Task line, or some of the work was committed "
+                       "before the participation rule began (2026-11-22); it is accepted as declared coordination, "
+                       "not as an admitted claim",
     "none": "no claim covered the work",
 }
 
@@ -847,14 +853,15 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
     if changes is None:
         changes = [(worked_at, files or [])]
     changes = [tuple(ch) if len(ch) == 3 else (None, *ch) for ch in changes]
-    per_file, uncovered, lost, historical = {}, [], [], False
+    per_file, uncovered, lost, legacy, historical = {}, [], [], [], False
     refusal: dict[tuple[int, str], str | None] = {}
     for sha, when, paths in changes:
         for f in paths:
             ok = [o for o in lineage if _covers(o["exclusive"] + o["shared"], f)
                   and when and o["created_at"] <= when and (o["state"] == "active" or when < (o.get("ended_at") or ""))]
             if not ok:
-                uncovered.append({"file": f, **({"commit": sha} if sha else {}), "committed_at": when})
+                entry = {"file": f, **({"commit": sha} if sha else {}), "committed_at": when}
+                (legacy if when and when < RULE_START else uncovered).append(entry)
                 continue
             for o in ok:
                 if (o["id"], when) not in refusal:
@@ -870,7 +877,7 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
                 o["state"] == "active" and _covers(o["exclusive"] + o["shared"], f) for o in lineage)
     out = {"claim": cid, "lineage": [{"claim": o["id"], "state": o["state"], "created_at": o["created_at"],
                                       "ended_at": o.get("ended_at"), "ended_by": o.get("ended_by")} for o in lineage],
-           "covered_by": per_file, "uncovered": uncovered, "lost": lost,
+           "covered_by": per_file, "uncovered": uncovered, "lost": lost, "legacy": legacy,
            "holders_now": {f: sorted({o["holder"] for o in claims.values() if o["state"] == "active" and o["holder"]
                                       and _covers(o["exclusive"] + o["shared"], f)})
                            for _, _, paths in changes for f in paths}}
@@ -881,7 +888,7 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
         return dict(out, result="fail", assurance="none",
                     reason="a claim numbered earlier held these files when they were committed, so the covering claim "
                            "could not be admitted on the record as it stood then")
-    kind = "admitted-historical" if historical else "admitted-current"
+    kind = "legacy-declared" if legacy else "admitted-historical" if historical else "admitted-current"
     return dict(out, result="pass", assurance=kind, reason=ASSURANCE[kind])
 
 

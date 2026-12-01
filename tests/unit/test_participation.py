@@ -1015,3 +1015,31 @@ def test_a_missing_receipt_reader_dependency_is_not_run_not_fail(monkeypatch):
     monkeypatch.setattr(repo_review, "receipt_of", missing)
     out = P.pr_contribution(REPO, 7, src)
     assert out["result"] == "not_run" and "jsonschema" in out["reason"]
+
+
+# ---------------------------------------------------------------- trial 3, round 3 findings (E3 7325358998, runner 7325841049)
+
+def test_work_committed_before_the_rule_began_is_legacy_coordination_not_uncovered():
+    """Round 3, B4: WealthMachineIntelligence #34 carries 2026-11-13 commits made under the legacy board-#96 check-in,
+    before any Task-line claim existed, and the PR-level check failed them as uncovered. Judged by the rule in force
+    when they were made, they are declared coordination: a lower assurance, not a failure."""
+    a = at(checkin(1000001, A, "T-1/a", "`AGENTS.md`"), "2026-12-01T19:00:00Z")
+    out = P.contribution(REF500 + "1000001", A, source([a]), changes=[
+        ("e3f26de5" + "0" * 32, "2026-11-13T12:47:57Z", ["AGENTS.md"]),
+        ("1aaea737" + "0" * 32, "2026-12-01T20:41:08Z", ["AGENTS.md"])])
+    assert out["result"] == "pass" and out["assurance"] == "legacy-declared"
+    assert out["legacy"] == [{"file": "AGENTS.md", "commit": "e3f26de5" + "0" * 32, "committed_at": "2026-11-13T12:47:57Z"}]
+    assert out["uncovered"] == []
+
+
+def test_work_committed_after_the_rule_began_without_a_claim_still_fails():
+    a = at(checkin(1000001, A, "T-1/a", "`AGENTS.md`"), "2026-12-01T19:00:00Z")
+    for when in ("2026-11-22T00:00:00Z", "2026-11-30T09:00:00Z"):
+        out = P.contribution(REF500 + "1000001", A, source([a]), ["AGENTS.md"], when)
+        assert out["result"] == "fail" and out["legacy"] == [] and out["uncovered"], when
+
+
+def test_the_historical_reason_does_not_say_an_active_cited_claim_ended():
+    """E3: the reason said "the cited claim ... ended later" while the cited claim was active (#360)."""
+    assert "the cited claim covered" not in P.ASSURANCE["admitted-historical"]
+    assert "at least one of those claims has since ended" in P.ASSURANCE["admitted-historical"]

@@ -210,8 +210,12 @@ class Source:
                 self.reads.append({"issue": key, "status": "unavailable", "how": "offline file"})
                 raise Refused(f"incomplete: {key} is not in the offline file")
             data = self.offline[key]
-            self.reads.append({"issue": key, "status": "complete", "how": "offline file", "count": len(data)})
+            self.reads.append({"issue": key, "status": "complete", "how": "offline file", "count": len(data),
+                               "max_id": _max_id(data)})
             return data
+        # The issue's comment count, read before and after the pages, must equal the number listed: a comment
+        # deleted between two pages shifts the next page, and one comment is never read (found by the round-2 review).
+        before, _ = _get_obj(f"repos/{repo}/issues/{number}")
         out: list[dict] = []
         for page in range(1, MAX_PAGES + 1):
             path = f"repos/{repo}/issues/{number}/comments?per_page={PAGE}&page={page}"
@@ -221,8 +225,15 @@ class Source:
                 raise Refused(f"incomplete: could not read {repo}#{number} ({how})")
             out.extend(batch)
             if len(batch) < PAGE:
+                after, _ = _get_obj(f"repos/{repo}/issues/{number}")
+                counts = [(x or {}).get("comments") for x in (before, after)]
+                if counts != [len(out), len(out)]:
+                    self.reads.append({"issue": f"{repo}#{number}", "status": "changed", "how": how,
+                                       "count": len(out), "issue_counts": counts})
+                    raise Refused(f"incomplete: {repo}#{number} changed while it was read, or its count could not be "
+                                  f"read (issue counts {counts}, {len(out)} listed); read again")
                 self.reads.append({"issue": f"{repo}#{number}", "status": "complete", "how": how,
-                                   "count": len(out)})
+                                   "count": len(out), "max_id": _max_id(out)})
                 return out
         self.reads.append({"issue": f"{repo}#{number}", "status": "truncated", "how": "page limit",
                            "count": len(out)})
@@ -240,8 +251,21 @@ class Source:
                 self.reads.append({"issue": key, "status": "unavailable", "how": "offline file"})
                 raise Refused(f"incomplete: {key} is not in the offline file")
             data = self.offline[key]
-            self.reads.append({"issue": key, "status": "complete", "how": "offline file", "count": len(data)})
+            self.reads.append({"issue": key, "status": "complete", "how": "offline file", "count": len(data),
+                               "max_id": _max_id(data)})
             return [(c, _record_of(c, repo)) for c in data]
+        # No count endpoint covers a whole repository, so it is listed twice: the two lists must name the same
+        # comments, or a deletion between pages could have hidden one.
+        first, how = self._list(repo, key)
+        second, _ = self._list(repo, key)
+        if [c["id"] for c in first] != [c["id"] for c in second]:
+            self.reads.append({"issue": key, "status": "changed", "how": how, "count": len(second)})
+            raise Refused(f"incomplete: the comments of {repo} changed while they were read; read again")
+        self.reads.append({"issue": key, "status": "complete", "how": how, "count": len(second),
+                           "max_id": _max_id(second)})
+        return [(c, _record_of(c, repo)) for c in second]
+
+    def _list(self, repo: str, key: str) -> tuple[list[dict], str]:
         out: list[dict] = []
         for page in range(1, MAX_PAGES + 1):
             batch, how = _get(f"repos/{repo}/issues/comments?per_page={PAGE}&page={page}")
@@ -250,10 +274,14 @@ class Source:
                 raise Refused(f"incomplete: could not read the comments of {repo} ({how})")
             out.extend(batch)
             if len(batch) < PAGE:
-                self.reads.append({"issue": key, "status": "complete", "how": how, "count": len(out)})
-                return [(c, _record_of(c, repo)) for c in out]
+                return out, how
         self.reads.append({"issue": key, "status": "truncated", "how": "page limit", "count": len(out)})
         raise Refused(f"incomplete: {repo} has more than {len(out)} comments; read was truncated")
+
+
+def _max_id(comments: list[dict]) -> int | None:
+    """The newest comment a read returned: the exact revision of the record the decision consumed."""
+    return max((int(c["id"]) for c in comments), default=None)
 
 
 def _record_of(comment: dict, repo: str) -> str:
@@ -792,6 +820,14 @@ def pr_contribution(repo: str, number: int, source: Source) -> dict:
     import repo_review  # the one receipt reader
     pr, _ = _get_obj(f"repos/{repo}/pulls/{number}")
     commits, _ = _get(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+    page = 1
+    while commits is not None and len(commits) == 100 * page and page < 3:    # the endpoint lists 250 at most
+        page += 1
+        more, _ = _get(f"repos/{repo}/pulls/{number}/commits?per_page=100&page={page}")
+        commits = None if more is None else commits + more
+    if commits is not None and len(commits) >= 250:
+        return {"result": "not_run", "assurance": "none",
+                "reason": f"{repo}#{number} has 250 or more commits; the pull request commits API lists 250 at most"}
     if pr is None or commits is None:
         return {"result": "not_run", "assurance": "none", "reason": f"could not read {repo}#{number} or its commits"}
     receipt = repo_review.receipt_of(pr.get("body"))
@@ -814,6 +850,10 @@ def pr_contribution(repo: str, number: int, source: Source) -> dict:
             return {"result": "not_run", "assurance": "none", "reason": f"could not read commit {c['sha']}"}
         if len(detail.get("parents") or []) > 1:
             continue        # a merge brings others' reviewed work; its own resolution edits are a stated limit
+        if len(detail.get("files") or []) >= 300:
+            return {"result": "not_run", "assurance": "none",
+                    "reason": f"commit {c['sha']} lists 300 or more files; the commit API pages them and this check "
+                              "reads one page"}
         changes.append((detail["commit"]["committer"]["date"], [f["filename"] for f in detail.get("files") or []]))
     coord = receipt.get("coordination") or {}
     out = contribution(coord.get("task_ref", ""), coord.get("session_id", ""), source, changes=changes, repo=repo)

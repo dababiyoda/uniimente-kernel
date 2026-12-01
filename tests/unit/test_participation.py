@@ -651,3 +651,97 @@ def test_the_pr_option_names_a_pull_request_in_any_repository(monkeypatch):
     assert P.main(["contribution", "--pr", f"{DALEOBANKS}#97"]) == 0
     assert P.main(["contribution", "--pr", "347"]) == 0
     assert seen == [(DALEOBANKS, 97), (REPO, 347)]
+
+
+T0 = "2026-11-22T15:00:00Z"
+
+
+class Server:
+    """A paged comment list whose comment at position 50 is deleted after ``delete_after_page`` is served."""
+
+    def __init__(self, n, delete_after_page=None):
+        self.rows = [{"id": 1000 + k, "body": "", "created_at": T0,
+                      "issue_url": f"https://api.github.com/repos/{DALEOBANKS}/issues/1"} for k in range(n)]
+        self.delete_after_page = delete_after_page
+        self.served = 0
+
+    def get(self, path):
+        page = int(path.rsplit("page=", 1)[1])
+        batch = self.rows[(page - 1) * P.PAGE: page * P.PAGE]
+        self.served += 1
+        if page == self.delete_after_page and self.served == page:
+            del self.rows[50]
+        return batch, "fake"
+
+    def obj(self, path):
+        return {"comments": len(self.rows)}, "fake"
+
+
+def test_an_issue_list_that_changes_while_it_is_paged_is_incomplete(monkeypatch):
+    """A comment deleted after page 1 shifts page 2, and comment 1100 was never read; the read said complete."""
+    server = Server(150, delete_after_page=1)
+    monkeypatch.setattr(P, "_get", server.get)
+    monkeypatch.setattr(P, "_get_obj", server.obj)
+    with pytest.raises(P.Refused, match="changed while"):
+        P.Source().comments(REPO, 500)
+
+
+def test_an_issue_list_that_does_not_change_is_complete_and_names_its_newest_comment(monkeypatch):
+    server = Server(150)
+    monkeypatch.setattr(P, "_get", server.get)
+    monkeypatch.setattr(P, "_get_obj", server.obj)
+    src = P.Source()
+    assert len(src.comments(REPO, 500)) == 150
+    assert src.reads[-1]["max_id"] == 1149 and src.reads[-1]["status"] == "complete"
+
+
+def test_an_issue_whose_count_cannot_be_read_is_incomplete(monkeypatch):
+    server = Server(10)
+    monkeypatch.setattr(P, "_get", server.get)
+    monkeypatch.setattr(P, "_get_obj", lambda path: (None, "fake"))
+    with pytest.raises(P.Refused, match="changed while"):
+        P.Source().comments(REPO, 500)
+
+
+def test_a_repository_list_that_changes_between_its_two_reads_is_incomplete(monkeypatch):
+    server = Server(150, delete_after_page=1)
+    monkeypatch.setattr(P, "_get", server.get)
+    with pytest.raises(P.Refused, match="changed while"):
+        P.Source().repo_comments(DALEOBANKS)
+    steady = Server(150)
+    monkeypatch.setattr(P, "_get", steady.get)
+    assert len(P.Source().repo_comments(DALEOBANKS)) == 150
+
+
+def pr_server(monkeypatch, shas, files_of, base="line"):
+    ref = f"https://github.com/{REPO}/issues/500#issuecomment-1000001"
+    receipt = {"version": 2, "coordination": {"task_ref": ref, "session_id": A}}
+    body = "<!-- uniimente:receipt -->\n```json\n" + json.dumps(receipt) + "\n```\n<!-- /uniimente:receipt -->\n"
+    objects = {f"repos/{REPO}/pulls/7": {"body": body, "head": {"sha": shas[-1]}, "base": {"ref": base}}}
+    for k, sha in enumerate(shas):
+        objects[f"repos/{REPO}/commits/{sha}"] = {"parents": [{}], "commit": {"committer": {"date": "2026-11-22T15:10:00Z"}},
+                                                  "files": [{"filename": f} for f in files_of(k)]}
+    lists = {f"repos/{REPO}/pulls?state=open&base={base}&per_page=100": []}
+    for page in range(3):
+        suffix = "" if page == 0 else f"&page={page + 1}"
+        lists[f"repos/{REPO}/pulls/7/commits?per_page=100{suffix}"] = [{"sha": s} for s in shas[page * 100:(page + 1) * 100]]
+    monkeypatch.setattr(P, "_get_obj", lambda path: (objects.get(path), "fake"))
+    monkeypatch.setattr(P, "_get", lambda path: (lists.get(path), "fake"))
+    return source([checkin(1000001, A, "T-1/a", "`scripts/`")])
+
+
+def test_pr_contribution_judges_commits_past_the_first_page(monkeypatch):
+    """Before round 3 only the first 100 commits were read: an uncovered file in commit 150 passed."""
+    shas = [f"{k:040x}" for k in range(150)]
+    src = pr_server(monkeypatch, shas, lambda k: ["docs/outside.md" if k == 149 else "scripts/a.py"])
+    out = P.pr_contribution(REPO, 7, src)
+    assert out["result"] == "fail" and [u["file"] for u in out["uncovered"]] == ["docs/outside.md"]
+
+
+def test_pr_contribution_does_not_judge_what_the_api_cannot_list(monkeypatch):
+    shas = [f"{k:040x}" for k in range(250)]
+    assert P.pr_contribution(REPO, 7, pr_server(monkeypatch, shas, lambda k: ["scripts/a.py"]))["result"] == "not_run"
+    few = [f"{k:040x}" for k in range(2)]
+    many = pr_server(monkeypatch, few, lambda k: [f"scripts/f{i}.py" for i in range(300 if k == 1 else 1)])
+    out = P.pr_contribution(REPO, 7, many)
+    assert out["result"] == "not_run" and "300 or more files" in out["reason"]

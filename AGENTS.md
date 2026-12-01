@@ -22,6 +22,8 @@ conflict-resolution hierarchy).
    branch the board names, not `main`. Post a bounded claim before editing: a check-in
    on the task's own work issue (board #96 keeps only an index line linking it), with
    `- Task:` and `- Concern (exclusive):` lines, then `python scripts/participation.py admit`.
+   In another repository, that repository's own issue or pull request is the task record (no #96 index
+   line), and `admit --issue owner/repo#N` reads it without the Kernel's API.
    Existing board claims stay valid as written; a claim never expires into permission.
 2. **Latest founder corrections and complete destination.** Read the top entries of
    `docs/FOUNDER_INTENT_LEDGER.md` (newest first), then

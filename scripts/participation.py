@@ -40,7 +40,10 @@ Limits, stated, not solved:
   record passes the hook. The truth lives in the GitHub task record, and ``contribution``, run in CI on every PR,
   judges each commit against it. Found by trial 3, round 2.
 - A claim created while another is still invisible to the API can be admitted on both sides. ``check`` detects
-  this on the next read.
+  this on the next read, and ``contribution`` refuses the later claim's work (``lost``).
+- Outside the Kernel, a repository's own issue or pull request is the task record and every comment of that repository
+  is read; claims conflict only within one repository.
+- Stacking on another session's open pull-request branch without touching its files is not detected.
 """
 from __future__ import annotations
 

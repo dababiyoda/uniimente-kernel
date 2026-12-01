@@ -220,6 +220,25 @@ class Source:
         # The issue's comment count, read before and after the pages, must equal the number listed: a comment
         # deleted between two pages shifts the next page, and one comment is never read (found by the round-2 review).
         before, _ = _get_obj(f"repos/{repo}/issues/{number}")
+        first, how = self._pages(repo, number)
+        out, how = self._pages(repo, number)
+        if [c["id"] for c in first] != [c["id"] for c in out]:
+            # A deletion balanced by an addition keeps the count while one comment goes unread (round-3 review), so
+            # the issue is listed twice and the two listings must name the same comments.
+            self.reads.append({"issue": f"{repo}#{number}", "status": "changed", "how": how, "count": len(out)})
+            raise Refused(f"incomplete: {repo}#{number} changed while it was read (two listings differ); read again")
+        after, _ = _get_obj(f"repos/{repo}/issues/{number}")
+        counts = [(x or {}).get("comments") for x in (before, after)]
+        if counts != [len(out), len(out)]:
+            self.reads.append({"issue": f"{repo}#{number}", "status": "changed", "how": how,
+                               "count": len(out), "issue_counts": counts})
+            raise Refused(f"incomplete: {repo}#{number} changed while it was read, or its count could not be "
+                          f"read (issue counts {counts}, {len(out)} listed); read again")
+        self.reads.append({"issue": f"{repo}#{number}", "status": "complete", "how": how,
+                           "count": len(out), "max_id": _max_id(out)})
+        return out
+
+    def _pages(self, repo: str, number: int) -> tuple[list[dict], str]:
         out: list[dict] = []
         for page in range(1, MAX_PAGES + 1):
             path = f"repos/{repo}/issues/{number}/comments?per_page={PAGE}&page={page}"
@@ -229,20 +248,10 @@ class Source:
                 raise Refused(f"incomplete: could not read {repo}#{number} ({how})")
             out.extend(batch)
             if len(batch) < PAGE:
-                after, _ = _get_obj(f"repos/{repo}/issues/{number}")
-                counts = [(x or {}).get("comments") for x in (before, after)]
-                if counts != [len(out), len(out)]:
-                    self.reads.append({"issue": f"{repo}#{number}", "status": "changed", "how": how,
-                                       "count": len(out), "issue_counts": counts})
-                    raise Refused(f"incomplete: {repo}#{number} changed while it was read, or its count could not be "
-                                  f"read (issue counts {counts}, {len(out)} listed); read again")
-                self.reads.append({"issue": f"{repo}#{number}", "status": "complete", "how": how,
-                                   "count": len(out), "max_id": _max_id(out)})
-                return out
+                return out, how
         self.reads.append({"issue": f"{repo}#{number}", "status": "truncated", "how": "page limit",
                            "count": len(out)})
         raise Refused(f"incomplete: {repo}#{number} has more than {len(out)} comments; read was truncated")
-
 
     def repo_comments(self, repo: str) -> list[tuple[dict, str]]:
         """Every issue and pull-request comment of ``repo``, each with the record it is on (``owner/repo#N``).
@@ -417,10 +426,10 @@ def decide(claims: dict[int, dict], mine: int) -> dict:
             {"claim": other["id"], "session": other["holder"], "task": other["task"], "concerns": clash,
              "url": other["url"]})
     if blockers:
-        b = blockers[0]
-        raise Refused(f"exclusive concern {', '.join(b['concerns'])} is held by {b['session']} under claim "
-                      f"{b['claim']} ({b['url']}), posted first. Narrow your claim, ask for a split or a "
-                      "handoff on the task record, or wait.")
+        held = "; ".join(f"exclusive concern {', '.join(b['concerns'])} is held by {b['session']} under claim "
+                         f"{b['claim']} ({b['url']})" for b in sorted(blockers, key=lambda b: b["claim"]))
+        raise Refused(f"{held}, posted first. Narrow your claim, ask for a split or a handoff on the task record, "
+                      "or wait.")
     return {"claim": mine, "later_conflicts": parallel, "unresolved_overlaps": unresolved}
 
 
@@ -475,6 +484,23 @@ def iso(t: datetime) -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
+
+
+def _github_remotes(top: Path) -> set[str]:
+    """owner/repo (casefolded) of the worktree's origin and upstream remotes on GitHub; empty when it has neither."""
+    out = set()
+    for name in ("origin", "upstream"):
+        try:
+            url = git("remote", "get-url", name, cwd=top)
+        except (subprocess.CalledProcessError, OSError):
+            continue
+        m = _REMOTE.search(url)
+        if m:
+            out.add(m[1].casefold())
+    return out
+
+
 def _tool() -> dict:
     """The exact revision of this judge: its git blob id, checkable against any commit's tree."""
     data = Path(__file__).read_bytes()
@@ -495,6 +521,12 @@ def admit(task_issue: tuple[str, int], claim: int, source: Source, cwd: str = ".
     if not where:
         raise Refused(f"{cwd} is not inside a git worktree")
     top, gitdir = where
+    remotes = _github_remotes(top)
+    if remotes and task_issue[0].casefold() not in remotes:
+        # A claim names paths in its own repository; admitting it here would unlock another repository's files
+        # (round-3 review: a DALEOBANKS claim was admitted in a Kernel worktree, where 272af409 refused it).
+        raise Refused(f"claim {claim} is on {task_issue[0]}, but this worktree's remotes are {sorted(remotes)}; admit "
+                      f"it in a worktree of {task_issue[0]}")
     head = git("rev-parse", "HEAD", cwd=top)
     try:
         guide = git("rev-parse", "HEAD:AGENTS.md", cwd=top)
@@ -778,18 +810,26 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
     c = claims.get(cid)
     if not c:
         return {"result": "fail", "assurance": "none", "reason": f"comment {cid} is not a check-in on {m[1]}#{m[2]}"}
+    board_record = f"{KERNEL}#{INDEX_ISSUE}".casefold()
+    if repo and c["repo"] != repo.casefold() and c["issue"].casefold() != board_record:
+        # Before every pass path: a claim names paths in its own repository (round-3 review: a legacy check-in on
+        # another repository's thread passed for Kernel work).
+        return {"result": "fail", "assurance": "none", "claim": cid,
+                "reason": f"claim {cid} is on {c['issue']}, and its paths name files there; the work is in {repo}"}
     if not c["task"] or not c["session"]:
-        if c["session"] and c["session"] == session:
+        # Legacy coordination is a check-in on the Kernel board #96 in its format before 2026-11-22. A check-in on a
+        # task record that lacks a Task line is not legacy: it is a claim that holds and authorizes nothing (round-3
+        # review: a colon-less `- Task` made a new check-in pass as legacy-declared).
+        if c["session"] and c["session"] == session and c["issue"].casefold() == board_record:
             return {"result": "pass", "assurance": "legacy-declared", "claim": cid, "reason": ASSURANCE["legacy-declared"]}
         return {"result": "fail", "assurance": "none",
                 "reason": f"claim {cid} names no session or task ({c.get('session_reason') or 'no Task line'})"}
     if c["session"] != session:
         return {"result": "fail", "assurance": "none", "reason": f"claim {cid} was posted by {c['session']}, not {session}"}
-    if repo and m[1].casefold() != repo.casefold():
-        return {"result": "fail", "assurance": "none", "claim": cid,
-                "reason": f"claim {cid} is on {m[1]}, and its paths name files there; the work is in {repo}"}
+    # The lineage, and every claim handed into it, stays in the cited claim's repository: a same-task claim on
+    # another repository's record never covers this repository's files (round-3 review).
     lineage = sorted((o for o in claims.values() if o["session"] == session and o["task"] == c["task"]
-                      and o["subtask"] == c["subtask"]), key=lambda o: o["id"])
+                      and o["subtask"] == c["subtask"] and o["repo"] == c["repo"]), key=lambda o: o["id"])
     # A claim handed to this lineage and accepted by one of its check-ins is part of it: the work its holder did
     # before the handoff was authorized by that claim (found by trial 3, round 2: W2's PR #356 carries W1's commit).
     seen = {o["id"] for o in lineage}
@@ -797,7 +837,8 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
     while frontier:
         nxt = []
         for o in claims.values():
-            if o["id"] not in seen and o["state"] == "transferred" and o.get("ended_by") in {f["id"] for f in frontier}:
+            if (o["id"] not in seen and o["state"] == "transferred" and o["repo"] == c["repo"]
+                    and o.get("ended_by") in {f["id"] for f in frontier}):
                 seen.add(o["id"])
                 nxt.append(o)
         lineage += nxt
@@ -883,7 +924,10 @@ def pr_contribution(repo: str, number: int, source: Source) -> dict:
                 "reason": f"{repo}#{number} has 250 or more commits; the pull request commits API lists 250 at most"}
     if pr is None or commits is None:
         return {"result": "not_run", "assurance": "none", "reason": f"could not read {repo}#{number} or its commits"}
-    receipt = repo_review.receipt_of(pr.get("body"))
+    try:
+        receipt = repo_review.receipt_of(pr.get("body"))
+    except ImportError as exc:      # the strict receipt reader needs jsonschema
+        return {"result": "not_run", "assurance": "none", "reason": f"receipt reader unavailable: {exc}"}
     if not receipt:
         return {"result": "fail", "assurance": "none", "reason": "no readable receipt in the PR body"}
     others, _ = _get(f"repos/{repo}/pulls?state=open&base={pr['base']['ref']}&per_page=100")

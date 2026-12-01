@@ -139,10 +139,13 @@ Each layer has a single job. A layer that is absent in a client is stated here, 
 citing session's lineage that was active at the commit's time. That claim must also have been admissible on the record
 as it stood then: the comments created by that time, on the claim's record, the index, and the records an index line
 created by that time names. A claim that a numbered-earlier claim then held is `lost`. Every finding names its commit.
-The judge is the base branch's `scripts/participation.py`. The PR's own copy runs only while the base has none, and the
-log says `judge: SELF`. Claims conflict only within one repository. A claim must be in the repository of the work it
-covers. Reads are incomplete, never clear, when a comment list changes while it is read: an issue's count disagrees
-with what was listed, or a repository's two listings differ. Reads are also incomplete when a PR lists 250 commits or a
+The judge is the base branch's `scripts/participation.py`. The workflow runs on `pull_request_target`, so its own
+definition also comes from the base. It checks out the base commit and never runs the PR's code, so a PR cannot change
+how it is judged. A base without the judge does not judge its PRs. The PR that introduces the judge, #347, is judged by
+hand and recorded on #346. Claims conflict only within one repository. A claim, and every claim of its lineage, must be
+in the repository of the work it covers. A claim can be admitted only in a worktree whose GitHub remote is that
+repository. Only a check-in on board #96 without a Task line is `legacy-declared`. Reads are incomplete, never clear, when a comment list changes while it is read: two listings of the same issue or
+repository differ, or an issue's count disagrees with what was listed. Reads are also incomplete when a PR lists 250 commits or a
 commit lists 300 files.
 
 **What this check is not:**

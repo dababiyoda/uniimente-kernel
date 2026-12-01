@@ -152,6 +152,7 @@ def test_an_unreadable_index_or_task_record_refuses_admission_and_status_says_in
 
 def test_a_truncated_read_is_incomplete(monkeypatch):
     monkeypatch.setattr(P, "MAX_PAGES", 2)
+    monkeypatch.setattr(P, "_get_obj", lambda path: ({"comments": 2 * P.PAGE}, "fake"))   # hermetic since round 3
     monkeypatch.setattr(P, "_get", lambda path: ([{"id": 1, "body": ""}] * P.PAGE, "fake"))
     with pytest.raises(P.Refused, match="truncated"):
         P.Source().comments(REPO, 500)
@@ -824,10 +825,193 @@ def test_admission_and_contribution_name_the_judges_exact_revision(repo, monkeyp
 
 
 def test_the_contribution_workflow_runs_the_base_branchs_judge():
-    """Found by the round-2 review: the workflow ran the PR's own scripts/participation.py, so a PR that edits the
-    judge could make itself pass. It now checks out the base commit and runs the PR's copy only while the base has
-    none, saying so."""
-    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "participation-contribution.yml").read_text()
-    assert "ref: ${{ github.event.pull_request.base.sha }}" in wf
-    assert "judge: BASE" in wf and "judge: SELF" in wf
-    assert wf.index("if [ -f scripts/participation.py ]") < wf.index("refs/pull/${PR}/head")
+    """Found by the round-2 review: the workflow ran the PR's own scripts/participation.py. Found by the round-3
+    review: under `pull_request` GitHub also takes the workflow file itself from the PR, so a PR could edit the
+    invocation instead. `pull_request_target` takes the file from the base; the job checks out the base commit
+    and never fetches or runs the PR's code."""
+    import yaml
+    path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "participation-contribution.yml"
+    text = path.read_text()
+    wf = yaml.safe_load(text)
+    on = wf.get("on", wf.get(True))
+    assert list(on) == ["pull_request_target"]
+    assert wf["permissions"] == {"contents": "read", "pull-requests": "read", "issues": "read"}
+    steps = wf["jobs"]["contribution"]["steps"]
+    checkout = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout")]
+    assert len(checkout) == 1 and checkout[0]["with"] == {"ref": "${{ github.event.pull_request.base.sha }}",
+                                                          "persist-credentials": False}
+    for forbidden in ("refs/pull", "head.sha", "head.ref", "FETCH_HEAD", "merge", "github.event.pull_request.title",
+                      "github.event.pull_request.body"):
+        assert forbidden not in text, forbidden
+    assert "judge: BASE" in text and "exit 2" in text
+
+
+# ---------------------------------------------------------------- round-3 review findings (workflow wf_897af441-56e)
+
+def origin(path, url):
+    subprocess.run(["git", "-C", str(path), "remote", "add", "origin", url], check=True)
+    return path
+
+
+def test_a_claim_is_admitted_only_in_a_worktree_of_its_repository(repo, tmp_path_factory):
+    """Review finding (high): with claims scoped by repository, a DALEOBANKS claim on `AGENTS.md` was admitted in a
+    Kernel worktree, and the hook then allowed editing the Kernel's AGENTS.md, which an indexed Kernel claim held.
+    272af409 refused it."""
+    kernel = origin(repo, "https://github.com/dababiyoda/uniimente-kernel.git")
+    theirs = checkin(1000001, A, "T-1/a", "`AGENTS.md`")
+    mine = consumer(1000002, B, "T-2/b", "`AGENTS.md`")
+    src = P.Source({f"{DALEOBANKS}#*": [mine], f"{REPO}#500": [theirs], f"{REPO}#96": []})
+    with pytest.raises(P.Refused, match="admit it in a worktree of dababiyoda/DALEOBANKS"):
+        P.admit((DALEOBANKS, 76), 1000002, src, cwd=str(kernel))
+    assert not edit(kernel / "AGENTS.md", kernel)[0]
+    consumer_wt = tmp_path_factory.mktemp("daleobanks")
+    subprocess.run(["git", "init", "-q", str(consumer_wt)], check=True)
+    (consumer_wt / "AGENTS.md").write_text("x\n")
+    subprocess.run(["git", "-C", str(consumer_wt), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(consumer_wt), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"],
+                   check=True)
+    origin(consumer_wt, "git@github.com:dababiyoda/DALEOBANKS.git")
+    assert P.admit((DALEOBANKS, 76), 1000002, src, cwd=str(consumer_wt))["claim"] == 1000002
+    with pytest.raises(P.Refused, match="admit it in a worktree of dababiyoda/uniimente-kernel"):
+        P.admit((REPO, 500), 1000001, src, cwd=str(consumer_wt))
+
+
+def test_a_lineage_claim_on_another_repository_never_covers_this_repositorys_files():
+    """Review finding (high): B's same-task DALEOBANKS claim on `scripts/`, indexed on #96, covered Kernel files
+    for B's Kernel claim on `docs/`, past both the same-repository rule and the arbiter."""
+    kernel_claim = dict(checkin(1000003, B, "T-2/b", "`docs/`"),
+                        html_url=f"https://github.com/{REPO}/issues/501#issuecomment-1000003")
+    elsewhere = consumer(1000002, B, "T-2/b", "`scripts/`")
+    index = other(999000, P.INDEX, f"- Task record: #501, {DALEOBANKS}#76")
+    src = P.Source({f"{REPO}#501": [kernel_claim], f"{REPO}#96": [index], f"{DALEOBANKS}#76": [elsewhere]})
+    out = P.contribution(f"https://github.com/{REPO}/issues/501#issuecomment-1000003", B, src, ["scripts/x.py"],
+                         "2026-11-22T15:10:00Z", repo=REPO)
+    assert out["result"] == "fail" and [u["file"] for u in out["uncovered"]] == ["scripts/x.py"]
+    assert [o["claim"] for o in out["lineage"]] == [1000003]
+
+
+def test_only_a_check_in_on_the_kernel_board_is_legacy_coordination():
+    """Review findings: a Task-less check-in on another repository's thread passed as legacy-declared for Kernel
+    work, and a new check-in with a colon-less `- Task` line passed as legacy-declared for its own work."""
+    bare = [P.CHECKIN, f"- Session: {A} (test)", "- Task T-1/a", "- Concern (exclusive): `scripts/`"]
+    on_consumer = dict(consumer(6000002, A, "T-1/a", "`scripts/`"), body="\n".join(bare))
+    out = P.contribution(f"https://github.com/{DALEOBANKS}/pull/76#issuecomment-6000002", A,
+                         P.Source({f"{DALEOBANKS}#*": [on_consumer]}), ["scripts/a.py"], "2026-11-22T16:00:00Z",
+                         repo=REPO)
+    assert out["result"] == "fail" and "the work is in" in out["reason"]
+    on_task = dict(checkin(6000003, A, "T-1/a", "`scripts/`"), body="\n".join(bare))
+    out = P.contribution(REF500 + "6000003", A, source([on_task]), ["scripts/a.py"], "2026-11-22T16:00:00Z")
+    assert out["result"] == "fail" and out["assurance"] == "none"
+
+
+def test_the_same_repository_rule_holds_through_pr_contribution(monkeypatch):
+    """Review finding: no test exercised the rule on the CI path; dropping `repo=repo` there survived."""
+    ref = f"https://github.com/{DALEOBANKS}/pull/76#issuecomment-1000001"
+    receipt = {"version": 2, "coordination": {"task_ref": ref, "session_id": A}}
+    body = "<!-- uniimente:receipt -->\n```json\n" + json.dumps(receipt) + "\n```\n<!-- /uniimente:receipt -->\n"
+    sha = "c" * 40
+    objects = {f"repos/{REPO}/pulls/9": {"body": body, "head": {"sha": sha}, "base": {"ref": "line"}},
+               f"repos/{REPO}/commits/{sha}": {"parents": [{}], "commit": {"committer": {"date": "2026-11-22T15:10:00Z"}},
+                                              "files": [{"filename": "AGENTS.md"}]}}
+    lists = {f"repos/{REPO}/pulls/9/commits?per_page=100": [{"sha": sha}],
+             f"repos/{REPO}/pulls?state=open&base=line&per_page=100": []}
+    monkeypatch.setattr(P, "_get_obj", lambda path: (objects.get(path), "fake"))
+    monkeypatch.setattr(P, "_get", lambda path: (lists.get(path), "fake"))
+    src = P.Source({f"{DALEOBANKS}#*": [consumer(1000001, A, "T-1/a", "`AGENTS.md`")]})
+    out = P.pr_contribution(REPO, 9, src)
+    assert out["result"] == "fail" and "the work is in" in out["reason"]
+
+
+class BalancedServer(Server):
+    """One comment deleted after page 1 and another added: the count is unchanged, and one comment goes unread."""
+
+    def get(self, path):
+        page = int(path.rsplit("page=", 1)[1])
+        batch = self.rows[(page - 1) * P.PAGE: page * P.PAGE]
+        self.served += 1
+        if self.served == 1:
+            del self.rows[50]
+            self.rows.append(dict(self.rows[0], id=2000))
+        return batch, "fake"
+
+
+def test_a_deletion_balanced_by_an_addition_during_a_read_is_incomplete(monkeypatch):
+    """Review finding: the count bracket alone said complete while comment 1100 was never read."""
+    server = BalancedServer(150)
+    monkeypatch.setattr(P, "_get", server.get)
+    monkeypatch.setattr(P, "_get_obj", server.obj)
+    with pytest.raises(P.Refused, match="changed while"):
+        P.Source().comments(REPO, 500)
+
+
+def test_a_count_that_changes_after_both_listings_is_incomplete(monkeypatch):
+    server = Server(150)
+    counts = iter([150, 151])
+    monkeypatch.setattr(P, "_get", server.get)
+    monkeypatch.setattr(P, "_get_obj", lambda path: ({"comments": next(counts)}, "fake"))
+    with pytest.raises(P.Refused, match="issue counts \\[150, 151\\]"):
+        P.Source().comments(REPO, 500)
+
+
+def test_pr_contribution_does_not_judge_when_a_later_commit_page_is_unreadable(monkeypatch):
+    shas = [f"{k:040x}" for k in range(150)]
+    src = pr_server(monkeypatch, shas, lambda k: ["docs/outside.md" if k == 149 else "scripts/a.py"])
+    inner = P._get
+    monkeypatch.setattr(P, "_get", lambda path: (None, "unavailable") if "&page=2" in path else inner(path))
+    assert P.pr_contribution(REPO, 7, src)["result"] == "not_run"
+
+
+def test_an_unreadable_or_truncated_repository_listing_is_incomplete(monkeypatch):
+    full = [{"id": k, "body": ""} for k in range(P.PAGE)]
+    monkeypatch.setattr(P, "_get", lambda path: (None, "fake") if path.endswith("page=2") else (full, "fake"))
+    with pytest.raises(P.Refused, match="could not read the comments"):
+        P.Source().repo_comments(DALEOBANKS)
+    monkeypatch.setattr(P, "MAX_PAGES", 2)
+    monkeypatch.setattr(P, "_get", lambda path: (full, "fake"))
+    with pytest.raises(P.Refused, match="truncated"):
+        P.Source().repo_comments(DALEOBANKS)
+
+
+def test_an_unreadable_consumer_record_is_incomplete_everywhere(repo):
+    answer = P.status((DALEOBANKS, 76), P.Source({}), "T-1", [])
+    assert answer["coverage"] == "incomplete" and answer["claims"] == []
+    with pytest.raises(P.Refused, match="incomplete"):
+        P.admit((DALEOBANKS, 76), 1000001, P.Source({}), cwd=str(repo), write=False)
+    out = P.contribution(f"https://github.com/{DALEOBANKS}/pull/76#issuecomment-1000001", A, P.Source({}),
+                         ["AGENTS.md"], "2026-11-22T16:00:00Z", repo=DALEOBANKS)
+    assert out["result"] == "not_run"
+
+
+def test_the_contribution_cli_exit_code_carries_the_verdict(monkeypatch, capsys):
+    few = [f"{k:040x}" for k in range(3)]
+    for shas, files_of, code in (([f"{k:040x}" for k in range(250)], lambda k: ["scripts/a.py"], 2),
+                                 (few, lambda k: ["docs/x.md" if k == 1 else "scripts/a.py"], 1),
+                                 (few, lambda k: ["scripts/a.py"], 0)):
+        src = pr_server(monkeypatch, shas, files_of)
+        monkeypatch.setattr(P, "_source", lambda args, src=src: src)
+        assert P.main(["contribution", "--pr", "7"]) == code
+        capsys.readouterr()
+
+
+def test_a_refusal_names_every_earlier_holder():
+    """Review finding: only the first blocker was named, so a session learned of a stale claim but not of the
+    branch's holder."""
+    first = checkin(1000001, A, "T-1/a", "`AGENTS.md`")
+    second = checkin(1000002, C, "T-3/c", "`CLAUDE.md`")
+    mine = checkin(1000003, B, "T-2/b", "`AGENTS.md`, `CLAUDE.md`")
+    with pytest.raises(P.Refused) as exc:
+        P.decide(P.resolve(P.board(source([first, second, mine]), (REPO, 500))), 1000003)
+    assert "session_01AAAA" in str(exc.value) and "session_01CCCC" in str(exc.value)
+
+
+def test_a_missing_receipt_reader_dependency_is_not_run_not_fail(monkeypatch):
+    shas = [f"{k:040x}" for k in range(2)]
+    src = pr_server(monkeypatch, shas, lambda k: ["scripts/a.py"])
+    sys.path.insert(0, str(Path(P.__file__).resolve().parent))
+    import repo_review
+
+    def missing(body):
+        raise ImportError("No module named 'jsonschema'")
+    monkeypatch.setattr(repo_review, "receipt_of", missing)
+    out = P.pr_contribution(REPO, 7, src)
+    assert out["result"] == "not_run" and "jsonschema" in out["reason"]

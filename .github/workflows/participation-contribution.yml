@@ -4,13 +4,16 @@ name: participation-contribution
 # A PR's receipt names its claim (coordination.task_ref) and session. This check asks whether that claim
 # covered each commit's files when the commit was made, whether it could be admitted on the record as it
 # stood then, and whether it still holds (assurance: admitted-current, admitted-historical, legacy-declared
-# or none). It reads public issue comments and PR metadata only; it never runs the PR's code.
-# The judge is the BASE branch's scripts/participation.py, so a PR cannot make itself pass by editing the
-# judge. Only while the base has no judge (the PR that introduces it) does the PR's own copy run, labelled
-# SELF in the log. The log names the judge's git blob.
+# or none). It reads public issue comments and PR metadata only.
+#
+# The judge comes from the base branch: `pull_request_target` takes this workflow file from the base, and the
+# checkout is the base commit, so a PR cannot change the judge, its dependencies or this invocation to make
+# itself pass. The job never checks out or runs the PR's code, and its token is read-only.
+# A PR into a base that has no judge is not judged here (the workflow does not exist on that base). The PR that
+# introduces the judge, #347, is judged by running this tool by hand, and its result is recorded on #346.
 # Not a required check until the integrator and founder adopt it (#346, Decision A).
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -36,11 +39,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          if [ -f scripts/participation.py ]; then
-            echo "judge: BASE $(git rev-parse HEAD), blob $(git rev-parse HEAD:scripts/participation.py)"
-          else
-            git fetch --no-tags --depth=1 origin "refs/pull/${PR}/head"
-            git checkout FETCH_HEAD -- scripts adapters contracts
-            echo "judge: SELF (the base has no scripts/participation.py), blob $(git hash-object scripts/participation.py)"
+          if [ ! -f scripts/participation.py ]; then
+            echo '{"result": "not_run", "reason": "the base commit has no scripts/participation.py"}'
+            exit 2
           fi
+          echo "judge: BASE $(git rev-parse HEAD), blob $(git rev-parse HEAD:scripts/participation.py)"
           python scripts/participation.py contribution --pr "$PR"

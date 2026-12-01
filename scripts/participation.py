@@ -744,6 +744,15 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
       ended (released or handed off). That is evidence of past authority, not a current admission.
     A later release never rewrites the earlier evidence. Work outside every covering claim's life is ``none``.
 
+    ``changes`` items may also be (commit sha, commit time, files); the sha is then named in every finding.
+
+    Each covering claim must also have been admissible on the record as it stood at the commit: every comment
+    created by then, on the claim's record, the index, and the records an index line created by then names. A
+    claim that a numbered-earlier claim then held refuses, so its work is ``lost``, whatever the worker's own read
+    showed: this is the final arbiter of a read-after-write race, for clients the hook gates and for those it does
+    not. A commit time is the committer date, a declared value: a worker who forward-dates it past a blocker's
+    release evades this, a stated limit.
+
     ``task_ref`` may be a comment on an issue or on a pull request's conversation (a consumer repository's task
     record is often the pull request itself). With ``repo``, the repository the work is in, a claim with a Task line
     must be on a record in that repository: a claim names paths in its own repository."""
@@ -786,28 +795,62 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
     lineage.sort(key=lambda o: o["id"])
     if changes is None:
         changes = [(worked_at, files or [])]
-    per_file, uncovered, historical = {}, [], False
-    for when, paths in changes:
+    changes = [tuple(ch) if len(ch) == 3 else (None, *ch) for ch in changes]
+    per_file, uncovered, lost, historical = {}, [], [], False
+    refusal: dict[tuple[int, str], str | None] = {}
+    for sha, when, paths in changes:
         for f in paths:
             ok = [o for o in lineage if _covers(o["exclusive"] + o["shared"], f)
                   and when and o["created_at"] <= when and (o["state"] == "active" or when < (o.get("ended_at") or ""))]
             if not ok:
-                uncovered.append({"file": f, "committed_at": when})
+                uncovered.append({"file": f, **({"commit": sha} if sha else {}), "committed_at": when})
                 continue
+            for o in ok:
+                if (o["id"], when) not in refusal:
+                    refusal[(o["id"], when)] = _refusal_at(items, o["id"], when)
+            fit = [o for o in ok if refusal[(o["id"], when)] is None]
+            if not fit:
+                lost.append({"file": f, **({"commit": sha} if sha else {}), "committed_at": when, "claim": ok[-1]["id"],
+                             "reason": refusal[(ok[-1]["id"], when)]})
+                continue
+            ok = fit
             per_file[f] = ok[-1]["id"]
             historical |= all(o["state"] != "active" for o in ok) or not any(
                 o["state"] == "active" and _covers(o["exclusive"] + o["shared"], f) for o in lineage)
     out = {"claim": cid, "lineage": [{"claim": o["id"], "state": o["state"], "created_at": o["created_at"],
                                       "ended_at": o.get("ended_at"), "ended_by": o.get("ended_by")} for o in lineage],
-           "covered_by": per_file, "uncovered": uncovered,
+           "covered_by": per_file, "uncovered": uncovered, "lost": lost,
            "holders_now": {f: sorted({o["holder"] for o in claims.values() if o["state"] == "active" and o["holder"]
                                       and _covers(o["exclusive"] + o["shared"], f)})
-                           for _, paths in changes for f in paths}}
+                           for _, _, paths in changes for f in paths}}
     if uncovered:
         return dict(out, result="fail", assurance="none",
                     reason="no claim of this session's lineage covered these files when they were committed")
+    if lost:
+        return dict(out, result="fail", assurance="none",
+                    reason="a claim numbered earlier held these files when they were committed, so the covering claim "
+                           "could not be admitted on the record as it stood then")
     kind = "admitted-historical" if historical else "admitted-current"
     return dict(out, result="pass", assurance=kind, reason=ASSURANCE[kind])
+
+
+def _refusal_at(items: list[dict], cid: int, when: str) -> str | None:
+    """Why claim ``cid`` could not be admitted on the record as it stood at ``when``, or None if it could.
+
+    The record then is every comment created by ``when`` that a reader could find: a consumer repository's comments,
+    the index, the claim's own record, and the Kernel records named by an index line created by then. A claim on a
+    record indexed later could not have been seen, so it blocks nothing done before its index line."""
+    findable = {f"{KERNEL}#{INDEX_ISSUE}".casefold()}
+    findable |= {i["issue"].casefold() for i in items if i["id"] == cid}
+    findable |= {f"{r}#{n}".casefold() for i in items if i["kind"] == "index" and i["created_at"] <= when
+                 for r, n in i.get("records", [])}
+    then = [i for i in items if i["created_at"] <= when
+            and (i["repo"] != KERNEL.casefold() or i["issue"].casefold() in findable)]
+    try:
+        decide(resolve(then), cid)
+    except Refused as exc:
+        return str(exc)
+    return None
 
 
 def pr_contribution(repo: str, number: int, source: Source) -> dict:
@@ -854,7 +897,8 @@ def pr_contribution(repo: str, number: int, source: Source) -> dict:
             return {"result": "not_run", "assurance": "none",
                     "reason": f"commit {c['sha']} lists 300 or more files; the commit API pages them and this check "
                               "reads one page"}
-        changes.append((detail["commit"]["committer"]["date"], [f["filename"] for f in detail.get("files") or []]))
+        changes.append((c["sha"], detail["commit"]["committer"]["date"],
+                        [f["filename"] for f in detail.get("files") or []]))
     coord = receipt.get("coordination") or {}
     out = contribution(coord.get("task_ref", ""), coord.get("session_id", ""), source, changes=changes, repo=repo)
     return dict(out, pr=number, head=pr["head"]["sha"],

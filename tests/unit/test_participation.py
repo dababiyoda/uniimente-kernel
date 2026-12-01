@@ -745,3 +745,69 @@ def test_pr_contribution_does_not_judge_what_the_api_cannot_list(monkeypatch):
     many = pr_server(monkeypatch, few, lambda k: [f"scripts/f{i}.py" for i in range(300 if k == 1 else 1)])
     out = P.pr_contribution(REPO, 7, many)
     assert out["result"] == "not_run" and "300 or more files" in out["reason"]
+
+
+REF500 = f"https://github.com/{REPO}/issues/500#issuecomment-"
+
+
+def at(c, stamp):
+    return dict(c, created_at=stamp)
+
+
+def test_work_under_a_claim_that_lost_to_an_earlier_one_is_not_accepted():
+    """The race the hook cannot close: B's read missed A's earlier claim, B was admitted and pushed. Before round 3
+    the contribution check never evaluated exclusivity, and B's work passed as admitted-current."""
+    a = at(checkin(1000001, A, "T-1/a", "`scripts/a.py`"), "2026-11-22T15:00:00Z")
+    b = at(checkin(1000002, B, "T-2/b", "`scripts/a.py`"), "2026-11-22T15:00:05Z")
+    out = P.contribution(REF500 + "1000002", B, source([a, b]), ["scripts/a.py"], "2026-11-22T15:10:00Z")
+    assert out["result"] == "fail" and out["lost"][0]["file"] == "scripts/a.py"
+    assert "held by session_01AAAA" in out["lost"][0]["reason"]
+    mine = P.contribution(REF500 + "1000001", A, source([a, b]), ["scripts/a.py"], "2026-11-22T15:10:00Z")
+    assert mine["result"] == "pass" and mine["lost"] == []
+
+
+def test_after_the_earlier_claim_is_released_only_later_work_is_accepted():
+    a = at(checkin(1000001, A, "T-1/a", "`scripts/a.py`"), "2026-11-22T15:00:00Z")
+    b = at(checkin(1000002, B, "T-2/b", "`scripts/a.py`"), "2026-11-22T15:00:05Z")
+    rel = at(other(1000003, P.RELEASE, "- Claim: 1000001", f"- Session: {A}"), "2026-11-22T15:30:00Z")
+    early = P.contribution(REF500 + "1000002", B, source([a, b, rel]), ["scripts/a.py"], "2026-11-22T15:10:00Z")
+    late = P.contribution(REF500 + "1000002", B, source([a, b, rel]), ["scripts/a.py"], "2026-11-22T15:40:00Z")
+    assert early["result"] == "fail" and early["lost"]
+    assert late["result"] == "pass" and late["assurance"] == "admitted-current"
+
+
+def test_a_claim_on_a_record_indexed_after_the_commit_blocks_only_later_work():
+    """A on #501 was posted first but its record was indexed at 15:30. Work B committed at 15:10 could not have seen
+    it and stands; work committed after the index line does not."""
+    a = dict(at(checkin(1000001, A, "T-1/a", "`scripts/a.py`"), "2026-11-22T15:00:00Z"),
+             html_url=f"https://github.com/{REPO}/issues/501#issuecomment-1000001")
+    b = at(checkin(1000002, B, "T-2/b", "`scripts/a.py`"), "2026-11-22T15:00:05Z")
+    idx = at(other(999001, P.INDEX, "- Task record: #501"), "2026-11-22T15:30:00Z")
+    src = lambda: source([b], [idx], {f"{REPO}#501": [a]})  # noqa: E731
+    assert P.contribution(REF500 + "1000002", B, src(), ["scripts/a.py"], "2026-11-22T15:10:00Z")["result"] == "pass"
+    assert P.contribution(REF500 + "1000002", B, src(), ["scripts/a.py"], "2026-11-22T15:40:00Z")["result"] == "fail"
+
+
+def test_every_finding_names_its_commit():
+    a = at(checkin(1000001, A, "T-1/a", "`scripts/a.py`"), "2026-11-22T15:00:00Z")
+    out = P.contribution(REF500 + "1000001", A, source([a]), changes=[
+        ("c0ffee" * 6 + "0000", "2026-11-22T15:10:00Z", ["scripts/a.py"]),
+        ("deadbe" * 6 + "0000", "2026-11-22T15:11:00Z", ["docs/b.md"])])
+    assert out["uncovered"] == [{"file": "docs/b.md", "commit": "deadbe" * 6 + "0000",
+                                 "committed_at": "2026-11-22T15:11:00Z"}]
+
+
+def test_pr_contribution_names_the_commit_of_an_uncovered_file(monkeypatch):
+    shas = [f"{k:040x}" for k in range(3)]
+    out = P.pr_contribution(REPO, 7, pr_server(monkeypatch, shas, lambda k: ["docs/x.md" if k == 1 else "scripts/a.py"]))
+    assert out["result"] == "fail" and out["uncovered"][0]["commit"] == shas[1]
+
+
+def test_the_recorded_round2_verdicts_are_unchanged_by_the_arbiter():
+    """Guard: the arbiter changes no verdict on the real #346 record of round 2."""
+    src = P.Source(json.loads(ROUND2.read_text()))
+    w2 = "session_01KucyfnQL2Z7WrrYbfrzNkh"
+    out = P.contribution(REF + "7081945632", w2, src, changes=[
+        ("2026-11-22T16:03:13Z", ["docs/collaboration/RECOVERY.md"]),
+        ("2026-11-22T16:17:46Z", ["docs/collaboration/RECOVERY.md"])])
+    assert out["result"] == "pass" and out["assurance"] == "admitted-historical" and out["lost"] == []

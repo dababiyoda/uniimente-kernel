@@ -388,20 +388,21 @@ def test_a_legacy_check_in_is_declared_coordination_not_admission():
 
 
 def test_pr_contribution_judges_each_commit_and_leaves_a_stacked_dependency_to_its_own_pr(monkeypatch):
+    # The PR's repository was the placeholder "r" until round 3; a claim must now be in the PR's repository.
     receipt = {"version": 2, "coordination": {"task_ref": REF + "7080533127", "session_id": T3A}}
     body = "x\n<!-- uniimente:receipt -->\n```json\n" + json.dumps(receipt) + "\n```\n<!-- /uniimente:receipt -->\n"
-    objects = {"repos/r/pulls/348": {"body": body, "head": {"sha": "bbb"}, "base": {"ref": "cand"}},
-               "repos/r/commits/bbb": {"parents": [{}], "commit": {"committer": {"date": "2026-11-22T14:29:26Z"}},
+    objects = {f"repos/{REPO}/pulls/348": {"body": body, "head": {"sha": "bbb"}, "base": {"ref": "cand"}},
+               f"repos/{REPO}/commits/bbb": {"parents": [{}], "commit": {"committer": {"date": "2026-11-22T14:29:26Z"}},
                                        "files": [{"filename": f} for f in WORK]}}
-    lists = {"repos/r/pulls/348/commits?per_page=100": [{"sha": "aaa"}, {"sha": "bbb"}],
-             "repos/r/pulls?state=open&base=cand&per_page=100": [{"number": 340, "head": {"sha": "aaa"}}]}
+    lists = {f"repos/{REPO}/pulls/348/commits?per_page=100": [{"sha": "aaa"}, {"sha": "bbb"}],
+             f"repos/{REPO}/pulls?state=open&base=cand&per_page=100": [{"number": 340, "head": {"sha": "aaa"}}]}
     monkeypatch.setattr(P, "_get_obj", lambda path: (objects.get(path), "fake"))
     monkeypatch.setattr(P, "_get", lambda path: (lists.get(path), "fake"))
-    out = P.pr_contribution("r", 348, replay())
+    out = P.pr_contribution(REPO, 348, replay())
     assert out["result"] == "pass" and out["assurance"] == "admitted-historical"
     assert out["attributed_to"] == {"aaa": 340}
     monkeypatch.setattr(P, "_get", lambda path: (None, "fake"))
-    assert P.pr_contribution("r", 348, replay())["result"] == "not_run"
+    assert P.pr_contribution(REPO, 348, replay())["result"] == "not_run"
 
 
 # ---------------------------------------------------------------- maintainer recovery of a stale claim
@@ -547,3 +548,106 @@ def test_the_recorded_trial_comments_read_as_before_except_the_index_task_now_re
                 if old != new:
                     changed.add(c["id"])
     assert changed == {7080376669}
+
+
+DALEOBANKS = "dababiyoda/DALEOBANKS"
+ROUND2_CONSUMER = Path(__file__).resolve().parents[1] / "fixtures" / "participation" / "daleobanks-trial3-round2.json"
+C_SESSION, HOLDER = "session_01KucyfkisBzDig7pTAdU2vr", "session_01KucyfnCuSTnjx5Fa6T4A3d"
+ENTRY = "`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`"
+
+
+def consumer(cid, session, task, exclusive, number=76, at="2026-11-22T15:00:00Z"):
+    c = checkin(cid, session, task, exclusive)
+    return dict(c, created_at=at, html_url=f"https://github.com/{DALEOBANKS}/pull/{number}#issuecomment-{cid}",
+                issue_url=f"https://api.github.com/repos/{DALEOBANKS}/issues/{number}")
+
+
+def round2_consumer(*extra):
+    data = json.loads(ROUND2_CONSUMER.read_text())
+    data[f"{DALEOBANKS}#*"] = data[f"{DALEOBANKS}#*"] + list(extra)
+    return P.Source(data)
+
+
+def test_the_index_is_the_kernels_whatever_GITHUB_REPOSITORY_says(monkeypatch, repo):
+    """Found by the round-2 review: in a consumer's CI, GITHUB_REPOSITORY made the index that repository's #96."""
+    import importlib
+    monkeypatch.setenv("GITHUB_REPOSITORY", DALEOBANKS)
+    try:
+        importlib.reload(P)
+        assert P.INDEX_REF == ("dababiyoda/uniimente-kernel", 96)
+        src = P.Source({"dababiyoda/uniimente-kernel#500": [checkin(1000001, A, "T-1/a", "`scripts/`")],
+                        "dababiyoda/uniimente-kernel#96": []})
+        rec = P.admit(("dababiyoda/uniimente-kernel", 500), 1000001, src, cwd=str(repo), write=False)
+        assert [r["issue"] for r in rec["reads"]] == ["dababiyoda/uniimente-kernel#96", "dababiyoda/uniimente-kernel#500"]
+    finally:
+        monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+        importlib.reload(P)
+
+
+def test_claims_conflict_only_within_one_repository(repo):
+    """Paths are relative to their repository: a DALEOBANKS claim on `AGENTS.md`, indexed on #96, held the Kernel's
+    `AGENTS.md` before round 3 (reproduced: 'held by ... under claim 1000001')."""
+    theirs = consumer(1000001, A, "T-9/x", "`AGENTS.md`")
+    index = other(999000, P.INDEX, f"- Task record: {DALEOBANKS}#76")
+    src = source([checkin(1000002, B, "T-1/a", "`AGENTS.md`")], [index], {f"{DALEOBANKS}#76": [theirs]})
+    assert P.admit((REPO, 500), 1000002, src, cwd=str(repo), write=False)["claim"] == 1000002
+    same = source([checkin(1000001, A, "T-9/x", "`AGENTS.md`"), checkin(1000002, B, "T-1/a", "`AGENTS.md`")])
+    with pytest.raises(P.Refused, match="held by session_01AAAA"):
+        P.admit((REPO, 500), 1000002, same, cwd=str(repo), write=False)
+
+
+def test_a_consumer_task_record_needs_no_kernel_board(repo):
+    """Trial 3, round 2: the consumer session could not reach the Kernel's issues, so every admission it tried was
+    'incomplete: ...#96'. A consumer's own issue or pull request is now its task record."""
+    src = P.Source({f"{DALEOBANKS}#*": [consumer(1000001, A, "T-1/a", "`docs/`", number=120)]})
+    rec = P.admit((DALEOBANKS, 120), 1000001, src, cwd=str(repo), write=False)
+    assert rec["task_record"] == f"{DALEOBANKS}#120"
+    assert [r["issue"] for r in rec["reads"]] == [f"{DALEOBANKS}#*"]
+
+
+def test_a_consumer_check_in_conflicts_with_an_earlier_one_anywhere_in_its_repository(repo):
+    """Scenario B's route: with the holder's check-in on #76's thread (posted first), C's real check-in 7081753481,
+    on the same thread and the same four entry files, is refused and names the holder. Before round 3 it could
+    not be decided at all from a consumer session (the Kernel board was unreadable)."""
+    holder = consumer(7081700000, HOLDER, "ENTRY-20261113/daleobanks", ENTRY)
+    with pytest.raises(P.Refused, match=f"held by {HOLDER}"):
+        P.admit((DALEOBANKS, 76), 7081753481, round2_consumer(holder), cwd=str(repo), write=False)
+    elsewhere = consumer(7081700000, HOLDER, "ENTRY-20261113/daleobanks", ENTRY, number=40)
+    with pytest.raises(P.Refused, match=f"held by {HOLDER}"):
+        P.admit((DALEOBANKS, 76), 7081753481, round2_consumer(elsewhere), cwd=str(repo), write=False)
+    assert P.admit((DALEOBANKS, 76), 7081753481, round2_consumer(), cwd=str(repo), write=False)["claim"] == 7081753481
+
+
+def test_a_claim_is_admitted_only_on_its_own_record(repo):
+    src = P.Source({f"{DALEOBANKS}#*": [consumer(1000001, A, "T-1/a", "`docs/`", number=120)]})
+    with pytest.raises(P.Refused, match="is on dababiyoda/DALEOBANKS#120, not on dababiyoda/DALEOBANKS#76"):
+        P.admit((DALEOBANKS, 76), 1000001, src, cwd=str(repo), write=False)
+
+
+def test_a_task_ref_on_a_pull_request_thread_is_read():
+    """C's receipt on DALEOBANKS #97 cites its check-in on #76's conversation; before round 3: 'task_ref is not an
+    issue comment URL'."""
+    ref = f"https://github.com/{DALEOBANKS}/pull/76#issuecomment-7081753481"
+    out = P.contribution(ref, C_SESSION, round2_consumer(), ["AGENTS.md"], "2026-11-22T16:02:02Z", repo=DALEOBANKS)
+    assert out["result"] == "pass" and out["assurance"] == "admitted-current"
+
+
+def test_work_in_one_repository_cannot_cite_a_claim_on_another():
+    ref = f"https://github.com/{DALEOBANKS}/pull/76#issuecomment-7081753481"
+    out = P.contribution(ref, C_SESSION, round2_consumer(), ["AGENTS.md"], "2026-11-22T16:02:02Z", repo=REPO)
+    assert out["result"] == "fail" and "is on dababiyoda/DALEOBANKS" in out["reason"]
+
+
+def test_status_counts_a_concern_only_in_the_task_records_repository():
+    theirs = consumer(1000001, A, "T-9/x", "`AGENTS.md`")
+    index = other(999000, P.INDEX, f"- Task record: {DALEOBANKS}#76")
+    out = P.status((REPO, 500), source([], [index], {f"{DALEOBANKS}#76": [theirs]}), None, ["AGENTS.md"])
+    assert out["coverage"] == "complete" and out["claims"] == []
+
+
+def test_the_pr_option_names_a_pull_request_in_any_repository(monkeypatch):
+    seen = []
+    monkeypatch.setattr(P, "pr_contribution", lambda r, n, s: seen.append((r, n)) or {"result": "pass"})
+    assert P.main(["contribution", "--pr", f"{DALEOBANKS}#97"]) == 0
+    assert P.main(["contribution", "--pr", "347"]) == 0
+    assert seen == [(DALEOBANKS, 97), (REPO, 347)]

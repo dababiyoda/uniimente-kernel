@@ -53,8 +53,12 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "dababiyoda/uniimente-kernel")
+KERNEL = "dababiyoda/uniimente-kernel"
+# The repository a bare `#N` or `--pr N` names (CI sets it). The index is always the Kernel's #96: before round 3,
+# a consumer's CI resolved the index to its own #96, a wrong read that looked complete (found by the round-2 review).
+REPO = os.environ.get("GITHUB_REPOSITORY", KERNEL)
 INDEX_ISSUE = 96
+INDEX_REF = (KERNEL, INDEX_ISSUE)
 FRESH_MINUTES = 30
 PAGE = 100
 MAX_PAGES = 30          # 3,000 comments per issue; more is reported as truncated
@@ -150,7 +154,8 @@ def session_of(body: str) -> tuple[str | None, str]:
 def parse(comment: dict, issue: str) -> dict:
     body = comment.get("body") or ""
     head = body.lstrip().splitlines()[0].strip() if body.strip() else ""
-    item = {"id": int(comment["id"]), "issue": issue, "url": comment.get("html_url", ""),
+    item = {"id": int(comment["id"]), "issue": issue, "repo": issue.split("#")[0].casefold(),
+            "url": comment.get("html_url", ""),
             "created_at": comment.get("created_at", ""), "login": (comment.get("user") or {}).get("login", "")}
     if head == CHECKIN:
         key = task_key(_first(TASK_RE, body))
@@ -167,7 +172,7 @@ def parse(comment: dict, issue: str) -> dict:
         item.update(kind="handoff", claims=_ids(_first(CLAIM_RE, body)), frm=_one(_first(FROM_RE, body)),
                     to=_one(_first(TO_RE, body)))
     elif head == INDEX:
-        item.update(kind="index", records=[(m["repo"] or REPO, int(m["n"]))
+        item.update(kind="index", records=[(m["repo"] or KERNEL, int(m["n"]))
                                            for m in ISSUE_RE.finditer(_first(RECORD_RE, body))],
                     task=(task_key(_first(TASK_RE, body)) or (None,))[0])
     elif head == RECOVERY:
@@ -224,6 +229,39 @@ class Source:
         raise Refused(f"incomplete: {repo}#{number} has more than {len(out)} comments; read was truncated")
 
 
+    def repo_comments(self, repo: str) -> list[tuple[dict, str]]:
+        """Every issue and pull-request comment of ``repo``, each with the record it is on (``owner/repo#N``).
+
+        A consumer repository has no index: its task records are its own issues and pull requests, and a check-in
+        on any of them can hold a file there, so the whole repository is read."""
+        key = f"{repo}#*"
+        if self.offline is not None:
+            if key not in self.offline:
+                self.reads.append({"issue": key, "status": "unavailable", "how": "offline file"})
+                raise Refused(f"incomplete: {key} is not in the offline file")
+            data = self.offline[key]
+            self.reads.append({"issue": key, "status": "complete", "how": "offline file", "count": len(data)})
+            return [(c, _record_of(c, repo)) for c in data]
+        out: list[dict] = []
+        for page in range(1, MAX_PAGES + 1):
+            batch, how = _get(f"repos/{repo}/issues/comments?per_page={PAGE}&page={page}")
+            if batch is None:
+                self.reads.append({"issue": key, "status": "unavailable", "how": how})
+                raise Refused(f"incomplete: could not read the comments of {repo} ({how})")
+            out.extend(batch)
+            if len(batch) < PAGE:
+                self.reads.append({"issue": key, "status": "complete", "how": how, "count": len(out)})
+                return [(c, _record_of(c, repo)) for c in out]
+        self.reads.append({"issue": key, "status": "truncated", "how": "page limit", "count": len(out)})
+        raise Refused(f"incomplete: {repo} has more than {len(out)} comments; read was truncated")
+
+
+def _record_of(comment: dict, repo: str) -> str:
+    n = re.search(r"/issues/(\d+)$", comment.get("issue_url") or "") or re.search(
+        r"/(?:issues|pull)/(\d+)#", comment.get("html_url") or "")
+    return f"{repo}#{n[1]}" if n else f"{repo}#?"
+
+
 def _get(path: str) -> tuple[list | None, str]:
     for how, cmd in (("gh api", ["gh", "api", path]),
                      ("public REST API", ["curl", "-fsS", "--max-time", "20", f"https://api.github.com/{path}"])):
@@ -243,8 +281,14 @@ def _get(path: str) -> tuple[list | None, str]:
 
 # ---------------------------------------------------------------- the decision
 
-def board(source: Source, task_issue: tuple[str, int], index: tuple[str, int] | None) -> list[dict]:
-    """Every parsed comment of the task issue, the index and each task issue the index names."""
+def board(source: Source, task_issue: tuple[str, int], index: tuple[str, int] | None = INDEX_REF) -> list[dict]:
+    """Every parsed comment of the task issue, the index and each task issue the index names.
+
+    A task record outside the Kernel is read with every comment of its repository instead, and the Kernel index is
+    not read: claims conflict only within one repository, and a consumer session may be unable to reach the Kernel's
+    API (trial 3, round 2). Dependencies on Kernel tasks are therefore not resolved from a consumer record."""
+    if task_issue[0].casefold() != KERNEL.casefold():
+        return [parse(c, key) for c, key in source.repo_comments(task_issue[0])]
     issues = [task_issue]
     items: list[dict] = []
     if index:
@@ -327,6 +371,8 @@ def decide(claims: dict[int, dict], mine: int) -> dict:
     for other in claims.values():
         if other["id"] == mine or other["state"] != "active" or other["holder"] == me["holder"]:
             continue
+        if other["repo"] != me["repo"]:
+            continue        # paths name files in their own repository: `AGENTS.md` here is not `AGENTS.md` there
         if not other["holder"] or not other["task"]:
             # A claim that names no session or task can never be admitted, so it holds nothing; it is reported.
             if any(overlap(o, m) for o in other["exclusive"] for m in me["exclusive"]):
@@ -398,9 +444,13 @@ def iso(t: datetime) -> str:
 
 
 def admit(task_issue: tuple[str, int], claim: int, source: Source, cwd: str = ".",
-          index: tuple[str, int] | None = (REPO, INDEX_ISSUE), write: bool = True) -> dict:
+          index: tuple[str, int] | None = INDEX_REF, write: bool = True) -> dict:
     items = board(source, task_issue, index)
     claims = resolve(items)
+    record = f"{task_issue[0]}#{task_issue[1]}"
+    if claim in claims and claims[claim]["issue"].casefold() != record.casefold():
+        raise Refused(f"claim {claim} is on {claims[claim]['issue']}, not on {record}; admit it with "
+                      f"--issue {claims[claim]['issue']}")
     verdict = decide(claims, claim)
     me = claims[claim]
     where = worktree_of(cwd)
@@ -605,7 +655,7 @@ def status(task_issue, source: Source, task: str | None, concern: list[str]) -> 
     """The task-specific answer: coverage, claims matching the task, subtask, concern or a dependency."""
     out = {"coverage": "complete", "reads": None, "claims": [], "unresolved": []}
     try:
-        items = board(source, task_issue, (REPO, INDEX_ISSUE))
+        items = board(source, task_issue, INDEX_REF)
     except Refused as exc:
         out.update(coverage="incomplete", reason=str(exc), reads=source.reads)
         return out
@@ -618,7 +668,8 @@ def status(task_issue, source: Source, task: str | None, concern: list[str]) -> 
             why.append("same parent task" + (" and subtask" if want[1] and c["subtask"] == want[1] else ""))
         if want and re.search(rf"\b{re.escape(want[0])}\b", c.get("depends") or ""):
             why.append("depends on this task")
-        hits = sorted({e for e in c["exclusive"] + c["shared"] for q in concern if overlap(e, q)})
+        here = c["repo"] == task_issue[0].casefold()
+        hits = sorted({e for e in c["exclusive"] + c["shared"] for q in concern if here and overlap(e, q)})
         if hits:
             why.append("concern " + ", ".join(hits))
         if not (want or concern):
@@ -651,7 +702,8 @@ ASSURANCE = {
 
 
 def contribution(task_ref: str, session: str, source: Source, files: list[str] | None = None,
-                 worked_at: str | None = None, changes: list[tuple[str | None, list[str]]] | None = None) -> dict:
+                 worked_at: str | None = None, changes: list[tuple[str | None, list[str]]] | None = None,
+                 repo: str | None = None) -> dict:
     """At contribution acceptance: what authorized the work when it was done, and what holds it now.
 
     ``changes`` lists (commit time, files) pairs, one per commit; ``files`` and ``worked_at`` are the single-commit
@@ -662,13 +714,17 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
     - ``admitted-current``: every file is held now by an active claim of the lineage.
     - ``admitted-historical``: every file was covered when it was committed, and some covering claim has since
       ended (released or handed off). That is evidence of past authority, not a current admission.
-    A later release never rewrites the earlier evidence. Work outside every covering claim's life is ``none``."""
-    m = re.search(r"github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)#issuecomment-(\d+)", task_ref or "")
+    A later release never rewrites the earlier evidence. Work outside every covering claim's life is ``none``.
+
+    ``task_ref`` may be a comment on an issue or on a pull request's conversation (a consumer repository's task
+    record is often the pull request itself). With ``repo``, the repository the work is in, a claim with a Task line
+    must be on a record in that repository: a claim names paths in its own repository."""
+    m = re.search(r"github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/(\d+)#issuecomment-(\d+)", task_ref or "")
     if not m:
-        return {"result": "fail", "assurance": "none", "reason": "task_ref is not an issue comment URL"}
+        return {"result": "fail", "assurance": "none", "reason": "task_ref is not an issue or pull request comment URL"}
     cid = int(m[3])
     try:
-        items = board(source, (m[1], int(m[2])), (REPO, INDEX_ISSUE))
+        items = board(source, (m[1], int(m[2])), INDEX_REF)
     except Refused as exc:
         return {"result": "not_run", "assurance": "none", "reason": str(exc)}
     claims = resolve(items)
@@ -682,6 +738,9 @@ def contribution(task_ref: str, session: str, source: Source, files: list[str] |
                 "reason": f"claim {cid} names no session or task ({c.get('session_reason') or 'no Task line'})"}
     if c["session"] != session:
         return {"result": "fail", "assurance": "none", "reason": f"claim {cid} was posted by {c['session']}, not {session}"}
+    if repo and m[1].casefold() != repo.casefold():
+        return {"result": "fail", "assurance": "none", "claim": cid,
+                "reason": f"claim {cid} is on {m[1]}, and its paths name files there; the work is in {repo}"}
     lineage = sorted((o for o in claims.values() if o["session"] == session and o["task"] == c["task"]
                       and o["subtask"] == c["subtask"]), key=lambda o: o["id"])
     # A claim handed to this lineage and accepted by one of its check-ins is part of it: the work its holder did
@@ -757,7 +816,7 @@ def pr_contribution(repo: str, number: int, source: Source) -> dict:
             continue        # a merge brings others' reviewed work; its own resolution edits are a stated limit
         changes.append((detail["commit"]["committer"]["date"], [f["filename"] for f in detail.get("files") or []]))
     coord = receipt.get("coordination") or {}
-    out = contribution(coord.get("task_ref", ""), coord.get("session_id", ""), source, changes=changes)
+    out = contribution(coord.get("task_ref", ""), coord.get("session_id", ""), source, changes=changes, repo=repo)
     return dict(out, pr=number, head=pr["head"]["sha"],
                 attributed_to={sha[:8]: n for sha, n in attributed.items()})
 
@@ -791,7 +850,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--session")
             p.add_argument("--files", nargs="*")
             p.add_argument("--worked-at", help="the work's commit time, ISO 8601 UTC")
-            p.add_argument("--pr", type=int, help="read task_ref, session, files and commit time from this PR")
+            p.add_argument("--pr", help="N or owner/repo#N: read task_ref, session, files and commit times from "
+                                        "this pull request")
     sub.add_parser("hook")
     sub.add_parser("resume")
     args = ap.parse_args(argv)
@@ -804,7 +864,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(status(_issue(args.issue), source, args.task, args.concern), indent=2))
         return 0
     if args.cmd == "contribution":
-        out = (pr_contribution(REPO, args.pr, source) if args.pr else
+        out = (pr_contribution(*_issue(args.pr), source) if args.pr else
                contribution(args.task_ref, args.session, source, args.files, args.worked_at))
         print(json.dumps(out, indent=2))
         return 0 if out["result"] == "pass" else (2 if out["result"] == "not_run" else 1)

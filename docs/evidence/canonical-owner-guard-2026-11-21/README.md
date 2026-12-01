@@ -260,6 +260,8 @@ mention: `greg.autonomy.regress`, candidate side B of the undecided OWN-FN-AUTON
 entry of OWN-FN-REGRESSION-CLOSING (and pinned there). As instructed, that rule was not weakened and not committed,
 and no registry entry was changed to make it pass. So an EXISTING decided record can still take a new alternate (or
 distinct entry) that names an undecided record's candidate, with no test change: a stated limit below.
+(2026-12-01: closed by `cross_record_problems`, with the two mentions above held by `PINNED`; see "MW-C remainder
+(2026-12-01)" below. The text above is kept as the round-6 record.)
 
 **History guard** (`kept_for_problems`, section 76). A forward guard: every HISTORICAL or RETIRED alternate whose
 module or qualname is still defined in the tree carries `kept_for`, exactly one of:
@@ -631,7 +633,8 @@ The `_deliver` question below applies to both.
   distinct entry there exempts a name from guard 3's name checks. Since round 6 a new record of either kind fails
   until it is in `PINNED` (and, if undecided, in `UNDECIDED_ENTRIES`). Not closed (B2's cross-record rule was stopped,
   above): an existing decided record can take a new alternate or distinct entry that names an undecided record's
-  candidate, for example recording side B as an alternate of some decided record, with no test change. A ruling
+  candidate, for example recording side B as an alternate of some decided record, with no test change (closed on
+  2026-12-01 for any name another record claims: "MW-C remainder (2026-12-01)" below). A ruling
   record written in the same diff clears a founder decision (`ruling_problems` cannot authenticate the founder; the
   2026-10-30 record states it).
 - **Each real file once.** A file reachable by several paths is read at one of them (`_once`). Guard 2 resolves a
@@ -702,6 +705,139 @@ one preference lookup with the key as a parameter), or record them (a `BODY_EXEM
 it is a different function, or a registry entry naming the shared helper), or decide that the method threshold must be
 higher than 25 nodes. That is the integrator's or the founder's call. Until it is made, the methods of registered
 classes stay uncompared, a stated limit above.
+
+## MW-C remainder (2026-12-01)
+
+Test-only follow-up on this branch at head `52b01276`, nothing committed or pushed by the builder. Four files changed:
+the guard test, `tests/unit/test_provenance_digests.py`, the mutant gate and this README. No runtime module, no
+registry entry, no YAML text and no acceptance file changed. Design source: the MW-C-remainder lane of the
+2026-12-01 phase-1 review (observations O5-O17 and proposal items 3a, 4 and 6); its runtime migrations, `_deliver`
+move, crosswalk and YAML edits were left out on purpose (below).
+
+**Added: the cross-record rule (B2's second half).** `cross_record_problems` and
+`test_a_claimed_name_is_no_other_records_canonical_candidate_or_alternate_and_only_a_pinned_distinct_entry`. A
+(module, qualname) that one record names as canonical or candidate (`CLAIMING`) is no other record's canonical,
+candidate or alternate, and another record names it as a distinct entry only where that record's own
+`PINNED[...]["distinct"]` holds the entry for that module. A class and its members count as one name, in either
+direction; an alternate with no qualnames names every name in its module. This closes the round-6 limit "an existing
+decided record can take a new alternate or distinct entry naming an undecided record's candidate", and also stops a
+decided record taking another decided record's canonical function as its alternate, which `pin_problems` left free.
+Since the round-3 review below, names are compared where they are defined (`_resolved`, through the guard's own
+`origin`: package re-exports and a module's imported names, up to four hops), so an entry written at a module that
+only imports a claimed name names it too; the `PINNED` allowance is still read as written. The allowance for `PINNED`
+distinct entries is a design choice for review: the strict rule would need the two true, pinned disclaimers below
+deleted. Measured:
+
+| Measure | Result |
+|---|---|
+| Live registry (8 records) | 0 problems |
+| Same, with `pinned={}` (positive control) | 2: OWN-FN-REGRESSION-CLOSING's distinct `greg.autonomy.regress` and `autonomy.levels.AutonomyAuthority.regress`, both held by `PINNED` |
+| Registries of open heads #305 `b4a53fa7`, #314 `6608b774`, #299 `31e80c0e` | 0 each (re-run after the round-3 fixes, each against its own tree) |
+| The line head `691935aa` (its own registry and tree, and this registry against its tree) | 0 each; with `pinned={}` the same 2 |
+| In-test fixtures: `greg.gravity.step` as an ALTERNATE of OWN-FN-COMMERCE-CLOSURE; an unpinned distinct `egregore.goals GoalRegistry.get` in OWN-FN-INBOX-TRANSPORT; a claimed `OrganManifest.digest` against the RESEARCH alternate `OrganManifest`; a distinct `greg.autonomy.regress` in a record PINNED does not hold it for; a pinned name in another module | exactly 1 problem each |
+| In-test fixtures: a whole-module alternate `greg.gravity` | 2 (`select`, `step`) |
+| In-test fixtures (round 3): an entry where the name is only imported: `greg.goal_gravity GoalRegistry` and `GoalRegistry.get` (distinct), `acceptance.claims LADDER` (distinct, and as a commerce ALTERNATE), `greg.cli send_signed` (commerce ALTERNATE); the PINNED regression names as an ALTERNATE, and `AutonomyAuthority.promote` as a distinct entry | exactly 1 problem each |
+| In-test fixtures (round 3): a candidate `greg.organs exchange` in the goal runtime; a canonical `greg.cli send_signed` in commerce; a distinct `OrganManifest` beside the teams record's pinned ALTERNATE of that name | 2 each, both records (or both entries) named |
+| Fail-before, YAML edited in a scratch copy, original 54 guard tests | `step` as commerce ALTERNATE, the unpinned `GoalRegistry.get`, the whole-module alternate: 54 passed each; after: only the new test fails |
+| Fail-before (round 3), scratch copy with the guard test as it stood before the round-3 fixes | `greg.goal_gravity GoalRegistry` and `acceptance.claims LADDER` as inbox distinct entries: 55 passed each; `greg.cli send_signed` as a commerce ALTERNATE: the new test passed (2 other guard tests fail on it). After: the new test fails on each |
+| Guard file | 55 tests (was 54); the new test runs in under 1 s |
+
+**Added: the default-JSON-digest ratchet.** `DEFAULT_RULE_KEPT`, `_default_rule_sites` and three tests in
+`tests/unit/test_provenance_digests.py`: `test_no_scope_hashes_sha256_jsons_default_rule_itself`,
+`test_default_rule_kept_list_only_shrinks` and `test_the_default_rule_scan_reads_the_expression_not_the_name`, and,
+since the round-3 review, four more (aliases and constants, run against `sha256_json`; chains, class bodies,
+annotations and walrus; the per-scope count; `cortex/evaluation/` and the sealed files). The older ratchet there reads
+module-level helpers by name. The new one reads the expression and counts it per scope: in any scope (a function or
+method at any depth, a class body, the module), each sha256 object fed `json.dumps(x, sort_keys=True,
+separators=(",", ":"))` encoded (directly, through local names, chained and tuple assignments included, or through the
+one `.update()` of a name bound to a constructor given no data) whose `hexdigest()` or `.digest().hex()` the scope
+takes on that same object. It reads `dumps` and `sha256` under the file's other names, keyword values and `**` dicts
+written as a name bound once to a literal (or `provenance.digests.COMPACT`), `sort_keys` as json reads it, and
+`.encode()`/`bytes()` only with an encoding that writes ASCII as ASCII. Its scope is its own: `tests/` and the lineage
+archive are skipped, `cortex/evaluation/` is read except the 9 files guard 4 treats as sealed (`sealed_files`), and
+`provenance/digests.py` is excluded. Each `DEFAULT_RULE_KEPT` entry is (count, reason), exact in both directions: a new
+site or one more copy in a kept scope fails, and so does a kept count the scope no longer reaches. Stated limits (in
+the test's comment): the text, bytes or hash object passed through a parameter, an attribute, a container, a helper or
+another scope; a name bound more than once or to a non-literal; a `**` built by a call; `json.JSONEncoder(...).encode`;
+one name bound to two hash objects in one scope. Measured:
+
+| Measure | Result |
+|---|---|
+| Sites on this tree and on the line head `691935aa` | 17 on each, one sha256 object each, the same 17 (the 15 files involved are byte-identical); drift on `691935aa`: none |
+| Helper-shaped (at most two statements) | 11: `OrganManifest.digest`, `OpportunitySpec.digest`, `AdvantageArchitecture.digest`, `_outcome_hash`, the three `inputs_digest`, `WorkflowPattern.hash`, `_digest` in `greg/cognition/genomes/search.py` and `solvers_d.py`, and (round 3) `digest` in `cortex/evaluation/natural_ops/extract.py` |
+| Inline in a larger scope, or a 3-statement helper (missed by the prototype's 2-statement scan) | 6: `AutonomyAuthority._verified_grant`, `DevelopmentalProgramExecutor.run`, `AdvantageFoundry.compile_architecture`, `compile_source` (foundry/systems/compiler.py), `venture_assessment` (greg/templates.py), `scripts/check_release_exclusions.py::_canonical` |
+| `DEFAULT_RULE_KEPT` reasons | D-1 (file hash recorded in completed genome-admission freezes): 8, one also D-2 (`OrganManifest.digest`); `PINNED`: 4 (`search._digest`, `solvers_d._digest`, `developmental/cdpe.py`, whose sweep runner refuses FROZEN_INPUT_CHANGED, and `natural_ops/extract.py`, whose current hash `docs/evidence/greg-natural-ops-2026-10-21/freeze.json` records); unmigrated, no freeze holds the current hash: 4 (`_verified_grant`, `compile_source`, `WorkflowPattern.hash`, and `venture_assessment`, whose earlier hash `29c20c68...` the completed v10 genome-admission freeze records); standalone script: 1 |
+| Fail-before, scratch copy, original 84 digest tests | a renamed module-level helper, a two-step property method, an inline site in a 5-statement function and a module-level lambda: 84 passed each; after: the new ratchet fails on each. A `KEPT` site migrated to `sha256_json`: 84 passed; after: the shrink test fails |
+| Fail-before (round 3), scratch copy with the digest test as it stood before the round-3 fixes, one plant at a time | `from hashlib import sha256 as X`, `from json import dumps as X`, both together, `H = hashlib.sha256`, `.digest().hex()`, `separators=SEP` (module), `separators=sep` (local), `separators=COMPACT`, `sort_keys=1`, `**CANON`, chained assignment, tuple unpacking, a new `cortex/evaluation/new_probe.py`, a second copy inside `venture_assessment`: 87 passed each; after: the new ratchet fails on each. The four false positives (a domain-separated hash, a raw digest fed to an HMAC, an md5 update beside an unrelated sha256, `.encode('utf-16')`): 2 tests failed each before; after: 91 passed |
+| Digest test file | 91 tests (84 before the remainder, 87 before round 3); about 9 s |
+| Open heads, each tree on its own | #305 `b4a53fa7` and #299 `31e80c0e` add `greg/intake.py::digest`, and #299 also `identity/machine_passport.py::_fold_head` (both real copies): composed with this, the ratchet fails until they import `sha256_json` or are recorded with a reason. #314 `6608b774` adds none (its tree lacks `_verified_grant` only because its base predates it) |
+
+So the "four real duplicates" of "Found evidence" above undercount the digest family: it is 17 scopes, not 4 (16
+before the round-3 review made the scan read `cortex/evaluation/`; the lane counted 10 with a two-statement scan).
+The `GoalRegistry` pair is a different rule and unchanged.
+
+**Mutants.** 15 B2 mutants in `scripts/ci/check_canonical_owner_guard_mutants.py`, marked MW-C remainder, each naming
+the new test: six registry edits (the three fail-before cases above; the organ-exchange canonical as the inbox
+record's ALTERNATE; `AutonomyAuthority` as the regression record's ALTERNATE; a distinct `greg.autonomy.regress` in the
+inbox record) and nine code mutants (every distinct entry exempt; either prefix direction dropped; whole-module
+alternates ignored; candidates unclaimed; nothing reported; a `PINNED` distinct entry vouching for another record or
+another module; a record's own entries counted against its own claims). The round-3 review added 13, marked MW-C
+remainder round 3: three registry edits (an entry where the name is only imported: `greg.goal_gravity GoalRegistry`
+and `acceptance.claims LADDER` as inbox distinct entries, `greg.cli send_signed` as a commerce ALTERNATE), four code
+mutants of the resolution (none followed; claims not followed; entries not followed; the member part dropped), and
+G1-G3, G4, G9 and G10 (a canonical, a candidate or both roles never reported; the `PINNED` allowance for every role,
+read from PINNED's alternates too, or by class name). 208 mutants in all. Run on 2026-12-01 against this tree: before
+the round-3 fixes, baseline 55 passed, 195/195 caught; after them, baseline 55 passed, 208/208 caught, 0 stale, rc 0
+(the 180 earlier mutants unchanged).
+The digest ratchet has no gate mutants: the harness runs only the guard file. Its fixture runs above stand in, and a
+scratch run of 32 digest mutants (below) was made on 2026-12-01; it is evidence of that run, not a gate.
+
+**Round-3 review of the remainder (2026-12-01).** An independent review attacked the two rules above in scratch
+copies and reported 13 findings, each reproduced there. All 13 were fixed in the same four files; none needed a file
+outside the claim or a weaker assertion. Every pinned count that changed went up (digest sites 16 to 17, digest tests
+87 to 91, mutants 195 to 208); the 55 guard tests and every earlier assertion stand.
+
+| Finding | Fix | Fail-before, pass-after |
+|---|---|---|
+| A1 (medium): a claimed name written at a module that imports it (`greg.goal_gravity GoalRegistry`, `acceptance.claims LADDER`, `greg.cli send_signed`) passed `cross_record_problems` | `_resolved`: both the claims and every entry are compared where the name is defined, through `origin`; the `PINNED` allowance stays literal | the three registry edits: before, the cross-record test passed (55 guard tests passed on the first two); after, it fails. Five fixtures and four gate mutants |
+| Aliased `sha256`/`dumps` (`from hashlib import sha256 as X`, `from json import dumps as X`, `H = hashlib.sha256`) | `_aliases`: the file's names for both, assignments followed to a fixpoint | each form planted alone: 87 passed before; the ratchet fails after |
+| `.digest().hex()` | counted as the hex digest of the same object | planted: 87 passed before; fails after |
+| `separators` written as a name (module constant, local, `COMPACT`) | `_value`: a name bound exactly once to a literal in its scope, an enclosing function or the module, or `provenance.digests.COMPACT` (imported, aliased, or as `digests.COMPACT`) | each planted: 87 passed before; fails after |
+| `sort_keys=1`, `**CANON`, chained assignment, tuple unpacking | truthy `sort_keys`; `**` dicts merged when `_value` reads them; every target of a chained assignment; tuple targets paired with tuple values | each planted: 87 passed before; fails after |
+| A new copy inside a kept scope passed (keyed by scope) | `DEFAULT_RULE_KEPT` values are (count, reason); `_default_rule_drift` fails a higher count as new and a lower one as shrunk | a second copy in `venture_assessment`: 87 passed before; fails after |
+| `cortex/evaluation/` skipped, so `natural_ops/extract.py::digest` was uncounted | own skip (`tests/`, the lineage archive); guard 4's `sealed_files` excluded; the extractor kept with the `PINNED` reason (its natural-ops freeze holds the current hash) | `cortex/evaluation/new_probe.py` planted: 87 passed before; fails after. 17 sites, not 16 |
+| False positives: a domain-separated hash, a raw digest fed to an HMAC, an md5 update beside an unrelated sha256, `.encode('utf-16')` | data, update and hex digest tied to one sha256 object (one `.update()` on a constructor given no data, none after fed bytes); `.encode()`/`bytes()` only with an encoding that writes ASCII as ASCII | each planted: 2 tests failed before; 91 passed after. All four are `OTHER_BYTES` fixtures, run to show none returns `sha256_json`'s digest |
+| G1-G3 (important): no fixture reported a canonical or candidate entry | fixture: a candidate `greg.organs exchange` reports both records | the three mutants: 55 passed on the old test; the cross-record test fails on the new |
+| G4, G10: the `PINNED` allowance not held to the distinct role or the exact qualname | fixtures: the pinned regression name as an ALTERNATE; `AutonomyAuthority.promote` as a distinct entry. Also G9 (allowance read from PINNED's alternates), which survived the old test too: a fixture of a distinct `OrganManifest` beside the pinned ALTERNATE | each mutant: 55 passed on the old test; fails on the new |
+| Six digest-scan branches no test exercised (D1-D3, D10-D14, D17) | the review's four forms (a two-step chain, a class body, an annotated binding with every json default and `hashlib.new("SHA256", data=...)`, a walrus with `string=`) as their own test | scratch digest mutants below |
+| `greg/templates.py` reason said no freeze records it | reworded: the completed v10 freeze records an earlier hash (`29c20c68...`), none the current one | wording; measured: current `e19bc923...` |
+| `OrganManifest.digest` reason: "26 of its 48 erased nodes" | reworded: adopting `sha256_json` removes 26 of its 48 erased nodes (48 to 22); the digest itself is 40 | wording; measured with `fingerprint`: 48, 8 without the method, 22 migrated |
+
+Scratch digest mutants (2026-12-01, the fixed digest file in a scratch copy, each mutant run against the whole file):
+the review's D1-D3, D10-D14 and D17, and one or more per new branch (aliases, `.hex()`, name resolution, `COMPACT`,
+a name bound twice, enclosing and class scopes, `sort_keys`, `**`, chained and tuple targets, the per-scope count,
+the drift comparison, the `cortex/evaluation/` skip, the sealed files, the object tie, both encodings, an update after
+fed bytes, two updates): 32/32 caught, baseline 91 passed. Two of them survived a first run, because the scan reads a
+scope's nodes last first and the fixtures had one order only; a branch-bound `sep` and a salt-first update were added.
+
+**Deliberately not done** (each needs a runtime or shared-file change outside this test-only claim, or a decision):
+
+- Runtime migrations to `sha256_json` (the lane's G1: 7 sites in `foundry/advantage.py`, `foundry/pipeline.py`,
+  `loom/pattern.py`, `greg/briefs.py`, `greg/organ_exchange.py`, `greg/ventures.py`). Five of the files are recorded in
+  completed genome-admission freezes: **D-1** (integrator or founder) decides whether such a freeze blocks a
+  byte-identical refactor. **D-2** decides `OrganManifest.digest`: keep it (as recorded now) or migrate it and narrow
+  guard 4's class set (`COMPARED` 36 to 35).
+- The `_deliver` move (`greg/organ_exchange.py:349` onto `greg/ventures.py:340`) and its registration as a
+  function-owner record: **D-3** (registering it now turns #314 red until #314 adds a distinct entry).
+- The duplicate crosswalk (one row per duplicate group joining `repo_review`'s trend, the two `KEPT` lists, this
+  README's found evidence and the registry) and its agreement test.
+- Any YAML edit. `docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml` lines 240-241 ("Adding an alternate or a
+  distinct entry to a CANONICAL record needs no test change") and 796-797 ("an existing CANONICAL record can take a
+  new alternate or distinct entry naming an undecided record's candidate with no test change") are now stale for a
+  name another record claims. Five other open PRs edit that file, so the correction is left to the integrator.
+- `acceptance/directive-sections.json` evidence nodes for the new tests, the deliberation record, and CI.
+- **D-4** (founder, unchanged): S52.A1's anchor list ("every major mechanism": the 18 completion-contract functions,
+  the 54 Foundry systems or the 10 concern records). S52.A1 stays partial whatever this adds.
 
 ## Reality level
 

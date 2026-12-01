@@ -96,7 +96,12 @@ record or an entry, adding a record PINNED does not hold (round 6), adding a can
 or changing any entry of a record that is still NEEDS_FOUNDER_DECISION (candidates, alternates with their status,
 distinct entries, every field of each; the record's other fields are not pinned), resolving a founder decision without
 a ruling record, or narrowing a record's markers below the names it must catch fails until this file changes in the
-same reviewed diff, or, for a founder decision, until a ruling record is cited. ``kept_for_problems`` is a forward guard for section 76: a
+same reviewed diff, or, for a founder decision, until a ruling record is cited. Since the MW-C remainder (2026-12-01,
+``cross_record_problems``) the records are pinned against one another too: a (module, qualname) that one record names as
+canonical or candidate (a class and its members counting as one name, a whole-module alternate as every name in its
+module, and each name compared where it is defined, so an entry written at a module that imports the name names it)
+is no other record's canonical, candidate or alternate, and another record names it as a distinct entry only where
+that record's PINNED distinct entries already hold it. ``kept_for_problems`` is a forward guard for section 76: a
 HISTORICAL or RETIRED alternate still in the tree names what keeps it (a consumer outside greg/, tests/, docs/,
 scripts/ci/ and any conftest.py, or its own record's open decision).
 
@@ -141,7 +146,9 @@ ROLES = (("canonical", "canonical"), ("candidates", "candidates"), ("alternates"
 # NEEDS_FOUNDER_DECISION (every entry of every role, and every field of each entry; not the record's own fields such as
 # decision_needed or safe_default) are pinned by UNDECIDED_ENTRIES below. Since round 6 every record must be here: a
 # record PINNED does not hold fails (test_a_new_record_fails_until_it_is_pinned). Adding an alternate or a distinct
-# entry to a decided record needs no change here; changing this literal is a reviewed change to the guard itself.
+# entry to a decided record needs no change here, unless it names what another record claims as canonical or candidate
+# (``cross_record_problems``, MW-C remainder 2026-12-01): such an alternate fails whatever this literal says, and such a
+# distinct entry only where this literal holds it. Changing this literal is a reviewed change to the guard itself.
 PINNED = {
     "OWN-FN-TEMPORARY-TEAMS": {
         "canonical": {"foundry.systems.teams": ("form", "act", "dissolve", "report")},
@@ -1357,6 +1364,60 @@ def pin_problems(data: dict, root: Path = ROOT, pinned: dict = PINNED,
                         problems.append(f"{rid}: {role} {module}.{name} is pinned and was removed; an implementation "
                                         f"leaves the record by a status change (RETIRED, HISTORICAL), not by deletion")
     return problems + undecided_problems(data, undecided)
+
+
+# MW-C remainder (2026-12-01), B2's second half: the roles that claim a name. A (module, qualname) one record names
+# as canonical, or as a candidate while the record is undecided, is that record's to keep or rule on.
+CLAIMING = ("canonical", "candidate")
+
+
+def _same_name(qualname: str, other: str | None) -> bool:
+    """One qualname names the other: equal, or a class and its member in either direction (AutonomyAuthority.regress
+    is part of AutonomyAuthority). None is a whole-module alternate, which names everything in its module."""
+    return (other is None or qualname == other or qualname.startswith(other + ".")
+            or other.startswith(qualname + "."))
+
+
+def _resolved(module: str, qualname: str | None, root: Path = ROOT) -> tuple[str, str | None]:
+    """(module, qualname) where the name is defined: the qualname's first part followed through ``origin`` (package
+    re-exports and a module's imported names, up to four hops), the rest kept (``greg.goal_gravity GoalRegistry.get``
+    is ``egregore.goals GoalRegistry.get`` when greg/goal_gravity.py imports GoalRegistry from egregore.goals). A
+    whole-module entry (None) stays where it is written."""
+    if qualname is None:
+        return module, None
+    head, _, rest = qualname.partition(".")
+    where, _, name = origin(f"{module}.{head}", root).rpartition(".")
+    return where, name + ("." + rest if rest else "")
+
+
+def cross_record_problems(records: list[dict], pinned: dict = PINNED, root: Path = ROOT) -> list[str]:
+    """No (module, qualname) that one record claims (``CLAIMING``) is another record's canonical, candidate or
+    alternate, and another record names it as a distinct entry only where PINNED[that record]['distinct'] already
+    holds that entry. So a decided record cannot take an undecided record's candidate as its own alternate, nor a
+    decided record's canonical function as one (pin_problems leaves a decided record's alternates free), and a new
+    disclaimer of a claimed name is a reviewed change to PINNED. Names are compared where they are defined
+    (``_resolved``), so an entry written at a module that only imports a claimed name names it too; the PINNED
+    allowance is read as written."""
+    claims = [(r["record_id"], role, *_resolved(e["module"], q, root)) for r in records for role, e in entries(r)
+              if role in CLAIMING for q in e.get("qualnames") or []]
+    out = set()
+    for r in records:
+        rid = r["record_id"]
+        for role, e in entries(r):
+            held = (pinned.get(rid) or {}).get("distinct", {}).get(e["module"]) or ()
+            for q in e.get("qualnames") or [None]:
+                if role == "distinct" and q in held:
+                    continue
+                where, name = _resolved(e["module"], q, root)
+                for claimant, claim, module, claimed in claims:
+                    if claimant != rid and module == where and _same_name(claimed, name):
+                        via = "" if where == e["module"] else f" (which {e['module']} imports)"
+                        out.add(f"{rid}: {role} {e['module']}.{q or '(whole module)'} names {module}.{claimed}{via}, "
+                                f"which {claimant} holds as {claim}; a claimed name is never another record's "
+                                f"canonical, candidate or alternate (that would settle or split ownership without a "
+                                f"founder ruling or a pin change), and a distinct entry for it needs "
+                                f"PINNED['{rid}']['distinct'] to hold it in the same reviewed diff")
+    return sorted(out)
 
 
 UNDECIDED_KEYS = ("canonical", "candidates", "alternates", "distinct")
@@ -3850,3 +3911,130 @@ def test_a_registered_qualname_written_through_a_namespace_or_a_mock_patcher_fai
     record = {**INBOX_RECORD, "canonical": [{"module": "greg.body", "qualnames": ["send_signed", "Relay"]}]}
     found = attribute_rebinding_problems([record], root)
     assert sorted({line.split(":")[0] for line in found}) == sorted(rebinds), found
+
+
+def test_a_claimed_name_is_no_other_records_canonical_candidate_or_alternate_and_only_a_pinned_distinct_entry():
+    # MW-C remainder (2026-12-01), B2's second half (README, "Every record pinned"): pin_problems leaves a decided
+    # record's alternates and distinct entries free, so a decided record could take an undecided record's candidate
+    # as its ALTERNATE, settling the founder's question by a registry edit, and every other guard passed.
+    records = load()["function_owner_records"]
+    assert cross_record_problems(records) == []
+    # not vacuous: two distinct entries name a claimed name today, and PINNED holds both
+    unpinned = cross_record_problems(records, {})
+    assert [p.split(" names ")[0] for p in unpinned] == [
+        "OWN-FN-REGRESSION-CLOSING: distinct autonomy.levels.AutonomyAuthority.regress",
+        "OWN-FN-REGRESSION-CLOSING: distinct greg.autonomy.regress"], unpinned
+
+    def changed(rid: str, key: str, entry: dict) -> list[str]:
+        data = {r["record_id"]: copy.deepcopy(r) for r in records}
+        data[rid][key] = list(data[rid].get(key) or []) + [entry]
+        return cross_record_problems(list(data.values()))
+
+    found = changed("OWN-FN-COMMERCE-CLOSURE", "alternates", {
+        "module": "greg.gravity", "qualnames": ["step"], "status": "ALTERNATE", "reason": "r",
+        "retirement_condition": "c"})
+    assert len(found) == 1 and found[0].startswith(
+        "OWN-FN-COMMERCE-CLOSURE: alternate greg.gravity.step names greg.gravity.step, which OWN-FN-GOAL-RUNTIME "
+        "holds as candidate"), found
+    found = changed("OWN-FN-INBOX-TRANSPORT", "distinct", {
+        "module": "egregore.goals", "qualnames": ["GoalRegistry.get"], "why": "w"})
+    assert len(found) == 1 and found[0].startswith(
+        "OWN-FN-INBOX-TRANSPORT: distinct egregore.goals.GoalRegistry.get names egregore.goals.GoalRegistry"), found
+    # the class prefix the other way: a claimed member makes its class's entry elsewhere a problem
+    found = changed("OWN-FN-INBOX-TRANSPORT", "canonical", {"module": "omnimorph.engine",
+                                                            "qualnames": ["OrganManifest.digest"]})
+    assert len(found) == 1 and found[0].startswith(
+        "OWN-FN-TEMPORARY-TEAMS: alternate omnimorph.engine.OrganManifest names omnimorph.engine.OrganManifest.digest"
+    ), found
+    # a whole-module alternate names every claimed name in its module
+    found = changed("OWN-FN-COMMERCE-CLOSURE", "alternates", {
+        "module": "greg.gravity", "status": "RESEARCH", "reason": "r", "revival_condition": "c"})
+    assert [p.split(", which ")[0] for p in found] == [
+        "OWN-FN-COMMERCE-CLOSURE: alternate greg.gravity.(whole module) names greg.gravity.select",
+        "OWN-FN-COMMERCE-CLOSURE: alternate greg.gravity.(whole module) names greg.gravity.step"], found
+    # and a decided record's canonical function is no other decided record's alternate either
+    found = changed("OWN-FN-INBOX-TRANSPORT", "alternates", {
+        "module": "greg.organs", "qualnames": ["exchange"], "status": "ALTERNATE", "reason": "r",
+        "retirement_condition": "c"})
+    assert len(found) == 1 and "which OWN-FN-ORGAN-EXCHANGE holds as canonical" in found[0], found
+    # a distinct entry PINNED holds vouches only for its own record and its own module
+    found = changed("OWN-FN-INBOX-TRANSPORT", "distinct", {"module": "greg.autonomy", "qualnames": ["regress"],
+                                                           "why": "w"})
+    assert len(found) == 1 and found[0].startswith("OWN-FN-INBOX-TRANSPORT: distinct greg.autonomy.regress"), found
+    data = {r["record_id"]: copy.deepcopy(r) for r in records}
+    data["OWN-FN-REGRESSION-CLOSING"]["distinct"].append({"module": "greg.gravity", "qualnames": ["step"], "why": "w"})
+    regression = PINNED["OWN-FN-REGRESSION-CLOSING"]
+    other_module = {**PINNED, "OWN-FN-REGRESSION-CLOSING": {
+        **regression, "distinct": {**regression["distinct"], "greg.goal_gravity": ("step",)}}}
+    found = cross_record_problems(list(data.values()), other_module)
+    assert len(found) == 1 and found[0].startswith("OWN-FN-REGRESSION-CLOSING: distinct greg.gravity.step"), found
+    # Round-3 review of the remainder (2026-12-01). A canonical or a candidate entry is reported too, not only an
+    # alternate or a distinct one: both records here claim greg.organs.exchange, and each is told.
+    found = changed("OWN-FN-GOAL-RUNTIME", "candidates", {"side": "C", "module": "greg.organs",
+                                                          "qualnames": ["exchange"], "evidence": ["e"]})
+    assert [p.split(" names ")[0] for p in found] == ["OWN-FN-GOAL-RUNTIME: candidate greg.organs.exchange",
+                                                       "OWN-FN-ORGAN-EXCHANGE: canonical greg.organs.exchange"], found
+    # The PINNED allowance is for a distinct entry only, and only for the exact qualname it holds: PINNED holds the
+    # regression record's distinct greg.autonomy regress and autonomy.levels AutonomyAuthority.regress, which vouch
+    # neither for the same name as an ALTERNATE nor for another member of the class.
+    found = changed("OWN-FN-REGRESSION-CLOSING", "alternates", {
+        "module": "greg.autonomy", "qualnames": ["regress"], "status": "ALTERNATE", "reason": "r",
+        "retirement_condition": "c"})
+    assert [p.split(", which ")[0] for p in found] == [
+        "OWN-FN-REGRESSION-CLOSING: alternate greg.autonomy.regress names greg.autonomy.regress"], found
+    found = changed("OWN-FN-REGRESSION-CLOSING", "distinct", {"module": "autonomy.levels",
+                                                              "qualnames": ["AutonomyAuthority.promote"], "why": "w"})
+    assert [p.split(", which ")[0] for p in found] == [
+        "OWN-FN-REGRESSION-CLOSING: distinct autonomy.levels.AutonomyAuthority.promote names "
+        "autonomy.levels.AutonomyAuthority"], found
+    # and it is read from PINNED's distinct entries only: the teams record's pinned ALTERNATE OrganManifest vouches
+    # for no distinct entry of the same name once another record claims a member of the class
+    data = {r["record_id"]: copy.deepcopy(r) for r in records}
+    data["OWN-FN-INBOX-TRANSPORT"]["canonical"].append({"module": "omnimorph.engine",
+                                                        "qualnames": ["OrganManifest.digest"]})
+    data["OWN-FN-TEMPORARY-TEAMS"]["distinct"].append({"module": "omnimorph.engine", "qualnames": ["OrganManifest"],
+                                                       "why": "w"})
+    assert "OrganManifest" in PINNED["OWN-FN-TEMPORARY-TEAMS"]["alternates"]["omnimorph.engine"]
+    found = cross_record_problems(list(data.values()))
+    assert [p.split(" names ")[0] for p in found] == [
+        "OWN-FN-TEMPORARY-TEAMS: alternate omnimorph.engine.OrganManifest",
+        "OWN-FN-TEMPORARY-TEAMS: distinct omnimorph.engine.OrganManifest"], found
+    # Names are compared where they are defined: an entry written at a module that only imports a claimed name names
+    # it (each premise first, so a moved import fails here and not as a silent pass).
+    assert origin("greg.goal_gravity.GoalRegistry") == "egregore.goals.GoalRegistry"
+    assert origin("acceptance.claims.LADDER") == "acceptance.LADDER"
+    assert origin("greg.cli.send_signed") == "greg.body.send_signed"
+    alternate = {"status": "ALTERNATE", "reason": "r", "retirement_condition": "c"}
+    for rid, key, entry, problem in [
+        ("OWN-FN-INBOX-TRANSPORT", "distinct", {"module": "greg.goal_gravity", "qualnames": ["GoalRegistry"],
+                                                "why": "w"},
+         "OWN-FN-INBOX-TRANSPORT: distinct greg.goal_gravity.GoalRegistry names egregore.goals.GoalRegistry (which "
+         "greg.goal_gravity imports), which OWN-FN-GOAL-RUNTIME holds as candidate"),
+        ("OWN-FN-INBOX-TRANSPORT", "distinct", {"module": "greg.goal_gravity", "qualnames": ["GoalRegistry.get"],
+                                                "why": "w"},
+         "OWN-FN-INBOX-TRANSPORT: distinct greg.goal_gravity.GoalRegistry.get names egregore.goals.GoalRegistry (which "
+         "greg.goal_gravity imports), which OWN-FN-GOAL-RUNTIME holds as candidate"),
+        ("OWN-FN-INBOX-TRANSPORT", "distinct", {"module": "acceptance.claims", "qualnames": ["LADDER"], "why": "w"},
+         "OWN-FN-INBOX-TRANSPORT: distinct acceptance.claims.LADDER names acceptance.LADDER (which acceptance.claims "
+         "imports), which OWN-FN-STATUS-EVIDENCE-LADDER holds as candidate"),
+        ("OWN-FN-COMMERCE-CLOSURE", "alternates", {"module": "acceptance.claims", "qualnames": ["LADDER"], **alternate},
+         "OWN-FN-COMMERCE-CLOSURE: alternate acceptance.claims.LADDER names acceptance.LADDER (which acceptance.claims "
+         "imports), which OWN-FN-STATUS-EVIDENCE-LADDER holds as candidate"),
+        ("OWN-FN-COMMERCE-CLOSURE", "alternates", {"module": "greg.cli", "qualnames": ["send_signed"], **alternate},
+         "OWN-FN-COMMERCE-CLOSURE: alternate greg.cli.send_signed names greg.body.send_signed (which greg.cli "
+         "imports), which OWN-FN-INBOX-TRANSPORT holds as canonical"),
+    ]:
+        found = changed(rid, key, entry)
+        assert len(found) == 1 and found[0].startswith(problem + ";"), (entry, found)
+    # and a claim written where the name is imported claims it where it is defined: both records are told
+    found = changed("OWN-FN-COMMERCE-CLOSURE", "canonical", {"module": "greg.cli", "qualnames": ["send_signed"]})
+    assert [p.split("; ")[0] for p in found] == [
+        "OWN-FN-COMMERCE-CLOSURE: canonical greg.cli.send_signed names greg.body.send_signed (which greg.cli "
+        "imports), which OWN-FN-INBOX-TRANSPORT holds as canonical",
+        "OWN-FN-INBOX-TRANSPORT: canonical greg.body.send_signed names greg.body.send_signed, which "
+        "OWN-FN-COMMERCE-CLOSURE holds as canonical"], found
+    assert pin_problems({**load(), "function_owner_records": [
+        {**r, "alternates": list(r.get("alternates") or []) + [{
+            "module": "greg.organs", "qualnames": ["exchange"], "status": "ALTERNATE", "reason": "r",
+            "retirement_condition": "c"}]} if r["record_id"] == "OWN-FN-INBOX-TRANSPORT" else r
+        for r in records]}) == []                           # what passed before: the pins leave it free

@@ -10,7 +10,9 @@ guard 4 (copies of a registered body), the exact candidate pin and the history g
 and those for the review of 7c2b39e5 (2026-11-22) are marked MW-C round 4 with the finding they replay (N1-N7);
 those for the review of 79ef5742 (2026-11-22) are marked MW-C round 6 with the item they close (B1-B4), and those
 for the review of 16d35caa (2026-11-22) are marked MW-C round 7 with the item they close (M1-M3), and those for
-the review of ce7fc937 (2026-11-22) are marked MW-C round 8 with the item they close (M6-M9).
+the review of ce7fc937 (2026-11-22) are marked MW-C round 8 with the item they close (M6-M9), and those for the
+cross-record rule (B2's second half, ``cross_record_problems``, 2026-12-01) are marked MW-C remainder, those for
+its round-3 review (2026-12-01) MW-C remainder round 3 with the finding they replay (A1, G1-G4, G9, G10).
 A ``copy_body`` edit writes a disguised copy of a registered function at run time (every name and literal changed),
 so the mutant follows the function as it is today instead of a frozen text that would stop being a copy.
 
@@ -76,6 +78,12 @@ REEXPORT = "test_a_registered_qualname_rebound_through_a_re_export_or_a_consumer
 GLOBALS_KEY = "test_a_literal_globals_key_inside_a_function_binds_the_module_level_name"
 GLOBALS_VALUE = "test_globals_used_as_a_value_in_a_module_that_holds_a_registered_qualname_fails"
 NAMESPACE_PATCH = "test_a_registered_qualname_written_through_a_namespace_or_a_mock_patcher_fails"
+CROSS = "test_a_claimed_name_is_no_other_records_canonical_candidate_or_alternate_and_only_a_pinned_distinct_entry"
+# MW-C remainder anchors: the decided commerce record's distinct list, the inbox record's empty roles and the decided
+# regression record's empty alternates, each the place a registry edit would add a cross-record entry.
+COMMERCE_DISTINCT = "    distinct:\n      - module: business.commercial_loop\n        qualnames: [ACCEPTED_VERIFICATIONS"
+INBOX_EMPTY = "    alternates: []\n    distinct: []\n    migration_path: >-\n      a node or relay transport"
+REGRESSION_EMPTY = "    alternates: []\n    distinct:\n      - module: greg.tribunal\n"
 # A new CANONICAL record that names candidate side A of the undecided goal runtime as its owner and side B as its
 # ALTERNATE (round 5's X1), with no ruling and no change to the test.
 ADOPTED_RECORD = ("  - record_id: OWN-FN-GOAL-RUNTIME-ADOPTED\n    function: the goal runtime, adopted\n"
@@ -713,6 +721,107 @@ MUTANTS = [
     ("MW-C round 8: patch('<dotted>') no longer read",
      [("replace", TESTS, "        if isinstance(node, ast.Call) and _dotted(node.func) in PATCH:\n", "        if False:\n")],
      NAMESPACE_PATCH),
+    # -- MW-C remainder (2026-12-01): B2's second half, one record's claimed name in another record -------------------
+    ("MW-C remainder: the decided commerce record takes the undecided goal runtime's candidate greg.gravity.step as "
+     "an ALTERNATE", [("replace", MAP, COMMERCE_DISTINCT,
+                       "      - module: greg.gravity\n        qualnames: [step]\n        status: ALTERNATE\n"
+                       "        reason: adopted\n        retirement_condition: never\n" + COMMERCE_DISTINCT)], CROSS),
+    ("MW-C remainder: the inbox record disclaims egregore.goals GoalRegistry.get, a member of a candidate class, as an "
+     "unpinned distinct entry", [("replace", MAP, INBOX_EMPTY, INBOX_EMPTY.replace(
+         "    distinct: []\n", "    distinct:\n      - module: egregore.goals\n        qualnames: [GoalRegistry.get]\n"
+                              "        why: a different lookup\n"))], CROSS),
+    ("MW-C remainder: the decided commerce record takes the whole greg.gravity module as a RESEARCH alternate",
+     [("replace", MAP, COMMERCE_DISTINCT, "      - module: greg.gravity\n        status: RESEARCH\n"
+                                          "        reason: adopted\n        revival_condition: never\n"
+       + COMMERCE_DISTINCT)], CROSS),
+    ("MW-C remainder: the decided inbox record takes the organ-exchange record's canonical greg.organs.exchange as an "
+     "ALTERNATE", [("replace", MAP, INBOX_EMPTY, INBOX_EMPTY.replace(
+         "    alternates: []\n", "    alternates:\n      - module: greg.organs\n        qualnames: [exchange]\n"
+                                "        status: ALTERNATE\n        reason: adopted\n"
+                                "        retirement_condition: never\n"))], CROSS),
+    ("MW-C remainder: the decided regression record takes the undecided autonomy ladder's candidate class "
+     "AutonomyAuthority as an ALTERNATE", [("replace", MAP, REGRESSION_EMPTY, REGRESSION_EMPTY.replace(
+         "    alternates: []\n", "    alternates:\n      - module: autonomy.levels\n        qualnames: [AutonomyAuthority]\n"
+                                "        status: ALTERNATE\n        reason: adopted\n"
+                                "        retirement_condition: never\n"))], CROSS),
+    ("MW-C remainder: the inbox record disclaims greg.autonomy.regress, a distinct entry PINNED holds for the "
+     "regression record only", [("replace", MAP, INBOX_EMPTY, INBOX_EMPTY.replace(
+         "    distinct: []\n", "    distinct:\n      - module: greg.autonomy\n        qualnames: [regress]\n"
+                              "        why: a different regress\n"))], CROSS),
+    ("MW-C remainder: every distinct entry exempt, pinned or not",
+     [("replace", TESTS, '                if role == "distinct" and q in held:\n',
+       '                if role == "distinct":\n')], CROSS),
+    ("MW-C remainder: a member of a claimed class no longer names the class",
+     [("replace", TESTS, '\n            or other.startswith(qualname + "."))\n', ')\n')], CROSS),
+    ("MW-C remainder: a claimed member no longer names its class",
+     [("replace", TESTS, ' or qualname.startswith(other + ".")\n', '\n')], CROSS),
+    ("MW-C remainder: a whole-module alternate names nothing",
+     [("replace", TESTS, '            for q in e.get("qualnames") or [None]:\n',
+       '            for q in e.get("qualnames") or []:\n')], CROSS),
+    ("MW-C remainder: an undecided record's candidates are claimed by nobody",
+     [("replace", TESTS, 'CLAIMING = ("canonical", "candidate")\n', 'CLAIMING = ("canonical",)\n')], CROSS),
+    ("MW-C remainder: the cross-record rule reports nothing",
+     [("replace", TESTS, "    return sorted(out)\n\n\nUNDECIDED_KEYS", "    return []\n\n\nUNDECIDED_KEYS")], CROSS),
+    ("MW-C remainder: a distinct entry PINNED holds for any record vouches for every record",
+     [("replace", TESTS, '            held = (pinned.get(rid) or {}).get("distinct", {}).get(e["module"]) or ()\n',
+       '            held = {n for p in pinned.values() for n in p.get("distinct", {}).get(e["module"]) or ()}\n')], CROSS),
+    ("MW-C remainder: a distinct entry PINNED holds in one module vouches for every module",
+     [("replace", TESTS, '            held = (pinned.get(rid) or {}).get("distinct", {}).get(e["module"]) or ()\n',
+       '            held = {n for names in ((pinned.get(rid) or {}).get("distinct") or {}).values() for n in names}\n')],
+     CROSS),
+    ("MW-C remainder: a record's own entries counted against its own claims",
+     [("replace", TESTS, '                    if claimant != rid and module == where and _same_name(claimed, name):\n',
+       '                    if module == where and _same_name(claimed, name):\n')], CROSS),
+    # -- MW-C remainder, round-3 review (2026-12-01): names compared where defined (A1), every role reported (G1-G3),
+    # the PINNED allowance held to the distinct role and the exact qualname (G4, G10) ---------------------------------
+    ("MW-C remainder round 3 (A1): the inbox record disclaims GoalRegistry where greg.goal_gravity imports it",
+     [("replace", MAP, INBOX_EMPTY, INBOX_EMPTY.replace(
+         "    distinct: []\n", "    distinct:\n      - module: greg.goal_gravity\n        qualnames: [GoalRegistry]\n"
+                              "        why: a different registry\n"))], CROSS),
+    ("MW-C remainder round 3 (A1): the inbox record disclaims LADDER where acceptance.claims imports it",
+     [("replace", MAP, INBOX_EMPTY, INBOX_EMPTY.replace(
+         "    distinct: []\n", "    distinct:\n      - module: acceptance.claims\n        qualnames: [LADDER]\n"
+                              "        why: a different ladder\n"))], CROSS),
+    ("MW-C remainder round 3 (A1): the commerce record takes the inbox record's send_signed, where greg.cli imports "
+     "it, as an ALTERNATE", [("replace", MAP, COMMERCE_DISTINCT,
+                              "      - module: greg.cli\n        qualnames: [send_signed]\n        status: ALTERNATE\n"
+                              "        reason: adopted\n        retirement_condition: never\n" + COMMERCE_DISTINCT)],
+     CROSS),
+    ("MW-C remainder round 3 (A1): names compared as written, no re-export followed",
+     [("replace", TESTS, '    if qualname is None:\n        return module, None\n',
+       '    if qualname is None or True:\n        return module, qualname\n')], CROSS),
+    ("MW-C remainder round 3 (A1): a claim written where its name is imported not followed to its definition",
+     [("replace", TESTS, '    claims = [(r["record_id"], role, *_resolved(e["module"], q, root)) for r in records'
+       ' for role, e in entries(r)\n',
+       '    claims = [(r["record_id"], role, e["module"], q) for r in records for role, e in entries(r)\n')], CROSS),
+    ("MW-C remainder round 3 (A1): an entry written where its name is imported not followed to its definition",
+     [("replace", TESTS, '                where, name = _resolved(e["module"], q, root)\n',
+       '                where, name = e["module"], q\n')], CROSS),
+    ("MW-C remainder round 3 (A1): a resolved name loses its member part",
+     [("replace", TESTS, '    return where, name + ("." + rest if rest else "")\n',
+       '    return where, name\n')], CROSS),
+    ("MW-C remainder round 3 (G1): a canonical entry is never reported",
+     [("replace", TESTS, "        for role, e in entries(r):\n            held = (pinned.get(rid) or {})",
+       "        for role, e in entries(r):\n            if role == 'canonical':\n                continue\n"
+       "            held = (pinned.get(rid) or {})")], CROSS),
+    ("MW-C remainder round 3 (G2): a candidate entry is never reported",
+     [("replace", TESTS, "        for role, e in entries(r):\n            held = (pinned.get(rid) or {})",
+       "        for role, e in entries(r):\n            if role == 'candidate':\n                continue\n"
+       "            held = (pinned.get(rid) or {})")], CROSS),
+    ("MW-C remainder round 3 (G3): only alternates and distinct entries are reported",
+     [("replace", TESTS, "        for role, e in entries(r):\n            held = (pinned.get(rid) or {})",
+       "        for role, e in entries(r):\n            if role in CLAIMING:\n                continue\n"
+       "            held = (pinned.get(rid) or {})")], CROSS),
+    ("MW-C remainder round 3 (G4): the PINNED distinct allowance covers every role",
+     [("replace", TESTS, '                if role == "distinct" and q in held:\n', '                if q in held:\n')],
+     CROSS),
+    ("MW-C remainder round 3 (G9): a PINNED alternate vouches for a distinct entry of the same name",
+     [("replace", TESTS, '            held = (pinned.get(rid) or {}).get("distinct", {}).get(e["module"]) or ()\n',
+       '            held = {n for k in ("distinct", "alternates") for n in ((pinned.get(rid) or {}).get(k) or {})'
+       '.get(e["module"], ())}\n')], CROSS),
+    ("MW-C remainder round 3 (G10): a PINNED distinct member vouches for every member of its class",
+     [("replace", TESTS, '                if role == "distinct" and q in held:\n',
+       '                if role == "distinct" and q.split(".")[0] in {h.split(".")[0] for h in held}:\n')], CROSS),
 ]
 
 

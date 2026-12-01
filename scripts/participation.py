@@ -45,6 +45,7 @@ Limits, stated, not solved:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -471,6 +472,12 @@ def iso(t: datetime) -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _tool() -> dict:
+    """The exact revision of this judge: its git blob id, checkable against any commit's tree."""
+    data = Path(__file__).read_bytes()
+    return {"path": "scripts/participation.py", "git_blob": hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()}
+
+
 def admit(task_issue: tuple[str, int], claim: int, source: Source, cwd: str = ".",
           index: tuple[str, int] | None = INDEX_REF, write: bool = True) -> dict:
     items = board(source, task_issue, index)
@@ -497,7 +504,7 @@ def admit(task_issue: tuple[str, int], claim: int, source: Source, cwd: str = ".
            "protocol": {"AGENTS.md blob at HEAD": guide}, "admitted_at": iso(now()), "checked_at": iso(now()),
            "refresh_required": False, "reads": source.reads, "later_conflicts": verdict["later_conflicts"],
            "unresolved_overlaps": verdict["unresolved_overlaps"],
-           "dependencies": dependencies(items, claims, claim),
+           "dependencies": dependencies(items, claims, claim), "tool": _tool(),
            "note": "a declared session, not an authenticated principal; admission coordinates and grants nothing"}
     if write:
         path = record_path(gitdir)
@@ -950,7 +957,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "contribution":
         out = (pr_contribution(*_issue(args.pr), source) if args.pr else
                contribution(args.task_ref, args.session, source, args.files, args.worked_at))
-        print(json.dumps(out, indent=2))
+        print(json.dumps(dict(out, tool=_tool()), indent=2))
         return 0 if out["result"] == "pass" else (2 if out["result"] == "not_run" else 1)
     try:
         if args.cmd == "admit":

@@ -811,3 +811,23 @@ def test_the_recorded_round2_verdicts_are_unchanged_by_the_arbiter():
         ("2026-11-22T16:03:13Z", ["docs/collaboration/RECOVERY.md"]),
         ("2026-11-22T16:17:46Z", ["docs/collaboration/RECOVERY.md"])])
     assert out["result"] == "pass" and out["assurance"] == "admitted-historical" and out["lost"] == []
+
+
+def test_admission_and_contribution_name_the_judges_exact_revision(repo, monkeypatch, capsys):
+    rec = P.admit((REPO, 500), 1000001, source([checkin(1000001, A, "T-1/a", "`scripts/`")]), cwd=str(repo),
+                  write=False)
+    blob = subprocess.run(["git", "hash-object", P.__file__], capture_output=True, text=True, check=True).stdout.strip()
+    assert rec["tool"] == {"path": "scripts/participation.py", "git_blob": blob}
+    monkeypatch.setattr(P, "pr_contribution", lambda r, n, s: {"result": "pass"})
+    P.main(["contribution", "--pr", "7"])
+    assert json.loads(capsys.readouterr().out)["tool"]["git_blob"] == blob
+
+
+def test_the_contribution_workflow_runs_the_base_branchs_judge():
+    """Found by the round-2 review: the workflow ran the PR's own scripts/participation.py, so a PR that edits the
+    judge could make itself pass. It now checks out the base commit and runs the PR's copy only while the base has
+    none, saying so."""
+    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "participation-contribution.yml").read_text()
+    assert "ref: ${{ github.event.pull_request.base.sha }}" in wf
+    assert "judge: BASE" in wf and "judge: SELF" in wf
+    assert wf.index("if [ -f scripts/participation.py ]") < wf.index("refs/pull/${PR}/head")

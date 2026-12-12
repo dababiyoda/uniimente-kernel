@@ -14,6 +14,7 @@ It is evidence, not authority. It authorizes nothing.
 | Open pull requests | GitHub API | **213 open drafts** in uniimente-kernel. #196 targets `claude/greg-integration-178-184-20261021`, not `main`. |
 | Consequence Gate touched by #196? | `git diff --stat origin/main #196 -- policy/consequence_gate.py` | No. A fast-forward of `main` needs no founder-signed `INTEGRITY_AUTHORIZE`. |
 | CI on #196 head | check runs on `691935aa` | Red: job 1 (1 failure / 11,967 passed), job 9 (2 failures), one stale collaboration receipt (a later run of the same check passed). |
+| Organ pins #196 depends on | DALEOBANKS #96, WealthMachineIntelligence #44 | Both open drafts, `mergeable_state=clean`, based on `main`. Open PRs: DALEOBANKS 33, WMI 28. |
 | Persistent Body | Make executions, scenarios 7233193 (K1 Kernel), 7237847 (K3 Mind), 7238246 (K4 Pulse) | All runs fall in one 13-minute window on 2026-11-30, every one started by hand from a Claude session. **No run since.** Body Zero is not operating. |
 
 ## 2. CI repairs in this change

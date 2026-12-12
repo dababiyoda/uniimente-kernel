@@ -23,9 +23,13 @@ It is evidence, not authority. It authorizes nothing.
    the 5 s wall-clock latency budget and returned no output on a loaded runner, so the verifier
    assertion never ran. Setup now uses the file's existing `NATIVE_BUDGET`; the verifier is timed in
    CPU seconds. The guard still fails the 37 s quadratic fixpoint it was written against.
-2. `docs/evidence/greg-data-exposure-ledger.json`: regenerated from committed artifacts after checking
-   the generator is deterministic (two builds byte-identical). The diff is drift from intakes after the
-   last regeneration (`dc61929a`), the same maintenance that commit performed.
+2. `docs/evidence/greg-data-exposure-ledger.json`: the ledger records the sha256 of
+   `tests/unit/test_genomes_strategic.py`. `691935aa` edited that file without regenerating, so the
+   committed ledger still held its parent's digest (`58b394d9…`). A rebuild against `691935aa` differed
+   from the committed ledger **only** in those digest lines (`02fbbcdf…`), so this is drift, not
+   nondeterminism. Repair 1 edits the file again, so the ledger is regenerated from this change's tree.
+   Recurrence: any edit to that test file needs `scripts/data_exposure_ledger.py` re-run in the same
+   commit; job 1 enforces it, as it did here.
 3. Removed `orker-evidence-replay.py with the fallback tier in place of the constant policies#`: a
    27-byte stray file created by a shell quoting slip in `9ee9b612` (content: `POLICIES = ("fallback",)`).
    It is corrupted generated debris with no evidentiary value (Final Build Order §2); its full content

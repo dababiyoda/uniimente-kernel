@@ -57,6 +57,9 @@ developmental mission closures per week by a process that no session started. Cu
 2. **Body Zero host.** Recommended: a free GitHub Actions `schedule` workflow on this repository runs
    `greg` against a committed ledger, so missions survive any session, with no added spending.
    Alternative: reactivate the Make K1–K4 scenarios (already built; they consume Make operations credits).
+   **Prepared and verified since (same day):** [BODY-ZERO.md](BODY-ZERO.md): workflow, host driver, six tests
+   (host loss, SIGKILL recovery, STOP, key leakage), and a live container run whose brief exposed and fixed a
+   false-failure defect. Activation is five steps of yours, listed there.
    Default if you do nothing: no Body. Your action: say which.
 3. **Open-PR triage rule.** Recommended: close drafts already carried by #196 (the work-map in #316
    computes which), keeping their branches. Nothing is deleted. Default if you do nothing: 213 drafts remain.

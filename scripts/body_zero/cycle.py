@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -40,6 +39,9 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from provenance.digests import utc_now_z  # noqa: E402
 # Private to the body: never in the state directory, never in git.
 PRIVATE = ("device_ed25519.pem", "witness.key", "secrets.json")
 TRANSIENT = ("ledger.jsonl.lock",)
@@ -50,10 +52,6 @@ SCHEMA = "greg-body-zero-cycle/1"
 
 class CycleError(RuntimeError):
     pass
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _greg(home: Path, *args: str, stdin: str | None = None, timeout: float | None = None):
@@ -127,7 +125,7 @@ def bootstrap(state: Path, home: Path, founder_pubkey: str, read_roots: list[str
 
 
 def run_cycle(state: Path, home: Path, *, max_ticks: int, tick_seconds: float, environ=os.environ) -> dict:
-    started, t0 = _now(), time.monotonic()
+    started, t0 = utc_now_z(), time.monotonic()
     cpu0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     record = {"schema": SCHEMA, "started_at": started}
     leaked = private_files(state)
@@ -163,7 +161,7 @@ def run_cycle(state: Path, home: Path, *, max_ticks: int, tick_seconds: float, e
                   deliveries=sorted(str(p.relative_to(deliveries)) for p in deliveries.rglob("*") if p.is_file())
                   if deliveries.exists() else [],
                   cpu_seconds=round((cpu1.ru_utime + cpu1.ru_stime) - (cpu0.ru_utime + cpu0.ru_stime), 3),
-                  wall_seconds=round(time.monotonic() - t0, 3), ended_at=_now())
+                  wall_seconds=round(time.monotonic() - t0, 3), ended_at=utc_now_z())
     _copy_public(home, state / "home")
     leaked = private_files(state)
     if leaked:   # unreachable by construction; checked because a leak here would be published

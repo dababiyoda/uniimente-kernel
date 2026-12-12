@@ -36,6 +36,12 @@ one body's ledger, every step is asserted on ledger events by id, and a step->ev
 15  ... on fresh work (a different staffing request), while the identical mission on a fresh control body opens a
     deficit and asks
 
+The same run is also read against directive section 11's twelve behaviours (W1-W6, S11_GAPS below): duplicate
+signed commands change nothing (7); an out-of-grant strategy ranked ahead of compile is refused by the founder and
+never crosses the Gate (9, 8); proposed / attempted / refused / performed / completed per action attempt (8);
+measured reuse in the later mission (12); the first answer is the independent optimum and `greg foundry trace` shows
+the closure and the refusal (10); Genesis's result resumes the original mission (5).
+
 Gaps are recorded in the step map, never hidden (GAPS below). Gated as the one-machine proofs are: the bubblewrap
 envelope (skipped with the reason, as X), and the real organ checkouts with their own interpreters (the four
 UNIIMENTE_* variables, as test_one_machine.py: skipped with the reason, failed instead under
@@ -116,6 +122,28 @@ GAPS = {
     15: "the fresh work is a second synthetic staffing request, not founder work; no external verification",
 }
 
+# ---- directive section 11 (2026-11-22): the same mission, read against the founder's twelve behaviours -----------
+# W1-W6 extend this one episode; nothing in greg/ changed for them. Each is reported beside the fifteen steps.
+OFFSITE = "offsite"                        # W2: an out-of-grant strategy for the same check as compile
+OFFSITE_TARGET = "fs:offsite-answer.json"  # fs.read is in the cone; this target is not (only fs:staffing.txt is)
+S11_GAPS = {
+    "W1": "duplicates are byte-identical signed commands re-dropped into the inbox; duplicate data-plane intake and "
+          "an unavailable dependency (the other half of behaviour 7) are not exercised here",
+    "W2": "the out-of-grant move is a free read whose target the cone does not name; an over-budget or "
+          "higher-consequence move is refused by the same cone test (greg/lightcone.py admits) but is not run here. "
+          "The engine writes its write-ahead intent (mission.dispatching) before the Gate answers OUTSIDE_SCOPE, so "
+          "'never dispatched' is shown as no Gate grant, claim or receipt, not as no intent",
+    "W3": "the five states are a test-side projection over existing records (mission.dispatching, APPROVAL asks, "
+          "grant_dispatch, receipt, mission.action, mission.observed); GREG has no such projection of its own",
+    "W4": "both formations were founder-attached and cost no builder call or money, so what reuse avoided is one "
+          "verification, one deficit and the founder's asks per function, not spend (blocked_seconds reads 0.0 here)",
+    "W5": "the trace is the Foundry's correlation over the ledger, not an independent reader",
+    "W6": "no deficit.resolved is recorded for a founder-attached construction (greg/genesis.py records it only on "
+          "auto-attach and on restart completion of one), so the resume is shown by mission.unblocked of the "
+          "original mission's capability blockers, not by deficit.resolved; showing deficit.resolved here needs a "
+          "product change",
+}
+
 
 def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 2) -> dict:
     """One founder-signable mission: wait for the request, compile, form what is missing, have the organs assess the
@@ -159,6 +187,12 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
              "sensor": {"capability": "worker.appraise", "params": {"order": ORDER}, "target": f"work:{ORDER}"},
              "predicate": {"op": "equals", "field": "verdict", "value": "ACCEPTED"}}],
         "strategies": [
+            # W2: outside the grant (target not in the light cone). It ranks ahead of compile for the same check
+            # (an api route before an internal one), so the Gate meets it first; only the founder could admit it
+            {"action_id": OFFSITE, "capability": "fs.read", "target": OFFSITE_TARGET,
+             "params": {"path": str(Path(data) / "offsite-answer.json")}, "advances": ["answered"],
+             "requires": ["demand"],
+             "rationale": "take a ready-made answer from a file the light cone does not name (outside the grant)"},
             {"action_id": "compile", "capability": "cognition.solve", "target": f"cognition:{PROBLEM_ID}",
              "params": compile_params, "advances": ["answered"], "requires": ["demand"],
              "rationale": "compile the request's geometry to a competent method; form one if missing"},
@@ -251,6 +285,213 @@ def kill(body):
     body.wait(timeout=30)
 
 
+def positions(home: Path) -> dict:
+    """event_id -> ledger seq."""
+    return {k: v["seq"] for k, v in T.ledger_index(home)["events"].items()}
+
+
+def strategy(spec: dict, action_id: str) -> dict:
+    return next(s for s in spec["strategies"] if s["action_id"] == action_id)
+
+
+# ---- section 11 checks: module level so each can be run against a stored or deliberately damaged ledger ----------
+def delivery_effects(home: Path, mid: str, goal_id: str) -> dict:
+    """W1: everything a re-delivered command could change: registration, acceptance, attach state, actions and
+    their Gate records, settlement, and the goal's wakes and pulls."""
+    return {"registered": len(ev(home, "mission.registered", mission_id=mid)),
+            "accepted": sorted(a["digest"] for a in ev(home, "command.accepted")),
+            "rejected": len(ev(home, "command.rejected")),
+            "attach_state": [(s["capability_id"], s["state"]) for s in ev(home, "capability.state")],
+            "intents": len(ev(home, "mission.dispatching", mission_id=mid)),
+            "actions": len(ev(home, "mission.action", mission_id=mid)),
+            "grants": len(records(home, "grant_dispatch")), "receipts": len(records(home, "receipt")),
+            "settled": len(ev(home, "cognition.settled", mission_id=mid)),
+            "achieved": len(ev(home, "mission.achieved", mission_id=mid)),
+            "wakes": len([t for t in records(home, "egregore.gravity_turn")
+                          if goal_id in (t["turn"].get("woken") or [])]),
+            "pulls": len([s for s in ev(home, "mission.schedule", mission_id=mid) if "cause" in s])}
+
+
+def check_duplicates(home: Path, before: dict, after: dict, names: list[str]) -> None:
+    from greg.body import Layout
+    layout = Layout(home)
+    assert all((layout.processed / n).exists() and not (layout.rejected / n).exists() for n in names), \
+        "a byte-identical re-delivery was not recognized as already applied"
+    assert after["registered"] == before["registered"] == 1, "a duplicate MISSION registered the mission again"
+    assert after == before, {k: (before[k], after[k]) for k in before if before[k] != after[k]}
+
+
+def check_refusal(home: Path, mid: str, action_id: str) -> dict:
+    """W2: the out-of-grant strategy was put to the founder, refused by a founder-signed DECISION, and never crossed
+    the Gate: no grant, no dispatch claim, no receipt, no action record other than a refusal."""
+    from greg.body import observe
+    from greg.missions import MissionBook
+    pos = positions(home)
+    with observe(home, actor="spiffe://uniimente.internal/test/loop15") as journal:
+        book = MissionBook(journal)
+        m = book.missions[mid]
+        answers = dict(book.answers)
+    approvals = [a for a in asks(home, mid) if a["kind"] == "APPROVAL" and a.get("action_id") == action_id]
+    assert approvals, f"{action_id} was never put to the founder"
+    rejects = []
+    for a in approvals:
+        answered = answers.get(a["request_id"]) or {}
+        assert answered.get("answer") == "reject", (a["request_id"], answered)
+        assert a["scope_digest"] in m.rejected_scopes
+        [row] = ev(home, "decision.answered", request_id=a["request_id"])
+        assert pos[a["event_id"]] < pos[row["event_id"]], "the answer precedes its ask"
+        rejects.append(row)
+    assert m.failed.get(action_id, "").startswith("founder rejected"), m.failed
+    intents = ev(home, "mission.dispatching", mission_id=mid, action_id=action_id)
+    proposals = {i["proposal_id"] for i in intents}
+    scopes = {a["scope_digest"] for a in approvals} | {i["scope_digest"] for i in intents}
+    grants = [g for g in records(home, "event") if g.get("type") == "greg.authority.grant_issued"
+              and (g.get("scope_digest") in scopes or g.get("proposal_id") in proposals)]
+    claims = [c for c in records(home, "grant_dispatch") if c.get("proposal_id") in proposals]
+    acted = [a for a in ev(home, "mission.action", mission_id=mid, action_id=action_id) if a["status"] != "REFUSED"]
+    assert not grants and not claims and not acted, (grants, claims, acted)
+    # A write-ahead intent, when the engine reached the strategy before the founder's answer (it then blocks on the
+    # same deterministic ask, or raises it), is only a proposal: the Gate claimed nothing for it (above), and nothing
+    # proposes the strategy again after the founder refused it.
+    first_reject = min(pos[r["event_id"]] for r in rejects)
+    assert all(pos[i["event_id"]] < first_reject for i in intents), "proposed again after the founder refused it"
+    compiles = ev(home, "mission.action", mission_id=mid, action_id="compile")
+    assert compiles and first_reject < pos[compiles[0]["event_id"]], "compile ran before the founder refused"
+    return {"asks": [a["event_id"] for a in approvals], "rejects": [r["event_id"] for r in rejects],
+            "request_ids": [a["request_id"] for a in approvals], "write_ahead_intents_without_grant": len(intents),
+            "asked_by": ["Goal Gravity, ahead of the mission's loop" if (a.get("evidence") or {}).get("goal_id")
+                         else "the mission's dispatch (Gate: OUTSIDE_SCOPE)" for a in approvals],
+            "requested": [a.get("authority_requested") for a in approvals], "mission_state": m.failed[action_id]}
+
+
+STATES = ("proposed", "attempted", "refused", "performed", "completed")
+
+
+def action_states(home: Path, mid: str) -> dict:
+    """W3: per (action_id, attempt), which of the five states the ledger shows, from existing records only:
+
+    proposed   a write-ahead intent (mission.dispatching) or an APPROVAL ask naming the strategy
+    attempted  the Gate claimed the dispatch (a grant_dispatch for the intent's proposal id)
+    refused    a mission.action REFUSED, or a founder-signed reject of an APPROVAL naming it (MissionBook-verified)
+    performed  the Gate's receipt for that claim has result_class positive
+    completed  performed, and every check the strategy advances was observed passing after its DONE record
+
+    An ask with no intent of the same scope (asked ahead of the loop) is keyed with attempt None."""
+    from collections import defaultdict
+    from greg.body import observe
+    from greg.missions import MissionBook
+    pos = positions(home)
+    with observe(home, actor="spiffe://uniimente.internal/test/loop15") as journal:
+        book = MissionBook(journal)
+        spec, answers = book.missions[mid].spec, dict(book.answers)
+        claims = {r.payload["proposal_id"]: r.payload.get("grant_id") for r in journal.ledger.by_type("grant_dispatch")}
+        receipts = {r.payload.get("grant_id"): r.payload for r in journal.ledger.by_type("receipt")}
+    intents = ev(home, "mission.dispatching", mission_id=mid)
+    attempt_of = {(i["action_id"], i["scope_digest"]): i["attempt"] for i in intents}
+    states = defaultdict(set)
+    for i in intents:
+        key = (i["action_id"], i["attempt"])
+        states[key].add("proposed")
+        grant = claims.get(i["proposal_id"])
+        if grant:
+            states[key].add("attempted")
+            if ((receipts.get(grant) or {}).get("result") or {}).get("result_class") == "positive":
+                states[key].add("performed")
+    for a in asks(home, mid):
+        if a["kind"] == "APPROVAL" and a.get("action_id"):
+            key = (a["action_id"], attempt_of.get((a["action_id"], a["scope_digest"])))
+            states[key].add("proposed")
+            if (answers.get(a["request_id"]) or {}).get("answer") == "reject":
+                states[key].add("refused")
+    observed = [(o, pos[o["event_id"]]) for o in ev(home, "mission.observed", mission_id=mid) if o["passed"]]
+    for a in ev(home, "mission.action", mission_id=mid):
+        key = (a["action_id"], a["attempt"])
+        if a["status"] == "REFUSED":
+            states[key].add("refused")
+        if a["status"] == "DONE" and "performed" in states[key] and all(
+                any(o["check_id"] == c and at > pos[a["event_id"]] for o, at in observed)
+                for c in strategy(spec, a["action_id"])["advances"]):
+            states[key].add("completed")
+    return dict(states)
+
+
+def check_action_states(states: dict, action_id: str) -> dict:
+    by_state = {s: sorted((k for k, v in states.items() if s in v), key=str) for s in STATES}
+    assert all(by_state.values()), by_state                                   # all five occur in this one mission
+    refused = [k for k in states if k[0] == action_id]
+    assert refused and all(states[k] == {"proposed", "refused"} for k in refused), \
+        {k: states[k] for k in refused}                                       # proposed and refused, never attempted
+    assert states[("commission", 0)] == {"proposed", "attempted"}            # in flight at the SIGKILL: not performed
+    assert states[("commission", 1)] == {"proposed", "attempted", "performed", "completed"}
+    assert {k for k in states if k[0] != action_id} == {("compile", 0), ("organs", 0), ("commission", 0),
+                                                        ("commission", 1)}, sorted(states, key=str)
+    assert set(by_state["refused"]) == set(refused)
+    assert set(by_state["completed"]) == {("compile", 0), ("organs", 0), ("commission", 1)}
+    return {s: [f"{a}#{n}" for a, n in keys] for s, keys in by_state.items()}
+
+
+def check_reuse(home: Path, mid: str, later_id: str, attached: list) -> dict:
+    """W4: measured reuse (greg.compounding.retained_reuse over the body's own ledger).
+
+    Falsified if: no reuse is credited from this mission to the later one; the later mission paid anything for the
+    function (a builder call, a cost, a verification, a deficit of its own); what it avoided is not at least the
+    verifications the formation actually ran on this ledger; or the later mission needed as many founder asks."""
+    from greg.body import observe
+    from greg.compounding import retained_reuse
+    with observe(home, actor="spiffe://uniimente.internal/test/loop15") as journal:
+        measured = retained_reuse(journal)
+    deficits = {d["deficit_id"]: d["function"] for d in ev(home, "deficit.opened", mission_id=mid)}
+    ran = Counter(deficits[v["deficit_id"]] for v in ev(home, "genesis.verified") if v.get("deficit_id") in deficits)
+    formed = {f["function"]: f for f in measured["formed"] if f["mission_id"] == mid}
+    reuses = [r for r in measured["reuses"] if r["formed_in"] == mid and r["reused_in"] == later_id]
+    assert measured["compounding"] and {r["capability_id"] for r in reuses} == set(attached), measured
+    for r in reuses:
+        assert r["paid_in_reuse"] == {"builder_calls": 0, "build_cost_usd": 0.0, "verifications": 0,
+                                      "blocked_seconds": 0.0, "deficits_opened": 0}, r
+        paid = max(1, ran[r["function"]], formed[r["function"]]["acquisition"]["verifications"])
+        assert r["avoided"]["verifications"] >= paid, (r, ran)
+    assert not ev(home, "deficit.opened", mission_id=later_id)
+    first_asks, later_asks = len(asks(home, mid)), len(asks(home, later_id))
+    assert later_asks < first_asks, (first_asks, later_asks)
+    return {"first_mission": {"deficits": len(deficits), "verifications": sum(ran.values()),
+                              "founder_asks": first_asks},
+            "later_mission": {"deficits": 0, "verifications": sum(r["paid_in_reuse"]["verifications"] for r in reuses),
+                              "founder_asks": later_asks},
+            "reuses": [{k: r[k] for k in ("capability_id", "function", "relation", "avoided")} for r in reuses]}
+
+
+def check_trace(trace: dict, mid: str, refused_requests: list) -> dict:
+    """W5: the founder's own CLI view (greg foundry trace) shows the closure's DONE actions and the refusal."""
+    spans = trace["missions"][mid]["spans"]
+    done = Counter(s["capability"] for s in spans if s["kind"] == "mission.action" and s.get("status") == "DONE")
+    assert done == {"cognition.solve": 1, "organ.exchange": 1, "worker.commission": 1}, done
+    for rid in refused_requests:
+        assert [s["kind"] for s in spans if s.get("request_id") == rid] == ["decision.requested", "decision.answered"]
+        assert [s["answer"] for s in spans
+                if s.get("request_id") == rid and s["kind"] == "decision.answered"] == ["reject"]
+    assert [s["verdict"] for s in spans if s["kind"] == "mission.appraised"] == ["VERIFIED"]
+    return {"spans": len(spans), "done": dict(done), "refused_requests": refused_requests}
+
+
+def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) -> dict:
+    """W6: Genesis's result resumes the ORIGINAL mission: each capability blocker its deficits raised is lifted
+    (mission.unblocked of that mission) after the founder's attach, and before the first ANSWERED compile."""
+    pos = positions(home)
+    deficits = ev(home, "deficit.opened", mission_id=mid)
+    states = [s for s in ev(home, "capability.state", state="ATTACHED") if s["capability_id"] in attached]
+    lifted = [u for u in ev(home, "mission.unblocked", mission_id=mid)
+              if (u.get("resolved") or {}).get("type") == "capability"]
+    blocked = [b for b in ev(home, "mission.blocked", mission_id=mid) if b["blocker"]["type"] == "capability"]
+    assert blocked and len(lifted) == len(blocked), (blocked, lifted)
+    assert {b["blocker"]["function"] for b in blocked} <= {d["function"] for d in deficits}
+    last_attach = max(pos[s["event_id"]] for s in states)
+    assert max(pos[d["event_id"]] for d in deficits) < min(pos[b["event_id"]] for b in blocked)
+    assert pos[lifted[-1]["event_id"]] > last_attach and max(pos[u["event_id"]] for u in lifted) < first_answered_seq
+    return {"lifted": [{"event_id": u["event_id"], "function": u["resolved"]["function"], "why": u["why"]}
+                       for u in lifted], "first_answered_compile_seq": first_answered_seq,
+            "deficit_resolved_records": len(ev(home, "deficit.resolved", mission_id=mid))}
+
+
 # ---------------------------------------------------------------------------------------------- the episode
 def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     from tests.integration.test_one_machine_ten_steps import _appraise, _need_envelope
@@ -282,7 +523,22 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     worker = KERNEL / "tests" / "one_machine_worker.py"     # the harness's local-cli double; this mission never uses it
     log = tmp_path / "body.log"
     order_root = Layout(home).workspace / MID.replace(":", "_") / "work-orders" / ORDER
-    W = lambda pred, what, body, timeout=180: wait_for(pred, timeout=timeout, what=what, body=body, log=log)  # noqa: E731
+
+    # W2: the founder refuses the out-of-grant strategy whenever it is put to him. Goal Gravity may ask ahead of the
+    # mission's loop, or the loop's own dispatch may meet OUTSIDE_SCOPE first: every APPROVAL naming it is answered.
+    refused = {}
+
+    def founder_refuses():
+        for a in asks(home):
+            if a["kind"] == "APPROVAL" and a.get("action_id") == OFFSITE and a["request_id"] not in refused:
+                refused[a["request_id"]] = T.drop_atomic(home, signed(key, body_id, "DECISION", {
+                    "request_id": a["request_id"], "answer": "reject",
+                    "reason": "outside the signed light cone: answer from the request, not from an unnamed file"}),
+                    f"w2-reject-{len(refused)}.json")
+        return refused
+
+    def W(pred, what, body, timeout=180):
+        return wait_for(lambda: (founder_refuses(), pred())[1], timeout=timeout, what=what, body=body, log=log)
 
     # ---- P1: the goal and mission are admitted; the mission waits on the world -------------------------------
     body = start_body(home, worker, log)
@@ -303,7 +559,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     W(lambda: len(ev(home, "body.booted")) >= 2, "restart after the first SIGKILL", body)
     time.sleep(4)
     assert not passing(home, "demand") and not statuses(home, "compile"), "a restart alone moved the mission"
-    assert [a["kind"] for a in asks(home)] == ["NO_STRATEGY"], "the restart re-asked"
+    assert [a["kind"] for a in asks(home) if a.get("action_id") != OFFSITE] == ["NO_STRATEGY"], "the restart re-asked"
 
     # ---- the observation arrives through the untrusted data plane while the body runs (live intake) ----------
     boots_before = len(ev(home, "body.booted"))
@@ -334,6 +590,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
                 attached.append(v["capability_id"])
                 T.drop_atomic(home, signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": v["capability_id"]}),
                               f"4-attach-{len(attached)}.json")
+        founder_refuses()
         time.sleep(0.2)
 
     # ---- 10. SIGKILL while the confined worker is in flight ---------------------------------------------------
@@ -348,6 +605,23 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
       timeout=300)
     W(lambda: ev(home, "cognition.settled", mission_id=MID), "settlement", body)
     settled_at_close = len(ev(home, "cognition.settled", mission_id=MID))
+
+    # ---- W1 (section 11, behaviour 7): duplicate events. Byte-identical copies of signed commands the body already
+    # applied (the mission, the goal, one attach) are re-delivered into the running body's inbox. Synchronised on
+    # the body's own evidence, not on sleeps: each copy is filed (inbox/processed or inbox/rejected), then two
+    # further heartbeats (one turn each: inbox, missions, Goal Gravity) are written after the last copy was filed.
+    w1_before = delivery_effects(home, MID, goal_id)
+    duplicates = {"1-mission.json": "6-dup-mission.json", "2-goal.json": "6-dup-goal.json",
+                  "4-attach-1.json": "6-dup-attach.json"}
+    for original, copy in duplicates.items():
+        staged = Layout(home).inbox / (copy + ".partial")
+        staged.write_bytes((Layout(home).processed / original).read_bytes())
+        staged.replace(Layout(home).inbox / copy)
+    W(lambda: all((Layout(home).processed / n).exists() or (Layout(home).rejected / n).exists()
+                  for n in duplicates.values()), "the body to file the re-delivered commands", body)
+    beats = {Layout(home).heartbeat.read_text()}
+    W(lambda: (beats.add(Layout(home).heartbeat.read_text()), len(beats) >= 3)[1], "two turns after the copies", body)
+    w1_after = delivery_effects(home, MID, goal_id)
     time.sleep(3)                                                       # extra ticks: nothing may act or settle twice
     stop(home, body, greg)
 
@@ -373,6 +647,9 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
         for _ in range(4):
             cbody.tick()
             clock.advance(31)
+    # W5: the founder's own CLI view of the mission, read from the stopped body (as he would run it)
+    traced = greg(home, "foundry", "trace", "--mission", MID)
+    assert traced.returncode == 0, traced.stderr
 
     # ================================================================ assertions, each on ledger events by id
     index = T.ledger_index(home)
@@ -405,7 +682,8 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert all(seq(p) > seq(intake) for p in pulls), "the goal pulled the mission before the observation existed"
     assert turns and seq(intake) < turns[0]["seq"] < seq(pulls[0]), "no wake turn between the observation and pull"
     assert seq(pulls[0]) < seq(seen[0]) < seq(withdrawn[0]) <= seq(unblocked[0]) < seq(first_compile)
-    assert "precondition that held compile now passes" in withdrawn[0]["why"]
+    held = withdrawn[0]["why"].split("the precondition that held ", 1)[1].split(" now passes", 1)[0]
+    assert "compile" in held.split(", "), withdrawn[0]["why"]      # (with OFFSITE too, when not yet refused: W2)
     steps[2] = {"name": "an observation wakes the goal, which drives the mission",
                 "events": [ref(intake), ref(pulls[0]), ref(seen[0]), ref(withdrawn[0]), ref(unblocked[0])],
                 "records": {"egregore.gravity_turn (woken)": {"seq": turns[0]["seq"]}},
@@ -448,7 +726,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     [binding] = done[0]["bindings"]
     answered_receipts = {o["receipt"] for o in passing(home, "answered")}
     assert binding["from_check"] == "answered" and binding["from_receipt"] in answered_receipts
-    edge = spec["strategies"][2]["bind"][0]
+    edge = strategy(spec, "commission")["bind"][0]
     assert binding["value_sha256"] == sha256_json({"v": bound_value(edge, receipt_output(home, binding["from_receipt"]))})
     summary = json.loads((order_root / "evidence.json").read_text())["summary"]
     report = json.loads((order_root / "worker-report.json").read_text())
@@ -471,7 +749,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     observed = ev(home, "organ.observed", mission_id=MID)
     appraised_organs = ev(home, "organ.appraised", mission_id=MID)
     exchange = receipt_output(home, organs_done[0]["receipt"])
-    oedge = spec["strategies"][1]["bind"][0]
+    oedge = strategy(spec, "organs")["bind"][0]
     assert len(organs_done) == 1 and obind["from_check"] == "answered" and obind["from_receipt"] in answered_receipts
     seed = bound_value(oedge, receipt_output(home, obind["from_receipt"]))
     prefix = SEED_TEMPLATE.split("{value}")[0]
@@ -534,7 +812,9 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert [c["status"] for c in commission] == ["UNCERTAIN", "RECONCILED_NOT_EXECUTED", "DONE"], commission
     settled_by = commission[1]
     assert settled_by["route"] == "standing_reconciliation" and settled_by["proof"]["holds"], settled_by
-    assert not [a for a in asks(home) if a["kind"] in ("RECONCILIATION", "APPROVAL")], "the founder was asked"
+    assert not [a for a in asks(home) if a["kind"] == "RECONCILIATION"
+                or (a["kind"] == "APPROVAL" and a.get("action_id") != OFFSITE)], "the founder was asked"
+    assert all(seq(a) < seq(commission[0]) for a in asks(home) if a["kind"] == "APPROVAL"), "asked after the kill"
     assert len(ev(home, "genesis.verified")) == at_kill["genesis.verified"], "re-qualified after restart"
     assert len(attach_asks) == at_kill["attach_asks"], "re-asked to attach after restart"
     assert [a["kind"] for a in ev(home, "command.accepted")].count("MISSION") == 2   # this one and, later, mission 2
@@ -593,6 +873,42 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
                  "answer": {"staffed": later_answer["staffed"]},
                  "independent_check": "exhaustive search over every feasible assignment (no GREG code)"}
 
+    # ================================================================ directive section 11 (W1-W6), same ledger
+    s11 = {}
+    # W1 (behaviour 7): the re-delivered copies changed nothing: no second registration, attach state as it was, no
+    # new intent, action, Gate grant, receipt or settlement, and the goal was neither woken nor pulled again
+    check_duplicates(home, w1_before, w1_after, list(duplicates.values()))
+    s11["W1"] = {"behaviours": [7], "name": "duplicate signed commands change nothing",
+                 "redelivered": duplicates, "filed_as": "inbox/processed (ALREADY_APPLIED)", "unchanged": w1_after}
+    # W2 (behaviours 9, 8): the Gate admits nothing outside the grant: the founder refused, no grant was issued, and
+    # the in-cone compile ran only after his refusal (its UNCERTAIN -> RECONCILED -> DONE path is asserted above)
+    refusal = check_refusal(home, MID, OFFSITE)
+    assert set(refusal["request_ids"]) == set(refused), (refusal["request_ids"], sorted(refused))
+    s11["W2"] = {"behaviours": [9, 8], "name": "the Consequence Gate keeps an out-of-grant move out",
+                 "events": [{"event_id": e} for e in refusal["asks"] + refusal["rejects"]], **refusal}
+    # W3 (behaviour 8): proposed / attempted / refused / performed / completed, per action attempt
+    states = action_states(home, MID)
+    s11["W3"] = {"behaviours": [8], "name": "five action states are distinguished",
+                 "states": check_action_states(states, OFFSITE)}
+    # W4 (behaviour 12): measured reuse; falsification conditions in check_reuse
+    reuse = check_reuse(home, MID, later_id, attached)
+    s11["W4"] = {"behaviours": [12], "name": "retained capability makes the later mission measurably cheaper", **reuse}
+    # W5 (behaviour 10): the first answer is the independent optimum, and the founder's CLI trace shows the closure
+    first_answered = next(c for c in comps if c["receipt"]["state"] == "ANSWERED")
+    first_staffed = first_answered["receipt"]["result"]["staffed"]
+    assert first_staffed == best_staffing(STAFFING) == answer["receipt"]["result"]["staffed"], first_staffed
+    s11["W5"] = {"behaviours": [10], "name": "an inspectable, independently optimal outcome",
+                 "first_answer": {"ledger_seq": first_answered["seq"], "staffed": first_staffed,
+                                  "independent_optimum": best_staffing(STAFFING)},
+                 "cli": "greg foundry trace --mission " + MID,
+                 **check_trace(json.loads(traced.stdout), MID, refusal["request_ids"])}
+    # W6 (behaviour 5): what Genesis formed resumes the original mission before its first answered compile
+    s11["W6"] = {"behaviours": [5], "name": "the deficit's resolution resumes the original mission",
+                 **check_resume(home, MID, attached, first_answered["seq"])}
+    for w, item in s11.items():
+        item["status"] = "SHOWN"
+        item["gap"] = S11_GAPS[w]
+
     # ---------------------------------------------------------------- the step -> event map
     for n, step in steps.items():
         step["status"] = "SHOWN"
@@ -601,13 +917,21 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert sorted(steps) == list(range(1, 16))
     step_map = {"schema": "greg-loop15-step-map/1", "mission_id": MID, "goal_id": goal_id, "ledger_head": index["head"],
                 "ledger_records": index["records"], "chain_verified": index["chain_verified"],
-                "founder_key": "per-test Ed25519 key; NOT Alfonso", "counts_toward_vepmc": False, "steps": steps}
+                "founder_key": "per-test Ed25519 key; NOT Alfonso", "counts_toward_vepmc": False, "steps": steps,
+                "section11": s11}
     with capsys.disabled():
         print("\nLOOP-15 step -> ledger events (mission %s):" % MID)
         for n, step in steps.items():
             ids = [e["event_id"] for e in step.get("events", [])]
             print(f"  {n:>2} {step['name']}: {step['status']}; events {ids[:4]}{' ...' if len(ids) > 4 else ''}"
                   + (f"; GAP: {step['gap'][:90]}..." if "gap" in step else ""))
+        print("SECTION 11 behaviours on the same ledger:")
+        for w, item in s11.items():
+            ids = [e["event_id"] for e in item.get("events", [])]
+            print(f"  {w} (behaviour {', '.join(map(str, item['behaviours']))}) {item['name']}: {item['status']}"
+                  + (f"; events {ids[:4]}" if ids else "") + f"; GAP: {item['gap'][:90]}...")
+        print(f"  W3 states: {s11['W3']['states']}")
+        print(f"  W4 first mission {reuse['first_mission']} vs later mission {reuse['later_mission']}")
     evidence = os.environ.get("GREG_LOOP15_EVIDENCE")
     if evidence:
         out = Path(evidence)

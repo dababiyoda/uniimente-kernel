@@ -61,7 +61,15 @@ developmental mission closures per week by a process that no session started. Cu
    (host loss, SIGKILL recovery, STOP, key leakage), and a live container run whose brief exposed and fixed a
    false-failure defect. Activation is five steps of yours, listed there.
    Default if you do nothing: no Body. Your action: say which.
-3. **Open-PR triage rule.** Recommended: close drafts already carried by #196 (the work-map in #316
-   computes which), keeping their branches. Nothing is deleted. Default if you do nothing: 213 drafts remain.
+3. **Where your OPUS MAXIMUS ABSOLUTUM directive is preserved.** It arrived three times (2026-12-12 twice,
+   2026-12-14) and is the only current founder directive not in the repository (`docs/intent/SOURCE-COVERAGE.json`,
+   checked by `tests/unit/test_founder_source_coverage.py`). The directive itself grants no public disclosure, and
+   this repository is public, so it is held only in the session transcript. Recommended: allow it to be committed
+   verbatim to `docs/intent/sources/` like every earlier directive, so a new session can rebuild it without you.
+   Strongest alternative: keep it private and give agents a private copy, at the cost of each new session lacking it.
+   Default if you do nothing: it stays out of the repository and future sessions cannot read it.
+   Your action: say "publish it" or name the private place.
+
+Queued behind these (not asked now): an open-PR triage rule for drafts already carried by #196.
 
 No spending, publication, protected merge, deployment or constitutional change is made or implied here.

@@ -56,6 +56,8 @@ MODULES = (
     "greg.cognition.genomes.search_b",      # L3 novelty search, L3 selection hyper-heuristic, L4 role differentiation
     "greg.cognition.genomes.ecology",       # L2 ecology bidding: compute budget among solver species by reputation
     "greg.cognition.genomes.workspace",     # L5 global workspace: salience-gated selective broadcast on a narrow bus
+    "greg.cognition.genomes.formal_types",  # L3 type-level guarantees: Hindley-Milner principal types, certificates
+    "greg.cognition.genomes.membranes",     # L4 bounded, selective membranes between compartments under damage
 )
 PROOF_CLASS = "genome_certificate"
 PROOF_FIELDS = ("intelligence_id", "version", "evidence_type", "inputs_digest", "certificate", "limits")

@@ -10,13 +10,19 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/unit/test_greg_continue_while_asking.py"
 REPAIRS = f"{TESTS}::test_while_the_founder_decides_an_unpulled_mission_repairs_its_other_check_in_cone"
 CADENCE = f"{TESTS}::test_the_independent_work_keeps_the_missions_cadence"
+ATTACH = f"{TESTS}::test_while_an_attach_is_asked_the_other_check_is_repaired_in_cone"
 # the paid-move approval found this regression in development: a pushed slot left the approved move waiting a day
 PAID_APPROVE = ("tests/unit/test_greg_goal_gravity.py::"
                 "test_approving_a_goals_ask_for_a_paid_move_is_the_approval_the_mission_runs")
-GATE = "                if self._awaiting_approval(m) and (m.pull is not None or self._observation_due(m, now)):\n"
+GATE = "                if self._awaiting_held(m) and (m.pull is not None or self._observation_due(m, now)):\n"
 MUTANTS = [
     ("only a goal's pull prepares (the line before this change)", "greg/missions.py",
      GATE, "                if m.pull is not None and self._awaiting_approval(m):\n", REPAIRS),
+    ("an open attach ask idles the mission again (only an APPROVAL lets independent work move)", "greg/missions.py",
+     GATE, "                if self._awaiting_approval(m) and (m.pull is not None or self._observation_due(m, now)):\n",
+     ATTACH),
+    ("a capability blocker no longer names the strategy it holds", "greg/missions.py",
+     '                                         action_id=spec.get("action_id"))\n', ')\n', ATTACH),
     ("an unpulled pass is due on every tick", "greg/missions.py",
      "        if not last:\n            return True\n", "        return True\n", CADENCE),
     ("unpulled passes share one record key, so only the first is ever timed", "greg/missions.py",

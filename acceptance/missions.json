@@ -1863,11 +1863,11 @@
     },
     {
      "id": "G7",
-     "gap": "G7 Runtime services other than the Body host: the appraiser, the console and remote channel and the Genesis builder are now interrupted in a real Body process (2026-10-16). Not done: the anchor (TSA) call, whose retry bound under interruption is not shown, and the supervisor itself. Residuals: a hung appraiser's retries hold the main loop up to 3 x 120 s per closure with no backoff; a builder that itself fails is settled at $0.",
+     "gap": "G7 Runtime services other than the Body host: the appraiser, the console and remote channel and the Genesis builder are now interrupted in a real Body process (2026-10-16). Not done: the anchor (TSA) call, whose retry bound under interruption is not shown, and the supervisor itself. Appraiser residual fixed 2026-12-15 (claude/appraiser-backoff-20261215): one appraiser run that gives no verdict ends that tick's appraisals, and each retry waits a back-off doubling from 300 s, read from the ledger so a restart keeps it; a hung appraiser now holds the loop for at most one 120 s run per tick (tests/unit/test_greg_appraisal_loop_bound.py, tests/integration/test_greg_appraiser_kill_process.py). Residual: a builder that itself fails is settled at $0.",
      "state": "OPEN",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Anchor: interrupt anchor.anchor_once in a real Body process against a local test TSA configured by an ANCHOR_CONFIGURE signed with the test key (a TSA that hangs, one killed mid-response, the Body SIGKILLed mid-call); assert proof.anchor_failed is recorded, the next try waits interval_minutes, missions keep running, and no proof.anchored is recorded without a verified token. Appraiser: move appraisal off the main loop or back off its retries, then pin that a hung appraiser cannot hold the loop for 3 x 120 s."
+     "next": "Anchor: interrupt anchor.anchor_once in a real Body process against a local test TSA configured by an ANCHOR_CONFIGURE signed with the test key (a TSA that hangs, one killed mid-response, the Body SIGKILLed mid-call); assert proof.anchor_failed is recorded, the next try waits interval_minutes, missions keep running, and no proof.anchored is recorded without a verified token."
     },
     {
      "id": "G8",

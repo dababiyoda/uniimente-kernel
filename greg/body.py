@@ -96,8 +96,28 @@ RESTORE_LIFTS = "a BODY_RESUME signed by the founder key and issued after the re
 # one is final.
 APPRAISER_VERDICTS = ("VERIFIED", "VERIFIED_UNMET", "REFUTED")
 APPRAISAL_ATTEMPTS = 3
+# A run that gave no verdict held the loop for up to APPRAISAL_TIMEOUT_SECONDS. So that a hung appraiser cannot hold
+# the loop tick after tick (a founder STOP or pause waits behind it), a tick runs no further appraiser once one run
+# in it gave no verdict, and that closure's next run waits APPRAISAL_RETRY_SECONDS * 2**(attempt-1) after the failed
+# run's recorded time (read from the ledger, so a restart keeps the wait). The bound and the final UNAVAILABLE are
+# unchanged (acceptance H.G7).
+APPRAISAL_RETRY_SECONDS = 300
 STOP_JOIN_SECONDS = 60       # a stopped body waits this long for its interrupted workers to record their outcomes
 APPRAISAL_TIMEOUT_SECONDS = 120
+
+
+def _appraisal_retry_due(failed: dict) -> datetime:
+    """When the closure whose latest run (``failed``, a mission.appraisal_unavailable payload) gave no verdict may be
+    appraised again: APPRAISAL_RETRY_SECONDS * 2**(attempt-1) after that run's recorded time. A record without a
+    readable time (written before the time was kept) is due at once: the bound still ends its retries."""
+    try:
+        at = datetime.fromisoformat(str(failed.get("at")).replace("Z", "+00:00"))
+    except ValueError:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    attempt = failed.get("attempt") if isinstance(failed.get("attempt"), int) and failed["attempt"] > 0 else 1
+    return at + timedelta(seconds=APPRAISAL_RETRY_SECONDS * 2 ** (attempt - 1))
 
 
 def not_run_by_appraiser(verdict) -> dict:
@@ -1126,6 +1146,7 @@ class Body:
         since. It is the older closure, and several readers take a mission's latest appraisal on the ledger
         (greg/sop.py verified_appraisals, greg/metrics.py, greg/routing.py): the appraisal of the mission's newest
         closure is the one they should find."""
+        self._appraiser_gave_no_verdict = False     # set by a run in this tick that gave no verdict
         self._appraise_reattached(now)
         self._appraise_new_closures(now)
 
@@ -1208,11 +1229,16 @@ class Body:
                 **({"closure_event": closure_event} if closure_event else {})},
                 key=[mid, "appraised", closure_event or last["head"], *again])
             return
+        if getattr(self, "_appraiser_gave_no_verdict", False):
+            return                                  # a run in this tick hung or failed: no further run this tick
+        if unavailable and now < _appraisal_retry_due(unavailable[-1]):
+            return                                  # the failed run's back-off has not elapsed
         verdict = self.appraise(mid, closure_event=closure_event)
         key = [mid, "appraised", closure_event or verdict["head"], *again]
         if appraiser_answered(verdict):
             self.journal.record("mission.appraised", verdict, key=key)
             return
+        self._appraiser_gave_no_verdict = True
         attempt, why = len(prior) + 1, verdict["findings"][0]
         self.journal.record("mission.appraisal_unavailable", {
             "mission_id": mid, **({"closure_event": closure_event} if closure_event else {}), "attempt": attempt,

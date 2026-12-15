@@ -3417,24 +3417,30 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B55)",
    "source_date": "2026-10-01",
    "intended_effect": "P6 heterogeneous tissues with measured lift",
-   "interpretation": "P6",
+   "interpretation": "First P6 candidate built and measured (greg/cognition/portfolio.py): a parallel race of the two formal engines, frozen before running. Frozen verdict GAIN (mean loss 0.086 to 0.040, 90 items, no regressions), but Z3 won all 90 races and its pinned answer carries no cross-engine certificate, while the default route already composes CP-SAT with a Z3 optimality certificate. Post hoc at matched certificate strength the portfolio loses (gain -0.011, CI below zero) and spends 1.6x the compute. Not adopted; kept as evidence. The P6 exit is not met.",
    "canonical_owner": "Kernel records (greg/path.json, docs/)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "HORIZON",
+   "lifecycle_state": "active",
+   "implementation_state": "PARTIAL",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
     "N1 (VEPMC) remains the project-wide active node"
    ],
    "implementation_refs": [
-    "greg/path.json"
+    "greg/cognition/portfolio.py",
+    "greg/cognition/routing_eval.py",
+    "greg/cognition/cortex.py"
    ],
    "tests": [
-    "tests/unit/test_developmental_inheritance.py"
+    "tests/unit/test_greg_portfolio.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-portfolio-p6-v0.1/freeze.json",
+    "tests/evidence/greg-portfolio-p6-v0.1/results.json",
+    "tests/evidence/greg-portfolio-p6-v0.1/README.md"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P6 exit: one composition with measured net lift after overhead and correlated-failure analysis",
+   "next_gate": "P6 exit: a composition whose frozen loss includes proof strength shows net lift after overhead",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },

@@ -462,6 +462,7 @@
         "functional regeneration",
         "increasingly general resourcefulness",
         "many heterogeneous tools",
+        "large heterogeneous tool ecosystems",
         "tools",
         "APIs",
         "plugins/connectors"
@@ -510,6 +511,7 @@
       "covers": [
         "richer computer use",
         "broad computer control",
+        "broad computer operation",
         "computer use",
         "browser use",
         "filesystem use"
@@ -816,6 +818,7 @@
       "id": "multi_body",
       "covers": [
         "multi-body deployment",
+        "multi-device embodiment",
         "multiple physical bodies",
         "multiple physical computing bodies"
       ],
@@ -897,7 +900,8 @@
         "sensors",
         "actuators",
         "physical systems",
-        "physical-world capabilities"
+        "physical-world capabilities",
+        "physical-world actuation"
       ],
       "intended_effect": "Sense and act in the physical world through the same Gate and receipts",
       "node": "N9",

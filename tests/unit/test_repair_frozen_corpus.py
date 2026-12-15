@@ -107,8 +107,8 @@ AMENDED_BY_002 = {
         "experiment run against the SR002 subject; compatibility subject recorded",
 }
 
-#: Content pins as they stand now, after both amendments.
-SEALED_BLOBS = {
+#: Content pins as they stood after Amendment 002, retained.
+SEALED_BLOBS_AFTER_002 = {
     "evolution/repair/spec.py":
         "349c73463835b2e244f14d85781fb42dba4e4903",
     "tests/unit/test_repair_spec_frozen.py":
@@ -121,6 +121,32 @@ SEALED_BLOBS = {
         "f464459817c648296f6867a5799e765dde4dfc8b",
     "tests/unit/test_repair_harness.py":
         "dee51150004d375a7827a61aeb442d49c5a5947f",
+}
+
+#: Amendment 003: the live-subject tests move from SR002 to SR003 because the
+#: gate now emits witness contract v2 (ruling 3, founder execution order).
+#: Only the subject name changes; no threshold, prediction or seal moves.
+AMENDED_BY_003 = {
+    "tests/unit/test_repair_adapters.py":
+        "live continuity compared against SR003 (gate emits witness v2)",
+    "tests/unit/test_repair_harness.py":
+        "experiment run against SR003; sr003 compatibility record and CLI subject",
+}
+
+#: Content pins as they stand now, after all three amendments.
+SEALED_BLOBS = {
+    "evolution/repair/spec.py":
+        "349c73463835b2e244f14d85781fb42dba4e4903",
+    "tests/unit/test_repair_spec_frozen.py":
+        "1e69fcd052a22281464aaa8b7b7d01780516bda8",
+    "tests/unit/test_repair_adapters.py":
+        "c825f15bdb476d53989c7f1a1396b65b7c8c92d3",
+    "tests/unit/test_repair_candidates.py":
+        "d4522f53891ff5503994fcbfcf2d1244378462eb",
+    "tests/unit/test_repair_inertness.py":
+        "f464459817c648296f6867a5799e765dde4dfc8b",
+    "tests/unit/test_repair_harness.py":
+        "d347fa6cbb3664626d90fa3794bbf011382ca161",
 }
 
 
@@ -238,7 +264,7 @@ def test_amendment_002_touched_exactly_the_files_it_declared():
     declared set, and the sealed spec must not be among them.
     """
     moved = {path for path, before in SEALED_BLOBS_AFTER_001.items()
-             if SEALED_BLOBS[path] != before}
+             if SEALED_BLOBS_AFTER_002[path] != before}
     assert moved == set(AMENDED_BY_002), (
         f"amendment 002 scope mismatch. moved={sorted(moved)} "
         f"declared={sorted(AMENDED_BY_002)}"
@@ -330,3 +356,19 @@ def test_a_modified_sealed_file_is_detected(tmp_path):
     victim = tmp_path / "spec.py"
     victim.write_text("# not the sealed bytes\n")
     assert _blob(str(victim)) != SEALED_BLOBS["evolution/repair/spec.py"]
+
+
+def test_amendment_003_touched_exactly_the_files_it_declared():
+    moved = {path for path, before in SEALED_BLOBS_AFTER_002.items()
+             if SEALED_BLOBS[path] != before}
+    assert moved == set(AMENDED_BY_003), (
+        f"amendment 003 scope mismatch. moved={sorted(moved)} "
+        f"declared={sorted(AMENDED_BY_003)}"
+    )
+    assert "evolution/repair/spec.py" not in moved
+    record = os.path.join(ROOT, "docs", "release", "package-3",
+                          "AMENDMENT-003-sr003-witness-v2.md")
+    text = open(record, encoding="utf-8").read()
+    assert "SR-003" in text and "FOUNDER-RULING-2026-08-22" in text
+    for path in AMENDED_BY_003:
+        assert path in text, f"amended file not listed in the record: {path}"

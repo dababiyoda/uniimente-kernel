@@ -83,3 +83,17 @@ SR002 = SubjectBinding("sr002-0.1.0",
          "1c189be5af884932ed2115557b5a285883a2c6045af183c7f6f65a0815a06f2e"),
     ),
     "7755bdc6759a153f113cf4af98815f899b9a047aaf679fd38faff16b44f4aab8")
+
+
+# ---------------------------------------------------------------------------
+# SR-003 — the gate emits witness contract v2 (FOUNDER-RULING-2026-08-22
+# ruling 3, executed under the founder's 2026-12 execution order). Bound to the
+# reviewed source commit that made exactly that change. SR-002 is unchanged
+# and remains true of its own commit; it is no longer true of the worktree,
+# which is the point of a subject binding.
+SR003 = SubjectBinding("sr003-witness-v2-0.1.0",
+    "9504faf35e6b62313fe40fc90d895f7ae0675704",
+    tuple({**dict(SR002.artifacts),
+        "policy/consequence_gate.py":
+        "f735b8e68909d76734f37924509dd08057458172bc0d557be816357b105dccbd"}.items()),
+    "39bea206b04e354d714d1151c397806f1c0cd23baf05b7afc753fa40ab1a9e59")

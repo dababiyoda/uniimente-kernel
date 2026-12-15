@@ -49,7 +49,7 @@ from evolution.repair.disable import ComponentDisabled
 from evolution.repair.r1_contract_index import ContractIndexInversion
 from evolution.repair.r2_constraint import ConstraintSatisfaction
 from evolution.repair.r3_local_rule import LocalRulePropagation
-from evolution.repair.subjects import FROZEN, SR001, SR002
+from evolution.repair.subjects import FROZEN, SR001, SR002, SR003
 from evolution.spider_web import SpiderWebAudit
 
 KERNEL_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -132,8 +132,8 @@ class Trial:
 class ReplacementExperiment:
     """Runs the frozen experiment. Decides nothing that the spec did not."""
 
-    def __init__(self, root: str = KERNEL_ROOT, ledger=None, *, subject=SR002):
-        if subject not in (FROZEN, SR001, SR002):
+    def __init__(self, root: str = KERNEL_ROOT, ledger=None, *, subject=SR003):
+        if subject not in (FROZEN, SR001, SR002, SR003):
             raise ValueError("unreviewed experimental subject binding")
         self.root = root
         self.ledger = ledger
@@ -278,6 +278,8 @@ class ReplacementExperiment:
             compatibility_subject = compatibility.subject_record()
         elif self.subject == SR002:
             compatibility_subject = compatibility.sr002_subject_record()
+        elif self.subject == SR003:
+            compatibility_subject = compatibility.sr003_subject_record()
         else:
             compatibility_subject = self.subject.to_dict()
         record: dict = {"experiment_id": spec.EXPERIMENT.experiment_id,
@@ -588,7 +590,9 @@ class ReplacementExperiment:
             tree=tree.to_dict(), audit=record["spider_web_audit"],
             experiment={**spec.EXPERIMENT.to_dict(),
                         "compatibility_subject": (
-                            compatibility.sr002_subject_record()
+                            compatibility.sr003_subject_record()
+                            if self.subject == SR003
+                            else compatibility.sr002_subject_record()
                             if self.subject == SR002
                             else compatibility.subject_record())},
             measured_value=max((t.function_score for t in trials.values()),

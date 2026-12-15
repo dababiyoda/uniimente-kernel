@@ -2,7 +2,7 @@
 
 research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
 business/customer result -> preserved causal episode. Each iteration is a founder-signed business case
-(greg/templates.py ``business_case(whole_loop=True)``): a person saves the research before GREG drafts anything, the
+(greg/templates.py ``business_iteration``): a person saves the research before GREG drafts anything, the
 offer is checked against the signed price before anyone sends it, people do every outward act, payment is reconciled
 to the cent, outcome records are counted against a target signed before any was counted, and only then does GREG write
 its interpretation. ``greg.path.business_whole_loop`` closes on a second iteration that names the first, states its
@@ -17,7 +17,7 @@ import pytest
 from greg import path as devpath
 from greg.body import Body
 from greg.missions import validate_mission
-from greg.templates import business_case
+from greg.templates import business_case, business_iteration
 from tests.greg_fixtures import (
     TEST_PASSPHRASE,
     Clock,
@@ -31,13 +31,14 @@ from tests.greg_fixtures import (
 HEADER = "date,description,amount,currency\n"
 FIRST = "m:case-lease-review-01"
 CHANGE = "add a one-page risk table the first buyers asked for"
+STAGES = ("researched", "offer_qa", "paid", "outcome_confirmed", "measured", "interpreted")
 
 
 def spec(home: Path, case: str, **loop) -> dict:
-    return validate_mission(business_case(
+    return validate_mission(business_iteration(
         case=case, buyer="Acme Property LLC", offer="a reviewed lease summary", price="250", currency="USD",
         acceptance="summary delivered within 5 business days", workspace_root=Path(home).resolve() / "workspace",
-        whole_loop=True, **loop))
+        **loop))
 
 
 def human_asks(body, mid):
@@ -125,7 +126,7 @@ def test_the_whole_loop_closes_on_a_second_iteration_that_met_a_higher_bar(start
     result = devpath.business_whole_loop(body.journal)
     assert result["structurally_met"] is True and result["incomplete"] == []
     assert result["episodes"] == [{"prior": first, "next": second, "change": CHANGE, "targets": [2, 3],
-                                   "stages": list(devpath.WHOLE_LOOP_STAGES)}]
+                                   "stages": [s for g in devpath.WHOLE_LOOP_STAGES for s in g]}]
     if "founder-tier" in request.node.callspec.id:
         assert result["met"] is True and result["evidence_level"] == "FOUNDER_TIER" and result["value"] == 1
     else:
@@ -168,10 +169,10 @@ def test_a_second_iteration_signed_before_the_first_was_interpreted_is_no_improv
         register(first)
         if second_signed == "before":
             register(second)
-        observe(j, first["mission_id"], devpath.WHOLE_LOOP_STAGES)
+        observe(j, first["mission_id"], STAGES)
         if second_signed == "after":
             register(second)
-        observe(j, second["mission_id"], devpath.WHOLE_LOOP_STAGES)
+        observe(j, second["mission_id"], STAGES)
         result = devpath.business_whole_loop(j)
     if second_signed == "after":
         assert result["structurally_met"] is True and result["episodes"][0]["targets"] == [2, 3]
@@ -181,17 +182,22 @@ def test_a_second_iteration_signed_before_the_first_was_interpreted_is_no_improv
                                          "missing": ["registered_before_prior_interpretation"]}]
 
 
-def test_stages_observed_out_of_order_do_not_close_an_iteration(tmp_path):
+@pytest.mark.parametrize("order, out_of_order", [
+    (("researched", "offer_qa", "paid", "outcome_confirmed", "interpreted", "measured"), True),
+    (("offer_qa", "researched", "paid", "outcome_confirmed", "measured", "interpreted"), True),
+    (("researched", "offer_qa", "outcome_confirmed", "paid", "measured", "interpreted"), False),   # paid on invoice
+])
+def test_stages_observed_out_of_order_do_not_close_an_iteration(tmp_path, order, out_of_order):
     home, *_ = make_body(tmp_path)
     loop_spec = spec(home, "lease review 01", target=2)
     mid = loop_spec["mission_id"]
     with Body(home) as body:                     # a crafted history: the interpretation landed before the measurement
         j = body.journal
         j.record("mission.registered", {"mission_id": mid, "spec": loop_spec, "command_digest": "x"}, key=mid)
-        observe(j, mid, ("researched", "offer_qa", "paid", "outcome_confirmed", "interpreted", "measured"))
+        observe(j, mid, order)
         result = devpath.business_whole_loop(j)
     [entry] = result["incomplete"]
-    assert entry["mission_id"] == mid and "stages_out_of_order" in entry["missing"]
+    assert entry["mission_id"] == mid and ("stages_out_of_order" in entry["missing"]) is out_of_order
     assert "case_not_closed" in entry["missing"] and result["met"] is result["structurally_met"] is False
 
 
@@ -204,7 +210,7 @@ def test_an_empty_ledger_reports_no_evidence(tmp_path):
 
 
 @pytest.mark.parametrize("loop, message", [
-    ({"target": 0}, "signs a target"), ({"target": True}, "signs a target"), ({}, "signs a target"),
+    ({"target": 0}, "signs a target"), ({"target": True}, "signs a target"),
     ({"target": 2, "prior": "m:case-x"}, "names its prior case"),
     ({"target": 2, "prior": FIRST}, "the change it makes"),
     ({"target": 2, "change": CHANGE}, "stated against a prior"),
@@ -214,12 +220,19 @@ def test_an_iteration_cannot_be_signed_without_its_target_prior_and_change(tmp_p
         spec(tmp_path, "lease review 02", **loop)
 
 
-def test_a_plain_case_is_unchanged_and_refuses_loop_fields(tmp_path):
-    plain = business_case(case="lease review 01", buyer="Acme", offer="o", price="250", currency="USD",
-                          acceptance="a", workspace_root=tmp_path)
-    assert [c["check_id"] for c in plain["success_checks"]] == ["offer_drafted", "buyer_accepted", "paid",
-                                                                "delivered", "outcome_confirmed", "settled"]
-    assert "whole_loop" not in plain["provenance"]["inputs"] and "fs.list" not in plain["light_cone"]["capabilities"]
-    with pytest.raises(ValueError, match="belong to a whole-loop"):
-        business_case(case="lease review 01", buyer="Acme", offer="o", price="250", currency="USD", acceptance="a",
-                      workspace_root=tmp_path, target=3)
+def test_an_iteration_only_adds_to_the_business_case_it_wraps(tmp_path):
+    fields = {"case": "lease review 01", "buyer": "Acme", "offer": "o", "price": "250", "currency": "USD",
+              "acceptance": "a", "workspace_root": tmp_path}
+    plain, loop = business_case(**fields), business_iteration(target=2, **fields)
+    assert [c["check_id"] for c in loop["success_checks"]] == [
+        "researched", "offer_qa", *[c["check_id"] for c in plain["success_checks"]], "measured", "interpreted"]
+    kept = {s["action_id"]: s for s in loop["strategies"]}
+    for s in plain["strategies"]:
+        if s["action_id"] not in ("draft-offer", "send-offer"):
+            assert kept[s["action_id"]] == s                     # every outward step and the settlement unchanged
+    assert kept["draft-offer"]["params"]["content"].startswith(
+        next(s for s in plain["strategies"] if s["action_id"] == "draft-offer")["params"]["content"])
+    assert loop["light_cone"]["max_consequence_class"] == plain["light_cone"]["max_consequence_class"]
+    assert loop["light_cone"]["budget_usd"] == 0 and "whole_loop" not in plain["provenance"]["inputs"]
+    with pytest.raises(ValueError, match="acceptance must be stated"):
+        business_iteration(target=2, **{**fields, "acceptance": " "})

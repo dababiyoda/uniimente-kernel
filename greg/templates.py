@@ -576,8 +576,7 @@ def asks_human_work(function) -> bool:
 def business_case(*, case: str, buyer: str, offer: str, price: str, currency: str, acceptance: str,
                   workspace_root: Path, statement: str = "statement.csv", columns: dict | None = None,
                   minor_units: bool = False, horizon_days: float = 45, venture: str | None = None,
-                  approve_writes: bool = False, whole_loop: bool = False, target: int | None = None,
-                  prior: str | None = None, change: str | None = None) -> dict:
+                  approve_writes: bool = False) -> dict:
     """One customer case through the Kernel's commercial order, as a founder-signed mission (node N3).
 
     problem -> buyer -> offer -> payment -> delivery -> customer outcome (business/commercial_loop.py).
@@ -591,27 +590,8 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
     ``venture`` names the business the case serves (books and transfer are measured per venture).
     ``approve_writes`` keeps GREG's cone read-only, so drafting the offer and writing the settlement
     each stop for Alfonso's approval; a procedure he later ratifies may pre-approve them.
-
-    ``whole_loop`` runs the case as one iteration of the business whole loop (directive section 58: research ->
-    grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement -> result ->
-    causal episode). A person saves the research before GREG drafts anything; the offer is drafted from it and
-    checked against the signed price before anyone sends it; after the buyer confirms, a person saves one outcome
-    record per qualifying result under ``analytics/`` and the case needs at least ``target`` of them (signed now,
-    before any is counted); GREG then writes its interpretation. A next iteration names its ``prior`` case and the
-    ``change`` it makes and signs a strictly higher ``target`` (greg.path.business_whole_loop checks the order).
-    Improvement here means a strictly higher pre-committed bar was met; it is not a causally identified effect.
     """
     amount = business_loop_amount(price)
-    whole_loop = whole_loop or prior is not None
-    if whole_loop:
-        if isinstance(target, bool) or not isinstance(target, int) or target < 1:
-            raise ValueError("a whole-loop iteration signs a target: a whole number of outcome records, at least 1")
-        if prior is not None and not (re.fullmatch(r"m:case-[a-z0-9-]{3,40}", prior) and str(change or "").strip()):
-            raise ValueError("a next iteration names its prior case (m:case-...) and the change it makes")
-        if prior is None and change:
-            raise ValueError("a change is stated against a prior case")
-    elif target is not None or change:
-        raise ValueError("target and change belong to a whole-loop iteration")
     if venture is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", venture):
         raise ValueError("venture is a short lowercase name (letters, digits, hyphens)")
     currency = currency.strip().upper()
@@ -637,44 +617,8 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
 
     offer_text = (f"# Offer {ref}\n\nFor: {buyer}\nOffer: {offer}\nPrice: {amount} {currency}\n"
                   f"Accepted when: {acceptance}\nPay with the reference {ref} so the payment can be reconciled.\n")
-    if whole_loop:
-        offer_text += "Grounded in: research.md\n" + (f"Changed from {prior}: {' '.join(change.split())}\n"
-                                                         if prior else "")
     settlement = (f"{ref} settled: {amount} {currency} from {buyer}, reconciled against {statement}; "
                   "delivered and confirmed by the buyer\n")
-    loop_checks, loop_strategies, drafted_after = [], [], {}
-    if whole_loop:
-        drafted_after = {"requires": ["researched"]}
-        loop_checks = [
-            evidence("researched", "research.md", f"the research the offer is grounded in, carrying {ref}"),
-            {"check_id": "offer_qa", "description": "the drafted offer states the signed price and its grounding",
-             "sensor": {"capability": "fs.read", "params": {"path": str(folder / "offer.md")}, "target": "fs:offer.md"},
-             "predicate": {"op": "contains", "field": "text", "value": f"Price: {amount} {currency}\nAccepted when: "
-                           f"{acceptance}"}},
-            {"check_id": "measured", "description": f"at least {target} outcome records saved under analytics/",
-             "sensor": {"capability": "fs.list", "params": {"path": str(folder / "analytics")},
-                        "target": "fs:analytics"},
-             "predicate": {"op": "count_gte", "field": "entries", "value": target}},
-            evidence("interpreted", "interpretation.md", "GREG's interpretation, written only after the measurement"),
-        ]
-        loop_strategies = [
-            {"action_id": "research", "function": "human.research", "target": "person:human.research",
-             "advances": ["researched"],
-             "rationale": f"find who has the problem {offer} solves and what they use now; save it with its sources "
-                          f"and {ref} as research.md"},
-            {"action_id": "record-outcomes", "function": "human.record_outcomes",
-             "target": "person:human.record_outcomes", "requires": ["outcome_confirmed"], "advances": ["measured"],
-             "rationale": f"save one file per qualifying result of {ref} under analytics/; {target} are needed"},
-            {"action_id": "interpret", "capability": "fs.write", "target": "workspace:interpretation.md",
-             "params": {"relative_path": "interpretation.md",
-                        "content": (f"{ref} interpretation: at least {target} outcome records were measured against "
-                                    f"the target signed before any was counted"
-                                    + (f", after the change from {prior}" if prior else "")
-                                    + ". A next iteration names this case as its prior, states its change and signs a "
-                                      "higher target.\n")},
-             "requires": ["measured"], "advances": ["interpreted"],
-             "rationale": "interpret only what was measured, after it was measured"},
-        ]
     return {
         "mission_id": mission_id,
         "founder_expression": (f"Run case {ref}: offer {offer} to {buyer} at {amount} {currency}; "
@@ -683,7 +627,6 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
                             "is reconciled to the cent; GREG itself contacts, charges and pays no one"),
         "priority": 70, "closure": {"kind": "bounded", "cadence_seconds": 3600},
         "success_checks": [
-            *loop_checks[:2],
             evidence("offer_drafted", "offer.md", "the offer names buyer, price and the precommitted acceptance terms"),
             evidence("buyer_accepted", "acceptance.txt", f"{buyer}'s written acceptance, carrying {ref}"),
             {"check_id": "paid", "description": f"exactly one posting of {amount} {currency} carrying {ref}",
@@ -696,15 +639,13 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
             evidence("delivered", "delivery.txt", f"a delivery record for {ref}"),
             evidence("outcome_confirmed", "outcome.txt", f"{buyer}'s confirmation that the acceptance terms were met"),
             evidence("settled", "settlement.md", "GREG's settlement record, written only after the stages above"),
-            *loop_checks[2:],
         ],
         "strategies": [
             {"action_id": "draft-offer", "capability": "fs.write", "target": "workspace:offer.md",
-             "params": {"relative_path": "offer.md", "content": offer_text},
-             "advances": ["offer_drafted", "offer_qa"] if whole_loop else ["offer_drafted"], **drafted_after,
+             "params": {"relative_path": "offer.md", "content": offer_text}, "advances": ["offer_drafted"],
              "rationale": "draft the offer inside the workspace; sending it is a person's act"},
             {"action_id": "send-offer", "function": "human.send_offer", "target": "person:human.send_offer",
-             "requires": ["offer_drafted", "offer_qa"] if whole_loop else ["offer_drafted"], "advances": ["buyer_accepted"],
+             "requires": ["offer_drafted"], "advances": ["buyer_accepted"],
              "rationale": f"you send offer.md to {buyer} and save their written acceptance as acceptance.txt"},
             {"action_id": "collect-payment", "function": "human.collect_payment",
              "target": "person:human.collect_payment", "requires": ["buyer_accepted"], "advances": ["paid"],
@@ -719,11 +660,9 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
              "params": {"relative_path": "settlement.md", "content": settlement},
              "requires": ["paid", "delivered", "outcome_confirmed"], "advances": ["settled"],
              "rationale": "record the settlement only after payment, delivery and confirmation are all observed"},
-            *loop_strategies,
         ],
-        "light_cone": {"capabilities": (["fs.read", "business.reconcile"] if approve_writes else
-                                        ["fs.read", "fs.write", "business.reconcile"])
-                       + (["fs.list"] if whole_loop else []),
+        "light_cone": {"capabilities": ["fs.read", "business.reconcile"] if approve_writes else
+                       ["fs.read", "fs.write", "business.reconcile"],
                        "targets": ["fs:*", "workspace:*", "person:*"],
                        "max_consequence_class": "read_only" if approve_writes else "internal_write",
                        "budget_usd": 0, "horizon": _horizon(horizon_days)},
@@ -731,10 +670,77 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
         "provenance": {"origin": "template:business-case", "planner": "greg.templates/1",
                        "inputs": {"reference": ref, "buyer": " ".join(buyer.split()), "offer": " ".join(offer.split()),
                                   "price": str(amount), "currency": currency,
-                                  "acceptance": " ".join(acceptance.split()),
-                                  **({"whole_loop": True, "target": target} if whole_loop else {}),
-                                  **({"prior": prior, "change": " ".join(change.split())} if prior else {})}},
+                                  "acceptance": " ".join(acceptance.split())}},
     }
+
+
+def business_iteration(*, target: int, prior: str | None = None, change: str | None = None, **case) -> dict:
+    """One iteration of the business whole loop (directive section 58), as a business case with its missing stages.
+
+    research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
+    business/customer result -> preserved causal episode. ``case`` is exactly what ``business_case`` takes, and the
+    case runs as it does (people do every outward act; payment is reconciled to the cent). Added: a person saves the
+    research before GREG drafts anything; the drafted offer is checked against the signed price and terms before
+    anyone sends it; once payment and the buyer's confirmation are both observed, a person saves one outcome record
+    per qualifying result under ``analytics/`` and the case needs at least ``target`` of them (signed now, before any
+    is counted); only then does GREG write its interpretation. A next iteration names its ``prior`` case and the
+    ``change`` it makes and signs a strictly higher ``target``; ``greg.path.business_whole_loop`` checks the order.
+    Improvement here means a strictly higher pre-committed bar was met; it is not a causally identified effect.
+    """
+    if isinstance(target, bool) or not isinstance(target, int) or target < 1:
+        raise ValueError("an iteration signs a target: a whole number of outcome records, at least 1")
+    if prior is not None and not (re.fullmatch(r"m:case-[a-z0-9-]{3,40}", prior) and str(change or "").strip()):
+        raise ValueError("a next iteration names its prior case (m:case-...) and the change it makes")
+    if prior is None and change:
+        raise ValueError("a change is stated against a prior case")
+    spec = business_case(**case)
+    inputs = spec["provenance"]["inputs"]
+    ref, amount, currency = inputs["reference"], inputs["price"], inputs["currency"]
+    folder = Path(spec["success_checks"][0]["sensor"]["params"]["path"]).parent
+    strategies = {s["action_id"]: s for s in spec["strategies"]}
+    draft = strategies["draft-offer"]
+    draft["params"]["content"] += "Grounded in: research.md\n" + (
+        f"Changed from {prior}: {' '.join(change.split())}\n" if prior else "")
+    draft["requires"] = ["researched"]
+    draft["advances"] = ["offer_drafted", "offer_qa"]
+    strategies["send-offer"]["requires"] = ["offer_drafted", "offer_qa"]
+
+    def read(check_id, name, description, value):
+        return {"check_id": check_id, "description": description,
+                "sensor": {"capability": "fs.read", "params": {"path": str(folder / name)}, "target": f"fs:{name}"},
+                "predicate": {"op": "contains", "field": "text", "value": value}}
+    spec["success_checks"] = [
+        read("researched", "research.md", f"the research the offer is grounded in, carrying {ref}", ref),
+        read("offer_qa", "offer.md", "the drafted offer states the signed price and terms and its grounding",
+             f"Price: {amount} {currency}\nAccepted when: {inputs['acceptance']}"),
+        *spec["success_checks"],
+        {"check_id": "measured", "description": f"at least {target} outcome records saved under analytics/",
+         "sensor": {"capability": "fs.list", "params": {"path": str(folder / "analytics")}, "target": "fs:analytics"},
+         "predicate": {"op": "count_gte", "field": "entries", "value": target}},
+        read("interpreted", "interpretation.md", "GREG's interpretation, written only after the measurement", ref),
+    ]
+    interpretation = (f"{ref} interpretation: at least {target} outcome records were measured against the target "
+                      "signed before any was counted" + (f", after the change from {prior}" if prior else "")
+                      + ". A next iteration names this case as its prior, states its change and signs a higher target.\n")
+    spec["strategies"] = [
+        {"action_id": "research", "function": "human.research", "target": "person:human.research",
+         "advances": ["researched"],
+         "rationale": f"find who has the problem {inputs['offer']} solves and what they use now; save it with its "
+                      f"sources and {ref} as research.md"},
+        *spec["strategies"],
+        {"action_id": "record-outcomes", "function": "human.record_outcomes", "target": "person:human.record_outcomes",
+         "requires": ["paid", "outcome_confirmed"], "advances": ["measured"],
+         "rationale": f"save one file per qualifying result of {ref} under analytics/; {target} are needed"},
+        {"action_id": "interpret", "capability": "fs.write", "target": "workspace:interpretation.md",
+         "params": {"relative_path": "interpretation.md", "content": interpretation},
+         "requires": ["measured"], "advances": ["interpreted"],
+         "rationale": "interpret only what was measured, after it was measured"},
+    ]
+    spec["light_cone"]["capabilities"] = [*spec["light_cone"]["capabilities"], "fs.list"]
+    spec["provenance"]["origin"] = "template:business-iteration"
+    inputs.update({"whole_loop": True, "target": target,
+                   **({"prior": prior, "change": " ".join(change.split())} if prior else {})})
+    return spec
 
 
 def business_loop_amount(price) -> str:

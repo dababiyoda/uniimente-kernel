@@ -249,7 +249,9 @@ def business_loop_closed(journal: Journal) -> dict:
                    structural=bool(cases), passed=passed, refused=refused)
 
 
-WHOLE_LOOP_STAGES = ("researched", "offer_qa", "paid", "outcome_confirmed", "measured", "interpreted")
+# Stage groups in loop order; within a group order is free (a case invoiced after delivery is paid after the buyer
+# confirms, greg/templates.py business_case payment_terms), but every stage of a group precedes every stage after it.
+WHOLE_LOOP_STAGES = (("researched",), ("offer_qa",), ("paid", "outcome_confirmed"), ("measured",), ("interpreted",))
 
 
 def business_whole_loop(journal: Journal) -> dict:
@@ -257,7 +259,7 @@ def business_whole_loop(journal: Journal) -> dict:
 
     research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
     business/customer result -> preserved causal episode. Each iteration is a whole-loop business case
-    (greg/templates.py business_case ``whole_loop``) that ``business_loop_closed`` counts as closed, whose stages were
+    (greg/templates.py ``business_iteration``) that ``business_loop_closed`` counts as closed, whose stages were
     each first observed passing in that order: a person's research, the offer checked against the signed price,
     payment reconciled, the buyer's confirmation, the outcome records counted against the target signed before any
     was counted, then GREG's interpretation. The improvement is a second iteration that names the first as its
@@ -279,16 +281,18 @@ def business_whole_loop(journal: Journal) -> dict:
         if not inputs.get("whole_loop"):
             continue
         missing = [] if mid in closed else ["case_not_closed"]
-        at = [first_pass.get((mid, stage)) for stage in WHOLE_LOOP_STAGES]
-        missing += [f"stage_not_observed:{s}" for s, a in zip(WHOLE_LOOP_STAGES, at) if a is None]
-        seen = [a for a in at if a is not None]
-        if seen != sorted(seen):
+        at = [[first_pass.get((mid, stage)) for stage in group] for group in WHOLE_LOOP_STAGES]
+        missing += [f"stage_not_observed:{s}" for group, seen in zip(WHOLE_LOOP_STAGES, at)
+                    for s, a in zip(group, seen) if a is None]
+        seen = [[a for a in group if a is not None] for group in at]
+        if any(max(early) > min(late) for i, early in enumerate(seen) if early
+               for late in seen[i + 1:] if late):
             missing.append("stages_out_of_order")
         if missing:
             incomplete.append({"mission_id": mid, "missing": missing})
         else:
             iterations[mid] = {"target": inputs["target"], "prior": inputs.get("prior"),
-                               "change": inputs.get("change"), "interpreted_at": at[-1]}
+                               "change": inputs.get("change"), "interpreted_at": at[-1][0]}
     episodes = []
     for mid, it in iterations.items():
         prior = it["prior"]
@@ -306,7 +310,8 @@ def business_whole_loop(journal: Journal) -> dict:
             incomplete.append({"mission_id": mid, "missing": why})
             continue
         episodes.append({"prior": prior, "next": mid, "change": it["change"],
-                         "targets": [iterations[prior]["target"], it["target"]], "stages": list(WHOLE_LOOP_STAGES)})
+                         "targets": [iterations[prior]["target"], it["target"]],
+                         "stages": [s for group in WHOLE_LOOP_STAGES for s in group]})
     missing = [] if episodes else ["no second whole-loop iteration met a higher target after interpreting the first"]
     passed, refused = _at_founder_tier(journal, {f"{e['prior']}->{e['next']}": [e["prior"], e["next"]]
                                                  for e in episodes})

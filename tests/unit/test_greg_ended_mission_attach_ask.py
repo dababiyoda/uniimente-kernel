@@ -121,3 +121,23 @@ def test_the_same_signed_end_re_applied_after_a_crash_finishes_its_withdrawal(tm
                     if e.payload["request_id"] == ask["request_id"]]) == 1
         with pytest.raises(Exception, match="terminal mission"):           # any other command is still refused
             engine.lifecycle({"mission_id": "m:ended", "state": "ACTIVE"}, "sha256:other")
+
+
+def test_ending_a_mission_leaves_its_open_reconciliation_for_the_founder(tmp_path):
+    """Only attach asks are withdrawn. An interrupted dispatch whose completion is unknown still needs the founder's
+    reconciliation after he ends the mission: what happened in the world does not stop mattering."""
+    from tests.greg_fixtures import host_worker_confinement
+    from tests.unit.test_greg_mission_reconciliation import _open, _requests, _spec, _ticks
+    home, key, body_id, data = make_body(tmp_path, worker_confinement=host_worker_confinement())
+    drop(home, signed(key, body_id, "MISSION", _spec(data, retry_safe=False, cost=0.4, budget=1.0)))
+    clock, effects = Clock(), []
+    body = _open(home, clock, effects, retry_safe=False)
+    try:
+        _ticks(body, clock, 2)
+        [ask] = _requests(body)
+        assert ask["request_id"] in {r["request_id"] for r in body.engine.book.open_requests()}
+        body.apply(signed(key, body_id, "LIFECYCLE", {"mission_id": "m:unknown", "state": "ABANDONED"}))
+        assert ask["request_id"] in {r["request_id"] for r in body.engine.book.open_requests()}
+        assert ask["request_id"] not in body.engine.book.withdrawn
+    finally:
+        body.close()

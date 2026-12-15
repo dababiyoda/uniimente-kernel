@@ -490,3 +490,25 @@ def test_a_resolution_completed_after_a_restart_is_measured_on_emission_times(tm
     [reuse] = compounding.retained_reuse(led.j)["reuses"]
     assert reuse["avoided"]["founder_attach"] is False
     assert 0.0 <= reuse["avoided"]["blocked_seconds"] < 60
+
+
+def test_a_founder_attach_that_records_its_resolution_stays_a_founder_attach_on_the_bodys_clock(tmp_path):
+    """#367 (packet G1) records deficit.resolved for a founder attach, dated at the attach record's emission time and
+    carrying the command digest. It is still the founder's attach, and its wait still ends at the Body's acceptance of
+    the signed command: here a Body clock a year ahead, so an emission-time end would clamp to 0.0 again."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": "2027-12-01T00:00:00Z"})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.rec("command.accepted", {"kind": "CAPABILITY_ATTACH", "digest": "sha256:cmd",
+                                 "accepted_at": "2027-12-01T01:00:00Z"})
+    attached = led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "founder command",
+                                            "command_digest": "sha256:cmd"})
+    led.rec("deficit.resolved", {"deficit_id": "d1", "capability_id": CID, "mission_id": "m:a",
+                                 "resume": "original mission", "at": attached.occurred_at, "by": "founder command",
+                                 "command_digest": "sha256:cmd"})
+    led.use("m:a")
+    led.appraise("m:a")
+    b_after(led)
+    [reuse] = compounding.retained_reuse(led.j)["reuses"]
+    assert reuse["avoided"]["founder_attach"] is True and reuse["avoided"]["blocked_seconds"] == 3600.0

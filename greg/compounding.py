@@ -177,14 +177,22 @@ def retained_reuse(journal: Journal) -> dict:
     #    anything outside auto-attach scope). The attach is the formation point. On ledgers before #367 (packet G1)
     #    no resolution is recorded for it; after #367 the attach records deficit.resolved and takes the first route.
     by_deficit = {}
+    resolved_ids = {e.payload.get("deficit_id") for e in journal.replay("deficit.resolved")}
     for event in journal.replay("deficit.resolved"):
         res = event.payload
         a, cid, did = res.get("mission_id"), res.get("capability_id"), res.get("deficit_id")
         deficit = opened.get(did)
         if not deficit or deficit.get("mission_id") != a or cid in BUILTINS or not developed(did, cid):
             continue
-        # a resolution completed after a restart stamps the attach record's emission time, not the Body's clock
-        ends = ((None, res.get("at")) if res.get("completed_at_restart") else (res.get("at"), event.occurred_at))
+        if res.get("by") == "founder command":
+            # a founder attach's resolution (#367, packet G1) is dated at the attach record's emission time; its
+            # Body-clock end is the signed command's acceptance, joined by digest, as on the unresolved route below
+            ends = (accepted_at.get(res.get("command_digest")), res.get("at") or event.occurred_at, True)
+        elif res.get("completed_at_restart"):
+            # a resolution completed after a restart stamps the attach record's emission time, not the Body's clock
+            ends = (None, res.get("at"))
+        else:
+            ends = (res.get("at"), event.occurred_at)
         by_deficit.setdefault(did, (a, cid, did, deficit, seq[event.event_id], ends))
     for did, deficit in opened.items():
         if did in by_deficit:
@@ -196,10 +204,9 @@ def retained_reuse(journal: Journal) -> dict:
                         if at > checked_at and cid not in BUILTINS and _same_capability(check.get("capability_id"), cid)]
             if attached:
                 cid, at, when = min(attached, key=lambda x: x[1])
-                by_deficit[did] = (deficit.get("mission_id"), cid, did, deficit, at, when + (True,))
+                by_deficit[did] = (deficit.get("mission_id"), cid, did, deficit, at, when + (did not in resolved_ids,))
                 break
     resolutions = sorted(by_deficit.values(), key=lambda r: r[4])
-    resolved_ids = {e.payload.get("deficit_id") for e in journal.replay("deficit.resolved")}
     formations = {}
     for _, cid, _, _, at, _ in resolutions:
         formations.setdefault(cid, []).append(at)
@@ -214,7 +221,7 @@ def retained_reuse(journal: Journal) -> dict:
                 "build_cost_usd": round(sum(c for c in costs if _is_cost(c)), 6),
                 "build_cost_known": all(_is_cost(c) for c in costs),
                 "verifications": len(checks.get(did, [])),
-                "founder_attach": len(ends) == 3 and did not in resolved_ids,
+                "founder_attach": len(ends) == 3 and ends[2],
                 "blocked_seconds": _blocked(deficit.get("at"), opened_events[did].occurred_at, ends[0], ends[1])}
         formed.append({"mission_id": a, "capability_id": cid, "function": function, "acquisition": cost})
         shape_a = _shape(registered[a][0]) if a in registered else None

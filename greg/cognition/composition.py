@@ -64,6 +64,11 @@ from statistics import NormalDist, fmean
 import time
 
 from .contracts import CognitionError, canonical, digest, strict_data
+from .genomes.forecasting_seasonal import MAX_PERIOD as SEASONAL_MAX_PERIOD  # noqa: F401
+from .genomes.forecasting_seasonal import STRONG as SEASONAL_LIMIT
+from .genomes.forecasting_seasonal import WINDOW as SEASONAL_WINDOW  # noqa: F401
+from .genomes.forecasting_seasonal import seasonality
+from .genomes.forecasting_seasonal import strength_at as _seasonal_strength_at  # noqa: F401
 
 SCHEMA = "greg-composition/0.4"
 MAX_REQUEST_BYTES = 192 * 1024
@@ -256,48 +261,8 @@ def _op_summary(name: str, receipt: dict) -> dict:
 # cycle on 12 of 16 series, against 51 of 225 below the limit. The limit is not confirmed out of sample: the
 # development exploration also read the reserved series' outcomes, and only 2 of them cross the limit (1 worse).
 # Evidence: tests/unit/test_greg_chain_counterindication.py.
-SEASONAL_LIMIT = 0.9
-SEASONAL_WINDOW = 260               # the forecaster's fit window: the screen reads what the forecaster would fit
-SEASONAL_MAX_PERIOD = 52
-
-
-def _variance(xs: list) -> float:
-    mu = fmean(xs)
-    return fmean([(x - mu) ** 2 for x in xs])
-
-
-def _seasonal_strength_at(y: list, m: int) -> float:
-    n, half = len(y), m // 2
-    detrended = []
-    for i in range(half, n - half):
-        window = y[i - half:i + half + 1]
-        trend = fmean(window) if m % 2 else (0.5 * window[0] + sum(window[1:-1]) + 0.5 * window[-1]) / m
-        detrended.append((i, y[i] - trend))
-    phases: dict = {}
-    for i, v in detrended:
-        phases.setdefault(i % m, []).append(v)
-    index = {p: fmean(v) for p, v in phases.items()}
-    centre = fmean(index.values())
-    seasonal_plus_remainder = [v for _, v in detrended]
-    remainder = [v - (index[i % m] - centre) for i, v in detrended]
-    total, k = _variance(seasonal_plus_remainder), len(detrended)
-    if total <= 0 or k <= m:
-        return 0.0
-    # adjusted for the m - 1 phase means fitted: with few cycles per phase, noise alone explains about (m - 1) / k
-    return max(0.0, 1.0 - (_variance(remainder) / total) * (k - 1) / (k - m))
-
-
-def seasonality(history) -> tuple[int, float] | None:
-    """The strongest seasonal period of ``history`` and its strength F_S, or None when the history is not a list of
-    finite numbers or too short for one period of three cycles (the forecaster then judges the input itself)."""
-    if not isinstance(history, list) or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
-                                                and math.isfinite(v) for v in history):
-        return None
-    y = [float(v) for v in history[-SEASONAL_WINDOW:]]
-    periods = range(2, min(SEASONAL_MAX_PERIOD, len(y) // 3) + 1)
-    if not periods:
-        return None
-    return max(((m, _seasonal_strength_at(y, m)) for m in periods), key=lambda t: (t[1], -t[0]))
+# The measure and the limit are owned by the seasonal forecaster genome (greg/cognition/genomes/forecasting_seasonal.py),
+# so this refusal and the genome that can answer instead read one definition.
 
 
 def _counterindicated(name: str, history, receipt: dict) -> str | None:

@@ -446,6 +446,8 @@ def test_a_two_worker_mission_on_a_supervised_body_survives_a_kill_mid_worker_an
         [approval] = wait_for(lambda: [r for r in sv.read(mid2)["decision.requested"]
                                        if r["kind"] == "APPROVAL" and r.get("mission_id") == mid2],
                               what="mission 2's approval request for worker-b")
+        assert approval["action_id"] == "worker-b"
+        assert [a["status"] for a in actions(sv.read(mid2), mid2, "worker-a")] == ["DONE"]
         sv.signed("lifecycle", mid2, "ABANDONED", "--reason", "not wanted any more")
         wait_for(lambda: sv.read(mid2)["mission"].status == "ABANDONED", what="mission 2 abandoned")
         sv.signed("decide", approval["request_id"], "approve", "--reason", "late approval")

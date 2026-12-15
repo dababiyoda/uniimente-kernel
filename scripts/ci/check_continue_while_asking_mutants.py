@@ -18,6 +18,7 @@ FIRST = f"{TESTS}::test_the_first_pass_waits_one_cadence_after_the_ask_not_the_n
 APPROVE = f"{TESTS}::test_the_approve_still_runs_the_awaited_move_and_a_reject_never_does"
 LATER = f"{TESTS}::test_passes_stay_one_per_cadence_long_after_the_first"
 COGNITION = f"{TESTS}::test_while_a_cognition_deficit_is_asked_a_check_that_breaks_is_repaired_in_cone"
+SENSOR_DEFICIT = f"{TESTS}::test_while_a_sensors_capability_is_asked_for_the_other_check_is_repaired_in_cone"
 # the paid-move approval found this regression in development: a pushed slot left the approved move waiting a day
 PAID_APPROVE = ("tests/unit/test_greg_goal_gravity.py::"
                 "test_approving_a_goals_ask_for_a_paid_move_is_the_approval_the_mission_runs")
@@ -29,7 +30,7 @@ MUTANTS = [
      GATE, "                if self._awaiting_approval(m) and (m.pull is not None or self._observation_due(m, now)):\n",
      ATTACH),
     ("a capability blocker no longer names the strategy it holds", "greg/missions.py",
-     '                                         action_id=spec.get("action_id"))\n', ')\n', ATTACH),
+     'action_id=spec.get("action_id"), holds_checks=holds_checks)', 'holds_checks=holds_checks)', ATTACH),
     ("an open NO_STRATEGY ask idles a check that broke after it (watch only waits or withdraws)", "greg/missions.py",
      '        newly = failing - set(m.blocker["failing_checks"]) - set(self.sensor_errors)\n',
      '        newly = set()\n', NO_STRATEGY),
@@ -46,6 +47,12 @@ MUTANTS = [
      '        since = last[-1] if last else None\n', FIRST),
     ("a cognition deficit's blocker no longer names the strategy that reported it", "greg/missions.py",
      '{"function": deficit["function"], "action_id": aid}', '{"function": deficit["function"]}', COGNITION),
+    ("an attach ask that holds checks (not a strategy) idles the mission again", "greg/missions.py",
+     'bool(b.get("action_id") or b.get("holds_checks"))', 'bool(b.get("action_id"))', SENSOR_DEFICIT),
+    ("the capability blocker no longer records the checks it holds", "greg/missions.py",
+     '**({"holds_checks": sorted(set(holds_checks))} if holds_checks else {})', '**{}', SENSOR_DEFICIT),
+    ("preparation reads the held checks' sensor again (and stops at its missing capability)", "greg/missions.py",
+     '            if check["check_id"] in skip:\n', '            if False:\n', SENSOR_DEFICIT),
     ("an unpulled pass is due on every tick", "greg/missions.py",
      '        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")\n',
      '        since = None\n', CADENCE),

@@ -2276,7 +2276,8 @@ class MissionEngine:
             return True
         b = m.blocker or {}
         rid = b.get("request_id")
-        return (b.get("type") == "capability" and bool(b.get("action_id")) and rid not in self.book.answers
+        return (b.get("type") == "capability" and bool(b.get("action_id") or b.get("holds_checks"))
+                and rid not in self.book.answers
                 and rid not in self.book.withdrawn
                 and (self.book.requests.get(rid) or {}).get("kind") == "CAPABILITY_ATTACH")
 
@@ -2325,15 +2326,16 @@ class MissionEngine:
         awaited strategy does not advance, with in-cone static strategies only. The decision stays open
         and its blocker stays in place; nothing new is asked. The pull stays pending while a repair
         awaits its re-observation and is served (``mission.prepared``) once nothing more can be done."""
-        pending = m.blocker["action_id"]
+        pending = m.blocker.get("action_id") or ""       # "" awaits no strategy: the ask holds checks instead
         rid = m.blocker["request_id"]
-        failing, evidence = self._observe(m, now)
+        held = set(m.blocker.get("holds_checks", ()))      # their sensor's capability is what the founder is asked for
+        failing, evidence = self._observe(m, now, skip=held)
         if failing is None:                  # the sensor itself needs a capability or a decision
             return {"state": "BLOCKED", "blocker": m.blocker}
         self.book.rebuild()
         m = self.book.missions[m.mission_id]
         self._record_routing_outcomes(m)
-        awaited = next((set(s["advances"]) for s in m.spec["strategies"] if s["action_id"] == pending), set())
+        awaited = next((set(s["advances"]) for s in m.spec["strategies"] if s["action_id"] == pending), set()) | held
         observed = {c["check_id"] for c in m.current_checks()}
         if awaited and awaited <= observed and not awaited & failing and m.blocker.get("type") == "decision":
             # The world already satisfies what the awaited move would do (no GREG action): the ask is moot.
@@ -2359,6 +2361,19 @@ class MissionEngine:
                                                  "still_failing": sorted(failing), "at": iso(now)},
                             key=[m.mission_id, "prepared", m.pull if m.pull is not None else ["cadence", iso(now)]])
         return {"state": "WAITING", "blocker": m.blocker, "prepared": True, "still_failing": sorted(failing)}
+
+    def _checks_needing(self, m: MissionState, function) -> list:
+        """The mission's checks whose sensor needs ``function`` (named directly, or through its capability)."""
+        if not function:
+            return []
+        out = []
+        for c in m.spec["success_checks"]:
+            sensor = c["sensor"]
+            named = sensor.get("function") or getattr(self.registry.manifests.get(sensor.get("capability")),
+                                                      "function", None)
+            if named == function:
+                out.append(c["check_id"])
+        return sorted(out)
 
     def _observation_due(self, m: MissionState, now: datetime) -> bool:
         """An unpulled preparation pass is due once per cadence from the last one for the open question.
@@ -2809,7 +2824,8 @@ class MissionEngine:
                 return {"state": "BLOCKED", "blocker": m.blocker}
             if repaired is not None:   # the next tick re-measures with the re-formed capability
                 return {"state": "REPAIRED", "replaced": manifest.capability_id, "by": repaired.capability_id}
-            self._escalate_capability(m, manifest.function, None, f"self-repair of {manifest.capability_id}", now)
+            self._escalate_capability(m, manifest.function, None, f"self-repair of {manifest.capability_id}", now,
+                                      holds_checks=self._checks_needing(m, manifest.function))
             return {"state": "BLOCKED", "blocker": m.blocker}
         return None
 
@@ -2829,7 +2845,8 @@ class MissionEngine:
             self._observed_counts[key] = self._observed_counts.get(key, 0) + 1
         return self._observed_counts.get((mission_id, check_id), 0)
 
-    def _observe(self, m: MissionState, now: datetime):
+    def _observe(self, m: MissionState, now: datetime, *, skip=()):
+        """``skip``: checks an open ask holds (their sensor's capability is missing); left unread, never pursued."""
         failing, evidence = set(), []
         self.observed_failing = failing            # every check this pass did not measure passing
         sensor_errors = self.sensor_errors = set()
@@ -2841,12 +2858,19 @@ class MissionEngine:
         self.awaiting_repair = set()    # faulted checks at their first strike: self-repair acts on the second
         self.disagreements = {}
         for check in m.current_checks():
+            if check["check_id"] in skip:
+                failing.add(check["check_id"])
+                unread.add(check["check_id"])
+                continue
             sensor = check["sensor"]
             failure_class = None          # typed where a capability failure was raised, when one was
             declined = None               # why the Mind gave no answer, where its receipt says the host did not stop it
             manifest, adapter, missing = self._resolve(sensor)
             if manifest is None:
-                self._deficit(m, sensor, now, purpose=f"sensor for {check['check_id']}")
+                function = sensor.get("function") or getattr(self.registry.manifests.get(sensor.get("capability")),
+                                                             "function", None)
+                self._deficit(m, sensor, now, purpose=f"sensor for {check['check_id']}",
+                              holds_checks=self._checks_needing(m, function) or [check["check_id"]])
                 return None, None
             if manifest.consequence_class != "read_only":
                 self._block(m, {"type": "no_strategy", "why": f"sensor {manifest.capability_id} is not read-only"})
@@ -3233,7 +3257,8 @@ class MissionEngine:
             return None, None, cid
         return self.registry.manifests[cid], self.registry.adapters[cid], None
 
-    def _deficit(self, m: MissionState, spec: dict, now: datetime, *, purpose: str, cognition: dict | None = None):
+    def _deficit(self, m: MissionState, spec: dict, now: datetime, *, purpose: str, cognition: dict | None = None,
+                 holds_checks=()):
         function = spec.get("function") or self.registry.manifests.get(spec.get("capability"), None)
         function = function.function if hasattr(function, "function") else (function or spec.get("capability"))
         resource = asks.human_work(function)
@@ -3249,7 +3274,7 @@ class MissionEngine:
             if capability is not None:
                 return capability
         return self._escalate_capability(m, function, spec.get("capability"), purpose, now,
-                                         action_id=spec.get("action_id"))
+                                         action_id=spec.get("action_id"), holds_checks=holds_checks)
 
     OUTAGE_DEFERRALS = 5          # consecutive host outages forming one function before the founder is also told
     OUTAGE_RETRY_CAP = 3600       # seconds: the longest back-off between searches during an outage
@@ -3481,7 +3506,7 @@ class MissionEngine:
         return None
 
     def _escalate_capability(self, m: MissionState, function: str, capability_id, purpose: str, now: datetime,
-                             *, awaiting: bool = False, keep=(), action_id: str | None = None):
+                             *, awaiting: bool = False, keep=(), action_id: str | None = None, holds_checks=()):
         """Ask once about this need's undecided candidates. The blocker records every candidate the mission waited
         on (``keep``: those of a lapsed blocker, no longer offered); what resolves it is ``_blocker_resolved``.
         ``awaiting``: a named, newly formed capability waits for its attach; that is a new ask, not the old one.
@@ -3497,7 +3522,8 @@ class MissionEngine:
                         "reconsider": "a verified capability for this function is attached",
                         **({"attach_candidates": candidates} if candidates else {}),
                         **({"shared_ask": True} if shared else {}),
-                        **({"action_id": action_id} if action_id else {})})
+                        **({"action_id": action_id} if action_id else {}),
+                        **({"holds_checks": sorted(set(holds_checks))} if holds_checks else {})})
         return None
 
     def _escalate_human(self, m: MissionState, spec: dict, function: str, resource: str, purpose: str,

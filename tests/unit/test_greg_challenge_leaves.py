@@ -84,3 +84,10 @@ def test_the_skeleton_keeps_what_was_decided_and_blanks_how_much():
     a = {"cut_edges": [["s", "a", 20]], "value": 25}
     assert compiler._skeleton(a) == compiler._skeleton({"cut_edges": [["s", "a", 22]], "value": 26})
     assert compiler._skeleton(a) != compiler._skeleton({"cut_edges": [["a", "t", 21]], "value": 26})
+
+
+def test_a_quantity_that_drops_to_zero_is_a_changed_decision_not_a_changed_value():
+    # a plan is numbers: making 3.5 x and 1 y, then 4.62 x and none of y, drops y from the plan
+    plan = {"solution": {"x": 3.5, "y": 1.0}, "objective": 12.5}
+    assert compiler._skeleton(plan) == compiler._skeleton({"solution": {"x": 3.85, "y": 0.65}, "objective": 12.85})
+    assert compiler._skeleton(plan) != compiler._skeleton({"solution": {"x": 4.5, "y": 0.0}, "objective": 13.5})

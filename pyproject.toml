@@ -4,14 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "uniimente-kernel-boundaries"
-version = "0.1.2"
+version = "0.1.3"
 description = "Canonical Kernel boundary subset; no runtime activation or authority"
 requires-python = ">=3.11"
-dependencies = ["jsonschema>=4.20,<5", "rfc3339-validator==0.1.4"]
+dependencies = ["jsonschema>=4.20,<5", "rfc3339-validator==0.1.4",
+                "cryptography>=42.0", "pyyaml>=6.0"]
 license = {file = "LICENSE"}
 
 [tool.setuptools]
-packages = ["adapters", "contracts", "events", "provenance"]
+# 0.1.3: identity + identity.pki ship so peer organs can adopt isolated
+# asymmetric sender identity (adapters/bridge_identity.py) from the one
+# canonical implementation instead of re-implementing it. Shipping code is not
+# activation: nothing here issues grants, budgets or authority.
+packages = ["adapters", "contracts", "events", "provenance", "identity", "identity.pki"]
 
 [tool.setuptools.package-data]
 contracts = ["*.schema.json"]
+identity = ["service-identities.yaml"]

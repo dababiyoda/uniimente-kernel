@@ -421,12 +421,14 @@ def test_gate_refuses_missing_search_grant_before_http(local_server):
 def test_search_grant_revocation_at_commit_blocks_http(local_server, monkeypatch):
     line = live_line(local_server)
     ledger, spine, ratifier, pattern, gate, proposal, grant = governed_stack(line)
-    original = gate.signer.sign
-    def revoke_after_signing(witness):
-        result = original(witness)
+    # The gate signs durable witnesses through `sign_record` since it began
+    # emitting contract v2; the race is injected at that seam.
+    original = gate.signer.sign_record
+    def revoke_after_signing(record):
+        result = original(record)
         gate.grants.revoke(grant["grant_id"], reason="synthetic commit race", revoker="synthetic-test")
         return result
-    monkeypatch.setattr(gate.signer, "sign", revoke_after_signing)
+    monkeypatch.setattr(gate.signer, "sign_record", revoke_after_signing)
     workflow = line.workflow(spine, ratifier, pattern, workflow_id="revoked",
                              gate=gate, proposal=proposal, grant=grant)
     with pytest.raises(ReconciliationRequired):

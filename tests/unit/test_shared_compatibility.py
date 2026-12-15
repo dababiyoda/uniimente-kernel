@@ -8,7 +8,10 @@ import pytest
 from events.spine import EventSpine, WorkflowStep, DurableWorkflow, WorkflowKilled, EventError
 from evolution.migration.migrate import to_current_checkpoint
 from evolution.repair.harness import ReplacementExperiment
-from evolution.repair.subjects import FROZEN, SR001, SR002
+import hashlib
+import subprocess
+
+from evolution.repair.subjects import FROZEN, SR001, SR002, SR003
 from provenance.ledger import EvidenceLedger
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,22 +29,42 @@ def harmless(calls):
 
 
 def test_current_binding_does_not_revalidate_the_old_subject():
-    assert SR002.matches(ROOT)
+    # SR-003 (witness v2 emission) is the current binding. SR-002 is true of
+    # its own commit, no longer of the worktree.
+    assert SR003.matches(ROOT)
+    assert not SR002.matches(ROOT)
     assert not SR001.matches(ROOT)
     assert not FROZEN.matches(ROOT)
     with pytest.raises(ValueError, match="unreviewed"):
-        ReplacementExperiment(subject=replace(SR002, source_commit="invented"))
+        ReplacementExperiment(subject=replace(SR003, source_commit="invented"))
+
+
+@pytest.mark.parametrize("subject", [SR002, SR003], ids=["sr002", "sr003"])
+def test_each_binding_is_true_of_the_commit_it_names(subject):
+    """A binding is a reviewed source commitment, so its hashes must equal the
+    bytes at its recorded commit — not whatever the worktree holds. Skipped
+    only where that commit is absent (a shallow checkout), never passed."""
+    probe = subprocess.run(["git", "cat-file", "-e", f"{subject.source_commit}^{{commit}}"],
+                           cwd=ROOT, capture_output=True)
+    if probe.returncode != 0:
+        pytest.skip(f"{subject.source_commit} not present in this checkout")
+    combined = hashlib.sha256()
+    for rel, expected in subject.artifacts:
+        raw = subprocess.check_output(["git", "show", f"{subject.source_commit}:{rel}"], cwd=ROOT)
+        assert hashlib.sha256(raw).hexdigest() == expected, rel
+        combined.update(raw)
+    assert combined.hexdigest() == subject.continuity_sha256
 
 
 def test_changed_source_fails_instead_of_learning_a_new_fingerprint(tmp_path):
-    for relative, _ in SR002.artifacts:
+    for relative, _ in SR003.artifacts:
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
-    assert SR002.matches(tmp_path)
+    assert SR003.matches(tmp_path)
     with (tmp_path / "policy/consequence_gate.py").open("a") as handle:
         handle.write("\n# source changed after review\n")
-    assert not SR002.matches(tmp_path)
+    assert not SR003.matches(tmp_path)
 
 
 def test_migration_preserves_identity_time_state_and_append_before_resume(tmp_path):

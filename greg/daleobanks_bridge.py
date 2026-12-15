@@ -120,9 +120,19 @@ def _run(params: dict, ctx: InvocationContext, action: str) -> dict:
     if proc.returncode:
         raise CapabilityError("DALEOBANKS refused or failed: " + (proc.stderr or proc.stdout)[-400:])
     try:
-        return json.loads(proc.stdout.strip().splitlines()[-1])
+        out = json.loads(proc.stdout.strip().splitlines()[-1])
     except (json.JSONDecodeError, IndexError) as exc:
         raise CapabilityError("DALEOBANKS produced unreadable output") from exc
+    claimed = sorted(AUTHORITY_FIELDS & set(out)) if isinstance(out, dict) else []
+    if claimed:
+        # An organ reports; it never authorizes. A field claiming authority (whatever its value) is refused here,
+        # before it can reach a receipt, as the Kernel adapters refuse it on the wire contracts.
+        raise CapabilityError(f"DALEOBANKS output claims authority ({', '.join(claimed)}); refused")
+    return out
+
+
+# Fields by which an organ answer would claim authority over an effect. Only the Kernel grant authorizes.
+AUTHORITY_FIELDS = frozenset({"authorize", "authorized", "authorization", "execution_authority"})
 
 
 def _behind_door(argv: list, request: dict, env: dict, ctx: InvocationContext, *, root: Path, ledger_dir: Path,
@@ -191,11 +201,23 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
 
 
 def publish(params: dict, ctx: InvocationContext) -> dict:
-    """``daleobanks.publish``: one publish request through DALEOBANKS's own gate; truthful outcome."""
+    """``daleobanks.publish``: one publish request through DALEOBANKS's own gate; truthful outcome.
+
+    Organ governance only narrows the Kernel grant (acceptance E.G7): nothing runs without the Gate's grant, and a
+    result counts as published only when that grant AND DALEOBANKS's own LIVE arming both stood. A live identifier
+    DALEOBANKS reports while it also reports itself disarmed is a contradiction, kept as evidence, never a post."""
+    if not ctx.grant_id:
+        raise CapabilityError("daleobanks.publish runs only under a Kernel grant issued by the Consequence Gate")
     result = _run(params, ctx, "publish")
-    posted = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}
+    claimed = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}
+    posted = claimed if result.get("kill_switch_armed") is True else {}
     gated = [g for g in result.get("publish_gated", []) or [] if isinstance(g, dict)]
-    if posted:
+    contradicted = {}
+    if claimed and not posted:
+        contradicted = claimed
+        status, why = "CONTRADICTED", ("DALEOBANKS reported live platform identifiers while reporting its own kill "
+                                       "switch disarmed; the claim is kept as evidence and is not counted as a post")
+    elif posted:
         status, why = "PUBLISHED", "DALEOBANKS reported live platform identifiers"
     elif not result.get("kill_switch_armed"):
         status, why = "BLOCKED_BY_DALEOBANKS", ("DALEOBANKS kill switch is disarmed (LIVE=false): the request "
@@ -212,7 +234,7 @@ def publish(params: dict, ctx: InvocationContext) -> dict:
         status, why = "BLOCKED_BY_DALEOBANKS", ("armed and no gate recorded a refusal, yet every platform stayed in "
                                                 "dry-run (no platform credentials or client): nothing was posted")
     return {"status": status, "why": why, "published": posted, "dry_run": result.get("results", {}),
-            "publish_gated": gated,
+            "publish_gated": gated, **({"contradicted_live_claims": contradicted} if contradicted else {}),
             "platforms": result.get("platforms", []), "kill_switch_armed": result.get("kill_switch_armed"),
             "daleobanks_ledger": result.get("ledger"), "checks": {k: result[k] for k in ("ethics", "critic")},
             "authority_created": False}
@@ -261,7 +283,8 @@ def publish_status(params: dict, ctx: InvocationContext) -> dict:
         witnessed |= {e["hash"] for e in organ.get("tail") or [] if isinstance(e, dict) and e.get("hash")}
     present = _organ_hashes(ctx)
     last = bound[-1][1]
-    return {"requested": True, "outcome": "PUBLISHED" if last.get("status") == "PUBLISHED" else "BLOCKED_DRY_RUN",
+    outcome = {"PUBLISHED": "PUBLISHED", "CONTRADICTED": "CONTRADICTED"}.get(last.get("status"), "BLOCKED_DRY_RUN")
+    return {"requested": True, "outcome": outcome,
             "statuses": [o.get("status") for _, o in bound], "bound_receipts": [h for h, _ in bound],
             "unwitnessed_actions": unwitnessed,
             "organ_consistent": chains_ok and present is not None and witnessed <= present,

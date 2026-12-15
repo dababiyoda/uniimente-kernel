@@ -1,6 +1,7 @@
 """The organ exchange's binding verdict must survive hostile, self-consistent local edits.
 
-Each mutant removes one safeguard of greg/organs.py's verdict and must be caught by its named test in a separate copy
+Each mutant removes one safeguard of greg/organs.py's verdict, of the DALEOBANKS bridge's narrowing of the Kernel grant
+(acceptance E.G7) or of the separate organ observer's reconciliation (E.G5), and must be caught by its named test in a separate copy
 of the repository. Each named test is first run unmutated in that copy: a test that does not pass there (for example
 because the organs are missing) cannot catch anything, so it counts as invalid, not caught. The live-exchange test
 needs the real organs (CI job 8's environment).
@@ -10,6 +11,8 @@ import os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 T = "tests/unit/test_greg_organ_exchange_verdict.py::"
+N = "tests/unit/test_greg_organ_authority_narrowing.py::"
+O = "tests/unit/test_greg_organ_observer.py::"
 MUTANTS = [
     ("the engine's verdict is stated uncapped", "greg/organs.py",
      'return binding_verdict(assessment.get("go_no_go"), unresolved, packet.get("evidence", []))',
@@ -23,6 +26,21 @@ MUTANTS = [
      '"verdict": verdict, "verdict_why": why,',
      '"verdict": original.get("go_no_go"), "verdict_why": why,',
      T + "test_live_exchange_states_the_capped_verdict_beside_the_engines"),
+    ("a live claim DALEOBANKS makes while disarmed counts as a post", "greg/daleobanks_bridge.py",
+     'posted = claimed if result.get("kill_switch_armed") is True else {}', "posted = claimed",
+     N + "test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming"),
+    ("daleobanks.publish runs without a Kernel grant", "greg/daleobanks_bridge.py",
+     "    if not ctx.grant_id:\n", "    if False:\n",
+     N + "test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming"),
+    ("an organ answer claiming authority is accepted", "greg/daleobanks_bridge.py",
+     "claimed = sorted(AUTHORITY_FIELDS & set(out)) if isinstance(out, dict) else []", "claimed = []",
+     N + "test_an_organ_authority_field_in_the_publish_answer_is_refused"),
+    ("the observer accepts an organ record naming another grant", "greg/organ_observer.py",
+     'if payload.get("greg_mission") != item["mission_id"] or payload.get("greg_grant") != grant:', "if False:",
+     O + "test_an_organ_record_naming_another_grant_is_a_contradiction"),
+    ("the observer accepts a receipted post the organ never recorded live", "greg/organ_observer.py",
+     "if published - live_in_organ:", "if False:",
+     O + "test_a_receipted_post_the_organ_never_recorded_live_is_a_contradiction"),
 ]
 
 

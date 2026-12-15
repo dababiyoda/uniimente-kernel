@@ -32,7 +32,7 @@
  ],
  "static_arm": {
   "recipe": "forecast_then_pack",
-  "quantile": null,
+  "quantile": 0.6,
   "chosen_on": "development",
   "must_decide": true,
   "selection": "the quantile in {0.5, 0.6, 0.7} with the lowest total realized makespan of the static arm on the last 20 usable development runs (K = 2 and 3), ties to the lower quantile"
@@ -70,7 +70,7 @@
  },
  "development_looks": [
   "2026-12-15 pilot (in a scratchpad, before this file): 296 usable dev runs, K in {2,3,4}: hindsight 175.6/130.7/103.5 min mean; LPT on 20-run median 188.3/140.4/109.7; LPT on last 188.3/189.6..; round-robin 200.4/194.7/136.9. K = 4 excluded: the longest job fixes the optimum in 155 of 233 runs.",
-  "run_v7.py --select on the last 20 usable dev runs (static arm only, three quantiles): recorded in development-select-v7.json",
+  "run_v7.py --select on the last 20 usable dev runs (static arm only, three quantiles): recorded in development-select-v7.json: totals 0.5 -> 368036 s, 0.6 -> 366164 s, 0.7 -> 369745 s; chosen 0.6 (within 1% of the others)",
   "run_v7.py --dev on the same 20 runs, every arm: recorded in development-v7.json"
  ],
  "integrity": "freeze-v7.json pins the sha256 of every file in run_v7.FROZEN_FILES (runner, pre-registration, vpl_metrics, the data builder and dev extract, the recipe, cortex, worker, compiler, contracts, catalog, the forecasting genome, the library, the verifier, the capability registry) and the solver distributions; the held-out run refuses when any differs or any of them is modified in the working tree. This is lighter than run_v6's clean room by design: the held-out runs do not exist at the freeze, so the remaining risk (code changed after the held-out runs are seen) is what the hashes cover. Assumption stated: a job's duration on one runner transfers to another.",

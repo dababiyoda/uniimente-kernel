@@ -114,6 +114,10 @@ evidence_paths:
   closure_episode_record: runtime/evidence/CLOSURE_EPISODE.json
   protected_evaluator: runtime/evaluator/protected_eval.py
   heldout_generator: runtime/evaluator/heldout_gen.py
+  opus_maximus_blueprint: docs/OPUS_MAXIMUS_BLUEPRINT.md
+  opus_maximus_features: docs/blueprint/opus_maximus.features.yaml
+  opus_maximus_compiler: tools/opus_maximus.py
+  opus_maximus_measured_execution: docs/blueprint/exercised.json
 
 source_classification:
   doctrine: canonical founder requirement

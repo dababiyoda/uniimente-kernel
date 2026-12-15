@@ -174,7 +174,26 @@ def phase_a(run_dir: str) -> None:
 
     head = ledger.head
     print(json.dumps({"phase_a_head": head}), flush=True)
+    _save_measurement_if_attached()
     os._exit(137)                                  # FORCED: no close, no cleanup, no finally
+
+
+def _save_measurement_if_attached() -> None:
+    """Persist coverage data, only if a measurer is attached, before the forced kill.
+
+    ``os._exit`` skips exit handlers, so without this everything phase A runs
+    would read as "never exercised" to tools/opus_maximus.py. It changes nothing
+    about the kill: the ledger is not flushed or closed, episode state is not
+    cleaned up, and with no measurer attached it does nothing at all.
+    """
+    try:
+        import coverage
+        current = coverage.Coverage.current()
+        if current is not None:
+            current.stop()
+            current.save()
+    except Exception:            # pragma: no cover - measurement must never alter the episode
+        pass
 
 
 # --- Phase B -----------------------------------------------------------------

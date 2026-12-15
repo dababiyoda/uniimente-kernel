@@ -836,7 +836,20 @@ def _lasso(data, initial, stem, cycle, loop, kind="lasso"):
             "loop_state": loop, "trace_digest": strategic._trace_digest(seq)}
 
 
-def test_liveness_finds_the_reset_lasso_and_bmc_misses_it():
+@pytest.fixture
+def bmc_wall(monkeypatch):
+    """Give the clock no say over the ``live_bmc`` baseline's verdicts in the tests that assert them.
+
+    ``live_bmc`` stops after ``LV_Z3_SECONDS`` (4 s) of wall time and returns ``None``. On a machine that reads one
+    second per clock tick, ``live_bmc(_counter(top=6, back=2))`` returns ``None`` instead of VIOLATED, so a loaded CI
+    runner can fail these tests (review of #376, finding 4; packet WC1). The arm's code is admission-bound evidence
+    (``strategic.py`` sha256 ``44560c39...`` is pinned in admission freezes v3 and v4 and in composition-lift
+    freeze-v6), so its limit is not taken from a budget here: the tests raise it instead, and the frozen 4 s behaviour
+    is pinned by its own test below."""
+    monkeypatch.setattr(strategic, "LV_Z3_SECONDS", 600.0)
+
+
+def test_liveness_finds_the_reset_lasso_and_bmc_misses_it(bmc_wall):
     data = _counter()
     out = strategic.live_solve(data, BUDGET)
     o = out["output"]
@@ -889,7 +902,7 @@ def test_liveness_verify_refutes_holds_copied_from_the_true_region():
     assert strategic.live_score(data, truth, forged) == {"quality": -1.0, "category": "wrong"}
 
 
-def test_liveness_reports_a_reachable_deadlock():
+def test_liveness_reports_a_reachable_deadlock(bmc_wall):
     data = {"system": {"variables": [{"name": "x", "min": 0, "max": 2, "init": 0}],
                        "commands": [{"name": "inc", "guard": ["<", "x", 2], "update": {"x": ["+", "x", 1]}}]},
             "goal": ["==", "x", 5]}
@@ -1171,6 +1184,24 @@ def test_the_shared_budget_gives_a_slow_machine_no_say_over_an_answer(monkeypatc
     assert out["status"] == "UNKNOWN" and out["missing"] == ["latency budget exhausted"], out
 
 
+def test_the_bmc_baselines_verdicts_do_not_depend_on_the_machines_speed(monkeypatch, bmc_wall):
+    # One second per clock reading: the frozen 4 s limit runs out before Z3 finishes (test below). With the limit
+    # raised the verdicts are the ones a quiet machine gives: the long lasso is missed (HOLDS, unsound by design), the
+    # short one and the deadlock are found.
+    monkeypatch.setattr(strategic, "time", _SlowClock(1.0))
+    assert strategic.live_bmc(_counter())["verdict"] == "HOLDS"
+    short = _counter(top=6, back=2)
+    out = strategic.live_bmc(short)
+    assert out["verdict"] == "VIOLATED" and all(strategic.live_verify(short, out, {}).values())
+
+
+def test_the_frozen_bmc_baseline_abstains_when_its_own_wall_limit_runs_out(monkeypatch):
+    # The arm's own behaviour, unchanged: out of its 4 s wall budget it returns None, never a verdict.
+    monkeypatch.setattr(strategic, "time", _SlowClock(1.0))
+    assert strategic.LV_Z3_SECONDS == 4.0
+    assert strategic.live_bmc(_counter(top=6, back=2)) is None
+
+
 def test_out_of_scope_liveness_requests_are_refused_by_every_arm():
     for data in ABSTAIN["verify_liveness"][:2]:
         assert strategic.live_bmc(data) is None and strategic.live_networkx(data) is None
@@ -1235,7 +1266,7 @@ def test_instances_and_solves_are_deterministic(family):
     assert item(family).solve(copy.deepcopy(data), BUDGET) == out
 
 
-def test_z3_backed_bmc_is_reproducible_within_one_process():
+def test_z3_backed_bmc_is_reproducible_within_one_process(bmc_wall):
     data = _counter(top=6, back=2)                                    # each call uses a private Z3 context
     outs = {json.dumps(strategic.live_bmc(data), sort_keys=True) for _ in range(2)}
     assert len(outs) == 1 and json.loads(outs.pop())["verdict"] == "VIOLATED"

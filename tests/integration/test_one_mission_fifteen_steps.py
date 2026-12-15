@@ -475,7 +475,13 @@ def check_trace(trace: dict, mid: str, refused_requests: list) -> dict:
 
 def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) -> dict:
     """W6: Genesis's result resumes the ORIGINAL mission: each capability blocker its deficits raised is lifted
-    (mission.unblocked of that mission) after the founder's attach, and before the first ANSWERED compile."""
+    (mission.unblocked of that mission) after the founder's attach, and before the first ANSWERED compile.
+
+    Each lift is tied to its own cause, not only counted and ordered as a whole: between a capability block and the
+    lift that ends it there is an ATTACHED of a construction the founder attached, the block's own ask is withdrawn
+    as resolved (the resolve path in greg/missions.py) with the reason the lift repeats, and no refusal was honoured.
+    A lift by the founder declining (human.refusal_honored; ask withdrawn with the decline) or one that precedes
+    every attach does not count as Genesis's result resuming the mission."""
     pos = positions(home)
     deficits = ev(home, "deficit.opened", mission_id=mid)
     states = [s for s in ev(home, "capability.state", state="ATTACHED") if s["capability_id"] in attached]
@@ -487,6 +493,16 @@ def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) 
     last_attach = max(pos[s["event_id"]] for s in states)
     assert max(pos[d["event_id"]] for d in deficits) < min(pos[b["event_id"]] for b in blocked)
     assert pos[lifted[-1]["event_id"]] > last_attach and max(pos[u["event_id"]] for u in lifted) < first_answered_seq
+    assert not ev(home, "human.refusal_honored", mission_id=mid), "a capability blocker was lifted by a refusal"
+    for b in blocked:
+        at = pos[b["event_id"]]
+        lift = min((u for u in lifted if pos[u["event_id"]] > at), key=lambda u: pos[u["event_id"]])
+        assert lift["resolved"]["request_id"] == b["blocker"]["request_id"], (b, lift)
+        assert any(at < pos[s["event_id"]] < pos[lift["event_id"]] for s in states), \
+            ("lifted with no founder attach between its block and its lift", b["event_id"], lift["event_id"])
+        [withdrawn] = ev(home, "decision.withdrawn", request_id=b["blocker"]["request_id"])
+        assert withdrawn["why"] == "resolved: " + lift["why"], (withdrawn["why"], lift["why"])
+        assert at < pos[withdrawn["event_id"]] < pos[lift["event_id"]], (withdrawn, lift)
     return {"lifted": [{"event_id": u["event_id"], "function": u["resolved"]["function"], "why": u["why"]}
                        for u in lifted], "first_answered_compile_seq": first_answered_seq,
             "deficit_resolved_records": len(ev(home, "deficit.resolved", mission_id=mid))}

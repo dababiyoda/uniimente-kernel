@@ -9,6 +9,9 @@ Synthetic fixture (test key, no network); nothing is sent, billed or contacted.
 import json
 from pathlib import Path
 
+import pytest
+
+from greg import pilots
 from greg.body import Body, Layout
 from greg.templates import pilot_decision
 from tests.greg_fixtures import Clock, drop, make_body, signed
@@ -114,3 +117,65 @@ def test_conflicting_evidence_is_never_decided(tmp_path):
     _tick(body, clock, 3)
     assert _decisions(home) == []
     body.close()
+
+
+# -- a worker replaced halfway through the decision (section 13) ----------------------------------------------------
+# The body dies inside pilot.decide after the Consequence Gate claimed the dispatch: either before the decision file
+# was written or after it, and before any receipt. A fresh body opens on the same home. The dispatch is never run
+# blindly a second time: one RECONCILIATION question, and the decision file exists at most once whatever the answer.
+# The appraiser certifies only what a receipt proves; a founder's word alone never makes a delivery VERIFIED.
+
+
+class Died(BaseException):
+    """The process stopped inside the worker: no handler in the body or the Gate runs (as with SIGKILL)."""
+
+
+@pytest.mark.parametrize("wrote, answer, dispatches, files, achieved, verdict", [
+    (False, "reconcile_not_executed", 2, 1, True, "VERIFIED"),   # truthful: retried once, decided once
+    (False, "reconcile_executed", 1, 0, False, "REFUTED"),       # untruthful: no file, the claim is not believed
+    (True, "reconcile_executed", 1, 1, True, "REFUTED"),         # truthful, but no receipt proves the delivery
+    (True, "reconcile_not_executed", 1, 1, True, "VERIFIED"),    # untruthful: re-observation sees it decided
+])
+def test_a_worker_replaced_mid_decision_never_decides_twice(tmp_path, monkeypatch, wrote, answer, dispatches, files,
+                                                           achieved, verdict):
+    home, key, body_id, data = make_body(tmp_path)
+    packets = data / "pilot"
+    packets.mkdir()
+    (packets / "01-record.json").write_text(json.dumps(record()))
+    (packets / "02-reconciliation.json").write_text(json.dumps(RECON))
+    drop(home, signed(key, body_id, "MISSION", pilot_decision(packets_dir=str(packets), preauthorize_delivery=True)))
+    real, calls = pilots.pilot_decide, []
+
+    def dies_once(params, ctx):
+        calls.append(1)
+        if len(calls) == 1:
+            if wrote:
+                real(params, ctx)
+            raise Died()
+        return real(params, ctx)
+    monkeypatch.setattr(pilots, "pilot_decide", dies_once)
+
+    clock = Clock()
+    with pytest.raises(Died):
+        with Body(home, clock=clock) as body:
+            body.boot()
+            _tick(body, clock, 4)
+
+    with Body(home, clock=clock) as body:                       # the replacement worker
+        _tick(body, clock, 3)
+        asked = [e.payload for e in body.journal.replay("decision.requested") if e.payload["kind"] == "RECONCILIATION"]
+        assert len(asked) == 1 and len(calls) == 1, "one question and no blind retry"
+        drop(home, signed(key, body_id, "DECISION", {"request_id": asked[0]["request_id"], "answer": answer}))
+        _tick(body, clock, 4)
+        mission_state = next(iter(body.engine.book.missions.values())).status
+        appraised = [e.payload["verdict"] for e in body.journal.replay("mission.appraised")]
+        proposals = {e.payload["proposal_id"] for e in body.journal.replay("mission.dispatching")
+                     if e.payload.get("action_id") == "decide-pilot"}
+        claims = [r for r in body.ledger.by_type("grant_dispatch") if r.payload.get("proposal_id") in proposals]
+    assert len(calls) == dispatches and len(_decisions(home)) == files
+    assert len(claims) == dispatches, "every dispatch has exactly one Gate claim"
+    assert (mission_state == "ACHIEVED") == achieved
+    assert appraised and appraised[-1] == verdict
+    if files:
+        doc = json.loads(_decisions(home)[0].read_text())
+        assert doc["decision"]["verdict"] == "WALK_AWAY" and doc["decision"]["economics"]["cash_collected_cents"] == 0

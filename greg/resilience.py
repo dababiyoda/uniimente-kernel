@@ -30,7 +30,7 @@ import statistics
 # RECONCILED_NOT_EXECUTED are failures in any case, but one dispatch counts once: the settlement of an UNCERTAIN
 # already counted is skipped (greg.routing.dispatch_outcomes). A REFUSED without a receipt is a policy or scope
 # refusal, not the capability's failure. FAILED and ERROR are kept for organs and synthetic journals that use them.
-FAILED_ACTIONS = ("FAILED", "ERROR", "UNCERTAIN", "UNAVAILABLE", "RECONCILED_NOT_EXECUTED")
+FAILED_ACTIONS = ("FAILED", "ERROR", "UNCERTAIN", "UNAVAILABLE", "RECONCILED_NOT_EXECUTED", "RECONCILED_REDELIVERABLE")
 
 
 def failed(payload: dict) -> bool:

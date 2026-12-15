@@ -472,7 +472,8 @@ def test_a_reversed_decision_revises_the_recommendation_corrects_drafts_cancels_
     assert not rows["draft"]["basis_current"] and rows["draft"]["disposition"] == "corrected"
     assert "now WALK_AWAY" in rows["draft"]["replacement_text"] and "-40000 cents" in rows["draft"]["replacement_text"]
     assert rows["outreach"]["disposition"] == "cancelled" and rows["commitment"]["disposition"] == "zeroed"
-    assert doc["treasury"] == {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": 0}
+    assert doc["treasury"] == {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": 0,
+                               "acted_outside_greg_cents": 0}
     assert {p.name: p.read_bytes() for p in deps.iterdir()} == before, "a dependent was edited"
     assert body.journal.replay("mission.appraised")[-1].payload["verdict"] == "VERIFIED"
 
@@ -505,7 +506,8 @@ def test_a_go_holds_outreach_for_the_founder_and_commits_nothing():
         ("old.json", {"kind": "draft", "basis": "pilot-older.json"}))]
     doc = pilots.consequences(decision, name, None, deps)
     assert [r["disposition"] for r in doc["dependents"]] == ["stands", "held_for_founder", "pending_founder", "corrected"]
-    assert doc["treasury"] == {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": 30000}
+    assert doc["treasury"] == {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": 30000,
+                               "acted_outside_greg_cents": 0}
     assert doc["recommendation"]["revised"] is False
 
 
@@ -516,3 +518,16 @@ def test_a_malformed_dependent_is_refused(tmp_path):
     (tmp_path / "bad.json").write_text(json.dumps({"kind": "tweet", "basis": "pilot-x.json"}))
     with pytest.raises(CapabilityError, match="kind must be"):
         pilots.read_dependents(tmp_path)
+
+
+def test_a_dependent_that_already_acted_is_never_silently_cancelled():
+    decision = underwrite([record(), RECON])
+    assert decision["verdict"] == "WALK_AWAY"
+    name = f"pilot-{decision['basis_digest'][7:23]}.json"
+    deps = [{"name": n, "sha256": "x", "packet": p} for n, p in (
+        ("sent.json", {"kind": "outreach", "basis": "pilot-old.json", "state": "sent"}),
+        ("paid.json", {"kind": "commitment", "basis": "pilot-old.json", "amount_cents": 50000, "state": "collected"}),
+        ("prep.json", {"kind": "delivery_prep", "basis": name}))]
+    doc = pilots.consequences(decision, name, "CONDITIONAL", deps)
+    assert [r["disposition"] for r in doc["dependents"]] == ["reconcile_required", "reconcile_required", "suspended"]
+    assert doc["treasury"]["acted_outside_greg_cents"] == 50000 and doc["treasury"]["committed_cents"] == 0

@@ -1781,6 +1781,18 @@ def _mechanism_summary(provenance: dict) -> dict:
                                for k in ("verdict", "class", "reason", "obligations")}}
 
 
+
+class _ReplayOnly:
+    """The journal's ``replay`` and nothing else: a read-only sensor (consequence.status) can list facts but is
+    handed no ``record`` it could write through."""
+    __slots__ = ("_replay",)
+
+    def __init__(self, journal):
+        self._replay = journal.replay if journal is not None else (lambda kind="": [])
+
+    def replay(self, kind_prefix: str = ""):
+        return self._replay(kind_prefix)
+
 class MissionEngine:
     """One tick = one bounded turn of every active mission's feedback loop."""
 
@@ -2118,7 +2130,10 @@ class MissionEngine:
                                  journal=self._ledger_reader() if manifest.capability_id in ("venture.assess",
                                                                                              "daleobanks.verify",
                                                                                              "worker.appraise")
-                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
+                                 else _ReplayOnly(self.journal) if manifest.capability_id == "consequence.status"
+                                 # propagation records each organ's verified acknowledgment on the canonical ledger
+                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome",
+                                                                                 "consequence.propagate")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
                                                                        "organ.", "foundry.")) else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
@@ -2136,6 +2151,14 @@ class MissionEngine:
                     if e.payload.get("mission_id") == m.mission_id
                     and e.payload.get("action_id") == strategy["action_id"]
                     and e.payload.get("route") == "standing_reconciliation")
+        if manifest.capability_id == "consequence.propagate":
+            # Not inert (organs applied what they received) but idempotent: every receiving inbox deduplicates
+            # by supersession_id, so a redelivery changes nothing already applied (greg.propagation).
+            from greg.propagation import redelivery_proof
+            from greg.workers import STANDING_RECONCILIATION_LIMIT
+            return redelivery_proof(spec=m.spec, strategy=strategy, capability_id=manifest.capability_id,
+                                    consequence_class=manifest.consequence_class, prior=prior,
+                                    limit=STANDING_RECONCILIATION_LIMIT)
         return inert_interruption_proof(spec=m.spec, strategy=strategy, capability_id=manifest.capability_id,
                                         consequence_class=manifest.consequence_class,
                                         mission_workspace=self.workspace_root / m.mission_id.replace(":", "_"),
@@ -2580,14 +2603,17 @@ class MissionEngine:
             # interrupted run could not have left a consequence: settle it with the proof, retry once.
             self.journal.record("mission.action", {
                 "mission_id": m.mission_id, "action_id": aid, "attempt": attempt,
-                "status": "RECONCILED_NOT_EXECUTED", "capability": manifest.capability_id,
+                "status": proof.get("status", "RECONCILED_NOT_EXECUTED"), "capability": manifest.capability_id,
                 "reconciles": {"proposal_id": (record or {}).get("proposal_id"), "grant_id": (record or {}).get("grant_id")},
                 "route": "standing_reconciliation", "dispatch_route": manifest.route, "receipt": None,
                 "at": iso(now), "mandate": m.command_digest, "proof": proof, "cost_usd": 0.0,
-                "reasons": ["standing reconciliation: a consequence-inert interruption, settled under the "
+                "reasons": ["standing reconciliation: an interrupted idempotent delivery; what was applied stays "
+                            "applied and a redelivery changes nothing twice" if proof.get("status") else
+                            "standing reconciliation: a consequence-inert interruption, settled under the "
                             "founder-signed mission mandate"]},
                 key=[m.mission_id, aid, "standing", attempt])
-            return {"state": "RETRYING", "action": aid, "why": "standing reconciliation of an inert interruption"}
+            return {"state": "RETRYING", "action": aid, "why": "standing reconciliation of an inert interruption"
+                    if not proof.get("status") else "standing reconciliation of an interrupted idempotent delivery"}
         unmet = [k for k, ok in proof["predicates"].items() if not ok]
         # One reconciliation per dispatch (#178 H1): the request names this attempt's proposal and grant, so the
         # answer settles exactly this dispatch and a later uncertain dispatch opens its own request.
@@ -3307,6 +3333,9 @@ class MissionEngine:
             settled.update(reconciles={k: m.blocker.get(k) for k in ("request_id", "proposal_id", "grant_id")},
                            scope_digest=m.blocker.get("scope_digest"))
         if executed:       # it executed, but its spend was never measured: book the signed cap
+            # Founder ruling of 2026-12-15 (decision 3): this record is a founder attestation, nothing stronger. No
+            # Gate receipt is created for it after the fact; the appraiser's ladder says which tiers evidence adds.
+            settled.update(evidence_tier="founder_attested", gate_receipt=None, receipt_manufactured=False)
             settled.update(cost_cap_usd=worst, provider_reported_usd=None,
                            spend_basis="signed_cap: founder reconciled the dispatch as executed; "
                                        "its spend was never measured")

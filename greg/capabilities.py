@@ -1126,6 +1126,8 @@ STRENGTHENS = {
     "institution.appraise": ("proof", "reliability"),
     "organ.exchange": ("proof", "routing", "eligibility"),
     "organ.status": ("proof", "reliability"),
+    "consequence.propagate": ("proof", "settlement", "routing", "reliability"),
+    "consequence.status": ("proof", "reliability"),
     "mcp.call": ("capability_formation", "routing", "proof"),
     "mcp.act": ("capability_formation", "routing", "settlement"),
 }
@@ -1602,6 +1604,34 @@ BUILTINS.update({
                                    "trace_ids": "list"},
                               retry_safe=True, tests=("tests/unit/test_greg_organs.py",), provenance=_ORGAN_SOURCE),
                      _lazy("greg.organs", "status")),
+    "consequence.propagate": (_builtin("consequence.propagate", "organ.decision_supersession",
+                                       "Send each organ whose state depends on a revised pilot decision one signed "
+                                       "supersession (contracts/decision-supersession); each organ applies it to its "
+                                       "own durable inbox in its own checkout and interpreter, with no network, and "
+                                       "answers with a signed acknowledgment the Kernel verifies and records. An "
+                                       "unavailable organ stays pending; the others still converge",
+                                       "cli", "internal_write", "organ:",
+                                       {"packets_dir": "path", "dependents_dir": "path?",
+                                        "wealthmachine_root": "path?", "wealthmachine_runtime": "path?",
+                                        "daleobanks_root": "path?", "daleobanks_runtime": "path?",
+                                        "pumpstation_root": "path?", "pumpstation_runtime": "path?",
+                                        "timeout_seconds": "int?"},
+                                       {"lineage": "str", "revision": "int", "delivered": "dict", "pending": "dict",
+                                        "already_acknowledged": "dict", "converged": "bool"},
+                                       filesystem="workspace-write", binaries=_GIT, data_classes=("project_sources",),
+                                       tests=("tests/unit/test_greg_propagation.py",),
+                                       provenance={"source": "uniimente-kernel/greg/propagation.py"}),
+                              _lazy("greg.propagation", "propagate")),
+    "consequence.status": (_builtin("consequence.status", "organ.supersession_status",
+                                    "Whether every organ affected by the current pilot decision has acknowledged its "
+                                    "revision", "api", "read_only", "organ:",
+                                    {"packets_dir": "path", "dependents_dir": "path?", "wealthmachine_root": "path?",
+                                     "daleobanks_root": "path?", "pumpstation_root": "path?"},
+                                    {"converged": "bool", "waiting": "list", "not_configured": "list",
+                                     "revision": "int"},
+                                    retry_safe=True, tests=("tests/unit/test_greg_propagation.py",),
+                                    provenance={"source": "uniimente-kernel/greg/propagation.py"}),
+                           _lazy("greg.propagation", "status")),
 })
 
 # Cognitive families are the SAME capability manifests/genomes, lazily executed.

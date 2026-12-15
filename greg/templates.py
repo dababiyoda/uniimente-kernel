@@ -250,10 +250,28 @@ def venture_assessment(*, railscout_root: str, wmi_root: str, manifest: str, sou
                        "max_consequence_class": "internal_write" if preauthorize_delivery else "read_only",
                        "budget_usd": 0, "horizon": _horizon(30 if standing else horizon_days)},
     }
+    if propagation:
+        spec["success_checks"].append(
+            {"check_id": "propagated", "description": "every affected organ acknowledged the current decision",
+             "sensor": {"capability": "consequence.status", "params": {**params, **{
+                 k: v for k, v in propagate_params.items() if k.endswith("_root")}}, "target": "organ:propagation"},
+             "predicate": {"op": "equals", "field": "converged", "value": True}})
+        spec["strategies"].append(
+            {"action_id": "propagate-decision", "capability": "consequence.propagate", "params": propagate_params,
+             "target": "organ:propagation", "advances": ["propagated"],
+             "expected_outcome": "one signed supersession per affected organ, each acknowledged; no external act",
+             "rationale": "the organs whose drafts, outreach, recommendation or funding rest on this decision "
+                          "must follow it"})
+        spec["light_cone"]["capabilities"] += ["consequence.status"] + \
+            (["consequence.propagate"] if preauthorize_delivery else [])
+        spec["light_cone"]["targets"].append("organ:*")
+        spec["standing_reconciliation"] = {"idempotent_delivery": True}
+    return spec
 
 
 def pilot_decision(*, packets_dir: str, preauthorize_delivery: bool = False, standing: bool = False,
-                   cadence_seconds: int = 3600, horizon_days: float = 2, dependents_dir: str | None = None) -> dict:
+                   cadence_seconds: int = 3600, horizon_days: float = 2, dependents_dir: str | None = None,
+                   organs: dict | None = None) -> dict:
     """Would GREG put its name behind this fixed-fee pilot? One private decision per evidence basis.
 
     Underwrites the packets in ``packets_dir`` for both parties (``greg.pilot_underwriting``) and delivers the
@@ -261,6 +279,10 @@ def pilot_decision(*, packets_dir: str, preauthorize_delivery: bool = False, sta
     new decision supersedes the last one, while a replayed packet or a cosmetic change leaves it standing.
     ``dependents_dir``: the private drafts, outreach steps and commitments prepared from earlier decisions; each
     decision also delivers what every one of them must become (``greg.pilots.consequences``).
+    ``organs``: ``{organ: {"root": checkout, "runtime": interpreter}}`` for WealthMachine, DALEOBANKS and
+    PumpStation; each decision is then propagated to them (``greg.propagation``) and the mission holds only when
+    every affected organ has acknowledged the current revision. An interrupted propagation is redelivered without
+    a question: each organ deduplicates by supersession id (``standing_reconciliation.idempotent_delivery``).
     Nothing is sent, billed or contacted."""
     import hashlib
     folder = str(Path(packets_dir).expanduser().resolve())
@@ -268,7 +290,12 @@ def pilot_decision(*, packets_dir: str, preauthorize_delivery: bool = False, sta
     if dependents_dir:
         params["dependents_dir"] = str(Path(dependents_dir).expanduser().resolve())
     thread = hashlib.sha256(folder.encode()).hexdigest()[:12]
-    return {
+    propagate_params = dict(params)
+    for organ, conf in (organs or {}).items():
+        propagate_params[f"{organ}_root"] = str(Path(conf["root"]).expanduser().resolve())
+        propagate_params[f"{organ}_runtime"] = str(conf["runtime"])
+    propagation = bool(organs) and bool(dependents_dir)
+    spec = {
         "mission_id": f"m:pilot-watch-{thread}" if standing else f"m:pilot-{thread}",
         "founder_expression": "Would you put your name behind this pilot? Show me who benefits, what the buyer "
                               "already solves, what remains, and what would make you walk away. Prepare a "
@@ -293,6 +320,23 @@ def pilot_decision(*, packets_dir: str, preauthorize_delivery: bool = False, sta
                        "max_consequence_class": "internal_write" if preauthorize_delivery else "read_only",
                        "budget_usd": 0, "horizon": _horizon(30 if standing else horizon_days)},
     }
+    if propagation:
+        spec["success_checks"].append(
+            {"check_id": "propagated", "description": "every affected organ acknowledged the current decision",
+             "sensor": {"capability": "consequence.status", "params": {**params, **{
+                 k: v for k, v in propagate_params.items() if k.endswith("_root")}}, "target": "organ:propagation"},
+             "predicate": {"op": "equals", "field": "converged", "value": True}})
+        spec["strategies"].append(
+            {"action_id": "propagate-decision", "capability": "consequence.propagate", "params": propagate_params,
+             "target": "organ:propagation", "advances": ["propagated"],
+             "expected_outcome": "one signed supersession per affected organ, each acknowledged; no external act",
+             "rationale": "the organs whose drafts, outreach, recommendation or funding rest on this decision "
+                          "must follow it"})
+        spec["light_cone"]["capabilities"] += ["consequence.status"] + \
+            (["consequence.propagate"] if preauthorize_delivery else [])
+        spec["light_cone"]["targets"].append("organ:*")
+        spec["standing_reconciliation"] = {"idempotent_delivery": True}
+    return spec
 
 
 def organ_exchange(*, daleobanks_root: str, wmi_root: str, signal: str, preauthorize_delivery: bool = False,

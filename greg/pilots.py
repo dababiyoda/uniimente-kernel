@@ -12,7 +12,7 @@ Capabilities:
 
 Dependents (optional ``dependents_dir``): the private artifacts prepared downstream of a decision, one JSON
 file each, naming the decision file they were prepared from (``basis``) and their ``kind``: a DALEOBANKS
-``draft``, a venture cell ``outreach`` step, or a treasury ``commitment``. Deciding also writes, for the
+``draft``, a venture cell ``outreach`` step or ``delivery_prep``, or a treasury ``commitment``. Deciding also writes, for the
 current decision and the current dependents, one consequences file that WealthMachine's recommendation and
 each dependent follow: a draft built on an older or non-PROPOSE decision is corrected (its replacement text is
 derived from the current decision), outreach is cancelled (and, even under PROPOSE, only held for the founder:
@@ -56,7 +56,10 @@ def read_packets(folder: Path) -> list[dict]:
     return packets
 
 
-DEPENDENT_KINDS = ("draft", "outreach", "commitment")
+DEPENDENT_KINDS = ("draft", "outreach", "delivery_prep", "commitment")
+# A dependent that already acted in the world: it is never silently cancelled or zeroed. Money collected, an
+# obligation executed or a message sent needs reconciliation, lawful cancellation or settlement instead.
+ACTED_STATES = ("sent", "executed", "committed", "collected")
 
 
 def read_dependents(folder: Path) -> list[dict]:
@@ -91,22 +94,36 @@ def consequences(decision: dict, name: str, revised_from: str | None, dependents
         current = dep["basis"] == name
         row = {"name": d["name"], "sha256": d["sha256"], "kind": dep["kind"], "basis": dep["basis"],
                "basis_current": current}
-        if dep["kind"] == "draft":
+        if isinstance(dep.get("resource"), str):        # the organ's own id for it (a DALEOBANKS draft id)
+            row["resource"] = dep["resource"]
+        if dep.get("state") in ACTED_STATES:
+            row["state"] = dep["state"]
+            if dep["kind"] == "commitment":
+                row["amount_cents"] = dep["amount_cents"]
+            row["disposition"] = "stands" if current and go else "reconcile_required"
+        elif dep["kind"] == "draft":
             row["disposition"] = "stands" if current and go else "corrected"
             if row["disposition"] == "corrected":
                 row["replacement_text"] = corrected_text(decision)
         elif dep["kind"] == "outreach":
             row["disposition"] = "held_for_founder" if current and go else "cancelled"
+        elif dep["kind"] == "delivery_prep":
+            row["disposition"] = "held_for_founder" if current and go else "suspended"
         else:
             row["disposition"] = "pending_founder" if current and go else "zeroed"
+            row["amount_cents"] = dep["amount_cents"]
             if row["disposition"] == "pending_founder":
                 pending += dep["amount_cents"]
         rows.append(row)
+    acted = sum(r.get("amount_cents", 0) for r in rows
+                if r["kind"] == "commitment" and r.get("state") in ("committed", "collected"))
     return {"schema": "greg-pilot-consequences/1", "decision": name, "basis_digest": decision["basis_digest"],
             "recommendation": {"verdict": decision["verdict"], "revised_from": revised_from,
                                "revised": revised_from is not None and revised_from != decision["verdict"]},
             "dependents": rows,
-            "treasury": {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": pending},
+            # Committed or collected money GREG did not cause still appears, for reconciliation; GREG commits none.
+            "treasury": {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": pending,
+                         "acted_outside_greg_cents": acted},
             "notice": "Nothing was sent, billed, committed or contacted; dependents were read, never edited."}
 
 

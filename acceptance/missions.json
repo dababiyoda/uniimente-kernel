@@ -591,7 +591,7 @@
      "id": "R3",
      "obligation": "R3. GREG acquires a bounded solution: an installed binary or installed open-source package that is pinned and runs read-only, with read-scoped files, no network, a timeout and competence limits. GREG installs nothing.",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): only the installed-binary route is BODY_VERIFIED; installed-package acquisition is SANDBOX_VERIFIED, and the no-network clause is shown only by a UNIT-level socket probe. BODY_VERIFIED covers only the installed-binary route (sha256sum, wc) in the supervised rehearsal, with a test key. Package acquisition (networkx, scipy, ortools: Mechanism Card, re-pinning on every call, isolated runner) is SANDBOX_VERIFIED. The seccomp no-network isolation used by run_isolated, the package runner and the built-code runner is checked only by a UNIT-level socket probe.",
+     "notes": "Partial: both acquisition routes now run in a supervised Body process with a test key (installed binary in the rehearsal; installed package, through to the founder's console attach, in tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill, closing C.G10). The no-network clause is still shown only by a UNIT-level socket probe. BODY_VERIFIED covers only the installed-binary route (sha256sum, wc) in the supervised rehearsal, with a test key. Package acquisition (networkx, scipy, ortools: Mechanism Card, re-pinning on every call, isolated runner) is SANDBOX_VERIFIED. The seccomp no-network isolation used by run_isolated, the package runner and the built-code runner is checked only by a UNIT-level socket probe.",
      "tests": [
       "tests/unit/test_greg_missions.py::test_capability_genesis_acquires_installed_tool_and_resumes_mission",
       "tests/unit/test_greg_open_source_genesis.py::test_the_card_pins_version_license_upstream_and_files_from_installed_metadata",
@@ -602,7 +602,8 @@
       "tests/unit/test_greg_open_source_genesis.py::test_with_no_engine_installed_greg_asks_and_installs_nothing",
       "tests/unit/test_greg_linear_genesis.py::test_a_plan_mission_closes_on_a_certified_optimum_from_a_formed_capability",
       "tests/unit/test_greg_capabilities.py::test_cli_runs_only_declared_binaries_without_network",
-      "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model"
+      "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
+      "tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -652,7 +653,7 @@
      "id": "R6",
      "obligation": "R6. GREG records provenance. The capability manifest and ledger events record origin (binary path and sha256 with version; package Mechanism Card with version, license, upstream and file digest; or builder identity, prompt_sha256, source_sha256 and cost), plus deficit_id and the qualification report. Provenance is re-checked on restart, and a tampered capability is quarantined.",
      "coverage": "partial",
-     "notes": "Provenance lands on the canonical journal (EventSpine over the EvidenceLedger). Gaps: installed binaries record license='system package; license not inspected by GREG' (gap G12). The body-process rehearsal asserts no provenance fields. The independent appraiser (greg/appraisal.py) does not audit provenance or the genesis chain (gap G9).",
+     "notes": "Provenance lands on the canonical journal (EventSpine over the EvidenceLedger). Gaps: installed binaries record license='system package; license not inspected by GREG' (gap G12). The package route's Mechanism Card (license, package_digest, 'already installed on this body') is asserted in a Body process by tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill. The independent appraiser (greg/appraisal.py) does not audit provenance or the genesis chain (gap G9).",
      "tests": [
       "tests/unit/test_greg_missions.py::test_capability_genesis_acquires_installed_tool_and_resumes_mission",
       "tests/unit/test_greg_missions.py::test_tampered_acquired_binary_is_quarantined_on_restart",
@@ -660,7 +661,8 @@
       "tests/unit/test_greg_genesis_builder.py::test_built_source_tampered_after_verification_is_quarantined",
       "tests/unit/test_greg_open_source_genesis.py::test_the_card_pins_version_license_upstream_and_files_from_installed_metadata",
       "tests/unit/test_greg_open_source_genesis.py::test_genesis_qualifies_an_installed_package_and_the_founder_attaches_it_before_any_answer",
-      "tests/unit/test_greg_open_source_genesis.py::test_a_qualified_package_survives_restart_and_is_quarantined_when_its_files_change"
+      "tests/unit/test_greg_open_source_genesis.py::test_a_qualified_package_survives_restart_and_is_quarantined_when_its_files_change",
+      "tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"

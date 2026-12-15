@@ -2,6 +2,10 @@
 
 # Founder Intent Ledger
 
+## Integration candidate and one requirement-to-evidence table — 2026-10-21
+
+`INTENT-20261021-INTEGRATION-CANDIDATE` ([record](intent/INTENT-20261021-INTEGRATION-CANDIDATE.json), [source](intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md), [table](opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md)): reversible engineering on draft branches to one integration candidate (#184 with #333 stacked), six lanes wherever unblocked, proof on the exact tree, and one requirement-to-evidence table. The preserved text is verbatim only through section 5 ("Investigate envir"); the rest is UNKNOWN until the founder re-supplies it. The adversarial matrix now names forged evidence packages and credential exposure, the two attack classes the directive names that had no row; each is backed by a test that fails when its defense is removed. State: active. Authority delta: none. VEPMC: 0.
+
 ## FABLE 5.1 OPUS MAXIMUS: one GREG, stacked on #178 — 2026-10-15
 
 `INTENT-20261014-FABLE-OPUS-MAXIMUS` ([record](intent/INTENT-20261014-FABLE-OPUS-MAXIMUS.json), [verbatim prompt](intent/sources/FABLE-5-1-MASTER-BUILD-PROMPT-2026-10-14-source.md)): the greatest technically defensible realization of BODY + ORGANS + MIND on one canonical reviewable trunk, with no parallel GREG. Deliverables A-L are in [`opus-maximus/`](opus-maximus/). Convergence decision: [stack on #178](collaboration/deliberation-opus-maximus-converge-on-178-20261015.json) instead of running a second trunk.

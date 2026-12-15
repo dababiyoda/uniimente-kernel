@@ -16,7 +16,18 @@ from greg.capabilities import BUILTINS, InvocationContext, SecretBroker
 
 DALEOBANKS = Path(os.environ.get("UNIIMENTE_DALEOBANKS_ROOT") or Path(__file__).resolve().parents[3] / "DALEOBANKS")
 PYTHON = Path(os.environ.get("UNIIMENTE_DALEOBANKS_PYTHON") or DALEOBANKS / ".venv/bin/python")
-pytestmark = pytest.mark.skipif(not PYTHON.exists(), reason="no DALEOBANKS checkout with an installed interpreter")
+
+
+@pytest.fixture(autouse=True)
+def _daleobanks_interpreter():
+    """Skipped without the organ, except under UNIIMENTE_REQUIRE_ORGANS=1 (CI job 8), where a skip would be a silent
+    pass of the gate that says it never skips: there the missing interpreter fails, as tests/unit/test_greg_organs.py
+    does (acceptance E.G4)."""
+    if not PYTHON.exists():
+        why = f"no DALEOBANKS checkout with an installed interpreter ({PYTHON})"
+        if os.environ.get("UNIIMENTE_REQUIRE_ORGANS") == "1":
+            pytest.fail(why)
+        pytest.skip(why)
 
 
 def ctx(tmp_path, capability):

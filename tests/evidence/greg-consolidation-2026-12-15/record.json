@@ -1,0 +1,84 @@
+{
+ "commit_base": "3ab0bccf5896a8db5783cca0c2f2212a607106f0",
+ "step_1_empty_body": {
+  "outcomes": 0,
+  "unsigned_drafts": 16
+ },
+ "founder_signed_in_test": [
+  "graph",
+  "optimization",
+  "causal"
+ ],
+ "step_2_after_signed_drafts": {
+  "outcomes": 3,
+  "cells": [
+   {
+    "method": "cognition.causal",
+    "version": "0.1.0",
+    "geometry_key": "sha256:b9c7a3c5a8a63c9acccb46740d3bcc3efb512ac7bf4af76bb91785249e8a977a",
+    "n": 1,
+    "correct": 1,
+    "rate": 1.0,
+    "wilson95": [
+     0.2065,
+     1.0
+    ],
+    "under_evidenced": true
+   },
+   {
+    "method": "cognition.graph",
+    "version": "0.1.0",
+    "geometry_key": "sha256:9a0d37b2a454db165c659c0486ddc7336745bdd2bbd6d4032218feef32635f94",
+    "n": 1,
+    "correct": 1,
+    "rate": 1.0,
+    "wilson95": [
+     0.2065,
+     1.0
+    ],
+    "under_evidenced": true
+   },
+   {
+    "method": "cognition.optimization",
+    "version": "0.1.0",
+    "geometry_key": "sha256:9a0d37b2a454db165c659c0486ddc7336745bdd2bbd6d4032218feef32635f94",
+    "n": 1,
+    "correct": 1,
+    "rate": 1.0,
+    "wilson95": [
+     0.2065,
+     1.0
+    ],
+    "under_evidenced": true
+   }
+  ],
+  "contradictions": [],
+  "unexercised_families": [
+   "collective",
+   "control",
+   "estimation",
+   "exact",
+   "formal",
+   "game",
+   "information",
+   "micro",
+   "pattern",
+   "probabilistic",
+   "search",
+   "sequential",
+   "simulation"
+  ],
+  "under_evidenced_families": [
+   "causal",
+   "graph",
+   "optimization"
+  ],
+  "input_digest": "sha256:ff9b738137e590a1e546d3ad117ecb02b7289c4404bd9bed7a71bcfba8894962"
+ },
+ "limits": [
+  "the test fixture key stands in for the founder's signature",
+  "local reobserved computation; no external outcome"
+ ],
+ "writes_by_consolidation": "none",
+ "authority_created": false
+}

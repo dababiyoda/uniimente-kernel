@@ -1332,25 +1332,30 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A40)",
    "source_date": "2026-10-01",
    "intended_effect": "Offline consolidation",
-   "interpretation": "Later learning plane work",
+   "interpretation": "greg/cognition/consolidate.py replays settled outcomes between missions and writes nothing: per-cell statistics with a Wilson 95% interval, contradictions (same method, version and input settled both ways), under-evidenced cells below the routing threshold, families with no settled outcome, and unsigned mission drafts built from each family's benchmark generator. A draft is inert until signed; once signed in the test it closes through the real body and the family leaves the unexercised list. Read-only CLI: greg cognition consolidate. Open: consolidation does not yet run on a schedule on the founder's device (N1), and drafts are not ranked by value of information.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "HORIZON",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
     "N1 (VEPMC) remains the project-wide active node"
    ],
    "implementation_refs": [
-    "cortex/memory.py",
-    "greg/cognition/settlement.py"
+    "greg/cognition/consolidate.py",
+    "greg/cognition/settlement.py",
+    "greg/cli.py",
+    "cortex/memory.py"
    ],
    "tests": [
+    "tests/integration/test_greg_consolidation.py",
     "tests/unit/test_cortex_pipeline.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-consolidation-2026-12-15/record.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P4 exit: learned routing beats the frozen static router on held-out tasks without new authority",
+   "next_gate": "P4 scheduling: consolidation runs nightly on the device and drafts are ranked by value of information",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },

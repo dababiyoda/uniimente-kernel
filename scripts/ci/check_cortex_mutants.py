@@ -346,10 +346,24 @@ CHALLENGE_MUTANTS = [
      '    human = any(r["epistemic_class"] in ("normative",) for r in receipts)'),
 ]
 
+CONSOLIDATE_TESTS = ["tests/integration/test_greg_consolidation.py"]
+CONSOLIDATE_MUTANTS = [
+    ("consolidation never reports a contradiction", "greg/cognition/consolidate.py",
+     '                      for (m, v, d), obs in sorted(same.items()) if len({bool(o["correct"]) for o in obs}) > 1]',
+     '                      for (m, v, d), obs in sorted(same.items()) if False]'),
+    ("thin cells are never under-evidenced", "greg/cognition/consolidate.py",
+     '"wilson95": wilson(ok, n), "under_evidenced": n < min_evidence}', '"wilson95": wilson(ok, n), "under_evidenced": False}'),
+    ("the interval ignores sample size", "greg/cognition/consolidate.py",
+     '    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)', '    half = 0.0'),
+    ("unexercised families get no draft", "greg/cognition/consolidate.py",
+     '    for family in [*unexercised, *thin][:max_drafts]:', '    for family in thin[:max_drafts]:'),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS), ("characterization", CHAR_TESTS, CHAR_MUTANTS),
           ("advantage case", ADV_TESTS, ADV_MUTANTS), ("learned routing shadow", SHADOW_TESTS, SHADOW_MUTANTS),
-          ("family benchmark", BENCH_TESTS, BENCH_MUTANTS), ("challenge and metaconsensus", CHALLENGE_TESTS, CHALLENGE_MUTANTS)]
+          ("family benchmark", BENCH_TESTS, BENCH_MUTANTS), ("challenge and metaconsensus", CHALLENGE_TESTS, CHALLENGE_MUTANTS),
+          ("offline consolidation", CONSOLIDATE_TESTS, CONSOLIDATE_MUTANTS)]
 
 
 def main() -> int:

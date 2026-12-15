@@ -168,6 +168,7 @@ def main(argv=None) -> int:
     css.add_parser("inventory")
     css.add_parser("knowledge")
     css.add_parser("shadow", help="what learned routing would have chosen (read-only; live routing unchanged)")
+    css.add_parser("consolidate", help="offline consolidation: cell statistics, contradictions, unsigned exploration drafts")
     cch = css.add_parser("challenge", help="re-derive a retained receipt from its request (read-only; never edits it)")
     cch.add_argument("--receipt", required=True); cch.add_argument("--request", required=True)
     cpk = css.add_parser("package", help="selective-disclosure evidence package of a receipt (read-only)")
@@ -471,6 +472,10 @@ def main(argv=None) -> int:
                 else:
                     pkg, salts = challenge_mod.package(receipt, args.disclose)
                     data = {"package": pkg, "keep_private_salts": salts}
+            elif args.cognition_cmd == "consolidate":
+                from greg.cognition.consolidate import consolidate
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = consolidate(journal)
             elif args.cognition_cmd == "shadow":
                 from greg.cognition.shadow import shadow
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
@@ -491,15 +496,8 @@ def main(argv=None) -> int:
                 if args.organ:
                     from greg.cognition.shadow import exploration_step
                     step = exploration_step(request, args.organ)
-                data = {"mission_id": args.id, "founder_expression": "Solve the supplied bounded cognitive problem with typed evidence"
-                        + (f", pinned to {step['capability']} so learned routing gains evidence on it" if args.organ else ""),
-                        "intended_effect": "Reobserved computation satisfying the founder's stated predicate; no external consequence",
-                        "closure": {"kind": "bounded"}, "priority": 50,
-                        "success_checks": [{"check_id": "cognitive-answer", "description": "typed answer satisfies the requested predicate",
-                                            "sensor": step, "predicate": {"op": "equals", "field": args.field, "value": expected}}],
-                        "strategies": [{**step, "action_id": "recompute", "advances": ["cognitive-answer"], "rationale": "bounded recomputation"}],
-                        "light_cone": {"capabilities": [step["capability"]], "targets": [target], "max_consequence_class": "read_only",
-                                       "budget_usd": 0, "horizon": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}}
+                from greg.cognition.consolidate import cognitive_mission_spec
+                data = cognitive_mission_spec(request, args.id, field=args.field, expected=expected, step=step)
                 if not args.print_only:
                     if not args.key:
                         raise BodyError("cognitive mission needs --key or --print-only")

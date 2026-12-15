@@ -1,6 +1,9 @@
 # CONTRADICTION-0002 — the continuity baseline is bound to live files
 
-**Status:** open. Reported, not resolved.
+**Status:** RESOLVED 2026-12-15 — by main's SR-001/SR-002 subject bindings,
+under the SR-001 founder directive (2026-09-08), not by this branch. Recorded as
+`docs/release/package-3/AMENDMENT-002-subject-binding.md`. See §7.
+**Original status (2026-08-22):** open. Reported, not resolved.
 **Found:** 2026-08-22, while implementing ruling 3 of `FOUNDER-RULING-2026-08-22`.
 **Requires:** a founder decision. Not taken unilaterally, for the reason in §5.
 
@@ -125,3 +128,26 @@ second is real and deserves its own mechanism under the amendment policy, rather
 than being a side effect of an experiment's baseline.
 
 No option is applied. The gap register carries this as open.
+
+## 7. Resolution (2026-12-15)
+
+Main resolved this independently of this record, in substance as Option A:
+
+- `evolution/repair/subjects.py` binds the sealed experiment to its original
+  bytes **as stored in git at the recorded commit** (`git show`), so the
+  historical check no longer reads the live worktree;
+- live evaluations name a separate reviewed subject (`SR002`, source commit
+  `07af5758…`);
+- `spec.py`, `SPEC_SHA256` and `EXPECTATIONS_SHA256` did not move. The
+  Amendment 001 proof is intact (`test_the_amendment_changed_the_corpus_binding_and_nothing_else`).
+
+The two duties §6 asked to separate are now separate. The tripwire on
+constitutional change survives as the current subject binding: editing
+`policy/consequence_gate.py` still fails the SR002 continuity assertions. That
+is intended — a gate change now needs a new reviewed subject binding
+(`SR003`), which is an ordinary declared change rather than an amendment to a
+sealed experiment. Witness v2 emission (ruling 3) proceeds on that basis.
+
+Negative evidence preserved: this branch's 2026-08-22 analysis is retained
+unchanged above; it was right about the defect and its remedy, and it was not
+the actor that applied the remedy.

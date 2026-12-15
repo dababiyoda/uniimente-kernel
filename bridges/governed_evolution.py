@@ -58,6 +58,7 @@ HARM = "harm"
 def gate_mediated(*, gate, passports, actor: str, measure, ledger,
                   outcome_class: str = "benefit",
                   standing_grant: dict | None = None,
+                  authorizer=None,
                   target: str | None = None):
     """An executor for `ClosureLoop.run_cycle` that crosses the Consequence Gate.
 
@@ -77,7 +78,8 @@ def gate_mediated(*, gate, passports, actor: str, measure, ledger,
     def executor(spec):
         run = bridge_c.run(spec, gate=gate, passports=passports, actor=actor,
                            measure=measure, ledger=ledger, target=target,
-                           standing_grant=standing_grant)
+                           standing_grant=standing_grant,
+                           authorizer=authorizer)
         if not run.completed:
             raise CycleRefused(
                 f"consequence gate refused the evolution experiment: "

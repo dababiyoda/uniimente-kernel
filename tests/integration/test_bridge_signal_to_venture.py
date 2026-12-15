@@ -36,12 +36,12 @@ def signing_key(monkeypatch):
 
 
 def wire_packet() -> dict:
-    with open(os.path.join(FIXTURES, "wire_opportunity_packet.json")) as fh:
+    with open(os.path.join(FIXTURES, "synthetic_wire_opportunity_packet.json")) as fh:
         return json.load(fh)
 
 
 def wire_assessment() -> dict:
-    with open(os.path.join(FIXTURES, "wire_venture_assessment.json")) as fh:
+    with open(os.path.join(FIXTURES, "synthetic_wire_venture_assessment.json")) as fh:
         return json.load(fh)
 
 

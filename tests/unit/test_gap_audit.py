@@ -174,10 +174,24 @@ def test_the_external_reach_check_is_tied_to_the_measured_egress_count():
     from assurance.side_effects import Family, inventory
 
     still_open, evidence = gap_audit._no_external_reach()
-    measured = [s for s in inventory(ROOT) if s.family is Family.NETWORK]
+    network = [s for s in inventory(ROOT) if s.family is Family.NETWORK]
+    # Loopback-bounded modules are excluded by construction and the
+    # exclusion is itself proven behaviourally in test_side_effect_inventory
+    # (each refuses a non-loopback URL). Everything else still counts.
+    measured = [s for s in network
+                if s.module not in gap_audit._LOOPBACK_BOUNDED_MODULES]
+    bounded = len(network) - len(measured)
 
     assert still_open is (len(measured) == 0)
     assert str(len(measured)) in evidence
+    assert str(bounded) in evidence, "the excluded sites must still be reported"
+
+
+def test_the_loopback_exclusion_cannot_hide_a_new_egress_module():
+    """The exclusion is a closed list, not a pattern. A module not on it that
+    grows a network site flips the check, whatever its name."""
+    assert gap_audit._LOOPBACK_BOUNDED_MODULES == frozenset(
+        {"egregore.local_model", "foundry.research_sources"})
 
 
 def test_the_importer_check_ignores_tests_and_scripts():

@@ -17,6 +17,13 @@ from policy.consequence_gate import ConsequenceGate
 from provenance.commit_witness import CommitWitness, WitnessSigner
 from provenance.ledger import EvidenceLedger
 
+def _authorize(gate):
+    """The test stands in for policy: it issues a bounded single-action grant
+    for the exact proposal the bridge built. Since SR-001 the Gate never mints
+    one, and the bridge holds no issuer, so authority has to come from here."""
+    return lambda p: gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 OUTSIDE = "spiffe://external/customer/acme-corp"
@@ -48,7 +55,7 @@ def committed():
         authority_requirements=["kernel.grant"], budget_usd=0.0, reversible=True,
         rollback_path="discard the sandbox record", kill_condition="measured exceeds 100",
         verification="cryptographic_receipt")
-    run = bridge_c.run(spec, gate=gate, passports=passports,
+    run = bridge_c.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports,
                        actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger)
     assert run.completed
     return ledger, run.action_id, actor.passport_id

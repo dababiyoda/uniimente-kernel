@@ -76,7 +76,7 @@ AMENDED_BY_001 = {
 #: empty stdout and exits 128, which a stdout-only reader mistakes for "no
 #: changes". Content pins need no refs, work in a shallow checkout, and assert
 #: something stronger than a diff: these exact bytes.
-SEALED_BLOBS = {
+SEALED_BLOBS_AFTER_001 = {
     "evolution/repair/spec.py":
         "349c73463835b2e244f14d85781fb42dba4e4903",
     "tests/unit/test_repair_spec_frozen.py":
@@ -90,6 +90,37 @@ SEALED_BLOBS = {
     # Untouched by the amendment: its pin is the same value it always had.
     "tests/unit/test_repair_harness.py":
         "fdc31ce110aa4abd4e898e808f738956c05d4629",
+}
+
+
+#: Files main's SR-001 / SR-002 work (founder directive 2026-09-08, merged
+#: into this branch 2026-12-15) changed, and why. That work was authorized
+#: under its own ruling, not by this branch; Amendment 002 records it here so
+#: the move is declared rather than silently re-pinned. `spec.py` is NOT in
+#: this set: the sealed spec, its expectations and its seal did not move.
+AMENDED_BY_002 = {
+    "tests/unit/test_repair_spec_frozen.py":
+        "historical continuity now read from git at spec.BASELINE_COMMIT",
+    "tests/unit/test_repair_adapters.py":
+        "continuity compared against the distinct SR002 subject binding",
+    "tests/unit/test_repair_harness.py":
+        "experiment run against the SR002 subject; compatibility subject recorded",
+}
+
+#: Content pins as they stand now, after both amendments.
+SEALED_BLOBS = {
+    "evolution/repair/spec.py":
+        "349c73463835b2e244f14d85781fb42dba4e4903",
+    "tests/unit/test_repair_spec_frozen.py":
+        "1e69fcd052a22281464aaa8b7b7d01780516bda8",
+    "tests/unit/test_repair_adapters.py":
+        "08d8240a3ada974e0e7dd02c86a038bde9f956a2",
+    "tests/unit/test_repair_candidates.py":
+        "d4522f53891ff5503994fcbfcf2d1244378462eb",
+    "tests/unit/test_repair_inertness.py":
+        "f464459817c648296f6867a5799e765dde4dfc8b",
+    "tests/unit/test_repair_harness.py":
+        "dee51150004d375a7827a61aeb442d49c5a5947f",
 }
 
 
@@ -187,15 +218,38 @@ def test_the_amendment_touched_exactly_the_files_it_declared():
     pin dutifully updated, and quietly dropping one of the five fails too.
     """
     moved = {path for path, before in SEALED_BLOBS_PRE_AMENDMENT.items()
-             if SEALED_BLOBS[path] != before}
+             if SEALED_BLOBS_AFTER_001[path] != before}
     assert moved == set(AMENDED_BY_001), (
         f"amendment scope mismatch. moved={sorted(moved)} "
         f"declared={sorted(AMENDED_BY_001)}. Every file the amendment touches "
         "must be declared in AMENDED_BY_001 with the reason it was touched."
     )
-    assert set(SEALED_BLOBS) == set(SEALED_BLOBS_PRE_AMENDMENT), (
+    assert set(SEALED_BLOBS) == set(SEALED_BLOBS_PRE_AMENDMENT) \
+        == set(SEALED_BLOBS_AFTER_001), (
         "the amendment may not add or drop a sealed file, only change one"
     )
+
+
+def test_amendment_002_touched_exactly_the_files_it_declared():
+    """The same scope discipline, applied to the second amendment layer.
+
+    Amendment 002 is a record of main's SR-001/SR-002 subject-binding work. It
+    must not be a vehicle for anything else: the moved set must equal the
+    declared set, and the sealed spec must not be among them.
+    """
+    moved = {path for path, before in SEALED_BLOBS_AFTER_001.items()
+             if SEALED_BLOBS[path] != before}
+    assert moved == set(AMENDED_BY_002), (
+        f"amendment 002 scope mismatch. moved={sorted(moved)} "
+        f"declared={sorted(AMENDED_BY_002)}"
+    )
+    assert "evolution/repair/spec.py" not in moved
+    record = os.path.join(ROOT, "docs", "release", "package-3",
+                          "AMENDMENT-002-subject-binding.md")
+    text = open(record, encoding="utf-8").read()
+    assert "SR-001" in text and "CONTRADICTION-0002" in text
+    for path in AMENDED_BY_002:
+        assert path in text, f"amended file not listed in the record: {path}"
 
 
 def test_the_amendment_changed_the_corpus_binding_and_nothing_else():

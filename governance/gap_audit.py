@@ -115,20 +115,41 @@ def _adapters_are_disconnected() -> tuple[bool, str]:
     return True, "adapters/ has no non-test importer"
 
 
+#: Modules whose network sites are validated to loopback endpoints. Added on
+#: main by founder-merged #135 (local Qwen inference) and #136 (local SearXNG).
+#: A loopback-bounded site cannot by itself connect a payment rail, a
+#: notarization service or a publisher, so it does not answer the question the
+#: gaps below ask. The bound is tested behaviourally in
+#: tests/unit/test_side_effect_inventory.py.
+_LOOPBACK_BOUNDED_MODULES = frozenset({"egregore.local_model",
+                                       "foundry.research_sources"})
+
+
 def _no_external_reach() -> tuple[bool, str]:
-    """Everything downstream of "this institution cannot reach anything".
+    """Everything downstream of "this institution cannot reach a counterparty".
 
     One measurement, cited by several gaps, because they are one fact: no
     payment rail, no notarization service and no publisher can be connected
-    while the egress site count is zero.
+    while no NON-LOOPBACK egress site exists.
+
+    AMENDED 2026-12-15. The check used to count every network site. When main
+    merged two loopback-only clients it reported 10 sites and flipped five gaps
+    to STALE — telling the founder payment, publishing, notarization and treasury
+    gaps had closed when not one counterparty had become reachable. That is the
+    proxy decay `_SUPERSEDED_ASYMMETRIC_PRIMITIVES` records, recurring, and in
+    the worse direction. It now excludes loopback-bounded modules and still
+    flips the moment any other module grows a network site.
     """
     from assurance.side_effects import Family, inventory
 
-    sites = [s for s in inventory(KERNEL_ROOT) if s.family is Family.NETWORK]
-    count = len(sites)
-    if count == 0:
-        return True, "network_egress: 0 sites — the institution cannot reach anything"
-    return False, f"network_egress: {count} site(s) now exist"
+    sites = [s for s in inventory(KERNEL_ROOT) if s.family is Family.NETWORK
+             and s.module not in _LOOPBACK_BOUNDED_MODULES]
+    bounded = sum(1 for s in inventory(KERNEL_ROOT) if s.family is Family.NETWORK
+                  and s.module in _LOOPBACK_BOUNDED_MODULES)
+    if not sites:
+        return True, (f"network_egress: 0 non-loopback sites ({bounded} loopback-"
+                      "bounded) — no counterparty is reachable")
+    return False, f"network_egress: {len(sites)} non-loopback site(s) now exist"
 
 
 def _no_verified_outcome() -> tuple[bool, str]:

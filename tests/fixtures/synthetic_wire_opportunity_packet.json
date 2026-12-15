@@ -1,0 +1,30 @@
+{
+  "id": "7d8a56b2-4a86-4a83-9a5d-2f43cf7f1a20",
+  "source": "synthetic:fixture",
+  "source_ref": "synthetic:0001",
+  "signal_type": "repeated_question",
+  "observed_pain": "Synthetic segment A repeatedly asks how to produce verifiable evidence for a counterparty dispute.",
+  "core_thesis": "Synthetic segment A loses agreements because it cannot produce verifiable evidence on demand.",
+  "audience": "synthetic segment A (small operators)",
+  "cultural_context": "synthetic fixture \u2014 no real venture",
+  "language": "en",
+  "customer_segment": "synthetic small operators",
+  "buyer_type": "synthetic operator",
+  "urgency": "high",
+  "evidence": [
+    "synthetic evidence item 1",
+    "synthetic evidence item 2",
+    "synthetic evidence item 3"
+  ],
+  "possible_offer": "synthetic evidence-packet export",
+  "monetization_paths": [
+    "synthetic subscription",
+    "synthetic per-export fee"
+  ],
+  "risk_flags": [],
+  "smallest_validation_action": "Offer a synthetic evidence packet to five synthetic operators and record willingness to pay",
+  "confidence": 0.6,
+  "created_at": "2026-07-20T22:13:39.175476+00:00",
+  "status": "pending",
+  "schema_version": "1.1"
+}

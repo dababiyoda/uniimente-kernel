@@ -21,6 +21,13 @@ from policy.consequence_gate import ConsequenceGate
 from provenance.commit_witness import WitnessSigner
 from provenance.ledger import EvidenceLedger
 
+def _authorize(gate):
+    """The test stands in for policy: it issues a bounded single-action grant
+    for the exact proposal the bridge built. Since SR-001 the Gate never mints
+    one, and the bridge holds no issuer, so authority has to come from here."""
+    return lambda p: gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -77,6 +84,7 @@ def run_cycle(stack, *, measure, **kw):
     bs = branches()
     loop = ClosureLoop(ledger)
     executor = governed_evolution.gate_mediated(
+        authorizer=_authorize(gate),
         gate=gate, passports=passports, actor=actor, measure=measure,
         ledger=ledger, **kw)
     return loop.run_cycle(

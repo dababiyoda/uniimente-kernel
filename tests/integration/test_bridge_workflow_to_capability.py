@@ -19,6 +19,13 @@ from policy.consequence_gate import ConsequenceGate
 from provenance.commit_witness import WitnessSigner
 from provenance.ledger import EvidenceLedger
 
+def _authorize(gate):
+    """The test stands in for policy: it issues a bounded single-action grant
+    for the exact proposal the bridge built. Since SR-001 the Gate never mints
+    one, and the bridge holds no issuer, so authority has to come from here."""
+    return lambda p: gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 MODES = ("the sandbox target is unreachable", "the measure instrument raises")
@@ -49,7 +56,7 @@ def ran():
         kind="agent", creator="alfonso", owner_organ="uniimente-kernel",
         legal_principal="alfonso_lopez", declared_capabilities=["experiment.run"],
         budget_ceiling_usd=5.0, consequence_class="internal_write")
-    run = bridge_c.run(spec(), gate=gate, passports=passports,
+    run = bridge_c.run(spec(), gate=gate, authorizer=_authorize(gate), passports=passports,
                        actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger)
     assert run.completed
     return ledger, run.action_id, passports, actor.passport_id
@@ -173,7 +180,7 @@ def test_a_refused_run_leaves_nothing_to_package():
         budget_ceiling_usd=5.0, consequence_class="internal_write")
     passports.revoke(actor.passport_id, reason="testing", revoker="alfonso")
 
-    run = bridge_c.run(spec(), gate=gate, passports=passports,
+    run = bridge_c.run(spec(), gate=gate, authorizer=_authorize(gate), passports=passports,
                        actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger)
     assert run.completed is False
 

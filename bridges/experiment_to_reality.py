@@ -130,6 +130,7 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
         target: str | None = None,
         approver=None,
         standing_grant: dict | None = None,
+        authorizer=None,
         kill_check=None) -> ExperimentRun:
     """Traverse Bridge C once.
 
@@ -256,6 +257,15 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
                 "metrics": {compiled.metric: value},
                 "validation_status": "internally_observed"}
 
+    # Since SR-001 the Gate consumes grants and never mints one: a proposal with
+    # no pre-existing grant is refused. The grant binds this exact objective and
+    # target, which only exist once the proposal is built, so a caller cannot
+    # pre-issue it blind. `authorizer` is the caller's authority (policy, or the
+    # founder through it) seeing the finished proposal and returning a grant or
+    # None. This bridge never issues one itself — it holds no issuer, and the
+    # AST guard forbids it from reaching one.
+    if standing_grant is None and authorizer is not None:
+        standing_grant = authorizer(proposal)
     record = gate.run(proposal, executor=_executor, approver=approver,
                       standing_grant=standing_grant)
 

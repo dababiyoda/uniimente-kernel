@@ -145,7 +145,11 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - CLI entry
             kill_condition="measured exceeds 100",
             verification="cryptographic_receipt"),
         gate=gate, passports=passports, actor=actor.passport_id,
-        measure=lambda s: 2.0, ledger=ledger)
+        measure=lambda s: 2.0, ledger=ledger,
+        # The operator running this demonstration supplies the bounded grant
+        # for the sandbox run. Since SR-001 the Gate never mints one.
+        authorizer=lambda p: gate.grants.issue_single_action(
+            proposal=p, policy_version="1.0.0"))
 
     verdict = assess(ledger)
 

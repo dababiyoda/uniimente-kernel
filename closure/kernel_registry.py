@@ -1017,6 +1017,12 @@ def build_registry() -> ClosureRegistry:
             budget_ceiling_usd=5.0, consequence_class="internal_write")
         return gate, passports, ledger, actor.passport_id
 
+    def _probe_authorizer(gate):
+        # The probe stands in for policy: a grant is issued by the gate's own
+        # grant registry for the exact proposal, never by the bridge. Probes
+        # that test refusal (economic) deliberately pass no authorizer.
+        return lambda p: gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
+
     def _bridge_c_spec(**kw):
         from evolution.experiment import ExperimentSpec
         base = dict(decisive_unknown="u", hypothesis="h", prediction="p", metric="m",
@@ -1069,7 +1075,8 @@ def build_registry() -> ClosureRegistry:
         if not b.completed:
             return False, f"Bridge B halted at {b.halted_at}"
         c = bc.run(b.experiment, gate=gate, passports=passports, actor=actor,
-                   measure=lambda s: 2.0, ledger=ledger)
+                   measure=lambda s: 2.0, ledger=ledger,
+                   authorizer=_probe_authorizer(gate))
         if not (c.completed and c.receipt_hash):
             return False, f"Bridge C halted at {c.halted_at}"
 
@@ -1098,7 +1105,8 @@ def build_registry() -> ClosureRegistry:
         # And the learning loop cannot verify its own work either.
         from bridges import reality_to_learning as bd
         c = bc.run(_bridge_c_spec(), gate=gate, passports=passports, actor=actor,
-                   measure=lambda s: 11.0, ledger=ledger)
+                   measure=lambda s: 11.0, ledger=ledger,
+                   authorizer=_probe_authorizer(gate))
         selfie = bd.run({"action_id": c.action_id, "observer": actor,
                          "external_observation": "p", "result_class": "positive",
                          "validation_status": bd.EXTERNALLY_VERIFIED}, ledger=ledger)
@@ -1113,7 +1121,8 @@ def build_registry() -> ClosureRegistry:
         # The executor reports exactly the expected outcome; the metric does not
         # clear the threshold. Resolution follows the threshold, not the claim.
         run = bc.run(_bridge_c_spec(), gate=gate, passports=passports, actor=actor,
-                     measure=lambda s: 2.0, ledger=ledger)
+                     measure=lambda s: 2.0, ledger=ledger,
+                     authorizer=_probe_authorizer(gate))
         return run.completed and run.resolved is False, \
             "self-declared success is not a result; the threshold fixed before the run decides"
 

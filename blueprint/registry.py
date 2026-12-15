@@ -288,10 +288,10 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _closure("linker"), _contract("organ-manifest"),
         _cap("kernel.institutional_linker"),
     ], [
-        "The module loader is built and not adopted: ACTIVE is meant to mean "
-        "authorised to be instantiated, but capabilities/instantiate.py does not "
-        "consult the loader, so the state gates nothing yet; its lifecycle is "
-        "in-memory and does not survive a restart.",
+        "The module loader is built and not mandatory: capabilities/instantiate.py "
+        "refuses a non-ACTIVE module only when a caller passes a loader, and no "
+        "caller is required to; whether every construction must pass through the "
+        "loader is a founder decision. Its lifecycle is in-memory.",
     ], Owner.CHATGPT),
 
     # Was the ladder's only UNSUPPORTED row: the arsenal named this technology and

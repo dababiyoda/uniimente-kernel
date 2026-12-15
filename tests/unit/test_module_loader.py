@@ -251,3 +251,54 @@ def test_the_loader_has_no_path_to_run_a_modules_code():
     called = {n.func.id for n in ast.walk(tree)
               if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
     assert not called & {"exec", "eval", "__import__", "compile"}
+
+
+# --------------------------------- the gate into capabilities/instantiate.py
+def _registry():
+    from capabilities.implementations import Implementation, ImplementationRegistry
+    registry = ImplementationRegistry()
+    registry.register(Implementation("mod.audit", "proof.audit",
+                                     provider=lambda: object()))
+    return registry
+
+
+@pytest.mark.parametrize("state_ops", [
+    (),                                  # INSTALLED
+    ("attach",),                         # ATTACHED
+    ("attach", "shadow"),                # SHADOW
+])
+def test_construction_refuses_a_module_that_is_not_active(state_ops):
+    """ACTIVE is the loader's statement that a human authorised instantiation.
+
+    `gate=object()` is deliberate: the refusal must happen before the Gate is
+    ever reached, so a non-ACTIVE module never even produces a proposal.
+    """
+    from capabilities.instantiate import InstantiationRefused, instantiate
+    lo = ModuleLoader()
+    lo.install(_manifest(), operator=OPERATOR)
+    for op in state_ops:
+        getattr(lo, op)("mod.audit", operator=OPERATOR)
+    with pytest.raises(InstantiationRefused, match="only an ACTIVE module"):
+        instantiate(_registry(), "proof.audit", "mod.audit", gate=object(),
+                    actor="mp-1", legal_principal="Alfonso Lopez", loader=lo)
+
+
+def test_construction_refuses_a_module_the_loader_has_never_seen():
+    from capabilities.instantiate import InstantiationRefused, instantiate
+    with pytest.raises(InstantiationRefused, match="not installed"):
+        instantiate(_registry(), "proof.audit", "mod.audit", gate=object(),
+                    actor="mp-1", legal_principal="Alfonso Lopez",
+                    loader=ModuleLoader())
+
+
+def test_an_active_module_proceeds_to_the_gate():
+    """Passing the loader check is not construction: the Gate still decides.
+    A bare object() as the gate proves the loader let it through to that point."""
+    from capabilities.instantiate import instantiate
+    lo = ModuleLoader()
+    lo.install(_manifest(), operator=OPERATOR)
+    lo.attach("mod.audit", operator=OPERATOR)
+    lo.activate("mod.audit", operator=OPERATOR, authorized_by=ALFONSO)
+    with pytest.raises(AttributeError, match="run"):
+        instantiate(_registry(), "proof.audit", "mod.audit", gate=object(),
+                    actor="mp-1", legal_principal="Alfonso Lopez", loader=lo)

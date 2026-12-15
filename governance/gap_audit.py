@@ -496,13 +496,17 @@ def _no_module_loader() -> tuple[bool, str]:
     loader_dir = os.path.join(KERNEL_ROOT, "loader")
     if not os.path.isdir(loader_dir):
         return True, "no module-loader package exists at the repository root"
-    instantiate = os.path.join(KERNEL_ROOT, "capabilities", "instantiate.py")
-    with open(instantiate, encoding="utf-8") as fh:
-        consults = "loader" in fh.read()
-    if not consults:
+    import inspect as _inspect
+
+    from capabilities.instantiate import instantiate
+    param = _inspect.signature(instantiate).parameters.get("loader")
+    if param is None:
         return True, ("loader/ exists; capabilities/instantiate.py does not consult "
                       "it, so ACTIVE gates no construction")
-    return False, "capabilities/instantiate.py consults the module loader"
+    if param.default is None:
+        return True, ("instantiate() consults the loader only when a caller passes "
+                      "one; it is optional, so ACTIVE is not yet mandatory")
+    return False, "instantiate() requires the module loader"
 
 
 def _transport_is_in_memory_only() -> tuple[bool, str]:
@@ -618,7 +622,7 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # the schema and CapabilityGenome.validate() agree on every rule. #12's
     # other three gaps — persistence, lifecycle states, dependency resolution —
     # are untouched and still open.
-    (13, "The module loader is built and not adopted", _no_module_loader),
+    (13, "The module loader is built and not mandatory", _no_module_loader),
     (24, "No PostgreSQL outbox/inbox and no broker adapter", _transport_is_in_memory_only),
 )
 

@@ -42,6 +42,7 @@ the body's clock. A grant authorizes nothing a revoked device key signed: it is 
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 
 from greg.journal import iso
@@ -177,12 +178,20 @@ def status(body, record, now: datetime) -> str:
 
 
 def _states(journal) -> tuple[dict, set]:
-    """The latest state record per capability, and every (capability, grant) a grant has ever attached."""
-    latest, touched = {}, set()
-    for e in journal.replay("capability.state"):
-        latest[e.payload["capability_id"]] = e.payload
-        if e.payload.get("by") == BY:
-            touched.add((e.payload["capability_id"], e.payload.get("grant_id")))
+    """The latest state record per capability, and every (capability, grant) pair that is settled for that grant: the
+    grant attached it once, or anyone else changed its state after the grant began. Either way, whatever follows is
+    final for this grant. A capability already ATTACHED when the grant began, then detached by the founder, is
+    therefore never re-attached by it (review of #358 at 50cb9950, finding 1)."""
+    latest, touched, begun = {}, set(), []
+    for e in journal.replay("capability."):
+        if e.type == "greg.capability.grant":
+            begun.append((e.payload["grant_id"], set(e.payload["capabilities"])))
+        elif e.type == "greg.capability.state":
+            cid, p = e.payload["capability_id"], e.payload
+            latest[cid] = p
+            if p.get("by") == BY:
+                touched.add((cid, p.get("grant_id")))
+            touched.update((cid, gid) for gid, caps in begun if cid in caps and gid != p.get("grant_id"))
     return latest, touched
 
 
@@ -208,10 +217,14 @@ def sweep(body, now: datetime) -> dict:
                                                              "grant_id": gid, "command_digest": record["command_digest"]},
                                         key=[cid, "ATTACHED", BY, gid])
                     attached.append(cid)
-            elif state != "ACTIVE" and ours:
+            elif ours and (state != "ACTIVE" or manifest is None or manifest.digest() != reviewed):
+                # A manifest that differs from the one reviewed is no longer covered (review of #358, finding 2).
+                why = (f"grant {state.lower()}" if state != "ACTIVE" else
+                       "manifest no longer registered" if manifest is None else
+                       "manifest differs from the one the founder reviewed")
                 body.registry.set_state(cid, "DETACHED")
                 body.journal.record("capability.state", {"capability_id": cid, "state": "DETACHED", "by": BY,
-                                                         "grant_id": gid, "why": f"grant {state.lower()}",
+                                                         "grant_id": gid, "why": why,
                                                          "at": iso(now)}, key=[cid, "DETACHED", BY, gid])
                 detached.append(cid)
     return {"attached": attached, "detached": detached}
@@ -223,3 +236,70 @@ def report(body, now: datetime) -> list[dict]:
              "data_classes": r["data_classes"], "window": [r["not_before"], r["expires_at"]],
              "uses": uses(body, r), "max_uses": r["max_uses"], "purpose": r["purpose"]}
             for gid, r in grants(body.journal).items()]
+
+
+def _selected(output) -> set[str]:
+    """The method identities an answer says it used (compile and composition receipts)."""
+    if not isinstance(output, dict):
+        return set()
+    names = set()
+    for key in ("method_or_composition_selected", "method"):
+        value = output.get(key)
+        if isinstance(value, str):
+            names.update(re.findall(r"cognition\.[A-Za-z0-9_.:@-]+", value) or [value])
+        elif isinstance(value, list):
+            names.update(v for v in value if isinstance(v, str))
+    for stage in output.get("stages", []) if isinstance(output.get("stages"), list) else []:
+        if isinstance(stage, dict) and isinstance(stage.get("method"), str):
+            names.add(stage["method"])
+    return names
+
+
+class _Preview:
+    """A read-only registry view in which every method a grant could cover counts as attached. It never writes:
+    the body's registry and journal are untouched."""
+
+    def __init__(self, registry, data_classes):
+        self._registry = registry
+        self.lifted = sorted(cid for cid, m in registry.manifests.items() if registry.state.get(cid) != "ATTACHED"
+                             and eligibility(m, registry.state[cid], data_classes) is None)
+        self.state = {**registry.state, **{cid: "ATTACHED" for cid in self.lifted}}
+
+    def usable(self, capability_id):
+        if capability_id in self.lifted:
+            return self._registry.manifests[capability_id].available()
+        return self._registry.usable(capability_id)
+
+    def set_state(self, *_args, **_kw):
+        raise PermissionError("a grant preview is read-only; it never attaches or detaches")
+
+    def __getattr__(self, name):
+        return getattr(self._registry, name)
+
+
+def suggest(registry, requests: list, data_classes=()) -> dict:
+    """Read-only: the withheld methods the Competency Compiler would actually use for these sample requests, so a
+    grant names that exact set instead of every method the rules admit (ported from #357's ``greg grant suggest``;
+    the directive asks the grant to be "specific about which tools"). The compiler runs in-process with no journal,
+    on a view in which every grantable method counts as attached; nothing is recorded, attached or granted. A sample
+    the compiler would still not answer is listed with why."""
+    from greg.cognition.contracts import CognitionError
+    from greg.cognition.cortex import reason
+    preview = _Preview(registry, list(data_classes))
+    rows, methods = [], set()
+    for request in requests:
+        try:
+            out = reason(request, registry=preview, journal=None)
+        except (CognitionError, KeyError, TypeError, ValueError) as exc:   # a malformed sample is reported
+            rows.append({"problem_id": (request or {}).get("problem_id") if isinstance(request, dict) else None,
+                         "would_use": [], "state": "REFUSED", "why": str(exc)[:300]})
+            continue
+        out = out if isinstance(out, dict) else {}
+        used = sorted(_selected(out) & set(preview.lifted))
+        methods.update(used)
+        rows.append({"problem_id": out.get("problem_id"), "would_use": used,
+                     "state": out.get("state") or ("ANSWERED" if out.get("abstention_state") == "NONE"
+                                                   else out.get("abstention_state")),
+                     "already_usable": sorted(_selected(out) - set(preview.lifted))})
+    return {"methods_to_review": sorted(methods), "requests": rows,
+            "note": "a preview, not a grant: nothing was recorded, attached or authorized", "authority_created": False}

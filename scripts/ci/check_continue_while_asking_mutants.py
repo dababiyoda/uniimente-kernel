@@ -12,6 +12,8 @@ REPAIRS = f"{TESTS}::test_while_the_founder_decides_an_unpulled_mission_repairs_
 CADENCE = f"{TESTS}::test_the_independent_work_keeps_the_missions_cadence"
 ATTACH = f"{TESTS}::test_while_an_attach_is_asked_the_other_check_is_repaired_in_cone"
 NO_STRATEGY = f"{TESTS}::test_while_no_strategy_is_asked_a_check_that_breaks_later_is_repaired_in_cone"
+SENSING = f"{TESTS}::test_while_a_sensor_failure_is_asked_a_measured_check_that_breaks_is_repaired"
+HUMAN = f"{TESTS}::test_while_a_person_is_asked_to_do_a_step_a_check_that_breaks_is_repaired_in_cone"
 FIRST = f"{TESTS}::test_the_first_pass_waits_one_cadence_after_the_ask_not_the_next_tick"
 APPROVE = f"{TESTS}::test_the_approve_still_runs_the_awaited_move_and_a_reject_never_does"
 LATER = f"{TESTS}::test_passes_stay_one_per_cadence_long_after_the_first"
@@ -28,8 +30,15 @@ MUTANTS = [
     ("a capability blocker no longer names the strategy it holds", "greg/missions.py",
      '                                         action_id=spec.get("action_id"))\n', ')\n', ATTACH),
     ("an open NO_STRATEGY ask idles a check that broke after it (watch only waits or withdraws)", "greg/missions.py",
-     '        newly = (failing - set(m.blocker["failing_checks"]) - set(self.sensor_errors)) if waiting_on else set()\n',
+     '        newly = failing - set(m.blocker["failing_checks"]) - set(self.sensor_errors)\n',
      '        newly = set()\n', NO_STRATEGY),
+    ("an open SENSOR_FAILURE ask idles a measured check that broke after it", "greg/missions.py",
+     '            if unread:\n                repaired = self._repair_independent(m, now, failing, evidence)\n',
+     '            if unread:\n                repaired = None\n', SENSING),
+    ("an open HUMAN_WORK ask idles a check that broke after it", "greg/missions.py",
+     '        if waiting_on:\n            repaired = self._repair_independent(m, now, failing, evidence)\n',
+     '        if waiting_on:\n            repaired = None if human else self._repair_independent(m, now, failing, evidence)\n',
+     HUMAN),
     ("the first unpulled pass is due on the next tick after the ask (re-reads what the ask just read)",
      "greg/missions.py",
      '        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")\n',

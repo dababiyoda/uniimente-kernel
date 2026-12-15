@@ -3021,6 +3021,9 @@ class MissionEngine:
             # then pursued or asked about as itself, not as a broken sensor).
             unread = set(m.blocker["failing_checks"]) & set(self.sensor_errors)
             if unread:
+                repaired = self._repair_independent(m, now, failing, evidence)
+                if repaired is not None:
+                    return repaired
                 self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
                 return {"state": "WAITING", "blocker": m.blocker, "still_unread": sorted(unread)}
             rid = m.blocker["request_id"]
@@ -3049,19 +3052,10 @@ class MissionEngine:
             declined = self._declined(m, now)
             if declined is not None:
                 return self._honor_refusal(m, now, *declined)
-        newly = (failing - set(m.blocker["failing_checks"]) - set(self.sensor_errors)) if waiting_on else set()
-        if newly:
-            # A check the open ask does not name broke since it was asked: repair it in cone while the question
-            # stays open (founder directive 2026-11-22, Mind item 1: "ask one precise question, then continue the
-            # parts that can move independently"). Preparation mode: static in-cone strategies only, nothing new is
-            # asked and nothing blocks (prepare_for="" awaits no strategy, so every in-cone route is eligible).
-            done = self._pursue(m, now, newly, evidence, prepare_for="")
-            if done.get("state") == "ACTED":
-                return {"state": "PREPARING", "awaiting": m.blocker["request_id"], "action": done["action"],
-                        "repairing": sorted(newly)}
-            if done.get("state") not in ("NOTHING_TO_PREPARE", "REPLANNING"):
-                return done              # e.g. an uncertain outcome now needs reconciliation
         if waiting_on:
+            repaired = self._repair_independent(m, now, failing, evidence)
+            if repaired is not None:
+                return repaired
             self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
             return {"state": "WAITING", "blocker": m.blocker, "still_failing": sorted(failing)}
         rid = m.blocker["request_id"]
@@ -3081,6 +3075,23 @@ class MissionEngine:
                 self._schedule(resumed, now, 0)      # observed early: the next step must not wait out the old slot
             return {"state": "RESUMED", "still_failing": sorted(failing)}
         return self._setpoint_reached(self.book.missions[m.mission_id], now, evidence)
+
+    def _repair_independent(self, m: MissionState, now: datetime, failing: set, evidence: list) -> dict | None:
+        """A measured check the open ask does not name broke since it was asked: repair it in cone while the question
+        stays open (founder directive 2026-11-22, Mind item 1: "ask one precise question, then continue the parts
+        that can move independently"). Preparation mode: static in-cone strategies only, nothing new is asked and
+        nothing blocks (prepare_for="" awaits no strategy, so every in-cone route is eligible). Checks a sensor could
+        not read are never pursued. None when there is nothing to do; the caller then waits as before."""
+        newly = failing - set(m.blocker["failing_checks"]) - set(self.sensor_errors)
+        if not newly:
+            return None
+        done = self._pursue(m, now, newly, evidence, prepare_for="")
+        if done.get("state") == "ACTED":
+            return {"state": "PREPARING", "awaiting": m.blocker["request_id"], "action": done["action"],
+                    "repairing": sorted(newly)}
+        if done.get("state") not in ("NOTHING_TO_PREPARE", "REPLANNING"):
+            return done                  # e.g. an uncertain outcome now needs reconciliation
+        return None
 
     def _unheld(self, m: MissionState, failing: set) -> list:
         """Strategies the blocker's NO_STRATEGY ask recorded as held by a failing precondition, whose every such

@@ -138,3 +138,61 @@ def test_while_no_strategy_is_asked_a_check_that_breaks_later_is_repaired_in_con
     assert (world.ws / "d.txt").read_text() == "wrong"                # the refuted route is not retried
     assert [(r["kind"], r["request_id"]) for r in world.events("decision.requested")] == asks   # nothing new asked
     assert world.book().missions[MID].blocker["request_id"] == blocker["request_id"]   # the question stays open
+
+
+# -- the same rule while the open question is SENSOR_FAILURE ---------------------------------------------------------
+
+def test_while_a_sensor_failure_is_asked_a_measured_check_that_breaks_is_repaired(tmp_path, monkeypatch):
+    import greg.authority
+    from greg.body import Body
+    from tests.greg_fixtures import Clock, make_body, mission, note_check, workspace, write_strategy
+    from tests.unit.test_greg_missions import events, submit
+    monkeypatch.setattr(greg.authority, "OUTPUT_ARTIFACT_BYTES", 64)      # the page past 16 KiB stays unmeasured
+    home, key, body_id, data = make_body(tmp_path)
+    page = data / "page.txt"
+    page.write_text("proof settlement notice delivery party shall net due. " * 400)
+    unread = note_check("clean", page, "RECALL NOTICE")
+    unread["predicate"]["op"] = "not_contains"
+    fixed = workspace(home, "m:sense") / "c.txt"                       # where strategy w writes
+    fixed.parent.mkdir(parents=True, exist_ok=True)
+    fixed.write_text("ok")
+    submit(home, key, body_id, "MISSION", mission("m:sense", checks=[unread, note_check("c", fixed, "ok")],
+           strategies=[write_strategy("w", "c.txt", "ok", ["c"])], capabilities=["fs.read", "fs.write"]))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        for _ in range(4):
+            body.tick()
+            clock.advance(600.0)
+    [ask] = [r for r in events(home, "decision.requested") if r.get("mission_id") == "m:sense"]
+    assert ask["kind"] == "SENSOR_FAILURE"
+    fixed.write_text("damaged")                                        # a measured check breaks after the ask
+    with Body(home, clock=clock) as body:
+        for _ in range(3):
+            body.tick()
+            clock.advance(DAY / 2)
+    assert fixed.read_text() == "ok"                                   # the measured, independent part moved
+    assert [r["request_id"] for r in events(home, "decision.requested") if r.get("mission_id") == "m:sense"] \
+        == [ask["request_id"]]                                         # nothing new asked; the question stays open
+
+
+# -- the same rule while the open question is HUMAN_WORK -------------------------------------------------------------
+
+def test_while_a_person_is_asked_to_do_a_step_a_check_that_breaks_is_repaired_in_cone(world, fast):
+    from tests.greg_fixtures import mission, note_check, write_strategy
+    spec = mission(MID, checks=[note_check("c", world.ws / "c.txt", "ok"), note_check("d", world.ws / "d.txt", "done")],
+                   strategies=[write_strategy("w", "c.txt", "ok", ["c"]),
+                               {"action_id": "lawyer", "function": "professional.legal_review", "params": {},
+                                "target": "workspace:d.txt", "advances": ["d"], "rationale": "only a person may"}],
+                   capabilities=["fs.read", "fs.write"], targets=("fs:*", "workspace:*"),
+                   closure={"kind": "infinite", "ladder": [["c"], ["d"]], "cadence_seconds": int(DAY)})
+    world.submit("MISSION", spec, "a-mission.json")
+    world.tick(10)
+    blocker = world.book().missions[MID].blocker
+    asks = [(r["kind"], r["request_id"]) for r in world.events("decision.requested")]
+    assert blocker["type"] == "human_work" and asks == [("HUMAN_WORK", blocker["request_id"])]
+    (world.ws / "c.txt").write_text("damaged")                       # breaks while the person's step is open
+    world.tick(3, step=DAY / 2)
+    assert (world.ws / "c.txt").read_text() == "ok"                   # the independent part moved
+    assert not (world.ws / "d.txt").exists()                          # GREG never substitutes for the person
+    assert [(r["kind"], r["request_id"]) for r in world.events("decision.requested")] == asks
+    assert world.book().missions[MID].blocker["request_id"] == blocker["request_id"]

@@ -2371,10 +2371,13 @@ class MissionEngine:
         last = [e.payload["at"] for e in self.journal.replay("mission.prepared")
                 if e.payload["mission_id"] == m.mission_id and e.payload.get("awaiting") == rid
                 and e.payload.get("pull") is None]
-        if not last:
+        # The first pass is timed from the ask itself: the ask re-observed every check, so a pass on the next tick
+        # would only re-read them (a cognition sensor would re-run its compile).
+        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")
+        if not since:
             return True
         cadence = m.spec["closure"].get("cadence_seconds", 3600)
-        return now >= datetime.fromisoformat(last[-1].replace("Z", "+00:00")) + timedelta(seconds=cadence)
+        return now >= datetime.fromisoformat(since.replace("Z", "+00:00")) + timedelta(seconds=cadence)
 
     def _step(self, m: MissionState, now: datetime) -> dict:
         if m.status in TERMINAL:

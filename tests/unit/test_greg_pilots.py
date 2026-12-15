@@ -8,13 +8,19 @@ Synthetic fixture (test key, no network); nothing is sent, billed or contacted.
 """
 import json
 from pathlib import Path
+import shutil
 
 import pytest
 
+from foundry.systems import seed
 from greg import pilots
 from greg.body import Body, Layout
+from greg.capabilities import CapabilityError
+from greg.missions import OUTAGE_LIMIT, outage_delay
+from greg.recovery import restore_body
 from greg.templates import pilot_decision
 from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.unit.test_greg_briefs import _brief_mission, github, repo  # noqa: F401 (pytest fixtures)
 
 
 def record(**extra):
@@ -179,3 +185,188 @@ def test_a_worker_replaced_mid_decision_never_decides_twice(tmp_path, monkeypatc
     if files:
         doc = json.loads(_decisions(home)[0].read_text())
         assert doc["decision"]["verdict"] == "WALK_AWAY" and doc["decision"]["economics"]["cash_collected_cents"] == 0
+
+
+# -- a STOP after the read and before the write, then a restore from an older checkpoint (section 13) ---------------
+# The buyer's reconciliation arrives; the founder's STOP lands while the pilot.status sensor reads it, before
+# pilot.decide could write. Nothing is written. The disk is then lost and the body restored from a checkpoint taken
+# before the reconciliation: it comes back held, decides nothing until the founder's signed resume, and then writes
+# the new decision exactly once, naming the restored earlier decision it supersedes.
+
+def test_a_stop_after_the_read_writes_nothing_and_a_restore_from_an_older_checkpoint_decides_once(tmp_path,
+                                                                                                monkeypatch):
+    home, key, body_id, data = make_body(tmp_path)
+    packets = data / "pilot"
+    packets.mkdir()
+    (packets / "01-record.json").write_text(json.dumps(record()))
+    drop(home, signed(key, body_id, "MISSION", pilot_decision(packets_dir=str(packets), standing=True,
+                                                               preauthorize_delivery=True, cadence_seconds=60)))
+    store = tmp_path / "offsite"
+    store.mkdir()
+    real_status, real_decide, decides = pilots.pilot_status, pilots.pilot_decide, []
+
+    def decide(params, ctx):
+        decides.append(1)
+        return real_decide(params, ctx)
+    monkeypatch.setattr(pilots, "pilot_decide", decide)
+
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        assert _tick(body, clock, 2) == ["ACTED", "HOLDING"]
+    checkpoint = seed.make_seed(home, store)                    # the older checkpoint: CONDITIONAL delivered
+    first, = _decisions(home)
+
+    (packets / "02-reconciliation.json").write_text(json.dumps(RECON))
+
+    def status_then_stop(params, ctx):                          # the founder's STOP lands during the read
+        out = real_status(params, ctx)
+        if not out["decided"]:
+            Layout(home).stop_file.write_text("founder STOP between the read and the write")
+        return out
+    monkeypatch.setattr(pilots, "pilot_status", status_then_stop)
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(3):
+            clock.advance(90)
+            turn = body.tick()
+            assert turn.get("stopped") is True and turn["missions"][0]["state"] == "NOT_STEPPED", turn
+    assert len(decides) == 1 and _decisions(home) == [first], "a STOP after the read admits no write"
+
+    monkeypatch.setattr(pilots, "pilot_status", real_status)
+    shutil.rmtree(home)                                         # the disk is lost
+    clock.advance(60)
+    restore_body(store, checkpoint["seed"], home, clock=clock)
+    with Body(home, clock=clock) as body:
+        body.boot()
+        clock.advance(1)
+        assert body.tick().get("paused") is True, "a restored body acts on nothing before the founder resumes it"
+        assert len(decides) == 1
+        body.apply(signed(key, body_id, "BODY_RESUME", {}, now=clock()))
+        assert _tick(body, clock, 3, seconds=90) == ["ACTED", "HOLDING", "HOLDING"]
+        assert body.journal.replay("mission.appraised")[-1].payload["verdict"] == "VERIFIED"
+    assert len(decides) == 2
+    restored, walk = _decisions(home)
+    assert restored.name == first.name
+    doc = json.loads(walk.read_text())
+    assert doc["decision"]["verdict"] == "WALK_AWAY" and doc["supersedes"] == first.name
+
+
+# -- an unreadable operation record stays in reconciliation (section 13) ---------------------------------------------
+# The body dies inside pilot.decide after writing the file; the Gate's record of that dispatch names no result class
+# (appended by hand: not one the Gate writes). The restarted body cannot read whether the decision ran: it is UNCERTAIN
+# and asked about, never recorded done or refused, never dispatched again, and the mission does not close on it.
+
+def test_an_unreadable_operation_record_stays_in_reconciliation_and_nothing_runs_again(tmp_path, monkeypatch):
+    home, key, body_id, data = make_body(tmp_path)
+    packets = data / "pilot"
+    packets.mkdir()
+    (packets / "01-record.json").write_text(json.dumps(record()))
+    (packets / "02-reconciliation.json").write_text(json.dumps(RECON))
+    drop(home, signed(key, body_id, "MISSION", pilot_decision(packets_dir=str(packets), preauthorize_delivery=True)))
+    real, calls = pilots.pilot_decide, []
+
+    def writes_then_dies(params, ctx):
+        calls.append(1)
+        real(params, ctx)
+        raise Died()
+    monkeypatch.setattr(pilots, "pilot_decide", writes_then_dies)
+    clock = Clock()
+    with pytest.raises(Died):
+        with Body(home, clock=clock) as body:
+            body.boot()
+            _tick(body, clock, 3)
+    with Body(home, clock=clock) as body:
+        [intent] = [e.payload for e in body.journal.replay("mission.dispatching")]
+        [claim] = [r for r in body.ledger.by_type("grant_dispatch") if r.payload["proposal_id"] == intent["proposal_id"]]
+        assert not [r for r in body.ledger.by_type("receipt") if r.payload.get("grant_id") == claim.payload["grant_id"]]
+        body.ledger.append("receipt", {"action_id": "unclassed", "witness_id": claim.payload["witness_id"],
+                                       "grant_id": claim.payload["grant_id"],
+                                       "result": {"observed_outcome": "half done"}})
+    monkeypatch.setattr(pilots, "pilot_decide", real)
+    with Body(home, clock=clock) as body:
+        states = _tick(body, clock, 4)
+        acts = [e.payload for e in body.journal.replay("mission.action")]
+        asked = [e.payload["kind"] for e in body.journal.replay("decision.requested")]
+        appraised = body.journal.replay("mission.appraised")
+    assert "ACHIEVED" not in states and not appraised
+    assert [a["status"] for a in acts] == ["UNCERTAIN"] and "result class None" in acts[0]["reasons"][0]
+    assert asked == ["RECONCILIATION"]
+    assert len(calls) == 1 and len(_decisions(home)) == 1
+
+
+# -- an unrelated mission completes during the pilot's dependency outage (section 13) --------------------------------
+# The decision's dependency is down: every pilot.decide call fails as unavailable. An engineering-brief mission on
+# the same body, sharing nothing with the pilot but the body, is delivered and VERIFIED meanwhile. The pilot mission
+# decides nothing during the outage, and decides exactly once after it ends.
+
+def test_an_independent_brief_completes_while_the_pilot_dependency_is_down(tmp_path, monkeypatch, repo, github):
+    home, key, body_id, data = make_body(tmp_path)
+    packets = data / "pilot"
+    packets.mkdir()
+    (packets / "01-record.json").write_text(json.dumps(record()))
+    (packets / "02-reconciliation.json").write_text(json.dumps(RECON))
+    pilot = pilot_decision(packets_dir=str(packets), preauthorize_delivery=True)
+    brief = _brief_mission(repo, preauthorize_delivery=True)
+    drop(home, signed(key, body_id, "MISSION", pilot), "pilot.json")
+    drop(home, signed(key, body_id, "MISSION", brief), "brief.json")
+    real, calls = pilots.pilot_decide, []
+
+    def unavailable(params, ctx):
+        calls.append(1)
+        raise CapabilityError("underwriting dependency unavailable (outage)", failure_class="transient")
+    monkeypatch.setattr(pilots, "pilot_decide", unavailable)
+
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(6):
+            clock.advance(30)
+            body.tick()
+        book = body.engine.book.missions
+        assert book[brief["mission_id"]].status == "ACHIEVED"
+        assert book[pilot["mission_id"]].status != "ACHIEVED" and _decisions(home) == []
+        verdicts = {e.payload["mission_id"]: e.payload["verdict"] for e in body.journal.replay("mission.appraised")}
+        assert verdicts[brief["mission_id"]] == "VERIFIED"
+        assert calls, "the pilot tried its dependency during the outage"
+
+        monkeypatch.setattr(pilots, "pilot_decide", real)        # the outage ends
+        for _ in range(12):
+            clock.advance(120)
+            body.tick()
+            if body.engine.book.missions[pilot["mission_id"]].status == "ACHIEVED":
+                break
+        state = body.engine.book.missions[pilot["mission_id"]]
+        asked = [e.payload for e in body.journal.replay("decision.requested")
+                 if e.payload["mission_id"] == pilot["mission_id"]]
+        verdicts = {e.payload["mission_id"]: e.payload["verdict"] for e in body.journal.replay("mission.appraised")}
+    assert state.status == "ACHIEVED" and verdicts[pilot["mission_id"]] == "VERIFIED"
+    assert [a["kind"] for a in asked] == [], "an outage is not a failed strategy: nobody is asked for a new one"
+    walk, = _decisions(home)
+    assert json.loads(walk.read_text())["decision"]["verdict"] == "WALK_AWAY"
+
+
+def test_a_pilot_dependency_that_stays_down_stops_being_retried_and_the_founder_is_asked(tmp_path, monkeypatch):
+    home, key, body_id, data = make_body(tmp_path)
+    packets = data / "pilot"
+    packets.mkdir()
+    (packets / "01-record.json").write_text(json.dumps(record()))
+    pilot = pilot_decision(packets_dir=str(packets), preauthorize_delivery=True)
+    drop(home, signed(key, body_id, "MISSION", pilot))
+    calls = []
+
+    def unavailable(params, ctx):
+        calls.append(1)
+        raise CapabilityError("underwriting dependency unavailable (outage)", failure_class="transient")
+    monkeypatch.setattr(pilots, "pilot_decide", unavailable)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(40):
+            clock.advance(600)
+            body.tick()
+        acts = [e.payload for e in body.journal.replay("mission.action")]
+        asked = [e.payload["kind"] for e in body.journal.replay("decision.requested")]
+    assert len(calls) == OUTAGE_LIMIT and [a["failure_class"] for a in acts] == ["transient"] * OUTAGE_LIMIT
+    assert [a["retry"]["retry_in_seconds"] for a in acts] == [outage_delay(n) for n in range(1, OUTAGE_LIMIT)] + [None]
+    assert asked == ["NO_STRATEGY"] and _decisions(home) == []

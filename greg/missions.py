@@ -59,6 +59,16 @@ EPOCH = datetime.min.replace(tzinfo=timezone.utc)
 # strategy, or one NO_STRATEGY ask on the founder-ask path. A non-retry-safe dispatch is never retried blindly.
 RETRY_LIMIT = 3
 RETRY_BACKOFF_SECONDS = 60
+# A strategy its capability refused because the host or an infrastructure dependency was down (``transient``: the
+# capability says it did not act) is no evidence against the strategy: it is tried again after a growing back-off,
+# up to OUTAGE_LIMIT refusals in a row, and only then counts as failed (the mission replans or asks, as before).
+OUTAGE_LIMIT = 5
+OUTAGE_RETRY_CAP_SECONDS = 3600
+
+
+def outage_delay(streak: int) -> int:
+    """Seconds to wait before trying a strategy again after ``streak`` consecutive host-outage refusals."""
+    return min(RETRY_BACKOFF_SECONDS * 2 ** (streak - 1), OUTAGE_RETRY_CAP_SECONDS)
 
 
 def retry_delay(streak: int) -> int:
@@ -1025,6 +1035,7 @@ class MissionState:
     # ran). A retry-safe dispatch is never reconciled, so its reservation stands.
     reserved: dict = field(default_factory=dict)
     uncertain_streak: dict = field(default_factory=dict)  # action_id -> consecutive dispatches of unknown outcome
+    outage_streak: dict = field(default_factory=dict)     # action_id -> consecutive host-outage refusals
     ended_command: str | None = None    # digest of the command that ended the mission (ABANDONED or SUPERSEDED)
     # Set when the device key whose command ended the mission is revoked (MissionBook._revoked): from then on a
     # compensation the Gate had not dispatched runs only on an approval of its exact scope, never on that command.
@@ -1542,6 +1553,8 @@ class MissionBook:
                 self._reconciled |= {named} if named else {
                     rid for rid, r in self.requests.items() if r.get("kind") == "RECONCILIATION"
                     and r.get("mission_id") == m.mission_id and r.get("action_id") == aid and rid in self.answers}
+            if data["status"] not in ("REFUSED", "UNAVAILABLE"):
+                m.outage_streak.pop(aid, None)
             if data["status"] == "DONE":
                 m.actions_done += 1
                 m.spent_usd += data.get("cost_usd", 0.0)
@@ -1560,7 +1573,10 @@ class MissionBook:
                     m.collateral[aid] = {c for c, o in m.observations.items()
                                          if o["passed"] and c in current and c not in strategy["advances"]}
             elif data["status"] in ("REFUSED", "UNAVAILABLE"):
-                m.failed[aid] = "; ".join(data["reasons"])[:300]
+                outage = m.outage_streak[aid] = (m.outage_streak.get(aid, 0) + 1
+                                                 if data.get("failure_class") == "transient" else 0)
+                if not 0 < outage < OUTAGE_LIMIT:     # a host outage below the limit leaves the strategy open
+                    m.failed[aid] = "; ".join(data["reasons"])[:300]
             elif data["status"] == "RECONCILED_NOT_EXECUTED":
                 m.spent_usd += data.get("cost_usd", 0.0)   # a metered run's unmeasured spend; 0.0 otherwise
         elif kind == "mission.blocked":
@@ -2545,6 +2561,11 @@ class MissionEngine:
         # A check whose formed sensor capability itself faulted is left out too (``pursuable`` above). Before, such a
         # check rode along with another check's real failure, and the completed write that advances it was dispatched
         # a second time, over whatever the world then held.
+        if self._stop_check is not None and self._stop_check():
+            # A STOP that arrived while the sensors read admits no dispatch: the tick checked for one before this
+            # step, and observation can take as long as any sensor. Before, a STOP after the read and before the
+            # write let the write run in the same step (section 13 rehearsal). The world is re-observed after resume.
+            return {"state": "NOT_STEPPED", "why": "stop requested after observation; nothing dispatched"}
         return self._pursue(m, now, pursuable, evidence)
 
     def _settle_uncertain(self, m: MissionState, s: dict, manifest, aid: str, attempt: int, scope_digest: str,
@@ -4167,6 +4188,12 @@ class MissionEngine:
                 streak = m.uncertain_streak.get(aid, 0) + 1
                 record["retry"] = {"consecutive_unknown": streak, "limit": RETRY_LIMIT,
                                    "retry_in_seconds": retry_delay(streak) if streak < RETRY_LIMIT else None}
+        outage = (outcome.status in ("REFUSED", "UNAVAILABLE") and outcome.failure_class == "transient")
+        if outage:
+            streak = m.outage_streak.get(aid, 0) + 1
+            record["failure_class"] = "transient"
+            record["retry"] = {"consecutive_outages": streak, "limit": OUTAGE_LIMIT,
+                               "retry_in_seconds": outage_delay(streak) if streak < OUTAGE_LIMIT else None}
         if bindings:
             record["bindings"] = bindings
         if budget_capped:
@@ -4240,6 +4267,13 @@ class MissionEngine:
             if self._deficit(m, {"function": deficit["function"]}, now, cognition=cognition,
                              purpose=f"cognition for {deficit.get('purpose', 'a cognitive request')}"[:200]) is None:
                 return {"state": "BLOCKED", "blocker": m.blocker}
+        if outage and record["retry"]["retry_in_seconds"] is not None:
+            # The host or a dependency was down and the capability did not act: the same strategy is tried again
+            # after the back-off. Before, one outage marked it failed for good and the founder was asked for a new
+            # strategy (section 13 rehearsal: the pilot never decided after its dependency came back).
+            self._schedule(m, now, record["retry"]["retry_in_seconds"])
+            return {"state": "RETRYING", "action": aid, "why": "host or dependency outage; the capability did not act",
+                    "attempt": attempt, "retry_in_seconds": record["retry"]["retry_in_seconds"]}
         # DONE: re-observe next tick to verify the effect in the world; REFUSED/
         # UNAVAILABLE: the failure is retained and an alternative is tried next.
         return {"state": "ACTED" if outcome.status == "DONE" else "REPLANNING", "action": aid,

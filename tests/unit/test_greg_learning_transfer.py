@@ -101,3 +101,87 @@ def test_a_retained_attention_policy_carries_over_to_a_new_mission_on_a_differen
     assert improvement.errors(retained["policy"], case) == 0
     assert improvement.errors(briefs.ATTENTION_BASELINE, case) == 1
     m.body.close()
+
+
+# -- the evidence-acquisition half: a learned check order on a repository it never saw ---------------------------
+
+def _wide_pulls():
+    """acme/wide: ten draft pull requests with checks come first in API order, then one ready one, #42, failing."""
+    pulls = [{"number": n, "title": f"draft {n}", "draft": True, "user": {"login": "agent"},
+              "created_at": fixtures._stamp(3), "updated_at": fixtures._stamp(1),
+              "head": {"sha": f"{n + 500:040d}"}, "base": {"ref": "main"}} for n in range(1, 11)]
+    pulls.append({"number": 42, "title": "ready change", "draft": False, "user": {"login": "alfonso"},
+                  "created_at": fixtures._stamp(2), "updated_at": fixtures._stamp(1),
+                  "head": {"sha": "4" * 40}, "base": {"ref": "main"}})
+    checks = {f"{n + 500:040d}": [("tests", "completed", "success")] for n in range(1, 11)}
+    checks["4" * 40] = [("tests", "completed", "failure")]
+    return pulls, checks
+
+
+def test_a_retained_ready_first_check_order_carries_over_to_a_new_mission_on_a_different_repository(
+        tmp_path, repo, monkeypatch):
+    import urllib.parse
+
+    from tests.unit.test_greg_improvement_attacks import Evidence, big_repo
+    big_fetch, _ = big_repo()
+    wide_pulls, wide_checks = _wide_pulls()
+    calls = []
+
+    def fetch(url, token):
+        parts = urllib.parse.urlsplit(url).path.strip("/").split("/")
+        if "/".join(parts[1:3]) != "acme/wide":
+            return big_fetch(url, token)
+        calls.append(url)
+        if parts[3] == "pulls":
+            return 200, wide_pulls
+        runs = [{"name": n, "status": s, "conclusion": c} for n, s, c in wide_checks[parts[4]]]
+        return 200, {"total_count": len(runs), "check_runs": runs}
+    monkeypatch.setattr(briefs, "FETCH", fetch)
+
+    # Learned on acme/big through the existing verified-claim path: one founder claim, three held-out briefs.
+    m = Evidence(tmp_path, repo)
+    action, _ = m.brief()
+    m.claim(action, ["acme/big#99"], regression="the brief hid a failing ready pull request")
+    for _ in range(3):
+        m.brief()
+    retained = [d for d in m.events("improvement.retained") if d["lever"] == "brief.acquisition"]
+    assert len(retained) == 1 and retained[0]["policy"] == {"check_fetch_order": "ready_first"}
+
+    # A new one-off brief over a repository the learning never read.
+    other = other_checkout(tmp_path)
+    spec = {**engineering_brief(local={"other": str(other)}, github=["acme/wide"], horizon_days=10),
+            "mission_id": "m:brief-wide"}
+    drop(m.home, signed(m.key, m.body_id, "MISSION", spec, now=m.clock.now))
+    _run(m.body, m.clock)
+    m.body.engine.book.rebuild()
+    request = next(r for r in m.body.engine.book.open_requests() if r["mission_id"] == "m:brief-wide")
+    drop(m.home, signed(m.key, m.body_id, "DECISION", {"request_id": request["request_id"], "answer": "approve"},
+                        now=m.clock.now))
+    states = {}
+    for tick in _run(m.body, m.clock, 4):
+        states.update({s["mission_id"]: s["state"] for s in tick["missions"]})
+    assert states["m:brief-wide"] == "ACHIEVED", states
+    action = [e for e in m.body.journal.replay("mission.action")
+              if e.payload["mission_id"] == "m:brief-wide" and e.payload["status"] == "DONE"][-1]
+    output = m.body.ledger.find(action.payload["receipt"]).payload["result"]["output"]
+    github_in = output["inputs"]["github"]
+    assert set(github_in["repos"]) == {"acme/wide"} and github_in["check_order"] == "ready_first"
+    ready = github_in["repos"]["acme/wide"]["pulls"][-1]
+    assert ready["number"] == 42 and ready["checks"]["failing"] == 1
+    assert "acme/wide#42" in briefs.flagged_keys(output["inputs"])         # the failing PR reaches the founder
+    assert github_in["api_calls"] == 11                                    # the ceiling: 1 list + 10 checks
+
+    # Ground truth: an exhaustive, independent read of every ready pull request's checks over the same lists,
+    # and what the baseline API order would have read at the same ceiling.
+    calls.clear()
+    seen = briefs.shadow_gather(github_in, [{"id": "baseline", "values": briefs.ACQUISITION_BASELINE}], token=None)
+    assert seen["truth_complete"] and seen["truth"] == {"acme/wide#42": {
+        "ready": True, "checks": ready["checks"], "failing": True}}
+    baseline = seen["shadows"]["baseline"]
+    assert baseline["api_calls"] == github_in["api_calls"] == 11           # equal call ceiling
+    assert baseline["repos"]["acme/wide"]["pulls"][-1]["checks"] is None   # the baseline never reads #42
+    assert "acme/wide#42" not in briefs.flagged_keys({**output["inputs"], "github": baseline})
+    appraised = [e.payload for e in m.body.journal.replay("mission.appraised")
+                 if e.payload["mission_id"] == "m:brief-wide"]
+    assert appraised and appraised[-1]["verdict"] == "VERIFIED"
+    m.body.close()

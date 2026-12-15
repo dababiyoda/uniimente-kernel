@@ -390,7 +390,8 @@
    "title": "Goal Gravity counts community intake by independent sources, not by volume",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 42 (unnamed there)",
    "depends_on": [],
-   "note": "Touches greg/goal_gravity.py: after open PR #209"
+   "note": "Touches greg/goal_gravity.py: after open PR #209",
+   "closed_by": "#221 (pending intake into #196): goal_gravity.community_intake reports the non-quarantined intake that names a goal, weighed by dataplane.source_weighted_support (one unit per independent source, identical-text campaigns capped), in the goal's evidence view beside the per-signal experiences; tests/unit/test_greg_goal_gravity_community_intake.py (on a body; all 5 fail without the change)"
   },
   {
    "id": "S43-A",
@@ -3527,16 +3528,13 @@
      ],
      "evidence": [
       "tests/unit/test_greg_community_evidence.py",
+      "tests/unit/test_greg_goal_gravity_community_intake.py",
       "mission:I.I4"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Community evidence is weighted per source but Goal Gravity counts intake by volume",
-      "unit": "S42-B"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered",
+     "tests_tier": "SANDBOX_VERIFIED"
     },
     {
      "id": "S42.A2",

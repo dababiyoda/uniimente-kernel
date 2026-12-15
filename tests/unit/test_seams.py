@@ -51,9 +51,42 @@ PAIRS = [
 ]
 
 
+def _protocol_members(protocol) -> list[str]:
+    """Every member a Protocol declares, on every supported Python.
+
+    Found 2026-12-15. `Protocol.__protocol_attrs__` exists only from Python
+    3.12. CI runs 3.11, where `_protocol_members(protocol)`
+    returned `()`, so FIVE checks in this file iterated over nothing and passed
+    on every CI run without asserting anything — among them all three authority
+    checks: no execution surface on Selector (BLK-1), no grant surface on
+    CapabilityDirectory, no writer on ProvenanceGraph.
+
+    On 3.12+ the same code failed falsely instead: a dataclass field without a
+    default is not a class attribute, so `hasattr(cls, field)` is False even
+    when the field exists. Wrong in both directions, depending only on the
+    interpreter — and nobody saw either, because CI only ran one of them.
+
+    The empty-list assertion is the load-bearing line: a member list that comes
+    back empty is a broken probe, never a satisfied seam.
+    """
+    members = getattr(protocol, "__protocol_attrs__", None)
+    if members is None:                                 # Python 3.11
+        from typing import _get_protocol_attrs
+        members = _get_protocol_attrs(protocol)
+    members = sorted(members)
+    assert members, f"{protocol.__name__} reports no members; the probe is broken"
+    return members
+
+
+def _has_member(implementation, name: str) -> bool:
+    """A dataclass field counts even when it is not a class attribute."""
+    return (hasattr(implementation, name)
+            or name in getattr(implementation, "__dataclass_fields__", {}))
+
+
 def _protocol_methods(protocol) -> list[str]:
     return sorted(
-        name for name in getattr(protocol, "__protocol_attrs__", ())
+        name for name in _protocol_members(protocol)
         if callable(getattr(protocol, name, None))
     )
 
@@ -61,8 +94,8 @@ def _protocol_methods(protocol) -> list[str]:
 @pytest.mark.parametrize("protocol,implementation",
                          PAIRS, ids=[p.__name__ for p, _ in PAIRS])
 def test_every_seam_is_satisfied_by_a_real_kernel_class(protocol, implementation):
-    for name in getattr(protocol, "__protocol_attrs__", ()):
-        assert hasattr(implementation, name), (
+    for name in _protocol_members(protocol):
+        assert _has_member(implementation, name), (
             f"{implementation.__name__} is missing {name!r} required by "
             f"{protocol.__name__}; the seam has drifted from the implementation"
         )
@@ -112,7 +145,7 @@ def test_the_selector_seam_offers_no_way_to_invoke_anything():
     """
     forbidden = ("resolve", "execute", "invoke", "run", "call", "apply",
                  "provider", "instantiate")
-    attrs = set(getattr(Selector, "__protocol_attrs__", ()))
+    attrs = set(_protocol_members(Selector))
     assert not (attrs & set(forbidden)), (
         f"the Selector seam exposes execution surface: {sorted(attrs & set(forbidden))}"
     )
@@ -125,14 +158,14 @@ def test_the_selector_seam_offers_no_way_to_invoke_anything():
 
 def test_the_directory_seam_offers_no_way_to_grant_anything():
     forbidden = ("grant", "authorize", "approve", "issue", "mint", "activate")
-    attrs = set(getattr(CapabilityDirectory, "__protocol_attrs__", ()))
+    attrs = set(_protocol_members(CapabilityDirectory))
     leaked = [a for a in attrs if any(f in a.lower() for f in forbidden)]
     assert leaked == [], f"the directory seam exposes authority surface: {leaked}"
 
 
 def test_the_graph_seam_exposes_no_writer():
     forbidden = ("add_node", "add_edge", "seal", "delete", "update")
-    attrs = set(getattr(ProvenanceGraph, "__protocol_attrs__", ()))
+    attrs = set(_protocol_members(ProvenanceGraph))
     assert not (attrs & set(forbidden)), (
         "the graph seam exposes mutation; a consumer must rebuild to see change"
     )

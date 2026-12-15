@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uniimente.internal/contracts/capability-genome.schema.json",
+  "title": "CapabilityGenome",
+  "description": "The boundary type of a capability genome (FBO \u00a74.3, Layer 5), owned by the Kernel. Mirrors capabilities.genome.CapabilityGenome serialised with dataclasses.asdict, and encodes every rule CapabilityGenome.validate() enforces, so a genome arriving from another organ is held to the same standard as one built in-process. A genome confers no authority: the envelope is a CEILING the kernel checks requests against (GenomeRegistry.may_instantiate), never a grant. Added 2026-12-15 to close gap #12. The lifecycle states, dependency resolution, version ranges and procedures named in FBO \u00a74.3 are NOT yet fields of the genome and are not typed here; they remain open in the register.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "version",
+    "description",
+    "interface",
+    "contracts",
+    "authority",
+    "acceptance_tests",
+    "failure_modes",
+    "recovery_path",
+    "legal_operator"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "recovery_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "legal_operator": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "not": {
+        "const": "UNIIMENTE"
+      },
+      "description": "A legal operator is a person or entity that can bear liability. UNIIMENTE is never one."
+    },
+    "interface": {
+      "type": "object",
+      "required": [
+        "inputs",
+        "outputs"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "outputs": {
+          "type": "object",
+          "minProperties": 1
+        }
+      }
+    },
+    "contracts": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "capability-grant",
+          "context-packet",
+          "decision",
+          "event",
+          "evidence",
+          "opportunity-packet",
+          "outcome",
+          "venture-assessment",
+          "venture-cell-charter",
+          "organ-manifest",
+          "wire-opportunity-packet",
+          "wire-venture-assessment"
+        ]
+      },
+      "description": "Names from capabilities.genome.KNOWN_CONTRACTS; an unknown contract is refused, not passed through."
+    },
+    "acceptance_tests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      }
+    },
+    "failure_modes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      }
+    },
+    "authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_consequence_class",
+        "budget_ceiling_usd",
+        "requires_human"
+      ],
+      "properties": {
+        "max_consequence_class": {
+          "type": "string",
+          "enum": [
+            "read_only",
+            "internal_write",
+            "external_contact",
+            "financial",
+            "irreversible"
+          ],
+          "description": "The institution's one canonical consequence vocabulary."
+        },
+        "budget_ceiling_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "requires_human": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "max_consequence_class": {
+                "enum": [
+                  "financial",
+                  "irreversible"
+                ]
+              }
+            },
+            "required": [
+              "max_consequence_class"
+            ]
+          },
+          "then": {
+            "properties": {
+              "requires_human": {
+                "const": true
+              }
+            }
+          },
+          "description": "financial and irreversible capabilities must require a human"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,407 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uniimente.internal/contracts/collaboration-receipt.schema.json",
+  "title": "Collaboration Receipt v2",
+  "description": "The self-reported collaboration receipt a pull request body carries as one fenced JSON object between <!-- uniimente:receipt --> and <!-- /uniimente:receipt --> markers. This schema states the receipt's shape: required keys, types, enums and patterns. It is necessary, not sufficient: the enforcing implementation is scripts/collaboration_receipt.py (run by .github/workflows/collaboration-receipt.yml), which also applies the cross-field and event rules listed in x-uniimente-python-only-rules. A passing receipt is metadata completeness only; it carries no authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "repository",
+    "base_sha",
+    "head_sha",
+    "protocol_ref",
+    "intent_refs",
+    "read_set",
+    "scope",
+    "classification",
+    "deliberation_ref",
+    "validation",
+    "limitations",
+    "rollback",
+    "coordination",
+    "handoff",
+    "review"
+  ],
+  "properties": {
+    "version": {
+      "description": "Receipt format version. Version 1 is historical evidence and does not satisfy the check.",
+      "type": "integer",
+      "const": 2
+    },
+    "repository": {
+      "description": "owner/repo of the pull request; must equal the event's repository.full_name.",
+      "$ref": "#/$defs/text"
+    },
+    "base_sha": {
+      "description": "Current PR base commit; must equal the event's pull_request.base.sha.",
+      "$ref": "#/$defs/sha"
+    },
+    "head_sha": {
+      "description": "Current PR head commit; must equal the event's pull_request.head.sha.",
+      "$ref": "#/$defs/sha"
+    },
+    "protocol_ref": {
+      "description": "Pinned URL of the canonical docs/collaboration/START_HERE.md at the kernel commit that was read.",
+      "type": "string",
+      "pattern": "^https://github\\.com/dababiyoda/uniimente-kernel/blob/([0-9a-f]{40})/docs/collaboration/START_HERE\\.md$"
+    },
+    "intent_refs": {
+      "description": "Founder-intent lineage the change advances.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "read_set": {
+      "description": "Startup sources read, each pinned to a full revision. Must include AGENTS.md and the protocol_ref URL.",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "$ref": "#/$defs/read"
+      }
+    },
+    "scope": {
+      "description": "Bounded outcome of the change.",
+      "$ref": "#/$defs/text"
+    },
+    "classification": {
+      "description": "Materiality. standard and constitutional changes need a deliberation_ref and a completed review before leaving draft.",
+      "type": "string",
+      "enum": [
+        "lightweight",
+        "standard",
+        "constitutional"
+      ]
+    },
+    "deliberation_ref": {
+      "description": "Two-pass deliberation reference. Required text unless classification is lightweight, where null is allowed.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/text"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "validation": {
+      "description": "Checks run or not run; negative and unrun results are retained.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "limitations": {
+      "description": "Unknown or unverified claims and negative evidence. May be empty.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "rollback": {
+      "description": "Scoped reversible steps preserving evidence.",
+      "$ref": "#/$defs/text"
+    },
+    "coordination": {
+      "$ref": "#/$defs/coordination"
+    },
+    "handoff": {
+      "$ref": "#/$defs/handoff"
+    },
+    "review": {
+      "$ref": "#/$defs/review"
+    }
+  },
+  "$defs": {
+    "text": {
+      "description": "A string with at least one non-whitespace character.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "sha": {
+      "description": "A full 40-character lowercase hex commit SHA.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "revision"
+      ],
+      "properties": {
+        "path": {
+          "description": "Repository path or pinned URL that was read; unique within read_set.",
+          "$ref": "#/$defs/text"
+        },
+        "revision": {
+          "description": "Full commit at which the source was read.",
+          "$ref": "#/$defs/sha"
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "result",
+        "evidence"
+      ],
+      "properties": {
+        "command": {
+          "description": "Actual command or check.",
+          "$ref": "#/$defs/text"
+        },
+        "result": {
+          "description": "Outcome; not_run is an honest result, not a failure to report.",
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "not_run"
+          ]
+        },
+        "evidence": {
+          "description": "Result or reason the check was not run.",
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "coordination": {
+      "description": "What this worker claims and what it inspected before claiming it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_ref",
+        "session_id",
+        "files",
+        "interfaces",
+        "recheck_at",
+        "overlap",
+        "integration"
+      ],
+      "properties": {
+        "task_ref": {
+          "description": "Existing issue, PR or check-in reference for the task.",
+          "$ref": "#/$defs/text"
+        },
+        "session_id": {
+          "description": "Actual opaque worker/session ID; no angle-bracket placeholders and not unknown, unassigned, none or pending.",
+          "type": "string",
+          "pattern": "^[^<>]*\\S[^<>]*$"
+        },
+        "files": {
+          "description": "Claimed repository-relative paths or directory prefixes.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?!\\s)(?!.*\\s$)(?:(?!\\.\\.?(?:/|$))[^/\\\\:<>]+/)*(?!\\.\\.?(?:/|$))[^/\\\\:<>]+/*$"
+          }
+        },
+        "interfaces": {
+          "description": "Claimed shared interfaces. May be empty.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "recheck_at": {
+          "description": "Next time the worker rechecks live claims, in UTC. Syntax only: expiry never grants another worker's files.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        },
+        "overlap": {
+          "$ref": "#/$defs/overlap"
+        },
+        "integration": {
+          "$ref": "#/$defs/integration"
+        }
+      }
+    },
+    "overlap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "inspected_refs",
+        "acknowledgment_refs"
+      ],
+      "properties": {
+        "status": {
+          "description": "clear: no overlap found; split: counterpart acknowledged a division; blocked: unresolved collision (draft only).",
+          "type": "string",
+          "enum": [
+            "clear",
+            "split",
+            "blocked"
+          ]
+        },
+        "inspected_refs": {
+          "description": "Open work and board inspected, even when nothing overlapped.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "acknowledgment_refs": {
+          "description": "Counterpart acknowledgments; required for split, forbidden for clear.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "integration": {
+      "description": "The destination the work is proposed into (the PR's base), not the branch carrying it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "branch",
+        "base_sha",
+        "owner"
+      ],
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/text"
+        },
+        "branch": {
+          "$ref": "#/$defs/text"
+        },
+        "base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "owner": {
+          "description": "Integration owner, or unassigned.",
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "owner",
+        "next_action",
+        "stop_condition",
+        "acknowledgment"
+      ],
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/text"
+        },
+        "next_action": {
+          "$ref": "#/$defs/text"
+        },
+        "stop_condition": {
+          "$ref": "#/$defs/text"
+        },
+        "acknowledgment": {
+          "$ref": "#/$defs/acknowledgment"
+        }
+      }
+    },
+    "acknowledgment": {
+      "description": "Receiver acceptance of the handoff; separate from review.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "receiver_session",
+        "reference"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "accepted"
+          ]
+        },
+        "receiver_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reference": {
+          "description": "null while pending; acknowledgment reference text when accepted.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reference"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "complete"
+          ]
+        },
+        "reference": {
+          "description": "Review reference text; required when complete. A human must verify it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "x-uniimente-python-only-rules": [
+    "Envelope: the PR body is at most 65536 characters and holds exactly one start and one end marker, in order, enclosing exactly one ```json fenced block.",
+    "JSON: duplicate object keys and non-finite numbers (NaN, Infinity) are refused.",
+    "Event: the pull_request event must carry a boolean draft flag, base and head revision objects, and a repository object.",
+    "repository equals the event's repository.full_name; base_sha and head_sha equal the event's pull_request base.sha and head.sha.",
+    "read_set paths are unique; read_set contains AGENTS.md and the exact protocol_ref URL.",
+    "The protocol_ref read_set entry's revision equals the SHA embedded in protocol_ref.",
+    "The AGENTS.md read_set entry's revision equals head_sha (reread at the current PR head).",
+    "deliberation_ref is non-blank text unless classification is lightweight; for lightweight it may be null.",
+    "coordination.session_id, stripped and case-folded, is not one of unknown, unassigned, none, pending.",
+    "files, interfaces, inspected_refs and acknowledgment_refs are unique after stripping surrounding whitespace (stricter than uniqueItems).",
+    "Each claimed file has no surrounding whitespace, no leading /, no backslash, colon or angle bracket, and no empty, . or .. segment once trailing slashes are removed (the schema pattern mirrors this; the validator is authoritative).",
+    "recheck_at is a real calendar date and time (e.g. February 30 and hour 25 are refused). It is not compared with the current time.",
+    "overlap.status split requires at least one acknowledgment_ref; clear requires none.",
+    "A non-draft PR cannot carry overlap.status blocked.",
+    "handoff.acknowledgment accepted requires receiver_session and reference text; the receiver, stripped and case-folded, differs from coordination.session_id, is not unknown, unassigned, none or pending, and has no angle brackets.",
+    "handoff.acknowledgment pending requires reference null.",
+    "review.status complete requires reference text.",
+    "A non-draft PR whose classification is not lightweight requires review.status complete."
+  ],
+  "x-uniimente-not-attested": "A passing check attests only the receipt's shape and its agreement with the event's revisions. It does not prove that sources were read, that commands ran or passed, that acknowledgments or reviews exist or are independent, or that any action is authorized."
+}

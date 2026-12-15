@@ -117,6 +117,7 @@ def test_learned_routing_from_settled_outcomes_decides_where_the_fixed_order_tim
         assert "m:later-static" not in achieved
         for obs in seen["m:later-static"]:
             assert not obs["passed"] and obs["routing"]["executed_order"] == [FORMAL, CPSAT]
+            assert obs["routing"]["mode"] == "static" and obs["routing"]["settled_records"] == 0   # memory unread
             assert lead_state(obs["proof"], FORMAL) == "TIMEOUT"
         assert learned["latency"] < min(obs["latency"] for obs in seen["m:later-static"])
 

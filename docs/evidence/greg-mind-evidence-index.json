@@ -3211,6 +3211,65 @@
    },
    "version": "1.0.0"
   },
+  "forecast_seasonal_quantile": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/genomes/contract.py::GenomeError": "sha256:52e14aeef5deb1d61a5fd29c49e9bf051c9858046e08335c95921a242cdcbf3e",
+     "greg/cognition/genomes/contract.py::answer": "sha256:d8785786fb45e388d25b584f19db70773f1d03897ffd4264c38ddc4e8d76abb7",
+     "greg/cognition/genomes/contract.py::bounded_int": "sha256:0dbf539071a00ce139a03a623c785be33860ddd71946075a7590473707c8bb42",
+     "greg/cognition/genomes/contract.py::finite": "sha256:1d8420fc918c0f1376a817332575834eefd9d86533f9be134dde960ffacc6479",
+     "greg/cognition/genomes/forecasting.py::DEFAULT_CONFIG": "sha256:8e409e28925092a00da69a190d4eea3decf30daa9bfcd6d5aa13ab2cee848c06",
+     "greg/cognition/genomes/forecasting.py::FIT_WINDOW": "sha256:76f53536b5684abb1fcd8ae39d2a8be5c025d7be5be3db25fc29a329489bde8e",
+     "greg/cognition/genomes/forecasting.py::LEVELS": "sha256:72d2869e336f2036c3a62421bfb643cee1ccc534a6dacde7831195b8b21f8605",
+     "greg/cognition/genomes/forecasting.py::MIN_HISTORY": "sha256:43c01ce9b16c246a1c03830274297e928dcb3d3fd2a788b8b2823c7ce611d82b",
+     "greg/cognition/genomes/forecasting.py::ORIGINS": "sha256:76f53536b5684abb1fcd8ae39d2a8be5c025d7be5be3db25fc29a329489bde8e",
+     "greg/cognition/genomes/forecasting.py::_empirical_quantile": "sha256:f2c3f087504d154fdeaccbdcc2473cc3918a6c77cb1cbf0ac481297051e1c3a5",
+     "greg/cognition/genomes/forecasting.py::_grid": "sha256:ca183915891651c2bc02ea026df1b150c2c5cee5db88892db8040ff521c86896",
+     "greg/cognition/genomes/forecasting.py::_holt_point": "sha256:9c8aa197e28c53fbc83a9c39ef3ebe1939350eeae1bf4a9d731d24c909d7e8dd",
+     "greg/cognition/genomes/forecasting.py::_path": "sha256:f66deacb769717bbe099b938d380e150cd408689b65ee98bf7c3f7257f38fde5",
+     "greg/cognition/genomes/forecasting.py::_series": "sha256:d2edab4ce8b2ecbf5d8b4c914945df8e7fe756ed94ef75e08aa0bd543c2227e3",
+     "greg/cognition/genomes/forecasting.py::_sig": "sha256:ed6095742ba9ba3b07dae51aceaf213207290074447011a671ba79f5837ca919",
+     "greg/cognition/genomes/forecasting.py::_smooth": "sha256:c86b75ef0e385e3c1bfa2067d6544adc4502a2f1c44ae13b7acc84a83652eb28",
+     "greg/cognition/genomes/forecasting.py::fit": "sha256:bbef1a541147822a95423e14f13506b8f705afc4796186637b19f751f33cee49",
+     "greg/cognition/genomes/forecasting_seasonal.py::MAX_PERIOD": "sha256:5ca39acd89e198a8da26044b6e552330409916dc16d9fa73518238e1525dff17",
+     "greg/cognition/genomes/forecasting_seasonal.py::WINDOW": "sha256:362a169c79159008abc1b8f6d543ca13a75c02f56747367d280cb9cb982df08d",
+     "greg/cognition/genomes/forecasting_seasonal.py::_detrended": "sha256:6428fb061ce1bdff913402470e789e5b29678fb2f5b09b2c62a093332c506fc2",
+     "greg/cognition/genomes/forecasting_seasonal.py::_indices": "sha256:3e8ba2005e6d422aa54919a21b1508237be07a0e777203cd3f3b9b6a25795dd8",
+     "greg/cognition/genomes/forecasting_seasonal.py::_mean": "sha256:4dbb7ded68ed99890973f7d67e10d5f569359eb5eb29e96bced18922aa3901c7",
+     "greg/cognition/genomes/forecasting_seasonal.py::_point": "sha256:87753e7faf6b73d3a5dfad3e3ca84edab7f8767e0db98e65281f89254d2de02a",
+     "greg/cognition/genomes/forecasting_seasonal.py::_series": "sha256:7fcf9dbd68703e0635f1085cca0209fc8e2ade2a2d1f322fef8fcd4475ee15a7",
+     "greg/cognition/genomes/forecasting_seasonal.py::distribution": "sha256:4a3a510d2a6fbad85ac10061e6e4581d6ecd90ad7d69f53eda2420ee3ccb3a5f",
+     "greg/cognition/genomes/forecasting_seasonal.py::first_origin": "sha256:d45e35b9d5d85f361c04287847f705a25113734efe8c7bebacd8e98d82c1c8e6",
+     "greg/cognition/genomes/forecasting_seasonal.py::seasonality": "sha256:6b4e4f7c70b101f0393fdae122189fb35710461c5761fa39029b3c0eba10f35b",
+     "greg/cognition/genomes/forecasting_seasonal.py::solve": "sha256:666b5f74bfb0d517a74b66532c2c32549179b15e67b1ea40afeda9168e17ff8b",
+     "greg/cognition/genomes/forecasting_seasonal.py::strength_at": "sha256:489df78cc0ab69efaa90ddfcaa4e955f0badaf632fd9e1ab4f926c77e0cd5b24"
+    },
+    "closure_sha256": "sha256:a8c1d00d0a7d6d8cd84b95d903c9036889db4c4528b245c87f2d7740940c1fe5",
+    "function": "greg/cognition/genomes/forecasting_seasonal.py::solve"
+   },
+   "competitor": "solver.forecast.damped_trend_quantiles (the admitted damped-trend genome), unchanged",
+   "evidence": "docs/evidence/greg-genome-admission/2026-12-15-v11/results.json#genomes.forecast_seasonal_quantile",
+   "history": [
+    {
+     "run": "2026-12-15-v11",
+     "status": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0"
+    }
+   ],
+   "median_seconds": 0.031916,
+   "status": "DEFAULT_FOR_GEOMETRY",
+   "subregions_vs_competitor": {
+    "year_period(35-52)": {
+     "losses": 1,
+     "n": 30,
+     "p_better": 0.0,
+     "p_worse": 1.0,
+     "ties": 0,
+     "wins": 29
+    }
+   },
+   "version": "1.0.0"
+  },
   "formal_property_search": {
    "code": {
     "closure_members": {
@@ -7610,6 +7669,11 @@
    "path": "docs/evidence/greg-genome-admission/2026-11-05-v10/results.json",
    "sha256": "sha256:97130b273f901d5f52229ea0c6939320989d1e73f3b4cfca00e2d6bab67135ef",
    "source_commit": "0493e7067474b8d5ee3a54d70eaf89361d656e4a"
+  },
+  {
+   "path": "docs/evidence/greg-genome-admission/2026-12-15-v11/results.json",
+   "sha256": "sha256:f80bcf2672684c9197e2d1bddf4b649047b807329a885c87048fd8a68693c096",
+   "source_commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef"
   },
   {
    "path": "docs/evidence/greg-genome-admission/2026-10-14/results.json",

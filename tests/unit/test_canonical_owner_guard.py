@@ -1899,9 +1899,18 @@ FIX_COPY = ("Import the owner's function instead and remove the copy. Recording 
             "docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml.")
 
 
+def _plain_fstring(value) -> bool:
+    """An f-string with no placeholder (``f"text"``): a constant written with a prefix. Independent review R2 of #341
+    (session_01TnTfFXr93jtNSzVD9SWeGx): a copy whose docstring was written ``f\"\"\"...\"\"\"`` kept that statement and
+    escaped guard 4."""
+    return isinstance(value, ast.JoinedStr) and all(isinstance(v, ast.Constant) for v in value.values)
+
+
 def _inert(node) -> bool:
-    """A statement the fingerprint drops: ``pass``, a no-op constant (a string, ``...``) and a bare annotation."""
-    return (isinstance(node, ast.Pass) or (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    """A statement the fingerprint drops: ``pass``, a no-op constant (a string, ``...``, an f-string with no
+    placeholder) and a bare annotation."""
+    return (isinstance(node, ast.Pass)
+            or (isinstance(node, ast.Expr) and (isinstance(node.value, ast.Constant) or _plain_fstring(node.value)))
             or (isinstance(node, ast.AnnAssign) and node.value is None))
 
 
@@ -1985,7 +1994,7 @@ class _Erase(ast.NodeTransformer):
 def _function_body(fn) -> list:
     """A function's statements without its docstring."""
     body = fn.body
-    if body and isinstance(body[0], ast.Expr) and _str(body[0].value) is not None:
+    if body and isinstance(body[0], ast.Expr) and (_str(body[0].value) is not None or _plain_fstring(body[0].value)):
         body = body[1:]
     return body
 
@@ -4038,3 +4047,14 @@ def test_a_claimed_name_is_no_other_records_canonical_candidate_or_alternate_and
             "module": "greg.organs", "qualnames": ["exchange"], "status": "ALTERNATE", "reason": "r",
             "retirement_condition": "c"}]} if r["record_id"] == "OWN-FN-INBOX-TRANSPORT" else r
         for r in records]}) == []                           # what passed before: the pins leave it free
+
+
+def test_a_copy_whose_docstring_is_written_as_an_f_string_is_still_a_copy():
+    """Independent review R2 of #341: prefixing the docstring with ``f`` (no placeholder) kept one more statement in
+    the body and the copy of ``greg.gravity.select`` escaped guard 4. A placeholder-free f-string is a constant."""
+    plain = ast.parse('def a(x):\n    """Rank the goals."""\n    return sorted(x)\n').body[0]
+    fdoc = ast.parse('def b(y):\n    f"""Rank the goals."""\n    return sorted(y)\n').body[0]
+    inside = ast.parse('def c(z):\n    f"""Rank the goals."""\n    f"note"\n    return sorted(z)\n').body[0]
+    live = ast.parse('def d(w):\n    f"{w!r}"\n    return sorted(w)\n').body[0]
+    assert fingerprint(plain) == fingerprint(fdoc) == fingerprint(inside)
+    assert fingerprint(live) != fingerprint(plain)          # a placeholder evaluates code: not inert

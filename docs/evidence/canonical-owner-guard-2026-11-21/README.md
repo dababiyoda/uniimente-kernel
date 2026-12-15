@@ -899,3 +899,22 @@ do not read ("Static resolution") is not complete.
   `tests/`, `docs/`, `scripts/ci/` and any `conftest.py` names it, or while its own record's founder decision is open
   (`test_every_historical_or_retired_alternate_still_in_the_tree_says_what_keeps_it`,
   `test_kept_for_names_the_alternates_own_open_record_and_a_consumer_outside_tests_and_tools`).
+
+## Independent review R2 (2026-12-15)
+
+Reviewer `session_01TnTfFXr93jtNSzVD9SWeGx`, packet R2 from #96. Verdict: ADOPT, no blocking finding.
+
+**Composed on the line `691935aa`:**
+- guard and digest files: 146 passed;
+- mutant gate: 208/208 caught.
+
+**Attacks on guard 4.** Copies placed in a new package, in `scripts/`, nested in a method, `async`, under a decorator, or in a deep `tests` segment were all caught.
+
+**One escape, now closed.** A copy whose docstring is written `f"""..."""` with no placeholder kept that statement in its fingerprint and was not flagged. A placeholder-free f-string is now treated as a constant:
+- dropped as a docstring and as an inert statement (`_plain_fstring`);
+- covered by `test_a_copy_whose_docstring_is_written_as_an_f_string_is_still_a_copy`;
+- covered by one mutant (209 in all).
+
+The reviewer's live probe now fails guard 4. An f-string *with* a placeholder still counts, because it evaluates code.
+
+**Ratchet attacks.** Reordered keywords, `hashlib.new`, explicit encodings, `bytes()`, the `update()` form and aliased imports were caught. `json.JSONEncoder(...).encode` remains a stated limit.

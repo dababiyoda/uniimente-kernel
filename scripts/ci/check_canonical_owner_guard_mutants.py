@@ -822,6 +822,9 @@ MUTANTS = [
     ("MW-C remainder round 3 (G10): a PINNED distinct member vouches for every member of its class",
      [("replace", TESTS, '                if role == "distinct" and q in held:\n',
        '                if role == "distinct" and q.split(".")[0] in {h.split(".")[0] for h in held}:\n')], CROSS),
+    ("R2 review of #341: a placeholder-free f-string docstring is not treated as a constant",
+     [("replace", TESTS, "    return isinstance(value, ast.JoinedStr) and all(isinstance(v, ast.Constant) for v in value.values)\n",
+       "    return False\n")], "test_a_copy_whose_docstring_is_written_as_an_f_string_is_still_a_copy"),
 ]
 
 

@@ -279,7 +279,6 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         "are represented; a genome is either registered or absent.",
         "No dependency resolution, version ranges, incompatibility declarations, "
         "attach/detach/migrate/rollback procedures, or benchmark history.",
-        "No capability-genome contract schema types the genome at its boundary.",
     ], Owner.CHATGPT),
 
     _b(13, Rung.PROVEN, Reality.IMPLEMENTED, [

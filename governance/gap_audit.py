@@ -592,7 +592,15 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     (55, "No restricted fund, no real obligation, no reconciliation", _no_external_reach),
     (54, "Depends on payments (#38), marketplaces (#37) and reputation (#41)",
      _commerce_dependencies_unbuilt),
-    (12, "No capability-genome contract schema types the genome", _no_genome_contract),
+    # The #12 genome-contract check was retired 2026-12-15, the same way #25,
+    # #26, #30 and #48 were: it reported the gap STALE once
+    # contracts/capability-genome.schema.json existed, the register was
+    # corrected in the same change, and a check whose subject no longer exists
+    # would report ANCHOR LOST forever. `_no_genome_contract` is kept as the
+    # regression probe; tests/unit/test_capability_genome_contract.py asserts
+    # the schema and CapabilityGenome.validate() agree on every rule. #12's
+    # other three gaps — persistence, lifecycle states, dependency resolution —
+    # are untouched and still open.
     (13, "The governed module loader of FBO §4.4 does not exist", _no_module_loader),
     (24, "No PostgreSQL outbox/inbox and no broker adapter", _transport_is_in_memory_only),
 )

@@ -1599,13 +1599,15 @@ def status(home: str | Path) -> dict:
             if event.payload["capability_id"] in registry.manifests:
                 registry.set_state(event.payload["capability_id"], event.payload["state"])
         ok, chain = ledger.verify_chain()
+        from greg import guarantees
         from greg.missions import MissionBook, active_constraint
         book = MissionBook(journal)
         paused = body_pauses(journal, pause_file=layout.pause_file.exists())
         missions = [{"mission_id": mid, "intended_effect": spec["intended_effect"],
                      "closure": spec["closure"]["kind"], "achieved": mid in achieved,
                      "active_constraint": active_constraint(book.missions[mid], book, body_paused=paused)
-                     if mid in book.missions else None}
+                     if mid in book.missions else None,
+                     "guarantees": guarantees.classify(spec)}
                     for mid, spec in registered.items()]
         from greg import goal_gravity
         return {

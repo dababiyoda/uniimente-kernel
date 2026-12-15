@@ -38,7 +38,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, regulated, routing
+from greg import asks, guarantees, improvement, regulated, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -84,6 +84,13 @@ def validate_mission(spec: dict) -> dict:
     if errors:
         raise MissionError(f"mission contract: {errors[0].message} at {list(errors[0].path)}")
     cone = LightCone.from_dict(spec["light_cone"])
+    # Section 19: a stated constraint or unacceptable outcome that the signed cone itself permits is not a
+    # guarantee. Refused here, so the founder corrects the words or the cone before the mission runs.
+    contradicted = guarantees.contradictions(spec)
+    if contradicted:
+        first = contradicted[0]
+        raise MissionError(f"{first['field']} entry {first['text']!r} is contradicted by the signed light cone "
+                           f"({first['basis']}); narrow the cone or correct the words")
     checks = {c["check_id"] for c in spec["success_checks"]}
     if len(checks) != len(spec["success_checks"]):
         raise MissionError("duplicate check ids")

@@ -1176,7 +1176,8 @@ def test_the_shared_budget_gives_a_slow_machine_no_say_over_an_answer(monkeypatc
     # Every test that asserts an answer passes BUDGET. On loaded CI runners the old 5 s wall-clock budget ran out on
     # solves that take 0.07-0.1 s quietly: #299 job 1, #280 job 1 and #196 job 9 (2026-11-23) answered UNKNOWN. Half
     # a second per clock reading is such a machine; the answers must not change, and the timeout path keeps its own
-    # TIGHT_BUDGET (test above).
+    # TIGHT_BUDGET (test above). Only the state-cap instance reads the clock often enough (12 times) to run out of 5 s;
+    # the others read it 0-3 times and show that answers do not change.
     instances = [(family, dev(family, seed)[0]) for family in FAMILIES for seed in ANSWER_SEEDS[family]]
     instances.append(("verify_liveness", _state_cap_instance()))
     quiet = [item(family).solve(copy.deepcopy(data), BUDGET)["output"] for family, data in instances]
@@ -1185,6 +1186,10 @@ def test_the_shared_budget_gives_a_slow_machine_no_say_over_an_answer(monkeypatc
     for (family, data), expected in zip(instances, quiet):
         out = item(family).solve(copy.deepcopy(data), BUDGET)
         assert out["status"] == "ANSWER" and out["output"] == expected, (family, out["status"], out["missing"])
+    # The genome reads its deadline from the budget, not a constant: on the same slow machine the tight budget runs
+    # out (review of #376: a genome that ignored budget["latency_s"] passed the 100 s-per-reading timeout test).
+    out = item("verify_liveness").solve(_state_cap_instance(), TIGHT_BUDGET)
+    assert out["status"] == "UNKNOWN" and out["missing"] == ["latency budget exhausted"], out
 
 
 def test_out_of_scope_liveness_requests_are_refused_by_every_arm():

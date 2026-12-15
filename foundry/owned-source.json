@@ -597,6 +597,8 @@
     "greg/phone/app.js",
     "greg/phone/core.js",
     "greg/phone/index.html",
+    "greg/pilot_underwriting.py",
+    "greg/pilots.py",
     "greg/pipeline.py",
     "greg/planner.py",
     "greg/precedents.py",

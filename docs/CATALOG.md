@@ -15,12 +15,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 199 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 200 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
-| [`opus-maximus`](#opus-maximus-deliverables-al) | 13 | OPUS MAXIMUS deliverables A–L |
+| [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 23 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
@@ -259,10 +259,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/intents-polyintelligence-cortex-20260930.json`](collaboration/intents-polyintelligence-cortex-20260930.json) | 2026-09-30 |  |
 | [`collaboration/intent-records-kimi-0027-0028.json`](collaboration/intent-records-kimi-0027-0028.json) |  |  |
 
-### Handoff (7)
+### Handoff (8)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/HANDOFF-GREG-RECONCILIATION-2026-10-28.md`](collaboration/HANDOFF-GREG-RECONCILIATION-2026-10-28.md) | 2026-10-28 | Handoff: GREG reconciliation session, 2026-09-30 to 2026-10-28 |
 | [`collaboration/HANDOFF-BOUNDED-BODY-MEMORY-2026-10-28.md`](collaboration/HANDOFF-BOUNDED-BODY-MEMORY-2026-10-28.md) | 2026-10-28 | Handoff: bounded body memory and ARM Chromebook engines (2026-10-28) |
 | [`collaboration/INTEGRATION-196-HANDOFF-2026-10-22.md`](collaboration/INTEGRATION-196-HANDOFF-2026-10-22.md) | 2026-10-22 | Integration candidate 2 (#196): handoff, 2026-10-22 |
 | [`collaboration/INTEGRATION-178-184-HANDOFF-2026-10-21.md`](collaboration/INTEGRATION-178-184-HANDOFF-2026-10-21.md) | 2026-10-21 | Integration of #178 into #184: handoff, 2026-10-21 |
@@ -815,10 +816,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`opus-maximus/ORGAN_MAP.md`](opus-maximus/ORGAN_MAP.md) |  | Organ Map — claimed role versus evidenced role |
 
-### Other (8)
+### Other (9)
 
 | File | Date | Title |
 |---|---|---|
+| [`opus-maximus/REALITY-REPORT-2026-12-12.md`](opus-maximus/REALITY-REPORT-2026-12-12.md) | 2026-12-12 | Reality report, 2026-12-12 (Gate One, re-measured) |
 | [`opus-maximus/VENTURE_CELL_SPIDER_WEB.md`](opus-maximus/VENTURE_CELL_SPIDER_WEB.md) |  | Venture Cell Spider-Web Record: proof-of-delivery acceptance for small freight brokers |
 | [`opus-maximus/README.md`](opus-maximus/README.md) |  | OPUS MAXIMUS (FABLE 5.1) deliverables |
 | [`opus-maximus/ONE_GREG_SYSTEM_SPEC.md`](opus-maximus/ONE_GREG_SYSTEM_SPEC.md) |  | One GREG System Specification |

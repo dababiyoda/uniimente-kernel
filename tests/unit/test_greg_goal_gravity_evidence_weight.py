@@ -130,3 +130,16 @@ def test_a_body_clock_ahead_of_the_host_does_not_hold_fresh_intake(world, fast):
     gravity = world.tick()[0]["gravity"]
     assert gid in gravity["woken"], gravity
     assert not [h for h in gravity.get("evidence_held", []) if h["goal_id"] == gid]
+
+
+def test_a_signal_whose_readings_all_fall_short_does_not_wake_on_its_domain(world, fast, monkeypatch):
+    """The goal also wakes on domain "ops". A signal on that domain whose only reading is untrusted wakes nothing:
+    its weakness is the signal's, not just the reading's."""
+    gid = _dormant_goal(world)
+    weak = SignalEnvelope.build(
+        source="test.sensor", source_event_id="reading:ops", observed_at=iso(world.clock.now),
+        payload={"observations": [{"subject": MID, "attribute": "d", "value": False, "confidence": 1.0}],
+                 "domain": "ops"},
+        evidence_refs=("sha256:" + "3" * 64,), trust_level="untrusted")
+    gravity = _tick_with(world, monkeypatch, weak)
+    assert gid not in gravity.get("woken", []), gravity

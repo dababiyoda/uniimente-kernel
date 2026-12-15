@@ -27,6 +27,7 @@ RESTORE = 'tests/unit/test_greg_restore.py'
 FAILURES = 'tests/unit/test_greg_failure_closure.py'
 CONSTRUCTION_SETTLED = 'tests/unit/test_greg_construction_settlement.py'
 CONSTRUCTION_DECISION = 'tests/unit/test_greg_construction_decision.py'
+REDELEGATION = 'tests/unit/test_greg_device_redelegation.py'
 MUTANTS = [
  ('a construction answer is never settled', 'greg/cognition/settlement.py',
   'built = _constructed(receipt, constructed) if compiled is None else None', 'built = None',
@@ -359,6 +360,44 @@ MUTANTS = [
   '"verdict": ("VERIFIED_UNMET" if unmet else "VERIFIED") if verified else "REFUTED",',
   '"verdict": "VERIFIED" if verified else "REFUTED",',
   'test_a_verified_failure_is_never_read_as_a_success', FAILURES),
+ # An old token of a re-delegated device key never reactivates: PR #184 eb0065f6 (the #173 port branch's review,
+ # 855b668), carried onto the line's own founder_facts anchor (6c33c726).
+ ('the founder key rotates to a revoked device key', 'greg/body.py',
+  'if key_id(new_hex) in {e.payload["device_key_id"] for e in self.journal.replay("device.enrolled")}:',
+  'if key_id(new_hex) in self.device_keys():',
+  'test_the_founder_key_never_rotates_to_a_device_key_so_its_old_tokens_stay_dead[True]', REDELEGATION),
+ ('founder_facts honours a rotation to a revoked device key', 'greg/goal_gravity.py',
+  'if new in devices or new in facts.revoked:',
+  'if new in devices:',
+  'test_the_founder_key_never_rotates_to_a_device_key_so_its_old_tokens_stay_dead[True]', REDELEGATION),
+ ('an unreadable re-delegation anchor verifies everything', 'greg/founder.py',
+  '    except (TypeError, ValueError):\n        return True',
+  '    except (TypeError, ValueError):\n        return False',
+  'test_the_body_refuses_every_command_of_a_re_delegation_recorded_with_no_time[False]', REDELEGATION),
+ ('founder_facts gives a re-delegation no anchor', 'greg/goal_gravity.py',
+  '                devices[kid]["signed_not_before"] = max(stated, key=_when) if stated else None',
+  '                pass',
+  'test_founder_facts_never_counts_an_old_token_smuggled_in_as_accepted', REDELEGATION),
+ ('founder_facts ignores the anchor it carries', 'greg/goal_gravity.py',
+  'if signed_before_delegation(grant, instant(env["issued_at"])):',
+  'if False:',
+  'test_a_token_issued_at_the_re_delegation_instant_verifies_and_one_a_microsecond_earlier_does_not', REDELEGATION),
+ ('founder_facts forgets a revocation record when the key is delegated again', 'greg/goal_gravity.py',
+  '            facts.revoked.add(p.get("device_key_id"))\n            devices.pop',
+  '            devices.pop',
+  'test_a_key_delegated_again_after_a_revocation_record_carries_the_anchor_in_both_derivations', REDELEGATION),
+ ('founder_facts anchors a timeless re-delegation at its issue time', 'greg/goal_gravity.py',
+  'max(stated, key=_when) if stated else None',
+  'max(stated, key=_when) if stated else env["issued_at"]',
+  'test_founder_facts_refuses_every_token_of_a_re_delegation_accepted_with_no_time', REDELEGATION),
+ ('the enrollment time is a second clock reading', 'greg/body.py',
+  '"at": iso(now if now is not None else self.clock())},',
+  '"at": iso(self.clock())},',
+  'test_a_re_delegation_anchor_is_the_instant_its_command_was_accepted', REDELEGATION),
+ ('device_delegations reads a missing anchor as a crash', 'greg/body.py',
+  '"signed_not_before": event.payload.get("at")}',
+  '"signed_not_before": event.payload["at"]}',
+  'test_the_body_refuses_every_command_of_a_re_delegation_recorded_with_no_time', REDELEGATION),
 ]
 
 

@@ -522,6 +522,8 @@ def main(argv=None) -> int:
             q.add_argument("--venture", help="business-case: the venture this case serves (short lowercase name)")
             q.add_argument("--approve-writes", action="store_true",
                            help="business-case: ask before GREG drafts the offer or writes the settlement")
+            q.add_argument("--pay-after-delivery", action="store_true",
+                           help="business-case: invoice after delivery (default: payment before delivery)")
             q.add_argument("--task", help="shared-work: the work, in your words")
             q.add_argument("--person", help="shared-work: the named person who will do it")
             q.add_argument("--relationship", choices=["contract", "employment"],
@@ -820,7 +822,9 @@ def main(argv=None) -> int:
                                                    price=args.price, currency=args.currency,
                                                    acceptance=args.acceptance, statement=args.statement,
                                                    workspace_root=Layout(home).workspace, venture=args.venture,
-                                                   approve_writes=args.approve_writes)
+                                                   approve_writes=args.approve_writes,
+                                                   payment_terms="after_delivery" if args.pay_after_delivery
+                                                   else "before_delivery")
                 elif args.target == "cognition":
                     if not args.problem:
                         raise BodyError('cognition needs --problem')

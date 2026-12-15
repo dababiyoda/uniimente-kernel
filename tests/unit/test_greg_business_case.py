@@ -226,3 +226,73 @@ def test_n3_refuses_a_case_whose_human_work_was_never_observed(tmp_path):
         j.record("mission.achieved", {"mission_id": mid, "evidence": []}, key=[mid, "achieved"])
         missing = devpath.business_loop_closed(j)["incomplete"][0]["missing"]
     assert "human_work_not_observed" in missing and "no_person_did_the_outward_work" not in missing
+
+
+# -- pay after delivery (a gap carried from #137's section-53 record, closed 2026-12-15) ---------------------------
+
+def test_the_default_order_is_unchanged_byte_for_byte(tmp_path):
+    root = Path(tmp_path).resolve() / "workspace"
+    fields = dict(case="lease review 01", buyer="Acme Property LLC", offer="a reviewed lease summary", price="250",
+                  currency="USD", acceptance="summary delivered within 5 business days", workspace_root=root)
+    def unclocked(spec):                                  # the horizon is read from the clock at each call
+        return {**spec, "light_cone": {k: v for k, v in spec["light_cone"].items() if k != "horizon"}}
+    assert unclocked(business_case(**fields)) == unclocked(business_case(**fields, payment_terms="before_delivery"))
+    assert "payment_terms" not in business_case(**fields)["provenance"]["inputs"]   # old SOP shapes are unchanged
+    with pytest.raises(ValueError, match="payment_terms"):
+        business_case(**fields, payment_terms="whenever")
+
+
+def test_a_pay_after_delivery_case_invoices_after_delivery_and_closes_in_that_order(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    body = Body(home, clock=clock).open()
+    body.boot()
+    try:
+        drop(home, signed(key, body_id, "BODY_DESIGNATE", {"purpose": "first_founder_body"}, now=clock.now))
+        run(body, clock, 1, 0)
+        spec = case_spec(home, payment_terms="after_delivery")
+        mid = spec["mission_id"]
+        folder = workspace(home, mid)
+        assert spec["provenance"]["inputs"]["payment_terms"] == "after_delivery"
+        drop(home, signed(key, body_id, "MISSION", spec, now=clock.now))
+        run(body, clock, 3, 0)
+        assert "due after delivery" in (folder / "offer.md").read_text()
+
+        (folder / "acceptance.txt").write_text(f"Acme accepts {REF}\n")
+        run(body, clock)
+        assert [a["evidence"]["function"] for a in human_asks(body, mid)][-1] == "human.deliver"   # no payment first
+
+        (folder / "delivery.txt").write_text(f"Summary for {REF} sent\n")
+        run(body, clock)
+        assert human_asks(body, mid)[-1]["evidence"]["function"] in {"human.collect_payment",
+                                                                     "human.confirm_outcome"}
+        (folder / "outcome.txt").write_text(f"Acme confirms {REF}\n")
+        run(body, clock)
+        assert not (folder / "settlement.md").exists()           # confirmed but unpaid: nothing is settled
+        (folder / "statement.csv").write_text(HEADER + f"2026-10-09,Invoice {REF},250.00,USD\n")
+        run(body, clock, 5)
+        assert "after delivery" in (folder / "settlement.md").read_text()
+        assert [e for e in body.journal.replay("mission.achieved") if e.payload["mission_id"] == mid]
+        [appraisal] = [e.payload for e in body.journal.replay("mission.appraised") if e.payload["mission_id"] == mid]
+        assert appraisal["verdict"] == "VERIFIED", appraisal["findings"]
+        assert appraisal["checks"]["preconditions_honored"] is True
+        closed = devpath.business_loop_closed(body.journal)
+        assert closed["incomplete"][0]["missing"] == ["founder_accepted"]   # N3 reads it like any case
+    finally:
+        body.close()
+
+
+def test_the_cli_signs_pay_after_delivery_terms(tmp_path):
+    import json, os, subprocess, sys
+    root = Path(__file__).resolve().parents[2]
+    home, *_ = make_body(tmp_path)
+    out = subprocess.run([sys.executable, "-m", "greg", "--home", str(home), "mission", "new", "business-case",
+                          "--case", "audit 07", "--buyer", "B Co", "--offer", "an audit", "--price", "90",
+                          "--acceptance", "report delivered", "--pay-after-delivery", "--print-only"],
+                         capture_output=True, text=True, cwd=root, env={**os.environ, "PYTHONPATH": str(root)},
+                         timeout=60)
+    assert out.returncode == 0, out.stderr
+    spec = json.loads(out.stdout)
+    spec = spec.get("spec", spec)
+    order = {s["action_id"]: s.get("requires", []) for s in spec["strategies"]}
+    assert order["deliver"] == ["buyer_accepted"] and order["collect-payment"] == ["delivered"]

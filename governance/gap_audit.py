@@ -276,6 +276,9 @@ def _witness_v2_is_not_emitted() -> tuple[bool, str]:
 #: widens the obligation; removing one requires saying why it is not a boundary.
 _TRUST_EDGES = (
     "bridges/signal_to_venture.py",
+    # Added 2026-12-15. Bridge F handshakes with both its peers from its first
+    # commit, so it enters the count adopted rather than as another gap.
+    "bridges/audience_to_business.py",
     "bridges/venture_to_experiment.py",
     "bridges/experiment_to_reality.py",
     "bridges/reality_to_learning.py",
@@ -364,6 +367,10 @@ def _asymmetric_identity_is_only_one_edge_deep() -> tuple[bool, str]:
 #: above.
 _TRUST_HOPS: dict[str, tuple[tuple[str, str], ...]] = {
     "bridges/signal_to_venture.py": (
+        ("bridge_daleobanks", "kernel_gateway"),
+        ("bridge_wealthmachine", "kernel_gateway"),
+    ),
+    "bridges/audience_to_business.py": (
         ("bridge_daleobanks", "kernel_gateway"),
         ("bridge_wealthmachine", "kernel_gateway"),
     ),
@@ -592,7 +599,11 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # boundary and `tests/unit/test_routing_decision_contract.py` validates real
     # router output against it — including that an extra field fails, which is
     # what keeps it ONE contract rather than the first of two.
-    (37, "No marketplace. Bridge F has no implementation", _bridge_f_is_unimplemented),
+    # #37 re-pointed 2026-12-15: Bridge F now exists and halts at payment, so
+    # what is open is the external half — measured like every other claim the
+    # institution cannot settle alone. `_bridge_f_is_unimplemented` is kept as
+    # the regression probe.
+    (37, "Bridge F halts at payment", _no_external_reach),
     (39, "No account, ledger export, or reconciliation against a real balance",
      _no_external_reach),
     (55, "No restricted fund, no real obligation, no reconciliation", _no_external_reach),

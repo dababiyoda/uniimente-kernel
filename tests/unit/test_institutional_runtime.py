@@ -358,7 +358,10 @@ def test_booting_twice_resumes_one_chain_rather_than_starting_two(state_dir):
 #: showed it: two of the six are the closure harness, one is a deliberately
 #: self-contained command, and the three that remain need a composition root
 #: rather than an edit. Corrected here rather than left as a tidy number.
-RECORDED_EPHEMERAL_FALLBACK = 3
+RECORDED_EPHEMERAL_FALLBACK = 4
+#: 3 -> 4 on 2026-12-15: bridges/audience_to_business.py (Bridge F) joined,
+#: with its composition root Session.traverse_audience_to_business added in the
+#: same change — the correspondence test below would have refused it otherwise.
 
 #: Modules whose own ledger is correct and must NOT be migrated. Each is here
 #: for a stated reason, not to make a number smaller — and each was checked

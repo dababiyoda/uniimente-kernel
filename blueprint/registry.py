@@ -647,7 +647,7 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
 
     _b(37, Rung.BLUEPRINT, Reality.BLUEPRINT_ONLY, [
         _spec(f"{FBO}#6. Connect the Existing Disconnected Systems"),
-    ], ["No marketplace. Bridge F has no implementation."], Owner.FOUNDER),
+    ], ["No marketplace. Bridge F halts at payment: it runs every internal leg (authenticated signal, owned relationship, qualified evidence, authenticated opportunity, offer, governed validation) and stops, because no payment rail exists (#38); delivery and a verified customer outcome are unreachable."], Owner.FOUNDER),
 
     _b(38, Rung.EXERCISED, Reality.SIMULATED, [
         _spec(f"{FBO}#Bridge H: Revenue-to-Regeneration"),

@@ -170,6 +170,22 @@ class Session:
                      measure=measure, ledger=self.runtime.ledger, **kw)
         return self._record("C", result, before)
 
+    def traverse_audience_to_business(self, signal: dict, opportunity: dict,
+                                      offer: dict) -> "TraversalRecord":
+        """Bridge F over this session's durable ledger and shared mesh.
+
+        Reaches governed validation at best and halts at payment, always: no
+        payment rail exists and the founder's ruling prohibits the external
+        half. The record says so — completed False, proves_external_reality
+        False — rather than leaving it to be inferred.
+        """
+        from bridges.audience_to_business import run
+
+        before = len(self.runtime.ledger.records)
+        result = run(signal, opportunity, offer,
+                     ledger=self.runtime.ledger, mesh=self.mesh)
+        return self._record("F", result, before)
+
     def _record(self, bridge: str, result, before: int, *,
                 causal_depth: int | None = None) -> TraversalRecord:
         return TraversalRecord(

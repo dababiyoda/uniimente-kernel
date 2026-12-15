@@ -577,6 +577,106 @@ def instantiates(record: dict, spec: dict, *, registered_at: str | None = None) 
         provenance.get("ratification") == record["command_digest"] else None
 
 
+# -- answering the founder's words ---------------------------------------------------------------
+# S40.A4: "Why are we paying intelligence to rediscover this every time?" A ratified procedure whose taught
+# words are a format over its slots answers the founder's next words of that form before any template or
+# model: the words are read back into the slots and the run is rebuilt by ``instantiate`` (zero model calls).
+
+MIN_LITERAL_WORDS = 2       # words that are all slot (or nearly so) would answer anything; never treated as a match
+SLOT_PATTERN = {"integer": r"-?\d+", "number": r"-?\d+(?:\.\d+)?", "boolean": r"true|false",
+                "string": r"\S(?:.*?\S)?"}
+
+
+def words_template(record: dict) -> str | None:
+    """The procedure's taught words as a format over its slots, when every slot can be read back from them."""
+    workflow = record.get("workflow") or {}
+    expression = (workflow.get("skeleton") or {}).get("founder_expression")
+    if isinstance(expression, str):
+        template = _escape(expression)          # identical words in every run: the procedure takes no slot
+    elif isinstance(expression, dict) and set(expression) == {"$format"} and isinstance(expression["$format"], str):
+        template = expression["$format"]
+    else:
+        return None                             # a whole-text slot ({"$slot"}) would match any words at all
+    plain, literal = set(), []
+    last = 0
+    for match in TOKEN.finditer(template):
+        literal.append(template[last:match.start()])
+        last = match.end()
+        name = match.group(1)
+        if match.group(0) in ("{{", "}}"):
+            literal.append(match.group(0)[0])
+        elif name is None or name in BUILTIN_NAMES or name not in workflow.get("slots", {}):
+            return None                         # a run's mission id is new each time; an unknown token is not a slot
+        elif not match.group(2):
+            plain.add(name)
+    literal.append(template[last:])
+    if set(workflow.get("slots", {})) - plain:
+        return None                             # a slot the words never state cannot be read from them
+    if len(re.findall(r"[^\W\d_]{2,}", "".join(literal))) < MIN_LITERAL_WORDS:
+        return None
+    return template
+
+
+def _words_regex(template: str, declared: dict) -> re.Pattern:
+    parts, seen, last = [], set(), 0
+
+    def literal(text):
+        return re.escape(re.sub(r"\s+", " ", text))
+
+    for match in TOKEN.finditer(template):
+        parts.append(literal(template[last:match.start()]))
+        last = match.end()
+        token, name = match.group(0), match.group(1)
+        if token in ("{{", "}}"):
+            parts.append(re.escape(token[0]))
+        elif match.group(2):
+            parts.append(r"(?:.+?)")            # checked below by rendering the words back
+        elif name in seen:
+            parts.append(f"(?P={name})")
+        else:
+            seen.add(name)
+            parts.append(f"(?P<{name}>{SLOT_PATTERN[declared[name]['type']]})")
+    parts.append(literal(template[last:]))
+    return re.compile("".join(parts).replace(re.escape(" "), r"\s+"), re.I | re.S)
+
+
+def answers(record: dict, text: str) -> dict | None:
+    """The slot values when ``text`` is this ratified procedure's taught words with new inputs; otherwise None.
+
+    No model reads the words: the taught format is matched exactly (letter case and spacing aside), each value
+    must have its slot's type, and the words rendered back from the values must be the founder's words."""
+    template = words_template(record)
+    if template is None:
+        return None
+    text = " ".join(str(text).split())
+    declared = record["workflow"]["slots"]
+    match = _words_regex(template, declared).fullmatch(text)
+    if match is None:
+        return None
+    slots = {}
+    for name, slot in declared.items():
+        raw = match.group(name)
+        kind = slot["type"]
+        slots[name] = {"integer": lambda v: int(v), "boolean": lambda v: v.lower() == "true",
+                       "number": lambda v: float(v) if "." in v else int(v), "string": lambda v: v}[kind](raw)
+    try:
+        _check_slots(declared, slots)
+        rendered = " ".join(render(template, slots).split())
+    except SopError:
+        return None
+    return slots if rendered.casefold() == text.casefold() else None
+
+
+def answering(procedures: dict, text: str) -> list[dict]:
+    """Every ratified procedure (procedure_id -> ratification record) whose taught words ``text`` restates."""
+    out = []
+    for pid in sorted(procedures):
+        slots = answers(procedures[pid], text)
+        if slots is not None:
+            out.append({"procedure_id": pid, "record": procedures[pid], "slots": slots})
+    return out
+
+
 # -- measurement --------------------------------------------------------------------------------
 
 def _mission_costs(journal: Journal) -> dict:

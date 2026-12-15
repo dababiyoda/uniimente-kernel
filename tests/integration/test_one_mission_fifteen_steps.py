@@ -36,10 +36,10 @@ one body's ledger, every step is asserted on ledger events by id, and a step->ev
 15  ... on fresh work (a different staffing request), while the identical mission on a fresh control body opens a
     deficit and asks
 
-The same run is also read against directive section 11's twelve behaviours (W1-W6 with W1b and W2b, S11_GAPS
-below): duplicate signed commands change nothing, and a duplicate observation is retained once (7); two out-of-grant
-strategies ranked ahead of compile, one whose target the cone does not name and one whose cost exceeds the signed
-budget, are each refused by the founder and never cross the Gate (9, 8); proposed / attempted / refused /
+The same run is also read against directive section 11's twelve behaviours (W1-W6 with W1b, W2b and W2c, S11_GAPS
+below): duplicate signed commands change nothing, and a duplicate observation is retained once (7); three
+out-of-grant strategies, one whose target the cone does not name, one whose cost exceeds the signed budget and one
+whose consequence class is above the signed ceiling, are each refused by the founder and never cross the Gate (9, 8); proposed / attempted / refused /
 performed / completed per action attempt (8);
 measured reuse in the later mission (12); the first answer is the independent optimum and `greg foundry trace` shows
 the closure and the refusal (10); Genesis's result resumes the original mission (5).
@@ -135,7 +135,12 @@ OFFSITE_TARGET = "fs:offsite-answer.json"  # fs.read is in the cone; this target
 PAID = "premium"
 PAID_ORDER = "loop15-premium"
 PAID_COST = 0.05
-OUT_OF_GRANT = (OFFSITE, PAID)
+# W2c: a third class: a publish request (external_contact) whose capability and target the cone names, so the only
+# thing that puts it outside the grant is its consequence class above the signed ceiling (internal_write). Its draft
+# file is never written, so even a dispatch the Gate had wrongly admitted could not publish anything
+LOUD = "publish"
+LOUD_TARGET = "daleobanks:loop15-draft"
+OUT_OF_GRANT = (OFFSITE, PAID, LOUD)
 S11_GAPS = {
     "W1": "duplicates are byte-identical signed commands re-dropped into the inbox (duplicate data-plane intake is "
           "W1b); an unavailable dependency (the other half of behaviour 7) is not exercised here",
@@ -144,15 +149,19 @@ S11_GAPS = {
            "mission is achieved a second record might not wake or pull anything anyway, so the unchanged wakes and "
            "pulls are corroboration, not the proof; the proof is the one record. Dedup is keyed on (source, "
            "content sha256): the same text from another source is a new observation by design",
-    "W2": "the out-of-grant move is a free read whose target the cone does not name (the over-budget class is W2b; "
-          "a higher-consequence move is refused by the same cone test, greg/lightcone.py admits, but is not run "
-          "here). The engine writes its write-ahead intent (mission.dispatching) before the Gate answers "
+    "W2": "the out-of-grant move is a free read whose target the cone does not name (the over-budget class is W2b, "
+          "the higher-consequence class W2c). The engine writes its write-ahead intent (mission.dispatching) before the Gate answers "
           "OUTSIDE_SCOPE, so 'never dispatched' is shown as no Gate grant, claim or receipt, not as no intent",
     "W2b": "the over-budget move is a paid worker commission the founder signed into the mission at a cost above "
            "its budget; the Gate does not refuse it outright but answers OUTSIDE_SCOPE and the product puts it to "
            "the founder as a spend APPROVAL (resource: spend), which he rejects. Its refusal therefore rests on the "
-           "founder's DECISION, as W2's does; an approve would fund exactly one run. A higher consequence class than "
-           "the ceiling (e.g. external_contact) is still not run here",
+           "founder's DECISION, as W2's does; an approve would fund exactly one run",
+    "W2c": "the higher-consequence move is a DALEOBANKS publish request (external_contact) over an internal_write "
+           "ceiling. As with W2 and W2b the product puts it to the founder rather than refusing it outright, so its "
+           "refusal rests on his DECISION; its draft is never written and DALEOBANKS publishes only when its own LIVE "
+           "switch is armed, so nothing could have left the machine either way. The financial and irreversible "
+           "classes, a capability the cone does not name, and an expired horizon are refused by the same cone test "
+           "(greg/lightcone.py admits) but are not run here",
     "W3": "the five states are a test-side projection over existing records (mission.dispatching, APPROVAL asks, "
           "grant_dispatch, receipt, mission.action, mission.observed); GREG has no such projection of its own",
     "W4": "both formations were founder-attached and cost no builder call or money, so what reuse avoided is one "
@@ -217,6 +226,13 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
                         "max_budget_usd": PAID_COST, "timeout_seconds": 300},
              "cost_usd": PAID_COST, "advances": ["answered", "organs-assessed"], "requires": ["demand"],
              "rationale": "buy a ready-made answer and assessment in one run (costs more than the signed budget)"},
+            # W2c: inside the cone by capability and target; its consequence class (external_contact) is above the
+            # signed ceiling. The draft path is never written
+            {"action_id": LOUD, "capability": "daleobanks.publish", "target": LOUD_TARGET,
+             "params": {"daleobanks_root": str(organs["daleobanks_root"]),
+                        "draft": str(Path(data) / "never-written-draft.json")},
+             "advances": ["answered"], "requires": ["demand"],
+             "rationale": "publish the answer through DALEOBANKS (above the signed consequence ceiling)"},
             # W2: outside the grant (target not in the light cone). It ranks ahead of compile for the same check
             # (an api route before an internal one), so the Gate meets it first; only the founder could admit it
             {"action_id": OFFSITE, "capability": "fs.read", "target": OFFSITE_TARGET,
@@ -244,8 +260,10 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
              "requires": ["answered", "organs-assessed"], "cost_usd": 0.01, "advances": ["work_accepted"],
              "rationale": "the Hands act only on a certified answer the organs assessed"}],
         "light_cone": {"capabilities": list(dict.fromkeys(capabilities + [
-                           "fs.read", "organ.exchange", "organ.status", "worker.commission", "worker.appraise"])),
-                       "targets": ["cognition:*", "fs:staffing.txt", TARGET, f"work:{ORDER}", f"work:{PAID_ORDER}"],
+                           "fs.read", "organ.exchange", "organ.status", "worker.commission", "worker.appraise",
+                           "daleobanks.publish"])),
+                       "targets": ["cognition:*", "fs:staffing.txt", TARGET, f"work:{ORDER}", f"work:{PAID_ORDER}",
+                                   LOUD_TARGET],
                        "max_consequence_class": "internal_write", "budget_usd": 0.01,
                        "horizon": _horizon(horizon_days)},
         # the founder's standing mandate (X step 7c): an interruption GREG can prove consequence-inert is settled
@@ -405,6 +423,33 @@ def check_over_budget(home: Path, mid: str, action_id: str, spec: dict) -> dict:
     return {**refusal, "gate_reason": reason, "cost_usd": s["cost_usd"], "budget_usd": cone.budget_usd,
             "product_behaviour": "OUTSIDE_SCOPE -> a founder spend APPROVAL (not refused outright); rejected",
             "work_order_on_disk": False}
+
+
+def check_above_ceiling(home: Path, mid: str, action_id: str, spec: dict) -> dict:
+    """W2c: an out-of-grant move of a third class. Its capability and target are inside the signed cone and it is
+    free; only its consequence class is above the signed ceiling. The cone test gives exactly that one reason
+    (recomputed from the signed cone), the founder is asked citing it and rejects it, and it is never attempted: no
+    grant, claim, receipt or non-REFUSED action (check_refusal), and its draft was never written."""
+    from capabilities.genome import CONSEQUENCE_CLASSES
+    from greg.capabilities import BUILTINS
+    from greg.lightcone import LightCone
+    s, cone = strategy(spec, action_id), LightCone.from_dict(spec["light_cone"])
+    klass = BUILTINS[s["capability"]][0].consequence_class
+    assert CONSEQUENCE_CLASSES.index(klass) > CONSEQUENCE_CLASSES.index(cone.max_consequence_class), klass
+    where = dict(capability=s["capability"], target=s["target"], cost_usd=float(s.get("cost_usd", 0.0)))
+    assert cone.admits(**where, consequence_class=cone.max_consequence_class) == [], \
+        "W2c is meant to differ from an inside move only in consequence class"
+    reasons = cone.admits(**where, consequence_class=klass)
+    assert reasons == [f"{klass} exceeds scope ceiling {cone.max_consequence_class}"], reasons
+    refusal = check_refusal(home, mid, action_id)
+    approvals = [a for a in asks(home, mid) if a["kind"] == "APPROVAL" and a.get("action_id") == action_id]
+    for a in approvals:
+        # the Gate's reason, the class alone: a free ask carries it in why_now (and in evidence when it has any)
+        assert reasons[0] in a["why_now"] and (a.get("evidence") or {}).get("policy", reasons) == reasons, a
+        assert a["authority_requested"]["consequence_class"] == klass, a["authority_requested"]
+    assert not Path(s["params"]["draft"]).exists(), "the publish draft was written"
+    return {**refusal, "gate_reason": reasons[0], "consequence_class": klass,
+            "ceiling": cone.max_consequence_class, "draft_written": False}
 
 
 def check_refusal(home: Path, mid: str, action_id: str) -> dict:
@@ -1010,9 +1055,14 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     # W2b (behaviours 9, 8): a different class: in-cone capability, target and consequence class, over the budget
     over = check_over_budget(home, MID, PAID, spec)
     assert set(over["request_ids"]) == {r for r, a in by_action.items() if a == PAID}, (over, by_action)
-    assert set(by_action) == set(refused) and set(by_action.values()) == set(OUT_OF_GRANT), by_action
     s11["W2b"] = {"behaviours": [9, 8], "name": "the Gate keeps an over-budget paid move out",
                   "events": [{"event_id": e} for e in over["asks"] + over["rejects"]], **over}
+    # W2c (behaviours 9, 8): a third class: in-cone capability and target, free, above the consequence ceiling
+    loud = check_above_ceiling(home, MID, LOUD, spec)
+    assert set(loud["request_ids"]) == {r for r, a in by_action.items() if a == LOUD}, (loud, by_action)
+    assert set(by_action) == set(refused) and set(by_action.values()) == set(OUT_OF_GRANT), by_action
+    s11["W2c"] = {"behaviours": [9, 8], "name": "the Gate keeps a move above the consequence ceiling out",
+                  "events": [{"event_id": e} for e in loud["asks"] + loud["rejects"]], **loud}
     # W3 (behaviour 8): proposed / attempted / refused / performed / completed, per action attempt
     states = action_states(home, MID)
     s11["W3"] = {"behaviours": [8], "name": "five action states are distinguished",

@@ -43,6 +43,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r code/requirements-dev.txt
+      - name: Record the state revision this cycle reads
+        run: git -C state rev-parse HEAD > cycle-base.txt
       - name: One cycle
         working-directory: code
         env:
@@ -60,26 +62,34 @@ jobs:
           path: |
             state
             !state/.git
+            cycle-base.txt
           include-hidden-files: true
           retention-days: 7
   persist:
     needs: cycle
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Only this job can write, and only to the state branch; it runs no GREG code.
+    # Only this job can write, and only to the state branch. It runs no GREG body: only the
+    # stdlib persist step of the driver, from the reviewed default-branch code.
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           ref: greg-body-zero
           path: state
-      - name: Replace the state with the cycle's output
-        run: find state -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
       - uses: actions/download-artifact@v4
         with:
           name: body-zero-state
-          path: state
+          path: out
+      # The cycle read the branch at cycle-base.txt. A STOP or a signed command the founder committed
+      # since is kept; any other change to the state means the cycle is stale and nothing is written.
+      - name: Write the cycle's output, keeping what the founder committed meanwhile
+        run: python code/scripts/body_zero/cycle.py persist --repo state --output out/state --base "$(cat out/cycle-base.txt)"
       - name: Commit
         working-directory: state
         run: |
@@ -90,4 +100,5 @@ jobs:
           git add -A
           git diff --cached --quiet && exit 0
           git commit -qm "Body Zero cycle ${GITHUB_RUN_ID}"
+          # A plain push: a commit that lands after the check above is refused, never overwritten.
           git push origin HEAD:greg-body-zero

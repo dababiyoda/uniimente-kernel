@@ -145,3 +145,107 @@ def test_refuses_a_state_holding_a_private_key_and_a_host_without_keys(world):
 def test_bootstrap_creates_one_body_only(world):
     with pytest.raises(cycle.CycleError, match="exactly once"):
         cycle.bootstrap(world["state"], world["tmp"] / "other-home", "00" * 32, [])
+
+
+# --- Persisting a cycle without losing what the founder committed while it ran -------------------
+# The workflow reads the state branch at one revision and writes it back after the cycle. A STOP or a
+# signed command committed in between used to be deleted by that write (the persist job replaced the
+# whole tree with the cycle's output). cycle.persist binds the write to the revision the cycle read.
+
+GIT = ["-c", "user.name=t", "-c", "user.email=t@t"]
+
+
+def state_branch(world):
+    """The state directory as the greg-body-zero branch: a git repository the founder commits to."""
+    repo = world["state"]
+    subprocess.run(["git", "-C", str(repo), *GIT, "init", "-q", "-b", "greg-body-zero"], check=True)
+    commit(repo, "bootstrap")
+    return repo
+
+
+def commit(repo, message):
+    subprocess.run(["git", "-C", str(repo), *GIT, "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), *GIT, "commit", "-qm", message, "--allow-empty"], check=True)
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, check=True).stdout.strip()
+
+
+def checkout_for_cycle(world, repo):
+    """What the cycle job sees: a copy of the branch at one revision, and that revision."""
+    base = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, check=True).stdout.strip()
+    view = world["tmp"] / "runner-state"
+    if view.exists():
+        shutil.rmtree(view)
+    shutil.copytree(repo, view, ignore=shutil.ignore_patterns(".git"))
+    return view, base
+
+
+def run_on(world, state):
+    fresh_host(world)
+    return cycle.run_cycle(state, world["home"], max_ticks=2, tick_seconds=1, environ=world["env"])
+
+
+def test_a_stop_committed_mid_cycle_survives_the_write_and_stops_the_next_cycle(world):
+    sign_mission(world)
+    repo = state_branch(world)
+    view, base = checkout_for_cycle(world, repo)
+    ran = run_on(world, view)
+    assert ran["outcome"] == "ran"
+    (repo / "home" / "STOP").write_text("founder stop, committed while the cycle ran\n")
+    commit(repo, "STOP")
+
+    out = cycle.persist(repo, view, base)
+    assert out["kept_from_founder"] == ["home/STOP"]
+    assert (repo / "home" / "STOP").read_text().startswith("founder stop")
+    assert (repo / "cycles.jsonl").read_text().count("\n") == 1, "the cycle's own record was lost"
+    commit(repo, "cycle")
+
+    view, _ = checkout_for_cycle(world, repo)
+    assert run_on(world, view)["outcome"] == "stopped"
+
+
+def test_a_command_committed_mid_cycle_is_kept_and_a_removed_stop_stays_removed(world):
+    repo = state_branch(world)
+    (repo / "home" / "STOP").write_text("stop\n")
+    commit(repo, "STOP")
+    view, base = checkout_for_cycle(world, repo)
+    assert run_on(world, view)["outcome"] == "stopped"
+    # While that cycle ran, the founder resumed the body and sent it a mission.
+    (repo / "home" / "STOP").unlink()
+    sign_mission(world)   # writes into the repo's home/inbox
+    commit(repo, "resume and command")
+    out = cycle.persist(repo, view, base)
+    assert "home/STOP" in out["kept_from_founder"]
+    assert any(p.startswith("home/inbox/") for p in out["kept_from_founder"])
+    assert not (repo / "home" / "STOP").exists(), "the stale cycle revived a STOP the founder removed"
+    commit(repo, "cycle")
+    view, _ = checkout_for_cycle(world, repo)
+    resumed = run_on(world, view)
+    assert resumed["outcome"] == "ran" and resumed["deliveries"], "the mid-cycle command was lost"
+
+
+def test_a_stale_cycle_is_refused_when_the_bodys_own_state_moved(world):
+    repo = state_branch(world)
+    view, base = checkout_for_cycle(world, repo)
+    run_on(world, view)
+    # Another writer (a second runner, a restored backup) advanced the body's ledger meanwhile.
+    with open(repo / "home" / "ledger.jsonl", "a") as fh:
+        fh.write("{}\n")
+    head = commit(repo, "another writer")
+    with pytest.raises(cycle.CycleError, match="stale write"):
+        cycle.persist(repo, view, base)
+    assert subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True,
+                          text=True).stdout == "", "a refused write changed the checkout"
+    assert subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True,
+                          text=True).stdout.strip() == head
+
+
+def test_persist_refuses_an_unknown_base_and_a_private_file(world):
+    repo = state_branch(world)
+    view, base = checkout_for_cycle(world, repo)
+    with pytest.raises(cycle.CycleError, match="base revision"):
+        cycle.persist(repo, view, "0" * 40)
+    (view / "home" / "witness.key").write_bytes(b"x" * 32)
+    with pytest.raises(cycle.CycleError, match="private files"):
+        cycle.persist(repo, view, base)

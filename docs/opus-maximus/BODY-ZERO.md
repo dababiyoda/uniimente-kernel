@@ -20,6 +20,7 @@ The body runs only what the founder signed. Nothing else is accepted: the body v
 | Survives the session and the host | every cycle starts from an empty home; identity and missions come from the state branch | `test_mission_outlives_the_host_and_the_chain_continues` |
 | Recovers from a kill | the state is written only after a cycle finishes; a killed cycle loses only its own work, and the next cycle continues the same verified chain | `test_a_cycle_killed_mid_run_loses_only_itself` (SIGKILL mid-run) |
 | Dependable stop | `home/STOP` committed to the state branch: the next cycle runs nothing. Also: repository variable off, or disable the workflow | `test_a_committed_stop_stops_the_body` |
+| A write never loses the founder's | The cycle records the state revision it read; `cycle.py persist` keeps a `home/STOP` or `home/inbox/` change committed while the cycle ran (a removed STOP stays removed) and refuses the whole write if anything else in the state moved. The push is a plain fast-forward | `test_a_stop_committed_mid_cycle_survives_the_write_and_stops_the_next_cycle`, `test_a_command_committed_mid_cycle_is_kept_and_a_removed_stop_stays_removed`, `test_a_stale_cycle_is_refused_when_the_bodys_own_state_moved` |
 | Private keys never published | the driver refuses a state holding a `.pem`, `.key` or `secrets.json`, before and after the run; the workflow checks again before handing the state on, and the commit job checks a third time | `test_refuses_a_state_holding_a_private_key_and_a_host_without_keys` |
 | The body holds no write token | the job that runs GREG has `contents: read`; a second job with write permission runs no GREG code and only commits the state | workflow permissions |
 | Measured cost | each cycle records CPU seconds, wall seconds and ledger growth in `cycles.jsonl` | `cycles.jsonl` rows |
@@ -76,3 +77,12 @@ Read the briefs under `home/deliveries/briefs` on the branch. To stop the body, 
   founder's own key custody.
 - The workflow file itself has not run. Its first execution happens after activation, so the first `cycles.jsonl` row
   is its acceptance.
+
+## Stop latency (open)
+
+A STOP committed to the branch takes effect at the next scheduled cycle: up to about an hour, longer
+if GitHub delays the schedule. A cycle already running finishes its bounded ticks (at most 6 x 5 s of
+work, inside a 30-minute job limit). The founder's target is under sixty seconds from his action to
+confirmed enforcement; this host does not meet it. Disabling the workflow or setting `GREG_BODY_ZERO`
+off prevents the next cycle but does not cancel a running one (cancelling the run does). Nothing here
+is a phone stop.

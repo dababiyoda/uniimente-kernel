@@ -24,6 +24,7 @@ to stop. This driver signs nothing, holds no founder key and grants nothing.
 
     python scripts/body_zero/cycle.py bootstrap --state DIR --home PATH --founder-pubkey HEX --read-root DIR...
     python scripts/body_zero/cycle.py run --state DIR --home PATH [--max-ticks N] [--tick-seconds S]
+    python scripts/body_zero/cycle.py persist --repo STATE_CHECKOUT --output CYCLE_STATE --base SHA
 """
 from __future__ import annotations
 
@@ -47,6 +48,9 @@ PRIVATE = ("device_ed25519.pem", "witness.key", "secrets.json")
 TRANSIENT = ("ledger.jsonl.lock",)
 KEY_ENV = {"device_ed25519.pem": "GREG_BODY_DEVICE_KEY_B64", "witness.key": "GREG_BODY_WITNESS_KEY_B64"}
 TOKEN_ENV = "GREG_GITHUB_TOKEN"
+# What the founder may write into the state branch while a cycle runs. Everything else in the
+# state is the body's own, and a cycle that finds it changed refuses to persist.
+FOUNDER_WRITABLE = ("home/STOP", "home/inbox/")
 SCHEMA = "greg-body-zero-cycle/1"
 
 
@@ -171,6 +175,59 @@ def run_cycle(state: Path, home: Path, *, max_ticks: int, tick_seconds: float, e
     return record
 
 
+def _git(repo: Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if done.returncode:
+        raise CycleError(f"git {' '.join(args[:2])} failed: {done.stderr.strip()[-500:]}")
+    return done.stdout
+
+
+def _founder_writable(path: str) -> bool:
+    return path == FOUNDER_WRITABLE[0] or path.startswith(FOUNDER_WRITABLE[1])
+
+
+def persist(repo: Path, output: Path, base: str) -> dict:
+    """Write one cycle's output into the state branch checked out at ``repo`` without losing
+    anything the founder committed while the cycle ran.
+
+    ``base`` is the state revision the cycle read. If the branch has moved since, only the
+    founder-writable paths (``home/STOP`` and ``home/inbox/``) may have changed: the cycle's output
+    is written and every such path is then set to the branch head, so a STOP, a new command or a
+    deleted STOP that arrived mid-cycle is kept exactly as the founder left it. Any other change
+    means the cycle's view of the state is stale: nothing is written. The push that follows is a
+    plain fast-forward, so a commit landing after this check is refused, never overwritten."""
+    head = _git(repo, "rev-parse", "HEAD").strip()
+    known = subprocess.run(["git", "-C", str(repo), "cat-file", "-t", base or "-"], capture_output=True, text=True)
+    if not base or known.stdout.strip() != "commit":
+        raise CycleError(f"the cycle's base revision {base!r} is not in the state branch")
+    moved = [p for p in _git(repo, "diff", "--name-only", "--no-renames", base, head).splitlines() if p]
+    stale = [p for p in moved if not _founder_writable(p)]
+    if stale:
+        raise CycleError(f"the state changed outside the founder's paths while the cycle ran: {stale}; "
+                         "refusing a stale write")
+    leaked = private_files(output)
+    if leaked:
+        raise CycleError(f"private files in the cycle's output: {leaked}; nothing is persisted")
+    for child in repo.iterdir():
+        if child.name != ".git":
+            shutil.rmtree(child) if child.is_dir() and not child.is_symlink() else child.unlink()
+    for child in output.iterdir():
+        if child.name == ".git":
+            continue
+        target = repo / child.name
+        shutil.copytree(child, target, symlinks=True) if child.is_dir() else shutil.copy2(child, target)
+    present = set(_git(repo, "ls-tree", "-r", "--name-only", head).splitlines())
+    for path in moved:
+        target = repo / path
+        if path in present:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(subprocess.run(["git", "-C", str(repo), "show", f"{head}:{path}"],
+                                              capture_output=True, check=True).stdout)
+        elif target.exists():
+            target.unlink()
+    return {"base": base, "head": head, "kept_from_founder": sorted(moved)}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -185,10 +242,16 @@ def main(argv=None) -> int:
     r.add_argument("--home", required=True, type=Path)
     r.add_argument("--max-ticks", type=int, default=6)
     r.add_argument("--tick-seconds", type=float, default=5.0)
+    p = sub.add_parser("persist", help="write a cycle's output into the state branch, keeping founder writes")
+    p.add_argument("--repo", required=True, type=Path)
+    p.add_argument("--output", required=True, type=Path)
+    p.add_argument("--base", required=True)
     args = parser.parse_args(argv)
     try:
         if args.cmd == "bootstrap":
             out = bootstrap(args.state, args.home, args.founder_pubkey, args.read_root, args.deliver_root)
+        elif args.cmd == "persist":
+            out = persist(args.repo, args.output, args.base)
         else:
             out = run_cycle(args.state, args.home, max_ticks=args.max_ticks, tick_seconds=args.tick_seconds)
     except CycleError as exc:

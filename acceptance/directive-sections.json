@@ -214,7 +214,8 @@
    "id": "S5-A",
    "title": "One disposition index: every material path has exactly one current section-5 disposition",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 5",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/s5-a-w2-20261215 (draft PR into claude/greg-full-machine-completion-whgiee): the section5_index of docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json translates the metabolism dispositions, the inheritance archives and index-only rows into the section-5 vocabulary, and greg/path.py disposition_index resolves every tracked kernel file and every recorded path to exactly one current disposition; tests/unit/test_section5_disposition_index.py"
   },
   {
    "id": "S7-A",
@@ -869,16 +870,18 @@
       "greg/path.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_platform.py::test_guardrail_repository_metabolism_is_classified_without_destroying_history"
+      "tests/unit/test_greg_platform.py::test_guardrail_repository_metabolism_is_classified_without_destroying_history",
+      "tests/unit/test_section5_disposition_index.py::test_every_material_path_has_exactly_one_current_section5_disposition",
+      "tests/unit/test_section5_disposition_index.py::test_the_current_disposition_is_the_latest_record_not_the_first",
+      "tests/unit/test_section5_disposition_index.py::test_a_material_path_without_a_disposition_is_refused",
+      "tests/unit/test_section5_disposition_index.py::test_two_current_dispositions_for_one_path_are_refused",
+      "tests/unit/test_section5_disposition_index.py::test_a_stale_or_mistranslated_disposition_is_refused",
+      "tests/unit/test_section5_disposition_index.py::test_archive_is_only_an_archived_placement_and_never_silent",
+      "tests/unit/test_section5_disposition_index.py::test_no_blanket_row_can_account_for_everything"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Dispositions live in several vocabularies and files; no single index gives every material path one disposition",
-      "unit": "S5-A"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S5.A2",

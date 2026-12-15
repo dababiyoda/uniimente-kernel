@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 
 from capabilities.genome import CONSEQUENCE_CLASSES
+from foundry.systems.refusals import refusal_recorder
 
 TYPES = {"str": str, "int": int, "float": (int, float), "bool": bool, "list": list, "dict": dict}
 
@@ -32,8 +33,8 @@ class LinkError(ValueError):
 
 
 def _op_class(system: int, op: str) -> str:
-    from foundry.systems import module
-    mod = module(system)
+    from foundry.systems import module_for
+    mod = module_for(system, op)
     if op in mod.QUERY_OPS:
         return "read_only"
     if op in mod.APPLY_OPS:
@@ -93,7 +94,7 @@ def link(stages: list[dict], *, initial: dict | None = None, registry_root: Path
 
 def run(plan: dict, root: Path, *, ceiling: str, initial: dict | None = None) -> dict:
     """Execute a linked plan under an authority ceiling; each stage gets its own store."""
-    from foundry.systems import module
+    from foundry.systems import module_for
     relinked = link(plan["stages"], initial=initial)
     if relinked["plan_hash"] != plan["plan_hash"]:
         raise LinkError("plan changed after linking")
@@ -102,7 +103,7 @@ def run(plan: dict, root: Path, *, ceiling: str, initial: dict | None = None) ->
     ctx, trace = dict(initial or {}), []
     for i, stage in enumerate(plan["stages"]):
         name = stage.get("name") or f"stage-{i}"
-        mod = module(int(stage["system"]))
+        mod = module_for(int(stage["system"]), stage["op"])
         op = mod.QUERY_OPS.get(stage["op"]) or mod.APPLY_OPS[stage["op"]]
         args = json.loads(json.dumps(stage.get("args", {})))
         for arg, key in stage.get("bind", {}).items():
@@ -155,13 +156,7 @@ def exercise(root) -> dict:
     root = Path(root)
     plan = link(demo_stages())
     result = run(plan, root / "run", ceiling="read_only")
-    refusals = {}
-    def refused(label, fn):
-        try:
-            fn()
-            refusals[label] = False
-        except LinkError as exc:
-            refusals[label] = str(exc)
+    refusals, refused = refusal_recorder(LinkError, accepted=False)
     bad = demo_stages()
     bad[1]["needs"] = {"trust": "list"}
     refused("type_mismatch", lambda: link(bad))

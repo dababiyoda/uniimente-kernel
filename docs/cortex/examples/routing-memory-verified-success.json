@@ -1,0 +1,40 @@
+{
+  "attribution": [
+    {
+      "method": "cortex.formal.z3",
+      "role": "final_answer",
+      "uncertainty": "low"
+    },
+    {
+      "method": "cortex.verifier.adversarial",
+      "role": "flaw_detection",
+      "uncertainty": "medium"
+    }
+  ],
+  "authorization_ref": null,
+  "competence_update": {
+    "after": 0.7778,
+    "before": 0.5,
+    "bounded": true,
+    "changes": "ordering among eligible routes only",
+    "delta": 0.2778,
+    "weight": 1.0
+  },
+  "conditions": [],
+  "consequence_class": "internal_write",
+  "geometry": "constraint_feasibility",
+  "method": "cortex.formal.z3",
+  "method_version": "0.2.0",
+  "outcome_provenance": {
+    "kind": "external_observation",
+    "ref": "example: schedule executed as proved",
+    "validation_status": "externally_verified"
+  },
+  "outcome_status": "verified_success",
+  "policy_version": "cortex-route-policy/0.2.2",
+  "problem_id": "H-F01",
+  "receipt_id": "sha256:4652ddb1d00907bdda1f4c9f8b1a9ac4f0e55ce75050f7ae209e4b96353675b5",
+  "recommendation": "recommend",
+  "record_id": "sha256:e0ed44f957f84c16469a65e627e08b802946e65203b93a22094652fb9e824a27",
+  "rollback_ref": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+}

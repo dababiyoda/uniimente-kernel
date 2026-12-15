@@ -75,10 +75,64 @@ plain types.
 | An outbox mediator changes the event it was shown | corrupted the staged record (hash mismatch) | changes only its copy; the staged fact is written |
 | The ledger's private list altered (`ledger._records`) | detected at the next read or append | detected at once by any explicit `verify_chain()`; on the hot path at its next full reconstruction (≤ 300 s), or immediately if the record is new or the verified tail changed |
 | Conflicting event identity in history | refused | refused, and keeps being refused |
+| A Consequence Gate commit on altered history | refused at the witness append (every append re-verified the chain) | refused at the witness append: a Commit Witness is appended only onto a chain reconstructed whole (added at the installed-body merge, below) |
 
 The one thing given up: code inside the process that alters the ledger's private list can be served by
 the hot path for up to 300 s. Code that can do that can also replace `verify_chain` itself, so the old
 check did not stop it either. A reader's bug can no longer corrupt history at all.
+
+### The commit path still verifies the whole chain (installed-body merge, 2026-10-14)
+
+Checked when this change was merged onto the convergence line: `policy/consequence_gate.py` had relied
+on `append()` to re-verify the chain, so after this change its commit path verified only new records. An
+old record altered in memory could then be extended by a witness, a dispatch claim and an executed
+effect for up to 300 s.
+
+The repair is in the ledger. `append()` reconstructs the whole chain before it writes a Commit Witness
+(`COMMIT_RECORD_TYPES = ("witness",)`). The witness is the Gate's durability boundary: step 9, before
+the dispatch claim and the executor. On a broken chain the witness append raises `ValueError` (for
+example "payload hash mismatch at seq 1"), the same failure the pre-incremental `append()` raised, and
+nothing is witnessed, claimed or executed.
+
+The Gate's own source stays byte-identical because it is a reviewed, hash-bound subject
+(`evolution/repair/subjects.py` SR-002). A first version of this repair edited the Gate and broke that
+binding: `tests/unit/test_repair_harness.py`, `test_repair_adapters.py` and `test_shared_compatibility.py`
+failed. Learning a new fingerprint is exactly what those tests forbid.
+
+Evidence:
+
+- `tests/unit/test_consequence_gate.py::test_tampering_an_old_retained_record_refuses_the_next_commit`
+  failed before the repair (the executor ran on altered history).
+- `tests/unit/test_ledger_incremental_verification.py::test_a_commit_witness_is_appended_only_onto_a_wholly_verified_chain`
+  pins the rule at the ledger.
+- The mutation check (`scripts/ci/check_cortex_mutants.py`, group "evidence chain at commit") reverts the
+  witness to the incremental check and must be caught.
+
+The budget reservation made at step 8 is not released when the witness append raises. It is in-memory
+state of a process whose evidence plane has just refused to continue.
+
+Where the whole chain is reconstructed now:
+
+- on open;
+- on every explicit `verify_chain()` (tribunal, appraisal, anchor, artifacts, disclosure packages);
+- at every Commit Witness, that is, every Consequence Gate commit;
+- in the separate-process appraiser, which opens the file read-only (a full reconstruction) and then
+  calls `verify_chain()` again;
+- on the hot path, at least every 300 s.
+
+**Residual, stated plainly:**
+
+- Appends and spine reads outside a Gate commit can be served altered in-memory history for up to 300 s.
+  This covers event emission, journal replays, console and Mission Control projections, and path
+  predicates. Altered history can mislead a projection inside that window. It can never be committed
+  as a consequence, and it never reaches the file on disk.
+- A full verification costs about 37 ms at 5,000 records and 128 ms at 20,000 (this container). A body
+  pays it once per Gate commit, and GREG's sensor observations are Gate commits. A mission observing
+  every 60 s therefore pays one full verification per observation. That is about 46 times less than
+  before this change (46 full verifications per tick), but it still grows linearly with history.
+- Making commits cheaper on very large ledgers (for example, verifying only non-read-only commits in
+  full, or adding a rolling digest) would trade guarantee for speed again. That is a founder decision and
+  is not taken here.
 
 ## Evidence
 
@@ -226,6 +280,12 @@ Options, each an evidence-plane decision:
    path. A lighter path for read-only observation changes governance, so it is not an engineering call.
 
 None is built here. Two changes to the evidence plane are already waiting for your review.
+
+**Update 2026-11-13 (whiteboard W5):** option 1 has since been built (#211, in #196 from `50cf3f75`;
+`docs/collaboration/FINDING-BODY-MEMORY-2026-10-28.md`). It halved growth (2,624 to 1,373 B of resident memory per
+retained record) but did not bound it: on #196 `f383fd26` a body still grows 1,240 B per record, about 23 MB a day for
+the minutely holding mission (`docs/evidence/ledger-memory-w5-2026-11-13/`). The protocol outcome and the next
+experiment are in `docs/collaboration/deliberation-w5-ledger-memory-20261113.json`.
 
 ## Rollback
 

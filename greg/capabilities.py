@@ -17,6 +17,8 @@ Computer-use route preference (structured before visual):
 from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
+import codecs
+import errno
 import glob
 import hashlib
 from html.parser import HTMLParser
@@ -24,12 +26,16 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.parse
 import urllib.request
 
 from capabilities.genome import AuthorityEnvelope, CapabilityGenome, GenomeRegistry, CONSEQUENCE_CLASSES
+from greg import egress, isolation
 
 ROUTES = ("api", "app_integration", "cli", "browser", "os_automation", "visual", "internal")
 # Spider-Web Compounding Rule (INTENT-2026-09-25-SPIDER-WEB-COMPOUNDING): every
@@ -47,7 +53,28 @@ KERNEL_ROOT = Path(__file__).resolve().parents[1]
 
 
 class CapabilityError(RuntimeError):
-    """Capability unavailable, malformed, outside its manifest or failed."""
+    """Capability unavailable, malformed, outside its manifest or failed.
+
+    ``failure_class`` says what failed, typed where the failure is raised and never read back from
+    the message (evolution.failure_analysis.FAILURE_CLASSES): ``executor_error`` (the capability
+    itself), ``transient`` (the host or infrastructure: a timeout, unavailable isolation),
+    ``budget_exceeded`` (a resource ceiling). Only ``executor_error`` is evidence against the
+    capability; Genesis never quarantines or re-forms one for an outage. Untyped (None) is the
+    default: most refusals are of the request or the world (bad input, a path outside the roots, a
+    file over a ceiling), and a default must never count against a working capability; for those
+    genesis.is_capability_fault reads only its explicit capability-fault wording."""
+
+    def __init__(self, *args, failure_class: str | None = None):
+        from evolution.failure_analysis import FAILURE_CLASSES
+        if failure_class is not None and failure_class not in FAILURE_CLASSES:
+            raise ValueError(f"unknown failure class {failure_class!r}")
+        super().__init__(*args)
+        self.failure_class = failure_class
+
+
+# A capability whose executable is chosen when it runs names no path in ``binaries`` and is listed here instead:
+# capability_id -> a function answering (available, why) each time ``CapabilityManifest.available`` is asked.
+AVAILABLE_AT_CALL_TIME: dict = {}
 
 
 @dataclass
@@ -62,7 +89,7 @@ class CapabilityManifest:
     inputs: dict
     outputs: dict
     target_prefix: str                 # every target this capability touches starts with this
-    network: str = "none"              # none | egress-allowlist
+    network: str = "none"              # none | egress-allowlist | target-host-only | signed-hosts (named per mission)
     egress_allowlist: tuple = ()
     filesystem: str = "none"           # none | read-scoped | workspace-write | artifact-write | deliver-write
     credentials: tuple = ()            # secret handle names; values never enter manifests or ledger
@@ -78,6 +105,8 @@ class CapabilityManifest:
     attach: str = "founder command or pre-authorized mission light cone"
     detach: str = "founder CAPABILITY_DETACH; in-flight work reconciles first"
     rollback: str = "detach; retained history is never rewritten"
+    cognitive_profiles: tuple = ()
+    cognitive_profile: dict = field(default_factory=dict)
 
     def validate(self) -> list[str]:
         problems = []
@@ -85,13 +114,14 @@ class CapabilityManifest:
             problems.append(f"unknown route {self.route!r}")
         if self.consequence_class not in CONSEQUENCE_CLASSES:
             problems.append(f"unknown consequence class {self.consequence_class!r}")
-        if self.network not in ("none", "egress-allowlist", "target-host-only"):
-            problems.append("network must be none, egress-allowlist or target-host-only")
+        if self.network not in ("none", "egress-allowlist", "target-host-only", "signed-hosts"):
+            problems.append("network must be none, egress-allowlist, target-host-only or signed-hosts")
         if (self.network == "target-host-only") != bool(self.target_from):
             problems.append("target-host-only network requires target_from (and only it may use target_from)")
         if self.network == "egress-allowlist" and not self.egress_allowlist:
             problems.append("egress allowlist required")
-        if self.filesystem not in ("none", "read-scoped", "workspace-write", "artifact-write", "deliver-write"):
+        if self.filesystem not in ("none", "read-scoped", "workspace-write", "artifact-write", "deliver-write",
+                                   "named-write"):
             problems.append("unknown filesystem class")
         if self.route == "cli" and not self.binaries:
             problems.append("cli capability must name exact binaries")
@@ -116,7 +146,8 @@ class CapabilityManifest:
                                         requires_human=self.consequence_class in ("financial", "irreversible")),
             acceptance_tests=list(self.tests) or ["declared-by-builder"],
             failure_modes=["unavailable", "refused", "timeout", "outcome_unknown"],
-            recovery_path=self.rollback)
+            recovery_path=self.rollback, cognitive_profiles=list(self.cognitive_profiles),
+            cognitive_profile=self.cognitive_profile)
 
     def digest(self) -> str:
         return "sha256:" + hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True).encode()).hexdigest()
@@ -128,6 +159,10 @@ class CapabilityManifest:
                 value[key] = list(item)
         if not value["target_from"]:
             value.pop("target_from")  # absent when unused: every earlier manifest digest is unchanged
+        if not value['cognitive_profiles']:
+            value.pop('cognitive_profiles')  # preserve historical manifest digests
+        if not value["cognitive_profile"]:
+            value.pop("cognitive_profile")  # additive profile: legacy manifest digests are preserved
         return value
 
     @classmethod
@@ -137,7 +172,7 @@ class CapabilityManifest:
             raise CapabilityError(f"unknown manifest fields {sorted(set(value) - known)}")
         data = dict(value)
         for key in ("egress_allowlist", "credentials", "binaries", "data_classes", "platforms", "tests",
-                    "strengthens"):
+                    "strengthens", "cognitive_profiles"):
             if key in data:
                 data[key] = tuple(data[key])
         return cls(**data)
@@ -149,7 +184,8 @@ class CapabilityManifest:
         for binary in self.binaries:
             if not Path(binary).is_absolute() or not os.access(binary, os.X_OK):
                 return False, f"binary {binary} not installed or not executable"
-        return True, "available"
+        asked_now = AVAILABLE_AT_CALL_TIME.get(self.capability_id)
+        return asked_now() if asked_now is not None else (True, "available")
 
 
 # -- secret broker ------------------------------------------------------------------
@@ -210,6 +246,24 @@ class SecretBroker:
 
 # -- invocation context and adapters ---------------------------------------------
 
+@dataclass(frozen=True)
+class InvocationBudgetWindow:
+    """Read-only limits projected by AuthorityOffice; this is not a grant."""
+    horizon: str
+    grant_expires_at: str
+    remaining_money_usd: float
+    authority_ref: str
+    grant_id: str
+    grant_digest: str | None = None
+    mission_id: str | None = None
+    scope_digest: str | None = None
+    proposal_id: str | None = None
+    witness_id: str | None = None
+    dispatch_effect_digest: str | None = None
+    latency_ceiling_seconds: float = 30.0
+    compute_ceiling_operations: int = 100000
+
+
 @dataclass
 class InvocationContext:
     workspace: Path                    # the only place internal writes may land
@@ -221,6 +275,16 @@ class InvocationContext:
     journal: object | None = None     # canonical ledger for memory and receipt-bound artifacts
     target: str = ""                   # exact signed target set by the authority office
     artifact_root: Path | None = None  # body-local immutable bytes; receipts remain on the canonical ledger
+    mission_id: str = ""
+    authority_ref: str = ""
+    grant_id: str = ""
+    policy_version: str = ""
+    stop_check: object | None = None
+    capability_registry: object | None = None  # read-only view for consequence-inert solver eligibility
+    cognition_model: dict | None = None       # effective founder-selected local model; never a paid fallback
+    cognition_budget: InvocationBudgetWindow | None = None
+    egress: object | None = None              # #26 relay when the body confines egress; never a grant of hosts
+    worker_confinement: str = "required"      # founder's body setting for unconfinable workers; never widened here
 
     def secret(self, name: str) -> str:
         return self.secrets.resolve(name, declared=self.manifest.credentials)
@@ -235,15 +299,68 @@ def _inside(path: Path, roots) -> Path:
     raise CapabilityError(f"path {path} outside permitted roots")
 
 
+# A byte-order mark names its encoding; UTF-32's is looked for before UTF-16's, which it begins with.
+BYTE_ORDER_MARKS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"), (codecs.BOM_UTF8, "utf-8-sig"),
+                    (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
+
+
+def faithful_text(data: bytes, *, cut: bool = False) -> tuple[str | None, str]:
+    """The text ``data`` holds and the encoding it was read in, or None and why no faithful reading exists.
+
+    Text a predicate judges must be the text the bytes hold. A decode that replaces what it cannot read, or reads
+    UTF-16 as UTF-8, turns a phrase that is there into one that looks absent, and ``not_contains`` passes on it
+    (§VI-8). The encoding is the one a byte-order mark names, else UTF-8, read strictly; UTF-8 holding NUL is refused
+    as well, since UTF-16 or UTF-32 without a mark, or a file that is not text, reads that way. ``cut``: ``data`` is
+    the start of a longer stream, so a character the cut split is left out instead of refused."""
+    codec = next((name for mark, name in BYTE_ORDER_MARKS if data.startswith(mark)), "utf-8")
+    try:
+        text = codecs.getincrementaldecoder(codec)().decode(data, final=not cut)
+    except UnicodeDecodeError as exc:
+        return None, f"not valid {codec.removesuffix('-sig')} at byte {exc.start}"
+    if codec in ("utf-8", "utf-8-sig") and "\x00" in text:     # a UTF-8 mark before UTF-16 bytes too (review of #228)
+        return None, "holds NUL bytes: UTF-16 or UTF-32 read as UTF-8, or not text"
+    return text, codec
+
+
+def with_text(out: dict, data: bytes, *, cut: bool = False) -> dict:
+    """``out`` with the text ``data`` holds and its encoding, or, when it has no faithful reading, with the reason
+    instead (``text_unreadable``). Such an output declares itself incomplete and vouches only for the fields it read
+    whole (``complete: false``, ``decided``), so no check on its text decides either way (greg.missions.judge)."""
+    text, how = faithful_text(data, cut=cut)
+    if text is not None:
+        return {**out, "text": text, "encoding": how}
+    return {**out, "text_unreadable": how, "complete": False, "decided": sorted([*out, "text_unreadable"])}
+
+
+def bounded_read(path: Path, refusal: str) -> bytes:
+    """The bytes of the regular file at ``path``, refused (``refusal``) before more than MAX_READ_BYTES + 1 of them
+    are read: by its size when the file states one, by the read itself when it does not (a /proc file states 0)."""
+    try:   # a FIFO swapped in never blocks; a link swapped in after the roots were checked is not followed
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise CapabilityError(f"{path.name} became a link after its path was checked") from None
+        raise
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):                  # checked on the descriptor, before Python wraps it
+        os.close(fd)
+        raise CapabilityError(f"{path.name} is not a regular file")
+    with open(fd, "rb") as stream:
+        if info.st_size > MAX_READ_BYTES:
+            raise CapabilityError(refusal)
+        data = stream.read(MAX_READ_BYTES + 1)
+    if len(data) > MAX_READ_BYTES:
+        raise CapabilityError(refusal)
+    return data
+
+
 def fs_read(params, ctx: InvocationContext) -> dict:
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
-    if not path.is_file():  # absence is a measurement of the world, not a sensor failure
+    if not path.exists():   # absence is a measurement of the world; a directory or FIFO there is a failed read
         return {"path": str(path), "exists": False}
-    data = path.read_bytes()
-    if len(data) > MAX_READ_BYTES:
-        raise CapabilityError("file exceeds read ceiling")
-    return {"path": str(path), "exists": True, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-            "text": data.decode("utf-8", errors="replace")}
+    data = bounded_read(path, "file exceeds read ceiling")
+    return with_text({"path": str(path), "exists": True, "bytes": len(data),
+                      "sha256": hashlib.sha256(data).hexdigest()}, data)
 
 
 def fs_list(params, ctx: InvocationContext) -> dict:
@@ -255,8 +372,18 @@ def fs_list(params, ctx: InvocationContext) -> dict:
 
 
 def fs_write(params, ctx: InvocationContext) -> dict:
+    """Write one text file in the mission workspace, and only the file the signed target names.
+
+    The founder-signed target (``workspace:<relative path>``) binds the file: a parameter value that
+    a typed handoff supplied (greg/pipeline.py, a strategy's ``bind``) can change what is written,
+    never where. Without this, a document's text could pick which workspace file is overwritten,
+    including the evidence a person's work is measured by (review of 2026-10-14; artifact.materialize
+    already binds its path the same way)."""
     ctx.workspace.mkdir(parents=True, exist_ok=True)
     path = _inside(ctx.workspace / params["relative_path"], (ctx.workspace,))
+    named = "workspace:" + path.relative_to(Path(ctx.workspace).resolve()).as_posix()
+    if ctx.target != named:
+        raise CapabilityError(f"write path {named!r} does not match the signed target {ctx.target!r}")
     content = params["content"]
     if not isinstance(content, str) or len(content.encode()) > MAX_READ_BYTES:
         raise CapabilityError("content must be text under the write ceiling")
@@ -267,39 +394,184 @@ def fs_write(params, ctx: InvocationContext) -> dict:
     return {"path": str(path), "sha256": hashlib.sha256(content.encode()).hexdigest()}
 
 
-def _no_network_preexec():
-    # Reuse the Kernel's reviewed seccomp filter where libseccomp exists.
+def _network_filter():
+    """The Kernel's reviewed seccomp filter, loaded into THIS process before any child runs.
+
+    The forked child calls the in-memory function and never imports from disk: an isolated child
+    can write files (no filesystem confinement by default), so a filter read from
+    tools/offline_test.py at fork time could be replaced by one stage to switch isolation off for
+    every later child. None when it cannot be loaded (the child then fails closed)."""
     try:
-        sys.path.insert(0, str(KERNEL_ROOT / "tools"))
-        from offline_test import install_filter  # type: ignore
-        install_filter()
+        module = sys.modules.get("offline_test")
+        if module is None:
+            sys.path.insert(0, str(KERNEL_ROOT / "tools"))
+            import offline_test as module  # type: ignore
+        return module.install_filter
     except Exception:
-        os._exit(97)  # fail closed: never run an isolated command without isolation
+        return None
+
+
+if sys.platform != "darwin":
+    _network_filter()          # load at import, before any isolated child can touch the file
+
+
+def _no_network_preexec():
+    """preexec_fn for callers that need only the network filter: the module already in memory, or
+    fail closed. Never an import from disk in the child."""
+    try:
+        sys.modules["offline_test"].install_filter()
+    except Exception:
+        os._exit(97)
+
+
+REFUSALS = {b"F": "filesystem confinement unavailable; command refused",
+            b"N": "network isolation unavailable; command refused"}
+
+
+def _isolating_preexec(install_filter, confine: dict | None, refused_fd: int, *, grants=None, libc=None):
+    """Fail closed without an exit status: a command's own exit 97 or 98 must never read as a refusal
+    (nor a refusal as a command that ran). The child writes why to a close-on-exec pipe only the body
+    holds, then raises, so the command never executes and Popen reports the failure to the parent."""
+    from greg.isolation import confine_paths      # resolved here, in the parent: the child imports nothing
+
+    from greg.isolation import restrict
+
+    def preexec():
+        if confine is not None or grants is not None:
+            try:
+                if confine is not None:
+                    confine_paths(**confine)
+                if grants is not None:
+                    restrict(grants, libc)         # precomputed in the body: the child only makes syscalls
+            except Exception:
+                os.write(refused_fd, b"F")         # never run a confined command unconfined
+                raise
+        try:
+            install_filter()
+        except Exception:
+            os.write(refused_fd, b"N")             # never run an isolated command without isolation
+            raise
+    return preexec
 
 
 MACOS_NO_NETWORK = "(version 1)(allow default)(deny network*)"
 
 
 def run_isolated(argv: list, *, cwd: Path, isolate_network: bool = True, timeout: int = 30,
-                 extra_env: dict | None = None) -> subprocess.CompletedProcess:
+                 extra_env: dict | None = None, input_bytes: bytes | None = None,
+                 confine: dict | None = None, stop_check=None,
+                 confine_to: Path | None = None) -> subprocess.CompletedProcess:
     """Run one command with a scrubbed environment and, by default, no network.
 
-    Linux: the Kernel's seccomp filter (tools/offline_test.py). macOS: the system
-    sandbox-exec profile denying network. No isolation available -> refusal.
+    Linux: the Kernel's seccomp filter (tools/offline_test.py, held in memory). macOS: the system
+    sandbox-exec profile denying network. No isolation available -> refusal. ``confine``
+    (``read``/``read_exec``/``write`` path lists, Linux Landlock) additionally limits the files the
+    command can reach; when it cannot be installed the command is refused, never run unconfined.
+    ``stop_check`` runs the command supervised (``workers.supervised_run``): founder STOP is polled,
+    the process group is killed, and on Linux the child dies with the body; a stop raises
+    ``workers.WorkerInterrupted``.
+
+    ``confine_to``: for code GREG runs on a worker's behalf (its patch's tests). On Linux with Landlock
+    (ABI >= 3) the command and everything it starts read only the host runtime and write only that
+    directory (``greg.isolation.worker_grants``; TMPDIR is a directory inside it), so the patch cannot read
+    the Body home into its output or write outside it, as the worker itself cannot. Where Landlock is absent
+    it runs as before. The returned process carries ``confinement`` either way.
     """
     env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(cwd), **(extra_env or {})}
-    preexec = None
-    if isolate_network:
-        if sys.platform == "darwin":
-            if not Path("/usr/bin/sandbox-exec").exists():
-                raise CapabilityError("network isolation unavailable; command refused")
-            argv = ["/usr/bin/sandbox-exec", "-p", MACOS_NO_NETWORK, *argv]
+    confinement, grants, libc = None, None, None
+    if confine_to is not None:
+        # Code GREG runs on a worker's behalf (its patch's tests): confined like the worker itself.
+        status = isolation.available()
+        if status.get("available"):
+            try:
+                grants, libc = isolation.worker_grants(confine_to), isolation._libc()
+            except isolation.IsolationError as exc:
+                raise CapabilityError(f"the command cannot be confined, so it is refused: {exc}") from None
+            # A fresh name per run: a fixed one could be planted by the worker (a file, a symlink) and make
+            # GREG's own acceptance run fail before the command starts.
+            scratch = Path(tempfile.mkdtemp(prefix=".greg-tmp-", dir=confine_to))
+            env["TMPDIR"] = str(scratch)
+            confinement = {"filesystem": "landlock", "abi": status["abi"],
+                           "writable": [str(Path(confine_to).resolve())]}
         else:
-            preexec = _no_network_preexec
-    proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, timeout=timeout,
-                          stdin=subprocess.DEVNULL, preexec_fn=preexec)
-    if isolate_network and preexec is not None and proc.returncode == 97:
-        raise CapabilityError("network isolation unavailable; command refused")
+            confinement = {"filesystem": "none",
+                           "reason": status.get("reason") or f"Landlock ABI {status.get('abi')} below 3"}
+    if confine is not None and sys.platform == "darwin":
+        raise CapabilityError("filesystem confinement unavailable on this host; command refused")
+    proc = None
+    if isolate_network and sys.platform == "darwin":
+        if not Path("/usr/bin/sandbox-exec").exists():
+            raise CapabilityError("network isolation unavailable; command refused", failure_class="transient")
+        argv = ["/usr/bin/sandbox-exec", "-p", MACOS_NO_NETWORK, *argv]
+    elif isolate_network or confine is not None or grants is not None:
+        install_filter = _network_filter() if isolate_network else (lambda: None)
+        if install_filter is None:
+            raise CapabilityError("network isolation unavailable; command refused", failure_class="transient")
+        refused_r, refused_w = os.pipe()          # close-on-exec: the command itself never holds it
+        try:
+            proc = _spawn(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
+                          preexec=_isolating_preexec(install_filter, confine, refused_w, grants=grants, libc=libc),
+                          refused=refused_r)
+        finally:
+            os.close(refused_r)
+            os.close(refused_w)
+    if proc is None:
+        proc = _spawn(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
+                      preexec=None, refused=None)
+    proc.confinement = confinement
+    if confinement and confinement.get("filesystem") == "landlock":
+        shutil.rmtree(env["TMPDIR"], ignore_errors=True)
+    return proc
+
+
+# What the host lacks when it cannot start a process: process slots (EAGAIN from fork), memory (ENOMEM), file
+# descriptors for the child's pipes (EMFILE for this process, ENFILE for the system). Each is the host's state at
+# that moment, not the command's fault, and a later launch may succeed.
+HOST_EXHAUSTED = (errno.EAGAIN, errno.ENOMEM, errno.EMFILE, errno.ENFILE)
+
+
+def _spawn(argv, *, cwd, env, timeout, input_bytes, stop_check, preexec, refused):
+    try:
+        return _launch(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
+                       preexec=preexec)
+    except OSError as exc:
+        if exc.errno not in HOST_EXHAUSTED:
+            raise               # a missing or forbidden executable is the command's, not the host's
+        # The host could not start the process: the launcher refuses, typed transient, as it does when isolation
+        # is unavailable. Before, the raw OSError reached the caller untyped, and a compiled question whose solver
+        # could not be forked read as the Mind declining: NO_STRATEGY asked at once (review of 1c4a758c, N3).
+        raise CapabilityError(f"the host could not start the process ({errno.errorcode.get(exc.errno, exc.errno)}): "
+                              f"{exc.strerror}", failure_class="transient") from None
+    except subprocess.SubprocessError as exc:
+        if refused is None or isinstance(exc, subprocess.TimeoutExpired):
+            raise
+        # The child wrote before raising, and Popen reports a preexec failure only after the child
+        # failed, so the byte is already there; the body still holds the write end, so never block.
+        os.set_blocking(refused, False)
+        try:
+            why = os.read(refused, 1)
+        except BlockingIOError:
+            why = b""
+        if why not in REFUSALS:
+            raise
+        raise CapabilityError(REFUSALS[why], failure_class="transient") from None
+
+
+def _launch(argv, *, cwd, env, timeout, input_bytes, stop_check, preexec):
+    if stop_check is not None:
+        from greg.workers import _die_with_body, supervised_run
+        isolate = preexec
+
+        def supervised_preexec():
+            _die_with_body()
+            if isolate is not None:
+                isolate()
+        proc = supervised_run(argv, input=input_bytes, timeout=timeout, cwd=cwd, env=env,
+                              preexec_fn=supervised_preexec, stop_check=stop_check)
+    else:
+        stdin = {"stdin": subprocess.DEVNULL} if input_bytes is None else {"input": input_bytes}
+        proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, timeout=timeout,
+                              preexec_fn=preexec, **stdin)
     return proc
 
 
@@ -310,19 +582,56 @@ def run_cli(params, ctx: InvocationContext, *, isolate_network: bool = True, tim
     if argv[0] not in ctx.manifest.binaries:
         raise CapabilityError(f"executable {argv[0]} not in this capability's manifest")
     ctx.workspace.mkdir(parents=True, exist_ok=True)
-    proc = run_isolated(argv, cwd=ctx.workspace, isolate_network=isolate_network, timeout=timeout)
-    return {"argv": argv, "returncode": proc.returncode,
-            "stdout": proc.stdout[:MAX_READ_BYTES].decode("utf-8", errors="replace"),
-            "stderr": proc.stderr[-4000:].decode("utf-8", errors="replace")}
+    try:
+        proc = run_isolated(argv, cwd=ctx.workspace, isolate_network=isolate_network, timeout=timeout)
+    except subprocess.TimeoutExpired:      # a refusal with a cause, never an "uncertain external effect"
+        raise CapabilityError(f"{argv[0]} did not finish within {timeout}s", failure_class="transient") from None
+    # stdout keeps its first MAX_READ_BYTES and stderr its last 4000 bytes; a field cut or not faithfully readable is
+    # left out of ``decided``, so a check on it decides only what more output could not undo, and a cut field names
+    # the side it was cut at (``cut_at``), so its text is searched only where the rest cannot change it
+    # (greg.missions.judge)
+    out, held, cut_at = {"argv": argv, "returncode": proc.returncode}, [], {}
+    for name, data, cut in (("stdout", proc.stdout[:MAX_READ_BYTES], len(proc.stdout) > MAX_READ_BYTES),
+                            ("stderr", proc.stderr[-4000:], len(proc.stderr) > 4000)):
+        if cut and name == "stderr":     # a tail begins mid-character at worst: drop those continuation bytes
+            data = data[next((i for i in range(min(4, len(data))) if not 0x80 <= data[i] < 0xC0), 0):]
+        text, how = faithful_text(data, cut=cut and name == "stdout")
+        out |= {name: text} if text is not None else {f"{name}_unreadable": how}
+        held += [name] if cut or text is None else []
+        cut_at |= {name: "end" if name == "stdout" else "start"} if cut and text is not None else {}
+    if held:
+        out |= {"complete": False, "decided": sorted(set(out) - set(held))} | ({"cut_at": cut_at} if cut_at else {})
+    return out
+
+
+READ_ONLY_GIT_ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1",
+                     "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
+                     "GIT_NO_LAZY_FETCH": "1"}
+
+
+def read_only_git(repo: Path, *args, home: Path, timeout: int = 20) -> subprocess.CompletedProcess:
+    """git for a read-only sensor: nothing a repository's own config names is executed. A planted fsmonitor or hook
+    is switched off, and every clean/process filter driver the config defines is blanked (git skips an empty filter
+    command), so ``git status`` cannot run code from the repository it reads. Measured 2026-10-15: before this,
+    git.inspect on a repository whose local config set core.fsmonitor ran that command."""
+    base = ["git", "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    env = {**READ_ONLY_GIT_ENV, "HOME": str(home)}
+    drivers = subprocess.run(base + ["-C", str(repo), "config", "--get-regexp", r"^filter\..*\.(clean|process|smudge)$"],
+                             capture_output=True, text=True, timeout=timeout, env=env)
+    blanks = [a for line in drivers.stdout.splitlines() if line.split(" ", 1)[0]
+              for a in ("-c", line.split(" ", 1)[0] + "=")]
+    return subprocess.run(base + blanks + ["-C", str(repo), *args], capture_output=True, text=True, timeout=timeout,
+                          env=env)
 
 
 def git_inspect(params, ctx: InvocationContext) -> dict:
     repo = _inside(Path(params["path"]), ctx.read_roots)
     def git(*args):
-        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                              timeout=20, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
-                                               "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(ctx.workspace)})
-    head, status, log = git("rev-parse", "HEAD"), git("status", "--porcelain"), git("log", "--oneline", "-10")
+        return read_only_git(repo, *args, home=ctx.workspace)
+    try:
+        head, status, log = git("rev-parse", "HEAD"), git("status", "--porcelain"), git("log", "--oneline", "-10")
+    except UnicodeDecodeError as exc:   # a commit subject or file name that is not UTF-8: a failed read, not a crash
+        raise CapabilityError(f"git output is not valid UTF-8 at byte {exc.start}") from None
     if head.returncode:
         raise CapabilityError("not a git repository")
     return {"path": str(repo), "head": head.stdout.strip(), "dirty": bool(status.stdout.strip()),
@@ -334,13 +643,33 @@ def http_get(params, ctx: InvocationContext) -> dict:
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" or parts.hostname not in ctx.manifest.egress_allowlist:
         raise CapabilityError(f"egress to {parts.hostname!r} not in allowlist")
-    request = urllib.request.Request(url, headers={"User-Agent": "uniimente-greg/0.1"})
-    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - allowlisted https only
-        body = response.read(MAX_READ_BYTES + 1)
+    if ctx.egress is not None:
+        # #26: the fetch runs in a component with no socket of its own; the body's relay enforces this capability's
+        # allowlist again and journals the decision. TLS is verified inside the confined component.
+        from foundry.systems.segmentation import SegmentationError, confined_fetch
+        ctx.workspace.mkdir(parents=True, exist_ok=True)
+        try:
+            out = confined_fetch(url, identity=ctx.manifest.capability_id, relay=ctx.egress, cwd=ctx.workspace,
+                                 max_bytes=MAX_READ_BYTES)
+        except (SegmentationError, PermissionError) as exc:
+            raise CapabilityError(f"confined egress refused: {exc}") from None
+        status, body, route = out["status"], out["body"], "confined-relay"
+        final_url = out.get("final_url", url)
+    else:
+        request = urllib.request.Request(url, headers={"User-Agent": "uniimente-greg/0.1"})
+        try:
+            # Every redirect hop is re-checked against this capability's allowlist.
+            with egress.open_checked(request, allowlist=ctx.manifest.egress_allowlist, timeout=20) as response:
+                body = response.read(MAX_READ_BYTES + 1)
+                status = response.status
+                final_url = response.geturl()
+        except egress.EgressRefused as exc:
+            raise CapabilityError(str(exc)) from None
+        route = "body-process"
     if len(body) > MAX_READ_BYTES:
         raise CapabilityError("response exceeds read ceiling")
-    return {"url": url, "status": response.status, "sha256": hashlib.sha256(body).hexdigest(),
-            "text": body.decode("utf-8", errors="replace"), "trust": "untrusted-external-data"}
+    return with_text({"url": url, "final_url": final_url, "status": status, "sha256": hashlib.sha256(body).hexdigest(),
+                      "trust": "untrusted-external-data", "egress": route}, body)
 
 
 CHROME_CANDIDATES = (
@@ -348,15 +677,233 @@ CHROME_CANDIDATES = (
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
     "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
 )
+HEADLESS_SHELL_CANDIDATES = ("/usr/bin/chrome-headless-shell",)
+
+
+# The one directory GREG looks in for Playwright's browser builds: the PLAYWRIGHT_BROWSERS_PATH of the images GREG has
+# run in. GREG reads neither that variable nor Playwright's default cache (~/.cache/ms-playwright), so on a body
+# where Playwright was installed the default way only the system paths above and GREG_CHROMIUM find a browser.
+# Playwright keeps one directory per build, ending in the build number. Each build has the dedicated headless shell
+# (the binary made for a one-shot headless render; from Chrome 132 the earlier headless mode exists only there) and
+# the full browser, each under an OS-named directory whose name has changed between releases (chrome-linux,
+# chrome-linux64), so both spellings are matched.
+PLAYWRIGHT_BROWSERS = "/opt/pw-browsers"
+HEADLESS_SHELLS = "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"
+FULL_BROWSERS = "chromium-*/chrome-linux*/chrome"
+RENDER_SECONDS = 45
+# A browser that could not render is tried again after this long, so one that was only slow, or was repaired, is
+# found again without a restart, and one that cannot render costs its timeout once in that time, not on every call.
+RENDER_RETRY_SECONDS = 600.0
+# One call starts no further check once its checks have taken this long. A check ends at RENDER_SECONDS, so one call
+# judges for less than JUDGING_SECONDS + RENDER_SECONDS (two browsers that never return, at these values), and its
+# render after that for at most RENDER_SECONDS. Candidates left over are named in the refusal as not judged, and
+# the next call starts with them, because what this call learned is remembered.
+JUDGING_SECONDS = 60.0
+NO_BROWSER = "no Chrome or Chromium is installed on this body"
+
+
+def _executable(path: str) -> bool:
+    return bool(path) and Path(path).is_file() and os.access(path, os.X_OK)
+
+
+def playwright_builds(pattern: str) -> list[str]:
+    """Playwright-installed binaries matching ``pattern``, the newest build first (by build number, not by text).
+    A directory whose name does not end in a plain number is listed after every numbered build."""
+    def build(path: str) -> int:
+        number = Path(path).relative_to(PLAYWRIGHT_BROWSERS).parts[0].rsplit("-", 1)[-1]
+        # ASCII digits only: str.isdigit() alone also accepts characters int() refuses (a superscript two)
+        return int(number) if number.isascii() and number.isdigit() else -1
+    return sorted(glob.glob(f"{PLAYWRIGHT_BROWSERS}/{pattern}"), key=build, reverse=True)
+
+
+def chrome_candidates() -> list[str]:
+    """Every installed browser GREG may render with, in the order it tries them. Nothing is run here.
+
+    GREG_CHROMIUM, when set, is the founder's choice and the only candidate. It must be the absolute path of an
+    executable file; set to anything else it is refused by name, and no other browser is run in its place. Unset
+    or empty, GREG chooses: the headless shells first, then an installed Chrome or Chromium, then Playwright's
+    full builds."""
+    chosen = os.environ.get("GREG_CHROMIUM", "")
+    if chosen:
+        if not (os.path.isabs(chosen) and _executable(chosen)):
+            raise CapabilityError(f"GREG_CHROMIUM is set to {chosen!r}, which is not the absolute path of an "
+                                  "executable file; GREG runs the browser that variable names or none (unset it "
+                                  "to let GREG choose among the installed browsers)")
+        return [chosen]
+    found: list[str] = []
+    for candidate in (*playwright_builds(HEADLESS_SHELLS), *HEADLESS_SHELL_CANDIDATES, *CHROME_CANDIDATES,
+                      *playwright_builds(FULL_BROWSERS)):
+        if _executable(candidate) and candidate not in found:
+            found.append(candidate)
+    return found
+
+
+def installed_chrome() -> str:
+    """The first installed candidate, named without running it; a refusal when there is none."""
+    found = chrome_candidates()
+    if not found:
+        raise CapabilityError(NO_BROWSER)
+    return found[0]
+
+
+def browser_installed() -> tuple[bool, str]:
+    """What ``CapabilityManifest.available`` answers for browser.render, asked each time it is called.
+
+    The manifest names no binary: a path fixed when this module was imported can be gone when the capability runs
+    (Playwright replaces a build's directory on upgrade), and a path that differs between the body and its
+    appraiser's process gives them different manifest digests. So what is installed is looked up here, by the same
+    list a render chooses from. Nothing is run: this says a candidate is installed, not that it renders."""
+    try:
+        return (True, "available") if chrome_candidates() else (False, NO_BROWSER)
+    except CapabilityError as exc:
+        return False, str(exc)
+
+
+AVAILABLE_AT_CALL_TIME["browser.render"] = browser_installed
+
+
+def _headless(binary: str, profile: str) -> list[str]:
+    """How every headless run of ``binary`` starts: a render, and the check that this binary can render at all."""
+    return [binary, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+            "--disable-extensions", "--disable-background-networking", "--disable-sync",
+            "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars",
+            f"--user-data-dir={profile}"]
+
+
+def _sandboxes_itself() -> bool:
+    """Chromium cannot sandbox itself as root on Linux."""
+    return not (sys.platform.startswith("linux") and os.geteuid() == 0)
+
+
+PROFILE_REMOVALS = 5
+
+
+class _Profile:
+    """A fresh browser profile directory, removed afterwards.
+
+    A browser killed at its time limit leaves helper processes that go on writing into the profile (measured with
+    Chrome for Testing 153: removing the directory then failed with "Directory not empty", and that error replaced
+    the check's own answer). Removal is tried PROFILE_REMOVALS times over a second; if the directory still exists
+    it is left behind (seen: helpers that outlived the retries left an empty directory). Failing to remove a
+    profile never replaces the result of the run that used it. Only the browser's own process is killed at the
+    limit, not its process group; ending the helpers with it is not done here."""
+
+    def __init__(self, prefix: str):
+        self.path = tempfile.mkdtemp(prefix=prefix)
+
+    def __enter__(self) -> str:
+        return self.path
+
+    def __exit__(self, *exc) -> None:
+        for attempt in range(PROFILE_REMOVALS):
+            if attempt:
+                time.sleep(0.2)
+            shutil.rmtree(self.path, ignore_errors=True)
+            if not os.path.lexists(self.path):
+                return
+
+
+RENDER_CHECK_TEXT = "greg-renders-42"
+# A page with no address: its script writes the text above, so finding it proves the binary started, ran JavaScript
+# and wrote the page out. Nothing is fetched to show it.
+RENDER_CHECK_PAGE = "data:text/html," + urllib.parse.quote(
+    '<title>check</title><p id="out"></p>'
+    '<script>document.getElementById("out").textContent = "greg-renders-" + (20 + 22)</script>')
+# path -> (the build judged there, when, why it cannot render or None). One entry per path: a build that replaces
+# another at the same path replaces what was remembered of it.
+_render_judged: dict[str, tuple[tuple, float, str | None]] = {}
+
+
+def _build(made: os.stat_result) -> tuple:
+    """Which build a file is: its size, modification time and change time. A rewrite changes the first two; a file
+    replaced by another of the same size with its modification time put back still has a new change time."""
+    return (made.st_size, made.st_mtime_ns, made.st_ctime_ns)
+
+
+def _remembered(binary: str) -> tuple[tuple, tuple | None]:
+    """The build now at ``binary`` and what is remembered of it that still holds (None: it must be run to know).
+
+    A build that rendered stays judged; one that did not is judged again after RENDER_RETRY_SECONDS. Raises OSError
+    when the file cannot be read."""
+    build = _build(os.stat(binary))
+    judged = _render_judged.get(binary)
+    if judged is not None and judged[0] == build and (
+            judged[2] is None or time.monotonic() - judged[1] < RENDER_RETRY_SECONDS):
+        return build, judged
+    return build, None
+
+
+def cannot_render(binary: str) -> str | None:
+    """None when ``binary`` renders the local page it is given, else why it does not.
+
+    Chrome's full binary does not return from a one-shot headless render on every machine (measured: Chrome for
+    Testing 153 in a Linux container never writes the page out, where the headless shell installed beside it takes
+    half a second). A browser that is installed is therefore not yet one GREG can render with. Each build is
+    judged by running it: the same command line, environment and sandbox rule as an unconfined render, on a page
+    that has no address, with every name resolving to nothing and every request sent to a closed port, so the
+    check contacts no one.
+
+    The check is a browser process started by the body itself, outside any namespace. Only the unconfined route
+    (``ctx.egress is None``) calls it, and its sandbox rule is that route's. A confined-egress body never does."""
+    try:
+        build, judged = _remembered(binary)
+    except OSError as exc:
+        return f"cannot be read ({exc.strerror})"
+    if judged is not None:
+        return judged[2]
+    with _Profile("greg-browser-check-") as profile:
+        argv = [*_headless(binary, profile), "--host-resolver-rules=MAP * ~NOTFOUND",
+                "--proxy-server=http://127.0.0.1:9", "--virtual-time-budget=1000", "--dump-dom", RENDER_CHECK_PAGE]
+        if not _sandboxes_itself():
+            argv.insert(1, "--no-sandbox")
+        try:
+            proc = subprocess.run(argv, capture_output=True, timeout=RENDER_SECONDS, cwd=profile,
+                                  env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": profile})
+        except subprocess.TimeoutExpired:
+            why = f"did not finish rendering a local page within {RENDER_SECONDS} seconds"
+        except OSError as exc:
+            why = f"could not be started ({exc.strerror})"
+        else:
+            why = None if proc.returncode == 0 and RENDER_CHECK_TEXT.encode() in proc.stdout else (
+                "did not render a local page: " + (
+                    proc.stderr.decode("utf-8", "replace").strip()[-200:] or (
+                        f"exit {proc.returncode}" if proc.returncode else
+                        "it wrote another page" if proc.stdout.strip() else "it wrote nothing")))
+    _render_judged[binary] = (build, time.monotonic(), why)
+    return why
+
+
+def _must_run_to_judge(binary: str) -> bool:
+    try:
+        return _remembered(binary)[1] is None
+    except OSError:
+        return False
 
 
 def chrome_binary() -> str:
-    """The browser GREG drives: an installed Chrome/Chromium (founder-chosen via GREG_CHROMIUM)."""
-    for candidate in (os.environ.get("GREG_CHROMIUM", ""), *CHROME_CANDIDATES,
-                      *sorted(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux/chrome"))):
-        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+    """The browser an unconfined render uses: the first installed candidate that renders a local page it is given.
+
+    Refuses, naming each candidate and why, when none does: an installed browser that cannot render is not used,
+    and no other browser stands in for the founder's own choice (GREG_CHROMIUM). One call judges for a bounded
+    time (JUDGING_SECONDS): a candidate it did not get to is named as not judged, and is not called unable to
+    render."""
+    refused, waiting, started = [], [], time.monotonic()
+    candidates = chrome_candidates()
+    for candidate in candidates:
+        if _must_run_to_judge(candidate) and time.monotonic() - started >= JUDGING_SECONDS:
+            waiting.append(Path(candidate).name)
+            continue
+        why = cannot_render(candidate)
+        if why is None:
             return candidate
-    return CHROME_CANDIDATES[0]
+        refused.append(f"{Path(candidate).name} {why}")
+    if not candidates:
+        raise CapabilityError(NO_BROWSER)
+    raise CapabilityError(
+        ("no installed browser renders a page here: " if not waiting else
+         "no browser judged so far renders a page here: ") + "; ".join(refused) + (
+            f"; not judged in this call, which starts no check after {JUDGING_SECONDS:g} seconds of judging: "
+            + ", ".join(waiting) if waiting else ""))
 
 
 class _VisibleText(HTMLParser):
@@ -387,7 +934,6 @@ def browser_render(params, ctx: InvocationContext) -> dict:
     NOTFOUND, so page scripts cannot reach third parties. https, or http on loopback only.
     Fresh profile per call, no extensions, no sync, no background networking.
     """
-    import tempfile
     url = str(params["url"])
     parts = urllib.parse.urlsplit(url)
     host = parts.hostname or ""
@@ -395,33 +941,85 @@ def browser_render(params, ctx: InvocationContext) -> dict:
     authority = f"{host}:{parts.port or (443 if parts.scheme == 'https' else 80)}"
     if parts.scheme != "https" and not (parts.scheme == "http" and loopback):
         raise CapabilityError("browser.render loads https pages (http only on this machine's loopback)")
-    binary = chrome_binary()
-    with tempfile.TemporaryDirectory(prefix="greg-browser-") as profile:
-        argv = [binary, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                "--disable-extensions", "--disable-background-networking", "--disable-sync",
-                "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars",
-                f"--user-data-dir={profile}", f"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE {host}",
-                # Every request goes to a dead proxy except the exact target origin, so page scripts
-                # cannot reach third parties even by IP literal (implicit loopback bypass removed).
-                "--proxy-server=http://127.0.0.1:9", f"--proxy-bypass-list=<-loopback>;{authority}",
-                "--virtual-time-budget=5000", "--dump-dom", url]
-        sandboxed = not (sys.platform.startswith("linux") and os.geteuid() == 0)
+    # Unconfined, the browser is one that has rendered a local page here (chrome_binary runs that check in the
+    # body's own process tree). Behind the relay nothing is judged: the check would be a browser started outside the
+    # namespace the confined route exists to keep it in, under a sandbox rule that is not the confined render's. The
+    # first installed candidate is handed to the namespace, and a browser that cannot render there is refused by
+    # that render itself, as before the check existed.
+    binary = chrome_binary() if ctx.egress is None else installed_chrome()
+    with _Profile("greg-browser-") as profile:
+        common = _headless(binary, profile)
+        if ctx.egress is None:
+            argv = [*common, f"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE {host}",
+                    # Every request goes to a dead proxy except the exact target origin, so page scripts
+                    # cannot reach third parties even by IP literal (implicit loopback bypass removed).
+                    "--proxy-server=http://127.0.0.1:9", f"--proxy-bypass-list=<-loopback>;{authority}",
+                    "--virtual-time-budget=5000", "--dump-dom", url]
+        else:
+            # #26: the browser runs in a network namespace whose only way out is the body relay, allowlisted for the
+            # signed target alone; every request, the target's included, is decided there and journaled.
+            # The door is the namespace's own loopback; nothing else exists there to resolve or reach.
+            argv = [*common, "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--proxy-server={door}",
+                    "--proxy-bypass-list=<-loopback>", "--virtual-time-budget=5000", "--dump-dom", url]
+        sandboxed = _sandboxes_itself() and ctx.egress is None
         if not sandboxed:
-            argv.insert(1, "--no-sandbox")  # Chromium cannot sandbox itself as root on Linux; reported below
+            argv.insert(1, "--no-sandbox")  # Chromium cannot sandbox itself as root on Linux, nor nest its own
+            #                                  user namespace inside GREG's; reported below
         env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": profile}
         try:
-            proc = subprocess.run(argv, capture_output=True, timeout=45, env=env, cwd=profile)
+            if ctx.egress is None:
+                try:
+                    proc = subprocess.run(argv, capture_output=True, timeout=RENDER_SECONDS, env=env, cwd=profile)
+                except OSError as exc:
+                    _render_judged.pop(binary, None)        # it passed its check and is gone or broken now
+                    raise CapabilityError(f"browser could not be started ({exc.strerror})") from exc
+                route = f"only {authority} reachable"
+            else:
+                proc = _render_behind_relay(argv, ctx.egress, host, int(authority.rsplit(":", 1)[1]), loopback,
+                                            Path(profile), env)
+                route = f"relay: only {authority}, every request journaled"
         except subprocess.TimeoutExpired as exc:
-            raise CapabilityError("browser did not finish rendering within 45 seconds") from exc
-    dom = proc.stdout[:MAX_READ_BYTES * 4]
-    if proc.returncode or not dom.strip():
+            # What was remembered of this binary is the file the candidate path names, which may be a wrapper script
+            # around the real browser. A render that never returned is evidence against a remembered success, so
+            # the next call judges the binary again (and passes over it if it no longer renders).
+            _render_judged.pop(binary, None)
+            raise CapabilityError(f"browser did not finish rendering within {RENDER_SECONDS} seconds") from exc
+    if proc.returncode or not proc.stdout.strip():
         raise CapabilityError("browser could not render the page: " + proc.stderr.decode("utf-8", "replace")[-300:])
+    dom_cut = len(proc.stdout) > MAX_READ_BYTES * 4
+    out = {"url": url, "dom_sha256": hashlib.sha256(proc.stdout).hexdigest(), "dom_bytes": len(proc.stdout),
+           "browser": Path(binary).name, "os_sandboxed": sandboxed, "egress": route, "trust": "untrusted-external-data"}
+    dom, how = faithful_text(proc.stdout[:MAX_READ_BYTES * 4], cut=dom_cut)
+    if dom is None:
+        return {**out, "text_unreadable": how, "complete": False, "decided": sorted([*out, "text_unreadable"])}
     parser = _VisibleText()
-    parser.feed(dom.decode("utf-8", errors="replace"))
-    text = "\n".join(parser.parts)[:MAX_READ_BYTES]
-    return {"url": url, "title": parser.title.strip()[:300], "text": text, "dom_sha256": hashlib.sha256(dom).hexdigest(),
-            "dom_bytes": len(dom), "browser": Path(binary).name, "os_sandboxed": sandboxed,
-            "egress": f"only {authority} reachable", "trust": "untrusted-external-data"}
+    parser.feed(dom)
+    text, title = "\n".join(parser.parts), parser.title.strip()
+    out |= {"title": title[:300], "text": text[:MAX_READ_BYTES]}
+    # a page cut by the DOM limit, or text or title cut by their own, is kept as its start: a check on what was cut
+    # decides only what more of the page could not undo (greg.missions.judge)
+    held = [name for name, whole in (("text", len(text) <= MAX_READ_BYTES), ("title", len(title) <= 300))
+            if dom_cut or not whole]
+    return out | ({"complete": False, "decided": sorted(set(out) - set(held)), "cut_at": dict.fromkeys(held, "end")}
+                  if held else {})
+
+
+def _render_behind_relay(argv, relay, host: str, port: int, loopback: bool, profile: Path, env: dict):
+    """Run the browser in a bubblewrap network namespace behind a door to a relay allowlisted for the target alone.
+    The per-call relay shares the body relay's journal and mandated proxy; without namespaces nothing runs."""
+    from foundry.systems.relay_door import Door, door_argv, namespace_argv
+    from foundry.systems.segmentation import Relay
+    from greg.worker_isolation import WorkerIsolationError, _backend
+    try:
+        _backend(require_bubblewrap=True)
+    except WorkerIsolationError as exc:
+        raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}") from None
+    scoped = Relay({"browser.render": {"allow": [[host, port]], "external": not loopback}}, relay.journal,
+                   connect=relay.connect, proxy=relay.proxy)
+    with Door(scoped, "browser.render") as door:
+        namespace = namespace_argv(writable=[profile], readonly=[str(Path(argv[0]).resolve().parent)], chdir=profile)
+        return subprocess.run(namespace + door_argv(sys.executable, door.fd, argv), pass_fds=[door.fd],
+                              capture_output=True, timeout=RENDER_SECONDS, env=env)
 
 
 def mac_notify(params, ctx: InvocationContext) -> dict:
@@ -496,7 +1094,7 @@ def repo_integration_audit(params, ctx: InvocationContext) -> dict:
 STRENGTHENS = {
     "foundry.query": ("proof", "routing", "compounding"),
     "foundry.apply": ("proof", "settlement", "compounding", "capability_formation"),
-    "fs.read": ("proof",), "fs.list": ("proof",), "fs.write": ("settlement",),
+    "fs.read": ("proof",), "fs.list": ("proof",), "fs.search": ("proof",), "fs.write": ("settlement",),
     "git.inspect": ("proof",), "http.get": ("proof", "capability_formation"),
     "mac.notify": ("settlement", "eligibility"), "mac.screenshot": ("proof",),
     "mac.frontmost_app": ("proof", "routing"), "repo.pin_audit": ("proof", "eligibility", "reliability"),
@@ -510,7 +1108,25 @@ STRENGTHENS = {
     "artifact.materialize": ("proof", "reliability", "compounding"),
     "venture.assess": ("proof", "routing", "settlement", "compounding"),
     "venture.status": ("proof",),
+    "organs.exchange": ("routing", "proof", "eligibility", "settlement"),
+    "organs.exchange_status": ("proof",),
     "business.reconcile": ("proof", "settlement"),
+    "worker.commission": ("capability_formation", "routing", "settlement", "compounding"),
+    "worker.appraise": ("proof", "eligibility", "reliability"),
+    "worker.team": ("capability_formation", "routing", "settlement", "compounding"),
+    "browser.session": ("proof", "capability_formation", "settlement"),
+    "browser.trace": ("proof",),
+    "daleobanks.verify": ("proof", "eligibility"),
+    "daleobanks.publish": ("settlement", "routing"),
+    "daleobanks.outcome": ("proof", "settlement"),
+    "institution.survey": ("routing", "eligibility", "proof"),
+    "institution.compose": ("capability_formation", "routing", "compounding"),
+    "institution.dossier": ("settlement", "routing", "compounding"),
+    "institution.appraise": ("proof", "reliability"),
+    "organ.exchange": ("proof", "routing", "eligibility"),
+    "organ.status": ("proof", "reliability"),
+    "mcp.call": ("capability_formation", "routing", "proof"),
+    "mcp.act": ("capability_formation", "routing", "settlement"),
 }
 
 
@@ -568,8 +1184,19 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                            _lazy("greg.precedents", "precedents")),
     "fs.read": (_builtin("fs.read", "filesystem.read", "Read one file inside permitted roots", "api",
                          "read_only", "fs:", {"path": "str"},
-                         {"path": "str", "exists": "bool", "bytes": "int", "sha256": "str", "text": "str"},
+                         {"path": "str", "exists": "bool", "bytes": "int", "sha256": "str", "text": "str",
+                          "encoding": "str"},
                          filesystem="read-scoped", retry_safe=True), fs_read),
+    "fs.search": (_builtin("fs.search", "filesystem.search",
+                           "Answer phrases over one whole file of any size, streamed in bounded memory", "api",
+                           "read_only", "fs:", {"path": "str", "phrases": "list", "whitespace": "str?",
+                                                "max_bytes": "int?", "max_seconds": "float?"},
+                           {"path": "str", "exists": "bool", "size": "int", "bytes_read": "int", "read_sha256": "str",
+                            "complete": "bool", "queries": "list"},
+                           filesystem="read-scoped", retry_safe=True, tests=("tests/unit/test_greg_text_query.py",),
+                           provenance={"source": "uniimente-kernel/greg/textquery.py",
+                                       "mechanism_from": "#201 document.text phrase, generalized and streamed"}),
+                  _lazy("greg.textquery", "fs_search")),
     "fs.list": (_builtin("fs.list", "filesystem.list", "List one directory inside permitted roots", "api",
                          "read_only", "fs:", {"path": "str"}, {"path": "str", "exists": "bool", "entries": "list"},
                          filesystem="read-scoped", retry_safe=True), fs_list),
@@ -584,7 +1211,8 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                              retry_safe=True), git_inspect),
     "http.get": (_builtin("http.get", "web.fetch", "HTTPS GET from an explicit egress allowlist", "api",
                           "read_only", "https:", {"url": "str"},
-                          {"url": "str", "status": "int", "sha256": "str", "text": "str", "trust": "str"},
+                          {"url": "str", "final_url": "str", "status": "int", "sha256": "str", "text": "str",
+                           "encoding": "str", "egress": "str", "trust": "str"},
                           network="egress-allowlist", egress_allowlist=("example.com",),
                           data_classes=("public_web",), retry_safe=True), http_get),
     "browser.render": (_builtin("browser.render", "web.render",
@@ -592,9 +1220,14 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                 "browser", "read_only", "web:", {"url": "str"},
                                 {"title": "str", "text": "str", "dom_sha256": "str"},
                                 network="target-host-only", data_classes=("public_web",), retry_safe=True,
-                                binaries=(chrome_binary(),), target_from="url",
+                                # no ``binaries``: the browser is chosen when a render runs (chrome_candidates),
+                                # and ``available`` asks browser_installed() then, so the manifest and its digest
+                                # are the same in every process on every machine, whatever is installed
+                                target_from="url",
                                 provenance={"source": "uniimente-kernel/greg/capabilities.py",
-                                            "mechanism_from": "installed Chrome/Chromium --headless --dump-dom"}),
+                                            "mechanism_from": "installed Chrome/Chromium --headless --dump-dom",
+                                            "binary": "chosen at call time: GREG_CHROMIUM, else the first "
+                                                      "installed candidate (greg.capabilities.chrome_candidates)"}),
                        browser_render),
     "mac.notify": (_builtin("mac.notify", "founder.notify", "Local macOS notification to the founder",
                             "os_automation", "internal_write", "founder:", {"text": "str", "title": "str?"}, {"delivered": "bool"},
@@ -663,7 +1296,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                 "signal manifest; deliver one decision memo whose verdict may not outrun the "
                                 "evidence", "cli", "internal_write", "deliver:",
                                 {"railscout_root": "path", "wmi_root": "path", "manifest": "path",
-                                 "source_root": "path"},
+                                 "source_root": "path", "cognition": "dict?"},
                                 {"path": "str", "sha256": "str", "verdict": "str", "railscout_status": "str",
                                  "engine_verdict": "str", "inputs": "dict", "inputs_digest": "str"},
                                 filesystem="deliver-write", binaries=(sys.executable,),
@@ -695,6 +1328,29 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                 {"assessed": "bool", "verdict": "str|null", "path": "str|null",
                                  "manifest_sha256": "str"}, filesystem="read-scoped", retry_safe=True),
                        _lazy("greg.ventures", "status")),
+    "organs.exchange": (_builtin("organs.exchange", "organs.authenticated_exchange",
+                                 "DALEOBANKS turns one signal into a signed wire OpportunityPacket; GREG carries it to "
+                                 "WealthMachine, which verifies, assesses and signs back; DALEOBANKS verifies and "
+                                 "records; one memo whose verdict may not outrun the evidence", "cli",
+                                 "internal_write", "deliver:",
+                                 {"daleobanks_root": "path", "wmi_root": "path", "signal": "path",
+                                  "legal_principal": "str?"},
+                                 {"path": "str", "sha256": "str", "verdict": "str", "engine_verdict": "str",
+                                  "packet_id": "str", "inputs": "dict", "inputs_digest": "str", "legs_verified": "dict"},
+                                 filesystem="deliver-write", binaries=(sys.executable,),
+                                 data_classes=("project_sources",),
+                                 provenance={"source": "uniimente-kernel/greg/organ_exchange.py",
+                                             "mechanism_from": "DALEOBANKS services/context_packet + venture_protocol + "
+                                                               "bridge_security; WMI src/services/opportunity_intake; "
+                                                               "kernel adapters/bridge_transport (HMAC v2) and "
+                                                               "events/bridge_state (Bridge A, two organ processes)"}),
+                        _lazy("greg.organ_exchange", "exchange")),
+    "organs.exchange_status": (_builtin("organs.exchange_status", "organs.exchange_status",
+                                        "Has a memo been delivered for this signal, and with what binding verdict",
+                                        "api", "read_only", "deliver:", {"signal": "path"},
+                                        {"exchanged": "bool", "verdict": "str|null", "path": "str|null",
+                                         "signal_sha256": "str"}, filesystem="read-scoped", retry_safe=True),
+                               _lazy("greg.organ_exchange", "status")),
     "foundry.query": (_builtin("foundry.query", "foundry.system_query",
                                "Read-only operation of an implemented Foundry system (search, graph, reputation, "
                                "model check, verify, history, trial balance)", "internal", "read_only", "foundry:",
@@ -711,7 +1367,230 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                provenance={"source": "uniimente-kernel/foundry/systems",
                                            "mechanism_from": "Foundry arsenal (55-system mandate)"}),
                       _lazy("greg.foundry_bridge", "apply")),
+    # -- execution fabric: GREG's hands (workers, computer use, DALEOBANKS work surface) -------
+    "worker.commission": (_builtin("worker.commission", "work.commission",
+                                   "Commission one bounded WorkOrder to a real tool-using worker (coding or "
+                                   "document) in a private workspace; GREG collects diff, tests and evidence",
+                                   "cli", "internal_write", "work:",
+                                   {"order": "str", "mode": "str?", "objective": "str", "repo": "path?",
+                                    "base": "str?", "inputs": "list[path]?", "acceptance": "dict",
+                                    "allowed_paths": "list[glob]", "provider": "str?", "max_budget_usd": "float",
+                                    "timeout_seconds": "int?", "context": "str?"},
+                                   {"status": "str", "branch": "str?", "commit": "str?", "changed_files": "list",
+                                    "patch_sha256": "str", "greg_tests_passed": "bool", "worker": "dict"},
+                                   filesystem="workspace-write", network="egress-allowlist",
+                                   egress_allowlist=("api.anthropic.com",), data_classes=("project_sources",),
+                                   binaries=tuple(b for b in ("/usr/bin/git",) if Path(b).exists()) or ("/usr/bin/git",),
+                                   tests=("tests/unit/test_greg_workers.py",),
+                                   provenance={"source": "uniimente-kernel/greg/workers.py",
+                                               "mechanism_from": "greg/builders.py ClaudeCodeBuilder; headless "
+                                                                 "agent CLIs (Claude Code, Codex, Aider)"}),
+                          _lazy("greg.workers", "commission")),
+    "worker.appraise": (_builtin("worker.appraise", "work.appraise",
+                                 "Independently appraise a WorkOrder: fresh clone, retained patch re-applied, "
+                                 "scope/protected-surface checks, acceptance re-run with no network",
+                                 "cli", "read_only", "work:", {"order": "str"},
+                                 {"verdict": "str", "findings": "list", "changed_files": "list",
+                                  "independent_tests": "list"},
+                                 filesystem="read-scoped", data_classes=("project_sources",), retry_safe=True,
+                                 binaries=tuple(b for b in ("/usr/bin/git",) if Path(b).exists()) or ("/usr/bin/git",),
+                                 tests=("tests/unit/test_greg_workers.py",),
+                                 provenance={"source": "uniimente-kernel/greg/workers.py",
+                                             "mechanism_from": "greg/appraisal.py separate re-derivation"}),
+                        _lazy("greg.workers", "appraise")),
+    "worker.team": (_builtin("worker.team", "work.team",
+                             "Field a temporary worker team (Foundry #48) under one grant: its members' WorkOrders "
+                             "run at once, each recorded and independently appraisable; the team dissolves",
+                             "cli", "internal_write", "team:",
+                             {"team": "str", "objective": "str", "max_budget_usd": "float",
+                              "members": "list[{role, order}]"},
+                             {"status": "str", "team": "dict", "members": "dict"},
+                             filesystem="workspace-write", network="egress-allowlist",
+                             egress_allowlist=("api.anthropic.com",), data_classes=("project_sources",),
+                             binaries=tuple(b for b in ("/usr/bin/git",) if Path(b).exists()) or ("/usr/bin/git",),
+                             tests=("tests/unit/test_greg_teams.py",),
+                             provenance={"source": "uniimente-kernel/greg/teams.py",
+                                         "mechanism_from": "foundry/systems/teams.py (#48) through foundry.apply; "
+                                                           "greg/workers.py commission"}),
+                    _lazy("greg.teams", "field")),
+    "browser.session": (_builtin("browser.session", "computer.browser_session",
+                                 "Drive a disposable real browser through signed steps (navigate, type, click, "
+                                 "select, extract, download) with per-step screenshots; stops at consequential "
+                                 "steps, unprovisioned credentials and bot challenges",
+                                 "browser", "internal_write", "web:", {"url": "str", "steps": "list",
+                                                                       "session": "str?", "also_hosts": "list?",
+                                                                       "on_challenge": "str?"},
+                                 {"status": "str", "boundary": "str?", "steps": "list", "extracted": "dict",
+                                  "trace_sha256": "str"},
+                                 network="target-host-only", target_from="url", filesystem="workspace-write",
+                                 data_classes=("public_web",), tests=("tests/unit/test_greg_computer.py",),
+                                 provenance={"source": "uniimente-kernel/greg/computer.py",
+                                             "mechanism_from": "Playwright (Apache-2.0) + installed Chromium"}),
+                        _lazy("greg.computer", "session")),
+    "browser.trace": (_builtin("browser.trace", "computer.browser_trace",
+                               "Re-read a retained browser session trace and re-hash its screenshots",
+                               "api", "read_only", "web:", {"session": "str"},
+                               {"present": "bool", "status": "str", "screenshots_intact": "bool",
+                                "extracted": "dict"}, filesystem="read-scoped", retry_safe=True,
+                               tests=("tests/unit/test_greg_computer.py",),
+                               provenance={"source": "uniimente-kernel/greg/computer.py"}),
+                      _lazy("greg.computer", "session_status")),
+    "mcp.call": (_builtin("mcp.call", "tool.mcp_call",
+                          "Call one tool on a founder-installed MCP server, confined with no network and a read-only "
+                          "filesystem; the server's own read-only claim is recorded, never trusted",
+                          "app_integration", "read_only", "mcp:",
+                          {"server": "str", "root": "path", "command": "list", "tool": "str", "arguments": "dict?",
+                           "readable": "list[path]?"},
+                          {"server": "str", "tool": "str", "result": "str|dict", "text": "str",
+                           "result_sha256": "str", "trust": "str", "confinement": "dict"},
+                          filesystem="read-scoped", retry_safe=True, data_classes=("project_sources",),
+                          tests=("tests/unit/test_greg_mcp_tools.py", "tests/integration/test_greg_mcp_mission.py"),
+                          provenance={"source": "uniimente-kernel/greg/mcp_tools.py",
+                                      "mechanism_from": "Model Context Protocol (official Python SDK, MIT); "
+                                                        "foundry/systems/mcp_gateway.py; relay_door namespace"}),
+                 _lazy("greg.mcp_tools", "call")),
+    "mcp.act": (_builtin("mcp.act", "tool.mcp_act",
+                         "Call one tool on a founder-installed MCP server, or a remote one by URL, that may write "
+                         "only the paths and reach only the hosts (through the relay) the founder approved for this "
+                         "call; credentials by handle",
+                         "app_integration", "external_contact", "mcp:",
+                         {"server": "str", "root": "path?", "command": "list?", "url": "str?", "tool": "str",
+                          "arguments": "dict?", "readable": "list[path]?", "writable": "list[path]?", "hosts": "list?",
+                          "secrets": "dict?", "secret_files": "dict?", "bearer": "str?"},
+                         {"server": "str", "tool": "str", "result": "str|dict", "text": "str",
+                          "result_sha256": "str", "trust": "str", "confinement": "dict"},
+                         network="signed-hosts", filesystem="named-write", data_classes=("project_sources",),
+                         tests=("tests/unit/test_greg_mcp_act.py", "tests/integration/test_greg_mcp_act_mission.py"),
+                         provenance={"source": "uniimente-kernel/greg/mcp_tools.py",
+                                     "mechanism_from": "Model Context Protocol (official Python SDK, MIT); relay_door "
+                                                       "namespace and door; the authority office's exact-scope decisions"}),
+                _lazy("greg.mcp_tools", "act")),
+    "daleobanks.verify": (_builtin("daleobanks.verify", "media.verify_draft",
+                                   "DALEOBANKS EthicsGuard/Critic/PromptFirewall on a draft plus figure-to-source "
+                                   "binding (DALEOBANKS code, DALEOBANKS interpreter); with ``cognition``, every "
+                                   "sentence must be a claim GREG's evidence family answered as written",
+                                   "cli", "read_only",
+                                   "daleobanks:", {"daleobanks_root": "path", "draft": "path", "source": "path",
+                                                   "python": "path?", "max_chars": "int?", "cognition": "dict?",
+                                                   "content_type": "str?"},
+                                   {"verdict": "str", "findings": "list", "draft_sha256": "str"},
+                                   filesystem="read-scoped", binaries=(sys.executable,), retry_safe=True,
+                                   data_classes=("project_sources",), tests=("tests/unit/test_greg_daleobanks_bridge.py",),
+                                   provenance={"source": "uniimente-kernel/greg/daleobanks_bridge.py",
+                                               "mechanism_from": "DALEOBANKS services/ethics_guard.py, critic.py, "
+                                                                 "prompt_firewall.py"}),
+                          _lazy("greg.daleobanks_bridge", "verify")),
+    "daleobanks.publish": (_builtin("daleobanks.publish", "media.publish_request",
+                                    "Request one publish through DALEOBANKS's own gate (decision ledger, LIVE kill "
+                                    "switch, rate governor); a dry-run is reported as a block, never as a post",
+                                    "cli", "external_contact", "daleobanks:",
+                                    {"daleobanks_root": "path", "draft": "path", "python": "path?",
+                                     "daleobanks_grant": "str?", "draft_id": "str?"},
+                                    {"status": "str", "why": "str", "published": "dict", "daleobanks_ledger": "dict",
+                                     "publish_gated": "list"},
+                                    filesystem="workspace-write", binaries=(sys.executable,),
+                                    # DALEOBANKS's X client (tweepy): the API and media-upload hosts. A confined
+                                    # body's relay allows exactly these; nothing is reachable unless LIVE is armed.
+                                    network="egress-allowlist", egress_allowlist=("api.twitter.com",
+                                                                                  "upload.twitter.com"),
+                                    data_classes=("public_web",), tests=("tests/unit/test_greg_daleobanks_bridge.py",),
+                                    provenance={"source": "uniimente-kernel/greg/daleobanks_bridge.py",
+                                                "mechanism_from": "DALEOBANKS services/multiplexer.py, "
+                                                                  "social_base.py, ledger.py KillSwitch"}),
+                           _lazy("greg.daleobanks_bridge", "publish")),
+    "daleobanks.outcome": (_builtin("daleobanks.outcome", "media.publish_outcome",
+                                    "Read DALEOBANKS's hash-chained ledger for this mission's publish request",
+                                    "api", "read_only", "daleobanks:", {"none": "no parameters"},
+                                    {"requested": "bool", "outcome": "str", "results": "list"},
+                                    filesystem="read-scoped", retry_safe=True,
+                                    tests=("tests/unit/test_greg_daleobanks_bridge.py",)),
+                           _lazy("greg.daleobanks_bridge", "publish_status")),
 }
+
+STRENGTHENS["pipeline.inspect"] = ("routing", "proof", "settlement")
+BUILTINS["pipeline.inspect"] = (_builtin("pipeline.inspect", "pipeline.inspect",
+    "Inspect typed output of a successful action in this signed mission", "internal", "read_only",
+    "pipeline:", {"action_id": "str", "field": "str", "type": "str"},
+    {"available": "bool", "value": "typed data", "bindings": "list"}, retry_safe=True,
+    strengthens=("routing", "proof", "settlement"), tests=("tests/integration/test_greg_pipeline.py",)),
+    _lazy("greg.pipeline", "inspect"))
+_INSTITUTION_TESTS = ("tests/unit/test_greg_institution.py", "tests/integration/test_greg_first_mission.py")
+_INSTITUTION_SOURCE = {"source": "uniimente-kernel/greg/institution.py",
+                       "mechanism_from": "greg/path.py developmental position; foundry/completion.yaml; "
+                                         "cognition.dp_knapsack (exact selection)"}
+BUILTINS.update({
+    "institution.survey": (_builtin("institution.survey", "institution.survey",
+                                    "Reconstruct the primary objective from GREG's developmental path and score the "
+                                    "open buildable opportunities by a declared prior; founder-only items go to the "
+                                    "decision queue", "api", "read_only", "institution:",
+                                    {"kernel_root": "path", "effort_budget": "int 1..200"},
+                                    {"objective": "dict", "founder_decisions": "list", "candidates": "list",
+                                     "knapsack": "{values, weights, capacity}", "authority_created": "false"},
+                                    filesystem="read-scoped", retry_safe=True, data_classes=("project_sources",),
+                                    tests=_INSTITUTION_TESTS, provenance=_INSTITUTION_SOURCE),
+                           _lazy("greg.institution", "survey")),
+    "institution.compose": (_builtin("institution.compose", "institution.compose",
+                                     "For each candidate: the existing capabilities, Foundry systems and code that "
+                                     "advance it, and its CapabilityDeficits", "api", "read_only", "institution:",
+                                     {"kernel_root": "path", "candidates": "list"},
+                                     {"plans": "list", "composable": "int", "deficits": "int"},
+                                     filesystem="read-scoped", retry_safe=True, data_classes=("project_sources",),
+                                     tests=_INSTITUTION_TESTS, provenance=_INSTITUTION_SOURCE),
+                            _lazy("greg.institution", "compose")),
+    "institution.dossier": (_builtin("institution.dossier", "institution.dossier",
+                                     "Deliver one private founder dossier: objective, decisions, exact selection "
+                                     "against the greedy baseline, composition, frozen next work order, next step",
+                                     "api", "internal_write", "deliver:",
+                                     {"survey": "dict", "selection": "dict", "composition": "dict"},
+                                     {"delivered": "path", "json": "path", "sha256": "str", "selected": "list"},
+                                     filesystem="deliver-write", data_classes=("project_sources",),
+                                     tests=_INSTITUTION_TESTS, provenance=_INSTITUTION_SOURCE),
+                            _lazy("greg.institution", "dossier")),
+    "institution.appraise": (_builtin("institution.appraise", "institution.appraise",
+                                      "Independent sensor: re-survey the sources, re-prove optimality by a "
+                                      "different algorithm, replay the baseline, refute a dossier that does not hold",
+                                      "api", "read_only", "institution:", {"kernel_root": "path"},
+                                      {"verdict": "VERIFIED|REFUTED|ABSENT", "findings": "list", "checked": "int"},
+                                      filesystem="read-scoped", retry_safe=True, data_classes=("project_sources",),
+                                      tests=_INSTITUTION_TESTS, provenance=_INSTITUTION_SOURCE),
+                             _lazy("greg.institution", "appraise")),
+})
+
+_ORGAN_SOURCE = {"source": "uniimente-kernel/greg/organs.py",
+                 "mechanism_from": "scripts/organ_bridge_live.py (#171); adapters/bridge_transport.py; "
+                                   "greg/organ_bridge.py; DALEOBANKS services/idea_refinery.py; WMI "
+                                   "src/services/opportunity_intake.py"}
+_GIT = tuple(b for b in ("/usr/bin/git",) if Path(b).exists()) or ("/usr/bin/git",)
+BUILTINS.update({
+    "organ.exchange": (_builtin("organ.exchange", "organ.signed_exchange",
+                                "DALEOBANKS refines a seed into a signed OpportunityPacket and WealthMachine answers "
+                                "with a signed VentureAssessment, each in its own checkout and founder-declared "
+                                "interpreter (inside read roots), with no network; GREG verifies both, binds them to "
+                                "this mission's one trace and has a second WealthMachine process re-derive the answer",
+                                "cli", "internal_write", "organ:",
+                                {"daleobanks_root": "path", "daleobanks_python": "path", "wealthmachine_root": "path",
+                                 "wealthmachine_python": "path", "seed": "str", "timeout_seconds": "int?"},
+                                {"trace_id": "str", "packet_id": "str", "assessment": "dict",
+                                 "appraisal_verdict": "REPRODUCED|REFUTED", "transport_verified": "bool",
+                                 "sender_identity_isolated": "bool", "key_holders": "dict", "organ_heads": "dict"},
+                                filesystem="workspace-write", binaries=_GIT, data_classes=("project_sources",),
+                                tests=("tests/unit/test_greg_organs.py", "tests/integration/test_one_machine.py"),
+                                provenance=_ORGAN_SOURCE),
+                       _lazy("greg.organs", "exchange")),
+    "organ.status": (_builtin("organ.status", "organ.exchange_status",
+                              "This mission's organ facts as retained: organs observed, transport verification, "
+                              "trace binding and the latest organ appraisal verdict", "api", "read_only", "organ:",
+                              {"(none)": "reads this mission's journal"}, {"verdict": "str|null", "organs_observed": "list", "transport_verified": "bool",
+                                   "trace_ids": "list"},
+                              retry_safe=True, tests=("tests/unit/test_greg_organs.py",), provenance=_ORGAN_SOURCE),
+                     _lazy("greg.organs", "status")),
+})
+
+# Cognitive families are the SAME capability manifests/genomes, lazily executed.
+# No second intelligence registry, event store, runtime, policy or model router.
+from greg.cognition.catalog import builtin_entries as _cognitive_entries  # noqa: E402
+BUILTINS.update(_cognitive_entries(CapabilityManifest, _lazy))
+from greg.backup import builtin_entries as _bk; BUILTINS.update(_bk(CapabilityManifest, _lazy))  # noqa: E402,E702
 
 
 class CapabilityRegistry:
@@ -773,3 +1652,30 @@ def installed_binary(name: str) -> str | None:
     """Locate an installed executable on the standard system path only."""
     found = shutil.which(name, path="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin")
     return str(Path(found).resolve()) if found else None
+
+# Seed-path cognition (#142 lineage): the static smallest-sufficient router over cortex.seed methods.
+# Converged 2026-10-02: the canonical ``cognition.solve`` is the cortex 0.2.1 bridge registered by
+# greg.cognition.catalog (#143/#140 lineage); this solver stays registered as the governed
+# alternative ``cognition.seed.solve`` (benchmark twin and fallback), never as a second authority.
+# ``cognition.status`` / ``cognition.settle`` keep their ids: they read and settle seed-path receipts.
+from dataclasses import asdict as _profile_dict
+from cortex.seed.contracts import CognitiveCapabilityProfile, METHODS, PROOFS
+
+for _cid, _handler, _consequence, _inputs in (
+    ('cognition.seed.solve', 'solve', 'read_only', {'problem': 'cognition/1'}),
+    ('cognition.status', 'status', 'read_only', {'problem_id': 'str'}),
+    ('cognition.settle', 'settle', 'internal_write', {'outcome_id': 'str', 'receipt_id': 'str',
+        'tier': 'str', 'score': 'number|null', 'evidence_refs': 'list', 'supersedes': 'str|null', 'conditions': 'dict'}),
+):
+    STRENGTHENS[_cid] = ('eligibility', 'routing', 'proof', 'settlement')
+    BUILTINS[_cid] = (_builtin(_cid, _cid, 'Bounded typed cognition with canonical authority and evidence',
+        'internal', _consequence, 'cognition:', _inputs, {'receipt': 'dict'},
+        strengthens=('eligibility', 'routing', 'proof', 'settlement'),
+        tests=('tests/unit/test_greg_cognition_seed_path.py',),
+        network='egress-allowlist' if _handler == 'solve' else 'none',
+        egress_allowlist=('127.0.0.1',) if _handler == 'solve' else (),
+        cognitive_profiles=tuple(_profile_dict(CognitiveCapabilityProfile(
+            METHODS[k], k, PROOFS[k], 'bounded seed; availability checked per request'))
+            for k in METHODS) if _handler == 'solve' else (),
+        provenance={'source': 'greg/cognition/seed_path.py', 'intent': 'INTENT-2026-10-01-POLYINTELLIGENCE-SEED'}),
+        _lazy('greg.cognition.seed_path', _handler))

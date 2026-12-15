@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 
 from capabilities.genome import CONSEQUENCE_CLASSES
+from foundry.systems.refusals import refusal_recorder
 
 
 class TeamError(RuntimeError):
@@ -70,7 +71,7 @@ def form(root: Path, contract: dict, grant: dict, *, registry_root: Path, object
 
 
 def act(root: Path, team_id: str, role: str, *, system: int, op: str, args: dict, cost_usd: float = 0.0) -> dict:
-    from foundry.systems import module
+    from foundry.systems import module_for
     from foundry.systems.linking import _op_class
     team = _load(root, team_id)
     entry = {"role": role, "system": system, "op": op}
@@ -86,7 +87,7 @@ def act(root: Path, team_id: str, role: str, *, system: int, op: str, args: dict
             raise TeamError(f"{role} is capped at {member['max_consequence']}; {op} is {cls}")
         if team["spent_usd"] + cost_usd > team["budget_usd"] + 1e-9:
             raise TeamError(f"budget {team['budget_usd']} would be exceeded")
-        mod = module(int(system))
+        mod = module_for(int(system), op)
         result = (mod.QUERY_OPS.get(op) or mod.APPLY_OPS[op])(args, Path(root) / "stores" / f"system-{int(system):02d}")
     except Exception as exc:
         team["journal"].append({**entry, "outcome": f"refused: {exc}"[:300]})
@@ -95,7 +96,7 @@ def act(root: Path, team_id: str, role: str, *, system: int, op: str, args: dict
     team["spent_usd"] += cost_usd
     team["journal"].append({**entry, "outcome": "ok"})
     check = team["objective_check"]
-    probe = module(int(check["system"])).QUERY_OPS[check["op"]](check.get("args", {}),
+    probe = module_for(int(check["system"]), check["op"]).QUERY_OPS[check["op"]](check.get("args", {}),
                                                                 Path(root) / "stores" / f"system-{int(check['system']):02d}")
     met = float(probe.get(check["field"], 0)) >= float(check["gte"])
     if met:
@@ -133,13 +134,7 @@ def exercise(root) -> dict:
     contract = compiler.compile_source(compiler.SOURCES["swarm.yaml"], "swarm.yaml")
     check = {"system": 36, "op": "verify", "field": "objects", "gte": 1}
     grant = {"capabilities": ["foundry.query", "foundry.apply"], "max_consequence": "internal_write", "budget_usd": 0}
-    refusals = {}
-    def refused(label, fn):
-        try:
-            fn()
-            refusals[label] = None
-        except TeamError as exc:
-            refusals[label] = str(exc)
+    refusals, refused = refusal_recorder(TeamError)
     refused("competence_not_registered", lambda: form(root / "t0", contract, grant, registry_root=reg,
                                                       objective_check=check))
     for role in ("analyst", "writer"):

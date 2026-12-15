@@ -25,14 +25,11 @@ from datetime import datetime
 from pathlib import Path
 
 from foundry.systems import cas, snapshots, versions
+from provenance.digests import compact_json_bytes as _canon
 
 
 class ShellError(RuntimeError):
     pass
-
-
-def _canon(value) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
 
 def _digest_dir(d: Path) -> str:
@@ -122,8 +119,8 @@ class Shell:
         return self.root / "stores" / f"system-{int(system):02d}"
 
     def _run(self, p: dict, store: Path):
-        from foundry.systems import module
-        mod = module(p["system"])
+        from foundry.systems import module_for
+        mod = module_for(p["system"], p["op"])
         op = mod.QUERY_OPS.get(p["op"]) or mod.APPLY_OPS[p["op"]]
         return op(json.loads(json.dumps(p["args"])), store)
 

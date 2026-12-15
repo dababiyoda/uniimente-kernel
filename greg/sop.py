@@ -15,8 +15,10 @@
 3. **Ratify.** A founder-signed SOP_RATIFY registers the procedure. It may name ``pre_approve``:
    steps Alfonso approved in every one of those runs, internal at most and free. Nothing else.
 4. **Run.** ``instantiate`` fills the slots and returns a complete mission with zero model calls.
-   Alfonso still signs every run. A pre-approved step is inside that signed cone, so it no longer
-   stops for approval: the approval moves to the signature he gives this run; it is not inherited.
+   Alfonso still signs every run. Each pre-approved step is named in that signed run
+   (``pre_approved_steps``: its own capability, target and class, free), so it no longer stops for
+   approval: the approval moves to the signature he gives this run; it is not inherited. The cone is
+   not widened, so every other step still asks exactly as it did in the verified runs.
 5. **Measure.** ``trend`` reports, per procedure, founder interventions, GREG's own model calls and
    model cost per verified outcome for the runs before ratification and the runs from the SOP.
    Quality held means every finished SOP run was appraised VERIFIED and none was rejected.
@@ -28,7 +30,6 @@ from __future__ import annotations
 from collections import defaultdict
 import copy
 from datetime import datetime, timedelta, timezone
-from fnmatch import fnmatchcase
 import json
 import math
 import re
@@ -50,6 +51,11 @@ ROLE_ORDER = {"input": 0, "value": 1, "param": 2, "target": 3, "text": 4}
 BUILTIN_NAMES = ("mission_id", "mission_dir")
 MIN_SUBSTITUTION = 2
 TOKEN = re.compile(r"\{\{|\}\}|\{([a-z][a-z0-9_]*)(\|basename)?\}|[{}]")
+# This module's own workflow markers ({"$slot"}, {"$format"}) and shape placeholder ({"$type"}). Only these
+# are reserved in a signed spec. Other "$" keys belong to the founder-signed structure, such as a typed
+# handoff {"$from_action": ...} (greg/pipeline.py) or a composition {"$param": ...}: they and everything under
+# them must be identical in every run of one procedure and never become a slot.
+SOP_MARKERS = ("$slot", "$format", "$type")
 
 
 class SopError(ValueError):
@@ -70,16 +76,33 @@ def verified_appraisals(journal: Journal) -> dict[str, str]:
             and all(event.payload.get("checks", {}).get(check) is True for check in REQUIRED_CHECKS)}
 
 
+def awaiting_appraisal(journal: Journal) -> set[str]:
+    """Missions whose latest appraisal is the appraiser's answer that it ran nothing for a capability that is not
+    ATTACHED (greg/body.py ``not_run_by_appraiser``). Such a closure is not yet appraised: it is appraised again when
+    the founder attaches the capability. It is not a failed appraisal, and no reader should word or count it as one."""
+    from greg.body import not_run_by_appraiser      # body imports this module; the verdict vocabulary lives there
+    latest = {}
+    for event in journal.replay("mission.appraised"):
+        latest[event.payload["mission_id"]] = event.payload
+    return {mid for mid, appraisal in latest.items() if not_run_by_appraiser(appraisal)}
+
+
 def closed_procedures(journal: Journal) -> dict[str, list]:
-    """mission_id -> ordered capabilities of DONE actions for locally verified closures."""
+    from greg.missions import reconciled
+    """mission_id -> ordered capabilities of receipted DONE actions for locally verified closures.
+
+    A founder-reconciled step is excluded whatever its record shape (either lineage's): the appraiser
+    never re-derived it, so it is not part of a procedure the evidence supports."""
     achieved = {e.payload["mission_id"] for e in journal.replay("mission.achieved")}
     achieved.intersection_update(verified_appraisals(journal))
     steps = defaultdict(list)
     for event in journal.replay("mission.action"):
         data = event.payload
-        if data["mission_id"] in achieved and data["status"] == "DONE":
+        if data["mission_id"] in achieved and data["status"] == "DONE" and data.get("capability") \
+                and not reconciled(data):
             steps[data["mission_id"]].append(data["capability"])
     return dict(steps)
+
 
 
 # -- generalization ---------------------------------------------------------------------------
@@ -102,8 +125,8 @@ def _leaves(value, path=()):
         if not value:
             yield path, {}
         for key, item in value.items():
-            if str(key).startswith("$"):
-                raise SopError(f"{_dotted(path + (key,))}: keys beginning with $ are reserved")
+            if key in SOP_MARKERS:
+                raise SopError(f"{_dotted(path + (key,))}: {key} is reserved for SOP workflows")
             yield from _leaves(item, path + (key,))
     elif isinstance(value, list):
         if not value:
@@ -116,6 +139,8 @@ def _leaves(value, path=()):
 
 def _role(path) -> str | None:
     """The parameter role of a leaf, or None when it must be identical in every run of a procedure."""
+    if any(isinstance(p, str) and p.startswith("$") for p in path):
+        return None                          # inside signed structure such as a typed handoff: never a slot
     if path in (("founder_expression",), ("intended_effect",)):
         return "text"
     if len(path) >= 3 and isinstance(path[1], int):
@@ -204,18 +229,40 @@ def _derive(values: list, env: list) -> str | None:
     return template if any(m.group(1) for m in TOKEN.finditer(template)) else None
 
 
+PATH_PREFIX = re.compile(r"(\S*/)$")
+
+
+def _names_directory(prefix: str, value: str) -> bool:
+    """Whether a literal directory written before a ``{slot|basename}`` still names the value's directory.
+
+    Judged without the body's HOME: ``~/src/drafts/`` names ``/home/u/src/drafts`` because that directory
+    ends with ``/src/drafts``. A run of the procedure on a file elsewhere must not keep the taught one."""
+    directory = value.rstrip("/").rsplit("/", 1)[0] + "/" if "/" in value.rstrip("/") else ""
+    tail = prefix[1:] if prefix.startswith("~") else prefix
+    return (directory == prefix) or (bool(tail) and ("/" + directory.lstrip("/")).endswith(
+        tail if tail.startswith("/") else "/" + tail))
+
+
 def render(template: str, env: dict) -> str:
     out, last = [], 0
     for match in TOKEN.finditer(template):
-        out.append(template[last:match.start()])
+        literal = template[last:match.start()]
         token = match.group(0)
         if token in ("{{", "}}"):
-            out.append(token[0])
+            out.append(literal + token[0])
         elif match.group(1) is None or match.group(1) not in env:
             raise SopError(f"workflow text names an unknown slot: {token}")
+        elif match.group(2):
+            value = str(env[match.group(1)])
+            prefix = PATH_PREFIX.search(literal)
+            if prefix and "/" in value and not _names_directory(prefix.group(1), value):
+                # The taught text wrote a directory this run's file is not in: name the actual file instead
+                # (review of 2026-10-14), never a path the mission does not check.
+                out.append(literal[:prefix.start()] + value)
+            else:
+                out.append(literal + _basename(value))
         else:
-            value = env[match.group(1)]
-            out.append(_basename(value) if match.group(2) else str(value))
+            out.append(literal + str(env[match.group(1)]))
         last = match.end()
     return "".join(out) + template[last:]
 
@@ -371,7 +418,11 @@ def _groups(journal: Journal) -> dict:
             continue
         if str(event.payload["spec"].get("provenance", {}).get("origin", "")).startswith(ORIGIN):
             continue            # runs of a ratified SOP are its measurements, not new evidence for proposals
-        groups[(tuple(sequence), shape(event.payload["spec"]))].append(mission_id)
+        try:
+            signed_shape = shape(event.payload["spec"])
+        except SopError:
+            continue            # a spec this module cannot represent is no procedure's run; never fatal to a tick
+        groups[(tuple(sequence), signed_shape)].append(mission_id)
     return groups
 
 
@@ -392,7 +443,9 @@ def propose(journal: Journal) -> list[dict]:
         record = {"procedure_id": pid, "steps": list(sequence), "occurrences": len(missions),
                   "missions": missions, "actions_per_outcome": len(sequence),
                   "appraisal_events": {mid: appraisals[mid] for mid in missions}, "shape": signed_shape,
-                  "evidence_level": "local separate-process appraisal; external outcome unproven",
+                  "evidence_level": "local separate-process appraisal of receipted steps; founder-reconciled "
+                                    "steps (no receipt) were never appraised and are excluded; external outcome "
+                                    "unproven",
                   "state": "PROPOSED", "promotion": "requires founder SOP_RATIFY"}
         try:
             workflow = generalize([registered[mid].payload["spec"] for mid in missions])
@@ -459,11 +512,6 @@ def _check_slots(declared: dict, slots: dict):
             raise SopError(f"slot {name} must be a {want}" + (" of 1-2000 characters" if want == "string" else ""))
 
 
-def _within(cone: dict, capability: str, target: str) -> tuple[bool, bool]:
-    return (any(fnmatchcase(capability, p) for p in cone["capabilities"]),
-            any(fnmatchcase(target, p) for p in cone["targets"]))
-
-
 def instantiate(record: dict, slots: dict, *, now: datetime | None = None, horizon_days: float | None = None,
                 mission_id: str | None = None, venture: str | None = None) -> dict:
     """A complete mission for one run of a ratified procedure: zero model calls; Alfonso signs it."""
@@ -483,14 +531,20 @@ def instantiate(record: dict, slots: dict, *, now: datetime | None = None, horiz
     cone = spec["light_cone"]
     cone["horizon"] = iso(now + timedelta(days=days))
     strategies = {s["action_id"]: s for s in spec["strategies"]}
+    # Each pre-approved step is carried as itself, never by widening the cone. Widening the cone's
+    # capabilities and its one ceiling admitted every sibling strategy with the same capability and
+    # class, so a step Alfonso did not pre-approve ran without the approval it asked for in every
+    # verified run (review of 2026-10-14). The engine admits exactly these strategies past the cone.
+    pre = []
     for step in record.get("pre_approved_steps", []):
-        has_capability, has_target = _within(cone, step["capability"], strategies[step["action_id"]]["target"])
-        if not has_capability:
-            cone["capabilities"] = [*cone["capabilities"], step["capability"]]
-        if not has_target:
-            cone["targets"] = [*cone["targets"], strategies[step["action_id"]]["target"]]
-        if CLASS_ORDER.index(step["consequence_class"]) > CLASS_ORDER.index(cone["max_consequence_class"]):
-            cone["max_consequence_class"] = step["consequence_class"]
+        strategy = strategies[step["action_id"]]
+        if strategy.get("capability") != step["capability"] or float(strategy.get("cost_usd", 0) or 0) != 0:
+            raise SopError(f"pre-approved step {step['action_id']} no longer matches its ratified capability")
+        pre.append({"action_id": step["action_id"], "capability": step["capability"], "target": strategy["target"],
+                    "consequence_class": step["consequence_class"], "cost_usd": 0})
+    spec.pop("pre_approved_steps", None)            # only this ratification's steps, never a taught run's
+    if pre:
+        spec["pre_approved_steps"] = pre
     if venture or workflow.get("venture"):          # a procedure taught in one venture may run in another
         spec["venture"] = venture or workflow["venture"]
     spec["provenance"] = {"origin": ORIGIN + record["procedure_id"], "planner": "greg.sop/1",
@@ -552,6 +606,19 @@ def _mission_costs(journal: Journal) -> dict:
         if cost is None:
             out[mid]["cost_known"] = False
         out[mid]["model_cost_usd"] += float(cost or 0.0)
+    # A builder call the body died inside never reported its cost. Genesis charges it against the signed build
+    # budget at the ceiling it was given (genesis.build_started, Genesis._build_spend); the measurement counts the
+    # call at that reservation too, and says that what it really spent is unknown.
+    settled = {(e.payload["deficit_id"], e.payload.get("build"))
+               for kind in ("genesis.built", "genesis.build_failed") for e in journal.replay(kind)}
+    for event in journal.replay("genesis.build_started"):
+        mid = deficits.get(event.payload["deficit_id"])
+        if mid is None or (event.payload["deficit_id"], event.payload["build"]) in settled:
+            continue
+        if event.payload.get("builder") != "static":
+            out[mid]["model_calls"] += 1
+        out[mid]["cost_known"] = False
+        out[mid]["model_cost_usd"] += float(event.payload["reserved_usd"])
     return out
 
 
@@ -576,6 +643,8 @@ def trend(journal: Journal) -> dict:
     latest = {}
     for event in journal.replay("mission.appraised"):
         latest[event.payload["mission_id"]] = event.payload.get("verdict")
+    for mid in awaiting_appraisal(journal):    # not yet appraised: neither a run that held quality nor one that failed
+        del latest[mid]
     owners = {e.event_id: e.payload.get("mission_id") for e in journal.replay()}
     rejected = {owners.get(e.payload["target_event_id"]) for e in journal.replay("critique.recorded")
                 if e.payload["verdict"] == "reject"}

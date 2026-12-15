@@ -6,7 +6,9 @@ INHERITANCE). Every founder-intended capability horizon stays on it at the node 
 it becomes buildable, classified by present feasibility, never claimed as present.
 
 Exactly one node is operationally primary: the first whose exit evidence does not
-hold. Exit evidence comes from the body's ledger where a predicate exists; a node
+hold. A ledger predicate reports structural evidence, not external founder/body
+verification, and it moves the path only at the founder tier (one rule, N1-N7).
+Exit evidence comes from the body's ledger where a predicate exists; a node
 without a predicate is never counted as passed, however much code exists for it.
 Repository-attested nodes (N0) are labeled as such. Nothing here writes history,
 grants authority or changes the destination.
@@ -17,11 +19,12 @@ exit evidence, pivot and kill conditions; a claim without evidence refs is
 """
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 import re
 
-from greg import metrics
+from greg import asks, metrics
 from greg.journal import Journal
 
 PATH_FILE = Path(__file__).with_name("path.json")
@@ -30,6 +33,11 @@ FEASIBILITY = ("CURRENTLY_BUILDABLE", "BUILDABLE_AFTER_PREREQUISITE", "REQUIRES_
                "FRONTIER", "CURRENTLY_SCIENCE_FICTION")
 EVIDENCE_STATUS = ("verified_by_execution", "verified_by_inspection", "asserted", "unresolved")
 EVIDENCE_SOURCES = ("repository", "ledger", "external")
+# Directive 2026-10-07 sections 25-26: every frontier capability keeps its backcast; none disappears.
+BUILDABILITY = ("BUILDABLE_NOW", "EXPERIMENTAL_NOW", "FRONTIER_RESEARCH", "SCIENCE_FICTION_DESCENDANT")
+BACKCAST_FIELDS = ("destination", "current_precursor", "missing_capabilities", "active_gate", "gate_crossing_evidence",
+                   "dependencies", "single_bottleneck_metric", "nearest_falsifiable_experiment", "buildability_status",
+                   "risk", "authority_implications", "activation_condition")
 
 
 class PathError(ValueError):
@@ -65,6 +73,12 @@ def validate(data: dict) -> None:
         for kind in node.get("may_be_pulled_forward_by", []):
             if not isinstance(kind, str) or not kind.isupper():
                 raise PathError(f"{node['id']}: pull-forward triggers are decision kinds")
+        # Which tests build the node's structure (greg path --build). Their existence is a unit test's job, not
+        # this load's: `greg path` must run on an install that ships without tests/.
+        rehearsal = node.get("rehearsal")
+        if rehearsal is not None and not (isinstance(rehearsal, list) and rehearsal
+                                          and all(isinstance(r, str) and "::" in r for r in rehearsal)):
+            raise PathError(f"{node['id']}: rehearsal names pytest node ids (path::test)")
     for horizon in data.get("horizons") or []:
         for field in ("covers", "intended_effect", "node", "feasibility", "current_reality",
                       "nearest_precursor", "activation_evidence", "founder_sources"):
@@ -77,21 +91,35 @@ def validate(data: dict) -> None:
         if horizon["feasibility"] != "CURRENTLY_BUILDABLE" and not horizon.get("prerequisite") \
                 and horizon["feasibility"] not in ("FRONTIER",):
             raise PathError(f"horizon {horizon['id']}: a later capability names its prerequisite")
+    horizon_ids = {h["id"] for h in data.get("horizons") or []}
+    for item in data.get("frontier_backcasts") or []:
+        missing = [f for f in BACKCAST_FIELDS if not item.get(f)]
+        if missing:
+            raise PathError(f"frontier {item.get('id')}: missing {missing}")
+        if item["buildability_status"] not in BUILDABILITY:
+            raise PathError(f"frontier {item['id']}: unknown buildability {item['buildability_status']}")
+        if item.get("node") not in ids or item.get("horizon") not in horizon_ids:
+            raise PathError(f"frontier {item['id']}: unknown node or horizon")
 
 
 # -- ledger predicates: exit evidence the body itself holds --------------------------------
 
 def vepmc_at_least_one(journal: Journal) -> dict:
+    """N1: one VEPMC closure (all nine conditions) whose mission was signed at the founder tier."""
     result = metrics.vepmc(journal)
     rows = result["missions"]
     best = min(rows, key=lambda r: len(r["missing"])) if rows else None
-    return {"met": result["VEPMC"] >= 1, "value": result["VEPMC"],
-            "closest_closure": ({"mission_id": best["mission_id"], "missing": best["missing"]} if best else None),
-            "external_confirmation_required": result["external_confirmation_required"]}
+    counted = [r["mission_id"] for r in rows if r["counts"]]
+    passed, refused = _at_founder_tier(journal, {m: [m] for m in counted})
+    return _tiered({"value": len(passed), "structural_value": len(counted),
+                    "closest_closure": ({"mission_id": best["mission_id"], "missing": best["missing"]}
+                                        if best else None),
+                    "external_confirmation_required": result["external_confirmation_required"]},
+                   structural=bool(counted), passed=passed, refused=refused)
 
 
 def genesis_closure(journal: Journal) -> dict:
-    """A VEPMC-counting closure whose mission first resolved a genuinely absent capability."""
+    """N2: a VEPMC-counting closure whose mission first resolved a genuinely absent capability."""
     from greg.capabilities import BUILTINS
     seq = {r.payload.get("event_id"): r.seq for r in journal.ledger.by_type("event")}
     counted = {r["mission_id"]: r for r in metrics.vepmc(journal)["missions"] if r["counts"]}
@@ -105,10 +133,58 @@ def genesis_closure(journal: Journal) -> dict:
                 and data.get("capability_id") not in BUILTINS and mid in counted
                 and seq[event.event_id] < achieved.get(mid, -1)):
             closures.append({"mission_id": mid, "capability_id": data["capability_id"]})
-    functions = {c["capability_id"] for c in closures}
-    return {"met": bool(closures), "value": len(closures), "closures": closures,
-            "distinct_capabilities": len(functions),
-            "generality": "unproven until a second closure on an unrelated function"}
+    passed, refused = _at_founder_tier(journal, {c["mission_id"]: [c["mission_id"]] for c in closures})
+    founders = [c for c in closures if c["mission_id"] in passed]
+    return _tiered({"value": len(founders), "structural_value": len(closures), "closures": closures,
+                    "distinct_capabilities": len({c["capability_id"] for c in founders}),
+                    "structural_distinct_capabilities": len({c["capability_id"] for c in closures}),
+                    "generality": "unproven until a second closure on an unrelated function"},
+                   structural=bool(closures), passed=passed, refused=refused)
+
+
+# -- the founder tier gate, one rule for N1 through N7 -----------------------------------------
+# Every ledger predicate proves a closure's structure, and each returns that as ``structurally_met``.
+# A structure built with a test key, a fixture or a --no-passphrase rehearsal is real evidence that the
+# machinery works. It is not the founder's closure, and N1's own kill condition forbids counting it.
+# ``met``, the only field ``position`` reads, therefore also needs every closure the result rests on to
+# be signed by the enrolled founder key at the founder tier (greg/metrics.py founder_tier). Short of that
+# the result is a STRUCTURAL_CANDIDATE that names why each closure was refused. (#137 verifier condition
+# for N3, N4, N6 and N7; #138's structural-candidate gate for N1 and N2 (673726a) uses the same rule
+# instead of a hardcoded ``met=False``, so a genuine founder run can still clear N1.) Neither tier is an
+# external verification: the ledger cannot prove whose machine this is or who held the key, and the founder
+# tier is the key holder's unverified claim of custody (a direct self-attestation reaches it; review of
+# 2026-10-14).
+FOUNDER_TIER_RULE = ("the founder's path moves only on a closure signed by the enrolled founder key at the founder "
+                     "tier; a test key, a fixture or a --no-passphrase rehearsal is structural evidence only "
+                     "through the supported tools")
+# The tier is the key holder's claim, not verified custody (greg/metrics.py CUSTODY_CLAIM); a met result
+# says so, so no reader takes FOUNDER_TIER for proof that the key is protected or is Alfonso's.
+
+
+def _at_founder_tier(journal: Journal | None, groups: dict) -> tuple[list, dict]:
+    """(names of evidence groups whose every mission is at the founder tier, {mission: why not} for the rest)."""
+    tiers = metrics.founder_tier(journal)
+    passed, refused = [], {}
+    for name, missions in groups.items():
+        why = {m: (tiers.get(m) or {}).get("why_not", "not registered on this ledger") for m in missions
+               if (tiers.get(m) or {}).get("tier") != metrics.FOUNDER_TIER}
+        if missions and not why:
+            passed.append(name)
+        refused.update(why)
+    return passed, refused
+
+
+def _tiered(result: dict, *, structural: bool, passed: list, refused: dict) -> dict:
+    met = bool(structural and passed)
+    out = {**result, "met": met, "structurally_met": bool(structural),
+           "evidence_level": metrics.FOUNDER_TIER if met else
+           (metrics.STRUCTURAL_CANDIDATE if structural else "NONE")}
+    if met:
+        out["founder_tier_basis"] = metrics.CUSTODY_CLAIM
+    if structural and not met:
+        out["blocker"] = FOUNDER_TIER_RULE
+        out["not_founder_tier"] = refused or {"(none)": "the result names no closure to attest"}
+    return out
 
 
 # A business case need not stop for an approval or survive a deliberate interruption to be real;
@@ -116,6 +192,7 @@ def genesis_closure(journal: Journal) -> dict:
 N3_CONDITIONS = ("founder_signed", "interface_detached", "persistent_runtime", "real_capability",
                  "appraised_verified", "founder_accepted", "founder_body")
 INTERNAL_CLASSES = ("read_only", "internal_write")
+OBSERVED = "the deliverable is observed"        # the only withdrawal reason that counts a person's work done
 
 
 def business_loop_closed(journal: Journal) -> dict:
@@ -124,14 +201,17 @@ def business_loop_closed(journal: Journal) -> dict:
     The ledger proves: the founder-signed mission named the buyer, price and acceptance terms
     before anything ran; payment was reconciled to the cent by ``business.reconcile``; every act
     that reached a person outside the body was ``human.*`` work whose ask closed only when its
-    evidence was observed; GREG's own actions stayed read-only or internal; the separate appraiser
-    verified the closure and Alfonso accepted it. That the buyer is a real customer is attested by
-    that acceptance, not provable from the ledger.
+    evidence was observed (a step the person declined is not observed work); no write of GREG's
+    own landed on a file that a person's step is measured by (a statement GREG wrote is not a
+    payment); GREG's own actions stayed read-only or internal; the separate appraiser verified
+    the closure and Alfonso accepted it. That the buyer is a real customer is attested by that
+    acceptance, not provable from the ledger.
     """
     from greg.capabilities import BUILTINS
     specs = {e.payload["mission_id"]: e.payload["spec"] for e in journal.replay("mission.registered")}
     rows = {r["mission_id"]: r for r in metrics.vepmc(journal)["missions"]}
-    withdrawn = {e.payload["request_id"] for e in journal.replay("decision.withdrawn")}
+    withdrawn = {e.payload["request_id"]: e.payload.get("why", "") for e in journal.replay("decision.withdrawn")}
+    refusals = [e.payload for e in journal.replay("human.refusal_honored")]
     cases, incomplete = [], []
     for mid, spec in specs.items():
         paid = [c["check_id"] for c in spec.get("success_checks", [])
@@ -139,6 +219,8 @@ def business_loop_closed(journal: Journal) -> dict:
         if not paid or mid not in rows:
             continue
         missing = [c for c in N3_CONDITIONS if not rows[mid][c]]
+        if rows[mid].get("fixture_evidence"):       # simulated evidence never moves the path (FOUNDER_TIER_RULE)
+            missing.append("no_fixture_evidence")
         observed = [e.payload for e in journal.replay("mission.observed")
                     if e.payload["mission_id"] == mid and e.payload["check_id"] in paid]
         if not (observed and observed[-1]["passed"]):
@@ -149,17 +231,68 @@ def business_loop_closed(journal: Journal) -> dict:
                                 or BUILTINS[a.payload["capability"]][0].consequence_class not in INTERNAL_CLASSES)})
         if external:
             missing.append(f"greg_external_action:{','.join(map(str, external))}")
+        missing += [f"greg_wrote_human_evidence:{aid}" for aid in _greg_wrote_human_evidence(journal, mid, spec)]
         human = [e.payload for e in journal.replay("decision.requested")
                  if e.payload["mission_id"] == mid and e.payload["kind"] == "HUMAN_WORK"]
         if not human:
             missing.append("no_person_did_the_outward_work")
-        if [h["request_id"] for h in human if h["request_id"] not in withdrawn]:
+        # N6's rule: only an ask withdrawn because its evidence was observed counts as the work done.
+        if [h["request_id"] for h in human if not withdrawn.get(h["request_id"], "").startswith(OBSERVED)]:
             missing.append("human_work_not_observed")
+        missing += [f"person_declined:{r['action_id']}" for r in refusals if r["mission_id"] == mid]
         (incomplete if missing else cases).append({"mission_id": mid, **({"missing": missing} if missing else {}),
                                                    "human_steps": len(human)})
-    return {"met": bool(cases), "value": len(cases), "cases": cases, "incomplete": incomplete,
-            "reality": "order, reconciliation and GREG's own effects are proven from the ledger; that the buyer "
-                       "is a real customer is attested by Alfonso's acceptance, not provable here"}
+    passed, refused = _at_founder_tier(journal, {c["mission_id"]: [c["mission_id"]] for c in cases})
+    return _tiered({"value": len(passed), "structural_value": len(cases), "cases": cases, "incomplete": incomplete,
+                    "reality": "order, reconciliation and GREG's own effects are proven from the ledger; that the "
+                               "buyer is a real customer is attested by Alfonso's acceptance, not provable here"},
+                   structural=bool(cases), passed=passed, refused=refused)
+
+
+def _acceptances(journal: Journal, missions) -> list[str]:
+    """Critique ids of Alfonso's signed accepting critiques of these missions' closures (or appraisals).
+
+    For an ``external`` node this is the recorded external evidence ``position`` requires: the person or
+    the second venture is attested by the founder's signed acceptance, which the ledger cannot produce
+    by itself (review of 2026-10-14: the label was otherwise inert)."""
+    missions = set(missions)
+    if journal is None or not missions:
+        return []
+    targets = {e.event_id for kind in ("mission.achieved", "mission.appraised") for e in journal.replay(kind)
+               if e.payload.get("mission_id") in missions}
+    return sorted({e.payload["critique_id"] for e in journal.replay("critique.recorded")
+                   if e.payload.get("verdict") == "accept" and e.payload.get("target_event_id") in targets})
+
+
+def _greg_wrote_human_evidence(journal: Journal, mid: str, spec: dict) -> list[str]:
+    """Action ids of GREG's own completed writes that landed on a file a person's step is measured by.
+
+    A check that a ``human.*`` (or ``professional.*``) step advances, and that step's ``declined_if``,
+    read evidence only a person may produce. If GREG wrote that file, the check measured GREG, not the
+    person: a statement GREG filed is not a payment (review of 2026-10-14). The written path comes from
+    the action's own receipt, never from the spec's intent."""
+    import os
+    from greg import asks
+    from greg.capabilities import BUILTINS
+    person = [s for s in spec.get("strategies", []) if asks.human_work(s.get("function"))]
+    advanced = {c for s in person for c in s.get("advances", [])}
+    sensors = [c["sensor"] for c in spec.get("success_checks", []) if c["check_id"] in advanced]
+    sensors += [s["declined_if"]["sensor"] for s in person if s.get("declined_if")]
+    evidence = {os.path.realpath(p) for p in ((x.get("params") or {}).get("path") for x in sensors)
+                if isinstance(p, str)}
+    wrote = []
+    for event in journal.replay("mission.action"):
+        action = event.payload
+        manifest = BUILTINS.get(action.get("capability"), (None,))[0]
+        if (action["mission_id"] != mid or action.get("status") != "DONE" or not action.get("receipt")
+                or manifest is None or manifest.consequence_class == "read_only"):
+            continue
+        record = journal.ledger.find(action["receipt"])
+        output = (record.payload.get("result") or {}).get("output") if record is not None else None
+        path = output.get("path") if isinstance(output, dict) else None
+        if isinstance(path, str) and os.path.realpath(path) in evidence:
+            wrote.append(action["action_id"])
+    return sorted(set(wrote))
 
 
 N4_CONDITIONS = ("founder_signed", "interface_detached", "persistent_runtime", "real_capability",
@@ -178,24 +311,28 @@ def sop_compounding(journal: Journal) -> dict:
     """
     from greg import sop
     rows = {r["mission_id"]: r for r in metrics.vepmc(journal)["missions"]}
-    met, incomplete = [], []
+    met, incomplete, evidence = [], [], {}
     for p in sop.trend(journal)["procedures"]:
         runs = [r["mission_id"] for r in p.get("sop_runs", {}).get("missions", [])]
         off_body = sorted({c for mid in runs for c in N4_CONDITIONS if not rows.get(mid, {}).get(c)})
         missing = list(p.get("why_not", [])) + [f"sop_run_not_{c}" for c in off_body]
+        # Simulated evidence never moves the path: not in a run, nor in a closure the procedure learned from.
+        learned = [r["mission_id"] for r in p["baseline"].get("missions", [])]
+        missing += [f"fixture_evidence:{m}" for m in learned + runs if rows.get(m, {}).get("fixture_evidence")]
         summary = {"procedure_id": p["procedure_id"], "state": p["state"],
                    "before": {k: v for k, v in p["baseline"].items() if k != "missions"},
                    **({"after": {k: v for k, v in p["sop_runs"].items() if k != "missions"}}
                       if "sop_runs" in p else {})}
         (incomplete if missing else met).append({**summary, **({"missing": missing} if missing else {})})
-    return {"met": bool(met), "value": len(met), "procedures": met, "incomplete": incomplete,
-            **({} if met or incomplete else {"missing": ["no SOP proposed yet: three verified closures of one "
-                                                         "procedure come first"]}),
-            "reality": "interventions, model cost and appraisal are measured from the ledger; whether the "
-                       "outcomes mattered in the world is the founder's critique, not provable here"}
-
-
-OBSERVED = "the deliverable is observed"
+        if not missing:                   # the closures that taught it and the runs from it: all carry the tier
+            evidence[p["procedure_id"]] = [r["mission_id"] for r in p["baseline"].get("missions", [])] + runs
+    passed, refused = _at_founder_tier(journal, evidence)
+    return _tiered({"value": len(passed), "structural_value": len(met), "procedures": met, "incomplete": incomplete,
+                    **({} if met or incomplete else {"missing": ["no SOP proposed yet: three verified closures of "
+                                                                 "one procedure come first"]}),
+                    "reality": "interventions, model cost and appraisal are measured from the ledger; whether the "
+                               "outcomes mattered in the world is the founder's critique, not provable here"},
+                   structural=bool(met), passed=passed, refused=refused)
 
 
 def human_work_shared(journal: Journal) -> dict:
@@ -204,8 +341,8 @@ def human_work_shared(journal: Journal) -> dict:
     The ledger proves: the founder-signed mission named the person, the relationship and the
     acceptance terms; GREG wrote the handoff before any person was asked anything; each of the
     person's steps (those they may decline) closed because its evidence was observed, never
-    by an answer; Alfonso's own review closed the same way; GREG's actions stayed read-only or
-    internal; the separate appraiser verified the closure and Alfonso accepted it. A refusal is
+    by an answer; Alfonso's own review closed the same way; no write of GREG's own landed on a
+    file those steps are measured by; GREG's actions stayed read-only or internal; the separate appraiser verified the closure and Alfonso accepted it. A refusal is
     honored when GREG asked that step nothing more afterwards; a declined case is not a
     completed one. That the person is real and the relationship lawful is attested by
     Alfonso's acceptance, not provable here.
@@ -222,6 +359,8 @@ def human_work_shared(journal: Journal) -> dict:
         if not person:
             continue
         missing = [c for c in N3_CONDITIONS if not rows.get(mid, {}).get(c)]
+        if rows.get(mid, {}).get("fixture_evidence"):  # simulated evidence never moves the path
+            missing.append("no_fixture_evidence")
         asked = [e for e in journal.replay("decision.requested")
                  if e.payload["mission_id"] == mid and e.payload["kind"] == "HUMAN_WORK"]
         by_step = {}
@@ -246,12 +385,16 @@ def human_work_shared(journal: Journal) -> dict:
                                 or BUILTINS[a.payload["capability"]][0].consequence_class not in INTERNAL_CLASSES)})
         if external:
             missing.append(f"greg_external_action:{','.join(map(str, external))}")
+        missing += [f"greg_wrote_human_evidence:{aid}" for aid in _greg_wrote_human_evidence(journal, mid, spec)]
         (incomplete if missing else cases).append({"mission_id": mid, **({"missing": missing} if missing else {}),
                                                    "person_steps": len(person)})
-    return {"met": bool(cases), "value": len(cases), "cases": cases, "incomplete": incomplete,
-            "reality": "handoff order, observed evidence, honored refusals and GREG's own effects are proven from the "
-                       "ledger; that the person is real and the relationship lawful is attested by Alfonso's "
-                       "acceptance, not provable here"}
+    passed, refused = _at_founder_tier(journal, {c["mission_id"]: [c["mission_id"]] for c in cases})
+    return _tiered({"value": len(passed), "structural_value": len(cases), "cases": cases, "incomplete": incomplete,
+                    "external_evidence": _acceptances(journal, passed),
+                    "reality": "handoff order, observed evidence, honored refusals and GREG's own effects are proven "
+                               "from the ledger; that the person is real and the relationship lawful is attested by "
+                               "Alfonso's acceptance, not provable here"},
+                   structural=bool(cases), passed=passed, refused=refused)
 
 
 def venture_compounding(journal: Journal) -> dict:
@@ -280,20 +423,32 @@ def venture_compounding(journal: Journal) -> dict:
     if proven and not funded:
         missing.append("the second venture's verified revenue leaves no surplus after signed obligations and "
                        "reserves (or none were signed)")
-    return {"met": not missing, "value": len(funded), "transfers": moved, "books": ledgers,
-            **({"missing": missing} if missing else {}),
-            "reality": "transfer, reconciliation and the waterfall are computed from the ledger; GREG moves no money; "
-                       "whether the second venture could stand alone is Alfonso's judgment"}
+    # Every closure the result rests on carries the tier: the runs that taught the procedure, the runs in
+    # the second venture, and the cases whose revenue funds that venture's books.
+    into = {b["venture"] for b in funded}
+    evidence = sorted({m for t in proven if t["to_venture"] in into
+                       for m in [*t.get("taught", []), *t.get("missions", [])]}
+                      | {m for b in funded for m in b.get("cases", [])})
+    passed, refused = _at_founder_tier(journal, {"N7": evidence})
+    return _tiered({"value": len(funded) if passed else 0, "structural_value": len(funded), "transfers": moved,
+                    "external_evidence": _acceptances(journal, {m for b in funded for m in b.get("cases", [])})
+                    if passed else [],
+                    "books": ledgers, **({"missing": missing} if missing else {}),
+                    "reality": "transfer, reconciliation and the waterfall are computed from the ledger; GREG moves no "
+                               "money; whether the second venture could stand alone is Alfonso's judgment"},
+                   structural=not missing, passed=passed, refused=refused)
 
+
+EXTERNAL_GATE = ("an external node passes only on recorded external evidence (Alfonso's signed acceptance of the "
+                 "closures it rests on); the ledger predicate alone does not cross it")
 
 PREDICATES = {"vepmc_at_least_one": vepmc_at_least_one, "genesis_closure": genesis_closure,
               "business_loop_closed": business_loop_closed, "sop_compounding": sop_compounding,
               "human_work_shared": human_work_shared, "venture_compounding": venture_compounding}
 
 
-def position(journal: Journal | None, data: dict | None = None) -> dict:
-    """The one operationally primary node and what stands between GREG and its exit."""
-    data = data or load()
+def _walk(journal: Journal | None, data: dict) -> tuple[list, dict | None, dict]:
+    """(achieved node ids, the active node, every node's measurement): the founder-tier walk of the path."""
     achieved, active, measurements = [], None, {}
     for node in data["nodes"]:
         if node["evidence_source"] == "repository":
@@ -303,6 +458,10 @@ def position(journal: Journal | None, data: dict | None = None) -> dict:
             measured = PREDICATES[node["predicate"]](journal)
             measurements[node["id"]] = {"source": "ledger", **measured}
             passed = measured["met"]
+            if node["evidence_source"] == "external" and passed and not measured.get("external_evidence"):
+                # An external gate is crossed on recorded external evidence, never on the ledger predicate alone.
+                passed = False
+                measurements[node["id"]]["external_gate"] = EXTERNAL_GATE
         else:
             passed = False
             why = ("no body ledger here: measure on the body" if node.get("predicate")
@@ -312,15 +471,29 @@ def position(journal: Journal | None, data: dict | None = None) -> dict:
             achieved.append(node["id"])
         elif active is None:
             active = node
+    return achieved, active, measurements
+
+
+def position(journal: Journal | None, data: dict | None = None) -> dict:
+    """The one operationally primary node and what stands between GREG and its exit."""
+    data = data or load()
+    achieved, active, measurements = _walk(journal, data)
     ids = [n["id"] for n in data["nodes"]]
     following = data["nodes"][ids.index(active["id"]) + 1] if active and ids.index(active["id"]) + 1 < len(ids) \
         else None
+    # Later nodes this ledger already meets: reported as measured, never as achieved, because the
+    # path's order is the dependency order. Without this a founder who closed N6 or N7 while an
+    # earlier node had no predicate saw his own verified work nowhere.
+    met_ahead = [{"id": n["id"], "title": n["title"]} for n in data["nodes"][ids.index(active["id"]) + 1:]
+                 if measurements[n["id"]].get("met")] if active else []
     open_kinds = set()
     if journal is not None:
-        answered = {e.payload["request_id"] for e in journal.replay("decision.")
-                    if e.type in ("greg.decision.answered", "greg.decision.withdrawn")}
-        open_kinds = {e.payload.get("kind") for e in journal.replay("decision.requested")
-                      if e.payload["request_id"] not in answered}
+        # An answer row counts only as the verified fold counts it (MissionBook.answers), as on every founder surface.
+        from greg.missions import MissionBook
+        book = MissionBook(journal)
+        open_kinds = {r.get("kind") for r in asks.open_requests(
+            journal.replay("decision.") + journal.replay("mission.achieved") + journal.replay("mission.lifecycle"),
+            counted=book.answers, uncounted=book.unverified)}
     pull_forward = [{"node": n["id"], "title": n["title"], "triggered_by": sorted(open_kinds & set(n["may_be_pulled_forward_by"]))}
                     for n in data["nodes"] if open_kinds & set(n.get("may_be_pulled_forward_by", []))]
     horizons = data.get("horizons", [])
@@ -335,12 +508,274 @@ def position(journal: Journal | None, data: dict | None = None) -> dict:
         "next": None if following is None else {"id": following["id"], "title": following["title"],
                                                   "gate": following["gate"]},
         "pull_forward_seams": pull_forward,
+        "met_ahead": met_ahead,
         "horizons": {"total": len(horizons),
                      "at_active_node": [h["id"] for h in horizons if active and h["node"] == active["id"]],
                      "by_feasibility": {f: sorted(h["id"] for h in horizons if h["feasibility"] == f)
                                         for f in FEASIBILITY if any(h["feasibility"] == f for h in horizons)}},
         "destination": data["destination"],
         "rule": "a correction reroutes; it does not delete. Not now is not never.",
+    }
+
+
+def measure(journal: Journal | None, node_id: str, data: dict | None = None) -> dict:
+    """One node's own exit measurement, read directly even when an earlier node blocks the path.
+
+    ``position`` stops at the first node whose exit evidence does not hold; N5 has no ledger predicate
+    yet, so it can never pass and N6/N7 never show there (review of 2026-10-14). Reading a later node
+    here moves nothing: the path still stops where ``position`` says, and this says so."""
+    data = data or load()
+    nodes = {n["id"]: n for n in data["nodes"]}
+    if node_id not in nodes:
+        raise PathError(f"unknown node {node_id}; known: {sorted(nodes)}")
+    node = nodes[node_id]
+    out = {"id": node_id, "title": node["title"], "gate": node["gate"], "evidence_source": node["evidence_source"],
+           "exit_evidence": node["exit_evidence"]}
+    if node["evidence_source"] == "repository":
+        out["measurement"] = {"source": "repository", "attested": node["attested"]}
+    elif node.get("predicate") and journal is not None:
+        out["measurement"] = {"source": "ledger", **PREDICATES[node["predicate"]](journal)}
+    else:
+        out["measurement"] = {"source": node["evidence_source"],
+                              "not_yet_measurable": "no body ledger here: measure on the body" if node.get("predicate")
+                              else "no ledger predicate yet; never counted as passed"}
+    where = position(journal, data)
+    active = (where["active"] or {}).get("id")
+    out["path_stops_at"] = active
+    if active and [n["id"] for n in data["nodes"]].index(node_id) > [n["id"] for n in data["nodes"]].index(active):
+        out["on_the_path"] = (f"not yet: the path stops at {active} until its exit evidence holds; this measurement "
+                              "is reported, not counted")
+    return out
+
+
+# -- the build frontier, beside the acceptance frontier ---------------------------------------------
+# Founder correction of 2026-10-30 (INTENT-20261030-BUILD-BEFORE-DEVICE-RUN): "Continue building and doing the
+# prompt verbatim. No real Chromebook run is needed. That is done when we completely build the prompt". The
+# sequence changed, not the evidence rule: the founder-device run is the final acceptance, after the build. So
+# how far the build has reached is read on its own axis, from the predicates' own ``structurally_met``, and it
+# moves nothing on the founder's path: ``achieved`` and ``position()['active']`` (the one operationally primary
+# node, the acceptance frontier) still move only at the founder tier.
+STRUCTURALLY_BUILT, BUILD_OPEN, NO_PREDICATE = "STRUCTURALLY_BUILT", "BUILD_OPEN", "NO_PREDICATE"
+BUILD_RULE = ("the build frontier is the first node, in path order, that is not structurally built; a node without a "
+              "ledger predicate stops it, and a node built past it is reported, never counted. Structural evidence (a "
+              "test key, a fixture, a rehearsal) moves only this frontier; the founder's path moves only at the "
+              "founder tier")
+# What the acceptance frontier waits for depends on its own build state: a node that is not built, or that has no
+# ledger predicate, is not one founder step from accepted, and saying so would be the inflated completion the
+# correction forbids (review WU01-F2).
+ACCEPTANCE_PENDING = "founder acceptance pending (final step)"
+ACCEPTANCE_AFTER_BUILD = "build open; acceptance follows the build"
+ACCEPTANCE_UNMEASURABLE = "no ledger predicate yet; cannot be accepted"
+ACCEPTANCE_STATUS = {STRUCTURALLY_BUILT: ACCEPTANCE_PENDING, BUILD_OPEN: ACCEPTANCE_AFTER_BUILD,
+                     NO_PREDICATE: ACCEPTANCE_UNMEASURABLE}
+MUTANT_GATE = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "check_path_predicate_mutants.py"
+MUTATION_GUARD_RULE = ("mutation_guarded: the path-predicate mutation gate (scripts/ci/check_path_predicate_mutants.py) "
+                       "lists a live weakening of the node's predicate: its text occurs exactly once in greg/path.py, "
+                       "inside the node's predicate or a function that predicate calls, the replacement changes it, "
+                       "and the test it names is defined. The gate runs exactly the list read here. Whether that test "
+                       "catches it is evidenced only by a run of the gate, never by this read")
+PREDICATE_SOURCE = "greg/path.py"
+
+
+def _gate_mutants(gate: Path) -> list:
+    """The gate's ``MUTANTS``, parsed and never imported or run; [] when the gate is absent or the list is not a list
+    of plain literals. A literal that is not a list (``None``, a number, a set) reads as nothing, never a crash.
+
+    The gate runs this same read, so it must be the whole story (review WU01-ATK-2): ``MUTANTS`` is bound once, by
+    one top-level assignment, and named nowhere else in the gate (no second assignment, ``.clear()``, ``+=``,
+    ``del``, alias, attribute, ``global``, or ``"MUTANTS"`` string). A gate that names it again could run another
+    list, so it reads as nothing."""
+    try:
+        tree = ast.parse(Path(gate).read_text())
+    except (OSError, SyntaxError, ValueError, MemoryError, RecursionError):
+        return []
+    bindings = [s for s in tree.body if isinstance(s, ast.Assign) and len(s.targets) == 1
+                and isinstance(s.targets[0], ast.Name) and s.targets[0].id == "MUTANTS"]
+    if len(bindings) != 1:
+        return []
+    for node in ast.walk(tree):
+        if ((isinstance(node, ast.Name) and node.id == "MUTANTS" and node is not bindings[0].targets[0])
+                or (isinstance(node, (ast.Global, ast.Nonlocal)) and "MUTANTS" in node.names)
+                or (isinstance(node, ast.Constant) and node.value == "MUTANTS")
+                or "MUTANTS" in (getattr(node, "name", None), getattr(node, "asname", None),
+                                 getattr(node, "arg", None), getattr(node, "attr", None))):
+            return []
+    try:
+        mutants = ast.literal_eval(bindings[0].value)
+    except (ValueError, TypeError, MemoryError, RecursionError):   # e.g. {[1]: 2}: unhashable while evaluated
+        return []
+    return list(mutants) if isinstance(mutants, (list, tuple)) else []
+
+
+def _predicate_lines(root: Path) -> dict:
+    """{node id: set of 1-based lines of greg/path.py}: the node's predicate (``PREDICATES[name]``) and every
+    module-level function it reaches by name, as written in the repository at ``root``. {} when unreadable."""
+    try:
+        tree = ast.parse((root / PREDICATE_SOURCE).read_text())
+        nodes = json.loads((root / "greg" / "path.json").read_text())["nodes"]
+    except (OSError, SyntaxError, ValueError, KeyError, TypeError, MemoryError, RecursionError):
+        return {}
+    functions = {s.name: s for s in tree.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    table = next((s.value for s in tree.body if isinstance(s, ast.Assign) and isinstance(s.value, ast.Dict)
+                  and any(isinstance(t, ast.Name) and t.id == "PREDICATES" for t in s.targets)), None)
+    named = {} if table is None else {k.value: v.id for k, v in zip(table.keys, table.values)
+                                      if isinstance(k, ast.Constant) and isinstance(v, ast.Name)}
+    lines = {}
+    for node in nodes if isinstance(nodes, list) else []:
+        if not (isinstance(node, dict) and isinstance(node.get("id"), str) and isinstance(node.get("predicate"), str)):
+            continue
+        start = named.get(node["predicate"])
+        reached, todo = set(), [start] if start in functions else []
+        while todo:
+            name = todo.pop()
+            if name not in reached:
+                reached.add(name)
+                todo += [n.id for n in ast.walk(functions[name]) if isinstance(n, ast.Name) and n.id in functions]
+        if reached:
+            lines[node["id"]] = {line for f in reached
+                                 for line in range(functions[f].lineno, functions[f].end_lineno + 1)}
+    return lines
+
+
+def _test_defined(root: Path, test: str) -> bool:
+    """Whether ``path::name`` (or ``path::Class::name``) names a test pytest would collect: a ``test*`` function
+    defined at module level, or in that class, in the parsed file. Text that only looks like one (a ``def`` in a
+    docstring or a string, a nested function, a helper) is not a test."""
+    file, _, name = test.partition("::")
+    parts = [p.split("[")[0] for p in name.split("::")] if name else []
+    try:
+        tree = ast.parse((root / file).read_text())
+    except (OSError, SyntaxError, ValueError, MemoryError, RecursionError):
+        return False
+    body = tree.body
+    for cls in parts[:-1]:
+        body = next((s.body for s in body if isinstance(s, ast.ClassDef) and s.name == cls), None)
+        if body is None:
+            return False
+    found = [s for s in body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    return bool(parts) and parts[-1].startswith("test") and any(s.name == parts[-1] for s in found)
+
+
+def _mutant_liveness(gate: Path) -> list:
+    """(mutant, [why it cannot be run as written]) for every listed mutant; an empty list means live.
+
+    Live: a (name, node or None, file, old, new, test) literal whose ``old`` text occurs exactly once in ``file``,
+    whose ``new`` text differs from it, and whose test (``path::name``) is defined (``_test_defined``). A mutant
+    tagged with a node must also sit on that node's predicate: in greg/path.py, inside the predicate or a function
+    it calls (``_predicate_lines``); text anywhere else weakens some other code. Files are read relative to the
+    repository that holds the gate (``<root>/scripts/ci/<gate>``). A stale, no-op or off-target mutant weakens
+    nothing of its node, and a mutant naming no test can be caught by nothing; this read says so without running
+    the gate."""
+    root = Path(gate).resolve().parent.parent.parent
+    predicate_lines = None
+    out = []
+    for mutant in _gate_mutants(gate):
+        if not (isinstance(mutant, tuple) and len(mutant) == 6 and (mutant[1] is None or isinstance(mutant[1], str))
+                and all(isinstance(mutant[i], str) for i in (0, 2, 3, 4, 5))):
+            out.append((mutant, ["not a (name, node, file, old, new, test) literal"]))
+            continue
+        _name, node, relative, old, new, test = mutant
+        why = []
+        try:
+            text = (root / relative).read_text()
+            found = text.count(old)
+        except (OSError, ValueError):
+            found = None
+            why.append(f"no file {relative}")
+        if found is not None and found != 1:
+            why.append(f"stale: its text occurs {found} times in {relative}")
+        if new == old:
+            why.append("no-op: its replacement equals its text")
+        if not _test_defined(root, test):
+            why.append(f"no test {test}")
+        if node is not None and found == 1:
+            predicate_lines = _predicate_lines(root) if predicate_lines is None else predicate_lines
+            first = text[:text.index(old)].count("\n") + 1
+            span = set(range(first, first + old.count("\n") - old.endswith("\n") + 1))
+            on_source = (root / relative).resolve() == (root / PREDICATE_SOURCE).resolve()
+            if not (on_source and span <= predicate_lines.get(node, set())):
+                why.append(f"off target: its text is not in {node}'s predicate in {PREDICATE_SOURCE}")
+        out.append((mutant, why))
+    return out
+
+
+def mutant_problems(gate: Path | None = None) -> list:
+    """(mutant name, why) for every listed mutant that is not live (``_mutant_liveness``)."""
+    return [(m[0] if isinstance(m, tuple) and m and isinstance(m[0], str) else repr(m)[:80], reason)
+            for m, why in _mutant_liveness(Path(gate or MUTANT_GATE)) for reason in why]
+
+
+def mutation_guarded(gate: Path | None = None) -> set:
+    """Node ids whose predicate the path-predicate mutation gate lists a live weakening for (``_mutant_liveness``).
+
+    Listed, not caught: the gate fails when any mutant survives its test, but only a run of the gate shows that.
+    An install without the gate, a list that is not plain literals, or a node whose every mutant is stale, a no-op
+    or names no test, guards nothing."""
+    return {m[1] for m, why in _mutant_liveness(Path(gate or MUTANT_GATE)) if not why and m[1] is not None}
+
+
+def build_status(journal: Journal | None, data: dict | None = None) -> dict:
+    """How much of the path is structurally built, beside the one node the founder's path stops at.
+
+    Per node: STRUCTURALLY_BUILT when its ledger predicate is structurally met on this ledger (a repository node
+    when its attestation says ACHIEVED), BUILD_OPEN when it is not, NO_PREDICATE when the node has no ledger
+    predicate yet (never built, however much code exists for it). ``mutation_guarded`` says whether the mutation
+    gate lists a live weakening of the node's predicate (``MUTATION_GUARD_RULE``); that a test catches it is shown
+    only by running the gate. The acceptance frontier's status follows its own build state (``ACCEPTANCE_STATUS``).
+    Nothing here is founder use, external verification or authority, and nothing here moves ``achieved``."""
+    data = data or load()
+    achieved, active, measurements = _walk(journal, data)
+    guarded = mutation_guarded()
+    rows, built, frontier = [], [], None
+    for node in data["nodes"]:
+        measured = measurements[node["id"]]
+        if node["evidence_source"] == "repository":
+            status = STRUCTURALLY_BUILT if node["attested"].startswith("ACHIEVED") else BUILD_OPEN
+        elif not node.get("predicate"):
+            status = NO_PREDICATE
+        else:
+            status = STRUCTURALLY_BUILT if measured.get("structurally_met") else BUILD_OPEN
+        if frontier is None and status == STRUCTURALLY_BUILT:
+            built.append(node["id"])
+        elif frontier is None:
+            frontier = node
+        rows.append({"id": node["id"], "title": node["title"], "build": status,
+                     "evidence_level": measured.get("evidence_level", measured.get("attested", "NONE")),
+                     "counted": node["id"] in built, "mutation_guarded": node["id"] in guarded,
+                     "operationally_primary": active is not None and node["id"] == active["id"],
+                     **({"why": measured["not_yet_measurable"]} if "not_yet_measurable" in measured else {}),
+                     **({"rehearsed_by": node["rehearsal"]} if node.get("rehearsal") else {})})
+    by_id = {r["id"]: r for r in rows}
+    # The build-phase depth: consecutive predicate nodes, from the first, built on THIS ledger and mutation-guarded
+    # (a live weakening listed in the gate; caught only where the gate is run).
+    # It is the path's build depth only on one body driven through the product CLI; separate bodies do not add up.
+    depth = 0
+    for node in data["nodes"]:
+        if node["evidence_source"] == "repository":
+            continue
+        row = by_id[node["id"]]
+        if not (node.get("predicate") and row["counted"] and row["mutation_guarded"]):
+            break
+        depth += 1
+    return {
+        "reality_status": "RETAINED_EVIDENCE_PROJECTION",
+        "build_frontier": None if frontier is None else {
+            "id": frontier["id"], "title": frontier["title"], "build": by_id[frontier["id"]]["build"],
+            "gate": frontier["gate"], "measurement": measurements[frontier["id"]]},
+        "acceptance_frontier": None if active is None else {
+            "id": active["id"], "title": active["title"], "operationally_primary": True,
+            "build": by_id[active["id"]]["build"], "status": ACCEPTANCE_STATUS[by_id[active["id"]]["build"]],
+            "evidence_level": by_id[active["id"]]["evidence_level"]},
+        "achieved": achieved,
+        "built": built,
+        "built_ahead": [{"id": r["id"], "title": r["title"]} for r in rows
+                        if r["build"] == STRUCTURALLY_BUILT and not r["counted"]],
+        "structural_depth": depth,
+        "nodes": rows,
+        "rule": BUILD_RULE,
+        "mutation_guard": MUTATION_GUARD_RULE,
+        "sequencing": "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN: the founder-device run is the final acceptance, "
+                      "after the build; it is not redefined, and a test key never moves it",
     }
 
 

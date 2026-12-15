@@ -35,10 +35,13 @@ import shutil
 import subprocess
 import tarfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from foundry.systems import cas
+from greg import egress
+from provenance.digests import compact_json_bytes as _canon, sha256_tagged as _digest
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_DATE_EPOCH = 1_788_000_000
@@ -48,6 +51,17 @@ BASE = {"name": "python:3.11-alpine", "platform": "linux/amd64",
 MIRRORS = [("https://mirror.gcr.io", "library/python"), ("https://public.ecr.aws", "docker/library/python"),
            ("https://registry-1.docker.io", "library/python")]
 MANIFEST_TYPES = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+# Egress of the registry client, exact host names (greg/egress.py semantics: https only, every redirect hop
+# re-checked, credentials kept only on their origin). The mirrors serve the registry API; a mirror may
+# redirect a blob to the CDN it fronts (observed 2026-10-14: registry-1.docker.io -> production.cloudfront
+# .docker.com, public.ecr.aws -> d2glxqk2uabbnd.cloudfront.net; mirror.gcr.io redirects on its own host).
+# A redirect anywhere else is refused and the next mirror is tried. Blob bytes are digest-verified anyway;
+# what the allowlist protects is where requests, and the pull token, may go.
+REGISTRY_HOSTS = tuple(urllib.parse.urlsplit(registry).hostname for registry, _ in MIRRORS)
+BLOB_REDIRECT_HOSTS = ("production.cloudfront.docker.com", "d2glxqk2uabbnd.cloudfront.net")
+# Token realms a mirror's Bearer challenge may name. The realm arrives in a response header, so it is a
+# target like any other: https, an exact member of this list, fetched with no credential.
+TOKEN_REALM_HOSTS = ("auth.docker.io", "public.ecr.aws", "mirror.gcr.io")
 CACHE = Path(os.environ.get("UNIIMENTE_OCI_CACHE", Path.home() / ".cache" / "uniimente" / "oci"))
 
 
@@ -58,26 +72,40 @@ class ContainerError(RuntimeError):
 # -- registry client (anonymous pull, bearer-token challenge, digest-verified) ----------
 
 def _bearer(challenge: str) -> str:
+    """Anonymous pull token from the challenge's realm, refused unless the realm is an allowlisted https host.
+
+    urllib.request.urlopen used to open whatever realm the response named, following any redirect."""
     fields = dict(part.split("=", 1) for part in challenge.removeprefix("Bearer ").split(","))
     fields = {k.strip(): v.strip().strip('"') for k, v in fields.items()}
     query = "&".join(f"{k}={fields[k]}" for k in ("service", "scope") if k in fields)
-    with urllib.request.urlopen(f"{fields['realm']}?{query}", timeout=60) as r:
+    request = urllib.request.Request(f"{fields.get('realm', '')}?{query}")
+    with egress.open_checked(request, allowlist=TOKEN_REALM_HOSTS, timeout=60) as r:
         body = json.loads(r.read())
     return body.get("token") or body["access_token"]
 
 
 def _fetch(url: str, accept: str | None = None) -> bytes:
+    """GET through the shared egress opener (greg/egress.py), never urllib's default redirect handler.
+
+    That handler copied ``Authorization`` onto every redirected request, so a registry 3xx handed the pull
+    token to any host. Here each hop is re-checked against REGISTRY_HOSTS + BLOB_REDIRECT_HOSTS and the token
+    stays on the registry's origin. A refusal raises ``egress.EgressRefused``; fetch_blob moves to the next
+    mirror."""
     headers = {"Accept": accept} if accept else {}
+    allowlist = REGISTRY_HOSTS + BLOB_REDIRECT_HOSTS
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as r:
+        with egress.open_checked(urllib.request.Request(url, headers=headers), allowlist=allowlist,
+                                 timeout=120) as r:
             return r.read()
     except urllib.error.HTTPError as exc:
         if exc.code != 401 or "Bearer" not in exc.headers.get("WWW-Authenticate", ""):
             raise
-        token = _bearer(exc.headers["WWW-Authenticate"])
-        with urllib.request.urlopen(urllib.request.Request(url, headers={**headers, "Authorization": f"Bearer {token}"}),
-                                    timeout=120) as r:
-            return r.read()
+        challenge = exc.headers["WWW-Authenticate"]
+        exc.close()
+    token = _bearer(challenge)
+    request = urllib.request.Request(url, headers={**headers, "Authorization": f"Bearer {token}"})
+    with egress.open_checked(request, allowlist=allowlist, timeout=120) as r:
+        return r.read()
 
 
 def fetch_blob(digest: str, *, kind: str = "blobs", accept: str | None = None, store: Path = CACHE) -> bytes:
@@ -134,14 +162,6 @@ def _gzip(data: bytes) -> bytes:
     with gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0, compresslevel=9) as gz:
         gz.write(data)
     return out.getvalue()
-
-
-def _canon(value) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
-
-
-def _digest(data: bytes) -> str:
-    return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
 CAPABILITY = '''import json, sys
@@ -253,7 +273,10 @@ def _remove(path: Path) -> None:
 
 
 def _extract(tar: tarfile.TarFile, m: tarfile.TarInfo, rootfs: Path) -> None:
-    name = m.name.lstrip("./").lstrip("/")
+    name = m.name
+    while name.startswith("./"):                                 # strip the "./" prefix only: ".profile" stays
+        name = name[2:]
+    name = name.lstrip("/")
     if not name or any(part == ".." for part in Path(name).parts):
         raise ContainerError(f"layer entry {m.name!r} escapes the root")
     parent = secure_join(rootfs, str(Path(name).parent), follow_last=True)
@@ -333,7 +356,25 @@ def runtime_spec(args: list[str], *, env: list[str], user: tuple[int, int] = (65
     }
 
 
+APPROVAL_ENV = "UNIIMENTE_PRIVILEGED_RUNTIME_HOST"
+
+
+def privileged_runtime_approved() -> bool:
+    """Privileged OCI runtimes run only on a host the founder approved for them, named exactly.
+
+    The founder approves a dedicated, isolated test host (or a CI runner) by setting this variable to that host's
+    name in its own environment. Anywhere else, including the development container where running runc/runsc as root
+    was refused on 2026-09-30, the run is refused before any command is built. Setting it is the founder's decision,
+    never an agent's."""
+    import socket as _socket
+    approved = os.environ.get(APPROVAL_ENV, "")
+    return bool(approved) and approved == _socket.gethostname()
+
+
 def _privileged(cmd: list[str]) -> list[str]:
+    if not privileged_runtime_approved():
+        raise ContainerError(f"privileged OCI runtimes are not approved on this host (set {APPROVAL_ENV} to this "
+                             "host's name only on a dedicated host the founder approved)")
     if os.geteuid() == 0:
         return cmd
     if shutil.which("sudo"):
@@ -360,6 +401,8 @@ def _cleanup(runtime_path: str, state: Path, container_id: str) -> None:
 
 
 def run(bundle: Path, *, runtime_name: str, container_id: str, timeout: int = 120) -> dict:
+    if not privileged_runtime_approved():           # refused before any command or state directory exists
+        raise ContainerError(f"privileged OCI runtimes are not approved on this host ({APPROVAL_ENV})")
     bundle = Path(bundle)
     state = bundle.parent / f".{runtime_name}-state-{container_id}"
     if runtime_name == "runsc":
@@ -384,8 +427,10 @@ def prepare_bundle(layout: Path, bundle: Path, *, args: list[str] | None = None)
     manifest = json.loads((Path(layout) / "blobs" / "sha256" / unpacked["image"].split(":")[1]).read_bytes())
     config = json.loads((Path(layout) / "blobs" / "sha256" / manifest["config"]["digest"].split(":")[1]).read_bytes())
     c = config["config"]
-    spec = runtime_spec(args or (c["Entrypoint"] + c.get("Cmd", [])), env=c["Env"],
-                        user=tuple(int(x) for x in c.get("User", "65534:65534").split(":")),
+    user = tuple(int(x) for x in (c.get("User") or "65534:65534").split(":"))
+    if len(user) != 2 or 0 in user:
+        raise ContainerError("an image that asks to run as root (uid or gid 0) is refused")
+    spec = runtime_spec(args or (c["Entrypoint"] + c.get("Cmd", [])), env=c["Env"], user=user,
                         cwd=c.get("WorkingDir") or "/")
     (bundle / "config.json").write_text(json.dumps(spec, indent=1, sort_keys=True))
     return {"image": unpacked["image"], "bundle": str(bundle)}

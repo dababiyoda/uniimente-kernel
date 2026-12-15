@@ -30,14 +30,20 @@ from tests.unit.test_greg_human_work import (  # noqa: F401
 
 
 def view(book):
-    """Everything a caller can read from a book, as plain comparable data."""
+    """Everything a caller can read from a book, as plain comparable data.
+
+    Joined with the verified answer fold: the answers no signed DECISION stands behind (``unverified``, with
+    their cause), asks recorded under another identity, and approvals a funded run or a restore used up are part
+    of what callers read, so an incremental fold must equal a fresh one on them too."""
     return ({mid: asdict(m) for mid, m in book.missions.items()},
-            book.requests, book.answers, book.withdrawn, book.open_requests())
+            book.requests, book.answers, book.withdrawn, book.open_requests(),
+            book.unverified, book.unverified_requests, book.consumed)
 
 
-def from_the_beginning(journal):
+def from_the_beginning(journal, verify_answers=None):
     fresh = MissionBook.__new__(MissionBook)
     fresh.journal, fresh._cursor = journal, None
+    fresh.verify_answers = verify_answers     # None: the book's own default (verify when there is a ledger)
     _original_rebuild(fresh)
     return fresh
 
@@ -51,7 +57,7 @@ def every_rebuild_equals_a_fold_from_the_beginning(monkeypatch):
 
     def checked_rebuild(self):
         _original_rebuild(self)
-        assert view(self) == view(from_the_beginning(self.journal))
+        assert view(self) == view(from_the_beginning(self.journal, getattr(self, "verify_answers", None)))
         checked.append(1)
 
     monkeypatch.setattr(MissionBook, "rebuild", checked_rebuild)

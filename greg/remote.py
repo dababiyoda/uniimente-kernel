@@ -31,7 +31,7 @@ from pathlib import Path
 import secrets
 
 from events.spine import EventSpine
-from greg.body import Layout, device_delegations, status
+from greg.body import Layout, consumed_nonces, device_delegations, status
 from greg.founder import FounderAuthError, FounderVerifier
 from greg.journal import Journal
 from provenance.ledger import EvidenceLedger
@@ -74,7 +74,7 @@ class _Reader:
             elif event.type == "greg.founder.key_rotated":
                 founder.pop(event.payload["old_key_id"], None)
                 founder[event.payload["new_key_id"]] = event.payload["new_public_key"]
-        nonces = {e.payload["nonce"] for e in self.journal.replay("command.accepted")}
+        nonces = consumed_nonces(self.journal)
         self.verifier = FounderVerifier(body_id=self.config["body_id"], enrolled=founder,
                                         seen_nonce=nonces.__contains__, devices=device_delegations(self.journal))
         return self
@@ -100,6 +100,8 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
                 principal = reader.verifier.verify_read(headers, method=method, path=path, now=now)
             except (FounderAuthError, ValueError) as exc:
                 raise RemoteError(401, str(exc))
+            from greg.presentation import cognitive_summaries
+            cognitive = cognitive_summaries(reader.journal) if path == "/api/status" else []
             if path == "/api/vepmc":
                 from greg import metrics
                 return _json(200, {"principal": principal, **metrics.vepmc(reader.journal)})
@@ -110,6 +112,11 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
                                    "rejected": [{"file": e.payload["file"], "reason": e.payload["reason"]}
                                                 for e in reader.journal.replay("command.rejected")][-10:]})
         full = status(home)
+        # a device is offered no answer to an ask only the founder key answers: the body would refuse it
+        from greg import asks
+        full["decisions_required"] = asks.for_signer(full["decisions_required"], principal)
+        if path == "/api/status":
+            full["cognitive"] = cognitive
         data = full["decisions_required"] if path == "/api/decisions" else full
         return _json(200, {"principal": principal, "data": data})
     if method == "POST" and path == "/api/command":

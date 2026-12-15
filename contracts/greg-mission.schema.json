@@ -211,6 +211,98 @@
             },
             "description": "check_ids that must be observed passing before this strategy may act (e.g. file a verification record only after the digest matched)"
           },
+          "compensate": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["capability", "target"],
+            "description": "the compensating action signed with this strategy. If the mission is abandoned after this strategy executed, it runs once through the Gate, bound to the original receipt; if it is superseded, it runs only after the founder approves that exact scope (a successor may rely on the effect). Its result is the Gate's receipt; the undone state is not independently re-observed. It runs unpaid (cost 0), so a capability that spends money by itself (worker.commission) is refused here; one compensation is dispatched per mission step, and a founder answer to the effect's COMPENSATION ask closes it. It must sit inside the mission's light cone: capability and target admitted, and the capability's consequence class within the ceiling (checked at registration).",
+            "properties": {
+              "capability": {"type": "string", "maxLength": 120},
+              "params": {"type": "object"},
+              "target": {"type": "string", "minLength": 1, "maxLength": 500}
+            }
+          },
+          "bind": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "typed output->input edges: a param of this strategy is taken from a field of the latest DONE Gate receipt of another strategy in the same signed mission. The value is data: target, capability, cost and consequence class stay as signed, and the bound params enter the scope digest, so an approval covers the exact bound content.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "param",
+                "from",
+                "type"
+              ],
+              "properties": {
+                "param": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]{1,64}(\\.[A-Za-z0-9_]{1,64}){0,5}$"
+                },
+                "from": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "action_id: the latest DONE receipt of that strategy. check_id: the receipt of the latest passing observation of a check this strategy requires (the exact evidence that satisfied its precondition).",
+                  "required": [
+                    "field"
+                  ],
+                  "oneOf": [
+                    {"required": ["action_id"]},
+                    {"required": ["check_id"]}
+                  ],
+                  "properties": {
+                    "action_id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_.-]{1,80}$"
+                    },
+                    "check_id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_.-]{1,80}$"
+                    },
+                    "field": {
+                      "type": "string",
+                      "maxLength": 300
+                    }
+                  }
+                },
+                "type": {
+                  "enum": [
+                    "string",
+                    "number",
+                    "integer",
+                    "boolean",
+                    "object",
+                    "array"
+                  ]
+                },
+                "render": {
+                  "enum": [
+                    "value",
+                    "json"
+                  ],
+                  "description": "json: the value as sorted JSON text"
+                },
+                "template": {
+                  "type": "string",
+                  "maxLength": 4000,
+                  "description": "text with exactly one {value} placeholder"
+                },
+                "max_bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576,
+                  "description": "at most 65536 unless by is artifact"
+                },
+                "by": {
+                  "enum": [
+                    "receipt",
+                    "artifact"
+                  ],
+                  "description": "receipt (default): the value the receipt kept; a value the receipt cut is refused. artifact: when the receipt cut the output, the whole output is read from the body's artifact store by the address the receipt recorded and re-hashed; a missing or altered artifact holds the strategy. Default max_bytes 1048576."
+                }
+              }
+            }
+          },
           "declined_if": {
             "type": "object",
             "additionalProperties": false,
@@ -318,6 +410,19 @@
         }
       }
     },
+    "standing_reconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "consequence_inert"
+      ],
+      "properties": {
+        "consequence_inert": {
+          "const": true
+        }
+      },
+      "description": "Founder-signed standing mandate: an interrupted dispatch that the retained facts prove consequence-inert (greg.workers.inert_interruption_proof) is settled with its proof and retried once, at most twice per action. Anything else still asks the founder."
+    },
     "value_per_check_usd": {
       "type": "number",
       "minimum": 0,
@@ -328,6 +433,23 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{1,40}$",
       "description": "The venture this mission serves (a short name). Books and capability transfer are measured per venture (greg/venture_books.py); it grants nothing."
+    },
+    "pre_approved_steps": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Steps this founder signature approves in advance, one exact strategy each (a run of a ratified SOP, greg/sop.py). Each admits only its own strategy, with this capability, target and consequence class at no cost, past the light cone; it never widens the cone for any other strategy and never answers a constitutional requirement for a human.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action_id", "capability", "target", "consequence_class", "cost_usd"],
+        "properties": {
+          "action_id": {"type": "string", "pattern": "^[a-z0-9_.-]{1,80}$"},
+          "capability": {"type": "string", "maxLength": 120},
+          "target": {"type": "string", "minLength": 1, "maxLength": 500},
+          "consequence_class": {"enum": ["read_only", "internal_write"]},
+          "cost_usd": {"const": 0}
+        }
+      }
     },
     "provenance": {
       "type": "object",
@@ -419,6 +541,15 @@
           "maxLength": 200,
           "description": "Model the provider reported actually serving the answer; may differ from the route's requested model."
         },
+        "requested_model": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Model the route asked for (the founder's selection); recorded next to served_model."
+        },
+        "substituted": {
+          "type": "boolean",
+          "description": "Whether a model other than requested_model answered; absent when the route did not or could not check."
+        },
         "model_digest": {
           "type": "string",
           "pattern": "^[a-fA-F0-9]{64}$",
@@ -456,6 +587,14 @@
               "why": {
                 "type": "string",
                 "maxLength": 300
+              },
+              "cost_usd": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "What a failed or refused attempt was still billed, booked against the budget; null when the provider reported none."
               }
             }
           }

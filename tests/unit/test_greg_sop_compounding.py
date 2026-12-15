@@ -19,10 +19,12 @@ import sys
 import pytest
 
 from greg import path as devpath, planner, sop, templates
-from greg.body import Body
+from greg.body import Body, status
 from greg.missions import validate_mission
 from greg.tribunal import morning_report
-from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
+from greg.metrics import NOT_FOUNDER_TIER
+from tests.greg_fixtures import (TEST_PASSPHRASE, Clock, attest_founder_tier, drop, make_body, mission, note_check,
+                                 signed, workspace, write_strategy)
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKS = {c: True for c in sop.REQUIRED_CHECKS}
@@ -96,6 +98,51 @@ def test_text_with_braces_and_numbers_round_trips_and_slots_are_checked_before_s
         sop.instantiate(record, {"text": "x"}, horizon_days=30)
 
 
+def bound_mission(home, mid: str, text: str) -> dict:
+    """A pipeline mission (greg/pipeline.py): its write consumes a typed handoff, {"$from_action": ...}, from the
+    mission's own `read` step. The producer is listed after its consumer, which waits for it (Mission D fix D3);
+    a handoff from an action the mission does not have is refused at registration."""
+    spec = note_mission(home, mid, text)
+    spec["strategies"][0]["params"]["content"] = {"$from_action": {"action_id": "read", "field": "text",
+                                                                   "type": "string"}}
+    spec["strategies"].append({"action_id": "read", "capability": "fs.read", "target": "fs:source.txt",
+                               "params": {"path": str(Path(home) / "data" / "source.txt")}, "advances": ["n"],
+                               "rationale": "read the text the write hands over"})
+    return spec
+
+
+def test_a_typed_handoff_is_signed_structure_and_never_crashes_the_observer(tmp_path):
+    """Merge regression (installed-body merge): #168's generalization reserved every key beginning
+    with "$", and the convergence line's pipeline missions carry {"$from_action": ...}. sop.propose
+    runs in every body tick, so one verified pipeline closure raised SopError there and stopped the
+    body (tests/integration/test_greg_pipeline.py). A binding is founder-signed structure: identical
+    in every run of one procedure, never a slot. Only this module's own markers stay reserved, and a
+    spec that carries one is skipped by the observer, not fatal to the tick."""
+    specs = [bound_mission(tmp_path, f"m:bound-{n}", f"done {n}") for n in range(3)]
+    workflow = sop.generalize(specs)
+    assert list(workflow["slots"]) == ["text"]                   # the binding never became a parameter
+    record = record_like(workflow)
+    rebuilt = sop.instantiate(record, {"text": "done 1"}, mission_id="m:bound-1")
+    assert sop._strip(rebuilt) == sop._strip(specs[1])
+    assert rebuilt["strategies"][0]["params"]["content"] == {"$from_action": {"action_id": "read", "field": "text",
+                                                                              "type": "string"}}
+    moved = copy.deepcopy(specs[2])
+    moved["strategies"][0]["params"]["content"]["$from_action"]["action_id"] = "other"
+    assert sop.shape(moved) != sop.shape(specs[0])               # a different handoff is a different procedure
+    with pytest.raises(sop.SopError, match="not parameters"):
+        sop.generalize([*specs[:2], moved])
+    marked = note_mission(tmp_path, "m:marked", "done")
+    marked["strategies"][0]["params"]["content"] = {"$slot": "text"}
+    with pytest.raises(sop.SopError, match="reserved"):
+        sop.shape(marked)
+    home, *_ = make_body(tmp_path)
+    with Body(home) as body:
+        for spec in [*specs, marked]:
+            closure(body.journal, spec)
+        [proposal] = sop.propose(body.journal)                   # the marked spec is skipped, the tick goes on
+    assert proposal["missions"] == sorted(s["mission_id"] for s in specs) and "workflow" in proposal
+
+
 # -- crafted histories: what the trend refuses to count ---------------------------------------
 
 def closure(j, spec, *, approvals=("w",), verdict="VERIFIED", build_cost=None, approved_class="internal_write",
@@ -150,8 +197,8 @@ def test_the_trend_counts_only_exact_runs_that_held_quality_and_cut_intervention
         for n in range(3):
             spec = sop.instantiate(record, {"text": f"sop run {n}"},
                                    now=datetime.now(timezone.utc) + timedelta(seconds=n))
-            assert "fs.write" in spec["light_cone"]["capabilities"]
-            assert spec["light_cone"]["max_consequence_class"] == "internal_write"
+            assert spec["light_cone"]["capabilities"] == ["fs.read"]          # the cone is never widened
+            assert [p["action_id"] for p in spec["pre_approved_steps"]] == ["w"]   # the one step, carried itself
             if n == 2 and case == "doctored":
                 spec["light_cone"]["budget_usd"] = 5                     # signed, but not this procedure
             if n == 2 and case == "long_mandate":
@@ -216,13 +263,18 @@ def achieved(body, mid):
     return any(e.payload["mission_id"] == mid for e in body.journal.replay("mission.achieved"))
 
 
-def test_a_ratified_procedure_runs_without_a_model_or_an_approval_stop_and_closes_n4(tmp_path):
-    home, key, body_id, _ = make_body(tmp_path)
+@pytest.mark.parametrize("founder_tier", [False, True], ids=["test-key", "founder-tier-attested"])
+def test_a_ratified_procedure_runs_without_a_model_or_an_approval_stop_and_closes_n4(tmp_path, monkeypatch,
+                                                                                     founder_tier):
+    passphrase = TEST_PASSPHRASE if founder_tier else None
+    home, key, body_id, _ = make_body(tmp_path, passphrase=passphrase)
     clock = Clock()
     body = Body(home, clock=clock).open()
     body.boot()
     try:
         drop(home, signed(key, body_id, "BODY_DESIGNATE", {"purpose": "first_founder_body"}, now=clock.now))
+        if founder_tier:                                  # as `greg founder attest` does, before any run is signed
+            attest_founder_tier(home, tmp_path / "founder.pem", passphrase, monkeypatch)
         tick(body, clock, 1)
         for n in range(3):                              # three runs taught by hand: each stops to ask
             mid = f"m:weekly-note-{n}"
@@ -255,13 +307,26 @@ def test_a_ratified_procedure_runs_without_a_model_or_an_approval_stop_and_close
             assert achieved(body, spec["mission_id"]) and asks(body, spec["mission_id"]) == []
             assert (workspace(home, spec["mission_id"]) / "n.txt").read_text() == f"from the sop {n}"
             measured = devpath.sop_compounding(body.journal)
-            assert measured["met"] is (n == 2), measured
+            assert measured["structurally_met"] is (n == 2), measured
+            # Reason (#137 verifier): runs signed with a test key never move the founder's path.
+            assert measured["met"] is (founder_tier and n == 2), measured
         [done] = measured["procedures"]
         assert done["before"]["interventions_per_outcome"] == 1.0 and done["after"]["interventions_per_outcome"] == 0.0
         assert done["after"]["model_calls_per_outcome"] == 0.0 and done["after"]["quality_failures"] == []
         assert len(body.journal.replay("sop.proposed")) == 1
+        if founder_tier:
+            assert measured["evidence_level"] == "FOUNDER_TIER" and measured["value"] == 1
+        else:                                       # all six closures (three taught, three runs) are refused
+            assert measured["evidence_level"] == "STRUCTURAL_CANDIDATE" and measured["value"] == 0
+            assert len(measured["not_founder_tier"]) == 6
+            assert set(measured["not_founder_tier"].values()) == {NOT_FOUNDER_TIER}
         where = devpath.position(body.journal)      # N4 measured does not skip the path: N1 stays primary
         assert where["active"]["id"] == "N1" and "N4" not in where["achieved"]
+        # but the founder sees that it is met: measured ahead, not achieved. Joined with the founder-tier rule
+        # (#137): closures signed with a test key do not meet N4, so they are not shown as met ahead either.
+        ahead = [{"id": "N4", "title": next(n["title"] for n in devpath.load()["nodes"] if n["id"] == "N4")}]
+        assert where["met_ahead"] == (ahead if founder_tier else [])
+        assert status(home)["developmental_position"]["met_ahead"] == (["N4"] if founder_tier else [])
     finally:
         body.close()
 
@@ -310,6 +375,30 @@ def test_the_planner_records_model_calls_and_cost_and_the_morning_report_counts_
     assert metrics["model_calls"] == 2 and metrics["model_cost_usd"] == pytest.approx(0.009)
     assert metrics["model_route_attempts_recorded"] == 1            # a failed attempt tied to no mission still counts
     assert metrics["model_cost_known"] is False                    # the legacy draft's cost is unknown, not zero
+
+
+def test_a_build_the_body_died_inside_is_measured_at_its_reservation_with_its_cost_unknown(tmp_path):
+    # Genesis records each builder call's start with the ceiling it was given, and settles it with its reported cost
+    # (genesis.built) or its failure (genesis.build_failed). A call the body died inside is never settled: the build
+    # budget charges it at its reservation (acceptance H.G7), and so does the mission's cost measurement.
+    home, *_ = make_body(tmp_path)
+    with Body(home) as body:
+        j = body.journal
+        j.record("deficit.opened", {"deficit_id": "d-1", "mission_id": "m:built", "function": "f"}, key="d-1")
+        for build, end in ((1, None), (2, "built"), (3, "build_failed")):
+            j.record("genesis.build_started", {"deficit_id": "d-1", "build": build, "attempt": 1,
+                                               "builder": "test-agent", "reserved_usd": 0.60 if build == 1 else 0.40},
+                     key=["d-1", "build_started", build])
+            if end == "built":
+                j.record("genesis.built", {"deficit_id": "d-1", "build": build, "attempt": 1,
+                                           "builder": "test-agent", "cost_usd": 0.32}, key=["d-1", "built", build])
+            elif end:
+                j.record("genesis.build_failed", {"deficit_id": "d-1", "build": build, "attempt": 1,
+                                                  "error": "RuntimeError: agent crashed"}, key=["d-1", "failed", build])
+        usage = sop.model_usage(j)
+        metrics = morning_report(j)["metrics"]
+    assert usage["model_calls"] == 2 and usage["model_cost_usd"] == pytest.approx(0.92)   # interrupted + reported
+    assert usage["cost_known"] is False and metrics["model_cost_known"] is False
 
 
 def test_the_cli_shows_ratifies_and_runs_a_procedure(tmp_path):

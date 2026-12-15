@@ -3,19 +3,39 @@
     greg init --read-root ~/Projects          create this computer's body
     greg founder keygen --key ~/.greg-founder.pem   (on Alfonso's own device)
     greg founder enroll --pubkey HEX          trust-on-first-use enrollment
+    greg founder public --key K               print the public half of your key (writes no body state)
     greg mission submit mission.json --key K  signed goal -> inbox; the body runs it
     greg status | greg decisions | greg morning
+    greg intake --source feed://ops --channel ops < note.txt   untrusted data for the running body (never a command)
     greg decide REQUEST_ID approve|reject --key K
     greg critique EVENT_ID --verdict reject --evidence-type founder_judgment --text ... --key K
     greg pause|resume|stop --key K            (or: greg stop --local, touching STOP)
     greg run                                  the host loop (normally started by the supervisor)
     greg service install --platform macos|linux|supervisord [--remote]
-    greg body designate --key K                   founder signs the intended first body
+    greg body designate --key K                   founder signs the intended first body (and, with a
+                                                  passphrase-protected key, the founder-tier attestation)
+    greg founder attest --key K                   founder-tier attestation alone (e.g. after key rotation)
+    greg founder rotate --key OLD --new-key NEW   the enrolled key signs its replacement by a protected key
     greg device enroll --pubkey HEX --label phone --key K   delegate a narrow key to a phone
+    greg device revoke KEY_ID --key K [--suspected-compromise]   end a delegation; what the key approved and
+                                                    was not yet used authorizes nothing more (the flag also opens
+                                                    a retrospective review of everything it signed; with the flag,
+                                                    a key already revoked gets the review of that revocation)
+    greg device reviews                             read-only: revocations, what each voided, the reviews
+    greg node enroll NODE_ID --pubkey HEX --cone CONE.json --key K   admit a node's own key (founder-signed)
+    greg node revoke NODE_ID --key K | greg node list   end a node's enrollment; read-only node states
     greg serve                                   loopback remote channel for the phone
     greg anchor configure --tsa-url URL --roots ROOTS.pem --key K   timestamp the ledger head externally
     greg anchor export --roots R.pem --out W.json   witness bundle kept OUTSIDE GREG
     greg anchor verify --witness W.json --roots R.pem   rewrite/rollback of witnessed history exits 3
+    greg gravity authorize --from-mission M --key K   a persistent goal derived from a signed mission
+    greg gravity authorize --from-mission M --print-only > g.json; greg gravity authorize g.json --key K
+    greg gravity authorize g.json --supersedes GOAL --key K   replace an admitted goal (the old one is kept)
+    greg gravity goals | greg gravity evidence GOAL   read-only; greg gravity control GOAL --kind stop_pushing --value true --key K
+    greg cathedral [--days N | --since T] [--body [HOME]]   read-only: git activity against founder-tier outcomes
+    greg compute status                       read-only: pressure, the sustained bottleneck, COMPUTE asks, step time
+    greg compute benchmark --out B.json       a fixed workload in a scratch directory; writes B.json only
+    greg compute verify --before A.json --after B.json   did the change measurably help
 
 The CLI never opens the ledger as a writer while the body runs: commands are
 signed files dropped into the body inbox, so any interface can close at any time.
@@ -23,9 +43,10 @@ signed files dropped into the body inbox, so any interface can close at any time
 from __future__ import annotations
 
 import argparse
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import getpass
 import json
+from urllib.parse import urlsplit
 import os
 from pathlib import Path
 import sys
@@ -33,20 +54,95 @@ import sys
 from greg import service
 from greg.body import (Body, BodyError, Layout, init_body, morning_projection, observe, send_signed,
                        status)
-from greg.founder import generate_founder_key, load_founder_key
+from greg.founder import FounderAuthError, generate_founder_key, load_founder_key, public_bytes
 from greg.tribunal import mark_reviewed, morning_report
 from provenance.ledger import WriterConflict
+
+
+def _replace_with(target: Path, text: str, mode: int = 0o644) -> None:
+    """Replace ``target`` with ``text`` through a temporary file in its directory that nobody else could have
+    planted: mkstemp gives a fresh name with O_EXCL, so no symlink or existing file there is followed or clobbered,
+    and the file has ``mode`` (never wider than its owner while written) before it is renamed over ``target``. A
+    failure removes the temporary file and leaves ``target`` as it was (review of #238)."""
+    import tempfile
+    target = Path(target)
+    fd, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        data = text.encode()
+        while data:
+            data = data[os.write(fd, data):]
+        os.fchmod(fd, mode)
+        os.close(fd)
+        fd = -1
+        os.replace(name, target)
+    except BaseException:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            os.unlink(name)
+        except FileNotFoundError:
+            pass
+        raise
 
 DEFAULT_HOME = os.environ.get("GREG_HOME", str(Path.home() / ".uniimente" / "greg"))
 
 
-def _passphrase(args) -> bytes | None:
+NO_EMPTY_PASSPHRASE = ("an empty passphrase is refused: it would leave your founder key unprotected, and an "
+                       "unprotected key never reaches the founder tier. Type a passphrase, or pass --no-passphrase "
+                       "for a test key")
+
+
+def _passphrase(args, *, confirm: bool = False) -> bytes | None:
+    """The founder key passphrase: from GREG_FOUNDER_PASSPHRASE (tests and scripts; empty means none), None for
+    --no-passphrase, otherwise typed at a hidden prompt. A typed empty answer never means "no passphrase" (that is
+    --no-passphrase), and ``confirm`` (keygen) asks twice: a typo there would lock the founder out of their own key."""
     env = os.environ.get("GREG_FOUNDER_PASSPHRASE")
     if env is not None:
         return env.encode() or None
     if getattr(args, "no_passphrase", False):
         return None
-    return getpass.getpass("founder key passphrase: ").encode() or None
+    for _ in range(3):
+        typed = getpass.getpass("founder key passphrase: ")
+        # Whitespace alone is as weak as nothing: refused when a new key is made (``confirm``). A key already made
+        # with one still opens, so signing never locks out its own founder.
+        if not typed or (confirm and not typed.strip()):
+            print(f"greg: {NO_EMPTY_PASSPHRASE}", file=sys.stderr)
+            continue
+        if confirm and getpass.getpass("founder key passphrase, again: ") != typed:
+            print("greg: the two passphrases differ; nothing was written. Type it again", file=sys.stderr)
+            continue
+        return typed.encode()
+    raise BodyError("no usable passphrase after three tries; nothing was written or signed")
+
+
+def _load_key(path, passphrase: bytes | None):
+    """The founder key, or one plain line (never a traceback) when it cannot be opened: a wrong passphrase, a file
+    that is missing, unreadable or not a key, or a key in a form this library cannot read."""
+    try:
+        return load_founder_key(Path(path).expanduser(), passphrase)
+    except FounderAuthError as exc:        # a key readable by others, or not Ed25519
+        raise BodyError(str(exc)) from None
+    except OSError as exc:                 # missing, a directory, unreadable
+        raise BodyError(f"the founder key {path} cannot be read ({exc.strerror or type(exc).__name__}); "
+                        "nothing was signed") from None
+    except TypeError:                      # cryptography: a password for a plain key, or none for an encrypted one
+        if passphrase is None:
+            raise BodyError(f"the founder key {path} is passphrase-protected; run without --no-passphrase and type "
+                            "its passphrase") from None
+        raise BodyError(f"the founder key {path} is not passphrase-protected; pass --no-passphrase to use it "
+                        "(it never reaches the founder tier)") from None
+    except ValueError as exc:
+        # Decided by what the file is and what was asked, never by the library's wording. A wrong passphrase on an
+        # encrypted key usually fails its padding check ("Incorrect password"), but about one wrong passphrase in 250
+        # leaves valid padding over garbage, and the library then says only "Could not deserialize key data": the same
+        # wrong passphrase, which a match on "password" let through as a traceback (#299 job 9; 4,288 of 1,080,000
+        # wrong passphrases over 9 keys, cryptography 50.0.2). A file that is not an encrypted key is never called a
+        # wrong passphrase: that would send the founder to the recovery steps that move a good key aside.
+        if passphrase is not None and _protected(str(path)):
+            raise BodyError(f"incorrect passphrase for the founder key {path} (or the key file is damaged); nothing "
+                            "was signed (greg/CHROMEBOOK_FIRST_MISSION.md, \"A key you cannot open\")") from None
+        raise BodyError(f"the founder key {path} could not be read as a PEM private key ({str(exc)[:160]}); nothing "
+                        "was signed") from None
 
 
 def _known_handles() -> set:
@@ -54,6 +150,12 @@ def _known_handles() -> set:
     from greg.capabilities import BUILTINS
     return {h for manifest, _ in BUILTINS.values() for h in manifest.credentials} | {"anthropic_api_key",
                                                                                     "openai_api_key"}
+
+
+def mcp_handle(name: str) -> bool:
+    """A handle the founder names for an MCP server's credential; a mission's mcp.act releases it by this name."""
+    from greg.mcp_tools import HANDLE
+    return bool(HANDLE.fullmatch(name))
 
 
 def _secret_value(name: str) -> str:
@@ -65,9 +167,175 @@ def _secret_value(name: str) -> str:
     return value
 
 
+def _secret_file(path: str) -> str:
+    """A whole credential file (64 KiB at most, text); its contents never reach the command line or the output."""
+    try:
+        with Path(path).expanduser().open("rb") as fh:
+            data = fh.read(64 * 1024 + 1)       # never more than the ceiling plus one byte, whatever the source is
+    except OSError as exc:
+        raise BodyError(f"cannot read {path}: {exc.strerror}") from None
+    if not data.strip() or len(data) > 64 * 1024:
+        raise BodyError("a credential file is non-empty text of at most 64 KiB; nothing stored")
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        raise BodyError("a credential file must be text (UTF-8); nothing stored") from None
+
+
+# Where greg/chromebook/install.sh writes the founder key. Named in every refusal; never used silently:
+# a signing command signs only with the key file it names (--key), kept from the candidate over #168 1dfef4e1.
+DEFAULT_FOUNDER_KEY = "~/.greg-founder.pem"
+
+
+def _key_file(args, kind: str | None) -> str:
+    """The founder key file a signing command names, or a plain refusal (never a traceback)."""
+    what = f"signing {kind}" if kind else "this command"
+    if not getattr(args, "key", None):
+        raise BodyError(f"{what} needs your founder key: add --key {DEFAULT_FOUNDER_KEY}"
+                        + (" (or --print-only to review it unsigned)" if hasattr(args, "print_only") else ""))
+    if not Path(args.key).expanduser().is_file():
+        raise BodyError(f"no founder key file at {args.key}; the installer creates {DEFAULT_FOUNDER_KEY}")
+    return str(Path(args.key).expanduser())
+
+
 def _drop(home: str, kind: str, body: dict, args) -> Path:
-    key = load_founder_key(args.key, _passphrase(args))
+    key = _load_key(_key_file(args, kind), _passphrase(args))
     return send_signed(home, key, kind, body, ttl=timedelta(hours=getattr(args, "ttl_hours", 24)))
+
+
+def _json_or_text(value):
+    if value is None:
+        return None
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
+def _goal_id(home: str, prefix: str) -> str:
+    from egregore.goals import GoalRegistry
+    if not Layout(home).ledger.exists():
+        raise BodyError("this body has no ledger yet")
+    with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+        matches = [g for g in GoalRegistry(ledger=journal.ledger, quarantine_unhydratable=True).goals()
+                   if g == prefix or g.startswith(prefix)]
+    if len(matches) != 1:
+        raise BodyError(f"no single goal matches {prefix!r} ({len(matches)} match)")
+    return matches[0]
+
+
+def _gravity_action(home: str, args) -> None:
+    """``greg gravity goals | authorize | control | evidence``: read-only views, or signed founder commands
+    dropped into the inbox. Nothing here opens the ledger as a writer."""
+    from greg import goal_gravity
+    from greg.missions import MissionError
+    if args.action in ("goals", "evidence"):
+        if not Layout(home).ledger.exists():
+            raise BodyError("this body has no ledger yet")
+        with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+            try:
+                data = (goal_gravity.projection(journal) if args.action == "goals"
+                        else goal_gravity.evidence(journal, args.target or ""))
+            except MissionError as exc:
+                raise BodyError(str(exc)) from exc
+        print(json.dumps(data, indent=1, default=str))
+        return
+    if args.action == "authorize":
+        notes = {}
+        if args.from_mission:
+            from greg.capabilities import BUILTINS
+            if not Layout(home).ledger.exists():
+                raise BodyError("this body has no ledger yet")
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                try:   # only a registration a verified founder MISSION signs, for exactly that spec
+                    spec = goal_gravity.signed_mission_spec(journal, args.from_mission)
+                except MissionError as exc:
+                    raise BodyError(f"no signed mission {args.from_mission} on this body: {exc}") from exc
+            derived = goal_gravity.goal_from_mission(spec, {mf.capability_id: mf for mf, _ in BUILTINS.values()})
+            body = derived.pop("goal_command")
+            notes = derived
+        elif args.target:
+            body = json.loads(Path(args.target).read_text())
+            if isinstance(body, dict) and body.get("kind") == "GOAL" and isinstance(body.get("body"), dict):
+                body = body["body"]                     # the reviewed output of --print-only, as printed
+            elif isinstance(body, dict):
+                body = body.get("goal_command", body)
+        else:
+            raise BodyError("authorize needs a GOAL JSON file or --from-mission MISSION_ID")
+        if args.supersedes:
+            if not isinstance(body, dict) or not isinstance(body.get("goal"), dict):
+                raise BodyError("--supersedes needs a GOAL body with a 'goal' object")
+            body = {**body, "goal": {**body["goal"], "supersedes": _goal_id(home, args.supersedes)}}
+        if args.print_only:
+            print(json.dumps({"kind": "GOAL", "body": body, **notes}, indent=1))
+            return
+        if not args.key:
+            raise BodyError("authorize needs --key to sign, or --print-only to review first")
+        print(json.dumps({"dropped": str(_drop(home, "GOAL", body, args)), **notes}, indent=1))
+        return
+    if not args.target or not args.kind:
+        raise BodyError("control needs a goal id and --kind")
+    if args.kind not in goal_gravity.CONTROL_KINDS:
+        raise BodyError(f"--kind must be one of {', '.join(goal_gravity.CONTROL_KINDS)}")
+    if not args.key:
+        raise BodyError("control needs --key (a delegated phone key may only narrow a goal)")
+    body = {"goal_id": _goal_id(home, args.target), "kind": args.kind, "reason": args.reason or args.kind}
+    if args.value is not None:
+        body["value"] = _json_or_text(args.value)
+    print(_drop(home, "GOAL_CONTROL", body, args))
+
+
+NO_FOUNDER_TIER = ("the founder tier needs a passphrase-protected founder key: a --no-passphrase key is for tests "
+                   "and rehearsals, and its closures never move the founder's path (greg path)")
+
+
+def _drop_attested(home: str, kind: str, body: dict, args, *, require: bool = False) -> list:
+    """Sign ``kind`` and, when the key file is passphrase-encrypted, a FOUNDER_TIER attestation with it.
+
+    Loading succeeds with a passphrase only for an encrypted PKCS8 file, so the attestation states a
+    fact this process just checked; it grants nothing (greg/metrics.py founder_tier). An unprotected
+    key signs ``kind`` alone, or is refused when ``require`` (``greg founder attest``).
+    """
+    from greg.founder import FOUNDER_TIER_BODY
+    keyfile = _key_file(args, kind or "FOUNDER_TIER")
+    passphrase = _passphrase(args)
+    if passphrase is None and require:
+        raise BodyError(NO_FOUNDER_TIER)
+    key = _load_key(keyfile, passphrase)
+    ttl = timedelta(hours=getattr(args, "ttl_hours", 24))
+    dropped = [send_signed(home, key, kind, body, ttl=ttl)] if kind else []
+    if passphrase is not None:
+        dropped.append(send_signed(home, key, "FOUNDER_TIER", dict(FOUNDER_TIER_BODY), ttl=ttl))
+    return dropped
+
+
+def _protected(path: str) -> bool:
+    try:
+        return Path(path).expanduser().read_text().startswith("-----BEGIN ENCRYPTED PRIVATE KEY-----")
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def _rotate(home: str, args) -> Path:
+    """The way out of an enrolled key that never reaches the founder tier (an unprotected one, the state the C1
+    defect left behind): the enrolled key signs ROTATE_FOUNDER_KEY naming a new passphrase-protected key, which is
+    proven to open before anything is signed. Nothing moves until the running body accepts the signed file."""
+    old_file = _key_file(args, "ROTATE_FOUNDER_KEY")
+    new_file = _key_file(argparse.Namespace(key=args.new_key), "ROTATE_FOUNDER_KEY")
+    if not _protected(new_file):
+        raise BodyError(f"the new key {args.new_key} is not passphrase-protected; create one with "
+                        f"greg founder keygen --key {args.new_key} (nothing was signed)")
+    if Path(new_file).resolve() == Path(old_file).resolve():
+        raise BodyError("--new-key names the enrolled key itself; nothing was signed")
+    if _protected(old_file):
+        print(f"passphrase for the enrolled key {args.key}:", file=sys.stderr)
+        old = _load_key(old_file, _passphrase(args))
+    else:
+        old = _load_key(old_file, None)
+    print(f"passphrase for the new key {args.new_key}:", file=sys.stderr)
+    new = _load_key(new_file, _passphrase(args))
+    return send_signed(home, old, "ROTATE_FOUNDER_KEY", {"new_public_key": public_bytes(new.public_key()).hex()},
+                       ttl=timedelta(hours=args.ttl_hours))
 
 
 def _slot_value(declared: dict, assignment: str):
@@ -132,11 +400,12 @@ def _sop(home: str, args) -> dict:
     return {"dropped": str(_drop(home, "MISSION", spec, args)), "signing_lets_greg": summary}
 
 
-def _model_builder(secrets, config):
-    """Builder factory for ``run --builder models``: every reachable model route behind one router."""
+def _model_builder(secrets, config, egress=None):
+    """Builder factory for ``run --builder models``: every reachable model route behind one router (behind the body's
+    #26 relay when confined egress is on)."""
     from greg.builders import BuildError, ModelBuilder
     from greg.models import ModelRouter, available_routes
-    routes, unavailable = available_routes(secrets, config=config.get("models"))
+    routes, unavailable = available_routes(secrets, config=config.get("models"), egress=egress)
     if not routes:
         raise BuildError(f"no model route is available: {unavailable}")
     return ModelBuilder(ModelRouter(routes))
@@ -150,9 +419,23 @@ def main(argv=None) -> int:
     s = sub.add_parser("init"); s.add_argument("--read-root", action="append", default=[])
     s.add_argument("--deliver-root", help="founder-visible folder for deliverables (default: <home>/deliveries)")
     s.add_argument("--local-model", help="opt in to an already installed Ollama model for the one GREG router")
+    s.add_argument("--confined-egress", action="store_true",
+                   help="run network capabilities as confined components behind the #26 egress relay (Linux)")
+    s.add_argument("--worker-confinement", choices=("required", "supervised"), default="required",
+                   help="required (default): refuse a worker the bubblewrap envelope cannot confine. supervised: run "
+                        "it under process supervision instead; its filesystem and network are NOT confined")
     f = sub.add_parser("founder"); fs = f.add_subparsers(dest="founder_cmd", required=True)
     k = fs.add_parser("keygen"); k.add_argument("--key", required=True); k.add_argument("--no-passphrase", action="store_true")
+    fp = fs.add_parser("public", help="read the public half of your founder key; writes no body state")
+    fp.add_argument("--key", required=True); fp.add_argument("--no-passphrase", action="store_true")
     e = fs.add_parser("enroll"); e.add_argument("--pubkey", required=True)
+    at = fs.add_parser("attest", help="sign a founder-tier attestation from a passphrase-protected key (grants nothing)")
+    at.add_argument("--key", required=True); at.add_argument("--no-passphrase", action="store_true")
+    at.add_argument("--ttl-hours", type=int, default=24)
+    ro = fs.add_parser("rotate", help="the enrolled founder key signs its replacement by a passphrase-protected key")
+    ro.add_argument("--key", required=True, help="the currently enrolled key (protected or not)")
+    ro.add_argument("--new-key", required=True, help="the new, passphrase-protected key (greg founder keygen)")
+    ro.add_argument("--ttl-hours", type=int, default=24)
     b = sub.add_parser("body", help="founder designation of the first physical execution body")
     bs = b.add_subparsers(dest="body_cmd", required=True)
     bd = bs.add_parser("designate"); bd.add_argument("--key", required=True)
@@ -163,9 +446,41 @@ def main(argv=None) -> int:
                                                         choices=["ollama", "anthropic", "openai", "claude-code"])
     select.add_argument("--local-model"); select.add_argument("--off", action="store_true")
     select.add_argument("--key", required=True); select.add_argument("--no-passphrase", action="store_true")
+    cs = sub.add_parser("cognition", help="typed cognitive capabilities on the existing GREG mission path")
+    css = cs.add_subparsers(dest="cognition_cmd", required=True)
+    css.add_parser("inventory")
+    css.add_parser("knowledge")
+    css.add_parser("genomes", help="every intelligence GREG can or intends to recruit: layer, admission, evidence")
+    ca = css.add_parser("advantage", help="historical read-only view (#155): candidate interventions at a control map's bottlenecks; the canonical generator is the Foundry (greg gravity)")
+    ca.add_argument("--map", required=True, help="institutional-leverage map JSON (nodes, links)")
+    ca.add_argument("--outcome", required=True, help="outcome node id")
+    ca.add_argument("--objective", required=True)
+    css.add_parser("destinations", help="founder destinations compiled to effects, with buildability and backcast")
+    pk = css.add_parser("package", help="read-only: selective-disclosure evidence package from retained receipts")
+    pk.add_argument("--mission", help="package every cognitive receipt this mission retained")
+    pk.add_argument("--receipt", action="append", default=[], help="a receipt's ledger hash (repeatable)")
+    pk.add_argument("--recipient", required=True, help="the actor the package is for")
+    pk.add_argument("--purpose", required=True)
+    pk.add_argument("--remedy", help="what you are asking the recipient to do (recorded as a request)")
+    pk.add_argument("--action-ref", help="ledger hash of GREG's record of an authorized action, if any")
+    pk.add_argument("--reveal", action="append", default=[], help="receipt field to reveal beyond the default summary")
+    pk.add_argument("--withhold", action="append", default=[], help="summary field to withhold")
+    pk.add_argument("--decoys", type=int, default=2)
+    pk.add_argument("--out", required=True, help="directory for holder.json (keep) and presentation.json (share)")
+    vp = css.add_parser("verify-package", help="recipient side: check a presentation without any GREG state")
+    vp.add_argument("presentation")
+    css.add_parser("calibration", help="read-only: forecast calibration from realized values bound to receipts, "
+                                       "and forecasts/construction objectives still awaiting a realization")
+    cm = css.add_parser("mission")
+    cm.add_argument("--request", required=True, help="bounded cognition request JSON")
+    cm.add_argument("--id", required=True, help="durable mission identity")
+    cm.add_argument("--field", default="abstention_state")
+    cm.add_argument("--equals", default="NONE", help="expected JSON value (or a plain string)")
+    cm.add_argument("--key"); cm.add_argument("--no-passphrase", action="store_true")
+    cm.add_argument("--print-only", action="store_true")
 
     for name in ("mission", "decide", "critique", "pause", "resume", "stop", "attach", "detach", "lifecycle",
-                 "accept"):
+                 "accept", "realize"):
         q = sub.add_parser(name)
         q.add_argument("--key")
         q.add_argument("--no-passphrase", action="store_true")
@@ -187,6 +502,8 @@ def main(argv=None) -> int:
             q.add_argument("--wmi", help="venture-assessment: WealthMachineIntelligence checkout")
             q.add_argument("--manifest", help="venture-assessment: RailScout signal manifest (JSON)")
             q.add_argument("--source-root", help="venture-assessment: directory holding the manifest's sources")
+            q.add_argument("--daleobanks", help="organ-exchange: DALEOBANKS checkout")
+            q.add_argument("--signal", help="organ-exchange: signal JSON file ({text, topic, ...}) inside a read root")
             q.add_argument("--standing", action="store_true",
                            help="venture-assessment: keep watching; re-assess whenever the evidence changes")
             q.add_argument("--file", help="verify-download: the file to verify (inside a read root)")
@@ -212,6 +529,7 @@ def main(argv=None) -> int:
             q.add_argument("--statement", default="statement.csv",
                            help="business-case: file name of the payment statement you export into the case folder")
             q.add_argument("--print-only", action="store_true", help="show the mission without signing")
+            q.add_argument("--problem", help="cognition: bounded problem JSON to review and sign")
         if name == "accept":
             q.add_argument("event_id"); q.add_argument("--text", default="accepted after morning review")
         if name == "decide":
@@ -232,6 +550,22 @@ def main(argv=None) -> int:
             q.add_argument("capability_id")
         if name == "lifecycle":
             q.add_argument("mission_id"); q.add_argument("state"); q.add_argument("--reason", default="")
+        if name == "realize":
+            q.add_argument("receipt", help="ledger hash of the forecast or construction receipt (greg cognition calibration lists them)")
+            values = q.add_mutually_exclusive_group(required=True)
+            values.add_argument("--value", type=float, action="append",
+                                help="forecast: one observed value per horizon step, in order")
+            values.add_argument("--objective-value", type=float,
+                                help="construction: one observed scalar value of the named objective")
+            values.add_argument("--resolves", action="append", metavar="EVENT",
+                                help="resolve a disputed construction outcome: a realization event it rules on "
+                                     "(repeat; greg cognition calibration lists a prepared resolution)")
+            q.add_argument("--accept", metavar="EVENT",
+                           help="with --resolves: the report to accept, one whose reporter declared an independent source "
+                                "(external_record, sensor_observation; declared, not verified); omit to invalidate them")
+            q.add_argument("--source", default="founder_reported",
+                           choices=["founder_reported", "external_record", "sensor_observation"])
+            q.add_argument("--note", default="")
 
     d = sub.add_parser("device", help="delegate a narrow, expiring key to a phone (founder-signed)")
     ds = d.add_subparsers(dest="device_cmd", required=True)
@@ -239,9 +573,28 @@ def main(argv=None) -> int:
     de.add_argument("--kinds", default="DECISION,CRITIQUE,BODY_PAUSE,BODY_RESUME,BODY_STOP")
     de.add_argument("--days", type=int, default=30)
     dr = ds.add_parser("revoke"); dr.add_argument("device_key_id")
+    dr.add_argument("--suspected-compromise", action="store_true",
+                    help="also open a retrospective integrity review: every command the key signed and every effect "
+                         "that rested on one, listed for you (it rewrites nothing and revokes nothing further). For a "
+                         "key you already revoked, sign it again with this flag: it opens the review of that "
+                         "revocation, once")
+    ds.add_parser("reviews", help="read-only: each device revocation, what it voided, and the integrity reviews")
     for q in (de, dr):
         q.add_argument("--key", required=True); q.add_argument("--no-passphrase", action="store_true")
         q.add_argument("--ttl-hours", type=int, default=24)
+    nd = sub.add_parser("node", help="other compute nodes: admit or revoke one (founder-signed), or list them; a node "
+                                     "never signs a founder command")
+    nds = nd.add_subparsers(dest="node_cmd", required=True)
+    ne = nds.add_parser("enroll", help="founder-signed: admit a node's own key under a bounded light cone")
+    ne.add_argument("node_id"); ne.add_argument("--pubkey", required=True, help="the node's Ed25519 public key (hex)")
+    ne.add_argument("--cone", required=True, help="light cone JSON file: capabilities, targets, max_consequence_class, "
+                                                  "budget_usd, horizon")
+    ne.add_argument("--expires-at", help="ISO 8601 instant with a timezone; the node is inactive from then on")
+    nr = nds.add_parser("revoke", help="founder-signed: end a node's current enrollment"); nr.add_argument("node_id")
+    for q in (ne, nr):
+        q.add_argument("--key", required=True); q.add_argument("--no-passphrase", action="store_true")
+        q.add_argument("--ttl-hours", type=int, default=24)
+    nds.add_parser("list", help="read-only: each enrolled node and whether it is active, revoked or expired")
     an = sub.add_parser("anchor", help="RFC 3161 time anchoring of the ledger head")
     ans = an.add_subparsers(dest="anchor_cmd", required=True)
     ac = ans.add_parser("configure", help="founder-signed: timestamp the ledger head at this TSA")
@@ -262,13 +615,27 @@ def main(argv=None) -> int:
     sv2.add_argument("--host", default="127.0.0.1"); sv2.add_argument("--port", type=int, default=8765)
     se = sub.add_parser("secret", help="store a credential for GREG on this body (local; never in the ledger)")
     ses = se.add_subparsers(dest="secret_cmd", required=True)
-    ses.add_parser("set", help="value from a hidden prompt or stdin, never from the command line").add_argument("name")
+    sset = ses.add_parser("set", help="value from a hidden prompt or stdin, never from the command line")
+    sset.add_argument("name")
+    sset.add_argument("--from-file", help="an mcp: credential kept as a whole file (a service-account key, a "
+                                          "kubeconfig); a mission hands it to a server as a file (secret_files)")
     ses.add_parser("remove").add_argument("name")
     ses.add_parser("list", help="handle names only; values are never printed")
+    it = sub.add_parser("intake", help="hand the body one untrusted observation (stdin or --file); it reads it on "
+                                       "its next tick as data, never as a command")
+    it.add_argument("--source", required=True); it.add_argument("--channel", required=True)
+    it.add_argument("--file", help="read the content from this file instead of stdin")
     st = sub.add_parser("start", help="clear a persisted stop (local physical authority)")
     st.add_argument("--local", action="store_true", required=True)
     sub.add_parser("status"); sub.add_parser("decisions"); sub.add_parser("vepmc"); sub.add_parser("routing")
-    sub.add_parser("path", help="where GREG stands on its developmental path: active node, gate, exit evidence, horizons")
+    sub.add_parser("autonomy", help="read-only: the level each (capability, action class, target pattern, budget band) "
+                                    "has earned from the ledger; it grants nothing")
+    pp = sub.add_parser("path", help="where GREG stands on its developmental path: active node, gate, exit evidence, horizons")
+    pq = pp.add_mutually_exclusive_group()
+    pq.add_argument("--node", help="read one node's own measurement (e.g. N6), even past where the path stops")
+    pq.add_argument("--build", action="store_true",
+                    help="the build frontier beside the acceptance frontier: per node STRUCTURALLY_BUILT, BUILD_OPEN "
+                         "or NO_PREDICATE; structural evidence moves only the build frontier, never the founder's path")
     tr = sub.add_parser("treasury", help="venture books: verified revenue through your waterfall (node N7); moves no money")
     trs = tr.add_subparsers(dest="treasury_cmd", required=True)
     trs.add_parser("books", help="per venture: verified revenue, obligations and reserves, reinvestable surplus, transfers")
@@ -297,8 +664,54 @@ def main(argv=None) -> int:
     for q in (sor, sou):
         q.add_argument("--key"); q.add_argument("--no-passphrase", action="store_true")
         q.add_argument("--ttl-hours", type=int, default=24)
+    sub.add_parser("resilience", help="read-only: failure/recovery episodes, antifragility evidence, common causes, "
+                                       "dependency concentration and organ-vs-system decoupling warnings")
+    gv = sub.add_parser("gravity", help="Goal Gravity: one read-only analysis turn (--situation), or the body's "
+                                         "persistent goals: goals | authorize | control | evidence")
+    gv.add_argument("action", nargs="?", choices=["goals", "authorize", "control", "evidence"],
+                    help="goals: read-only list; authorize: sign a GOAL; control: sign a GOAL_CONTROL; "
+                         "evidence: ledger hashes behind one goal")
+    gv.add_argument("target", nargs="?", help="authorize: GOAL JSON file; control/evidence: goal id (or prefix)")
+    gv.add_argument("--situation", help="typed situation JSON (sensing evidence, never authority); the one-turn "
+                                        "analysis, required when no action is given")
+    gv.add_argument("--from-mission", help="authorize: derive the GOAL deterministically from this signed mission")
+    gv.add_argument("--kind", help="control: stop_pushing | lower_priority | never_use_tactic | do_not_monitor | "
+                                   "ask_before | forget_route | revoke_capability | change_goal | revoke")
+    gv.add_argument("--value", help="control: the value (JSON, e.g. true or 4, or plain text)")
+    gv.add_argument("--reason", default="")
+    gv.add_argument("--key", help="founder key (a delegated phone key may only narrow a goal)")
+    gv.add_argument("--no-passphrase", action="store_true")
+    gv.add_argument("--ttl-hours", type=int, default=24)
+    gv.add_argument("--print-only", action="store_true", help="authorize: print the GOAL body without signing")
+    gv.add_argument("--supersedes", help="authorize: replace this admitted goal (id or prefix); it stays on the "
+                                         "ledger as superseded")
+    cp = sub.add_parser("compute", help="the body's compute: measured pressure, a fixed benchmark and before/after "
+                                        "verification; it buys, rents and installs nothing")
+    cps = cp.add_subparsers(dest="compute_cmd", required=True)
+    cps.add_parser("status", help="read-only: a live sample, the sustained bottleneck, the COMPUTE asks per "
+                                  "resource and measured mission step time")
+    cb = cps.add_parser("benchmark", help="run the fixed workload in a scratch directory; writes --out only, "
+                                          "never the body's ledger and never over a file that is not a benchmark")
+    cb.add_argument("--out", required=True)
+    cb.add_argument("--runs", type=int, default=None, help="replicates (default 7; verify needs at least 5)")
+    cv = cps.add_parser("verify", help="did --after measurably beat --before (one-sided permutation test above "
+                                       "the before run's noise, on a host no quieter than before)")
+    cv.add_argument("--before", required=True)
+    cv.add_argument("--after", required=True)
     pr = sub.add_parser("presence", help="was the body actually running: measured availability, absences, late work")
     pr.add_argument("--hours", type=float, default=72.0)
+    mcp = sub.add_parser("mcp", help="MCP tool servers you installed under GREG's read roots (read-only)")
+    mcps = mcp.add_subparsers(dest="mcp_cmd", required=True)
+    mcl = mcps.add_parser("list", help="the servers found; with --tools, each one's tools (run confined, no network)")
+    mcl.add_argument("--tools", action="store_true")
+    mlo = mcps.add_parser("login", help="authorize GREG at a remote MCP server (OAuth; you approve in your browser); "
+                                        "the tokens stay in this body's secret broker under mcp:<name>")
+    mlo.add_argument("name")
+    mlo.add_argument("url")
+    mto = mcps.add_parser("token", help="keep a bearer token a hosted MCP server gave you, with its address and the "
+                                        "tools it lists (read from a hidden prompt or stdin, never the command line)")
+    mto.add_argument("name")
+    mto.add_argument("url")
     doc = sub.add_parser("doctor", help="read-only first-body prerequisites; creates no key, service or body")
     doc.add_argument("--chromebook", action="store_true", required=True)
     fd = sub.add_parser("foundry", help="the Foundry arsenal: completion status, systems, GREG's own graph and reputation")
@@ -314,7 +727,32 @@ def main(argv=None) -> int:
     fdc.add_argument("metric"); fdc.add_argument("--split", required=True, help="ISO time dividing before/after")
     fdb = fds.add_parser("seed", help="Institutional Seed: content-addressed backup of this body (private keys excluded)")
     fdb.add_argument("--out", required=True, help="seed store directory, outside the body home")
+    fdr2 = fds.add_parser("restore", help="restore --home (empty) from an Institutional Seed; the body comes back "
+                                          "held until a founder-key BODY_RESUME issued after the restore")
+    fdr2.add_argument("--store", required=True, help="the seed store directory")
+    fdr2.add_argument("--seed", required=True, help="the seed's sha256: address, as `greg foundry seed` printed it")
     sub.add_parser("learning", help="brief corrections per labelled brief, and every learned change kept, rejected or reverted")
+    sub.add_parser("acceptance", help="read-only founder-device acceptance report from this body's own ledger")
+    cd = sub.add_parser("cathedral", help="read-only: the constitution's cathedral kill condition over a window, git "
+                                          "activity against founder-tier outcomes; asks, pauses and grants nothing")
+    cd.add_argument("--repo", help="the git repository whose activity is measured (default: this kernel checkout)")
+    cdw = cd.add_mutually_exclusive_group()
+    cdw.add_argument("--days", type=float, help="window length ending at --until (default 30)")
+    cdw.add_argument("--since", help="window start, ISO 8601 (UTC when no offset is given)")
+    cd.add_argument("--until", help="window end, ISO 8601 (default: now)")
+    cd.add_argument("--body", nargs="?", const="", default=None, metavar="HOME",
+                    help="read outcomes from a body's ledger, read-only: the body at --home, or HOME")
+    bl = sub.add_parser("blockers", help="read-only: each open mission blocker, typed: why, when it is reconsidered, "
+                                         "the evidence and authority it needs, and the next move")
+    bl.add_argument("--mission", default=None, help="only this mission's blocker")
+    rh = sub.add_parser("rehearse", help="credential-free rehearsal: a throwaway body and REHEARSAL key run the "
+                                          "Founder's First Mission end to end, or --path for N3 then N4 then N7 "
+                                          "on that one body")
+    rh.add_argument("--dir"); rh.add_argument("--kernel-root"); rh.add_argument("--effort", type=int, default=8)
+    rh.add_argument("--path", action="store_true",
+                    help="on one throwaway body, reach N3, then N4, then N7 in that order; the founder's path "
+                         "does not move")
+    rh.add_argument("--console", type=int, help="then serve Mission Control for that body on this port")
     c = sub.add_parser("console", help="the founder console on http://127.0.0.1:PORT")
     c.add_argument("--key", help="founder key; without it the console is read-only")
     c.add_argument("--no-passphrase", action="store_true"); c.add_argument("--port", type=int, default=8766)
@@ -340,9 +778,14 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "init":
             print(json.dumps(init_body(home, read_roots=args.read_root or [str(Path.home())],
-                                       deliver_root=args.deliver_root, local_model=args.local_model), indent=1))
+                                       deliver_root=args.deliver_root, local_model=args.local_model,
+                                       confined_egress=args.confined_egress,
+                                       worker_confinement=args.worker_confinement), indent=1))
         elif args.cmd == "founder" and args.founder_cmd == "keygen":
-            print(generate_founder_key(args.key, _passphrase(args)))
+            print(generate_founder_key(args.key, _passphrase(args, confirm=True)))
+        elif args.cmd == "founder" and args.founder_cmd == "public":
+            key = _load_key(args.key, _passphrase(args))
+            print(public_bytes(key.public_key()).hex())
         elif args.cmd == "founder" and args.founder_cmd == "enroll":
             with Body(home) as body:
                 print(json.dumps(body.enroll_founder(args.pubkey), indent=1))
@@ -359,6 +802,10 @@ def main(argv=None) -> int:
                     note = Layout(home).workspace / "m_first-note" / "note.txt"
                     spec = templates.workspace_note(text=args.text, must_contain=args.must_contain,
                                                     workspace_file=note)
+                elif args.target == "schedule-in-words":
+                    if not args.text:
+                        raise BodyError("schedule-in-words needs --text with the schedule in the controlled language")
+                    spec = templates.schedule_in_words(text=args.text)
                 elif args.target == "verify-download":
                     spec = templates.verify_download(file=Path(args.file), sha256=args.sha256,
                                                      workspace_root=Layout(home).workspace)
@@ -374,6 +821,10 @@ def main(argv=None) -> int:
                                                    acceptance=args.acceptance, statement=args.statement,
                                                    workspace_root=Layout(home).workspace, venture=args.venture,
                                                    approve_writes=args.approve_writes)
+                elif args.target == "cognition":
+                    if not args.problem:
+                        raise BodyError('cognition needs --problem')
+                    spec = templates.cognitive_problem(json.loads(Path(args.problem).read_text()))
                 elif args.target == "shared-work":
                     missing = [f for f in ("task", "person", "relationship", "function", "acceptance")
                                if not getattr(args, f)]
@@ -401,6 +852,12 @@ def main(argv=None) -> int:
                                                         preauthorize_delivery=args.preauthorize_delivery,
                                                         standing=args.standing,
                                                         cadence_seconds=args.cadence_seconds or 3600)
+                elif args.target == "organ-exchange":
+                    missing = [f for f in ("daleobanks", "wmi", "signal") if not getattr(args, f)]
+                    if missing:
+                        raise BodyError(f"organ-exchange needs --{', --'.join(missing)}")
+                    spec = templates.organ_exchange(daleobanks_root=args.daleobanks, wmi_root=args.wmi,
+                                                    signal=args.signal, preauthorize_delivery=args.preauthorize_delivery)
                 else:
                     raise BodyError(f"unknown template {args.target}; known: {sorted(templates.TEMPLATES)}")
             from greg.missions import validate_mission
@@ -412,8 +869,14 @@ def main(argv=None) -> int:
         elif args.cmd == "accept":
             print(_drop(home, "CRITIQUE", {"target_event_id": args.event_id, "verdict": "accept",
                                            "evidence_type": "founder_judgment", "text": args.text}, args))
+        elif args.cmd == "founder" and args.founder_cmd == "rotate":
+            print(_rotate(home, args))
+        elif args.cmd == "founder" and args.founder_cmd == "attest":
+            print(*_drop_attested(home, None, {}, args, require=True), sep="\n")
         elif args.cmd == "body" and args.body_cmd == "designate":
-            print(_drop(home, "BODY_DESIGNATE", {"purpose": "first_founder_body"}, args))
+            # With a protected key the same signature session also attests the founder tier, so the
+            # installer's designation step is the one place Alfonso types his passphrase for both.
+            print(*_drop_attested(home, "BODY_DESIGNATE", {"purpose": "first_founder_body"}, args), sep="\n")
         elif args.cmd == "model" and args.model_cmd == "set":
             from greg.models import validate_route_selection
             if args.off and (args.route or args.local_model):
@@ -424,18 +887,118 @@ def main(argv=None) -> int:
                                                   **({"ollama_model": args.local_model}
                                                      if args.local_model is not None else {})})
             print(_drop(home, "MODEL_ROUTE_SET", selection, args))
+        elif args.cmd == "cognition":
+            from greg.cognition.cortex import compile_problem, registry_view
+            if args.cognition_cmd == "inventory":
+                if Layout(home).ledger.exists():
+                    with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                        registry = registry_view(journal)
+                else:
+                    registry = registry_view()
+                data = [{**m.to_dict(), "attached": registry.usable(cid)[0]} for cid, m in registry.manifests.items()
+                        if cid.startswith("cognition.")]
+            elif args.cognition_cmd == "genomes":
+                from greg.cognition.genome_library import export
+                data = export()
+            elif args.cognition_cmd == "advantage":
+                from greg.cognition.advantage import compile_map
+                data = compile_map(json.loads(Path(args.map).read_text()),
+                                   {"objective": args.objective, "outcome_node": args.outcome})
+            elif args.cognition_cmd == "destinations":
+                from greg.cognition.advantage import export as advantage_export
+                data = advantage_export()["destinations"]
+            elif args.cognition_cmd in ("package", "verify-package"):
+                from greg.cognition import disclosure
+                from greg.cognition.contracts import CognitionError
+                if args.cognition_cmd == "verify-package":
+                    data = disclosure.verify_presentation(json.loads(Path(args.presentation).read_text()))
+                    print(json.dumps(data, indent=2))
+                    return 0 if data["valid"] else 1
+                out = Path(args.out).expanduser().resolve()
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    refs = list(args.receipt) + (disclosure.receipts_for_mission(journal, args.mission) if args.mission else [])
+                    try:
+                        holder = disclosure.build_package(journal, refs, recipient=args.recipient, purpose=args.purpose,
+                                                          requested_remedy=args.remedy, authorized_action_ref=args.action_ref,
+                                                          reveal=args.reveal, withhold=args.withhold, decoys=args.decoys)
+                    except CognitionError as exc:
+                        raise BodyError(str(exc)) from None
+                out.mkdir(parents=True, exist_ok=True)
+                presentation = disclosure.present(holder)
+                for name, content, mode in (("holder.json", holder, 0o600), ("presentation.json", presentation, 0o644)):
+                    _replace_with(out / name, json.dumps(content, indent=1) + "\n", mode)
+                checked = disclosure.verify_presentation(presentation)
+                data = {"package_digest": holder["package_digest"], "items": len(holder["package"]["items"]),
+                        "contradictions": holder["package"]["contradictions"], "revealed": holder["default_reveal"],
+                        "holder": str(out / "holder.json"), "presentation": str(out / "presentation.json"),
+                        "presentation_verifies": checked["valid"], "sent": False,
+                        "note": "nothing was sent; share presentation.json yourself, keep holder.json private"}
+            elif args.cognition_cmd == "calibration":
+                from greg.cognition.settlement import awaiting_realization, outcome_calibration
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = {"calibration": outcome_calibration(journal),
+                            "awaiting_realization": awaiting_realization(journal), "authority_created": False}
+            elif args.cognition_cmd == "knowledge":
+                from greg.cognition.settlement import competence
+                from greg.cognition.cells import cells
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    registry = registry_view(journal)
+                    data = {"competence": [{"method": k[0], "version": k[1], "geometry_key": k[2], **v}
+                                           for k, v in competence(journal).items()],
+                            "cells": cells(journal, registry), "authority_created": False}
+            else:
+                request = json.loads(Path(args.request).read_text())
+                if "problem" in request:          # cortex contract: validated by the bridge, same entry
+                    from greg.cognition.bridge import _validate
+                    _validate(request)
+                else:
+                    compile_problem(request)
+                try:
+                    expected = json.loads(args.equals)
+                except ValueError:
+                    expected = args.equals
+                target = "cognition:" + request["problem_id"]
+                step = {"capability": "cognition.solve", "target": target, "params": request}
+                data = {"mission_id": args.id, "founder_expression": "Solve the supplied bounded cognitive problem with typed evidence",
+                        "intended_effect": "Reobserved computation satisfying the founder's stated predicate; no external consequence",
+                        "closure": {"kind": "bounded"}, "priority": 50,
+                        "success_checks": [{"check_id": "cognitive-answer", "description": "typed answer satisfies the requested predicate",
+                                            "sensor": step, "predicate": {"op": "equals", "field": args.field, "value": expected}}],
+                        "strategies": [{**step, "action_id": "recompute", "advances": ["cognitive-answer"], "rationale": "bounded recomputation"}],
+                        "light_cone": {"capabilities": ["cognition.solve"], "targets": [target], "max_consequence_class": "read_only",
+                                       "budget_usd": 0, "horizon": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}}
+                if not args.print_only:
+                    if not args.key:
+                        raise BodyError("cognitive mission needs --key or --print-only")
+                    print(_drop(home, "MISSION", data, args))
+                    return 0
+            print(json.dumps(data, indent=2))
         elif args.cmd in ("vepmc", "routing"):
             from greg import metrics, routing
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 data = metrics.vepmc(journal) if args.cmd == "vepmc" else routing.routing_knowledge(journal)
             print(json.dumps(data, indent=1))
+        elif args.cmd == "autonomy":
+            from greg import autonomy
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                print(json.dumps(autonomy.report(journal), indent=1))
         elif args.cmd == "path":
             from greg import path as devpath
+
+            def where(journal):
+                if getattr(args, "build", False):
+                    return devpath.build_status(journal)
+                if not getattr(args, "node", None):
+                    return devpath.position(journal)
+                try:
+                    return devpath.measure(journal, args.node)
+                except devpath.PathError as exc:
+                    raise BodyError(str(exc)) from None
             if Layout(home).ledger.exists():
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
-                    data = devpath.position(journal)
+                    data = where(journal)
             else:
-                data = devpath.position(None)
+                data = where(None)
             print(json.dumps(data, indent=1))
         elif args.cmd == "treasury":
             from greg import venture_books
@@ -456,8 +1019,72 @@ def main(argv=None) -> int:
                 print(_drop(home, "TREASURY_REQUIREMENTS", body, args))
         elif args.cmd == "sop":
             print(json.dumps(_sop(home, args), indent=1))
+        elif args.cmd == "resilience":
+            from greg import resilience
+            if Layout(home).ledger.exists():
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = resilience.summary(journal)
+            else:
+                data = {"reality_status": "NO_BODY_LEDGER", "note": "measure on the body"}
+            print(json.dumps(data, indent=1, default=str))
+        elif args.cmd == "gravity" and args.action is not None:
+            _gravity_action(home, args)
+        elif args.cmd == "gravity":
+            from foundry.lawful_leverage import LeverageRefused
+            from greg import gravity
+            if not args.situation:
+                raise BodyError("gravity needs --situation, or an action: goals | authorize | control | evidence")
+            situation = json.loads(Path(args.situation).read_text())
+            try:
+                if Layout(home).ledger.exists():
+                    with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                        data = gravity.step(situation, journal=journal)
+                else:
+                    data = gravity.step(situation)
+            except (gravity.GravityError, LeverageRefused) as exc:     # a refusal, reported like any other
+                raise BodyError(f"gravity refused the situation: {exc}") from exc
+            print(json.dumps(data, indent=1))
+        elif args.cmd == "compute":
+            from greg import compute
+            # The body is the ledger's one writer: these read it through a read-only view, or touch files only.
+            if args.compute_cmd == "status":
+                where = Path(home) if Path(home).exists() else Path.home()
+                if Layout(home).ledger.exists():
+                    with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                        data = {"sample": compute.sample(where), **compute.status(journal)}
+                else:
+                    data = {"sample": compute.sample(where), "reality_status": "NO_BODY_LEDGER"}
+                print(json.dumps(data, indent=1))
+            elif args.compute_cmd == "benchmark":
+                out = Path(args.out).expanduser().resolve()
+                body_home = Layout(home).home              # the home the body itself uses: '~' expanded, resolved
+                if any(p == body_home or (p.exists() and body_home.exists() and p.samefile(body_home))
+                       for p in (out, *out.parents)):
+                    raise BodyError("benchmark results live outside the body; the CLI writes nothing in its home")
+                if out.exists():                           # it replaces only its own earlier result, never a file
+                    try:
+                        kept = json.loads(out.read_text())
+                    except (OSError, ValueError, UnicodeDecodeError):
+                        kept = None
+                    if not isinstance(kept, dict) or kept.get("kind") != "compute.benchmark":
+                        raise BodyError(f"{out} exists and is not a benchmark result; the CLI will not overwrite it")
+                runs = compute.BENCHMARK_RUNS if args.runs is None else args.runs
+                if runs < 1:
+                    raise BodyError("--runs must be at least 1")
+                result = compute.benchmark(runs)
+                try:
+                    _replace_with(out, json.dumps(result, indent=1))
+                except OSError as exc:
+                    raise BodyError(f"cannot write {out}: {exc.strerror}") from None
+                shown = {k: result[k] for k in ("runs", "median_seconds", "iqr_seconds", "deterministic")}
+                print(json.dumps({"written": str(out), **shown}, indent=1))
+            else:
+                try:
+                    runs = [json.loads(Path(p).expanduser().read_text()) for p in (args.before, args.after)]
+                    print(json.dumps(compute.verify_improvement(*runs), indent=1))
+                except (OSError, ValueError) as exc:
+                    raise BodyError(f"cannot compare these benchmark files: {exc}") from None
         elif args.cmd == "presence":
-            from datetime import datetime, timezone
             from greg import presence
             now = datetime.now(timezone.utc)
             try:
@@ -474,6 +1101,10 @@ def main(argv=None) -> int:
                 print(json.dumps(completion.status(), indent=1))
             elif args.foundry_cmd == "run":
                 print(json.dumps(completion.run(args.system), indent=1, default=str))
+            elif args.foundry_cmd == "restore":
+                from greg.recovery import restore_body
+                print(json.dumps(restore_body(Path(args.store).expanduser().resolve(), args.seed, Path(home)),
+                                 indent=1))
             elif args.foundry_cmd == "seed":
                 from foundry.systems import seed
                 out = Path(args.out).expanduser().resolve()
@@ -482,9 +1113,11 @@ def main(argv=None) -> int:
                 print(json.dumps(seed.make_seed(Path(home), out), indent=1))
             else:
                 from foundry.systems import graph, reputation
+                # One clock: the ledger's record time. A payload's own `at` is the mission engine's tick time,
+                # taken before the tick reads its inbox, so an approved action would sort before its approval.
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                     events = [{"type": e.type, "event_id": e.event_id, "payload": e.payload,
-                               "at": e.payload.get("at") or e.occurred_at} for e in journal.replay("")]
+                               "at": e.occurred_at} for e in journal.replay("")]
                 if args.foundry_cmd in ("trace", "changed"):
                     from foundry.systems import observability
                     if args.foundry_cmd == "trace":
@@ -500,7 +1133,6 @@ def main(argv=None) -> int:
                         raise BodyError(f"no graph node for event {args.event_id}")
                     print(json.dumps({"node": node, "causes": g.why(node), "effects": g.impact(node)}, indent=1))
                 else:
-                    from datetime import datetime, timezone
                     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                     print(json.dumps(reputation.score(reputation.from_greg(events), now=now), indent=1))
         elif args.cmd == "decide":
@@ -528,27 +1160,76 @@ def main(argv=None) -> int:
                 print(_drop(home, "BODY_STOP", {}, args))
         elif args.cmd in ("attach", "detach"):
             print(_drop(home, "CAPABILITY_" + args.cmd.upper(), {"capability_id": args.capability_id}, args))
+        elif args.cmd == "realize" and args.resolves:
+            if not args.note.strip():
+                raise BodyError("--note states the basis of the resolution: the record that decides it")
+            print(_drop(home, "REALIZATION", {"receipt": args.receipt, "resolves": args.resolves,
+                                              "accept": args.accept, "note": args.note}, args))
+        elif args.cmd == "realize":
+            if args.accept:
+                raise BodyError("--accept is used with --resolves")
+            realized = args.value
+            if args.objective_value is not None:
+                import math
+                if not math.isfinite(args.objective_value):
+                    raise BodyError("--objective-value requires one finite number")
+                realized = args.objective_value
+            print(_drop(home, "REALIZATION", {"receipt": args.receipt, "realized": realized, "source": args.source,
+                                              "note": args.note}, args))
         elif args.cmd == "lifecycle":
             print(_drop(home, "LIFECYCLE", {"mission_id": args.mission_id, "state": args.state,
                                             "reason": args.reason}, args))
+        elif args.cmd == "blockers":
+            from greg import blockers
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                print(json.dumps(blockers.open_blockers(journal, home=home, mission_id=args.mission), indent=1))
+        elif args.cmd == "acceptance":
+            from greg import acceptance
+            return acceptance.main(home)
+        elif args.cmd == "cathedral":
+            from greg import cathedral
+            try:
+                since, until = cathedral.window(since=args.since, until=args.until, days=args.days)
+            except cathedral.CathedralError as exc:
+                raise BodyError(str(exc)) from None
+            repo = args.repo or str(cathedral.KERNEL_ROOT)
+            if args.body is None:
+                data = cathedral.detect(repo, since=since, until=until)
+            else:
+                body_home = args.body or home
+                if not Layout(body_home).ledger.exists():
+                    raise BodyError(f"no body ledger at {body_home}: nothing to read outcomes from")
+                with observe(body_home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = cathedral.detect(repo, journal=journal, since=since, until=until, body=str(body_home))
+            print(json.dumps(data, indent=1))
+        elif args.cmd == "rehearse":
+            from greg import rehearsal
+            return rehearsal.main(args)
         elif args.cmd == "console":
             from greg import planner
             from greg.capabilities import SecretBroker
             from greg.console import Console, serve
-            key = load_founder_key(args.key, _passphrase(args)) if args.key else None
+            key = _load_key(args.key, _passphrase(args)) if args.key else None
             layout = Layout(home)
-            models_config = None
+            models_config, egress = None, None
             if layout.config.is_file():
+                body_config = json.loads(layout.config.read_text())
                 with observe(home, actor="spiffe://uniimente.internal/greg/model-reader") as journal:
                     from greg.models import effective_route_config
-                    models_config = effective_route_config(json.loads(layout.config.read_text()).get("models"), journal)
+                    models_config = effective_route_config(body_config.get("models"), journal)
+                from greg.body import egress_relay
+                egress = egress_relay(layout.home, body_config)       # #26: the console's model calls too
             transport = None if args.no_model else planner.default_transport(SecretBroker(layout.secrets),
-                                                                            config=models_config)
+                                                                            config=models_config, egress=egress)
             replacement = (None if args.no_model else
-                           lambda selection: planner.default_transport(SecretBroker(layout.secrets), config=selection))
-            server = serve(Console(home, key=key, transport=transport, transport_factory=replacement), port=args.port)
-            print(f"GREG console on http://127.0.0.1:{args.port}  (model route: "
+                           lambda selection: planner.default_transport(SecretBroker(layout.secrets), config=selection,
+                                                                       egress=egress))
+            console = Console(home, key=key, transport=transport, transport_factory=replacement)
+            server = serve(console, port=args.port)
+            print(f"GREG console: open this private link once, in this computer's browser:\n  "
+                  f"{console.owner_url(server.server_address[1])}\n(model route: "
                   f"{transport.name if transport else 'off'}; {'signing enabled' if key else 'read-only'}). "
+                  "The link works once; other local programs cannot use the console without it. "
                   "Ctrl-C closes the console; the body keeps running.", flush=True)
             try:
                 server.serve_forever()
@@ -557,13 +1238,42 @@ def main(argv=None) -> int:
             finally:
                 server.server_close()
         elif args.cmd == "device" and args.device_cmd == "enroll":
-            from datetime import datetime, timezone
             expires = datetime.now(timezone.utc) + timedelta(days=args.days)
             print(_drop(home, "DEVICE_ENROLL", {"public_key": args.pubkey, "label": args.label,
                                                 "kinds": [k.strip() for k in args.kinds.split(",") if k.strip()],
                                                 "expires_at": expires.isoformat().replace("+00:00", "Z")}, args))
         elif args.cmd == "device" and args.device_cmd == "revoke":
-            print(_drop(home, "DEVICE_REVOKE", {"device_key_id": args.device_key_id}, args))
+            print(_drop(home, "DEVICE_REVOKE", {"device_key_id": args.device_key_id,
+                                                **({"suspected_compromise": True}
+                                                   if args.suspected_compromise else {})}, args))
+        elif args.cmd == "device" and args.device_cmd == "reviews":
+            from greg import revocation
+            from greg.missions import MissionBook
+            if Layout(home).ledger.exists():   # the body is the ledger's one writer: read it through a read-only view
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = {"revocations": revocation.summary(journal, MissionBook(journal)),
+                            "reviews": [e.payload for e in journal.replay(revocation.REVIEW_RECORD)]}
+            else:
+                data = {"revocations": [], "reviews": [], "reality_status": "NO_BODY_LEDGER"}
+            print(json.dumps(data, indent=1))
+        elif args.cmd == "node" and args.node_cmd == "enroll":
+            try:
+                cone = json.loads(Path(args.cone).expanduser().read_text())
+            except (OSError, ValueError) as exc:
+                raise BodyError(f"cannot read the light cone {args.cone}: {exc}") from None
+            print(_drop(home, "NODE_ENROLL", {"node_id": args.node_id, "node_public_key": args.pubkey,
+                                              "light_cone": cone,
+                                              **({"expires_at": args.expires_at} if args.expires_at else {})}, args))
+        elif args.cmd == "node" and args.node_cmd == "revoke":
+            print(_drop(home, "NODE_REVOKE", {"node_id": args.node_id}, args))
+        elif args.cmd == "node":
+            from greg import compute
+            if Layout(home).ledger.exists():   # the body is the ledger's one writer: read it through a read-only view
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = {"nodes": list(compute.node_states(journal).values())}
+            else:
+                data = {"nodes": [], "reality_status": "NO_BODY_LEDGER"}
+            print(json.dumps(data, indent=1))
         elif args.cmd == "anchor" and args.anchor_cmd == "configure":
             print(_drop(home, "ANCHOR_CONFIGURE", {"tsa_url": args.tsa_url,
                                                    "tsa_roots_pem": Path(args.roots).read_text(),
@@ -595,9 +1305,7 @@ def main(argv=None) -> int:
                     result = anchor.export_witness(journal, Path(args.roots).read_text(), existing)
                 except anchor.AnchorError as exc:
                     raise BodyError(str(exc)) from None
-            tmp = out.with_suffix(out.suffix + ".tmp")
-            tmp.write_text(json.dumps(result["bundle"], indent=1) + "\n")
-            tmp.replace(out)
+            _replace_with(out, json.dumps(result["bundle"], indent=1) + "\n")
             print(json.dumps({"witness": str(out), "admitted": result["admitted"], "rejected": result["rejected"],
                               "witnessed_heads": len(result["bundle"]["witnesses"])}, indent=1))
         elif args.cmd == "serve":
@@ -610,14 +1318,29 @@ def main(argv=None) -> int:
             broker, known = SecretBroker(Layout(home).secrets), _known_handles()
             if args.secret_cmd == "list":
                 print(json.dumps({"stored": broker.names(), "known_handles": sorted(known)}, indent=1))
-            elif args.name not in known:
-                raise BodyError(f"unknown credential handle {args.name!r}; known: {', '.join(sorted(known))}")
+            elif args.name not in known and not mcp_handle(args.name):
+                raise BodyError(f"unknown credential handle {args.name!r}; known: {', '.join(sorted(known))}, "
+                                "or mcp:<name> for an MCP server you installed")
+            elif args.secret_cmd == "set" and getattr(args, "from_file", None):
+                if not mcp_handle(args.name):
+                    raise BodyError("--from-file is for mcp:<name> credentials a server reads as a file")
+                broker.put(args.name, _secret_file(args.from_file))
+                print(json.dumps({"stored": args.name, "where": "this body's secret broker (mode 0600); never the "
+                                  "ledger", "read_by": "only a mission that names it in secret_files or secrets, after "
+                                  "your approval", "original": f"{args.from_file} is unchanged; delete it if this "
+                                  "should be the only copy"}, indent=1))
             elif args.secret_cmd == "set":
                 broker.put(args.name, _secret_value(args.name))
                 print(json.dumps({"stored": args.name, "where": "this body's secret broker (mode 0600); "
                                   "never the ledger", "read_by": "only capabilities that declare this handle"}, indent=1))
             else:
                 print(json.dumps({"removed": args.name if broker.remove(args.name) else None}, indent=1))
+        elif args.cmd == "intake":
+            from greg.body import drop_intake
+            content = Path(args.file).read_text() if args.file else sys.stdin.read()
+            dropped = drop_intake(home, source=args.source, channel=args.channel, content=content)
+            print(json.dumps({"dropped": str(dropped), "authority": "none: data only, read on the body's next tick"},
+                             indent=1))
         elif args.cmd == "start":
             stop = Layout(home).stop_file
             prior = stop.read_text() if stop.exists() else None
@@ -631,6 +1354,50 @@ def main(argv=None) -> int:
                 print(json.dumps(improvement.report(journal, journal.ledger), indent=1, default=str))
         elif args.cmd == "status":
             print(json.dumps(status(home), indent=1, default=str))
+        elif args.cmd == "mcp" and args.mcp_cmd == "login":
+            import asyncio
+            import os
+            from greg import mcp_login
+            from greg.capabilities import SecretBroker
+
+            def show(link):
+                print(f"Open this link to authorize GREG at {args.url} (it waits up to 5 minutes):\n{link}",
+                      file=sys.stderr, flush=True)
+            from greg.capabilities import CapabilityError
+            try:
+                out = asyncio.run(mcp_login.login(args.name, args.url, SecretBroker(Layout(home).secrets),
+                                                  open_url=show, cafile=os.environ.get("GREG_EGRESS_CAFILE")))
+            except CapabilityError as exc:
+                raise BodyError(f"not logged in: {exc}") from None
+            print(json.dumps({**out, "next": f"a mission names bearer {out['handle']}; every call still waits for "
+                                             "your approval" + (f", and names {out['renews_at']} in hosts so an "
+                                             "expired login can renew" if out["renews_at"] != urlsplit(args.url).hostname
+                                             else "")}, indent=1))
+        elif args.cmd == "mcp" and args.mcp_cmd == "token":
+            import asyncio
+            import os
+            from greg import mcp_login
+            from greg.capabilities import CapabilityError, SecretBroker
+            try:
+                out = asyncio.run(mcp_login.register_token(args.name, args.url, _secret_value(f"mcp:{args.name}"),
+                                                           SecretBroker(Layout(home).secrets),
+                                                           cafile=os.environ.get("GREG_EGRESS_CAFILE")))
+            except CapabilityError as exc:
+                raise BodyError(f"not registered: {exc}") from None
+            print(json.dumps({**out, "next": f"a mission names bearer {out['handle']}; every call still waits for "
+                                             "your approval"}, indent=1))
+        elif args.cmd == "mcp":
+            from greg import mcp_tools
+            servers = mcp_tools.installed_servers(json.loads(Layout(home).config.read_text())["read_roots"])
+            if args.tools:
+                for server in servers.values():
+                    try:
+                        server["tools"] = [{k: t[k] for k in ("name", "description", "claims_read_only")} | {
+                            "needs": (t.get("input_schema") or {}).get("required", [])}
+                            for t in mcp_tools.server_tools(server, scratch_parent=Layout(home).workspace / "mcp-listing")]
+                    except Exception as exc:
+                        server["tools"] = f"not listed: {str(exc)[:200]}"
+            print(json.dumps(servers, indent=1))
         elif args.cmd == "doctor":
             from greg.doctor import chromebook
             report = chromebook()

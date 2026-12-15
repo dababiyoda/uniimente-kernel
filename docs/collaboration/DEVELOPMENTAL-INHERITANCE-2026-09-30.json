@@ -793,13 +793,28 @@
       ],
       "intended_effect": "Every agent starts from the same work-start protocol",
       "intended_effect_status": "active",
-      "classification": "ALREADY_ACHIEVED_NODE",
+      "classification": "REQUIRES_ADAPTATION",
       "node": "N0",
-      "changed_axes": [],
+      "changed_axes": [
+        "maturity_level"
+      ],
       "surviving_mechanisms": [
         "docs/PROJECT_COGNITION_SOP.md"
       ],
-      "activation_evidence": "The SOP is on the converged base"
+      "activation_evidence": "A new worker follows the current canonical entry path and a current receipt is independently validated; a SOP file alone does not prove #95 receipt-workflow adoption",
+      "prior_claims": [
+        {
+          "classification": "ALREADY_ACHIEVED_NODE",
+          "activation_evidence": "The SOP is on the converged base",
+          "source_ref": "PR137 f617db9 before proof-integrity audit",
+          "resolution": "superseded evidence claim; intended effect remains active"
+        }
+      ],
+      "adaptation": "PROJECT_COGNITION_SOP.md realizes only part of the work-start effect. #95 START_HERE.md, collaboration-receipt.yml and test_collaboration_receipt.py are absent from main19fa33c and f617db9. Port a missing receipt/entry primitive only if an active context-continuity deficit requires it, behind current cognition owners.",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Direct exact-head ancestry and selected path/blob absence checks; full PR code/tests not rerun"
     },
     {
       "id": "kernel.local_console",
@@ -1378,6 +1393,962 @@
         "developmental"
       ],
       "activation_evidence": "Research lineage under INTENT-0030; gates recorded OPEN/CLOSED as negative and positive evidence"
+    },
+    {
+      "id": "pr140_greg_cognition_operations",
+      "lineage": [
+        "#140",
+        "greg/cognition/cortex.py",
+        "greg/cognition/solvers.py"
+      ],
+      "intended_effect": "GREG recruits bounded, typed, independently checked computation inside signed missions",
+      "intended_effect_status": "active",
+      "classification": "CURRENT_NODE_IMPLEMENTATION",
+      "node": "N1",
+      "changed_axes": [
+        "implementation_mechanism"
+      ],
+      "surviving_mechanisms": [
+        "greg/cognition/cortex.py",
+        "greg/cognition/solvers.py",
+        "greg/cognition/settlement.py",
+        "greg/cognition/worker.py"
+      ],
+      "adaptation": "Converged 2026-10-01: its one entry (cognition.solve), registry, CognitiveReceipt and settlement now carry the cortex as well; its operation contract is unchanged and serves as the existing_greg baseline in the frozen comparison",
+      "activation_evidence": "tests/integration/test_greg_cortex_mission.py and tests/unit/test_greg_cortex_bridge.py",
+      "evidence_refs": [
+        "tests/integration/test_greg_cortex_mission.py",
+        "tests/evidence/greg-crossgeo-v0.2/selection-results.json"
+      ]
+    },
+    {
+      "id": "pr141_polyintelligence_cortex",
+      "lineage": [
+        "#141",
+        "cortex/",
+        "docs/cortex/"
+      ],
+      "intended_effect": "A Competency Compiler: geometry, hard eligibility before ranking, typed proof, independent verification, truthful abstention, outcome-settled competence",
+      "intended_effect_status": "active",
+      "classification": "CURRENT_NODE_IMPLEMENTATION",
+      "node": "N1",
+      "changed_axes": [
+        "implementation_mechanism",
+        "interface"
+      ],
+      "surviving_mechanisms": [
+        "cortex/routing.py",
+        "cortex/genome.py",
+        "cortex/organs/adversarial.py",
+        "cortex/evaluation/run.py"
+      ],
+      "adaptation": "Converged 2026-10-01 onto GREG's registry and mission path through greg/cognition/bridge.py; v0.2.0 adds a fault-diverse CP-SAT engine, the outcome taxonomy and the schedule-extraction composition; v0.1.x freezes and results stay as evidence",
+      "activation_evidence": "tests/evidence/greg-cortex-rehearsal/rehearsal-summary.json",
+      "evidence_refs": [
+        "tests/evidence/greg-cortex-rehearsal/rehearsal-summary.json",
+        "cortex/evaluation/freeze-crossgeo-v0.2.json"
+      ]
+    },
+    {
+      "id": "pr139_egregore_cognition_seed",
+      "lineage": [
+        "#139",
+        "branch egregore/cognition (organs, runtime, benchmark, genomes)"
+      ],
+      "intended_effect": "Governed heterogeneous cognition with geometry, epistemic typing, truthful abstention, receipts and a reproducible comparison",
+      "intended_effect_status": "active",
+      "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+      "node": "N1",
+      "changed_axes": [
+        "implementation_mechanism",
+        "sequence"
+      ],
+      "surviving_mechanisms": [
+        "cortex/routing.py",
+        "greg/cognition/bridge.py",
+        "cortex/evaluation/crossgeo.py"
+      ],
+      "adaptation": "Not merged into the converged branch: a second cognition package beside greg/cognition would be a competing registry and learning plane (directive invariant 2). Its effect is carried by the cortex on GREG's path; its branch and recorded results stay as evidence",
+      "inheritance_test": {
+        "q1_original_capability": "A governed polyintelligence seed with typed proof evaluation (egregore/cognition)",
+        "q2_still_in_destination": "Yes: the Competency Compiler is the 2026-10-01 directive's engineering result",
+        "q3_assumption_that_became_false": "That cognition could live in a package parallel to greg/cognition; the directive requires one registry, one entry and one learning plane",
+        "q4_replace_without_discarding": "Yes: the cortex plus greg/cognition/bridge.py carry geometry, eligibility, typed receipts, abstention and the comparison",
+        "q5_portable_parts": "Its gates-before-ranking correction and incomparable-tradeoff rule are already in cortex/gates.py",
+        "q6_later_node_parts": "Its reserved collective and developmental layers map to workstream nodes P6 and P10",
+        "q7_extract_into_current_path": "Its service-unavailable benchmark run is negative evidence for the model-dependent arms; nothing else needs extraction",
+        "q8_incompatible_with_corrected_destination": "Only its separate registry and runtime location",
+        "q9_cheapest_distinguishing_test": "Run its seed suite through cognition.solve; any case it answers that the cortex cannot names a capability to port"
+      }
+    },
+    {
+      "id": "pr137_coverage_20260930",
+      "lineage": [
+        "#137"
+      ],
+      "intended_effect": "One converged product path reports developmental position and actual presence while preserving founder authority",
+      "intended_effect_status": "active",
+      "classification": "CURRENT_NODE_IMPLEMENTATION",
+      "node": "N1",
+      "changed_axes": [],
+      "activation_evidence": "VEPMC N1 exit evidence on a genuinely founder-designated physical body; ancestry/integration tests alone do not close it",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "surviving_mechanisms": [
+        "greg/"
+      ]
+    },
+    {
+      "id": "pr62_coverage_20260930",
+      "lineage": [
+        "#62"
+      ],
+      "intended_effect": "Handle dependency fan-in, enforce candidate constraints and report actual recovery",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Biological/local-cell or mandatory-organization geometry is an optional research assumption; its underlying functional effect stays active. Failed or reopened gates remain negative evidence.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr58_62_developmental_substrate",
+          "classification": "HISTORICAL_EVIDENCE",
+          "node": "N2"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr60_coverage_20260930",
+      "lineage": [
+        "#60"
+      ],
+      "intended_effect": "Separate causal prohibition from capability demand and qualify real structural novelty",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Biological/local-cell or mandatory-organization geometry is an optional research assumption; its underlying functional effect stays active. Failed or reopened gates remain negative evidence.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr58_62_developmental_substrate",
+          "classification": "HISTORICAL_EVIDENCE",
+          "node": "N2"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr59_coverage_20260930",
+      "lineage": [
+        "#59"
+      ],
+      "intended_effect": "Reject causally defective candidates instead of rewarding decorative novelty",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Biological/local-cell or mandatory-organization geometry is an optional research assumption; its underlying functional effect stays active. Failed or reopened gates remain negative evidence.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "pr58_62_developmental_substrate",
+          "classification": "HISTORICAL_EVIDENCE",
+          "node": "N2"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr58_coverage_20260930",
+      "lineage": [
+        "#58"
+      ],
+      "intended_effect": "Recover lost function with admissible candidate formation and retained failed comparisons",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Biological/local-cell or mandatory-organization geometry is an optional research assumption; its underlying functional effect stays active. Failed or reopened gates remain negative evidence.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr58_62_developmental_substrate",
+          "classification": "HISTORICAL_EVIDENCE",
+          "node": "N2"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr57_coverage_20260930",
+      "lineage": [
+        "#57"
+      ],
+      "intended_effect": "Restore function and carry obligations across replacement without authority inheritance",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "pr57_governed_functional_regeneration",
+          "classification": "PORTABLE_MECHANISM",
+          "node": "N2"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr56_coverage_20260930",
+      "lineage": [
+        "#56"
+      ],
+      "intended_effect": "Portable action-bound signed permission with local refusal and revocation",
+      "intended_effect_status": "active",
+      "classification": "REQUIRES_ADAPTATION",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Portable proof is a mechanism candidate only; issuer/revocation semantics require current Kernel comparison before adoption.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "pr56_reality_aperture",
+          "classification": "REQUIRES_ADAPTATION",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr55_coverage_20260930",
+      "lineage": [
+        "#55"
+      ],
+      "intended_effect": "Converge stranded integration mechanisms without adding parallel canonical owners",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr55_merge_train_recovery",
+          "classification": "HISTORICAL_EVIDENCE",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr54_coverage_20260930",
+      "lineage": [
+        "#54"
+      ],
+      "intended_effect": "Compute explicit founder-intent-to-outcome traceability and preserve PumpStation horizon",
+      "intended_effect_status": "active",
+      "classification": "REQUIRES_ADAPTATION",
+      "node": "N1",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "pr54_sbm_and_intent_schema",
+          "classification": "PORTABLE_MECHANISM",
+          "node": "N1"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr53_coverage_20260930",
+      "lineage": [
+        "#53"
+      ],
+      "intended_effect": "Choose a narrow legitimate first paid business outcome with preserved alternative evidence",
+      "intended_effect_status": "active",
+      "classification": "FUTURE_NODE_CAPABILITY",
+      "node": "N3",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. No verified buyer, paid outcome, live settlement or business whole-loop closure follows from this PR.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr53_cvo001_venture_selection",
+          "classification": "NEXT_NODE_INPUT",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr52_coverage_20260930",
+      "lineage": [
+        "#52"
+      ],
+      "intended_effect": "Refuse superseded founder instructions and stale world assumptions before consequences",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N1",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "pr52_founder_command_ordering",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr51_coverage_20260930",
+      "lineage": [
+        "#51"
+      ],
+      "intended_effect": "Replaceable cognition selected by measured task fit and independent dissent",
+      "intended_effect_status": "active",
+      "classification": "REQUIRES_ADAPTATION",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "pr51_cognitive_kingmaker",
+          "classification": "PORTABLE_MECHANISM",
+          "node": "N5"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr46_coverage_20260930",
+      "lineage": [
+        "#46"
+      ],
+      "intended_effect": "Governed inactive PumpStation venture proposal with no inherited capital or authority",
+      "intended_effect_status": "active",
+      "classification": "FUTURE_NODE_CAPABILITY",
+      "node": "N7",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. No verified buyer, paid outcome, live settlement or business whole-loop closure follows from this PR.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr46_pumpstation_venture_cell",
+          "classification": "FUTURE_NODE_CAPABILITY",
+          "node": "N7"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr44_coverage_20260930",
+      "lineage": [
+        "#44"
+      ],
+      "intended_effect": "Useful developmental mechanisms selected against simpler conventional baselines",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Biological/local-cell or mandatory-organization geometry is an optional research assumption; its underlying functional effect stays active. Failed or reopened gates remain negative evidence.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr44_morphogenetic_runtime",
+          "classification": "HISTORICAL_EVIDENCE",
+          "node": "N2"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr35_coverage_20260930",
+      "lineage": [
+        "#35"
+      ],
+      "intended_effect": "Independent outcome proof, bounded settlement, dispute handling and scoped reputation",
+      "intended_effect_status": "active",
+      "classification": "FUTURE_NODE_CAPABILITY",
+      "node": "N7",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. No verified buyer, paid outcome, live settlement or business whole-loop closure follows from this PR.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr35_proof_to_settlement_rail",
+          "classification": "FUTURE_NODE_CAPABILITY",
+          "node": "N7"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr26_coverage_20260930",
+      "lineage": [
+        "#26"
+      ],
+      "intended_effect": "Actual bounded HTTPS research through consequence controls with receipted outcome",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N1",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr25_coverage_20260930",
+      "lineage": [
+        "#25"
+      ],
+      "intended_effect": "Bounded candidate generation and isolated comparison with founder-ratified adoption",
+      "intended_effect_status": "active",
+      "classification": "REQUIRES_ADAPTATION",
+      "node": "N4",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr24_coverage_20260930",
+      "lineage": [
+        "#24"
+      ],
+      "intended_effect": "Compile constitutional rules into deterministic fail-closed consequence policy",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr23_coverage_20260930",
+      "lineage": [
+        "#23"
+      ],
+      "intended_effect": "Evidence-tested improvement with strict baselines and retained losing alternatives",
+      "intended_effect_status": "active",
+      "classification": "REQUIRES_ADAPTATION",
+      "node": "N4",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr22_coverage_20260930",
+      "lineage": [
+        "#22"
+      ],
+      "intended_effect": "Commit-time authority, witnessed execution and independently observable outcome recording",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr21_coverage_20260930",
+      "lineage": [
+        "#21"
+      ],
+      "intended_effect": "Fail-closed signed consequences through one attributable authority path",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr20_coverage_20260930",
+      "lineage": [
+        "#20"
+      ],
+      "intended_effect": "Permanent 55-system capability horizon and verified compounding ambition",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N2",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "pr20_egregore_vision_55",
+          "classification": "HISTORICAL_EVIDENCE",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr19_coverage_20260930",
+      "lineage": [
+        "#19"
+      ],
+      "intended_effect": "Action-bound commit witnesses, deduplication and postcondition reconciliation",
+      "intended_effect_status": "active",
+      "classification": "REQUIRES_ADAPTATION",
+      "node": "N1",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr18_coverage_20260930",
+      "lineage": [
+        "#18"
+      ],
+      "intended_effect": "Durable causally linked event history and faithful verifier records",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr17_coverage_20260930",
+      "lineage": [
+        "#17"
+      ],
+      "intended_effect": "Stable truthful DALEOBANKS/WMI wire contracts without fabricated institutional fields",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_phase_stack_landed_canonically",
+          "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+          "node": "N0"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr16_coverage_20260930",
+      "lineage": [
+        "#16"
+      ],
+      "intended_effect": "One complete packaged governance surface for organ consumers",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "kernel_sdk_extraction_11_16",
+          "classification": "REQUIRES_ADAPTATION",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr15_coverage_20260930",
+      "lineage": [
+        "#15"
+      ],
+      "intended_effect": "Installable shared governance dependency instead of copied organ semantics",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "kernel_sdk_extraction_11_16",
+          "classification": "REQUIRES_ADAPTATION",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr14_coverage_20260930",
+      "lineage": [
+        "#14"
+      ],
+      "intended_effect": "Constitution drift detection, bounded heartbeat recovery and non-consenting approval queue",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N1",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_sdk_extraction_11_16",
+          "classification": "REQUIRES_ADAPTATION",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr13_coverage_20260930",
+      "lineage": [
+        "#13"
+      ],
+      "intended_effect": "Treat instruction-shaped external content as data and form provenance-bearing context",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N1",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_sdk_extraction_11_16",
+          "classification": "REQUIRES_ADAPTATION",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr12_coverage_20260930",
+      "lineage": [
+        "#12"
+      ],
+      "intended_effect": "Raw source preservation and narrow, verified capability grants",
+      "intended_effect_status": "active",
+      "classification": "PORTABLE_MECHANISM",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "adaptation": "Extract only a deficit-relevant causal primitive into the current canonical owner after comparison against existing implementation and simplest commodity alternative; preserve branch, counterevidence and intended effect",
+      "other_placements": [
+        {
+          "id": "kernel_sdk_extraction_11_16",
+          "classification": "REQUIRES_ADAPTATION",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "pr11_coverage_20260930",
+      "lineage": [
+        "#11"
+      ],
+      "intended_effect": "Organ-neutral tamper-evident decisions, pause and rate controls",
+      "intended_effect_status": "active",
+      "classification": "HISTORICAL_EVIDENCE",
+      "node": "N0",
+      "changed_axes": [],
+      "activation_evidence": "Named deficit resolved through the existing canonical owner with consequence-appropriate independent evidence; this metadata classification alone establishes no delivery or authority",
+      "evidence_refs": [
+        "docs/collaboration/LINEAGE-AUDIT-20260930.json"
+      ],
+      "source_scope": "Live metadata/graph; title, existing placement and extracted PR-author evidence lines; selected description/source excerpts; NOT_FULL_CODE_AUDIT",
+      "caveats": "PR description and selected source surfaces inspected; full diff, tests and CI not independently rerun. Ancestry proves inclusion only, never deployment or founder-used closure. Historical SDK/WP generations are alternatives to current policy/events/provenance/evolution owners; do not restore a parallel authority or ledger.",
+      "authority_change": "none; no merge/closure/installation/activation authorized",
+      "other_placements": [
+        {
+          "id": "kernel_sdk_extraction_11_16",
+          "classification": "REQUIRES_ADAPTATION",
+          "node": "N3"
+        }
+      ],
+      "reconciliation": "#138 lineage audit (b8a0ccd, LINEAGE-AUDIT-20260930) placed this PR independently, from metadata and selected source only. The convergence line's own placement of the same PR is kept unchanged; where the two classifications or nodes differ the disagreement is preserved, and neither overrides the other (ported 2026-10-14)."
+    },
+    {
+      "id": "n1.vepmc_is_final_acceptance_not_build_gate",
+      "lineage": [
+        "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN (founder correction, 2026-10-30)",
+        "greg/path.json N1 and the cognition_cortex workstream rule (one project-wide active node, VEPMC)",
+        "docs/opus-maximus/NEXT_WAVE_AND_HORIZONS.md section 1 (VEPMC 0 to 1 as the single bottleneck metric)"
+      ],
+      "intended_effect": "VEPMC 0 -> 1: one founder-signed mission on the founder's designated device that survives an interruption, uses a real capability, honors an approval boundary, is independently appraised and is accepted by Alfonso",
+      "intended_effect_status": "active",
+      "classification": "SUPERSEDED_IMPLEMENTATION_ASSUMPTION",
+      "node": "N1",
+      "changed_axes": [
+        "sequence",
+        "timing",
+        "immediate_priority"
+      ],
+      "surviving_mechanisms": [
+        "greg/CHROMEBOOK_FIRST_MISSION.md (the founder runbook)",
+        "greg/chromebook/install.sh",
+        "greg/metrics.py (vepmc: the nine conditions and the founder tier, unchanged)",
+        "greg/path.py (position: N1 stays the one operationally primary node; build_status reads the build beside it)"
+      ],
+      "adaptation": "The device run moves from the front of the build to its end. The build is measured on its own axis (greg path --build): per node STRUCTURALLY_BUILT, BUILD_OPEN or NO_PREDICATE from the same predicates' structurally_met, beside the acceptance frontier, which stays N1 until a founder-tier closure moves it",
+      "activation_evidence": "The founder declares the prompt built and runs the device acceptance: a closure signed by his enrolled key at the founder tier moves N1 in greg path, and the later nodes are then re-run at the founder tier",
+      "evidence_refs": [
+        "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json",
+        "docs/intent/sources/FOUNDER-CORRECTION-2026-10-30-source.md",
+        "tests/unit/test_path_build_frontier.py",
+        "tests/integration/test_greg_chromebook_rehearsal.py"
+      ],
+      "authority_change": "none; the build frontier grants nothing and moves neither achieved, the acceptance frontier nor VEPMC",
+      "inheritance_test": {
+        "q1_original_capability": "VEPMC 0 -> 1 on the founder's designated body, read as the one gate in front of building the later nodes (NEXT_WAVE_AND_HORIZONS section 1: the single bottleneck metric)",
+        "q2_still_in_destination": "Yes: the device run is the founder's final acceptance of the built prompt, and N1 stays the one operationally primary node of greg path",
+        "q3_assumption_that_became_false": "That the device run comes before the later nodes are built. The founder, 2026-10-30: 'No real Chromebook run is needed. That is done when we completely build the prompt'",
+        "q4_replace_without_discarding": "Yes: VEPMC, its nine conditions and the founder tier are unchanged; the build is read beside them from the predicates' structural results",
+        "q5_portable_parts": "The nine VEPMC conditions, the founder tier, the runbook, install.sh and every node predicate's structurally_met",
+        "q6_later_node_parts": "The device run itself, now the last step: N1 moved at the founder tier, then N2 onward re-run at the founder tier on the device",
+        "q7_extract_into_current_path": "build_status and greg path --build (the build frontier beside the acceptance frontier), and one weakening mutant per node predicate (scripts/ci/check_path_predicate_mutants.py)",
+        "q8_incompatible_with_corrected_destination": "Any reading that lets a container, a rehearsal or a test key move N1, achieved or VEPMC, or that labels built work founder-used, live or externally verified",
+        "q9_cheapest_distinguishing_test": "On a test-key ledger that meets N1 and N2 structurally, greg path --build reports the build frontier at N3 while achieved stays ['N0'] and the acceptance frontier stays N1 (tests/unit/test_path_build_frontier.py, with VEPMC's rows stubbed). On one body driven only through the installed greg command with a --no-passphrase key, the same holds and VEPMC founder_tier_count stays 0 (tests/integration/test_greg_chromebook_rehearsal.py)"
+      }
     }
-  ]
+  ],
+  "coverage_audit": {
+    "record": "LINEAGE-AUDIT-20260930",
+    "refs": [
+      "docs/collaboration/LINEAGE-AUDIT-20260930.json",
+      "docs/collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json"
+    ],
+    "open_prs": 81,
+    "live_branches": 135,
+    "scope": "Complete current metadata/ancestry enumeration with partial code/source inspection; placements are provisional development dispositions, not completion or founder ratification",
+    "previous_coverage": "50 PR identifiers in the earlier snapshot; retained in git f617db9 and audit coverage correction"
+  }
 }

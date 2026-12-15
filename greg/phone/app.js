@@ -1,7 +1,7 @@
 // GREG phone client UI. Holds one non-extractable device key in IndexedDB and talks to
 // `greg serve` over the same origin. Every read and every command is signed on the phone;
 // the body re-verifies everything and remains the only writer of its history.
-import { newDeviceKey, signCommand, signRead } from "./core.js";
+import { askAnswers, askTerms, newDeviceKey, signCommand, signRead } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 let device = null;
@@ -62,12 +62,16 @@ function renderDecisions(list) {
     if (r.expected_effect) card.append(el("p", "Expected effect: " + r.expected_effect));
     for (const o of r.options || []) card.append(el("p", `• ${o.option} — ${o.cost} — ${o.expected_effect}`, "muted"));
     if (r.uncertainty) card.append(el("p", "Uncertainty: " + r.uncertainty, "muted"));
+    for (const line of askTerms(r)) card.append(el("p", line));   // the authority asked for, what approving covers, what silence does
+    if (r.answerable === false) { box.append(card); continue; }   // e.g. SCOPE_RENEWAL: a new signed MISSION renews it
     const reason = el("input"); reason.placeholder = "reason (optional)"; reason.setAttribute("aria-label", "reason");
-    const approve = el("button", "Approve"); approve.className = "approve";
-    const reject = el("button", "Reject"); reject.className = "reject";
-    approve.onclick = () => send("DECISION", { request_id: r.request_id, answer: "approve", reason: reason.value });
-    reject.onclick = () => send("DECISION", { request_id: r.request_id, answer: "reject", reason: reason.value });
-    card.append(reason, el("div", null, "row")); card.lastChild.append(approve, reject);
+    // Only answers the body accepts: a RECONCILIATION takes reconcile_* answers, never approve/reject.
+    const buttons = askAnswers(r).map(([label, answer], i) => {
+      const b = el("button", label); b.className = i === 0 ? "approve" : "reject";
+      b.onclick = () => send("DECISION", { request_id: r.request_id, answer, reason: reason.value });
+      return b;
+    });
+    card.append(reason, el("div", null, "row")); card.lastChild.append(...buttons);
     box.append(card);
   }
 }
@@ -77,7 +81,30 @@ async function refresh() {
     const status = (await api("/api/status")).data;
     const hb = status.background || {};
     $("state").textContent = `${hb.state || "unknown"} · boots ${status.boots} · chain ${status.security.chain_verified ? "verified" : "BROKEN"}`;
-    $("goals").replaceChildren(...status.goals.map((g) => el("li", `${g.mission_id}: ${g.achieved ? "achieved" : g.closure}`)));
+    $("goals").replaceChildren(...(status.missions || status.goals).map((g) => el("li", `${g.mission_id}: ${g.achieved ? "achieved" : g.closure}`)));
+    // Persistent Goal Gravity goals (founder-signed GOAL commands): read-only here; the missions act.
+    $("gravity").replaceChildren(...(status.gravity?.goals || []).map((g) =>
+      el("li", `${g.desired_state} — ${g.stop_label || g.status}` +
+        (g.open_requests.length ? ` · ${g.open_requests.length} decision(s) above` : "") +
+        ` · missions ${g.missions.join(", ")}`)));
+    $("cognition").replaceChildren(...(status.cognition?.receipts || []).map((r) => {
+      const item = el("li", `${r.problem_id}: ${r.answered ? "checked conditional result" : "needs evidence or review"}. ${r.next_step}`);
+      const detail = el("details", "");
+      detail.append(el("summary", "Evidence and limits"), el("pre", JSON.stringify(r.claims, null, 2)),
+        el("p", `${r.elapsed_ms} ms. ${r.cost_limits}`));
+      item.append(detail);
+      return item;
+    }));
+    $("cognitive").replaceChildren(...(status.cognitive || []).map((r) => {
+      const card = el("article", null, "card");
+      card.append(el("h3", r.problem_id), el("p", `Method: ${r.method} · ${r.outcome_state}`),
+        el("p", r.selection_rationale), el("p", JSON.stringify(r.output)),
+        el("p", `Evidence: ${r.proof_class} · Receipt: ${r.receipt_id}`, "muted"),
+        el("p", "Uncertainty: " + JSON.stringify(r.uncertainty)),
+        el("p", `Time: ${r.latency} seconds · Cost: $${r.money_cost}`),
+        el("p", "Next permitted step: " + ((r.missing_information || []).join("; ") || "Review the scoped result; effects still require existing authority.")));
+      return card;
+    }));
     renderDecisions((await api("/api/decisions")).data);
     const v = await api("/api/vepmc");
     $("vepmc").textContent = `VEPMC ${v.VEPMC}` + v.missions.map((m) => ` · ${m.mission_id} missing ${m.missing.join(", ") || "nothing"}`).join("");

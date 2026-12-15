@@ -1,3 +1,26 @@
+<!--
+TWO PR TEMPLATES EXIST. This repository has `.github/PULL_REQUEST_TEMPLATE.md` (this file:
+SOP section 12 fields: product delta, Context Reconstruction Packet, repository metabolism,
+VEPMC, Spider-Web impact, cross-repository effects) and `.github/pull_request_template.md`
+(the protocol fields: effect compilation, alternatives, five roles, two upward passes,
+decision, receipt). The two names differ only in case, and which one GitHub pre-fills is not
+guaranteed. `.github/pull_request_template.md` is the one tooling reads
+(foundry/systems/commissioning.py, tests/unit/test_founder_effect_doctrine.py), so
+treat it as canonical, and copy this file's SOP section 12 sections into your PR as well.
+Merging the two into one file is a pending founder decision
+(docs/collaboration/CONTRIBUTOR-PAIN-POINTS-2026-11-05.md, P-10). Nothing here was removed.
+-->
+## Parent machine continuation
+
+- Fixed completion boundary: BODY + ORGANS + MIND = GREG / UNIIMENTE.
+- Parent founder objective and unfinished dependency advanced:
+- Integration evidence (component proof alone is insufficient):
+- Next unblocked requirement to resume automatically after this increment:
+- Item-specific founder/external/technology blocker and evidence, if any:
+- Achievable work continued while that item is blocked:
+
+A narrow PR is a sequencing unit. It never narrows the project or terminates the parent objective. See `INTENT-20261001-FULL-MACHINE-COMPLETION`.
+
 > Continuity companion: `docs/PROJECT_COGNITION_CONTINUITY.md` defines continuous source ingestion, agent context checksum, propagation receipts, repository ecology, and the anti-context-loss test.
 
 # UNIIMENTE pull request

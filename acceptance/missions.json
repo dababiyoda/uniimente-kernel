@@ -1322,7 +1322,7 @@
       "tests/unit/test_greg_goal_gravity_founder_effect.py::test_a_channel_only_goal_wakes_only_on_content_about_it",
       "tests/unit/test_greg_goal_gravity_founder_effect.py::test_intake_wakes_a_goal_by_what_its_content_names_not_by_its_channel"
      ],
-     "notes": "Off-topic noise, unchanged evidence and channel-only matches wake nothing. Weighting by confidence, trust level and freshness of on-topic evidence is not shown (gap G3). 2026-10-15: proven in a real `greg run` process: a signed GOAL survives a SIGKILL with exactly one open ask, the approve (via `greg decide`) runs the move once, noise wakes nothing and relevant evidence pulls the mission into an in-cone repair."
+     "notes": "Off-topic noise, unchanged evidence and channel-only matches wake nothing. Weighting by confidence, trust level and freshness of on-topic evidence is shown in tests/unit/test_greg_goal_gravity_evidence_weight.py (#371). 2026-10-15: proven in a real `greg run` process: a signed GOAL survives a SIGKILL with exactly one open ask, the approve (via `greg decide`) runs the move once, noise wakes nothing and relevant evidence pulls the mission into an in-cone repair."
     },
     {
      "id": "R7",
@@ -1361,10 +1361,11 @@
     {
      "id": "G3",
      "gap": "On-topic evidence is not weighed by confidence, trust level or freshness before it wakes a goal.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "A parametrized Body test: low-confidence, low-trust and stale on-topic signals wake nothing; a fresh, trusted one wakes exactly once."
+     "next": "A parametrized Body test: low-confidence, low-trust and stale on-topic signals wake nothing; a fresh, trusted one wakes exactly once.",
+     "closed_by": "tests/unit/test_greg_goal_gravity_evidence_weight.py (#371, SANDBOX): untrusted, below-0.5-confidence and stale on-topic readings wake nothing and are listed under evidence_held with the reason; a fresh attributed one wakes once. Freshness is enforced only when the Body and host clocks roughly agree (a reading is stale only if old by both)."
     },
     {
      "id": "G4",

@@ -113,6 +113,10 @@
    "note": "The driver runs Body.run, the `greg run` loop, with one scripted worker provider registered in greg.workers.PROVIDERS on the real CliAgentWorker path; one test also wraps greg.workers.commission so the Body holds still after the WorkOrder's evidence is written and is killed there, before the Gate's receipt."
   },
   {
+   "file": "tests/integration/test_mission_g_business_loop.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_whole_machine_trace_process.py",
    "starts": "greg run"
   },
@@ -1565,10 +1569,11 @@
     {
      "id": "G1",
      "gap": "No Mission G loop runs through a real Body: no founder-signed mission drives intake, eligibility, routing, fulfillment, proof, QC, settlement and learning end to end, and settlement (a financial consequence) cannot be reached from the Body",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add tests/integration/test_mission_g_business_loop.py. Start with make_body plus a founder-signed MISSION whose strategies call foundry.apply on #37 in this order: open_market, enroll (one buyer, three suppliers and one verifier, all with synthetic labels), post_request, commit_bid/reveal_bid, award, deliver, verify. deliver must carry delivery_receipt = sha256 of #54/#35 bytes actually placed in the deliveries store. For the settlement stage, add a gate-executed financial capability. It runs marketplace.settle against payments.start_emulator on loopback, and because consequence_class is financial it requires_human, so the test must drop a signed DECISION approve. Assert all of the following. (1) The Body appraisal is VERIFIED. (2) The journal holds decision.requested for the settlement action, and settlement ran only after the approval. (3) A REFUTED match produces no charge. (4) The refuted supplier is excluded from a second request in a later tick (learning). (5) Every party, match, charge and book line carries a synthetic label. (6) Editing the rail books makes the appraisal REFUTED."
+     "next": "Add tests/integration/test_mission_g_business_loop.py. Start with make_body plus a founder-signed MISSION whose strategies call foundry.apply on #37 in this order: open_market, enroll (one buyer, three suppliers and one verifier, all with synthetic labels), post_request, commit_bid/reveal_bid, award, deliver, verify. deliver must carry delivery_receipt = sha256 of #54/#35 bytes actually placed in the deliveries store. For the settlement stage, add a gate-executed financial capability. It runs marketplace.settle against payments.start_emulator on loopback, and because consequence_class is financial it requires_human, so the test must drop a signed DECISION approve. Assert all of the following. (1) The Body appraisal is VERIFIED. (2) The journal holds decision.requested for the settlement action, and settlement ran only after the approval. (3) A REFUTED match produces no charge. (4) The refuted supplier is excluded from a second request in a later tick (learning). (5) Every party, match, charge and book line carries a synthetic label. (6) Editing the rail books makes the appraisal REFUTED.",
+     "closed_by": "91eaf2d1 (G.G1): tests/integration/test_mission_g_business_loop.py runs a founder-signed mission in a real `greg run` process through #37 intake, eligibility (over-ceiling bid excluded), routing (Vickrey award), fulfillment (delivery_receipt is the #54 receipt of bytes in the deliveries store), independent verification (one VERIFIED, one REFUTED) and settlement by the financial market.settle capability, which asks the founder and charges the loopback emulator only for the Gate's founder-approved dispatch. Asserted: appraisal VERIFIED; decision.requested before any money, one charge after approve; the refuted match uncharged; the refuted supplier excluded later; synthetic labels and livemode False; editing the rail books makes the appraisal REFUTED. Emulator money and test keys only; real Stripe test mode and live money stay G7"
     },
     {
      "id": "G2",
@@ -1600,10 +1605,11 @@
     {
      "id": "G5",
      "gap": "Routing and learning are never exercised inside the Body, and #49 CompanyLoop has no APPLY_OPS, so the Body cannot run a cycle or consume next_plan",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Body standing-mission test. Cycle 1 drives a #37 award and verify that ends REFUTED for supplier X. On the next cadence tick, the mission reposts a request with min_reputation, and the test asserts that award excludes X with a 'below the buyer's minimum' reason recorded in the journal. Alternatively, expose a gate-executed #49 cycle and assert that the next mission's plan action equals company_loop.plan_from_memory's output."
+     "next": "Body standing-mission test. Cycle 1 drives a #37 award and verify that ends REFUTED for supplier X. On the next cadence tick, the mission reposts a request with min_reputation, and the test asserts that award excludes X with a 'below the buyer's minimum' reason recorded in the journal. Alternatively, expose a gate-executed #49 cycle and assert that the next mission's plan action equals company_loop.plan_from_memory's output.",
+     "closed_by": "91eaf2d1 (G.G5, first alternative): in the same Body run, cycle 1's REFUTED verification lowers supplier x's standing; a later request with min_reputation is awarded with x excluded 'below the buyer's minimum' in the award receipt, checked by the market.view sensor. Routing outcomes are recorded once per action inside the Body (missions.py fix, tests/unit/test_greg_routing_outcome_once.py). The #49 CompanyLoop alternative (APPLY_OPS) was not built; #49 learning stays sandbox-only (R9)"
     },
     {
      "id": "G6",

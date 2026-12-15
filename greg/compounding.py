@@ -56,6 +56,18 @@ def _seconds(start, end):
     return None if a is None or b is None else max(0.0, round((b - a).total_seconds(), 3))
 
 
+def _blocked(start_body, start_emitted, end_body, end_emitted):
+    """How long a deficit kept its mission waiting, both ends on one clock (packet C1, 2026-12-15).
+
+    The Body's clock stamps a deficit open and a resolution or founder acceptance; the journal stamps every record
+    with its emission time. A test harness, or a Body whose clock is set apart from its host's, runs the two apart,
+    and a span with one end on each came out negative and was clamped to 0.0. The Body's clock is used when both
+    ends have it; otherwise both ends are emission times; never one of each."""
+    if start_body is not None and end_body is not None:
+        return _seconds(start_body, end_body)
+    return _seconds(start_emitted, end_emitted)
+
+
 def _engines(journal: Journal) -> dict:
     """capability_id -> the engine a construction is reduced onto (manifest provenance ``target_capability_id``)."""
     out = {}
@@ -132,8 +144,12 @@ def retained_reuse(journal: Journal) -> dict:
     rejected = {e.payload.get("mission_id") for e in journal.replay("mission.appraised")} - set(verified) - awaiting
     registered = {e.payload["mission_id"]: (e.payload.get("spec") or {}, seq[e.event_id])
                   for e in journal.replay("mission.registered") if e.payload.get("mission_id")}
-    opened = {e.payload["deficit_id"]: e.payload for e in journal.replay("deficit.opened")
-              if e.payload.get("deficit_id")}
+    opened_events = {e.payload["deficit_id"]: e for e in journal.replay("deficit.opened") if e.payload.get("deficit_id")}
+    opened = {did: e.payload for did, e in opened_events.items()}
+    # The Body's acceptance time of each founder command, by its digest: a founder attach ends a deficit's wait at
+    # the moment the Body accepted the signed attach, on the same clock that stamped the deficit open.
+    accepted_at = {e.payload.get("digest"): e.payload.get("accepted_at") for e in journal.replay("command.accepted")
+                   if e.payload.get("digest")}
     own_deficits = {(d.get("mission_id"), d.get("function")) for d in opened.values()}
     builds, checks = {}, {}
     for e in journal.replay("genesis.built"):
@@ -145,7 +161,10 @@ def retained_reuse(journal: Journal) -> dict:
         if e.payload.get("state") in UNUSABLE:
             unusable.setdefault(e.payload.get("capability_id"), []).append(seq[e.event_id])
         elif e.payload.get("state") == "ATTACHED":
-            attaches.append((e.payload.get("capability_id"), seq[e.event_id], e.occurred_at))
+            # (Body clock, emission clock): a founder attach carries its command's digest, so its Body-clock time is
+            # the command's acceptance; an attach without one has only the record's emission time
+            ends = (accepted_at.get(e.payload.get("command_digest")), e.occurred_at)
+            attaches.append((e.payload.get("capability_id"), seq[e.event_id], ends))
     uses = _uses(journal, seq)
 
     def developed(did, cid):
@@ -163,7 +182,9 @@ def retained_reuse(journal: Journal) -> dict:
         deficit = opened.get(did)
         if not deficit or deficit.get("mission_id") != a or cid in BUILTINS or not developed(did, cid):
             continue
-        by_deficit.setdefault(did, (a, cid, did, deficit, seq[event.event_id], res.get("at")))
+        # a resolution completed after a restart stamps the attach record's emission time, not the Body's clock
+        ends = ((None, res.get("at")) if res.get("completed_at_restart") else (res.get("at"), event.occurred_at))
+        by_deficit.setdefault(did, (a, cid, did, deficit, seq[event.event_id], ends))
     for did, deficit in opened.items():
         if did in by_deficit:
             continue
@@ -174,7 +195,7 @@ def retained_reuse(journal: Journal) -> dict:
                         if at > checked_at and cid not in BUILTINS and _same_capability(check.get("capability_id"), cid)]
             if attached:
                 cid, at, when = min(attached, key=lambda x: x[1])
-                by_deficit[did] = (deficit.get("mission_id"), cid, did, deficit, at, when)
+                by_deficit[did] = (deficit.get("mission_id"), cid, did, deficit, at, when + (True,))
                 break
     resolutions = sorted(by_deficit.values(), key=lambda r: r[4])
     resolved_ids = {e.payload.get("deficit_id") for e in journal.replay("deficit.resolved")}
@@ -183,7 +204,7 @@ def retained_reuse(journal: Journal) -> dict:
         formations.setdefault(cid, []).append(at)
 
     formed, reuses, refused = [], [], []
-    for a, cid, did, deficit, at, formed_when in resolutions:
+    for a, cid, did, deficit, at, ends in resolutions:
         if a not in verified or verified[a] < at:          # A's verdict must come after A had the capability
             continue
         function = deficit.get("function")
@@ -192,8 +213,8 @@ def retained_reuse(journal: Journal) -> dict:
                 "build_cost_usd": round(sum(c for c in costs if _is_cost(c)), 6),
                 "build_cost_known": all(_is_cost(c) for c in costs),
                 "verifications": len(checks.get(did, [])),
-                "founder_attach": formed_when is not None and did not in resolved_ids,
-                "blocked_seconds": _seconds(deficit.get("at"), formed_when)}
+                "founder_attach": len(ends) == 3 and did not in resolved_ids,
+                "blocked_seconds": _blocked(deficit.get("at"), opened_events[did].occurred_at, ends[0], ends[1])}
         formed.append({"mission_id": a, "capability_id": cid, "function": function, "acquisition": cost})
         shape_a = _shape(registered[a][0]) if a in registered else None
         content_a = _content(registered[a][0]) if a in registered else None

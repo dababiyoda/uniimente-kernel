@@ -418,3 +418,75 @@ def test_a_founder_attach_of_a_candidate_that_failed_verification_is_not_a_forma
     led.appraise("m:a")
     b_after(led)
     assert compounding.retained_reuse(led.j)["formed"] == []
+
+
+# -- blocked_seconds: both ends of the wait on one clock (packet C1, #96 2026-12-15) ---------------------------------
+
+def test_a_founder_attach_ends_the_wait_at_the_bodys_acceptance_of_the_signed_command(tmp_path):
+    """The deficit opens at 00:00:00 by the Body's clock; the Body accepts the founder's signed attach at 00:02:00
+    by the same clock. The record's emission time is the host's, weeks later here: it must not be the end."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": "2026-11-05T00:00:00Z"})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.rec("deficit.awaiting_attach", {"deficit_id": "d1", "capability_id": CID})
+    led.rec("command.accepted", {"kind": "CAPABILITY_ATTACH", "digest": "sha256:cmd",
+                                 "accepted_at": "2026-11-05T00:02:00Z"})
+    led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "founder command",
+                                 "command_digest": "sha256:cmd"})
+    led.use("m:a")
+    led.appraise("m:a")
+    b_after(led)
+    [reuse] = compounding.retained_reuse(led.j)["reuses"]
+    assert reuse["avoided"]["founder_attach"] is True and reuse["avoided"]["blocked_seconds"] == 120.0
+
+
+def test_a_body_clock_ahead_of_the_host_no_longer_reads_as_no_wait(tmp_path):
+    """The defect itself: a Body clock a year ahead of the host (any harness that advances it) opened the deficit
+    after the attach record's emission time, and the negative span was clamped to 0.0."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": "2027-12-01T00:00:00Z"})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.rec("command.accepted", {"kind": "CAPABILITY_ATTACH", "digest": "sha256:cmd",
+                                 "accepted_at": "2027-12-01T01:00:00Z"})
+    led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "founder command",
+                                 "command_digest": "sha256:cmd"})
+    led.use("m:a")
+    led.appraise("m:a")
+    b_after(led)
+    [reuse] = compounding.retained_reuse(led.j)["reuses"]
+    assert reuse["avoided"]["blocked_seconds"] == 3600.0
+
+
+def test_an_attach_with_no_body_clock_time_is_measured_on_emission_times_at_both_ends(tmp_path):
+    """No command digest on the attach (an older ledger): the Body-clock start (here weeks before the host's now) is
+    not paired with the record's emission time; both ends are emission times, so the span is the seconds between
+    the two records on the host, never weeks."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    founder_formed(led, "m:a")
+    led.use("m:a")
+    led.appraise("m:a")
+    b_after(led)
+    [reuse] = compounding.retained_reuse(led.j)["reuses"]
+    assert 0.0 <= reuse["avoided"]["blocked_seconds"] < 60
+
+
+def test_a_resolution_completed_after_a_restart_is_measured_on_emission_times(tmp_path):
+    """greg.genesis records a resolution the body stopped before writing with the attach record's emission time;
+    that end is not on the Body's clock, so the start is not either."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": "2020-01-01T00:00:00Z"})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    attached = led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "auto_attach"})
+    led.rec("deficit.resolved", {"deficit_id": "d1", "capability_id": CID, "mission_id": "m:a",
+                                 "resume": "original mission", "at": attached.occurred_at,
+                                 "completed_at_restart": "the body stopped between the attach and this record"})
+    led.use("m:a")
+    led.appraise("m:a")
+    b_after(led)
+    [reuse] = compounding.retained_reuse(led.j)["reuses"]
+    assert reuse["avoided"]["founder_attach"] is False
+    assert 0.0 <= reuse["avoided"]["blocked_seconds"] < 60

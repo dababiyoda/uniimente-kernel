@@ -1811,12 +1811,30 @@ class MissionEngine:
         mid, state = body.get("mission_id"), body.get("state")
         if mid not in self.book.missions or state not in LIFECYCLE_STATES:
             raise MissionError("unknown mission or lifecycle state")
-        if self.book.missions[mid].status in TERMINAL:
-            raise MissionError("terminal mission cannot change lifecycle")
-        self.journal.record("mission.lifecycle", {"mission_id": mid, "state": state,
-                                                  "reason": body.get("reason", ""),
-                                                  "command_digest": command_digest}, key=command_digest)
-        self.book.rebuild()
+        mission = self.book.missions[mid]
+        if mission.status in TERMINAL:
+            # Only this same signed end, re-applied after a body died between its record and its withdrawals below,
+            # passes: it finishes them. Any other command on an ended mission is refused.
+            if mission.ended_command != command_digest:
+                raise MissionError("terminal mission cannot change lifecycle")
+            ended = self.journal.retained("mission.lifecycle", command_digest)
+        else:
+            ended = self.journal.record("mission.lifecycle", {"mission_id": mid, "state": state,
+                                                              "reason": body.get("reason", ""),
+                                                              "command_digest": command_digest}, key=command_digest)
+            self.book.rebuild()
+        if state in ("ABANDONED", "SUPERSEDED"):
+            # The founder ended the mission: its own attach asks no longer ask for anything. Only those: an ended
+            # mission's compensations still wait for approvals of their own, and a body-level attach ask (no
+            # mission_id) may stand for other missions. Dated by the end itself, so a replay records the same fact.
+            for request in self.book.open_requests():
+                if request.get("kind") == "CAPABILITY_ATTACH" and request.get("mission_id") == mid:
+                    rid = request["request_id"]
+                    self.journal.record("decision.withdrawn", {
+                        "request_id": rid, "mission_id": mid, "at": ended.occurred_at,
+                        "why": f"the founder ended the mission ({state}); this attach was asked only for it",
+                        "evidence": {"command_digest": command_digest}}, key=[rid, "withdrawn", "mission-ended"])
+            self.book.rebuild()
 
     def answer(self, body: dict, command_digest: str, *, signer: str = "founder"):
         rid, answer = body.get("request_id"), body.get("answer")

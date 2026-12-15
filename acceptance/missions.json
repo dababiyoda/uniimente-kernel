@@ -77,6 +77,11 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_genesis_attach_process.py",
+   "starts": "supervisord",
+   "note": "The `greg run` program supervisord runs (service.supervisord_program), with the founder console as a second process; the founder key is a per-test key."
+  },
+  {
    "file": "tests/integration/test_greg_genesis_kill_process.py",
    "starts": "Body.run driver",
    "note": "The driver runs Body.run with a stand-in paid builder bounded per call by max_budget_usd, stopped at one point of the build for the test to SIGKILL."
@@ -796,9 +801,10 @@
     {
      "id": "G10",
      "gap": "G10. BODY_VERIFIED reaches only the installed-binary route with auto_attach. The package route, the explicit founder CAPABILITY_ATTACH through the console, and route and provenance assertions have never run in a supervised body process.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
+     "closed_by": "tests/integration/test_greg_genesis_attach_process.py (BODY_VERIFIED, per-test key: `greg run` under supervisord): a route question asked in the founder console becomes a mission without auto_attach; genesis.route records existing_project and installed_package acquired; genesis.verified passed with a Mechanism Card (NetworkX, BSD-3-Clause, package_digest, already installed); the CAPABILITY_ATTACH ask survives a SIGKILL and supervisord restart; the founder attaches through the console /attach form; capability.state ATTACHED is recorded once, by 'founder command', after the restart; every certified receipt follows the attach and the answer is distance 7 via Hub on networkx; the mission is achieved once and the separate-process appraisal is VERIFIED. Requirement records C.R3 and C.R6 are not re-tiered here.",
      "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach."
     },
     {

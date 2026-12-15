@@ -66,9 +66,9 @@ import time
 from .contracts import CognitionError, canonical, digest, strict_data
 from .genomes.forecasting_seasonal import MAX_PERIOD as SEASONAL_MAX_PERIOD  # noqa: F401
 from .genomes.forecasting_seasonal import STRONG as SEASONAL_LIMIT
-from .genomes.forecasting_seasonal import WINDOW as SEASONAL_WINDOW  # noqa: F401
+from .genomes.forecasting_seasonal import WINDOW as SEASONAL_WINDOW
 from .genomes.forecasting_seasonal import seasonality
-from .genomes.forecasting_seasonal import strength_at as _seasonal_strength_at  # noqa: F401
+from .genomes.forecasting_seasonal import strength_at as _seasonal_strength_at
 
 SCHEMA = "greg-composition/0.4"
 MAX_REQUEST_BYTES = 192 * 1024
@@ -265,21 +265,61 @@ def _op_summary(name: str, receipt: dict) -> dict:
 # so this refusal and the genome that can answer instead read one definition.
 
 
-def _counterindicated(name: str, history, receipt: dict) -> str | None:
-    """Screen one history against the forecaster's declared counterindication; record the screen in the receipt's
-    ``screens`` (not ``stages``: a screen runs no cortex request and has no receipt) and return the abstention reason
-    when it applies."""
+# The periods the seasonal genome's held-out evidence measured: admission v11 (docs/evidence/greg-genome-admission/
+# 2026-12-15-v11, DEFAULT_FOR_GEOMETRY, 25-5 against repeating the last cycle and 29-1 against the damped-trend genome)
+# drew every instance from M4 Weekly histories whose strongest period was 18-52. A counterindicated history with a
+# period in this range goes to that genome; a shorter one (a weekly cycle in daily data) has no admitted forecaster.
+SEASONAL_MEASURED_PERIODS = (18, 52)
+SEASONAL_OPERATION = "forecast_seasonal_distribution"
+# A cycle of 7 is also a cycle of 14 and 21, and rounding can lift a multiple a hair above it (a weekly pattern in whole
+# counts read 21 at 0.99684 against 7 at 0.99659). Routing reads the fundamental: the shortest divisor of the strongest
+# period whose strength is within this tolerance of it. On all 1,260 histories of the seasonal genome's benchmark pool
+# the fundamental stays in the measured range, so the reduction removes none of its admitted geometry.
+HARMONIC_TOLERANCE = 0.01
+
+
+def fundamental_period(history: list, period: int, strength: float) -> int:
+    window = [float(v) for v in history[-SEASONAL_WINDOW:]]
+    for d in range(2, period):
+        if period % d == 0 and 3 * d <= len(window) and _seasonal_strength_at(window, d) >= strength - HARMONIC_TOLERANCE:
+            return d
+    return period
+
+
+def _forecast(reason, pid: str, name: str, history, horizon: int, levels: list, kw: dict,
+              receipt: dict) -> tuple[dict | None, str | None]:
+    """One forecast stage, screened first against the damped-trend forecaster's declared counterindication.
+
+    The screen is recorded in the receipt's ``screens`` (not ``stages``: it runs no cortex request and has no receipt
+    of its own). A strongly seasonal history with a measured period goes to the admitted seasonal genome on the same
+    cognition path (isolated worker, independent verifier, receipt); that genome is withheld until the founder
+    attaches it, so before then the stage abstains with the genome's own CAPABILITY_DEFICIT. Returns the stage's
+    receipt, or None and the reason the chain stops."""
     found = seasonality(history)
-    if found is None:
-        return None
-    period, strength = found
-    receipt.setdefault("screens", []).append({"input": name, "check": "strong seasonality (forecaster counterindication)",
-                              "period": period, "strength": round(strength, 4), "limit": SEASONAL_LIMIT,
-                              "counterindicated": strength >= SEASONAL_LIMIT})
-    if strength >= SEASONAL_LIMIT:
-        return (f"forecast {name}: COUNTERINDICATED strong seasonality (period {period}, strength {strength:.2f} >= "
-                f"{SEASONAL_LIMIT}); the forecaster does not model seasonality")
-    return None
+    operation, data = "forecast_distribution", {"history": history, "horizon": horizon, "levels": levels}
+    if found is not None:
+        period, strength = found
+        screen = {"input": name, "check": "strong seasonality (forecaster counterindication)", "period": period,
+                  "strength": round(strength, 4), "limit": SEASONAL_LIMIT,
+                  "counterindicated": strength >= SEASONAL_LIMIT}
+        receipt.setdefault("screens", []).append(screen)
+        if strength >= SEASONAL_LIMIT:
+            low, high = SEASONAL_MEASURED_PERIODS
+            cycle = fundamental_period(history, period, strength)
+            screen["fundamental_period"] = cycle
+            if not low <= cycle <= high:
+                return None, (f"forecast {name}: COUNTERINDICATED strong seasonality (period {cycle}, strength "
+                              f"{strength:.2f} >= {SEASONAL_LIMIT}); the forecaster does not model seasonality, and "
+                              f"no admitted forecaster's held-out evidence covers period {cycle} (the seasonal "
+                              f"genome measured periods {low}-{high})")
+            operation, data = SEASONAL_OPERATION, {**data, "period": period}
+            screen["routed_to"] = SEASONAL_OPERATION
+    f = _operation(reason, f"{pid}/forecast-{name}", operation, data, **kw)
+    receipt["stages"].append(_op_summary(f"forecast:{name}", f))
+    if not _answered(f):
+        return None, f"forecast {name}: {f['abstention_state']}" + (
+            " (the seasonal forecaster cognition.forecast_seasonal_quantile)" if operation == SEASONAL_OPERATION else "")
+    return f, None
 
 
 def _answered(receipt: dict) -> bool:
@@ -386,13 +426,9 @@ def _forecast_then_allocate(payload, pid, kw, receipt, finish):
     levels = [round((j + 0.5) / count, 6) for j in range(count)]
     paths = []
     for p in products:
-        if (why := _counterindicated(str(p.get("name")), p.get("history"), receipt)) is not None:
+        f, why = _forecast(reason, pid, str(p.get("name")), p.get("history"), weeks, levels, kw, receipt)
+        if f is None:
             return finish("STAGE_ABSTAINED", why)
-        f = _operation(reason, f"{pid}/forecast-{p['name']}", "forecast_distribution",
-                       {"history": p["history"], "horizon": weeks, "levels": levels}, **kw)
-        receipt["stages"].append(_op_summary(f"forecast:{p['name']}", f))
-        if not _answered(f):
-            return finish("STAGE_ABSTAINED", f"forecast {p['name']}: {f['abstention_state']}")
         paths.append(f["output"]["quantiles"])
     allocation, weekly = [], []
     for t in range(weeks):
@@ -471,13 +507,9 @@ def _forecast_then_staff(payload, pid, kw, receipt, finish):
     receipt["bindings"].append({"slot": "staffing costs -> critical fractile", "bound": level})
     agents = []
     for b in blocks:
-        if (why := _counterindicated(str(b["block"]), b["history"], receipt)) is not None:
+        f, why = _forecast(reason, pid, str(b["block"]), b["history"], 1, [level], kw, receipt)
+        if f is None:
             return finish("STAGE_ABSTAINED", why)
-        f = _operation(reason, f"{pid}/forecast-{b['block']}", "forecast_distribution",
-                       {"history": b["history"], "horizon": 1, "levels": [level]}, **kw)
-        receipt["stages"].append(_op_summary(f"forecast:{b['block']}", f))
-        if not _answered(f):
-            return finish("STAGE_ABSTAINED", f"forecast {b['block']}: {f['abstention_state']}")
         arrivals = f["output"]["quantiles"][f"{level:g}"][0]
         rate = arrivals / block_seconds
         if not (math.isfinite(rate) and rate > 0):

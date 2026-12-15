@@ -253,15 +253,20 @@ def venture_assessment(*, railscout_root: str, wmi_root: str, manifest: str, sou
 
 
 def pilot_decision(*, packets_dir: str, preauthorize_delivery: bool = False, standing: bool = False,
-                   cadence_seconds: int = 3600, horizon_days: float = 2) -> dict:
+                   cadence_seconds: int = 3600, horizon_days: float = 2, dependents_dir: str | None = None) -> dict:
     """Would GREG put its name behind this fixed-fee pilot? One private decision per evidence basis.
 
     Underwrites the packets in ``packets_dir`` for both parties (``greg.pilot_underwriting``) and delivers the
     decision. ``standing``: keep watching; a new packet that changes the evidence basis fails the check and a
     new decision supersedes the last one, while a replayed packet or a cosmetic change leaves it standing.
+    ``dependents_dir``: the private drafts, outreach steps and commitments prepared from earlier decisions; each
+    decision also delivers what every one of them must become (``greg.pilots.consequences``).
     Nothing is sent, billed or contacted."""
     import hashlib
     folder = str(Path(packets_dir).expanduser().resolve())
+    params = {"packets_dir": folder}
+    if dependents_dir:
+        params["dependents_dir"] = str(Path(dependents_dir).expanduser().resolve())
     thread = hashlib.sha256(folder.encode()).hexdigest()[:12]
     return {
         "mission_id": f"m:pilot-watch-{thread}" if standing else f"m:pilot-{thread}",
@@ -276,10 +281,10 @@ def pilot_decision(*, packets_dir: str, preauthorize_delivery: bool = False, sta
         "priority": 65,
         "closure": {"kind": "infinite", "cadence_seconds": cadence_seconds} if standing else {"kind": "bounded"},
         "success_checks": [{"check_id": "decided", "description": "a decision exists for the current evidence",
-                            "sensor": {"capability": "pilot.status", "params": {"packets_dir": folder},
+                            "sensor": {"capability": "pilot.status", "params": params,
                                        "target": "deliver:pilots"},
                             "predicate": {"op": "equals", "field": "decided", "value": True}}],
-        "strategies": [{"action_id": "decide-pilot", "capability": "pilot.decide", "params": {"packets_dir": folder},
+        "strategies": [{"action_id": "decide-pilot", "capability": "pilot.decide", "params": params,
                         "target": "deliver:pilots", "advances": ["decided"],
                         "expected_outcome": "one private decision file; no external act",
                         "rationale": "underwrite both sides from the evidence packets; deliver the decision"}],

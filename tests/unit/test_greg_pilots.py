@@ -17,6 +17,7 @@ from greg import pilots
 from greg.body import Body, Layout
 from greg.capabilities import CapabilityError
 from greg.missions import OUTAGE_LIMIT, outage_delay
+from greg.pilot_underwriting import underwrite
 from greg.recovery import restore_body
 from greg.templates import pilot_decision
 from tests.greg_fixtures import Clock, drop, make_body, signed
@@ -415,3 +416,103 @@ def test_a_reconciliation_in_another_unit_than_its_record_is_refused():
         underwrite([warranty_record(), RECON])
     with pytest.raises(UnderwritingError, match="exactly one"):
         underwrite([{**warranty_record(), "loads": []}])
+
+
+# Section 13, the organ legs: when the decision changes, everything prepared from the old one follows it.
+# WealthMachine's recommendation is revised, the DALEOBANKS draft is corrected, the venture cell's outreach step is
+# cancelled and the treasury shows zero. Dependents are read, never edited; GREG contacts no one.
+
+def _dependents(folder, basis):
+    folder.mkdir(exist_ok=True)
+    (folder / "draft-announce.json").write_text(json.dumps(
+        {"kind": "draft", "basis": basis, "organ": "DALEOBANKS",
+         "text": "We are piloting proof-of-delivery exception resolution for a Tampa Bay brokerage."}))
+    (folder / "outreach-step-1.json").write_text(json.dumps(
+        {"kind": "outreach", "basis": basis, "organ": "venture-cell", "step": "email the brokerage's ops lead"}))
+    (folder / "commitment-fee.json").write_text(json.dumps(
+        {"kind": "commitment", "basis": basis, "organ": "PumpStation", "amount_cents": 50000}))
+
+
+def _consequences(home):
+    folder = Layout(home).home / "deliveries" / "pilots"
+    return sorted(folder.glob("consequences-*.json"), key=lambda p: p.stat().st_mtime_ns)
+
+
+def test_a_reversed_decision_revises_the_recommendation_corrects_drafts_cancels_outreach_and_zeroes_treasury(tmp_path):
+    home, key, body_id, data = make_body(tmp_path)
+    packets, deps = data / "pilot", data / "dependents"
+    packets.mkdir()
+    deps.mkdir()
+    (packets / "01-record.json").write_text(json.dumps(record()))
+    spec = pilot_decision(packets_dir=str(packets), dependents_dir=str(deps), standing=True,
+                          preauthorize_delivery=True, cadence_seconds=60)
+    drop(home, signed(key, body_id, "MISSION", spec))
+    clock = Clock()
+    body = Body(home, clock=clock).open()
+    body.boot()
+    assert _tick(body, clock, 2) == ["ACTED", "HOLDING"]
+    first, = _decisions(home)
+
+    # Drafts, an outreach step and a fee commitment are prepared from the CONDITIONAL decision.
+    _dependents(deps, first.name)
+    before = {p.name: p.read_bytes() for p in deps.iterdir()}
+    assert _tick(body, clock, 2, seconds=90) == ["ACTED", "HOLDING"]
+    doc = json.loads(_consequences(home)[-1].read_text())
+    assert {r["kind"]: r["disposition"] for r in doc["dependents"]} == \
+        {"draft": "corrected", "outreach": "cancelled", "commitment": "zeroed"}
+
+    # The buyer's reconciliation arrives: the decision reverses and everything follows it.
+    (packets / "02-reconciliation.json").write_text(json.dumps(RECON))
+    assert _tick(body, clock, 2, seconds=90) == ["ACTED", "HOLDING"]
+    _, walk = _decisions(home)
+    doc = json.loads(_consequences(home)[-1].read_text())
+    assert doc["decision"] == walk.name
+    assert doc["recommendation"] == {"verdict": "WALK_AWAY", "revised_from": "CONDITIONAL", "revised": True}
+    rows = {r["kind"]: r for r in doc["dependents"]}
+    assert not rows["draft"]["basis_current"] and rows["draft"]["disposition"] == "corrected"
+    assert "now WALK_AWAY" in rows["draft"]["replacement_text"] and "-40000 cents" in rows["draft"]["replacement_text"]
+    assert rows["outreach"]["disposition"] == "cancelled" and rows["commitment"]["disposition"] == "zeroed"
+    assert doc["treasury"] == {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": 0}
+    assert {p.name: p.read_bytes() for p in deps.iterdir()} == before, "a dependent was edited"
+    assert body.journal.replay("mission.appraised")[-1].payload["verdict"] == "VERIFIED"
+
+    # Edited consequences (outreach quietly re-armed) are refuted by the appraiser's re-derivation.
+    output = [r.payload["result"].get("output") for r in body.ledger.by_type("receipt")
+              if isinstance(r.payload["result"].get("output"), dict) and "consequences" in r.payload["result"]["output"]][-1]
+    root = Layout(home).home / "deliveries"
+    assert pilots.verify_delivery(output, root)[0]
+    path = Path(output["consequences"]["path"])
+    tampered = json.loads(path.read_text())
+    tampered["dependents"] = [{**r, "disposition": "held_for_founder"} if r["kind"] == "outreach" else r
+                              for r in tampered["dependents"]]
+    path.write_text(json.dumps(tampered, indent=1, sort_keys=True) + "\n")
+    ok, why = pilots.verify_delivery(output, root)
+    assert not ok and "consequences differ" in why, why
+    # and a receipt that claims a different prior verdict than the superseded file holds is refuted too
+    forged = {**output, "consequences": {**output["consequences"], "revised_from": "PROPOSE"}}
+    assert not pilots.verify_delivery(forged, root)[0]
+    body.close()
+
+
+def test_a_go_holds_outreach_for_the_founder_and_commits_nothing():
+    decision = underwrite([warranty_record(), WARRANTY_RECON])
+    assert decision["verdict"] == "PROPOSE"
+    name = f"pilot-{decision['basis_digest'][7:23]}.json"
+    deps = [{"name": n, "sha256": "x", "packet": p} for n, p in (
+        ("d.json", {"kind": "draft", "basis": name}),
+        ("o.json", {"kind": "outreach", "basis": name}),
+        ("c.json", {"kind": "commitment", "basis": name, "amount_cents": 30000}),
+        ("old.json", {"kind": "draft", "basis": "pilot-older.json"}))]
+    doc = pilots.consequences(decision, name, None, deps)
+    assert [r["disposition"] for r in doc["dependents"]] == ["stands", "held_for_founder", "pending_founder", "corrected"]
+    assert doc["treasury"] == {"committed_cents": 0, "cash_collected_cents": 0, "pending_founder_cents": 30000}
+    assert doc["recommendation"]["revised"] is False
+
+
+def test_a_malformed_dependent_is_refused(tmp_path):
+    (tmp_path / "bad.json").write_text(json.dumps({"kind": "commitment", "basis": "pilot-x.json", "amount_cents": "500"}))
+    with pytest.raises(CapabilityError, match="amount_cents"):
+        pilots.read_dependents(tmp_path)
+    (tmp_path / "bad.json").write_text(json.dumps({"kind": "tweet", "basis": "pilot-x.json"}))
+    with pytest.raises(CapabilityError, match="kind must be"):
+        pilots.read_dependents(tmp_path)

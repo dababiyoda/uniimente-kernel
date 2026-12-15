@@ -49,11 +49,29 @@ appraiser check and mission path with no change to any of them. The one change w
 Freight output is unchanged, including the basis digest that names each decision file (checked against the previous
 revision on the three freight packet sets of this suite). A reconciliation in another unit than its record is refused.
 
+## Organ legs: everything prepared from a reversed decision follows it
+
+`pilot.decide` takes an optional `dependents_dir`: the private artifacts prepared from earlier decisions, one JSON
+file each, naming the decision file they came from. Each decision also delivers one consequences file, derived
+only from the decision and the dependents, which the appraiser re-derives (`greg.pilots.consequences`).
+
+| Leg | Under the CONDITIONAL → WALK_AWAY reversal | Under a current PROPOSE |
+| --- | --- | --- |
+| WealthMachine recommendation | `WALK_AWAY`, revised from `CONDITIONAL` (read from the superseded file, checked by the appraiser) | `PROPOSE`, not revised |
+| DALEOBANKS draft | `corrected`; replacement text states the new verdict, buyer net −40000 cents, cash 0 | `stands` |
+| Venture cell outreach step | `cancelled` | `held_for_founder` (GREG contacts no one) |
+| Treasury commitment | `zeroed`; committed 0, collected 0, pending 0 | `pending_founder` 30000; committed 0, collected 0 |
+
+The dependent files are read and never edited (the test compares their bytes). A consequences file edited to re-arm
+the outreach step, or a receipt claiming a different prior verdict, fails re-derivation. Two mutants (outreach always
+held; no revision read) each fail a test.
+
 ## Limits
 
 - Container only, test key: no founder-tier metric moves; VEPMC stays 0.
 - A delivery the founder confirms as executed without a Gate receipt stays REFUTED (gap H.G10, unchanged); whether to
   re-derive it from the delivered file is a founder decision.
-- Not covered here: the organ legs (WealthMachine revising its recommendation, DALEOBANKS draft corrections,
-  outreach cancellation, Treasury).
+- The organ legs run on GREG's side of the boundary: GREG derives what each dependent must become and delivers
+  that record. The WealthMachine, DALEOBANKS and PumpStation repositories were not changed or run for this, and
+  no organ reads the consequences file yet.
 - The warranty figures are synthetic; no real manufacturer, claim or RMA system was used.

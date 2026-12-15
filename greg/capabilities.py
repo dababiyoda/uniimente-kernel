@@ -1263,7 +1263,8 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                      _lazy("greg.briefs", "github_pulls")),
     "pilot.status": (_builtin("pilot.status", "decision.pilot_status",
                               "Underwrite a pilot's evidence packets and report whether a decision for exactly that "
-                              "evidence has been delivered", "api", "read_only", "deliver:", {"packets_dir": "str"},
+                              "evidence has been delivered", "api", "read_only", "deliver:",
+                              {"packets_dir": "str", "dependents_dir": "str?"},
                               {"decided": "bool", "basis_digest": "str", "verdict": "str", "duplicate_events": "list"},
                               filesystem="read-scoped", retry_safe=True, tests=("tests/unit/test_greg_pilots.py",),
                               provenance={"source": "uniimente-kernel/greg/pilots.py"}),
@@ -1271,9 +1272,9 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
     "pilot.decide": (_builtin("pilot.decide", "decision.pilot_underwriting",
                               "Underwrite a fixed-fee pilot for both parties and deliver one private decision for "
                               "the founder; a new evidence basis supersedes, never edits, the last decision",
-                              "api", "internal_write", "deliver:", {"packets_dir": "str"},
+                              "api", "internal_write", "deliver:", {"packets_dir": "str", "dependents_dir": "str?"},
                               {"path": "str", "sha256": "str", "decision": "dict", "supersedes": "str|null",
-                               "packets": "list"},
+                               "packets": "list", "consequences": "dict?"},
                               filesystem="deliver-write", tests=("tests/unit/test_greg_pilots.py",),
                               provenance={"source": "uniimente-kernel/greg/pilots.py"}),
                      _lazy("greg.pilots", "pilot_decide")),

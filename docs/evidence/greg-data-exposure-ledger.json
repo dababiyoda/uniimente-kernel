@@ -26547,7 +26547,7 @@
      84
     ],
     "path": "tests/unit/test_greg_forecast_seasonal_genome.py",
-    "sha256": "sha256:500d69cff2bb6c8536d9fa0963c6655f19eae7ae63cf6e2e9a8b2c2838838419"
+    "sha256": "sha256:33dd46f57513d3f8e458b04c2223a7e773c672a8dd105b968bc359946a442037"
    },
    "exposure_commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
    "family": null,

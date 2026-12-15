@@ -4897,17 +4897,14 @@
       "tests/unit/test_greg_sop_compounding.py",
       "tests/unit/test_greg_venture_books.py",
       "tests/unit/test_greg_rehearse_path.py::test_one_throwaway_body_reaches_n3_then_n4_then_n7_in_that_order",
-      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path"
+      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path",
+      "tests/integration/test_greg_rehearse_path_process.py::test_the_path_runs_on_one_body_process_killed_and_restarted_between_n4_and_n7",
+      "tests/integration/test_greg_rehearse_path_process.py::test_the_command_is_greg_rehearse_path_process"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "greg rehearse --path reaches N3, then N4, then N7 structurally on one throwaway body. That run is in-process sandbox evidence, not a registered real Body process, so the ask is not BODY_VERIFIED",
-      "unit": "WU-02"
-     }
+     "tier": "BODY_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S61.A2",
@@ -5653,14 +5650,17 @@
       "greg/rehearsal.py"
      ],
      "evidence": [
-      "mission:L.L3"
+      "mission:L.L3",
+      "tests/integration/test_greg_rehearse_path_process.py::test_the_path_runs_on_one_body_process_killed_and_restarted_between_n4_and_n7",
+      "tests/integration/test_greg_rehearse_path_process.py::test_the_command_is_greg_rehearse_path_process"
      ],
+     "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The nodes are reached on separate bodies; no whole-path run on one",
+      "reason": "One body process now pursues N3, then N4, then N7 under one set of signed goals, killed and restarted between N4 and N7 (greg rehearse --path --process). Still partial: N1, N2 and N5 are not reached in that run, and mission L's trace (L.L3) caps the tier and coverage",
       "unit": "WU-02"
      }
     },
@@ -6057,15 +6057,17 @@
      ],
      "evidence": [
       "tests/unit/test_greg_rehearse_path.py::test_one_throwaway_body_reaches_n3_then_n4_then_n7_in_that_order",
-      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path"
+      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path",
+      "tests/integration/test_greg_rehearse_path_process.py::test_the_path_runs_on_one_body_process_killed_and_restarted_between_n4_and_n7",
+      "tests/integration/test_greg_rehearse_path_process.py::test_the_command_is_greg_rehearse_path_process"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "greg rehearse --path runs N3 then N4 then N7 on one throwaway body. That evidence is sandbox (an in-process body), not a registered real Body process, so the ask is not BODY_VERIFIED",
+      "reason": "greg rehearse --path --process runs N3, then N4, then N7 on one real Body.run process, SIGKILLed and restarted between N4 and N7 (BODY_VERIFIED). It is not yet the whole buildable path: N1 (a VEPMC closure: its teaching cases miss only interruption_survived), N2 (a genesis closure) and N5 (shared human work) are not reached in that same run",
       "unit": "WU-02"
      }
     },

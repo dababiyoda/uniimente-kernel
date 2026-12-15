@@ -702,14 +702,16 @@
      "id": "R9",
      "obligation": "R9. No answer may be secretly prewritten into the test. The candidate must never see the oracle or held-out vectors, memorized public examples must fail, and passing must not be caused by solution text supplied in the test or the harness.",
      "coverage": "partial",
-     "notes": "Established by tests: held-out vectors never reach the builder's request or feedback; an OVERFIT lookup table of the public examples is rejected; a constant-output tool is rejected; oracle vectors are generated at runtime from the deficit-id seed; package answers are accepted only on GREG's own certificate. On the acquisition route, digests, distances, flows and LP optima come from host tools found at runtime, not from test code. The expected values in mission predicates are founder acceptance criteria, not the capability. Not established: (a) on the builder route, the solution source sits openly in the test file (GOOD in test_greg_genesis_builder.py, reused by the Ollama, self-repair and routing tests). Passing therefore shows the pipeline accepts a supplied solution, not that GREG created one. (b) The function-to-solution mapping (CATALOG candidates, argv templates, parsers) is prewritten in production code for exactly the functions the tests exercise. (c) The one real model-written source exists only as retained evidence and is not re-checked by any test.",
+     "notes": "Established by tests: held-out vectors never reach the builder's request or feedback; an OVERFIT lookup table of the public examples is rejected; a constant-output tool is rejected; oracle vectors are generated at runtime from the deficit-id seed; package answers are accepted only on GREG's own certificate. On the acquisition route, digests, distances, flows and LP optima come from host tools found at runtime, not from test code. The expected values in mission predicates are founder acceptance criteria, not the capability. Not established: (a) on the builder route, the solution source sits openly in the test file (GOOD in test_greg_genesis_builder.py, reused by the Ollama, self-repair and routing tests). Passing therefore shows the pipeline accepts a supplied solution, not that GREG created one. (b) The function-to-solution mapping (CATALOG candidates, argv templates, parsers) is prewritten in production code for exactly the functions the tests exercise. (c) The one real model-written source exists only as retained evidence and is not re-checked by any test. 2026-12-15, worker path only (worker.commission, not the Genesis builder route): with founder-signed held-out cases the worker never sees, a change that special-cases the one visible frozen case is REJECTED and a correct one ACCEPTED, and no held-out input or expectation reaches the prompt, the ledger or the evidence (tests/unit/test_greg_held_out_acceptance.py, SANDBOX_VERIFIED; acceptance I.G8 closed). Points (a)-(c) above are unchanged.",
      "tests": [
       "tests/unit/test_greg_genesis_builder.py::test_deficit_is_built_verified_attached_and_the_original_mission_closes",
       "tests/unit/test_greg_genesis_builder.py::test_escaping_or_overfit_candidates_are_never_registered",
       "tests/unit/test_greg_genesis_builder.py::test_claude_code_builder_has_no_tools_no_disk_and_a_spend_cap",
       "tests/unit/test_greg_missions.py::test_genesis_rejects_a_lying_tool_and_escalates",
       "tests/unit/test_greg_open_source_genesis.py::test_a_lying_engine_is_caught_by_the_certificate_quarantined_and_replaced_by_a_different_package",
-      "tests/unit/test_greg_open_source_genesis.py::test_the_oracle_catches_a_runner_that_lets_sparse_matrices_sum_parallel_edges"
+      "tests/unit/test_greg_open_source_genesis.py::test_the_oracle_catches_a_runner_that_lets_sparse_matrices_sum_parallel_edges",
+      "tests/unit/test_greg_held_out_acceptance.py::test_a_correct_change_is_accepted_and_no_held_out_value_reaches_any_record",
+      "tests/unit/test_greg_held_out_acceptance.py::test_special_casing_the_visible_frozen_case_is_rejected_by_the_held_out_cases"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1995,9 +1997,12 @@
       "tests/unit/test_greg_ventures.py::test_appraiser_refutes_every_substitution",
       "tests/unit/test_greg_worker_containment.py::test_a_worker_that_replaces_its_evaluator_never_closes_its_mission",
       "tests/unit/test_greg_worker_containment.py::test_the_frozen_evaluator_is_the_named_acceptance_and_the_runner_configuration",
-      "tests/unit/test_greg_worker_containment.py::test_worker_written_tests_are_not_a_frozen_evaluator"
+      "tests/unit/test_greg_worker_containment.py::test_worker_written_tests_are_not_a_frozen_evaluator",
+      "tests/unit/test_greg_held_out_acceptance.py::test_a_held_out_file_changed_after_signing_rejects_the_change",
+      "tests/unit/test_greg_held_out_acceptance.py::test_an_exit_at_import_passes_the_frozen_command_but_fails_every_held_out_case",
+      "tests/unit/test_greg_held_out_acceptance.py::test_the_code_under_test_cannot_read_the_held_out_file_to_learn_its_expectations"
      ],
-     "notes": "Partial: a worker whose code subverts the acceptance process at runtime (exiting 0 at import, patching the runner at import time) can still pass, because the appraisal runs that code inside the acceptance process and reads its exit code (gap G7). A worker that rewrites the frozen acceptance test or adds a runner hook is REJECTED by the independent appraisal in a live Body. Residual: gap G7."
+     "notes": "Partial: for an order judged only by its frozen acceptance commands, a worker whose code subverts the acceptance process at runtime (exiting 0 at import, patching the runner at import time) can still pass, because the appraisal runs that code inside the acceptance process and reads its exit code (gap G7, partly open). Since 2026-12-15 an order that carries founder-signed held-out cases (acceptance.held_out, fixed in the order digest) is judged by a parent that never runs the worker's code (greg/acceptance_oracle.py): the same exit at import is REJECTED on every held-out case, a held-out file changed after signing rejects the change, and the code under test cannot read the held-out file to learn its expectations (tests/unit/test_greg_held_out_acceptance.py, SANDBOX_VERIFIED, Landlock-confined; skipped where Landlock is absent). That closes gap G8 and the held-out part of G7. A worker that rewrites the frozen acceptance test or adds a runner hook is REJECTED by the independent appraisal in a live Body. Residual: gap G7 for orders without held-out cases, and held-out cases cover only functions whose arguments and results are exact JSON values."
     },
     {
      "id": "I4",
@@ -2033,9 +2038,11 @@
       "tests/unit/test_greg_worker_containment.py::test_a_cli_agent_runs_from_where_the_host_found_it_not_from_the_scrubbed_path",
       "tests/unit/test_greg_worker_containment.py::test_a_confined_worker_reads_nothing_of_the_body_and_writes_only_its_work_directory",
       "tests/unit/test_greg_worker_containment.py::test_a_runtime_root_that_would_expose_the_body_home_refuses_the_worker",
-      "tests/unit/test_greg_worker_containment.py::test_gregs_own_acceptance_run_is_confined_to_the_clone"
+      "tests/unit/test_greg_worker_containment.py::test_gregs_own_acceptance_run_is_confined_to_the_clone",
+      "tests/unit/test_greg_held_out_acceptance.py::test_a_child_the_operating_system_did_not_confine_cannot_accept",
+      "tests/unit/test_greg_held_out_acceptance.py::test_the_code_under_test_cannot_read_the_held_out_file_to_learn_its_expectations"
      ],
-     "notes": "Commissioned workers (worker.commission) are now Landlock-confined in a live Body: they read only the host runtime and write only their work directory. Since 2026-10-15 GREG's own acceptance runs of a worker's patch (in commission and in the independent appraisal) are confined the same way; before, the patch's code ran there with only the network isolated. Partial: their network is not confined (the provider needs it), and OS confinement needs kernel support; where it is absent those tests skip, and a skip is not a pass."
+     "notes": "Commissioned workers (worker.commission) are now Landlock-confined in a live Body: they read only the host runtime and write only their work directory. Since 2026-10-15 GREG's own acceptance runs of a worker's patch (in commission and in the independent appraisal) are confined the same way; before, the patch's code ran there with only the network isolated. Partial: their network is not confined (the provider needs it), and OS confinement needs kernel support; where it is absent those tests skip, and a skip is not a pass. 2026-12-15: the confined acceptance children that judge founder-signed held-out cases cannot read the held-out file (it is refused under any root a confined run can read), and a child the operating system did not confine cannot accept (tests/unit/test_greg_held_out_acceptance.py, SANDBOX_VERIFIED)."
     },
     {
      "id": "I6",

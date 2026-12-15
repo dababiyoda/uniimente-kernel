@@ -1555,7 +1555,7 @@ def _refused_input(inner: dict) -> list:
 
 
 def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool, receipt: dict, budget, *, pid: str,
-            vector, journal=None, after: dict | None = None):
+            vector, journal=None, after: dict | None = None, evaluate=()):
     """Directive section 24, after the founder's attach: a mechanism Capability Genesis formed for a residual
     geometry (an installed open-source engine qualified on GREG's frozen oracle; ``greg.genesis``) serves it.
 
@@ -1632,6 +1632,18 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
                        selected_receipt=inner,
                        uncertainty="exact for the declared inputs; whether they describe the world is not verified")
         receipt["resource_use"]["stages"] = 1
+        if "sensitivity" in evaluate:
+            # The challenge every other route gives a high-consequence answer (Mind item 3). Found by composing the
+            # next route (#408) with the per-number challenge (#434) on one mission: an answer served by the
+            # attached engine was never challenged. Each re-run is the same engine on one moved number, accepted
+            # only on GREG's certificate, inside the same four-run cap and thinking budget.
+            def rerun(_key, varied, _limit, manifest=manifest, adapter=adapter):
+                try:
+                    again = genesis.run_formed(manifest, adapter, varied)
+                except Exception as exc:
+                    return {"abstention_state": f"ABSTAIN: {str(exc)[:120]}"}
+                return {"abstention_state": "NONE", "output": again}
+            receipt["sensitivity"] = _perturbation_runs(data, answer, budget, receipt, rerun)
         if receipt.get("withheld_best_fit"):
             receipt["withheld_best_fit"]["served_by"] = cid
         return ("WORLD_UNVERIFIED" if high else "ANSWERED"), answer
@@ -2079,7 +2091,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
                    and not (g.geometry and g.geometry not in r["epistemic_classes"])]
     high = g.consequence_class in HIGH_CONSEQUENCE or vector.high
     if not eligible:
-        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal)
+        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal,
+                          evaluate=plan["evaluate"])
         if formed is not None:
             return finish(*formed)
         # catalogued methods and recipes the request supplies in part, flat and (in a one-part recipe's shape) in
@@ -2193,7 +2206,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             except Exception as exc:      # the optional ask never aborts routing; its failure is recorded
                 receipt["founder_attach_ask"] = {"state": "NOT_PREPARED", "why": f"{type(exc).__name__}: {exc}"[:300]}
     if not runnable:
-        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal)
+        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal,
+                          evaluate=plan["evaluate"])
         if formed is not None:
             return finish(*formed)
         receipt["capability_deficit"] = {
@@ -2381,7 +2395,7 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
                 tried = {"method": chosen["method"], "state": inner["abstention_state"], "why": refused,
                          "receipt_id": inner["receipt_id"]}
                 formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector,
-                                 journal=journal, after=tried)
+                                 journal=journal, after=tried, evaluate=plan["evaluate"])
                 receipt["routes_tried"] = [tried]
                 if formed is not None:
                     receipt["intermediate_receipts"] = [inner["receipt_id"], *receipt["intermediate_receipts"]]

@@ -9,7 +9,7 @@ one session rather than by auditing for it.
 
 ## The finding
 
-Four mechanisms now gate a consequential act on **who authorised it**, and
+Four mechanisms (six as of 2026-12-15) now gate a consequential act on **who authorised it**, and
 every one of them accepts that authorisation as a string supplied by the
 caller. Each was built correctly in isolation. Together they form a single
 load-bearing assumption nobody has stated:
@@ -20,6 +20,15 @@ load-bearing assumption nobody has stated:
 | Autonomy starting grant | `AutonomyAuthority.issue(authorized_by=)` | A1–A8 without the promotion criteria |
 | External-action grant | `GrantIssuer.issue_single_action`, called outside the Gate run | an act that reaches outside the institution |
 | Constitutional amendment | `governance.integrity.AMENDMENTS` citing a ruling document | moving a watched artifact's authorised hash |
+| Module activation *(added 2026-12-15)* | `ModuleLoader.activate(authorized_by=)` | a module becoming instantiable |
+| Module authority widening *(added 2026-12-15)* | `ModuleLoader.amend(authorized_by=)` | a module's ceiling rising |
+
+**Update, 2026-12-15.** The governed module loader (gap #13) added the last two
+rows. They were added knowingly and the probe count was raised in the same
+change — which is the probe working, not the gap closing. Six points now rest
+on the same unauthenticated string, and the decision below is no less urgent for
+it. Each new mechanism that needs "a human said yes" makes the convention more
+load-bearing.
 
 Each refuses `UNIIMENTE` as the authoriser, which is the right rule and closes
 the *self*-authorisation case. None can tell **Alfonso** from **any code

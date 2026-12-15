@@ -288,9 +288,10 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _closure("linker"), _contract("organ-manifest"),
         _cap("kernel.institutional_linker"),
     ], [
-        "The governed module loader of FBO §4.4 does not exist: no inspect, install, "
-        "attach, activate, pause, shadow, compare, replace, rollback or detach "
-        "operations, and therefore no way to attach a capability without a code change.",
+        "The module loader is built and not adopted: ACTIVE is meant to mean "
+        "authorised to be instantiated, but capabilities/instantiate.py does not "
+        "consult the loader, so the state gates nothing yet; its lifecycle is "
+        "in-memory and does not survive a restart.",
     ], Owner.CHATGPT),
 
     # Was the ladder's only UNSUPPORTED row: the arsenal named this technology and

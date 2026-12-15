@@ -479,17 +479,23 @@ def _no_genome_contract() -> tuple[bool, str]:
 
 
 def _no_module_loader() -> tuple[bool, str]:
-    """#13: the governed module loader of FBO 4.4 has no implementation.
+    """#13: the loader exists but its ACTIVE state gates nothing.
 
-    ChatGPT owns building it. Checking whether it exists is not building it,
-    and the founder's list should not carry an entry that has quietly closed.
+    Re-pointed 2026-12-15 when the loader was built. The first version asked
+    whether a loader package existed, which stopped measuring anything the day
+    it did. The open question is now adoption: does construction consult the
+    loader, so that a module which is not ACTIVE cannot be instantiated?
     """
-    candidates = [n for n in os.listdir(KERNEL_ROOT)
-                  if os.path.isdir(os.path.join(KERNEL_ROOT, n))
-                  and n.lower() in ("moduleloader", "module_loader", "loader")]
-    if not candidates:
+    loader_dir = os.path.join(KERNEL_ROOT, "loader")
+    if not os.path.isdir(loader_dir):
         return True, "no module-loader package exists at the repository root"
-    return False, f"a module loader now exists: {', '.join(candidates)}"
+    instantiate = os.path.join(KERNEL_ROOT, "capabilities", "instantiate.py")
+    with open(instantiate, encoding="utf-8") as fh:
+        consults = "loader" in fh.read()
+    if not consults:
+        return True, ("loader/ exists; capabilities/instantiate.py does not consult "
+                      "it, so ACTIVE gates no construction")
+    return False, "capabilities/instantiate.py consults the module loader"
 
 
 def _transport_is_in_memory_only() -> tuple[bool, str]:
@@ -601,7 +607,7 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # the schema and CapabilityGenome.validate() agree on every rule. #12's
     # other three gaps — persistence, lifecycle states, dependency resolution —
     # are untouched and still open.
-    (13, "The governed module loader of FBO §4.4 does not exist", _no_module_loader),
+    (13, "The module loader is built and not adopted", _no_module_loader),
     (24, "No PostgreSQL outbox/inbox and no broker adapter", _transport_is_in_memory_only),
 )
 

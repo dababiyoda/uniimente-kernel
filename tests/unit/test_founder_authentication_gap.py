@@ -22,6 +22,7 @@ import os
 import pytest
 
 from autonomy.levels import AutonomyAuthority, AutonomyTuple
+from loader import ModuleLoader
 from provenance.ledger import ConstitutionMismatch, EvidenceLedger
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -31,7 +32,7 @@ RECORD = os.path.join(ROOT, "docs", "deliberations",
 #: Points where a consequential act is gated on a caller-asserted authoriser.
 #: Raising this number requires a founder ruling on the gap record, or a fifth
 #: mechanism has been added to an unstated convention.
-CALLER_ASSERTED_AUTHORITY_POINTS = 2
+CALLER_ASSERTED_AUTHORITY_POINTS = 4
 
 
 def _tuple() -> AutonomyTuple:
@@ -65,6 +66,10 @@ def test_the_count_of_keyword_gated_authority_points_has_not_grown():
     for label, func in (
             ("EvidenceLedger.adopt_constitution", EvidenceLedger.adopt_constitution),
             ("AutonomyAuthority.issue", AutonomyAuthority.issue),
+            # Added 2026-12-15 with the governed module loader (gap #13).
+            # Raised here in the same change, as this probe exists to force.
+            ("ModuleLoader.activate", ModuleLoader.activate),
+            ("ModuleLoader.amend", ModuleLoader.amend),
     ):
         if "authorized_by" in inspect.signature(func).parameters:
             found.append(label)

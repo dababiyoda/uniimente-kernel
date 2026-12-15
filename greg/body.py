@@ -44,7 +44,7 @@ from greg.capabilities import BUILTINS, CapabilityRegistry, SecretBroker
 from greg.founder import FounderAuthError, FounderVerifier, instant, key_id, spent_nonce, validate_device_grant
 from greg.genesis import Genesis
 from greg.journal import Journal, iso, utcnow
-from greg.missions import MissionEngine, MissionError
+from greg.missions import TERMINAL, MissionEngine, MissionError
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
 from identity.machine_passport import PassportRegistry
@@ -1329,6 +1329,13 @@ class Body:
                  "attempt": entry.get("attempt"), "since": iso(entry["since"]) if entry.get("since") else None}
                 for mid, entry in sorted(running.items())]
 
+    def _live(self, result: dict) -> bool:
+        """Whether this turn served anything a goal needs: a mission that is not closed, work running off the turn,
+        or an awake founder-signed goal. Read after the turn; a body with none of these is idle."""
+        if result.get("gravity") is not None or self._working():
+            return True
+        return any(m.status not in TERMINAL for m in self.engine.book.missions.values())
+
     def _heartbeat(self, state: str, summary: list):
         data = {"pid": os.getpid(), "boot_id": getattr(self, "boot_id", None), "at": iso(self.clock()),
                 "state": state, "ledger_head": self.ledger.head, "missions": summary}
@@ -1376,7 +1383,11 @@ class Body:
                     reason = "founder BODY_STOP or signal"
                     break
                 ticks += 1
-                idle = bool(result.get("paused"))  # paused or held: no mission steps, so nothing is measured or due
+                # Paused or held: no mission steps, so nothing is measured or due. Running with no live mission and
+                # no awake goal is idle too: no autonomous busywork (directive section 29, S29-A), so no telemetry
+                # sample, which would also leave the ledger unanchored and ask the founder about work never done.
+                with self._turn:          # _live reads the mission book, which an off-turn dispatch also writes
+                    idle = bool(result.get("paused")) or not self._live(result)
                 if not idle:
                     active += 1
                     if active % telemetry_every == 1:

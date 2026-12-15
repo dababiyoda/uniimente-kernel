@@ -324,10 +324,32 @@ BENCH_MUTANTS = [
      '            and sum(exp["objective"][n] * point[n] for n in point) == exp["best"])', "            )"),
 ]
 
+CHALLENGE_TESTS = ["tests/unit/test_greg_cognition_challenge.py", "tests/unit/test_greg_metaconsensus.py"]
+CHALLENGE_MUTANTS = [
+    ("a challenge compares nothing", "greg/cognition/challenge.py",
+     '    compared = ("method", "abstention_state", "output")', '    compared = ()'),
+    ("a challenge ignores a mismatched request", "greg/cognition/challenge.py",
+     '    if digest(request) != receipt.get("input_digest"):', '    if False:'),
+    ("a withheld commitment ignores its salt", "greg/cognition/challenge.py",
+     '    return "sha256:" + hashlib.sha256(f"{salt}|{field}|{canonical(value)}".encode()).hexdigest()',
+     '    return "sha256:" + hashlib.sha256(f"{field}|{canonical(value)}".encode()).hexdigest()'),
+    ("a package is not bound to its digest", "greg/cognition/challenge.py",
+     '    return pkg.get("package_id") == digest(body) and pkg.get("authority_created") is False',
+     '    return pkg.get("authority_created") is False'),
+    ("a dispute may omit its grounds", "greg/cognition/challenge.py",
+     '    if response == "disputed" and (not grounds or set(grounds) - set(DISPUTE_GROUNDS)):', '    if False:'),
+    ("metaconsensus lets a majority outvote dissent", "greg/cognition/verification.py",
+     '                 if len({digest(r.get("output")) for r in rows if r["abstention_state"] == "NONE"}) > 1]',
+     '                 if len({digest(r.get("output")) for r in rows if r["abstention_state"] == "NONE"}) > len(rows) // 2 + 1]'),
+    ("metaconsensus lets a legal receipt through", "greg/cognition/verification.py",
+     '    human = any(r["epistemic_class"] in ("normative", "legal", "institutional_acceptance") for r in receipts)',
+     '    human = any(r["epistemic_class"] in ("normative",) for r in receipts)'),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS), ("characterization", CHAR_TESTS, CHAR_MUTANTS),
           ("advantage case", ADV_TESTS, ADV_MUTANTS), ("learned routing shadow", SHADOW_TESTS, SHADOW_MUTANTS),
-          ("family benchmark", BENCH_TESTS, BENCH_MUTANTS)]
+          ("family benchmark", BENCH_TESTS, BENCH_MUTANTS), ("challenge and metaconsensus", CHALLENGE_TESTS, CHALLENGE_MUTANTS)]
 
 
 def main() -> int:
@@ -335,7 +357,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="cortex-mutants-") as tmp:
         work = Path(tmp) / "repo"
         shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
+        only = set(sys.argv[1:])            # optional: run only the named groups
         for group, tests, name, rel, old, new in [(g, t, *m) for g, t, ms in GROUPS for m in ms]:
+            if only and group not in only:
+                continue
             total += 1
             if group == "open-source genesis":
                 tests = OSS_TESTS_BY_FILE.get(rel, tests)

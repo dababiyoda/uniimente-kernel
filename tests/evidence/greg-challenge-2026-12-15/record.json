@@ -1,0 +1,60 @@
+{
+ "commit_base": "16c3e7772d870ee3eb644b53377e2a1d77f68e59",
+ "python": "3.13.18",
+ "package_verifies": true,
+ "withheld_fields": [
+  "alternative_methods_considered",
+  "assumptions",
+  "calibration_error",
+  "causal_credit",
+  "compute_cost",
+  "consequence_class",
+  "consequence_vector",
+  "empirical_validity",
+  "evaluator",
+  "evaluator_result",
+  "evidence_refs",
+  "excluded_variables",
+  "formal_validity",
+  "geometry",
+  "latency",
+  "later_outcome",
+  "legitimate_authority",
+  "method_selection_reason",
+  "missing_information",
+  "money_cost",
+  "outcome",
+  "proof_artifact",
+  "strongest_counterargument",
+  "uncertainty"
+ ],
+ "reveal_true_value": true,
+ "challenge_true_receipt": "UPHELD",
+ "challenge_forged_output": "REFUTED",
+ "institutional_response": {
+  "package_id": "sha256:ec9047940fdf43fec5138bef23afc4c673939a24b9d9c36d2edbcc293c4bcaed",
+  "actor": "example records office (role, hypothetical)",
+  "response": "disputed",
+  "grounds": [
+   "jurisdiction"
+  ],
+  "process": "records review",
+  "terms": null,
+  "date": "2026-12-15",
+  "appeal_path": "written appeal to the office supervisor",
+  "proof_compels_acceptance": false,
+  "authority_created": false,
+  "record_id": "sha256:296287887d04591088b647b2c595b7fddf466e746c899d479d4e941c525b836d"
+ },
+ "metaconsensus": {
+  "human_review": "HUMAN_REVIEW_REQUIRED",
+  "three_vs_one": "CONFLICT",
+  "different_questions": "RECOMMENDATION_ONLY"
+ },
+ "limits": [
+  "fixed salts in this record only, for reproducibility",
+  "the responding actor is hypothetical; no institution was contacted",
+  "a digest proves integrity, not truth"
+ ],
+ "authority_created": false
+}

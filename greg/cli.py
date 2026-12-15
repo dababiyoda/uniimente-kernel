@@ -168,6 +168,10 @@ def main(argv=None) -> int:
     css.add_parser("inventory")
     css.add_parser("knowledge")
     css.add_parser("shadow", help="what learned routing would have chosen (read-only; live routing unchanged)")
+    cch = css.add_parser("challenge", help="re-derive a retained receipt from its request (read-only; never edits it)")
+    cch.add_argument("--receipt", required=True); cch.add_argument("--request", required=True)
+    cpk = css.add_parser("package", help="selective-disclosure evidence package of a receipt (read-only)")
+    cpk.add_argument("--receipt", required=True); cpk.add_argument("--disclose", action="append", default=[])
     cm = css.add_parser("mission")
     cm.add_argument("--request", required=True, help="bounded cognition request JSON")
     cm.add_argument("--id", required=True, help="durable mission identity")
@@ -459,6 +463,14 @@ def main(argv=None) -> int:
                     data = {"competence": [{"method": k[0], "version": k[1], "geometry_key": k[2], **v}
                                            for k, v in competence(journal).items()],
                             "cells": cells(journal, registry), "authority_created": False}
+            elif args.cognition_cmd in ("challenge", "package"):
+                from greg.cognition import challenge as challenge_mod
+                receipt = json.loads(Path(args.receipt).read_text())
+                if args.cognition_cmd == "challenge":
+                    data = challenge_mod.challenge(receipt, json.loads(Path(args.request).read_text()))
+                else:
+                    pkg, salts = challenge_mod.package(receipt, args.disclose)
+                    data = {"package": pkg, "keep_private_salts": salts}
             elif args.cognition_cmd == "shadow":
                 from greg.cognition.shadow import shadow
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:

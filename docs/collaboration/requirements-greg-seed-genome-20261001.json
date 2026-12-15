@@ -1387,10 +1387,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A42)",
    "source_date": "2026-10-01",
    "intended_effect": "Challenge-resistant proof without compelled acceptance",
-   "interpretation": "Receipts are content-addressed and refutable; challenge workflow through existing receipt path is later",
+   "interpretation": "Receipts are content-addressed and refutable. greg/cognition/challenge.py adds a selective-disclosure package (withheld fields travel as salted SHA-256 commitments that a later reveal can be checked against), a challenge that re-derives a retained receipt through reason() and the independent falsifier (UPHELD / REFUTED / NOT_REPRODUCIBLE, never editing the receipt), and an institutional-response record (named actor, accepted / disputed with grounds / declined, process, date, appeal path, proof_compels_acceptance false). Read-only CLI: greg cognition challenge|package. Open: no external institution has received a package; a digest proves integrity, not truth.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome"
@@ -1400,16 +1400,20 @@
     "cortex/contracts.py",
     "cortex/memory.py",
     "greg/cognition/contracts.py",
-    "greg/cognition/settlement.py"
+    "greg/cognition/settlement.py",
+    "greg/cognition/challenge.py",
+    "greg/cli.py"
    ],
    "tests": [
-    "tests/integration/test_greg_cortex_mission.py"
+    "tests/integration/test_greg_cortex_mission.py",
+    "tests/unit/test_greg_cognition_challenge.py"
    ],
    "evidence_refs": [
-    "tests/evidence/greg-cortex-rehearsal/rehearsal-summary.json"
+    "tests/evidence/greg-cortex-rehearsal/rehearsal-summary.json",
+    "tests/evidence/greg-challenge-2026-12-15/record.json"
    ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P3 exit: idempotent settlement, corrections and provenance across restart",
+   "next_gate": "P9 institutional acceptance: a named outside actor receives a package and its response is recorded",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2466,25 +2470,36 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B24)",
    "source_date": "2026-10-01",
    "intended_effect": "Program synthesis and Capability Genesis",
-   "interpretation": "GREG genesis for installed software; cognitive genesis P7",
+   "interpretation": "P7 exit is met in the tested environment by two routes on the one mission path. Acquire: six functions formed from installed open-source packages (NetworkX, SciPy, OR-Tools) on a Mechanism Card, accepted only on GREG's own certificate. Build: a founder-signed mission whose check needs a function GREG lacks opens a deficit, a builder writes candidates, the held-out acceptance vectors (never shown to the builder) reject a wrong one, the right one runs in an isolated no-network interpreter, is registered read-only, and the ORIGINAL mission closes and survives restart. The test builder is deterministic; one live Claude Code build is retained as evidence. Open: search-based program synthesis without a model builder, and genesis of cognitive methods (new cortex organs) rather than functions.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "PARTIAL",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
     "N1 (VEPMC) remains the project-wide active node"
    ],
    "implementation_refs": [
+    "greg/genesis.py",
     "greg/builders.py",
     "greg/path.json"
    ],
    "tests": [
+    "tests/unit/test_greg_genesis_builder.py",
+    "tests/unit/test_greg_open_source_genesis.py",
+    "tests/unit/test_greg_assignment_genesis.py",
+    "tests/unit/test_greg_flow_genesis.py",
+    "tests/unit/test_greg_linear_genesis.py",
+    "tests/unit/test_greg_spanning_genesis.py",
     "tests/unit/test_developmental_inheritance.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-open-source-genesis-2026-10-01",
+    "tests/evidence/greg-open-source-genesis-2026-10-13",
+    "tests/evidence/greg-product/genesis-live-claude-code.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P7 exit: a bounded problem solved with a verified capability absent at mission start",
+   "next_gate": "P7 extension: genesis of a cognitive method (new organ) against a frozen family benchmark",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2642,25 +2657,28 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B30)",
    "source_date": "2026-10-01",
    "intended_effect": "Jurisdiction-aware metaconsensus",
-   "interpretation": "Reserved family",
+   "interpretation": "greg/cognition/verification.py metaconsensus() groups receipts by epistemic jurisdiction, reports a conflict when answers to the same question in the same class differ (three agreeing answers do not outvote one dissent), never infers dominance across questions or classes, keeps every strongest counterargument, and sends any legal, normative or institutional-acceptance receipt to human review. Open: jurisdiction here is epistemic class, not legal territory; territorial rules need sourced legal data.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "RESERVED_DISABLED",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
     "N1 (VEPMC) remains the project-wide active node"
    ],
    "implementation_refs": [
-    "cortex/genome.py",
-    "greg/cognition/catalog.py"
+    "greg/cognition/verification.py",
+    "greg/cognition/cortex.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_greg_metaconsensus.py",
+    "tests/unit/test_greg_cognition.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-challenge-2026-12-15/record.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P6 exit: one composition with measured net lift after overhead and correlated-failure analysis",
+   "next_gate": "P9 legal jurisdiction: territorial rules from sourced legal data, human-reviewed",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -3417,25 +3435,36 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B56)",
    "source_date": "2026-10-01",
    "intended_effect": "P7 capability genesis",
-   "interpretation": "P7",
+   "interpretation": "P7 exit is met in the tested environment by two routes on the one mission path. Acquire: six functions formed from installed open-source packages (NetworkX, SciPy, OR-Tools) on a Mechanism Card, accepted only on GREG's own certificate. Build: a founder-signed mission whose check needs a function GREG lacks opens a deficit, a builder writes candidates, the held-out acceptance vectors (never shown to the builder) reject a wrong one, the right one runs in an isolated no-network interpreter, is registered read-only, and the ORIGINAL mission closes and survives restart. The test builder is deterministic; one live Claude Code build is retained as evidence. Open: search-based program synthesis without a model builder, and genesis of cognitive methods (new cortex organs) rather than functions.",
    "canonical_owner": "Kernel records (greg/path.json, docs/)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "HORIZON",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
     "N1 (VEPMC) remains the project-wide active node"
    ],
    "implementation_refs": [
+    "greg/genesis.py",
     "greg/builders.py",
     "greg/path.json"
    ],
    "tests": [
+    "tests/unit/test_greg_genesis_builder.py",
+    "tests/unit/test_greg_open_source_genesis.py",
+    "tests/unit/test_greg_assignment_genesis.py",
+    "tests/unit/test_greg_flow_genesis.py",
+    "tests/unit/test_greg_linear_genesis.py",
+    "tests/unit/test_greg_spanning_genesis.py",
     "tests/unit/test_developmental_inheritance.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-open-source-genesis-2026-10-01",
+    "tests/evidence/greg-open-source-genesis-2026-10-13",
+    "tests/evidence/greg-product/genesis-live-claude-code.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P7 exit: a bounded problem solved with a verified capability absent at mission start",
+   "next_gate": "P7 extension: genesis of a cognitive method (new organ) against a frozen family benchmark",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },

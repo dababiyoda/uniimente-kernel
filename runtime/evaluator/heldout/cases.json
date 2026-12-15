@@ -1,0 +1,3501 @@
+[
+ {
+  "case_id": "h000",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "a",
+     "produces": [
+      "x"
+     ]
+    },
+    {
+     "consumes": [
+      "x"
+     ],
+     "organ_id": "b",
+     "produces": []
+    }
+   ],
+   "schemas": []
+  }
+ },
+ {
+  "case_id": "h001",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "x"
+     ],
+     "organ_id": "solo",
+     "produces": [
+      "x"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "idle",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "x"
+   ]
+  }
+ },
+ {
+  "case_id": "h002",
+  "expected": [
+   [
+    "p1",
+    "x",
+    "p2"
+   ],
+   [
+    "p1",
+    "x",
+    "q"
+   ],
+   [
+    "p2",
+    "x",
+    "q"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "p1",
+     "produces": [
+      "x",
+      "x"
+     ]
+    },
+    {
+     "consumes": [
+      "x"
+     ],
+     "organ_id": "p2",
+     "produces": [
+      "x"
+     ]
+    },
+    {
+     "consumes": [
+      "x",
+      "x"
+     ],
+     "organ_id": "q",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "x"
+   ]
+  }
+ },
+ {
+  "case_id": "h003",
+  "expected": [
+   [
+    "org0_2",
+    "c3",
+    "org0_3"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c0",
+      "c4"
+     ],
+     "organ_id": "org0_0",
+     "produces": [
+      "c4",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org0_1",
+     "produces": [
+      "c0",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org0_2",
+     "produces": [
+      "c3",
+      "c1",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c1",
+      "c2"
+     ],
+     "organ_id": "org0_3",
+     "produces": [
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c3"
+   ]
+  }
+ },
+ {
+  "case_id": "h004",
+  "expected": [
+   [
+    "org1_0",
+    "c2",
+    "org1_1"
+   ],
+   [
+    "org1_0",
+    "c2",
+    "org1_4"
+   ],
+   [
+    "org1_0",
+    "c2",
+    "org1_5"
+   ],
+   [
+    "org1_1",
+    "c0",
+    "org1_0"
+   ],
+   [
+    "org1_1",
+    "c0",
+    "org1_2"
+   ],
+   [
+    "org1_1",
+    "c0",
+    "org1_4"
+   ],
+   [
+    "org1_1",
+    "c0",
+    "org1_5"
+   ],
+   [
+    "org1_1",
+    "c2",
+    "org1_4"
+   ],
+   [
+    "org1_1",
+    "c2",
+    "org1_5"
+   ],
+   [
+    "org1_3",
+    "c0",
+    "org1_0"
+   ],
+   [
+    "org1_3",
+    "c0",
+    "org1_2"
+   ],
+   [
+    "org1_3",
+    "c0",
+    "org1_4"
+   ],
+   [
+    "org1_3",
+    "c0",
+    "org1_5"
+   ],
+   [
+    "org1_3",
+    "c2",
+    "org1_1"
+   ],
+   [
+    "org1_3",
+    "c2",
+    "org1_4"
+   ],
+   [
+    "org1_3",
+    "c2",
+    "org1_5"
+   ],
+   [
+    "org1_4",
+    "c0",
+    "org1_0"
+   ],
+   [
+    "org1_4",
+    "c0",
+    "org1_2"
+   ],
+   [
+    "org1_4",
+    "c0",
+    "org1_5"
+   ],
+   [
+    "org1_5",
+    "c0",
+    "org1_0"
+   ],
+   [
+    "org1_5",
+    "c0",
+    "org1_2"
+   ],
+   [
+    "org1_5",
+    "c0",
+    "org1_4"
+   ],
+   [
+    "org1_5",
+    "c2",
+    "org1_1"
+   ],
+   [
+    "org1_5",
+    "c2",
+    "org1_4"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org1_0",
+     "produces": [
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org1_1",
+     "produces": [
+      "c0",
+      "c1",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c1"
+     ],
+     "organ_id": "org1_2",
+     "produces": []
+    },
+    {
+     "consumes": [],
+     "organ_id": "org1_3",
+     "produces": [
+      "c0",
+      "c1",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org1_4",
+     "produces": [
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org1_5",
+     "produces": [
+      "c0",
+      "c1",
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h005",
+  "expected": [
+   [
+    "org2_0",
+    "c0",
+    "org2_1"
+   ],
+   [
+    "org2_0",
+    "c0",
+    "org2_2"
+   ],
+   [
+    "org2_0",
+    "c0",
+    "org2_5"
+   ],
+   [
+    "org2_1",
+    "c0",
+    "org2_2"
+   ],
+   [
+    "org2_1",
+    "c0",
+    "org2_5"
+   ],
+   [
+    "org2_1",
+    "c2",
+    "org2_2"
+   ],
+   [
+    "org2_1",
+    "c2",
+    "org2_3"
+   ],
+   [
+    "org2_2",
+    "c0",
+    "org2_1"
+   ],
+   [
+    "org2_2",
+    "c0",
+    "org2_5"
+   ],
+   [
+    "org2_2",
+    "c2",
+    "org2_1"
+   ],
+   [
+    "org2_2",
+    "c2",
+    "org2_3"
+   ],
+   [
+    "org2_3",
+    "c2",
+    "org2_1"
+   ],
+   [
+    "org2_3",
+    "c2",
+    "org2_2"
+   ],
+   [
+    "org2_4",
+    "c0",
+    "org2_1"
+   ],
+   [
+    "org2_4",
+    "c0",
+    "org2_2"
+   ],
+   [
+    "org2_4",
+    "c0",
+    "org2_5"
+   ],
+   [
+    "org2_4",
+    "c2",
+    "org2_1"
+   ],
+   [
+    "org2_4",
+    "c2",
+    "org2_2"
+   ],
+   [
+    "org2_4",
+    "c2",
+    "org2_3"
+   ],
+   [
+    "org2_5",
+    "c0",
+    "org2_1"
+   ],
+   [
+    "org2_5",
+    "c0",
+    "org2_2"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org2_0",
+     "produces": [
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c1",
+      "c2",
+      "c2"
+     ],
+     "organ_id": "org2_1",
+     "produces": [
+      "c2",
+      "c0",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c1",
+      "c2"
+     ],
+     "organ_id": "org2_2",
+     "produces": [
+      "c2",
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org2_3",
+     "produces": [
+      "c2",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org2_4",
+     "produces": [
+      "c1",
+      "c0",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c1"
+     ],
+     "organ_id": "org2_5",
+     "produces": [
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org2_6",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h006",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org3_0",
+     "produces": [
+      "c3",
+      "c6",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org3_1",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c2",
+    "c3",
+    "c4",
+    "c5",
+    "c6",
+    "c7"
+   ]
+  }
+ },
+ {
+  "case_id": "h007",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org4_0",
+     "produces": [
+      "c3",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org4_1",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c3",
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org4_2",
+     "produces": [
+      "c0",
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0"
+   ]
+  }
+ },
+ {
+  "case_id": "h008",
+  "expected": [
+   [
+    "org5_1",
+    "c3",
+    "org5_0"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c3",
+      "c1"
+     ],
+     "organ_id": "org5_0",
+     "produces": [
+      "c0",
+      "c1",
+      "c2",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org5_1",
+     "produces": [
+      "c2",
+      "c3",
+      "c1"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c2",
+    "c3",
+    "c4",
+    "c5"
+   ]
+  }
+ },
+ {
+  "case_id": "h009",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org6_0",
+     "produces": [
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org6_1",
+     "produces": [
+      "c0",
+      "c5",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org6_2",
+     "produces": [
+      "c6",
+      "c3",
+      "c0"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c4",
+    "c5",
+    "c6"
+   ]
+  }
+ },
+ {
+  "case_id": "h010",
+  "expected": [
+   [
+    "org7_0",
+    "c1",
+    "org7_2"
+   ],
+   [
+    "org7_0",
+    "c2",
+    "org7_3"
+   ],
+   [
+    "org7_1",
+    "c1",
+    "org7_0"
+   ],
+   [
+    "org7_1",
+    "c1",
+    "org7_2"
+   ],
+   [
+    "org7_1",
+    "c2",
+    "org7_3"
+   ],
+   [
+    "org7_4",
+    "c1",
+    "org7_0"
+   ],
+   [
+    "org7_4",
+    "c1",
+    "org7_2"
+   ],
+   [
+    "org7_5",
+    "c2",
+    "org7_3"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c0",
+      "c3",
+      "c1"
+     ],
+     "organ_id": "org7_0",
+     "produces": [
+      "c1",
+      "c2",
+      "c0",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org7_1",
+     "produces": [
+      "c1",
+      "c3",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c1"
+     ],
+     "organ_id": "org7_2",
+     "produces": [
+      "c0",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org7_3",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org7_4",
+     "produces": [
+      "c0",
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org7_5",
+     "produces": [
+      "c0",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org7_6",
+     "produces": [
+      "c3"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h011",
+  "expected": [
+   [
+    "org8_0",
+    "c0",
+    "org8_1"
+   ],
+   [
+    "org8_0",
+    "c0",
+    "org8_2"
+   ],
+   [
+    "org8_0",
+    "c1",
+    "org8_4"
+   ],
+   [
+    "org8_1",
+    "c0",
+    "org8_2"
+   ],
+   [
+    "org8_3",
+    "c0",
+    "org8_1"
+   ],
+   [
+    "org8_3",
+    "c0",
+    "org8_2"
+   ],
+   [
+    "org8_3",
+    "c3",
+    "org8_0"
+   ],
+   [
+    "org8_3",
+    "c3",
+    "org8_2"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org8_0",
+     "produces": [
+      "c2",
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org8_1",
+     "produces": [
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c0"
+     ],
+     "organ_id": "org8_2",
+     "produces": []
+    },
+    {
+     "consumes": [],
+     "organ_id": "org8_3",
+     "produces": [
+      "c2",
+      "c0",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org8_4",
+     "produces": []
+    },
+    {
+     "consumes": [],
+     "organ_id": "org8_5",
+     "produces": []
+    },
+    {
+     "consumes": [],
+     "organ_id": "org8_6",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c3"
+   ]
+  }
+ },
+ {
+  "case_id": "h012",
+  "expected": [
+   [
+    "org9_0",
+    "c0",
+    "org9_1"
+   ],
+   [
+    "org9_0",
+    "c4",
+    "org9_1"
+   ],
+   [
+    "org9_0",
+    "c4",
+    "org9_2"
+   ],
+   [
+    "org9_2",
+    "c0",
+    "org9_1"
+   ],
+   [
+    "org9_2",
+    "c2",
+    "org9_3"
+   ],
+   [
+    "org9_2",
+    "c2",
+    "org9_4"
+   ],
+   [
+    "org9_3",
+    "c0",
+    "org9_1"
+   ],
+   [
+    "org9_3",
+    "c1",
+    "org9_4"
+   ],
+   [
+    "org9_4",
+    "c1",
+    "org9_3"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org9_0",
+     "produces": [
+      "c3",
+      "c4",
+      "c0",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c4"
+     ],
+     "organ_id": "org9_1",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c5",
+      "c4"
+     ],
+     "organ_id": "org9_2",
+     "produces": [
+      "c0",
+      "c5",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c1"
+     ],
+     "organ_id": "org9_3",
+     "produces": [
+      "c1",
+      "c3",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c1"
+     ],
+     "organ_id": "org9_4",
+     "produces": [
+      "c3",
+      "c1"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c3",
+    "c4"
+   ]
+  }
+ },
+ {
+  "case_id": "h013",
+  "expected": [
+   [
+    "org10_0",
+    "c5",
+    "org10_1"
+   ],
+   [
+    "org10_0",
+    "c5",
+    "org10_2"
+   ],
+   [
+    "org10_0",
+    "c5",
+    "org10_3"
+   ],
+   [
+    "org10_1",
+    "c3",
+    "org10_2"
+   ],
+   [
+    "org10_3",
+    "c3",
+    "org10_2"
+   ],
+   [
+    "org10_3",
+    "c5",
+    "org10_0"
+   ],
+   [
+    "org10_3",
+    "c5",
+    "org10_1"
+   ],
+   [
+    "org10_3",
+    "c5",
+    "org10_2"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c5"
+     ],
+     "organ_id": "org10_0",
+     "produces": [
+      "c5",
+      "c1",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c5"
+     ],
+     "organ_id": "org10_1",
+     "produces": [
+      "c2",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c5",
+      "c1",
+      "c3"
+     ],
+     "organ_id": "org10_2",
+     "produces": [
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c5"
+     ],
+     "organ_id": "org10_3",
+     "produces": [
+      "c5",
+      "c4",
+      "c3"
+     ]
+    }
+   ],
+   "schemas": [
+    "c3",
+    "c4",
+    "c5"
+   ]
+  }
+ },
+ {
+  "case_id": "h014",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c5"
+     ],
+     "organ_id": "org11_0",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c4",
+      "c5"
+     ],
+     "organ_id": "org11_1",
+     "produces": [
+      "c4",
+      "c6"
+     ]
+    },
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org11_2",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c5",
+      "c3"
+     ],
+     "organ_id": "org11_3",
+     "produces": [
+      "c0",
+      "c5",
+      "c1",
+      "c0"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c4"
+   ]
+  }
+ },
+ {
+  "case_id": "h015",
+  "expected": [
+   [
+    "org12_3",
+    "c5",
+    "org12_1"
+   ],
+   [
+    "org12_4",
+    "c2",
+    "org12_0"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c2",
+      "c7"
+     ],
+     "organ_id": "org12_0",
+     "produces": [
+      "c2",
+      "c1",
+      "c7"
+     ]
+    },
+    {
+     "consumes": [
+      "c5",
+      "c3"
+     ],
+     "organ_id": "org12_1",
+     "produces": [
+      "c0",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c7",
+      "c6",
+      "c3",
+      "c6"
+     ],
+     "organ_id": "org12_2",
+     "produces": [
+      "c6",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c4",
+      "c6"
+     ],
+     "organ_id": "org12_3",
+     "produces": [
+      "c6",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c7",
+      "c1"
+     ],
+     "organ_id": "org12_4",
+     "produces": [
+      "c2",
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c2",
+    "c5"
+   ]
+  }
+ },
+ {
+  "case_id": "h016",
+  "expected": [
+   [
+    "org13_0",
+    "c2",
+    "org13_2"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c6",
+      "c2"
+     ],
+     "organ_id": "org13_0",
+     "produces": [
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c4"
+     ],
+     "organ_id": "org13_1",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c4",
+      "c2"
+     ],
+     "organ_id": "org13_2",
+     "produces": [
+      "c0",
+      "c1"
+     ]
+    }
+   ],
+   "schemas": [
+    "c2",
+    "c3",
+    "c5",
+    "c7"
+   ]
+  }
+ },
+ {
+  "case_id": "h017",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c4",
+      "c7",
+      "c6"
+     ],
+     "organ_id": "org14_0",
+     "produces": [
+      "c5",
+      "c1",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c6",
+      "c0"
+     ],
+     "organ_id": "org14_1",
+     "produces": [
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c6",
+      "c7",
+      "c1",
+      "c5"
+     ],
+     "organ_id": "org14_2",
+     "produces": [
+      "c5",
+      "c7"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c6",
+      "c5"
+     ],
+     "organ_id": "org14_3",
+     "produces": [
+      "c5",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [
+      "c7",
+      "c4",
+      "c6"
+     ],
+     "organ_id": "org14_4",
+     "produces": [
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c5"
+     ],
+     "organ_id": "org14_5",
+     "produces": [
+      "c7"
+     ]
+    }
+   ],
+   "schemas": [
+    "c2",
+    "c6"
+   ]
+  }
+ },
+ {
+  "case_id": "h018",
+  "expected": [
+   [
+    "org15_0",
+    "c0",
+    "org15_1"
+   ],
+   [
+    "org15_0",
+    "c2",
+    "org15_1"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org15_0",
+     "produces": [
+      "c2",
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c2",
+      "c3"
+     ],
+     "organ_id": "org15_1",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c3"
+   ]
+  }
+ },
+ {
+  "case_id": "h019",
+  "expected": [
+   [
+    "org16_0",
+    "c1",
+    "org16_1"
+   ],
+   [
+    "org16_0",
+    "c1",
+    "org16_2"
+   ],
+   [
+    "org16_0",
+    "c1",
+    "org16_3"
+   ],
+   [
+    "org16_2",
+    "c2",
+    "org16_0"
+   ],
+   [
+    "org16_2",
+    "c2",
+    "org16_4"
+   ],
+   [
+    "org16_3",
+    "c2",
+    "org16_0"
+   ],
+   [
+    "org16_3",
+    "c2",
+    "org16_4"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c2",
+      "c1",
+      "c7"
+     ],
+     "organ_id": "org16_0",
+     "produces": [
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org16_1",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c6",
+      "c1"
+     ],
+     "organ_id": "org16_2",
+     "produces": [
+      "c2",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c7",
+      "c1"
+     ],
+     "organ_id": "org16_3",
+     "produces": [
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c6"
+     ],
+     "organ_id": "org16_4",
+     "produces": [
+      "c6"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c2",
+    "c3",
+    "c4",
+    "c7"
+   ]
+  }
+ },
+ {
+  "case_id": "h020",
+  "expected": [
+   [
+    "org17_2",
+    "c4",
+    "org17_6"
+   ],
+   [
+    "org17_4",
+    "c4",
+    "org17_6"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org17_0",
+     "produces": [
+      "c5",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org17_1",
+     "produces": [
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org17_2",
+     "produces": [
+      "c4",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org17_3",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c3",
+      "c0"
+     ],
+     "organ_id": "org17_4",
+     "produces": [
+      "c4",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org17_5",
+     "produces": [
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c0",
+      "c4"
+     ],
+     "organ_id": "org17_6",
+     "produces": [
+      "c2",
+      "c0"
+     ]
+    }
+   ],
+   "schemas": [
+    "c4"
+   ]
+  }
+ },
+ {
+  "case_id": "h021",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c0",
+      "c2"
+     ],
+     "organ_id": "org18_0",
+     "produces": [
+      "c0",
+      "c3",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org18_1",
+     "produces": [
+      "c3",
+      "c3"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h022",
+  "expected": [
+   [
+    "org19_2",
+    "c1",
+    "org19_0"
+   ],
+   [
+    "org19_2",
+    "c3",
+    "org19_0"
+   ],
+   [
+    "org19_2",
+    "c3",
+    "org19_1"
+   ],
+   [
+    "org19_3",
+    "c1",
+    "org19_0"
+   ],
+   [
+    "org19_3",
+    "c3",
+    "org19_0"
+   ],
+   [
+    "org19_3",
+    "c3",
+    "org19_1"
+   ],
+   [
+    "org19_3",
+    "c3",
+    "org19_2"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c1",
+      "c3"
+     ],
+     "organ_id": "org19_0",
+     "produces": [
+      "c5",
+      "c0",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c0"
+     ],
+     "organ_id": "org19_1",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org19_2",
+     "produces": [
+      "c3",
+      "c4",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org19_3",
+     "produces": [
+      "c1",
+      "c4",
+      "c3"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c3"
+   ]
+  }
+ },
+ {
+  "case_id": "h023",
+  "expected": [
+   [
+    "org20_1",
+    "c2",
+    "org20_3"
+   ],
+   [
+    "org20_1",
+    "c2",
+    "org20_4"
+   ],
+   [
+    "org20_3",
+    "c4",
+    "org20_0"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c4"
+     ],
+     "organ_id": "org20_0",
+     "produces": [
+      "c4",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org20_1",
+     "produces": [
+      "c5",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org20_2",
+     "produces": [
+      "c6"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c2"
+     ],
+     "organ_id": "org20_3",
+     "produces": [
+      "c5",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c1"
+     ],
+     "organ_id": "org20_4",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c3",
+    "c4",
+    "c6"
+   ]
+  }
+ },
+ {
+  "case_id": "h024",
+  "expected": [
+   [
+    "org21_0",
+    "c5",
+    "org21_3"
+   ],
+   [
+    "org21_1",
+    "c0",
+    "org21_3"
+   ],
+   [
+    "org21_1",
+    "c2",
+    "org21_3"
+   ],
+   [
+    "org21_2",
+    "c2",
+    "org21_3"
+   ],
+   [
+    "org21_3",
+    "c1",
+    "org21_2"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org21_0",
+     "produces": [
+      "c5",
+      "c6"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org21_1",
+     "produces": [
+      "c0",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org21_2",
+     "produces": [
+      "c4",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c5",
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org21_3",
+     "produces": [
+      "c1",
+      "c0",
+      "c4"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c3",
+    "c4",
+    "c5"
+   ]
+  }
+ },
+ {
+  "case_id": "h025",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org22_0",
+     "produces": [
+      "c4",
+      "c2",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org22_1",
+     "produces": [
+      "c0",
+      "c5"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c2",
+    "c3"
+   ]
+  }
+ },
+ {
+  "case_id": "h026",
+  "expected": [
+   [
+    "org23_0",
+    "c1",
+    "org23_1"
+   ],
+   [
+    "org23_1",
+    "c4",
+    "org23_0"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c4",
+      "c1"
+     ],
+     "organ_id": "org23_0",
+     "produces": [
+      "c1",
+      "c0",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c3"
+     ],
+     "organ_id": "org23_1",
+     "produces": [
+      "c3",
+      "c4",
+      "c2",
+      "c3"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c4"
+   ]
+  }
+ },
+ {
+  "case_id": "h027",
+  "expected": [
+   [
+    "org24_0",
+    "c0",
+    "org24_3"
+   ],
+   [
+    "org24_0",
+    "c0",
+    "org24_4"
+   ],
+   [
+    "org24_1",
+    "c0",
+    "org24_3"
+   ],
+   [
+    "org24_1",
+    "c0",
+    "org24_4"
+   ],
+   [
+    "org24_1",
+    "c3",
+    "org24_0"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org24_0",
+     "produces": [
+      "c3",
+      "c4",
+      "c0",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c7",
+      "c4"
+     ],
+     "organ_id": "org24_1",
+     "produces": [
+      "c3",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c6"
+     ],
+     "organ_id": "org24_2",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org24_3",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c2",
+      "c7",
+      "c0"
+     ],
+     "organ_id": "org24_4",
+     "produces": [
+      "c1",
+      "c5"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c3",
+    "c5",
+    "c6",
+    "c7"
+   ]
+  }
+ },
+ {
+  "case_id": "h028",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c1",
+      "c5",
+      "c4",
+      "c3"
+     ],
+     "organ_id": "org25_0",
+     "produces": [
+      "c3",
+      "c5",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c6",
+      "c4",
+      "c1",
+      "c4"
+     ],
+     "organ_id": "org25_1",
+     "produces": [
+      "c4"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c7"
+     ],
+     "organ_id": "org25_2",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c5",
+      "c7",
+      "c2"
+     ],
+     "organ_id": "org25_3",
+     "produces": [
+      "c2",
+      "c5"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c3"
+   ]
+  }
+ },
+ {
+  "case_id": "h029",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c5",
+      "c7",
+      "c0"
+     ],
+     "organ_id": "org26_0",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c4",
+      "c5",
+      "c7"
+     ],
+     "organ_id": "org26_1",
+     "produces": [
+      "c6"
+     ]
+    },
+    {
+     "consumes": [
+      "c4",
+      "c1",
+      "c6"
+     ],
+     "organ_id": "org26_2",
+     "produces": []
+    },
+    {
+     "consumes": [],
+     "organ_id": "org26_3",
+     "produces": [
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c4",
+      "c1",
+      "c7"
+     ],
+     "organ_id": "org26_4",
+     "produces": [
+      "c6",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c5"
+     ],
+     "organ_id": "org26_5",
+     "produces": [
+      "c3",
+      "c3"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c2",
+    "c4"
+   ]
+  }
+ },
+ {
+  "case_id": "h030",
+  "expected": [
+   [
+    "org27_0",
+    "c0",
+    "org27_3"
+   ],
+   [
+    "org27_0",
+    "c0",
+    "org27_5"
+   ],
+   [
+    "org27_0",
+    "c0",
+    "org27_6"
+   ],
+   [
+    "org27_0",
+    "c1",
+    "org27_3"
+   ],
+   [
+    "org27_0",
+    "c2",
+    "org27_3"
+   ],
+   [
+    "org27_1",
+    "c1",
+    "org27_3"
+   ],
+   [
+    "org27_1",
+    "c6",
+    "org27_3"
+   ],
+   [
+    "org27_1",
+    "c6",
+    "org27_4"
+   ],
+   [
+    "org27_2",
+    "c0",
+    "org27_3"
+   ],
+   [
+    "org27_2",
+    "c0",
+    "org27_5"
+   ],
+   [
+    "org27_2",
+    "c0",
+    "org27_6"
+   ],
+   [
+    "org27_2",
+    "c2",
+    "org27_3"
+   ],
+   [
+    "org27_2",
+    "c6",
+    "org27_1"
+   ],
+   [
+    "org27_2",
+    "c6",
+    "org27_3"
+   ],
+   [
+    "org27_2",
+    "c6",
+    "org27_4"
+   ],
+   [
+    "org27_3",
+    "c0",
+    "org27_5"
+   ],
+   [
+    "org27_3",
+    "c0",
+    "org27_6"
+   ],
+   [
+    "org27_3",
+    "c3",
+    "org27_2"
+   ],
+   [
+    "org27_3",
+    "c3",
+    "org27_6"
+   ],
+   [
+    "org27_3",
+    "c6",
+    "org27_1"
+   ],
+   [
+    "org27_3",
+    "c6",
+    "org27_4"
+   ],
+   [
+    "org27_4",
+    "c1",
+    "org27_3"
+   ],
+   [
+    "org27_4",
+    "c2",
+    "org27_3"
+   ],
+   [
+    "org27_5",
+    "c4",
+    "org27_4"
+   ],
+   [
+    "org27_5",
+    "c5",
+    "org27_2"
+   ],
+   [
+    "org27_5",
+    "c5",
+    "org27_6"
+   ],
+   [
+    "org27_6",
+    "c0",
+    "org27_3"
+   ],
+   [
+    "org27_6",
+    "c0",
+    "org27_5"
+   ],
+   [
+    "org27_6",
+    "c1",
+    "org27_3"
+   ],
+   [
+    "org27_6",
+    "c2",
+    "org27_3"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org27_0",
+     "produces": [
+      "c2",
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c6"
+     ],
+     "organ_id": "org27_1",
+     "produces": [
+      "c6",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c5",
+      "c3"
+     ],
+     "organ_id": "org27_2",
+     "produces": [
+      "c0",
+      "c6",
+      "c2",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c6",
+      "c2",
+      "c1",
+      "c0"
+     ],
+     "organ_id": "org27_3",
+     "produces": [
+      "c0",
+      "c3",
+      "c6"
+     ]
+    },
+    {
+     "consumes": [
+      "c4",
+      "c6"
+     ],
+     "organ_id": "org27_4",
+     "produces": [
+      "c1",
+      "c4",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c5"
+     ],
+     "organ_id": "org27_5",
+     "produces": [
+      "c5",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c5",
+      "c0"
+     ],
+     "organ_id": "org27_6",
+     "produces": [
+      "c2",
+      "c0",
+      "c1",
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c3",
+    "c4",
+    "c5",
+    "c6"
+   ]
+  }
+ },
+ {
+  "case_id": "h031",
+  "expected": [
+   [
+    "org28_3",
+    "c1",
+    "org28_1"
+   ],
+   [
+    "org28_3",
+    "c1",
+    "org28_4"
+   ],
+   [
+    "org28_3",
+    "c1",
+    "org28_5"
+   ],
+   [
+    "org28_4",
+    "c1",
+    "org28_1"
+   ],
+   [
+    "org28_4",
+    "c1",
+    "org28_5"
+   ],
+   [
+    "org28_5",
+    "c1",
+    "org28_1"
+   ],
+   [
+    "org28_5",
+    "c1",
+    "org28_4"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org28_0",
+     "produces": [
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org28_1",
+     "produces": [
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org28_2",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c5",
+      "c3"
+     ],
+     "organ_id": "org28_3",
+     "produces": [
+      "c1",
+      "c0",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org28_4",
+     "produces": [
+      "c1",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org28_5",
+     "produces": [
+      "c0",
+      "c1"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h032",
+  "expected": [
+   [
+    "org29_2",
+    "c4",
+    "org29_3"
+   ],
+   [
+    "org29_2",
+    "c4",
+    "org29_5"
+   ],
+   [
+    "org29_2",
+    "c4",
+    "org29_6"
+   ],
+   [
+    "org29_3",
+    "c5",
+    "org29_1"
+   ],
+   [
+    "org29_3",
+    "c5",
+    "org29_4"
+   ],
+   [
+    "org29_4",
+    "c5",
+    "org29_1"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org29_0",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c2",
+      "c5",
+      "c3",
+      "c7"
+     ],
+     "organ_id": "org29_1",
+     "produces": [
+      "c7"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c3",
+      "c6"
+     ],
+     "organ_id": "org29_2",
+     "produces": [
+      "c4",
+      "c1",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c4",
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org29_3",
+     "produces": [
+      "c5",
+      "c2",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c5"
+     ],
+     "organ_id": "org29_4",
+     "produces": [
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c2",
+      "c4"
+     ],
+     "organ_id": "org29_5",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c4",
+      "c2",
+      "c3"
+     ],
+     "organ_id": "org29_6",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c4",
+    "c5",
+    "c6",
+    "c7"
+   ]
+  }
+ },
+ {
+  "case_id": "h033",
+  "expected": [
+   [
+    "org30_2",
+    "c3",
+    "org30_3"
+   ],
+   [
+    "org30_2",
+    "c3",
+    "org30_4"
+   ],
+   [
+    "org30_3",
+    "c1",
+    "org30_5"
+   ],
+   [
+    "org30_3",
+    "c3",
+    "org30_4"
+   ],
+   [
+    "org30_4",
+    "c5",
+    "org30_1"
+   ],
+   [
+    "org30_4",
+    "c5",
+    "org30_5"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org30_0",
+     "produces": [
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c7",
+      "c5",
+      "c6"
+     ],
+     "organ_id": "org30_1",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org30_2",
+     "produces": [
+      "c2",
+      "c0",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c3",
+      "c6",
+      "c1"
+     ],
+     "organ_id": "org30_3",
+     "produces": [
+      "c3",
+      "c1",
+      "c6"
+     ]
+    },
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org30_4",
+     "produces": [
+      "c5",
+      "c0",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c5"
+     ],
+     "organ_id": "org30_5",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c7"
+     ],
+     "organ_id": "org30_6",
+     "produces": [
+      "c6"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c3",
+    "c4",
+    "c5"
+   ]
+  }
+ },
+ {
+  "case_id": "h034",
+  "expected": [
+   [
+    "org31_0",
+    "c0",
+    "org31_1"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org31_0",
+     "produces": [
+      "c0",
+      "c1",
+      "c2",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c3"
+     ],
+     "organ_id": "org31_1",
+     "produces": [
+      "c0",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c4"
+     ],
+     "organ_id": "org31_2",
+     "produces": [
+      "c4",
+      "c4"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2",
+    "c3",
+    "c4"
+   ]
+  }
+ },
+ {
+  "case_id": "h035",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c0",
+      "c5",
+      "c6"
+     ],
+     "organ_id": "org32_0",
+     "produces": [
+      "c0",
+      "c3",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c2"
+     ],
+     "organ_id": "org32_1",
+     "produces": [
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c1",
+    "c2",
+    "c3",
+    "c5",
+    "c7"
+   ]
+  }
+ },
+ {
+  "case_id": "h036",
+  "expected": [
+   [
+    "org33_3",
+    "c5",
+    "org33_1"
+   ],
+   [
+    "org33_3",
+    "c5",
+    "org33_5"
+   ],
+   [
+    "org33_5",
+    "c5",
+    "org33_1"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c7",
+      "c6"
+     ],
+     "organ_id": "org33_0",
+     "produces": [
+      "c0",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c5",
+      "c1"
+     ],
+     "organ_id": "org33_1",
+     "produces": [
+      "c4",
+      "c0",
+      "c7",
+      "c4"
+     ]
+    },
+    {
+     "consumes": [
+      "c6",
+      "c1"
+     ],
+     "organ_id": "org33_2",
+     "produces": [
+      "c4",
+      "c6"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org33_3",
+     "produces": [
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c4",
+      "c7"
+     ],
+     "organ_id": "org33_4",
+     "produces": [
+      "c1",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c6",
+      "c2",
+      "c4",
+      "c5"
+     ],
+     "organ_id": "org33_5",
+     "produces": [
+      "c5",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org33_6",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c5"
+   ]
+  }
+ },
+ {
+  "case_id": "h037",
+  "expected": [
+   [
+    "org34_1",
+    "c2",
+    "org34_0"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c2",
+      "c1",
+      "c0"
+     ],
+     "organ_id": "org34_0",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c1",
+      "c0"
+     ],
+     "organ_id": "org34_1",
+     "produces": [
+      "c2",
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h038",
+  "expected": [
+   [
+    "org35_0",
+    "c0",
+    "org35_1"
+   ],
+   [
+    "org35_0",
+    "c0",
+    "org35_2"
+   ],
+   [
+    "org35_0",
+    "c0",
+    "org35_4"
+   ],
+   [
+    "org35_0",
+    "c0",
+    "org35_5"
+   ],
+   [
+    "org35_2",
+    "c0",
+    "org35_0"
+   ],
+   [
+    "org35_2",
+    "c0",
+    "org35_1"
+   ],
+   [
+    "org35_2",
+    "c0",
+    "org35_4"
+   ],
+   [
+    "org35_2",
+    "c0",
+    "org35_5"
+   ],
+   [
+    "org35_2",
+    "c1",
+    "org35_0"
+   ],
+   [
+    "org35_2",
+    "c1",
+    "org35_3"
+   ],
+   [
+    "org35_2",
+    "c1",
+    "org35_4"
+   ],
+   [
+    "org35_2",
+    "c1",
+    "org35_5"
+   ],
+   [
+    "org35_2",
+    "c2",
+    "org35_0"
+   ],
+   [
+    "org35_2",
+    "c2",
+    "org35_4"
+   ],
+   [
+    "org35_3",
+    "c2",
+    "org35_0"
+   ],
+   [
+    "org35_3",
+    "c2",
+    "org35_4"
+   ],
+   [
+    "org35_4",
+    "c0",
+    "org35_0"
+   ],
+   [
+    "org35_4",
+    "c0",
+    "org35_1"
+   ],
+   [
+    "org35_4",
+    "c0",
+    "org35_2"
+   ],
+   [
+    "org35_4",
+    "c0",
+    "org35_5"
+   ],
+   [
+    "org35_5",
+    "c2",
+    "org35_0"
+   ],
+   [
+    "org35_5",
+    "c2",
+    "org35_4"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c1",
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org35_0",
+     "produces": [
+      "c0",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org35_1",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c0"
+     ],
+     "organ_id": "org35_2",
+     "produces": [
+      "c0",
+      "c2",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c1"
+     ],
+     "organ_id": "org35_3",
+     "produces": [
+      "c2"
+     ]
+    },
+    {
+     "consumes": [
+      "c0",
+      "c2",
+      "c1",
+      "c0"
+     ],
+     "organ_id": "org35_4",
+     "produces": [
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c0"
+     ],
+     "organ_id": "org35_5",
+     "produces": [
+      "c2",
+      "c2"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c1",
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h039",
+  "expected": [],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c2",
+      "c1",
+      "c0",
+      "c5"
+     ],
+     "organ_id": "org36_0",
+     "produces": [
+      "c5",
+      "c2",
+      "c5"
+     ]
+    },
+    {
+     "consumes": [
+      "c6",
+      "c3"
+     ],
+     "organ_id": "org36_1",
+     "produces": [
+      "c1",
+      "c7"
+     ]
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c5"
+   ]
+  }
+ },
+ {
+  "case_id": "h040",
+  "expected": [
+   [
+    "org37_0",
+    "c2",
+    "org37_2"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [],
+     "organ_id": "org37_0",
+     "produces": [
+      "c2",
+      "c2"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org37_1",
+     "produces": [
+      "c1",
+      "c3",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [
+      "c2",
+      "c0"
+     ],
+     "organ_id": "org37_2",
+     "produces": [
+      "c3",
+      "c1"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org37_3",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c2"
+   ]
+  }
+ },
+ {
+  "case_id": "h041",
+  "expected": [
+   [
+    "org38_0",
+    "c0",
+    "org38_5"
+   ],
+   [
+    "org38_0",
+    "c4",
+    "org38_1"
+   ],
+   [
+    "org38_0",
+    "c4",
+    "org38_5"
+   ],
+   [
+    "org38_0",
+    "c4",
+    "org38_6"
+   ],
+   [
+    "org38_1",
+    "c0",
+    "org38_5"
+   ],
+   [
+    "org38_1",
+    "c3",
+    "org38_0"
+   ],
+   [
+    "org38_2",
+    "c3",
+    "org38_0"
+   ],
+   [
+    "org38_2",
+    "c5",
+    "org38_0"
+   ],
+   [
+    "org38_2",
+    "c5",
+    "org38_1"
+   ],
+   [
+    "org38_2",
+    "c5",
+    "org38_3"
+   ],
+   [
+    "org38_2",
+    "c5",
+    "org38_4"
+   ],
+   [
+    "org38_3",
+    "c0",
+    "org38_5"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c5",
+      "c3",
+      "c4"
+     ],
+     "organ_id": "org38_0",
+     "produces": [
+      "c4",
+      "c1",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c1",
+      "c4",
+      "c5"
+     ],
+     "organ_id": "org38_1",
+     "produces": [
+      "c3",
+      "c7",
+      "c0"
+     ]
+    },
+    {
+     "consumes": [],
+     "organ_id": "org38_2",
+     "produces": [
+      "c5",
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c5",
+      "c1"
+     ],
+     "organ_id": "org38_3",
+     "produces": [
+      "c0"
+     ]
+    },
+    {
+     "consumes": [
+      "c5"
+     ],
+     "organ_id": "org38_4",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c4",
+      "c0",
+      "c7"
+     ],
+     "organ_id": "org38_5",
+     "produces": []
+    },
+    {
+     "consumes": [
+      "c4"
+     ],
+     "organ_id": "org38_6",
+     "produces": []
+    }
+   ],
+   "schemas": [
+    "c0",
+    "c3",
+    "c4",
+    "c5",
+    "c6"
+   ]
+  }
+ },
+ {
+  "case_id": "h042",
+  "expected": [
+   [
+    "org39_0",
+    "c3",
+    "org39_1"
+   ],
+   [
+    "org39_1",
+    "c3",
+    "org39_0"
+   ]
+  ],
+  "input": {
+   "organs": [
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org39_0",
+     "produces": [
+      "c3"
+     ]
+    },
+    {
+     "consumes": [
+      "c3"
+     ],
+     "organ_id": "org39_1",
+     "produces": [
+      "c3",
+      "c0",
+      "c1"
+     ]
+    }
+   ],
+   "schemas": [
+    "c2",
+    "c3"
+   ]
+  }
+ }
+]

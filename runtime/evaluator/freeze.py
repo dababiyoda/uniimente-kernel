@@ -26,15 +26,30 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 #: Files whose content defines the evaluation. Held-out cases are excluded on
 #: purpose: their *existence* is asserted, their content is never read here, and
 #: hashing them would put their digest in a file candidates can see.
-FROZEN_MEMBERS = ("isolation.py", "chamber.sh", "hostile_probe.sh", "freeze.py")
+FROZEN_MEMBERS = ("isolation.py", "chamber.sh", "hostile_probe.sh", "freeze.py",
+                  "heldout_gen.py", "protected_eval.py", "heldout/cases.json")
+
+#: AMENDMENT 1 (2026-12-15), made visibly and BEFORE any candidate existed:
+#: the protected evaluator, the held-out generator and the held-out cases joined
+#: the frozen set. The original note below said held-out content should not be
+#: hashed because the digest would sit "in a file candidates can see". That
+#: concern does not survive measurement: candidates execute in the chamber,
+#: which is proven unable to read the repository at all. A sha256 reveals
+#: nothing about the answers, and WITHOUT it the cases could be retuned after
+#: candidates were generated — the exact failure condition 3 exists to prevent.
+#: So the cases are committed to, not merely asserted to exist.
+FROZEN_AT = "2026-12-15T00:00:00Z"
 
 #: Recorded digests. Empty until frozen; ``verify()`` reports NOT_FROZEN rather
 #: than passing vacuously, because an empty expectation matches nothing and
 #: would otherwise read as agreement.
 FROZEN_DIGESTS: dict[str, str] = {
     "chamber.sh": "e314bb46e1e0461a40d1450e1b4af42c0c64cd3fddbc9ada4a3065a1bab349bb",
+    "heldout/cases.json": "fd19c72c51b181e03bfaf9ed9a42454fd0f1e5d2c4befb2a6f3fae15a16100d6",
+    "heldout_gen.py": "3763853ba98d6d8beac30907c12abfae3ef0e158771e88f5393f754003f00195",
     "hostile_probe.sh": "48f474d3dead67ed367183d315aaa8d515792595de601a3eb2fb45a5534edd35",
     "isolation.py": "c799d550fccbb0d7e0b7591a5f70f9c64337449f14ebf56d1a4a6d5ce124da5c",
+    "protected_eval.py": "35b0370d4ab7dcb20400de70271992fede8f1453f9cf1ff6aea9c5eb19702505",
 }
 
 

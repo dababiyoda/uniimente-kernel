@@ -1,0 +1,209 @@
+{
+  "decision_id": "DELIB-20261215-RESOLUTION-BOUNDED",
+  "title": "The resolution ask names the input the compiler lacks, carries the bounded answer, and prepares a successor that can run",
+  "problem": "Joining #340 (abstention-to-resolution) with #402 (compile.bounds) on a real Body: a staffing mission lacking max_wait_probability was asked for 'claim' (the cortex part of the prediction class); the ask ignored the bounded answer; and the prepared successor kept bounds for the supplied input, which the compiler refuses.",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 1: \"identify the missing fact that would change the decision ... calculate a range ... or give a conditional recommendation and say what would overturn it\"",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION",
+    "INTENT-0030"
+  ],
+  "baseline": "#340 at c7c818c2 merged with #402 at 30ad9f13.",
+  "alternatives": [
+    {
+      "name": "Ask the founder to choose the bound's midpoint",
+      "description": "Prefill the supplied value with the range midpoint when the answer does not depend on it.",
+      "advantages": [
+        "No founder value needed"
+      ],
+      "disadvantages": [
+        "GREG would state a value only the founder holds; the finding is sampled, not proved"
+      ],
+      "revival_evidence": "a founder decision that a declared range authorizes a value inside it"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "The founder is asked the wrong question, and the successor fails on the right one.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "Item 1's 'one precise question' is violated for partly supplied compile requests"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "The one question is now the precise one, with what the answer depends on.",
+      "material_concerns": [
+        "GREG never fills in the founder's value"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_resolution_bounded.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "resolution.from_compile reads the compiler's own missing inputs when the request is partly supplied; _successor drops the bound it replaces.",
+      "material_concerns": [
+        "Empty requests still ask the cortex part"
+      ],
+      "evidence_refs": [
+        "greg/cognition/resolution.py",
+        "greg/missions.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "6 mutants, each caught.",
+      "material_concerns": [
+        "Partly supplied detection relies on the catalogued input sets"
+      ],
+      "evidence_refs": [
+        "scripts/ci/check_resolution_bounded_mutants.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "No new ask kinds; one ask, as before.",
+      "material_concerns": [
+        "Recommendation length"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_resolution_bounded.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "The resolution stays unverified and authority-free; the signed successor is the founder's.",
+      "material_concerns": [
+        "No new authority"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_resolution_bounded.py::test_a_range_the_answer_depends_on_names_what_would_overturn_it"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "A partly supplied staffing request asks for max_wait_probability, not claim",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_resolution_bounded.py::test_a_partly_supplied_request_asks_for_the_input_the_compiler_named",
+      "finding": "fails on the baseline (asked for claim), passes after"
+    },
+    {
+      "claim": "With bounds the ask says whether the value matters, and the signed successor closes ACHIEVED",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_resolution_bounded.py::test_a_range_the_answer_does_not_depend_on_is_said_and_the_signed_successor_answers",
+      "finding": "fails on the baseline, passes after"
+    },
+    {
+      "claim": "#340's and #402's suites are unchanged",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_resolution.py, test_greg_bounded_unknown.py, test_greg_cognition_genesis.py, test_greg_compile_unanswered.py, test_greg_competency_compiler.py",
+      "finding": "225 passed"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "The bounded finding is sampled for non-integer ranges",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_bounded_unknown.py",
+      "finding": "the recommendation quotes the coverage line, including what was not computed"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "One precise question, and a prepared answer path that runs.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The founder is asked for the value the method lacks",
+        "amplified_value": "No signed successor that answers a different problem"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "A stable bounded finding might be read as permission to skip the founder",
+        "severity": "medium",
+        "response_type": "protective",
+        "redesigned_response": "the founder still supplies the value; the finding only says it does not matter within the computed points"
+      }
+    ],
+    "comparisons": {
+      "baseline": "ask for the cortex part",
+      "do_nothing": "the same",
+      "simplest_viable_alternative": "read the compiler's own missing inputs (chosen)",
+      "strongest_competing_architecture": "carry the full request data into the receipt",
+      "reversible_experiment": "revert the branch"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Prefill the midpoint",
+        "rejection_reason": "GREG would state a founder-held value",
+        "revival_evidence": "founder decision"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked the founder's value being filled in, the successor failing, and empty requests.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "A method missing from the catalogue cannot be judged partly supplied",
+        "strengthening_response": "falls back to the previous behaviour"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "resolved",
+        "rationale": "founder_supplies is unchanged; the tests assert one ask and the founder-supplied value",
+        "owner": "GREG maintainers",
+        "review_trigger": "Any change to founder_supplies"
+      }
+    ],
+    "final_design": "from_compile asks for the compiler's lacking inputs when the request is partly supplied, preferring the bounded unknown, and attaches the bounded finding; _resolution_ask quotes it; _successor drops the bound on the supplied input.",
+    "residual_risks": [
+      {
+        "risk": "Several bounded inputs are refused by #402",
+        "owner": "GREG cognition maintainers",
+        "mitigation": "one unknown at a time",
+        "review_trigger": "a mission lacking two inputs"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Behavioural change for missions with partly supplied compile requests. Needs #402. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "GREG fills in a founder-held value",
+    "The signed successor fails on the founder's answer"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

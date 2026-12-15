@@ -136,18 +136,51 @@ def from_compile(receipt: dict) -> dict | None:
                                declare=fits[0], declared=declared)
         return _resolution("FORM", f"no catalogued method answers {deficit.get('function')}")
     if state == "ABSTAIN" and receipt.get("missing_information") and declared:
+        lacking = sorted((m for m in receipt["missing_information"] if isinstance(m, dict) and m.get("missing_inputs")),
+                         key=lambda m: len(m["missing_inputs"]))
+        bounded = _bounded(receipt.get("bounded_answer"))
+        if bounded:
+            lacking.sort(key=lambda m: m["missing_inputs"] != [bounded["unknown"]])
+        partly = [m for m in lacking if _partly_supplied(m)]
+        if partly:
+            # the request carries some of a method's inputs: the compiler listed only what it lacks, and that is
+            # the question (the cortex part of the declared class would ask for a different problem)
+            why = f"{partly[0].get('method')} answers {declared} and lacks {partly[0]['missing_inputs']}"
+            if bounded:
+                why += (f"; across the declared range {bounded['range']} the answer "
+                        + ("changes: " + bounded["would_overturn"] if bounded["answer_depends"] else
+                           "is the same at every computed value"))
+            return _resolution("SUPPLY_INPUTS", why, inputs=list(partly[0]["missing_inputs"]),
+                               epistemic_class=declared, **({"bounded": bounded} if bounded else {}))
         parts = _parts_for(declared)
         if parts:
             return _resolution("SUPPLY_INPUTS", f"{declared} is answered by the cortex route(s) that read {parts}; "
                                                 f"the request carries none of them", inputs=parts,
                                epistemic_class=declared)
-        lacking = sorted((m for m in receipt["missing_information"] if isinstance(m, dict) and m.get("missing_inputs")),
-                         key=lambda m: len(m["missing_inputs"]))
         if lacking:
             return _resolution("SUPPLY_INPUTS", f"{lacking[0].get('method')} answers {declared} and lacks "
                                                 f"{lacking[0]['missing_inputs']}", inputs=list(lacking[0]["missing_inputs"]),
                                epistemic_class=declared)
     return None
+
+
+def _partly_supplied(entry: dict) -> bool:
+    """True when the request carries some of the method's catalogued inputs (the entry lists a strict subset)."""
+    from .compiler import _method_inputs
+    inputs = next((m["inputs"] for m in _method_inputs() if m["method"] == entry.get("method")), None)
+    return bool(inputs) and set(entry["missing_inputs"]) < set(inputs)
+
+
+def _bounded(finding) -> dict | None:
+    """The compiler's bounded answer (compile.bounds), reduced to what the founder's question needs: whether the
+    answer depends on the missing value across the declared range, where it changes, and what was computed."""
+    if not isinstance(finding, dict) or not isinstance(finding.get("unknown"), str):
+        return None
+    changes = [c.get("between") for c in finding.get("change_points") or [] if isinstance(c, dict)]
+    return {"unknown": finding["unknown"], "range": finding.get("range"), "answer_depends": bool(changes),
+            "change_points": changes, "conditional_recommendation": finding.get("conditional_recommendation"),
+            "would_overturn": str(finding.get("would_overturn") or "")[:400],
+            "coverage": str(finding.get("coverage") or "")[:400], "not_run": finding.get("not_run")}
 
 
 def check(resolution) -> dict | None:

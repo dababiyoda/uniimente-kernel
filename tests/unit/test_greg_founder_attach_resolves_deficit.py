@@ -148,3 +148,48 @@ def test_a_founder_attach_of_a_capability_that_cannot_run_resolves_nothing(tmp_p
         monkeypatch.setattr(type(manifest), "available", lambda self: (False, "the package was removed"))
         body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": SCIPY}))
         assert body.registry.state[SCIPY] == "ATTACHED" and resolutions(body) == []
+
+
+def test_a_need_served_otherwise_is_not_credited_to_an_attach_genesis_never_formed_for_it(tmp_path, index,
+                                                                                         monkeypatch):
+    """Something else serves the need, and the founder attaches a capability Genesis never verified, offered or
+    awaited for this deficit: no resolution names it, so path and compounding never count it as formed."""
+    home, key, body_id = blocked_body(tmp_path, ("m:assign", {"costs": COSTS}))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        run(body, clock, 3)
+        other = next(cid for cid, state in body.registry.state.items()
+                     if state == "VERIFIED" and cid != SCIPY and body.registry.manifests[cid].function != A.FUNCTION)
+        monkeypatch.setattr(G.Genesis, "serving", lambda self, mission_id, function: other)
+        body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": other}))
+        assert body.registry.state[other] == "ATTACHED" and resolutions(body) == []
+
+
+def test_an_attached_candidate_that_cannot_run_is_not_named_even_when_the_need_is_served(tmp_path, index,
+                                                                                         monkeypatch):
+    """The founder attaches the formed candidate, it cannot run, and another method serves the need: the
+    resolution would name a capability that serves nothing, so none is recorded."""
+    home, key, body_id = blocked_body(tmp_path, ("m:assign", {"costs": COSTS}))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        run(body, clock, 3)
+        manifest = body.registry.manifests[SCIPY]
+        monkeypatch.setattr(type(manifest), "available", lambda self: (False, "the package was removed"))
+        monkeypatch.setattr(G.Genesis, "serving", lambda self, mission_id, function: "some.other.method")
+        body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": SCIPY}))
+        assert body.registry.state[SCIPY] == "ATTACHED" and resolutions(body) == []
+
+
+def test_an_attach_that_leaves_the_need_unserved_resolves_nothing(tmp_path, index, monkeypatch):
+    """The candidate is attached and can run, yet the need is not served (for a cognition residual: the compile
+    already tried it without a certified answer). The deficit stays open."""
+    home, key, body_id = blocked_body(tmp_path, ("m:assign", {"costs": COSTS}))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        run(body, clock, 3)
+        monkeypatch.setattr(G.Genesis, "serving", lambda self, mission_id, function: None)
+        body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": SCIPY}))
+        assert body.registry.state[SCIPY] == "ATTACHED" and resolutions(body) == []

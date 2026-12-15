@@ -1190,10 +1190,11 @@
     {
      "id": "G4",
      "gap": "The in-tree DALEOBANKS bridge tests always skip here and in CI: the skip condition looks for ../DALEOBANKS/.venv beside the Kernel checkout.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add a CI or offline-launcher step that checks out DALEOBANKS main beside the Kernel and creates .venv from its requirements.txt. Or have the test honour a GREG_TEST_DALEOBANKS env var, as test_real_organs does. Then the 3 tests (passed 3 of 3 in the probe against a8341ba) run as real evidence."
+     "next": "Add a CI or offline-launcher step that checks out DALEOBANKS main beside the Kernel and creates .venv from its requirements.txt. Or have the test honour a GREG_TEST_DALEOBANKS env var, as test_real_organs does. Then the 3 tests (passed 3 of 3 in the probe against a8341ba) run as real evidence.",
+     "closed_by": "tests/unit/test_greg_daleobanks_bridge.py honours GREG_TEST_DALEOBANKS (a checkout) with its interpreter at GREG_TEST_DALEOBANKS_PYTHON or the checkout's .venv, after CI's UNIIMENTE_DALEOBANKS_ROOT/PYTHON and before ../DALEOBANKS/.venv (test_the_real_organ_is_found_from_greg_test_daleobanks_as_the_other_organ_tests_take_it). Run against DALEOBANKS 664ac98 with an interpreter built from its requirements.txt: 4 real-organ tests PASSED; the confined-namespace one skips without bubblewrap. Without an interpreter each real-organ test skips naming where it looked and which variable to set, and under UNIIMENTE_REQUIRE_ORGANS=1 it fails. The 6 stand-in tests no longer skip with the organ absent. CI job 8 already ran this file with its pinned checkout."
     },
     {
      "id": "G5",
@@ -1205,19 +1206,20 @@
     },
     {
      "id": "G6",
-     "gap": "No run-time proof that the cross-organ mission introduces no duplicate constitutional plane. The guardrail scan covers greg/*.py only, and the pin guardian is tested only on synthetic repos.",
+     "gap": "No run-time proof that the cross-organ mission introduces no duplicate constitutional plane. (b) is done: test_guardrail_autonomy_is_not_authority now scans greg/ recursively and adapters/ for ConsequenceGate(, issue_single_action and imports of ConsequenceGate or GrantIssuer outside greg/authority.py, and a planted second Gate is caught (test_the_gate_scan_reaches_adapters_and_greg_subpackages_and_catches_a_planted_second_gate). Still open: (a) the run-time assertions inside the real-organ mission tests, and (c) the env-gated repo_guardian test over real checkouts.",
      "state": "OPEN",
      "buildable_now": true,
      "dependency": "none",
-     "next": "(a) In the real-organ mission tests above, assert the Body ledger is the only EvidenceLedger with grant/receipt records. Assert organ workspaces contain no ledger anchored to another constitution_hash, and that every organ output carries execution_authority False and requires_human_approval True. (b) Extend test_guardrail_autonomy_is_not_authority to scan adapters/ and the greg bridge modules for ConsequenceGate( or issue_single_action. (c) Add an env-gated repo_guardian test over real kernel, DALEOBANKS and WMI checkouts asserting organs-consistent; probe pin_audit_real.py already passes (both pin 4999acff)."
+     "next": "(a) In the real-organ mission tests above, assert the Body ledger is the only EvidenceLedger with grant/receipt records. Assert organ workspaces contain no ledger anchored to another constitution_hash, and that every organ output carries execution_authority False and requires_human_approval True. (b) done. (c) Add an env-gated repo_guardian test over real kernel, DALEOBANKS and WMI checkouts asserting organs-consistent; probe pin_audit_real.py already passes (both pin 4999acff)."
     },
     {
      "id": "G7",
      "gap": "Organ-local governance overlap (DALEOBANKS constitution_service plus its decision ledger and LIVE kill switch; WMI risk_management) is surfaced by the linker but not proven narrowing-only.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add a property test at the Kernel boundary. Enumerate organ-local verdicts (WMI go_no_go x RailScout status; DALEOBANKS armed or disarmed x dry_run) and assert the mission's effective outcome never exceeds the Kernel grant: binding_verdict caps, publish stays a request, and published is non-empty only with Kernel grant AND organ arming. Assert any organ-provided 'authorize' or 'execution_authority' field is refused (adapter AdapterError)."
+     "next": "Add a property test at the Kernel boundary. Enumerate organ-local verdicts (WMI go_no_go x RailScout status; DALEOBANKS armed or disarmed x dry_run) and assert the mission's effective outcome never exceeds the Kernel grant: binding_verdict caps, publish stays a request, and published is non-empty only with Kernel grant AND organ arming. Assert any organ-provided 'authorize' or 'execution_authority' field is refused (adapter AdapterError).",
+     "closed_by": "tests/unit/test_organ_boundary_narrowing.py: every WMI go_no_go (and five foreign labels) x RailScout status x unresolved x evidence never raises the binding verdict above the engine's or past needs_more_evidence while a gap remains, in greg.ventures, greg.organ_exchange and venture.assess end to end over stand-in organs (memo verdict, execution_authority False, requires_human_approval True); authorize, execution_authority, authorized_by, grant_id or a dropped human approval from an organ is refused (AdapterError, and CapabilityError before any memo). DALEOBANKS armed x dry_run x Kernel grant x DALEOBANKS grant: two defects fixed in greg/daleobanks_bridge.py with fail-before evidence: publish ran without a Kernel grant, and a disarmed DALEOBANKS's live-looking result was reported as PUBLISHED (now ORGAN_CONTRADICTION, kept as claimed_live, outcome CONTRADICTED). Caveat: the DALEOBANKS matrix uses a stand-in interpreter; an organ's extra authority field in its publish answer is dropped, not refused, since refusing after a publish attempt would invite a blind retry."
     },
     {
      "id": "G8",

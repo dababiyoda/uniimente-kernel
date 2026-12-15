@@ -87,6 +87,22 @@
           "type": "integer",
           "minimum": 60,
           "maximum": 2592000
+        },
+        "professional_review_waived": {
+          "description": "Regulated domains (greg/regulated.py) the founder signs to close without a licensed professional's step. Absent: an uncovered domain holds closure for one.",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 6,
+          "items": {
+            "enum": [
+              "legal",
+              "tax",
+              "medical",
+              "securities",
+              "engineering",
+              "audit"
+            ]
+          }
         }
       }
     },

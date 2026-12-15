@@ -1144,6 +1144,27 @@ def test_a_liveness_check_that_runs_out_of_time_is_unknown_never_an_abstention_o
     assert out["certificate"]["states_explored"] <= strategic.LV_NATIVE_STATES, out
 
 
+# A 4 x 4 game has 69 equal-size support pairs (16 + 36 + 16 + 1), so the enumeration reads the clock once, at pair
+# 64. Its payoffs are generic, so the game is nondegenerate and answers on a quiet machine.
+NASH_4X4 = {"row_payoffs": [[3, 0, 5, 1], [1, 4, 0, 6], [7, 2, 3, 0], [0, 5, 2, 4]],
+            "column_payoffs": [[2, 6, 0, 3], [5, 1, 4, 0], [0, 3, 6, 2], [4, 0, 1, 7]]}
+
+
+def test_nash_support_enumeration_answers_unknown_when_the_clock_runs_out_and_answers_when_it_does_not(monkeypatch):
+    # Nash's deadline (_support_equilibria checks it every 64 support pairs) had no test at any budget (WC2,
+    # #96 comment 7732664167). A hundred seconds per clock reading exhausts TIGHT_BUDGET by pair 64 but not BUDGET.
+    quiet = strategic.nash_solve(copy.deepcopy(NASH_4X4), BUDGET)
+    assert quiet["status"] == "ANSWER", quiet
+    assert quiet["certificate"]["support_pairs"] == 69, quiet["certificate"]
+    monkeypatch.setattr(strategic, "time", _SlowClock(100.0))
+    out = strategic.nash_solve(copy.deepcopy(NASH_4X4), TIGHT_BUDGET)
+    assert out["status"] == "UNKNOWN" and out["output"] is None, out
+    assert out["missing"] == ["latency budget exhausted during support enumeration"], out
+    monkeypatch.setattr(strategic, "time", _SlowClock(100.0))
+    out = strategic.nash_solve(copy.deepcopy(NASH_4X4), BUDGET)
+    assert out["status"] == "ANSWER" and out["output"] == quiet["output"], out
+
+
 def _state_cap_instance():
     data = _counter("stutter", top=1990)
     data["system"]["variables"][1]["max"] = 9

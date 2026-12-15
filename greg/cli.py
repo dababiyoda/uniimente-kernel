@@ -214,6 +214,9 @@ def _grant(home: str, args):
     else:
         registry = registry_view()
     caps = list(dict.fromkeys(args.capability))
+    if getattr(args, "for_requests", None):
+        found = method_grant.suggest(registry, _requests(args.for_requests), args.data_class)["methods_to_review"]
+        caps += [c for c in found if c not in caps]
     if args.withheld_read_only:
         caps += [cid for cid, m in sorted(registry.manifests.items()) if registry.state[cid] != "ATTACHED"
                  and method_grant.eligibility(m, registry.state[cid], args.data_class) is None and cid not in caps]
@@ -232,6 +235,25 @@ def _grant(home: str, args):
     if args.print_only:
         return json.dumps(body, indent=2, sort_keys=True)
     return _drop(home, "CAPABILITY_GRANT", body, args)
+
+
+def _requests(path) -> list:
+    """Sample compile requests from a file: one JSON object or a list of them."""
+    data = json.loads(Path(path).read_text())
+    return data if isinstance(data, list) else [data]
+
+
+def _grant_suggest(home: str, args) -> str:
+    """Read-only preview of the methods a grant should name for these sample requests; records nothing."""
+    from greg import method_grant
+    from greg.cognition.cortex import registry_view
+    if Layout(home).ledger.exists():
+        with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+            registry = registry_view(journal)
+    else:
+        registry = registry_view()
+    return json.dumps(method_grant.suggest(registry, _requests(args.requests), args.data_class), indent=2,
+                      sort_keys=True)
 
 
 def _json_or_text(value):
@@ -515,6 +537,8 @@ def main(argv=None) -> int:
     gr.add_argument("--capability", action="append", default=[], help="a capability id (repeat)")
     gr.add_argument("--withheld-read-only", action="store_true",
                     help="propose every withheld method the grant rules admit (review it with --print-only)")
+    gr.add_argument("--for-requests", help="name the methods the compiler would use for these sample requests "
+                    "(a JSON file: one request or a list; see grant-suggest)")
     gr.add_argument("--data-class", action="append", default=[])
     gr.add_argument("--days", type=float, default=7.0)
     gr.add_argument("--max-uses", type=int, default=500)
@@ -522,6 +546,9 @@ def main(argv=None) -> int:
     gr.add_argument("--print-only", action="store_true", help="print the exact body that would be signed")
     gr.add_argument("--key"); gr.add_argument("--no-passphrase", action="store_true")
     gr.add_argument("--ttl-hours", type=int, default=24)
+    gs = sub.add_parser("grant-suggest", help="read-only preview: the methods a grant should name for sample requests")
+    gs.add_argument("requests", help="a JSON file: one compile request or a list of them")
+    gs.add_argument("--data-class", action="append", default=[])
     gv = sub.add_parser("grant-revoke", help="end one method grant at once")
     gv.add_argument("grant_id"); gv.add_argument("--reason", required=True)
     gv.add_argument("--key"); gv.add_argument("--no-passphrase", action="store_true")
@@ -1210,6 +1237,8 @@ def main(argv=None) -> int:
             print(_drop(home, "CAPABILITY_" + args.cmd.upper(), {"capability_id": args.capability_id}, args))
         elif args.cmd == "grant":
             print(_grant(home, args))
+        elif args.cmd == "grant-suggest":
+            print(_grant_suggest(home, args))
         elif args.cmd == "grant-revoke":
             print(_drop(home, "CAPABILITY_GRANT_REVOKE", {"grant_id": args.grant_id, "reason": args.reason}, args))
         elif args.cmd == "realize" and args.resolves:

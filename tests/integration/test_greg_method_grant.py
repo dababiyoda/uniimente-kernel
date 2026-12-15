@@ -289,3 +289,33 @@ def test_a_method_whose_manifest_changed_after_the_grant_is_detached_with_the_re
         [why] = [e.payload["why"] for e in body.journal.replay("capability.state")
                  if e.payload["capability_id"] == "cognition.game" and e.payload["state"] == "DETACHED"]
         assert "manifest" in why
+
+
+def test_suggest_names_only_the_methods_the_compiler_would_use_and_records_nothing(tmp_path, capsys):
+    # ported from #357's `greg grant suggest`: the directive asks the grant to be "specific about which tools". The
+    # broad option, --withheld-read-only, names every method the rules admit; the preview names what these requests use
+    import json
+
+    from greg import method_grant
+    from greg.cli import main
+    from greg.cognition.cortex import registry_view
+    out = method_grant.suggest(registry_view(), [GAME, CROWD, {"problem_id": "bad"}])
+    assert set(FAMILIES) <= set(out["methods_to_review"]) and out["authority_created"] is False
+    eligible = [c for c, m in registry_view().manifests.items() if method_grant.eligibility(
+        m, registry_view().state[c], []) is None and registry_view().state[c] != "ATTACHED"]
+    assert len(out["methods_to_review"]) < len(eligible)              # narrower than every grantable method
+    assert [r["state"] for r in out["requests"][:2]] == ["ANSWERED", "ANSWERED"] and out["requests"][2]["would_use"] == []
+    home, _key, _body_id, _ = make_body(tmp_path)
+    samples = tmp_path / "samples.json"
+    samples.write_text(json.dumps([GAME, CROWD]))
+    with Body(home) as body:
+        records = len(body.ledger.records)
+    assert main(["--home", str(home), "grant-suggest", str(samples)]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert set(FAMILIES) <= set(shown["methods_to_review"])
+    assert main(["--home", str(home), "grant", "--id", "g:specific", "--for-requests", str(samples),
+                 "--purpose", "the two analyses", "--print-only"]) == 0
+    signed_body = json.loads(capsys.readouterr().out)
+    assert sorted(signed_body["capabilities"]) == shown["methods_to_review"]
+    with Body(home) as body:
+        assert len(body.ledger.records) == records and not body.journal.replay("capability.grant")

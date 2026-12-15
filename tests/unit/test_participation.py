@@ -96,6 +96,37 @@ def test_a_github_write_tool_is_withheld_until_admission(repo):
     assert P.gate({"tool_name": "mcp__github__issue_read", "tool_input": {}, "cwd": str(repo)})[0]
 
 
+# Independent review R2 of #347 (session_01Wy6qJuxKgeiYK3xXXAE6QD): spellings that passed, text that was denied,
+# the REST route cloud sessions use for GitHub writes, and a gate that failed open on a crash.
+GATED = ["git --no-pager commit -m x", "/usr/bin/git push origin HEAD", "git --git-dir=.git --work-tree=. commit -m x",
+         'bash -c "git push"', "eval 'git commit -m x'",
+         "gh api -X PUT repos/o/r/contents/x.md -f message=m", "gh api repos/o/r/pulls -f head=a -f base=b",
+         "gh api -X PATCH repos/o/r/pulls/362 --input body.json", "gh api repos/o/r/git/refs -f ref=refs/heads/x"]
+NOT_GATED = ["cat > /tmp/b.md <<'EOF'\nthen git push and git commit\nEOF", 'echo "then git push"',
+             "grep 'git commit' log.txt", "git log --oneline", "gh api repos/o/r/pulls/3",
+             "gh api repos/o/r/issues/96/comments -F body=@checkin.md", "gh api repos/o/r/pulls/347/reviews -f body=x",
+             "gh api -X GET search/code -f q=x"]
+
+
+@pytest.mark.parametrize("command", GATED)
+def test_review_r2_spellings_and_rest_writes_are_withheld_until_admission(repo, command):
+    assert not bash(command, repo)[0], command
+    P.admit((REPO, 500), 1000001, source([checkin(1000001, A, "T-1/a", "`scripts/`")]), cwd=str(repo))
+    assert bash(command, repo)[0], command
+
+
+@pytest.mark.parametrize("command", NOT_GATED)
+def test_review_r2_text_and_reads_are_not_withheld(repo, command):
+    assert bash(command, repo)[0], command
+
+
+def test_a_crash_in_the_gate_blocks_instead_of_letting_the_tool_run(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"tool_name": "Bash", "tool_input": {}})))
+    monkeypatch.setattr(P, "gate", lambda event: 1 / 0)
+    assert P.hook_main() == 2
+    assert "internal error" in capsys.readouterr().err
+
+
 def test_unreadable_hook_input_blocks(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO("not json"))
     assert P.hook_main() == 2

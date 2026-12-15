@@ -31,7 +31,11 @@ After admission:
 ``resume`` (a SessionStart hook on resume and compact) marks the record stale, so edits wait for ``check``.
 
 Limits, stated, not solved:
-- A shell command that writes files directly is not prevented. Only ``git commit`` and ``git push`` are withheld.
+- A shell command that writes files directly is not prevented. Withheld are ``git commit`` and ``git push`` (by any
+  path, after any global options), and ``gh api`` writes that publish code or a pull request (contents, git data,
+  merges, creating or editing a pull request). Shell text is matched, not parsed: a command built from variables,
+  aliases or another interpreter's string escapes the match; quoted text and heredoc bodies are ignored except the
+  script of ``bash -c``, ``sh -c`` and ``eval``. ``contribution`` in CI is the check that does not depend on this.
 - The hook acts only in clients that load the repository's `.claude/settings.json`. Claude Code's documentation
   says cloud sessions with several repositories, and project threads, do not load it. There the rule is guidance,
   and it is detected when the contribution is accepted (``contribution``).
@@ -85,8 +89,43 @@ MAINTAINER_SESSIONS = frozenset({"session_01FBS4KNJR59nSbdGbxo8Mbx"})
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 GITHUB_WRITES = re.compile(r"^mcp__github__(push_files|create_or_update_file|delete_file|create_pull_request|"
                            r"create_branch|merge_pull_request|update_pull_request_branch)$")
-GIT_WRITE = re.compile(r"(?:^|[;&|(`\s])git(?:\s+-[cC]\s+\S+)*\s+(commit|push)\b")
-GIT_PUSH = re.compile(r"(?:^|[;&|(`\s])git(?:\s+-[cC]\s+\S+)*\s+push\b")
+# git, by any path, then any global options, then the subcommand. `-c x=y`, `-C dir` and the space-valued long options
+# take a value; other `--long[=value]` and short flags do not (independent review R2 of #347: `git --no-pager`,
+# `/usr/bin/git` and `git --git-dir=... --work-tree=...` passed).
+_GIT = (r"(?:^|[;&|(`\s'\"])(?:[^\s;&|()`'\"]*/)?git"
+        r"(?:\s+(?:-[cC]\s+\S+|--(?:git-dir|work-tree|namespace|exec-path|config-env)\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*")
+GIT_WRITE = re.compile(_GIT + r"\s+(commit|push)\b")
+GIT_PUSH = re.compile(_GIT + r"\s+push\b")
+# A GitHub write by REST, the route cloud sessions use once the GitHub MCP server is retired (R2, finding 1):
+# `gh api` with a writing method, or with fields or input (gh then POSTs), against what publishes code or a PR:
+# contents, git data, merges, creating a pull request or editing one. Comments and reviews are left open, so a
+# session can post its check-in or a review before it is admitted.
+GH_API = re.compile(r"(?:^|[;&|(`\s'\"])(?:[^\s;&|()`'\"]*/)?gh\s+api\b([^;&|]*)")
+GH_WRITE_PATH = re.compile(r"repos/[^/\s'\"]+/[^/\s'\"]+/(?:contents/|git/|merges\b|pulls(?:/\d+(?:/merge)?)?(?=[\s?'\"]|$))")
+GH_METHOD = re.compile(r"(?:-X|--method)[\s=]*['\"]?(GET|POST|PUT|PATCH|DELETE)\b", re.I)
+GH_FIELDS = re.compile(r"(?:^|\s)(?:-[fF]|--field|--raw-field|--input)\b")
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n\s*\2[ \t]*(?=\n|$)", re.S)
+_QUOTED = re.compile(r"(\b(?:bash|sh|zsh|eval)\s+(?:-\w*c\s+)?)?(\"(?:[^\"\\]|\\.)*\"|'[^']*')")
+
+
+def shell_code(command: str) -> str:
+    """The command with what the shell does not run as a command removed: heredoc bodies, and quoted strings unless
+    they are the script of `bash -c`, `sh -c` or `eval` (R2, finding 3: a PR body mentioning "git push" was denied).
+    A heuristic, not a shell parser: it narrows false positives and is not a proof of what runs."""
+    text = _HEREDOC.sub("<<heredoc", command)
+    return _QUOTED.sub(lambda m: m[0] if m[1] else '""', text)
+
+
+def gh_write(command: str) -> bool:
+    """Whether a shell command makes a publishing GitHub write through `gh api` (see GH_WRITE_PATH)."""
+    for m in GH_API.finditer(command):
+        args = m[1]
+        if not GH_WRITE_PATH.search(args):
+            continue
+        method = GH_METHOD.search(args)
+        if (method and method[1].upper() != "GET") or (not method and GH_FIELDS.search(args)):
+            return True
+    return False
 
 # A label is its name, then a colon (bold may wrap either). Without the colon, `- Task record:` read as Task,
 # `- Tool:` as To and `- Claimed by:` as Claim (found by the round-2 review). Measured on the 302 comments of the
@@ -621,8 +660,10 @@ def gate(event: dict) -> tuple[bool, str]:
         return True, "admitted"
     if tool == "Bash" or GITHUB_WRITES.match(tool):
         command = data.get("command", "") if tool == "Bash" else ""
-        if tool == "Bash" and not GIT_WRITE.search(command):
-            return True, "not a commit or push"
+        code = shell_code(command)
+        api_write = tool == "Bash" and gh_write(command)
+        if tool == "Bash" and not GIT_WRITE.search(code) and not api_write:
+            return True, "not a commit, push or GitHub write"
         where = worktree_of(_git_target(command, cwd) if tool == "Bash" else cwd)
         if not where:
             return True, "outside git"
@@ -631,7 +672,7 @@ def gate(event: dict) -> tuple[bool, str]:
         if not rec or "malformed" in rec:
             return _deny(gitdir, tool, command or tool,
                          f"No valid admission in {top} ({(rec or {}).get('malformed', 'none')}). {HOW}")
-        publishing = tool != "Bash" or GIT_PUSH.search(command)
+        publishing = tool != "Bash" or api_write or GIT_PUSH.search(code)
         if rec.get("refresh_required") or (publishing and _stale(rec)):
             return _deny(gitdir, tool, command or tool, f"Refresh before publishing: "
                          f"`python scripts/participation.py check` (last check {rec.get('checked_at')}).")
@@ -672,12 +713,18 @@ def _deny(gitdir: Path | None, tool: str, target: str, reason: str) -> tuple[boo
 
 
 def hook_main() -> int:
+    """Exit 2 denies. Claude Code treats any other non-zero exit as a non-blocking error and lets the tool run, so
+    every failure here exits 2: the gate fails closed (R2, finding 5; `onFailure` in settings is not relied on)."""
     try:
         event = json.load(sys.stdin)
     except ValueError:
         print("participation gate: unreadable hook input; refusing", file=sys.stderr)
         return 2
-    allowed, reason = gate(event)
+    try:
+        allowed, reason = gate(event)
+    except Exception as exc:                                             # noqa: BLE001 - fail closed on any error
+        print(f"participation gate: internal error ({type(exc).__name__}: {exc}); refusing", file=sys.stderr)
+        return 2
     if allowed:
         return 0
     print(f"participation gate: {reason}", file=sys.stderr)

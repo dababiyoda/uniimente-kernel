@@ -1,0 +1,234 @@
+{
+  "decision_id": "DELIB-20261215-CONTINUE-WHILE-CAPABILITY",
+  "title": "An open CAPABILITY_ATTACH ask no longer idles a mission's other checks",
+  "problem": "A strategy whose function GREG has no capability for raises a CAPABILITY_ATTACH ask and blocks the mission. The blocker named no strategy, so nothing could tell which checks were independent of it: a check an in-cone strategy repairs stayed broken for as long as the attach ask was open (reproduced at 913937b8: one simulated day).",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 1: \"Ask one precise question, then continue the parts that can move independently\"",
+    "INTENT-20261013-GOAL-GRAVITY",
+    "INTENT-0030"
+  ],
+  "baseline": "#377 head 913937b8: _step prepares only while _awaiting_approval (an open APPROVAL); _escalate_capability's blocker carries function, capability_id and request_id, no action_id.",
+  "alternatives": [
+    {
+      "name": "Derive the held strategy from the blocker's function",
+      "description": "Match every strategy whose function equals the blocker's.",
+      "advantages": [
+        "No new blocker field"
+      ],
+      "disadvantages": [
+        "Several strategies can share a function; a sensor or cognition deficit has none, and would be misread as holding one"
+      ],
+      "revival_evidence": "Blockers prove to be shared across strategies in practice"
+    },
+    {
+      "name": "Unblock the mission and re-ask on the next pursuit",
+      "description": "Treat the attach ask as non-blocking.",
+      "advantages": [
+        "Every check moves"
+      ],
+      "disadvantages": [
+        "The held strategy would be re-selected and re-escalated every pass; asks and Genesis searches multiply"
+      ],
+      "revival_evidence": "A ranking that skips strategies with open attach asks exists"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "An attach ask, unlike an APPROVAL, keeps idling every other check.",
+    "advantages": [
+      "No change to capability blockers"
+    ],
+    "disadvantages": [
+      "Item 1 holds for one kind of question only"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "Extends item 1 from an APPROVAL to an attach ask: the attach stays the only question.",
+      "material_concerns": [
+        "The held strategy must never run before a capability for it is attached"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_continue_while_asking.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "One optional field on the capability blocker (action_id, from _deficit only) and one predicate (_awaiting_held); _prepare is reused unchanged except that a moot-ask withdrawal stays APPROVAL-only.",
+      "material_concerns": [
+        "blockers.py renders action_id for decision blockers only; capability rendering is unchanged"
+      ],
+      "evidence_refs": [
+        "greg/missions.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "Two new mutants: the gate back to APPROVAL-only, and the blocker without its strategy.",
+      "material_concerns": [
+        "Sensor, cognition and self-repair deficits are not covered and still idle the mission"
+      ],
+      "evidence_refs": [
+        "scripts/ci/check_continue_while_asking_mutants.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "One extra observation per cadence while an attach ask is open, recorded as mission.prepared.",
+      "material_concerns": [
+        "Cost of re-observation on a short cadence"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_continue_while_asking.py::test_the_independent_work_keeps_the_missions_cadence"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "Every act still crosses the light cone and the Gate; nothing new is asked of the founder.",
+      "material_concerns": [
+        "No new authority"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_goal_gravity_founder_effect.py"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "With a CAPABILITY_ATTACH ask open, an in-cone strategy repairs another check at the mission's cadence; the held strategy never runs and nothing new is asked",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_continue_while_asking.py::test_while_an_attach_is_asked_the_other_check_is_repaired_in_cone",
+      "finding": "fails at 913937b8 (KeyError 'action_id'), passes after"
+    },
+    {
+      "claim": "Both parts are load-bearing",
+      "tier": "unit_test",
+      "reference": "scripts/ci/check_continue_while_asking_mutants.py",
+      "finding": "see PR body for the mutant count"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Only a capability blocker raised from a strategy's dispatch names a strategy",
+      "tier": "primary_source",
+      "reference": "greg/missions.py _deficit, _escalate_capability",
+      "finding": "sensor, cognition and self-repair deficits still hold the whole mission"
+    },
+    {
+      "claim": "A moot attach ask is not withdrawn when the held checks pass on their own",
+      "tier": "primary_source",
+      "reference": "greg/missions.py _prepare",
+      "finding": "kept conservative: attach asks can be shared across missions and feed Genesis"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "One open attach ask, and every independent check still advances in cone.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The founder returns to repaired independent work, not a mission that stood still",
+        "amplified_value": "A pending decision no longer costs the rest of the mission"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "A mission waiting on an attach now acts on other checks meanwhile",
+        "severity": "low",
+        "response_type": "evidence",
+        "redesigned_response": "Only in-cone static strategies, through the Gate; the held strategy is excluded by prepare_for"
+      },
+      {
+        "id": "D-2",
+        "statement": "A moot shared attach ask could be withdrawn under another mission",
+        "severity": "medium",
+        "response_type": "protective",
+        "redesigned_response": "The moot-ask withdrawal stays APPROVAL-only"
+      }
+    ],
+    "comparisons": {
+      "baseline": "wait on everything while asked",
+      "do_nothing": "the same",
+      "simplest_viable_alternative": "open the existing _prepare to unpulled missions at cadence (chosen)",
+      "strongest_competing_architecture": "a per-check dependency planner",
+      "reversible_experiment": "revert restores the pull-only gate"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Synthesized pulls",
+        "rejection_reason": "forges goal records",
+        "revival_evidence": "an honest goal-less pull type"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked the held strategy running, new asks, shared asks and deficits that name no strategy.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "A capability blocker without action_id would silently fall back to idling",
+        "strengthening_response": "Mutant: removing action_id from _deficit's escalation is caught"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "accepted",
+        "rationale": "The founder's directive controls",
+        "owner": "Alfonso Lopez",
+        "review_trigger": "Founder review of the draft PR"
+      },
+      {
+        "disadvantage_id": "D-2",
+        "outcome": "resolved",
+        "rationale": "Withdrawal kept APPROVAL-only",
+        "owner": "GREG maintainers",
+        "review_trigger": "Any change to _prepare's withdrawal"
+      }
+    ],
+    "final_design": "A capability blocker raised from a strategy's dispatch records that strategy's action_id; _step prepares for it as for an open APPROVAL, at the mission's cadence or a goal's pull.",
+    "residual_risks": [
+      {
+        "risk": "Sensor, cognition, self-repair and NO_STRATEGY blockers still idle the mission",
+        "owner": "GREG maintainers",
+        "mitigation": "Named as the next item-1 increment in the PR handoff",
+        "review_trigger": "next item-1 increment"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Behavioural change for missions with an open CAPABILITY_ATTACH raised by a strategy. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch; existing mission.prepared records stay as history"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "The held strategy runs before a capability is attached",
+    "Preparation raises a new ask",
+    "A shared attach ask is withdrawn by preparation"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

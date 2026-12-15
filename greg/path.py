@@ -439,12 +439,112 @@ def venture_compounding(journal: Journal) -> dict:
                    structural=not missing, passed=passed, refused=refused)
 
 
+# N8: an infrastructure change the founder authorized after a measured ask, then measured. Only an approve of the ask
+# (greg/missions.py DECISION_ANSWERS) authorizes; a reject authorizes no acquisition.
+N8_ASK_KINDS = ("COMPUTE", "BODY_AVAILABILITY")
+
+
+def _commands_at_founder_tier(journal: Journal, digests: list) -> tuple[list, dict]:
+    """(digests signed by the founder key at the founder tier, {digest: why not} for the rest).
+
+    The rule metrics.founder_tier applies to a MISSION, applied to any accepted command: not a rehearsal body,
+    signed by the enrolled founder key (never a device), and that key attested FOUNDER_TIER before the command."""
+    from greg.founder import FOUNDER_TIER_BODY, accepted_body
+    accepted = journal.replay("command.accepted")
+    rehearsal = metrics.rehearsal_body(journal, accepted)
+    seq = {r.payload.get("event_id"): r.seq for r in journal.ledger.by_type("event")}
+    attested, where = {}, {}
+    for event in accepted:
+        command = event.payload
+        where.setdefault(command.get("digest"), (command, seq[event.event_id]))
+        if (command.get("kind") == "FOUNDER_TIER" and command.get("signer") == "founder"
+                and accepted_body(command) == FOUNDER_TIER_BODY):
+            attested.setdefault(command.get("founder_key_id"), seq[event.event_id])
+    passed, refused = [], {}
+    for digest in digests:
+        command, at = where.get(digest, ({}, None))
+        key = command.get("founder_key_id")
+        why = (metrics.REHEARSAL_BODY if rehearsal else "no accepted command has this digest" if at is None
+               else f"signed by {command.get('signer')}, a delegation, not the founder key"
+               if command.get("signer") != "founder" else metrics.NOT_FOUNDER_TIER if key not in attested
+               else "its key attested passphrase custody only after this command" if attested[key] > at else None)
+        if why:
+            refused[digest] = why
+        else:
+            passed.append(digest)
+    return passed, refused
+
+
+def infrastructure_scaling(journal: Journal) -> dict:
+    """N8: a measured bottleneck, the founder's decision, a node enrolled under its own identity, measured better.
+
+    In ledger order: a COMPUTE or BODY_AVAILABILITY ask (greg/compute.py, greg/presence.py), the founder's signed
+    DECISION approving it, a node enrolled by NODE_ENROLL after
+    that answer, a receipt that node signed for an evaluation lease and the body admitted inside the node's cone
+    (greg/nodes.py), and that evaluation's RETAIN: the node's benchmark of the leased workload VERIFIED faster than the
+    body's own. The node's timings are its own signed measurement; the body verifies that it did the work. Whether the
+    machine was bought, rented or borrowed, and at what price, is the founder's and is not on the ledger.
+    """
+    from greg import nodes
+    from greg.missions import signed_answer
+    seq = {r.payload.get("event_id"): r.seq for r in journal.ledger.by_type("event")}
+    signed = {e.payload.get("digest"): e.payload for e in journal.replay("command.accepted")}
+    asked = {e.payload["request_id"]: e.payload for e in journal.replay("decision.requested")
+             if e.payload.get("kind") in N8_ASK_KINDS}
+    decisions = []
+    for event in journal.replay("decision.answered"):
+        row = event.payload
+        if row.get("request_id") in asked and signed_answer(signed, row["request_id"], row) is not None \
+                and row.get("answer") == "approve":
+            decisions.append({"request_id": row["request_id"], "kind": asked[row["request_id"]]["kind"],
+                              "answer": row["answer"], "command_digest": row["command_digest"],
+                              "seq": seq[event.event_id]})
+    enrolled = [(e.payload, seq[e.event_id]) for e in journal.replay("node.enrolled")]
+    retained = {(e["node_id"], e["enrollment_digest"]): e for e in nodes.evaluations(journal) if e["decision"] == nodes.RETAIN}
+    regressed = [e for e in nodes.evaluations(journal) if e["decision"] != nodes.RETAIN]
+    closures = []
+    for enrollment, at in enrolled:
+        authorized = [d for d in decisions if d["seq"] < at]
+        kept = retained.get((enrollment["node_id"], enrollment["command_digest"]))
+        if authorized and kept:
+            closures.append({"node_id": enrollment["node_id"], "decision": authorized[-1]["request_id"],
+                             "answer": authorized[-1]["answer"], "enrollment_digest": enrollment["command_digest"],
+                             "lease_id": kept["lease_id"], "verdict": kept["verdict"]["verdict"],
+                             "relative_effect": kept["verdict"].get("relative_effect"),
+                             "commands": [authorized[-1]["command_digest"], enrollment["command_digest"]]})
+    missing = []
+    if not asked:
+        missing.append("no measured COMPUTE or BODY_AVAILABILITY ask")
+    elif not decisions:
+        missing.append("the founder has not authorized an infrastructure change in answer to a measured ask")
+    elif not any(at > d["seq"] for _, at in enrolled for d in decisions):
+        missing.append("no node was enrolled after the founder's decision")
+    elif not closures:
+        missing.append("no node enrolled after the decision was benchmarked and VERIFIED better (RETAIN)"
+                       + (f"; {len(regressed)} evaluation(s) were REGRESS" if regressed else ""))
+    groups = {c["node_id"]: c["commands"] for c in closures}
+    passed, refused = [], {}
+    for name, commands in groups.items():
+        ok, why = _commands_at_founder_tier(journal, commands)
+        if len(ok) == len(commands):
+            passed.append(name)
+        refused.update(why)
+    return _tiered({"value": len(passed), "structural_value": len(closures), "closures": closures,
+                    "asks": sorted(asked), "regressed": [{"node_id": e["node_id"], "lease_id": e["lease_id"],
+                                                          "verdict": e["verdict"]["verdict"]} for e in regressed],
+                    **({"missing": missing} if missing else {}),
+                    "reality": "the node's timings are its own signed measurement and the body verifies its output; "
+                               "how the machine was acquired, and its price, is the founder's and not on the ledger"},
+                   structural=bool(closures), passed=passed, refused=refused)
+
+
 EXTERNAL_GATE = ("an external node passes only on recorded external evidence (Alfonso's signed acceptance of the "
                  "closures it rests on); the ledger predicate alone does not cross it")
 
 PREDICATES = {"vepmc_at_least_one": vepmc_at_least_one, "genesis_closure": genesis_closure,
               "business_loop_closed": business_loop_closed, "sop_compounding": sop_compounding,
-              "human_work_shared": human_work_shared, "venture_compounding": venture_compounding}
+              "human_work_shared": human_work_shared, "venture_compounding": venture_compounding,
+              "infrastructure_scaling": infrastructure_scaling}
 
 
 def _walk(journal: Journal | None, data: dict) -> tuple[list, dict | None, dict]:

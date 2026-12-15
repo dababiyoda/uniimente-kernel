@@ -60,3 +60,31 @@ next step is a candidate for a genome or recipe; nothing is attached.
 is kept, and a different router needs a new identity and a new range.
 
 **Scope:** synthetic only.
+
+## Fit record (exploration only; added after `--fit`, before any held-out instance)
+
+**Run order:** the fit started at about 18:22Z. `composition.py` was committed (`fadba2c0`) about a minute after
+it started. The committed file is byte-identical to the one the fit ran; `git diff fadba2c0` on the script is empty.
+
+**Fit results** (`fit.json`):
+
+- **Best single:** the candidate. Mean exploration regret per pull:
+
+  | Method | Mean regret / pull |
+  |---|---|
+  | candidate | 0.00055 |
+  | `bayes_lookahead2` | 0.00091 |
+  | knowledge gradient | 0.00110 |
+  | Bayes-UCB | 0.00189 |
+  | greedy | 0.00249 |
+
+- **Stump:** horizon ≤ 24 routes to the candidate, horizon > 24 to knowledge gradient. Its exploration mean is
+  0.00051, so it is fitted on the very data it is scored on there.
+
+**By condition:**
+
+- KG was best only on long horizons: 0.00121 against the candidate's 0.00161.
+- KG was nearly level with the candidate on separated arms (6e-5 against 9e-5).
+- Everywhere else the candidate or `bayes_lookahead2` was best.
+- The overconfident-prior condition has zero Bayes regret for every arm. The wrong prior makes every policy optimal
+  *under that prior*, so only the true-rate values say anything there.

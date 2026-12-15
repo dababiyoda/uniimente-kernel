@@ -2,6 +2,15 @@
 
 # Founder Intent Ledger
 
+## The Mind's ambition is the destination, not a casualty of reporting — 2026-12-15
+
+`INTENT-20261215-AMBITION-NOT-REDUCTION` ([record](intent/INTENT-20261215-AMBITION-NOT-REDUCTION.json); board #96 comment 7743490772). Founder, verbatim: "The mind was supposed to have multitudes of complex thinking mechanisms"; "This is an egregious mistake do not repeat it. You are losing the ambitious path for discovery for the simplistic approach of easy." Chat intent evidence, not founder authentication.
+
+- Build the prompt verbatim; derive the effects from his words before any reduction; answer capability questions from the integration line and open PRs, not `main` alone.
+- A negative result on one geometry starts a search for the geometry where the mechanism's causal value is real, with every look recorded. Applied the same day: active inference lost on known-model diagnosis (v10, and five further dev looks), and earned its place where the model must be learned (`meta_active_inference_learning` 1.0.0, dev 9-1 against its exact ablation; [evidence](evidence/greg-active-inference-learning/2026-12-15-dev/README.md)).
+
+**Changed axis:** interpretation and reporting. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Convergence, then a useful operational path — 2026-11-12
 
 `INTENT-20261112-CONVERGENCE-USEFUL-PATH` ([record](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json), [verbatim source](intent/sources/CONVERGENCE-CLARIFICATION-2026-11-12-source.md)): the founder's clarification of 2026-11-12 in session `session_01Kucyfm9exT5imDVYvHTYSv`. It is chat intent evidence, not founder authentication.

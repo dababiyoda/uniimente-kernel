@@ -13,6 +13,7 @@ VALUE = f"{TESTS}::test_a_number_that_moves_only_the_value_is_not_called_a_decis
 FIRST = f"{TESTS}::test_numbers_in_the_answer_are_challenged_first_and_the_rest_are_untested_not_robust"
 LEAF = f"{TESTS}::test_one_leaf_moves_and_no_other"
 SKEL = f"{TESTS}::test_the_skeleton_keeps_what_was_decided_and_blanks_how_much"
+ZERO = f"{TESTS}::test_a_quantity_that_drops_to_zero_is_a_changed_decision_not_a_changed_value"
 C = "greg/cognition/compiler.py"
 MUTANTS = [
     ("the whole input is scaled again (the behaviour before this change)", C,
@@ -22,8 +23,9 @@ MUTANTS = [
     ("every leaf at the path's depth moves, not the one named", C,
      "        return new if prefix == path else value\n", "        return new\n", LEAF),
     ("a changed number counts as a changed decision", C,
-     "        return None\n    if isinstance(value, dict):\n        return {k: _skeleton(v)",
-     "        return value\n    if isinstance(value, dict):\n        return {k: _skeleton(v)", VALUE),
+     "        return abs(value) > 1e-9\n", "        return value\n", VALUE),
+    ("a quantity that drops to zero is not a changed decision", C,
+     "        return abs(value) > 1e-9\n", "        return None\n", ZERO),
     ("numbers in the answer are not challenged first", C,
      "    order = sorted(leaves, key=lambda leaf: float(leaf[1]) not in in_answer)\n",
      "    order = list(reversed(leaves))\n", FIRST),

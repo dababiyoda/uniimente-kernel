@@ -639,8 +639,11 @@ MUTANTS = [
     # review of #229 (comment 6521322932): the hourly cadence test ticks at the cadence, so removing the watch's own
     # schedule survived it; the broken path was then read on every tick
     ('a broken sensor is read on every tick, not at the mission\'s cadence', "greg/missions.py",
-     '            if unread:\n                self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))\n',
-     '            if unread:\n',
+     # #393 repairs independent checks before this reschedule; the mutant still drops the cadence reschedule
+     '                    return repaired\n                self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))\n'
+     '                return {"state": "WAITING", "blocker": m.blocker, "still_unread": sorted(unread)}\n',
+     '                    return repaired\n'
+     '                return {"state": "WAITING", "blocker": m.blocker, "still_unread": sorted(unread)}\n',
      S + 'test_a_sensor_that_stays_broken_is_not_read_faster_than_the_missions_cadence'),
     # review of #228 (session_01Kucyfm2rRpECfxggpZqMes): its finding 5 and the safeguards it found unguarded, and the
     # fixes for findings 1, 3 and 4 and its suspicions

@@ -1,0 +1,6 @@
+# organ-trust and isolation tests at the review-fix head, run against the pre-review commit 97d92521
+ERROR tests/unit/test_goal_gravity_organs.py
+ERROR tests/unit/test_daleobanks_context_packet.py
+ERROR tests/unit/test_goal_gravity_isolation.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 3 errors during collection !!!!!!!!!!!!!!!!!!!!
+3 errors in 0.58s

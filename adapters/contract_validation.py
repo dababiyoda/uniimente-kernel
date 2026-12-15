@@ -10,6 +10,17 @@ from importlib.resources import files
 from jsonschema import Draft202012Validator, FormatChecker
 
 
+class Resolved(dict):
+    """A canonical object a resolver completed. To every consumer it is the plain canonical dict; it also carries
+    ``resolutions`` ({canonical field: resolving identity}) so that a field the producer never said is never observed
+    as the producer's. Copying it with ``dict(...)`` drops the attribution, and a consumer then sees an object that
+    differs from the verified body: those fields are observed untrusted, still under the producer's source."""
+
+    def __init__(self, data=(), resolutions=None):   # also built by generic copies (dataclasses.asdict)
+        super().__init__(data)
+        self.resolutions = dict(resolutions or {})
+
+
 def strict_json(raw):
     def pairs(items):
         out = {}

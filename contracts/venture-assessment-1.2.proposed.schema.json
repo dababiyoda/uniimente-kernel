@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uniimente.internal/contracts/venture-assessment-1.2.proposed.schema.json",
+  "title": "VentureAssessment 1.2 (PROPOSED)",
+  "description": "PROPOSED, NOT ADOPTED. A candidate 1.2 shape of the canonical VentureAssessment that keeps three wire fields the 1.1 contract drops: validation_plan, recommended_next_action and monetization_paths. It is the 1.1 contract (venture-assessment.schema.json, unchanged and still canonical) plus those three optional fields, with schema_version fixed at 1.2. It is not registered in the boundary allowlist (adapters/contract_validation.py), so no organ boundary admits it; only kernel-side code (adapters/wealthmachine_venture_signals.py) validates against it. Adoption, and any change to the pinned 1.1 contract, is a constitutional decision. The three fields are recommendations for human review: they confer no execution authority, requires_human_approval stays true and execution_authority stays false.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "assessment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "packet_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.2"
+    },
+    "assessed_by": {
+      "type": "string",
+      "pattern": "^spiffe://uniimente\\.internal/",
+      "description": "SPIFFE-style institutional identity from the verified transport, never from the payload"
+    },
+    "assessed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC timestamp"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "go",
+        "defer",
+        "kill",
+        "needs_more_evidence"
+      ]
+    },
+    "opportunity_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "adversarial_cases": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Unchanged from 1.1: the committee argues with itself. Severe unresolved against-cases cap the verdict.",
+      "properties": {
+        "bull": {
+          "type": "string"
+        },
+        "bear": {
+          "type": "string"
+        },
+        "fraud_manipulation": {
+          "type": "string"
+        },
+        "incumbent_response": {
+          "type": "string"
+        },
+        "adoption_friction": {
+          "type": "string"
+        },
+        "do_nothing": {
+          "type": "string"
+        },
+        "opportunity_cost": {
+          "type": "string"
+        },
+        "capping_cases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Severe unresolved cases forcing verdict downgrade"
+        }
+      },
+      "required": [
+        "bull",
+        "bear",
+        "do_nothing"
+      ]
+    },
+    "structured_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hash"
+          }
+        }
+      },
+      "required": [
+        "confidence",
+        "evidence_refs"
+      ]
+    },
+    "validation_plan": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "New in 1.2. The assessor's proposed validation steps, in order, as the wire carried them. A proposal for human review, not a move."
+    },
+    "recommended_next_action": {
+      "type": "string",
+      "description": "New in 1.2. The assessor's recommended next step, as the wire carried it. Advisory only."
+    },
+    "monetization_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "New in 1.2. Candidate ways the venture could earn, as the wire carried them. The assessor may echo them from the opportunity packet; they are hypotheses, not revenue."
+    },
+    "requires_human_approval": {
+      "type": "boolean",
+      "const": true
+    },
+    "execution_authority": {
+      "type": "boolean",
+      "const": false
+    }
+  },
+  "required": [
+    "assessment_id",
+    "packet_id",
+    "schema_version",
+    "assessed_by",
+    "assessed_at",
+    "verdict",
+    "adversarial_cases",
+    "requires_human_approval",
+    "execution_authority"
+  ],
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

@@ -1,0 +1,83 @@
+# reviewer organ-trust probes re-run against the review-fix tree (before: probe_all.log from the review)
+change: [{'contradiction': True, 'current': 'test budget owner', 'disposition': 'contradiction_retained', 'key': 'opportunity:00000000-0000-4000-8000-000000000001.payer', 'previous': 'test budget owner', 'updated': False}]
+
+=== P7 resolve() discards resolved_by; two resolvers' different answers collapse as DALEOBANKS refining itself
+resolved_by recorded anywhere in packet: False False
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/945620914165/scratchpad/review6/organ-trust/probe_all.py", line 278, in <module>
+    p()
+  File "/tmp/claude-0/s/945620914165/scratchpad/review6/organ-trust/probe_all.py", line 208, in p7
+    print("belief:", bel.value, "source:", bel.source, "trust:", bel.trust_level, "contradicted:", bel.contradicted,
+                     ^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'value'
+
+=== P8 raw_ref / vault_id carrying firewall residue is carried with sanitized: true
+vault_id role marker -> refused: AdapterError a carried string holds characters or role markers DALEOBANKS's firewall removes; an unsanitized packet is refused, never cleaned here
+raw_ref zero-width -> refused: AdapterError a carried string holds characters or role markers DALEOBANKS's firewall removes; an unsanitized packet is refused, never cleaned here
+control actor -> refused: a carried string holds characters or role markers DALEOBANKS's firewall removes; an unsanitized packet is refused, never cleaned here
+
+=== P9 a verified body with duplicate keys: last-wins json.loads attributes it, strict_json refuses it
+strict_json: duplicate JSON key
+Traceback (most recent call last):
+  File "/home/user/uniimente-kernel/egregore/organ_signals.py", line 155, in _trust
+    wire = strict_json(bytes(body))   # duplicate keys and NaN are refused: no parser differential
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/uniimente-kernel/adapters/contract_validation.py", line 35, in strict_json
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=invalid)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/json/__init__.py", line 359, in loads
+    return cls(**kw).decode(s)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/json/decoder.py", line 337, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/json/decoder.py", line 353, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/uniimente-kernel/adapters/contract_validation.py", line 29, in pairs
+    raise ValueError('duplicate JSON key')
+ValueError: duplicate JSON key
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/945620914165/scratchpad/review6/organ-trust/probe_all.py", line 278, in <module>
+    p()
+  File "/tmp/claude-0/s/945620914165/scratchpad/review6/organ-trust/probe_all.py", line 256, in p9
+    sig = context_packet_signal(packet, transport=transport, body=body)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/uniimente-kernel/egregore/organ_signals.py", line 405, in context_packet_signal
+    return _envelope("context-packet", packet, ident=packet["packet_id"],
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/uniimente-kernel/egregore/organ_signals.py", line 194, in _envelope
+    trust_level=_trust(transport, body, organ=organ, canonical_id=ident,
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/uniimente-kernel/egregore/organ_signals.py", line 165, in _trust
+    raise ContractError(f"the verified body does not adapt: {exc}") from exc
+egregore.contracts.ContractError: the verified body does not adapt: duplicate JSON key
+
+=== P10 caller-supplied evidence_state sets the confidence of attributed WMI observations
+no evidence_state opportunity_score conf 0.5 attributed verdict conf 0.5
+evidence_state 1.0 opportunity_score conf 0.5 attributed verdict conf 0.5
+
+# probe_gap
+  File "/home/user/uniimente-kernel/egregore/organ_signals.py", line 194, in _envelope
+    trust_level=_trust(transport, body, organ=organ, canonical_id=ident,
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/uniimente-kernel/egregore/organ_signals.py", line 165, in _trust
+    raise ContractError(f"the verified body does not adapt: {exc}") from exc
+egregore.contracts.ContractError: the verified body does not adapt: duplicate JSON key
+
+=== P10 caller-supplied evidence_state sets the confidence of attributed WMI observations
+no evidence_state opportunity_score conf 0.5 attributed verdict conf 0.5
+evidence_state 1.0 opportunity_score conf 0.5 attributed verdict conf 0.5
+
+
+######## P1b
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/945620914165/scratchpad/review6/organ-trust/probe_gap.py", line 24, in <module>
+    sig = context_gap_signal(empty, transport=transport, body=body)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/uniimente-kernel/egregore/organ_signals.py", line 421, in context_gap_signal
+    raise ContractError("a ContextPacket gap is DALEOBANKS's; another producer is refused")
+egregore.contracts.ContractError: a ContextPacket gap is DALEOBANKS's; another producer is refused

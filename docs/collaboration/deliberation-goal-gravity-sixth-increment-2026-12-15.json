@@ -1,0 +1,475 @@
+{
+  "decision_id": "ADR-GOAL-GRAVITY-005",
+  "title": "Sixth increment of the Goal Gravity loop: a host entry point for a selected supervisor (G5 residual, P1/P2/P5), namespace isolation for capability qualification, and DALEOBANKS ContextPacket / WMI plan-field adapters with attributed trust bound to the verified body",
+  "problem": "After the fifth increment the loop still had no call a supervisor could make: nothing checkpointed the ledger head, so recovery on restart needed someone to acknowledge 'unanchored'; nothing recorded a host-owned trigger (P1); nothing replayed a trigger cut off by a crash (P2); nothing stopped a blocked state from being re-escalated on every tick (P5). Capability qualification ran repository tests in a plain subprocess with network access and a writable filesystem, labelled 'not an isolation boundary'. DALEOBANKS perception (ContextPacket) and WMI validation plans, next actions and monetization paths had no adapter, and organ trust on the older routes was bound only to the object's id, so a canonical object altered after transport verification stayed 'attributed'.",
+  "founder_intent_refs": [
+    "INTENT-20261013-GOAL-GRAVITY (section 25: Restart continuity; section 8: NOTHING IS DISCONNECTED)",
+    "INTENT-20261014-host-trigger-wake-schedule",
+    "INTENT-20261014-minimum-viable-continuous-loop (residuals: host clock, isolation, real outcomes)",
+    "INTENT-20261014-competency-compiler (blocked item: an isolation boundary for untrusted candidates)",
+    "SR001-FOUNDER-LOOP-ENTRY (G5; proofs P1, P2, P5)",
+    "INTENT-0030",
+    "2026-12-15 founder message: Build the remaining coverage gaps, all of them; complete all prompts in this conversation verbatim, completely and comprehensively"
+  ],
+  "baseline": "Draft PR #160 at 79c5676 (fifth increment after three review rounds; CI green on all jobs): recovery exists as an explicit call nobody makes on restart; qualify() runs a pytest subprocess; organ signals cover OpportunityPacket and VentureAssessment 1.1 only.",
+  "alternatives": [
+    {
+      "name": "One bounded host invocation plus linkage for each G5 candidate (selected)",
+      "description": "egregore/host.py: checkpoint after every durable append; reopen anchored on the checkpoint with no acknowledged risk; replay an unfinished trigger; at most one due turn after a durable host_trigger record; one idempotent escalation per unchanged blocked state; no Gate, executor or grant; docs/HOST_ENTRY_POINT.md links systemd, cron, APScheduler and Temporal and leaves the choice to the gate owner.",
+      "advantages": [
+        "Works unchanged under every G5 candidate",
+        "Recovery on restart needs no standing acknowledgment",
+        "P5 enforced by construction (fingerprinted escalation, no ledger growth without change)"
+      ],
+      "disadvantages": [
+        "A side file (<ledger>.head) the plain EvidenceLedger does not write",
+        "Host identity is declared, not authenticated"
+      ],
+      "revival_evidence": "n/a (selected)"
+    },
+    {
+      "name": "Build a scheduler or daemon in the kernel",
+      "description": "A long-lived process with its own clock that calls turn().",
+      "advantages": [
+        "Self-contained"
+      ],
+      "disadvantages": [
+        "Forbidden by G5 before selection of an existing mechanism",
+        "Duplicates systemd/cron/APScheduler"
+      ],
+      "revival_evidence": "The G5 owner selects no existing mechanism and asks for one"
+    },
+    {
+      "name": "Container or microVM isolation (Docker, gVisor, Firecracker) for qualification",
+      "description": "Run candidate tests in a container runtime or microVM.",
+      "advantages": [
+        "Stronger boundary for untrusted generated code (separate kernel for microVMs)"
+      ],
+      "disadvantages": [
+        "No container runtime or KVM in this environment or in CI; a daemon and images to operate"
+      ],
+      "revival_evidence": "The SR001 isolated verification facility exists, or a builder starts generating untrusted code"
+    },
+    {
+      "name": "Bubblewrap or nsjail instead of util-linux unshare",
+      "description": "Mature namespace sandboxes with richer policy.",
+      "advantages": [
+        "seccomp filters; finer mount policy"
+      ],
+      "disadvantages": [
+        "Not installed here or on CI runners; util-linux unshare is present on every Linux host"
+      ],
+      "revival_evidence": "A host where bwrap is present and a seccomp policy is required"
+    },
+    {
+      "name": "Trust bound to the id only (the pre-increment rule)",
+      "description": "Keep 'attributed' whenever the canonical id matches the verified body's adaptation.",
+      "advantages": [
+        "Simplest"
+      ],
+      "disadvantages": [
+        "A field altered after verification is attributed to the organ; a changed subject redirects attributed observations"
+      ],
+      "revival_evidence": "none: it misattributes evidence"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "P1, P2 and P5 cannot be exercised by any supervisor without someone acknowledging 'unanchored' on the founder's behalf; qualification keeps network and write access; DALEOBANKS perception and WMI plan fields stay disconnected; altered organ objects stay attributed.",
+    "advantages": [
+      "No new code"
+    ],
+    "disadvantages": [
+      "The G5 owner has nothing to link",
+      "Evidence misattribution persists",
+      "Untrusted test code can reach the network and the repository"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "The founder asked for restart continuity and nothing disconnected; the honest form is a call any selected supervisor can make, isolation that is labelled for what it is, and organ adapters with declared loss. Selection of the supervisor stays the founder's.",
+      "material_concerns": [
+        "Do not describe this as a running 24/7 host",
+        "Do not describe namespaces as a sandbox facility",
+        "Role recommendation detail: EXPERIMENT on the draft; G5 selection reserved"
+      ],
+      "evidence_refs": [
+        "docs/HOST_ENTRY_POINT.md",
+        "docs/founder-loop-entry-gate.json"
+      ],
+      "recommendation": "EXPERIMENT"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "The host is the residual no scheduler supplies: an anchor for every crash, stable trigger identity and a supervisor-neutral exit contract. Commodity tools supply the clock (systemd/cron/APScheduler) and the isolation (util-linux).",
+      "material_concerns": [
+        "The checkpoint is a second file that must never disagree silently with the chain",
+        "Role recommendation detail: Retain the anchor rules: equal or one behind is normal; anything else stops for a person"
+      ],
+      "evidence_refs": [
+        "egregore/host.py",
+        "egregore/isolation.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "A host that can append after a founder seal, re-escalate forever, or acknowledge a recovery risk would turn a convenience into an authority. The self-found seal defect proves the class is real.",
+      "material_concerns": [
+        "Seal bypass (self-found and fixed)",
+        "Escalation churn",
+        "Isolation escapes through kept paths under /tmp",
+        "Role recommendation detail: Independent review before push; every confirmed finding fixed with a regression test"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_goal_gravity_host.py (seal regressions)",
+        "tests/evidence/goal-gravity-20261013/review-increment-6.json"
+      ],
+      "recommendation": "EXPERIMENT"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "Exit codes 0/2/3/75 map directly onto systemd RestartPreventExitStatus, cron retries and APScheduler pause; the escalation file is the operator's single read.",
+      "material_concerns": [
+        "Restart= for Type=oneshot depends on the systemd release",
+        "Unprivileged user namespaces are restricted on some hosts",
+        "Role recommendation detail: Document the version dependency; label unisolated runs rather than fail silently"
+      ],
+      "evidence_refs": [
+        "docs/HOST_ENTRY_POINT.md (sources)",
+        "egregore/isolation.py probe()"
+      ],
+      "recommendation": "EXPERIMENT"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "Attributed trust must mean 'the organ said this'. Binding trust to every field the verified body said, and untrusting every observation when the subject, source or time changed, keeps the world model honest.",
+      "material_concerns": [
+        "Resolver-supplied fields must never look like organ statements",
+        "WMI plan fields must never count as outcomes",
+        "Role recommendation detail: Retain field-bound trust on every organ route"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_goal_gravity_organs.py (field-bound trust)",
+        "tests/unit/test_wealthmachine_venture_signals.py"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "A stand-in supervisor restarts the host after a real SIGKILL at ten points of a firing; each restart reopens history under the writer lock against a write-ahead checkpoint, acknowledges no risk, closes the same trigger once, and leaves exactly the records of an uninterrupted firing plus the restart record (and a quarantine event for a torn record)",
+      "tier": "unit_test",
+      "reference": "tests/integration/test_goal_gravity_host_restart.py",
+      "finding": "pass on Python 3.11 and 3.13; five of the ten tear points failed the census before the replay fix (replay-dupes-prefix-increment-6.log)"
+    },
+    {
+      "claim": "An unchanged blocked state is one escalation, counted, with no ledger growth",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_goal_gravity_host.py",
+      "finding": "observations increments; ledger bytes unchanged"
+    },
+    {
+      "claim": "A founder seal stops the host before any append or turn",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_goal_gravity_host.py::test_a_seal_after_an_unfinished_trigger_is_never_followed_by_a_replay_or_any_record",
+      "finding": "self-found defect reproduced (3 -> 16 records after a seal), fixed, regression added"
+    },
+    {
+      "claim": "Qualification under namespaces has no network but loopback, a private PID namespace, nothing writable outside private tmpfs, a scrubbed environment and enforced rlimits",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_goal_gravity_isolation.py",
+      "finding": "pass where user namespaces are available; skip otherwise"
+    },
+    {
+      "claim": "Attributed trust covers only the fields the verified body said, on every organ route",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_goal_gravity_organs.py",
+      "finding": "four regression tests fail on b1af642 and pass after the fix"
+    },
+    {
+      "claim": "systemd honours RestartPreventExitStatus= over Restart=, and rejects only always/on-success for oneshot",
+      "tier": "primary_source",
+      "reference": "https://man7.org/linux/man-pages/man5/systemd.service.5.html",
+      "finding": "quoted in docs/HOST_ENTRY_POINT.md"
+    },
+    {
+      "claim": "An independent adversarial review of the increment (five finders, one refuting verifier per finder) raised 48 findings; 47 were confirmed and 1 refuted. 44 are fixed with regression tests, 2 bounded, 1 partial (no aggregate memory bound) and the refuted one changes nothing",
+      "tier": "unit_test",
+      "reference": "tests/evidence/goal-gravity-20261013/review-increment-6.json",
+      "finding": "pre-fix probes fail on 97d92521 (review-probes-host-prefix-increment-6.log, review-probes-organs-isolation-prefix-increment-6.log); the same tests pass on the fixed tree"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "A namespace is not a sandbox facility",
+      "tier": "other",
+      "reference": "egregore/isolation.py docstring; docs/GOAL_GRAVITY.md section 4",
+      "finding": "it shares the host kernel; untrusted generated code still needs the SR001 microVM tier"
+    },
+    {
+      "claim": "No real supervisor has run the host",
+      "tier": "other",
+      "reference": "docs/HOST_ENTRY_POINT.md",
+      "finding": "P2 in full waits on the G5 selection"
+    },
+    {
+      "claim": "The host identity is declared, not authenticated",
+      "tier": "other",
+      "reference": "egregore/host.py --host-id",
+      "finding": "recorded as recovered_by; unverified"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "Any supervisor the founder selects can run the loop without a human tick; a crash at any append is recovered without anyone acknowledging a risk on the founder's behalf; untrusted qualification code cannot reach the network or write outside a private scratch area; organ perception reaches the kernel with declared loss and honest trust.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "Supervisor-neutral exit contract",
+        "amplified_value": "The G5 decision becomes a configuration choice, not a build"
+      },
+      {
+        "id": "A2",
+        "statement": "Checkpoint anchors every crash",
+        "amplified_value": "Unattended recovery never needs 'unanchored', enforcing the ADR-004 dissent"
+      },
+      {
+        "id": "A3",
+        "statement": "Commodity isolation",
+        "amplified_value": "util-linux is on every Linux host; no daemon"
+      },
+      {
+        "id": "A4",
+        "statement": "Field-bound organ trust",
+        "amplified_value": "Evidence attribution survives resolution and tampering"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "No supervisor is installed, so P2 in full is unproven",
+        "severity": "medium",
+        "response_type": "governance",
+        "redesigned_response": "Stand-in supervisor test plus linkage for each candidate; selection reserved to the G5 owner"
+      },
+      {
+        "id": "D2",
+        "statement": "The checkpoint side file can be lost or stale",
+        "severity": "medium",
+        "response_type": "evidence",
+        "redesigned_response": "Anchor rules: equal or one behind is normal; behind, missing from the chain or missing entirely stops for a person; adoption is an explicit --adopt"
+      },
+      {
+        "id": "D3",
+        "statement": "Namespaces share the host kernel",
+        "severity": "high",
+        "response_type": "protective",
+        "redesigned_response": "Label the boundary for what it is; require namespace isolation explicitly where a caller needs it; microVM tier deferred to SR001"
+      },
+      {
+        "id": "D4",
+        "statement": "Field-bound trust lowers trust of resolver-supplied fields that were previously attributed",
+        "severity": "low",
+        "response_type": "evidence",
+        "redesigned_response": "Intended: a resolver's answer is not the organ's statement; the envelope keeps the transport's trust"
+      }
+    ],
+    "comparisons": {
+      "baseline": "Recovery requires an acknowledged risk; no trigger record; qualification unisolated; id-bound trust",
+      "do_nothing": "Nothing for the G5 owner to link; misattribution persists",
+      "simplest_viable_alternative": "A cron line calling turn() directly: no checkpoint, no replay, no escalation discipline, and recovery would need 'unanchored'",
+      "strongest_competing_architecture": "Temporal workflow with activities: durable, but a second history store beside the ledger",
+      "reversible_experiment": "This increment on the draft branch; nothing installed"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Kernel-built scheduler",
+        "rejection_reason": "G5 forbids building before selecting an existing mechanism",
+        "revival_evidence": "The G5 owner asks for one"
+      },
+      {
+        "name": "Container/microVM now",
+        "rejection_reason": "Unavailable here and in CI",
+        "revival_evidence": "SR001 facility exists"
+      },
+      {
+        "name": "Id-bound trust",
+        "rejection_reason": "Misattributes altered fields",
+        "revival_evidence": "none"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "The strengthened design was attacked by the author (a founder seal was bypassed by the host's own appends: reproduced and fixed) and by an independent review: five finders (host authority, host recovery, isolation, organ trust, tests), each followed by a verifier prompted to refute every finding with its own probe. 48 findings, 47 confirmed, 1 refuted (organ-trust-10). The isolation boundary was rebuilt (the candidate kept CAP_SYS_ADMIN over its own mounts and, under a root caller, was host uid 0); the checkpoint became write-ahead so a torn record is attributed; replays became bounded, budget-capped and non-duplicating; organ trust now covers evidence refs, gaps, resolver answers and same-source downgrades. Record: tests/evidence/goal-gravity-20261013/review-increment-6.json; dispositions in ADR-GOAL-GRAVITY-005.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "gaming",
+        "statement": "A host append after a seal moved the seal off the head and the next run acted as unsealed",
+        "strengthening_response": "Any seal in the chain stops the host before any append; regression tests"
+      },
+      {
+        "id": "W2",
+        "category": "fragility",
+        "statement": "An escalation fingerprint that changed on every run would re-escalate an unchanged state",
+        "strengthening_response": "Fingerprint over kind, detail and facts only, never the clock; observations counted"
+      },
+      {
+        "id": "W3",
+        "category": "dependency",
+        "statement": "Isolation depends on the host permitting unprivileged user namespaces",
+        "strengthening_response": "probe() reports the reason; 'namespace' mode refuses; 'auto' labels the run unisolated"
+      },
+      {
+        "id": "W4",
+        "category": "comprehensibility",
+        "statement": "Operators may read 'isolated' as 'sandboxed'",
+        "strengthening_response": "Records carry the profile; docs state the kernel is shared"
+      },
+      {
+        "id": "W5",
+        "category": "fragility",
+        "statement": "The first isolation boundary was undoable from inside: the candidate held full capabilities in the user namespace that owned its mounts, ran as host uid 0 under a root caller, shared IPC/UTS/cgroup namespaces, saw host sockets and stdin, and could survive a timeout",
+        "strengthening_response": "Rebuilt: minimal read-only pivot_root root, trusted PID 1 bootstrap, candidate under setpriv with no capabilities and no_new_privs (uid 65534 for a root caller), every namespace, stdin /dev/null, survivors killed; acceptable(profile) gates qualify"
+      },
+      {
+        "id": "W6",
+        "category": "gaming",
+        "statement": "Qualification trusted the candidate's exit code and printed summary",
+        "strengthening_response": "A pass needs a junit report read by PID 1 in which every requested node passed; candidate output is never ledgered"
+      },
+      {
+        "id": "W7",
+        "category": "overfit",
+        "statement": "A replay re-wrote records the interrupted attempt had made durable, double-counting asks, deficits and classifications in the return report and measures",
+        "strengthening_response": "CheckpointedLedger.replaying: each durable record answers one identical append; census tests at ten tear points"
+      },
+      {
+        "id": "W8",
+        "category": "centralization",
+        "statement": "Trust covered fields but not evidence refs, gaps or resolver answers, and a lower-trust same-source reading refreshed a trusted belief",
+        "strengthening_response": "Unbacked refs untrusted; gaps must equal the body's; resolver answers under the resolver's identity; lower-trust same-source readings retained as contradictions"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "deferred",
+        "rationale": "Supervisor selection is the G5 owner's decision",
+        "owner": "alfonso_lopez",
+        "review_trigger": "G5 selection"
+      },
+      {
+        "disadvantage_id": "D2",
+        "outcome": "resolved",
+        "rationale": "Every checkpoint state other than equal or one behind stops for a person; tested",
+        "owner": "kernel mission-resolution owner",
+        "review_trigger": "Any change to EvidenceLedger serialization or locking"
+      },
+      {
+        "disadvantage_id": "D3",
+        "outcome": "accepted",
+        "rationale": "Namespace isolation is a real improvement over a plain subprocess and is labelled; the microVM tier is SR001's",
+        "owner": "alfonso_lopez",
+        "review_trigger": "A builder that generates untrusted code"
+      },
+      {
+        "disadvantage_id": "D4",
+        "outcome": "accepted",
+        "rationale": "Intended behaviour",
+        "owner": "kernel adapter maintainers",
+        "review_trigger": "Live organ transport"
+      }
+    ],
+    "final_design": "egregore/host.py (seal-aware; write-ahead checkpoint read under the writer lock; repairs only its own interrupted partial append; bounded, budget-capped, non-duplicating replay; verified counted escalations; prepare-only through the unbound GoalGravityLoop.turn), egregore/isolation.py (minimal read-only pivot_root root, trusted PID 1, capability-free setpriv candidate, every namespace, acceptable(profile)), qualify(isolation=auto|namespace|subprocess) passing only on a junit report, organ adapters with declared loss and field-bound trust on every route, resolver answers attributed to the resolver, lower-trust same-source readings retained as contradictions.",
+    "residual_risks": [
+      {
+        "risk": "A supervisor configured to restart on exit 3 would loop on a blocked state",
+        "mitigation": "Exit 3 is idempotent (counted, no append); docs give RestartPreventExitStatus=3",
+        "owner": "G5 owner",
+        "review_trigger": "Supervisor installation"
+      },
+      {
+        "risk": "Kernel-level escape from a namespace",
+        "mitigation": "Labelled; microVM tier deferred",
+        "owner": "SR001 owner",
+        "review_trigger": "Untrusted generated code"
+      },
+      {
+        "risk": "Declared host identity",
+        "mitigation": "Recorded as unverified",
+        "owner": "alfonso_lopez",
+        "review_trigger": "G6 / workload identity"
+      },
+      {
+        "risk": "No aggregate memory or process bound on the isolation namespace without a delegated cgroup",
+        "mitigation": "Per-process rlimits and RLIMIT_NPROC; stated in the label (isolation-9, partial)",
+        "owner": "SR001 owner",
+        "review_trigger": "Any qualification of generated code or a host that delegates cgroups"
+      },
+      {
+        "risk": "A turn that always dies is replayed three times before it escalates",
+        "mitigation": "Bounded at MAX_REPLAY_ATTEMPTS; no duplicate records; then one counted escalation (host-recovery-04/06, bounded)",
+        "owner": "G5 owner",
+        "review_trigger": "Supervisor installation"
+      },
+      {
+        "risk": "A replay that takes another path leaves the interrupted attempt's differing records as history",
+        "mitigation": "Only byte-identical records are reused; the ledger is append-only and the restart record names the replay",
+        "owner": "Kernel semantic owners",
+        "review_trigger": "A consumer that counts records across a replayed trigger"
+      }
+    ],
+    "recommendation": "EXPERIMENT"
+  },
+  "dissent": {
+    "present": true,
+    "handling": "Recorded, not resolved; the increment proceeds as a reversible experiment on the draft.",
+    "entries": [
+      {
+        "role": "Adversarial Reviewer",
+        "position": "Namespace isolation should not be used for any generated code until a microVM tier exists",
+        "rationale": "Kernel attack surface is shared",
+        "evidence_threshold": "Any builder that generates code",
+        "owner": "alfonso_lopez",
+        "review_trigger": "Builder lineage selection"
+      },
+      {
+        "role": "Operator and Maintainer",
+        "position": "The checkpoint should live inside EvidenceLedger, not in a wrapper",
+        "rationale": "One file to back up and one lock",
+        "evidence_threshold": "A lost-checkpoint incident in operation",
+        "owner": "ledger owner",
+        "review_trigger": "Next boundary-package change"
+      }
+    ]
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Additive modules, adapters, a proposed (not adopted) 1.2 contract and tests on draft PR #160's branch; recovery.py gains two non-stop record types; organ_signals binds trust per field; nothing installed; organs untouched.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Revert the sixth-increment commits on claude/goal-gravity-loop-20261013",
+      "Delete any <ledger>.head and escalation side files a trial produced, after reading them; ledger records remain as evidence",
+      "qualify() falls back to the subprocess path"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "The host ever passes a Gate, executor or grant",
+    "The host ever acknowledges a recovery risk",
+    "The host ever appends after a seal",
+    "An unchanged blocked state ever produces a second escalation or a ledger record",
+    "A run labelled isolated is shown to have network or host write access",
+    "An organ field not said by the verified body is ever observed as attributed"
+  ],
+  "decision": "EXPERIMENT",
+  "decision_owner": "alfonso_lopez",
+  "review_trigger": "Founder review of draft PR #160; G5 supervisor selection; SR001 facility; live organ transport; adoption of venture-assessment 1.2"
+}

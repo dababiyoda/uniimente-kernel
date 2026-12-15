@@ -1,0 +1,4 @@
+$ python scripts/ci/check_schema_refs.py   # on a copy of the working tree without the untracked .claude/ agent worktree
+schemas scanned: 19, local refs checked: 35
+all document-local schema references resolve
+exit 0

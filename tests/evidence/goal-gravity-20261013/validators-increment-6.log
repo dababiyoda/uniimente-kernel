@@ -1,0 +1,17 @@
+# validators — increment 6 (host entry point, isolation, organ trust, after its review) — 2026-12-15T18:40:45Z
+## validate_deliberation.py docs/collaboration/deliberation-goal-gravity-sixth-increment-2026-12-15.json
+VALID: deliberation contains five-role review and exactly two passes
+exit=0
+## validate_intent_ledger.py docs/intent/INTENT-20261013-GOAL-GRAVITY.json
+VALID: 1 Founder Intent record(s)
+exit=0
+## validate_intent_ledger.py docs/intent/INTENT-20261014-egregore-synthesis-materials.json
+VALID: 14 Founder Intent record(s)
+exit=0
+## validate_intent_ledger.py docs/intent/INTENT-20261014-competency-compiler.json
+INVALID: 1 record(s), 27 error(s)
+- $[0].title: required field is missing
+- $[0].source: required field is missing
+exit=1
+
+# note: INTENT-20261014-competency-compiler.json is in the 15-field Required Intent Record format of docs/FOUNDER_INTENT_LEDGER.md, merged on main by #165, not the skill's schema; it fails this validator identically at 79c5676 and on main (pre-existing, not introduced here; output truncated to 3 lines) and was not part of earlier increments' validator logs

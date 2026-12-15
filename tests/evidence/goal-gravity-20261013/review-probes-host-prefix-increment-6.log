@@ -1,0 +1,37 @@
+# host tests at the review-fix head, run against the pre-review commit 97d92521 (egregore/host.py, egregore/schedule.py, provenance/recovery.py as committed there)
+>       with pytest.raises(CheckpointLost, match="nothing was appended"):   # the write-ahead marker failed first
+        assert (first["kind"], first["observations"], second["observations"]) == ("turn_failed", 1, 2)
+E           AssertionError: assert (3, 'turn_failed', 1) == (3, 'trigger_...d_invalid', 1)
+E             At index 1 diff: 'turn_failed' != 'trigger_record_invalid'
+FAILED tests/unit/test_goal_gravity_host.py::test_a_factory_cannot_smuggle_a_gate_through_a_subclass_or_a_patched_turn
+FAILED tests/unit/test_goal_gravity_host.py::test_one_record_past_the_checkpoint_is_the_crash_window_and_is_accepted_and_recorded
+FAILED tests/unit/test_goal_gravity_host.py::test_one_complete_foreign_record_past_the_checkpoint_is_accepted_under_its_own_name_and_recorded
+FAILED tests/unit/test_goal_gravity_host.py::test_existing_history_without_a_checkpoint_needs_a_person_to_adopt_it_once
+FAILED tests/unit/test_goal_gravity_host.py::test_a_lost_checkpoint_write_stops_this_process_and_the_next_open_reconciles
+FAILED tests/unit/test_goal_gravity_host.py::test_a_failing_turn_is_one_counted_escalation_not_a_retry_storm
+FAILED tests/unit/test_goal_gravity_host.py::test_a_replay_never_runs_above_this_invocations_budget
+FAILED tests/unit/test_goal_gravity_host.py::test_a_trigger_record_that_this_host_could_not_have_written_is_not_replayed[fields0-discovered later than now]
+FAILED tests/unit/test_goal_gravity_host.py::test_a_trigger_record_that_this_host_could_not_have_written_is_not_replayed[fields1-not written by this host]
+FAILED tests/unit/test_goal_gravity_host.py::test_a_trigger_record_that_this_host_could_not_have_written_is_not_replayed[fields2-does not replay]
+FAILED tests/unit/test_goal_gravity_host.py::test_an_injected_clock_ahead_of_the_wall_clock_is_a_configuration_error
+FAILED tests/unit/test_goal_gravity_host.py::test_a_forged_escalation_file_is_never_chained_or_carried_forward
+FAILED tests/unit/test_goal_gravity_host.py::test_adoption_is_bound_to_the_reviewed_head_and_recorded
+FAILED tests/unit/test_goal_gravity_host.py::test_bad_configuration_is_exit_2_and_touches_nothing[kw0-max_model_calls]
+FAILED tests/unit/test_goal_gravity_host.py::test_bad_configuration_is_exit_2_and_touches_nothing[kw1-max_estimated_cost_usd]
+FAILED tests/unit/test_goal_gravity_host.py::test_bad_configuration_is_exit_2_and_touches_nothing[kw2-host:]
+FAILED tests/unit/test_goal_gravity_host.py::test_bad_configuration_is_exit_2_and_touches_nothing[kw3-host:]
+FAILED tests/unit/test_goal_gravity_host.py::test_bad_configuration_is_exit_2_and_touches_nothing[kw4-adopt_head]
+FAILED tests/unit/test_goal_gravity_host.py::test_the_cli_maps_an_unparseable_clock_and_an_unexpected_error_into_the_contract
+FAILED tests/unit/test_goal_gravity_host.py::test_a_writer_that_wins_the_race_before_recovery_is_retry_later
+FAILED tests/unit/test_goal_gravity_host.py::test_a_resurfaced_deferred_ask_does_not_make_every_firing_a_new_turn
+FAILED tests/unit/test_goal_gravity_host.py::test_a_torn_record_no_checkpoint_names_is_someone_elses_and_is_never_repaired_unattended
+FAILED tests/unit/test_goal_gravity_host.py::test_an_acknowledged_record_cut_back_is_not_mistaken_for_an_interrupted_append
+FAILED tests/unit/test_goal_gravity_host.py::test_a_recovery_that_may_have_quarantined_a_stop_holds_the_body_until_a_person_reviews_it
+FAILED tests/unit/test_goal_gravity_host.py::test_a_review_does_not_overwrite_a_checkpoint_that_shows_another_question
+FAILED tests/unit/test_goal_gravity_host.py::test_an_unreadable_checkpoint_is_evidence_kept_for_a_person_not_a_missing_one[True]
+FAILED tests/unit/test_goal_gravity_host.py::test_an_unreadable_checkpoint_is_evidence_kept_for_a_person_not_a_missing_one[False]
+FAILED tests/unit/test_goal_gravity_host.py::test_a_recovery_another_process_completed_first_is_an_ordinary_reopen
+FAILED tests/unit/test_goal_gravity_host.py::test_a_recovery_that_keeps_failing_to_apply_stops_for_a_person_not_a_retry_loop
+FAILED tests/unit/test_goal_gravity_host.py::test_an_unwritable_checkpoint_stops_for_a_person_instead_of_restarting_forever
+FAILED tests/unit/test_goal_gravity_host.py::test_a_resolved_escalation_is_recorded_before_its_file_moves_and_never_twice
+31 failed, 20 passed in 5.59s

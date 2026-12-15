@@ -1008,11 +1008,14 @@ def test_holds_verification_near_the_state_cap_is_linear_not_quadratic():
     data = _counter("stutter", top=1990)
     data["system"]["variables"][1]["max"] = 9
     data["system"]["commands"][1]["update"] = {"t": ["mod", ["+", "t", 1], 10]}
-    out = strategic.live_solve(data, BUDGET)
+    # The solve is setup, not the property under test: give it the native budget so a loaded runner cannot
+    # exhaust the 5 s wall-clock latency budget before the verifier runs (CI 2026-11-23 returned no output).
+    out = strategic.live_solve(data, NATIVE_BUDGET)
     assert out["output"] == {"verdict": "HOLDS", "region_states": 19900}
-    started = time.perf_counter()
+    # CPU seconds, not wall time: the guard is against the 37 s quadratic fixpoint, not runner contention.
+    started = time.process_time()
     assert all(strategic.live_verify(data, out["output"], out["certificate"]).values())
-    assert time.perf_counter() - started < 15.0
+    assert time.process_time() - started < 15.0
 
 
 # ------------------------------------------------------------------ invalid input

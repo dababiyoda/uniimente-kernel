@@ -497,6 +497,13 @@ def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) 
     for b, u in zip(by_pos(blocked), by_pos(lifted)):
         assert b["blocker"]["function"] == u["resolved"]["function"] and pos[b["event_id"]] < pos[u["event_id"]], (b, u)
         assert any(pos[b["event_id"]] < at < pos[u["event_id"]] for at in attach_at), ("lifted with no attach", b, u)
+        # tied to its own cause (conditions from #369, review session_01PwqafNDa4MExng4LG5kye6): the lift names the
+        # block's request, and that ask is withdrawn as resolved, with the reason the lift repeats, between the two
+        assert u["resolved"]["request_id"] == b["blocker"]["request_id"], (b, u)
+        [withdrawn] = ev(home, "decision.withdrawn", request_id=b["blocker"]["request_id"])
+        assert withdrawn["why"] == "resolved: " + u["why"], (withdrawn["why"], u["why"])
+        assert pos[b["event_id"]] < pos[withdrawn["event_id"]] < pos[u["event_id"]], (withdrawn, u)
+    assert not ev(home, "human.refusal_honored", mission_id=mid), "a capability blocker was lifted by a refusal"
     function_of = {d["deficit_id"]: d["function"] for d in deficits}
     serves = {g["capability_id"]: function_of[g["deficit_id"]] for g in ev(home, "genesis.verified")
               if g.get("passed") and g["deficit_id"] in function_of}

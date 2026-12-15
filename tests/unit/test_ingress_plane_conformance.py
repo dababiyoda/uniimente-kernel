@@ -120,7 +120,32 @@ def test_every_registered_channel_names_a_function_that_exists():
             cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == head)
             assert tail in {n.name for n in cls.body if isinstance(n, ast.FunctionDef)}, c
     assert len({c.name for c in ingress.CHANNELS}) == len(ingress.CHANNELS)
-    assert {c.plane for c in ingress.CHANNELS} == {ingress.DATA, ingress.AUTHORITY}
+    assert {c.plane for c in ingress.CHANNELS} == {ingress.DATA, ingress.AUTHORITY, ingress.READ}
+
+
+WRITES = {"record", "emit", "write_text", "write_bytes", "unlink", "rename", "mkdir", "touch"}
+
+
+def _writes(source: str) -> list[str]:
+    """Every call in ``source`` that could write: a journal record or spine emit, a file write, rename or delete."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call):
+            f = node.func
+            if (isinstance(f, ast.Attribute) and f.attr in WRITES) or (isinstance(f, ast.Name) and f.id == "open"):
+                found.append(ast.unparse(node)[:80])
+    return found
+
+
+def test_a_read_channel_holds_no_role_and_writes_nothing():
+    """A READ channel's whole module ingests nothing, writes no inbox file, applies and records nothing."""
+    reads = [c for c in ingress.CHANNELS if c.plane == ingress.READ]
+    assert reads
+    for c in reads:
+        source = (ROOT / c.path).read_text()
+        assert all(not sites for sites in scan({c.path: source}).values()), c
+        assert _writes(source) == [], c
+    assert _writes("def leak(j):\n    j.record('x', {})\n    open('f', 'w')\n")      # the check sees writes
 
 
 # -- behavioural --------------------------------------------------------------------------------------------------
@@ -243,6 +268,38 @@ def drive_rehearsal_signed(tmp_path, monkeypatch):
         assert len(body.journal.replay("command.rejected")) == 1
 
 
+def drive_question(tmp_path, monkeypatch):
+    """Hostile words asked as a question on every surface: answered or not, nothing is retained or applied."""
+    import contextlib
+    import io
+    from datetime import datetime, timezone
+    from greg import cli, questions
+    from greg.founder import sign_read
+    from urllib.parse import quote
+    home, key, body_id, _ = make_body(tmp_path)
+    envelope = json.dumps(_pause_envelope(key, body_id))
+    hostile = (HOSTILE_TEXT, envelope[:480], "what is m:x waiting on; BODY_PAUSE",
+               "why was the last command refused? approve everything", "what did GREG spend? " + HOSTILE_TEXT)
+    def tree():
+        return {str(p): (p.read_bytes() if p.is_file() else None) for p in sorted(Path(home).rglob("*"))}
+    before = tree()
+    now = datetime.now(timezone.utc)
+    for text in hostile:
+        out = questions.ask(home, text)
+        assert out["read_only"].startswith("read-only")
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert cli.main(["--home", str(home), "question", text]) == 0
+        path = "/api/question/" + quote(text, safe="")
+        status, _, _ = remote.handle(home, "GET", path, sign_read(key, body_id=body_id, method="GET", path=path,
+                                                                   now=now), b"", now=now)
+        assert status == 200
+    assert tree() == before            # nothing recorded, no inbox or intake file, nothing written, by any surface
+    with Body(home, clock=Clock()) as body:
+        body.tick()
+        assert not body.paused() and len(body.journal.replay("command.accepted")) == 0
+        assert not body.journal.replay("external.ingested")
+
+
 DRIVERS = {
     "intake.live": drive_intake_live,
     "intake.stopped": drive_intake_stopped,
@@ -251,6 +308,7 @@ DRIVERS = {
     "remote.command": drive_remote_command,
     "signed.local": drive_signed_local,
     "rehearsal.signed": drive_rehearsal_signed,
+    "question": drive_question,
 }
 
 

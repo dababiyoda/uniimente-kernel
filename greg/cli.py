@@ -6,6 +6,7 @@
     greg founder public --key K               print the public half of your key (writes no body state)
     greg mission submit mission.json --key K  signed goal -> inbox; the body runs it
     greg status | greg decisions | greg morning
+    greg question "what is m:brief waiting on?"   read-only: answered from the ledger, every sentence cited
     greg intake --source feed://ops --channel ops < note.txt   untrusted data for the running body (never a command)
     greg decide REQUEST_ID approve|reject --key K
     greg critique EVENT_ID --verdict reject --evidence-type founder_judgment --text ... --key K
@@ -756,6 +757,11 @@ def main(argv=None) -> int:
     bl = sub.add_parser("blockers", help="read-only: each open mission blocker, typed: why, when it is reconsidered, "
                                          "the evidence and authority it needs, and the next move")
     bl.add_argument("--mission", default=None, help="only this mission's blocker")
+    qu = sub.add_parser("question", help="read-only: ask GREG a question in plain words; it answers only from the "
+                                         "ledger, each sentence with the records it rests on, or says it does not "
+                                         "know (a question never becomes a mission, command or approval)")
+    qu.add_argument("words", nargs="+", help='e.g. "what is m:brief waiting on?"')
+    qu.add_argument("--json", action="store_true", help="the structured answer")
     rh = sub.add_parser("rehearse", help="credential-free rehearsal: a throwaway body and REHEARSAL key run the "
                                           "Founder's First Mission end to end, or --path for N3 then N4 then N7 "
                                           "on that one body")
@@ -1199,6 +1205,10 @@ def main(argv=None) -> int:
             from greg import blockers
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 print(json.dumps(blockers.open_blockers(journal, home=home, mission_id=args.mission), indent=1))
+        elif args.cmd == "question":
+            from greg import questions
+            out = questions.ask(home, " ".join(args.words))
+            print(json.dumps(out, indent=1) if args.json else questions.render_text(out))
         elif args.cmd == "acceptance":
             from greg import acceptance
             return acceptance.main(home)

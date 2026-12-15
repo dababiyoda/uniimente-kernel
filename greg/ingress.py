@@ -10,6 +10,9 @@ channel:
   ``Body._ingest_one`` hands an inbox file to ``Body.apply``, which verifies the signature before anything
   happens and is the one place that records ``command.accepted``.
 
+A third kind, a READ channel, takes the founder's words and keeps nothing: a question is answered from the ledger
+opened read-only and is never retained, applied or recorded (greg/questions.py). It may not write anywhere.
+
 Reasoning and execution have no ingress of their own: model output, capability results and organ answers reach
 GREG only through one of these channels or as receipts of work GREG itself dispatched.
 
@@ -25,12 +28,13 @@ from dataclasses import dataclass
 
 DATA = "data"
 AUTHORITY = "authority"
+READ = "read"
 
 
 @dataclass(frozen=True)
 class Channel:
     name: str
-    plane: str           # DATA or AUTHORITY
+    plane: str           # DATA, AUTHORITY or READ
     path: str            # file under the repository root
     function: str        # qualified name inside that file
     guarantee: str
@@ -52,6 +56,9 @@ CHANNELS: tuple[Channel, ...] = (
             "signs with a key the caller holds and writes the envelope to the inbox"),
     Channel("rehearsal.signed", AUTHORITY, "greg/rehearsal.py", "_post",
             "the credential-free rehearsal signs with its own test key and writes to the inbox"),
+    Channel("question", READ, "greg/questions.py", "answer",
+            "a question in plain words (CLI, console, signed phone read) is answered from the ledger opened "
+            "read-only; its words choose records to read and are never retained, applied or recorded"),
 )
 
 # The one function that records an accepted command, and the layout definition that names the inbox folders.

@@ -90,7 +90,8 @@ def test_the_mind_beats_a_competent_baseline_on_the_same_task_through_a_signed_m
         appraised = [e.payload for e in body.journal.replay("mission.appraised")
                      if e.payload["mission_id"] == spec["mission_id"]]
         assert appraised and appraised[-1]["verdict"] == "VERIFIED", appraised
-        assert body.ledger.verify_chain()
+        ok, why = body.ledger.verify_chain()
+        assert ok, why
 
 
 # -- the same comparison on a supervised body process, across a kill -9 (BODY tier) ----------------------------
@@ -163,7 +164,8 @@ def test_the_same_comparison_closes_on_a_supervised_body_process_across_a_kill(t
         assert mind["authority_created"] is False and baseline["authority_created"] is False
         ledger, _ = history(home)
         try:
-            assert ledger.verify_chain()
+            ok, why = ledger.verify_chain()
+            assert ok, why
         finally:
             ledger.close()
     finally:

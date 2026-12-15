@@ -43,7 +43,7 @@ from egregore.goals import CONSEQUENCE_CLASSES, PREFERENCE_KINDS, PRIORITIES, Go
     PlanNode, WakeCondition
 from egregore.gps import metric_error
 from egregore.gravity import GoalGravityLoop
-from egregore.relevance import GoalRelevanceRouter, score_signal
+from egregore.relevance import GoalRelevanceRouter, RelevanceVerdict, score_signal
 from egregore.resources import ResourceGovernor
 from events.spine import EventError
 from greg import asks, dataplane, path as devpath
@@ -898,14 +898,113 @@ class _Mention:
         return f"{self.subject}.intake_mention"
 
 
+# Evidence that may wake a goal (Mission F, gap G3). Engineering defaults, not founder policy: a reading wakes a goal
+# only when it is attributed or verified, at least this confident, and inside the goal's own evidence window
+# (``GoalSpec.intersection_window_seconds``). Weaker evidence is still integrated and scored; it only wakes nothing.
+MIN_WAKE_CONFIDENCE = 0.5
+WAKE_TRUST = ("attributed", "verified")
+
+
+def _age_seconds(observed_at, now: datetime | None) -> float | None:
+    """Seconds since ``observed_at`` by the younger of two clocks: the turn's (the Body clock) and the host's.
+
+    Readings are stamped on either (a mission observation on the Body clock, intake and appraisals on the host's,
+    greg/dataplane.py and greg/journal.py), and the two can differ by any amount under a simulated or replayed
+    Body. A reading is old only if it is old by both, so a clock mismatch never holds back fresh evidence."""
+    if now is None or not observed_at:
+        return None
+    try:
+        then = datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=timezone.utc)
+    return min((now - then).total_seconds(), (datetime.now(timezone.utc) - then).total_seconds())
+
+
 class BodyRelevanceRouter(GoalRelevanceRouter):
-    """The GREG body's relevance router: untrusted intake counts for a goal by what its content is about.
+    """The GREG body's relevance router: untrusted intake counts for a goal by what its content is about, and
+    on-topic evidence is weighed before it wakes a goal.
 
     An intake item that names a goal's subject (a bound mission's id or targets, a relevant entity) matches the
     goal's subject conditions on any channel, and its channel (domain, tag) counts too. An item that names none
-    of them is noise for that goal whatever channel it came on. Every other signal scores exactly as in egregore."""
+    of them is noise for that goal whatever channel it came on.
+
+    Every other signal wakes a goal only on readings worth waking for: attributed or verified (an untrusted
+    reading, such as an executor's claim recomputed from its receipt, does not), at least ``MIN_WAKE_CONFIDENCE``
+    confident, and observed inside the goal's evidence window. A signal whose only on-topic readings fall short
+    is kept (integrated, scored for the goal) but its verdict is "not woken", and the turn lists it under
+    ``evidence_held`` with the reason. Freshness applies to intake too; intake's channel trust is unchanged."""
+
+    def __init__(self, registry: GoalRegistry, now: datetime | None = None):
+        super().__init__(registry)
+        self.now = now                     # the turn's time, set by ``_tick`` before each turn
+        self.held: list[dict] = []         # this turn's on-topic evidence that wakes nothing, and why
+
+    def _weighed(self, spec: GoalSpec, signal: SignalEnvelope, observations) -> tuple[list, list[str]]:
+        """(the readings that may wake ``spec``, why each other one may not)."""
+        window = spec.intersection_window_seconds
+        keep, why = [], []
+        for o in observations:
+            reasons = []
+            if o.trust_level not in WAKE_TRUST:
+                reasons.append(f"{o.trust_level} reading")
+            if o.confidence < MIN_WAKE_CONFIDENCE:
+                reasons.append(f"confidence {o.confidence:g} below {MIN_WAKE_CONFIDENCE:g}")
+            age = _age_seconds(o.observed_at, self.now)
+            if age is not None and age > window:
+                reasons.append(f"stale: observed {age:.0f}s ago, window {window}s")
+            if reasons:
+                why.append(f"{o.key}: " + ", ".join(reasons))
+            else:
+                keep.append(o)
+        return keep, why
+
+    def route(self, signal: SignalEnvelope, *, observations=None):
+        verdicts = super().route(signal, observations=observations)
+        if observations is None:
+            observations = self._observations(signal)
+        for goal_id in self.registry.goals():
+            spec = self.registry.get(goal_id)
+            full, matched = self._score(spec, signal, observations)
+            held = verdicts.get(goal_id)
+            if full < spec.wake_threshold or (held is not None and held.wake):
+                continue
+            state = self.registry.state(goal_id)
+            if state.status in ("completed", "revoked", "paused", "superseded") or state.preferences.get("stop_pushing") \
+                    or self.registry.domain_muted(goal_id, signal.payload.get("domain")):
+                continue                    # not woken for its own reason, which super().route already gave
+            _, why = self._weighed(spec, signal, observations)
+            age = _age_seconds(signal.observed_at, self.now)
+            if signal.payload.get("intake") and age is not None and age > spec.intersection_window_seconds:
+                why.append(f"stale intake: observed {age:.0f}s ago, window {spec.intersection_window_seconds}s")
+            reason = "evidence held: " + "; ".join(why or ["below wake threshold once weighed"])
+            verdicts[goal_id] = RelevanceVerdict(goal_id, signal.signal_id, full, matched, False, reason)
+            self.held.append({"goal_id": goal_id, "signal_id": signal.signal_id, "why": reason})
+        return verdicts
+
+    @staticmethod
+    def _observations(signal: SignalEnvelope):
+        from egregore.experience import WorldModel
+        return WorldModel.observations_from_signal(signal)
 
     def score(self, spec: GoalSpec, signal: SignalEnvelope, observations):
+        """The score that may wake ``spec``: weak readings and stale signals left out."""
+        about = signal.payload.get("about")
+        if signal.payload.get("intake") and isinstance(about, list):
+            age = _age_seconds(signal.observed_at, self.now)
+            if age is not None and age > spec.intersection_window_seconds:
+                return 0.0, ()
+            return self._score(spec, signal, observations)
+        keep, _ = self._weighed(spec, signal, observations)
+        if len(keep) == len(observations):
+            return super().score(spec, signal, observations)
+        if not keep:                        # every reading fell short: its tags and domain wake nothing either
+            return 0.0, ()
+        return super().score(spec, signal, keep)
+
+    def _score(self, spec: GoalSpec, signal: SignalEnvelope, observations):
+        """The unweighed score: what the evidence is about, whatever its weight."""
         about = signal.payload.get("about")
         if not signal.payload.get("intake") or not isinstance(about, list):
             return super().score(spec, signal, observations)
@@ -1403,6 +1502,7 @@ def _tick(body, now: datetime) -> dict:
     if not (signals or reg.due_for_review(at) or reg.by_status("awake")):
         held.cursor = end
         return {"state": "DORMANT", "quarantined": quarantined, "refusals_mirrored": refusals, **extra}
+    loop.router.now, loop.router.held = at, []        # evidence is weighed against this turn's time
     turn = loop.turn(trigger_id=f"greg:{iso(at)}:{body.ledger.head[7:23]}", now=at, signals=signals,
                      resources=ResourceGovernor(max_model_calls=1, max_estimated_cost_usd=0.01),
                      evidence_confidence=1.0)   # an upper bound only: body mode derives it from world evidence
@@ -1412,7 +1512,8 @@ def _tick(body, now: datetime) -> dict:
     extra.update({"formation_requested": formed} if formed else {})
     return {"state": turn.status, "turn_id": turn.turn_id, "woken": list(turn.woken), "missions_pulled": pulled,
             "asked": list(held.store.asked), "wake_refused": [w["goal_id"] for w in turn.wake_refused],
-            "quarantined": quarantined, "refusals_mirrored": refusals, "reopened": reopened, **extra}
+            "quarantined": quarantined, "refusals_mirrored": refusals, "reopened": reopened,
+            **({"evidence_held": list(loop.router.held)} if loop.router.held else {}), **extra}
 
 
 # -- read-only projections (CLI, status, morning report, console, closures) ---------------------------

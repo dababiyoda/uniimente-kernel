@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
 import time
 
@@ -1856,8 +1857,9 @@ def validate(params) -> tuple[str, dict]:
         raise CognitionError("a compilation request takes problem_id and compile")
     body = params.get("compile")
     if not isinstance(body, dict) or set(body) - {"geometry", "data", "consequence", "evidence_refs", "execute",
-                                                  "human", "assumptions"}:
-        raise CognitionError("compile takes geometry, data, consequence, evidence_refs, assumptions, human, execute")
+                                                  "human", "assumptions", "bounds"}:
+        raise CognitionError("compile takes geometry, data, consequence, evidence_refs, assumptions, human, execute, "
+                             "bounds")
     strict_data(body)
     if len(canonical(params).encode()) > 4 * 1024 * 1024:
         raise CognitionError("compilation request exceeds 4 MiB")
@@ -1866,7 +1868,23 @@ def validate(params) -> tuple[str, dict]:
         raise CognitionError("bounded problem identity required")
     if not isinstance(body.get("data"), dict):
         raise CognitionError("compile.data is a bounded mapping")
+    if "bounds" in body:
+        _check_bounds(body["bounds"], body["data"])
     return pid, body
+
+
+def _check_bounds(bounds, data) -> None:
+    """``compile.bounds``: the one input the request lacks, as ``{name: [low, high]}``, two finite numbers with
+    low < high. A bound on an input the request already carries would let a range stand in for a stated value."""
+    if not isinstance(bounds, dict) or len(bounds) != 1:
+        raise CognitionError("compile.bounds names exactly one missing input: {name: [low, high]}")
+    [(name, pair)] = bounds.items()
+    if name in data:
+        raise CognitionError(f"compile.bounds names {name!r}, which compile.data already carries")
+    if (not isinstance(pair, list) or len(pair) != 2
+            or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in pair)
+            or not pair[0] < pair[1]):
+        raise CognitionError(f"compile.bounds[{name!r}] is [low, high]: two finite numbers, low < high")
 
 
 def human_packet(g: CompetencyGeometry, body: dict) -> dict:
@@ -2081,6 +2099,14 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             # missing information, not a capability deficit: Capability Genesis is not asked to build it again
             receipt["missing_information"] = missing
             receipt["abstentions"].append("missing information: the request lacks " + _lacks(missing))
+            if "bounds" in body:
+                [(name, (low, high))] = body["bounds"].items()
+                if any(m["missing_inputs"] == [name] and not m.get("part") for m in missing):
+                    receipt["bounded_answer"] = _bounded_answer(pid, body, name, low, high, registry, journal,
+                                                                model_config, receipt, budget)
+                else:
+                    receipt["abstentions"].append(f"bounds name {name!r}, but no method lacks only that input: "
+                                                  "no bounded answer")
             return finish("ABSTAIN")
         # Cortex 0.2.2 (Seed Cortex 0.1.6 rule): only a capability gap carries a deficit. A request that carries
         # no inputs at all, for a geometry a catalogued method answers natively, lacks inputs; it names no new data
@@ -2462,6 +2488,102 @@ def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, m
         return out
 
     return _perturbation_runs(data, baseline, budget, receipt, rerun)
+
+
+BOUNDED_RUNS = 8          # compile runs a bounded answer may spend, the bounds included
+ANSWER_STATES = ("ANSWERED", "WORLD_UNVERIFIED")
+
+
+def _bounded_answer(pid, body, name, low, high, registry, journal, model_config, receipt, budget) -> dict:
+    """The answer across the declared range of the one input the request lacks (Mind directive item 1: "calculate
+    a range ... or give a conditional recommendation and say what would overturn it").
+
+    The same compile path answers with the input set to values in [low, high]: every integer when the range holds
+    at most BOUNDED_RUNS of them; otherwise both bounds, then bisection of the intervals whose ends disagree,
+    the widest first (when the bounds agree, three evenly spaced interior points instead). Each run is optional
+    cognition on the decision's one thinking budget. The finding is conditional: it names the answer on each side
+    of every change point found, the value that would overturn it, and what was not computed. It answers nothing
+    and creates no authority."""
+    from .cortex import _cpu_delta, _cpu_seconds, reason
+    integer = isinstance(low, int) and isinstance(high, int)
+    exhaustive = integer and high - low + 1 <= BOUNDED_RUNS
+    inner = {k: v for k, v in body.items() if k != "bounds"}
+    points, not_run = {}, None
+
+    def at(value):
+        nonlocal not_run
+        if value in points or not_run is not None:
+            return
+        limit = budget.allot(f"bound:{name}={value}", required=False)
+        if limit is None:
+            not_run = budget.stops()[-1]["reason"]
+            return
+        cpu_started = _cpu_seconds()
+        out = reason({"problem_id": f"{pid}/bound/{len(points)}"[:96],
+                      "compile": {**inner, "data": {**body["data"], name: value},
+                                  "geometry": {**body.get("geometry", {}), "latency_budget": limit}}},
+                     registry=registry, journal=journal, model_config=model_config, **budget.inner)
+        budget.done(f"bound:{name}={value}", cpu_seconds=_cpu_delta(cpu_started))
+        receipt["intermediate_receipts"].append(out["receipt_id"])
+        answered = out["state"] in ANSWER_STATES
+        points[value] = {"value": value, "state": out["state"], "method": out["method_or_composition_selected"],
+                         "result": out["result"] if answered else None, "receipt_id": out["receipt_id"]}
+
+    def key(value):
+        p = points[value]
+        return canonical({"state": p["state"], "result": p["result"]})
+
+    if exhaustive:
+        for value in range(low, high + 1):
+            at(value)
+    else:
+        at(low)
+        at(high)
+        if len(points) == 2 and key(low) == key(high):
+            for i in range(1, 4):
+                at(low + (high - low) * i // 4 if integer else low + (high - low) * i / 4)
+        while len(points) < BOUNDED_RUNS and not_run is None:
+            done = sorted(points)
+            open_ = [(a, b) for a, b in zip(done, done[1:]) if key(a) != key(b) and not (integer and b - a <= 1)]
+            if not open_:
+                break
+            split = max(open_, key=lambda ab: ab[1] - ab[0])      # the widest disagreement first
+            at((split[0] + split[1]) // 2 if integer else (split[0] + split[1]) / 2)
+    done = sorted(points)
+    changes = [{"between": [a, b], "exact": integer and b - a == 1, "below": points[a]["result"],
+                "below_state": points[a]["state"], "above": points[b]["result"], "above_state": points[b]["state"]}
+               for a, b in zip(done, done[1:]) if key(a) != key(b)]
+    covered = (f"every integer {name} in [{low}, {high}] was computed" if exhaustive and not not_run else
+               f"computed at {name} = {done} only; no other value was computed")
+    finding = {"unknown": name, "range": [low, high], "evaluated": [points[v] for v in done],
+               "exhaustive": exhaustive and not_run is None, "change_points": changes, "coverage": covered,
+               "not_run": not_run, "authority": "none: a conditional finding, never an answer the Gate acts on"}
+    if not done:
+        finding.update(decisive_fact=name, conditional_recommendation=None,
+                       would_overturn=f"nothing was computed ({not_run}); ask for {name}")
+    elif not changes:
+        same = points[done[0]]
+        finding.update(
+            decisive_fact=None,
+            conditional_recommendation=(f"if {name} lies in [{low}, {high}], the answer is the same: "
+                                        f"{_shown(same['state'], same['result'])}; {covered}"),
+            would_overturn=f"{name} outside [{low}, {high}]" + ("" if finding["exhaustive"] else
+                                                                ", or a value that was not computed"))
+    else:
+        sides = "; ".join(f"{name} = {c['between'][0]} -> {_shown(c['below_state'], c['below'])}, "
+                          f"{name} = {c['between'][1]} -> {_shown(c['above_state'], c['above'])} "
+                          f"(the change lies in ({c['between'][0]}, {c['between'][1]}])" for c in changes)
+        finding.update(
+            decisive_fact=name,
+            conditional_recommendation=f"the answer depends on {name}: {sides}; {covered}",
+            would_overturn=f"which side of {[c['between'] for c in changes]} {name} lies on: the one fact to ask")
+    receipt["abstentions"].append(f"bounded answer over {name} in [{low}, {high}]: {len(done)} runs, "
+                                  f"{len(changes)} change point(s)")
+    return finding
+
+
+def _shown(state, result) -> str:
+    return canonical(result) if state in ANSWER_STATES else state
 
 
 def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:

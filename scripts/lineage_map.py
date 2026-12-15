@@ -348,7 +348,10 @@ def place(live: list[dict], canonical_ref: str, verdicts: dict, inheritance: dic
                                    f"decided at {entry.get('head_sha', '')[:12]}, head is now {pr['sha'][:12]}"})
             if entry["disposition"] not in DISPOSITIONS:
                 violations.append({"pr": n, "kind": "unknown_disposition", "detail": entry["disposition"]})
-            if entry["disposition"] in ("CANONICAL ACTIVE", "STACKED NEXT"):
+            if entry["disposition"] == "STACKED NEXT" and pr.get("base") and _stacked_on(
+                    pr, canonical_ref, by_ref, verdicts, judged):
+                pass  # the merged-parent route puts it on the line: the record agrees with the facts
+            elif entry["disposition"] in ("CANONICAL ACTIVE", "STACKED NEXT"):
                 violations.append({"pr": n, "kind": "contradicted", "detail":
                                    f"recorded {entry['disposition']}, but it is neither the canonical head nor on it"})
             if entry["disposition"] in ("PORT MECHANISM", "REBASE", "RESTACK") and verdict == "BEHAVIOUR_CONTAINED":

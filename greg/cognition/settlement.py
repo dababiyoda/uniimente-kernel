@@ -1173,7 +1173,7 @@ def _investigation(identity, seen, state, mission_id, receipts, signed_facts=fro
             from greg.templates import dispute_verification
             row["evidence_request"]["acquisition_limit"] = None
             row["prepared_verification"] = {
-                "observer": observers[0],
+                "observer": observers[0], **_chosen(observers),
                 "mission": dispute_verification(claim=identity, receipt=seen[-1][0], mission_id=mission_id,
                                                 objective=objective, sense=sense, threshold=threshold,
                                                 answer_version=row["answer_version"], observer=observers[0]),
@@ -1215,7 +1215,42 @@ def _observers(journal, objective) -> list[dict]:
                         "target_prefix": manifest.get("target_prefix", ""),
                         "budget_ceiling_usd": float(manifest.get("budget_ceiling_usd") or 0.0),
                         "network": manifest.get("network", "none"), "data_classes": list(manifest.get("data_classes") or ())})
-    return out
+    return _rank_observers(journal, out)
+
+
+OBSERVER_ORDER = ("a reader whose latest observation measured the world before one whose latest did not; then the "
+                  "higher Laplace reliability over every retained observation; then the lower declared budget "
+                  "ceiling; then the capability id")
+
+
+def _rank_observers(journal, observers: list[dict]) -> list[dict]:
+    """Order the attached readers of a disputed quantity by what this body has seen them do (greg.routing):
+    ``observation_competence`` (the latest in-window observation failed to measure) and ``reliability`` over
+    ``observation_record``. Each reader carries the figures it was ranked by. Nothing is removed: every
+    attached reader stays a route, and the order grants nothing."""
+    from greg.routing import observation_competence, observation_record, reliability
+    latest, record = observation_competence(journal), observation_record(journal)
+    for o in observers:
+        counts = record.get(o["capability_id"], {"done": 0, "failed": 0})
+        o["record"] = {"measured": counts["done"], "did_not_measure": counts["failed"],
+                       "reliability": round(reliability(counts), 6),
+                       "latest_failed": bool(latest.get(o["capability_id"], {}).get("method_failed"))}
+    return sorted(observers, key=lambda o: (o["record"]["latest_failed"], -o["record"]["reliability"],
+                                            o["budget_ceiling_usd"], o["capability_id"]))
+
+
+def _chosen(observers: list[dict]) -> dict:
+    """Why the first reader was prepared, and the others it was preferred to."""
+    first = observers[0]
+    return {"chosen_because": (f"{first['capability_id']}: reliability {first['record']['reliability']:g} over "
+                               f"{first['record']['measured']} measured and {first['record']['did_not_measure']} "
+                               f"unmeasured observations, budget ceiling ${first['budget_ceiling_usd']:g}"
+                               + ("; its latest observation did not measure" if first["record"]["latest_failed"]
+                                  else "")),
+            "order": OBSERVER_ORDER,
+            "alternatives": [{"capability_id": o["capability_id"], "budget_ceiling_usd": o["budget_ceiling_usd"],
+                              **o["record"]} for o in observers[1:]],
+            "founder_may_choose": "draft the same verification with another listed reader; the order grants nothing"}
 
 
 # Above this many co-eligible challengers the preference check reads the pairs and the whole family instead of every
@@ -1681,6 +1716,7 @@ def community_outcome_claims(journal) -> dict:
             row["challenge"]["acquirable_by_body"] = [o["capability_id"] for o in observers]
             if observers:
                 from greg.templates import dispute_verification
+                row["challenge"]["observer_choice"] = _chosen(observers)
                 row["challenge"]["prepared_verification"] = dispute_verification(
                     claim=["community-challenge", answer.get("claim") or receipt], receipt=receipt, mission_id=answer["mission_id"],
                     objective=objective, sense=sense, threshold=threshold, answer_version="community-challenge",

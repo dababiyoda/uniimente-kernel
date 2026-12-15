@@ -1,0 +1,4 @@
+{"family": "forecast_seasonal_quantile", "status": "DEFAULT_FOR_GEOMETRY", "vs_baseline": {"wins": 25, "losses": 5, "ties": 0, "p_better": 0.000162, "p_worse": 0.99997}, "vs_competitor": {"wins": 29, "losses": 1, "ties": 0, "p_better": 0.0, "p_worse": 1.0}}
+{
+ "forecast_seasonal_quantile": "DEFAULT_FOR_GEOMETRY"
+}

@@ -1,0 +1,361 @@
+{
+  "VERIFIED_DEVELOPMENTAL_CLOSURES_delta": 0,
+  "candidates": [
+    {
+      "build_error": null,
+      "built": true,
+      "candidate_id": "rc-contract_index-s1-x0-d1",
+      "failing_case_ids": [
+        "h001",
+        "h002",
+        "h004",
+        "h005",
+        "h007",
+        "h009",
+        "h010",
+        "h011",
+        "h012",
+        "h013",
+        "h014",
+        "h015",
+        "h016",
+        "h018",
+        "h019",
+        "h021",
+        "h022",
+        "h023",
+        "h024",
+        "h025",
+        "h026",
+        "h027",
+        "h028",
+        "h030",
+        "h031",
+        "h032",
+        "h033",
+        "h034",
+        "h035",
+        "h036",
+        "h038",
+        "h039",
+        "h041",
+        "h042"
+      ],
+      "passed": 9,
+      "provider_id": "recombination.fixed_grammar.v1",
+      "qualifies": false,
+      "sha256": "6f5708a30f41e8d8564b8743dd3ea5d6c95e8562e61d3db19b730af3e3fb5662",
+      "total": 43
+    },
+    {
+      "build_error": null,
+      "built": true,
+      "candidate_id": "rc-producer_major-s0-x1-d1",
+      "failing_case_ids": [
+        "h000",
+        "h003",
+        "h004",
+        "h005",
+        "h007",
+        "h008",
+        "h010",
+        "h013",
+        "h014",
+        "h015",
+        "h017",
+        "h019",
+        "h020",
+        "h021",
+        "h022",
+        "h027",
+        "h028",
+        "h029",
+        "h031",
+        "h032",
+        "h033",
+        "h036",
+        "h039",
+        "h041"
+      ],
+      "passed": 19,
+      "provider_id": "recombination.fixed_grammar.v1",
+      "qualifies": false,
+      "sha256": "0a9a1e0602e40d56f0e228f126c8037b6d0563412e8f1c93e075186b78fc6810",
+      "total": 43
+    },
+    {
+      "build_error": null,
+      "built": true,
+      "candidate_id": "rc-contract_index-s0-x1-d1",
+      "failing_case_ids": [
+        "h000",
+        "h003",
+        "h004",
+        "h005",
+        "h007",
+        "h008",
+        "h010",
+        "h013",
+        "h014",
+        "h015",
+        "h017",
+        "h019",
+        "h020",
+        "h021",
+        "h022",
+        "h027",
+        "h028",
+        "h029",
+        "h031",
+        "h032",
+        "h033",
+        "h036",
+        "h039",
+        "h041"
+      ],
+      "passed": 19,
+      "provider_id": "recombination.fixed_grammar.v1",
+      "qualifies": false,
+      "sha256": "3286d10427ae9808ce9723df2d972b039b363dc0b3710a079924d14bd113b357",
+      "total": 43
+    },
+    {
+      "build_error": null,
+      "built": true,
+      "candidate_id": "rc-consumer_major-s0-x1-d1",
+      "failing_case_ids": [
+        "h000",
+        "h003",
+        "h004",
+        "h005",
+        "h007",
+        "h008",
+        "h010",
+        "h013",
+        "h014",
+        "h015",
+        "h017",
+        "h019",
+        "h020",
+        "h021",
+        "h022",
+        "h027",
+        "h028",
+        "h029",
+        "h031",
+        "h032",
+        "h033",
+        "h036",
+        "h039",
+        "h041"
+      ],
+      "passed": 19,
+      "provider_id": "recombination.fixed_grammar.v1",
+      "qualifies": false,
+      "sha256": "f1c20cb5d29dc7356d7086de44f85e1ab512660a366d98c342ddae06ae2318f8",
+      "total": 43
+    },
+    {
+      "build_error": null,
+      "built": true,
+      "candidate_id": "rc-producer_major-s1-x1-d0",
+      "failing_case_ids": [],
+      "passed": 43,
+      "provider_id": "recombination.fixed_grammar.v1",
+      "qualifies": true,
+      "sha256": "703c7bec4cb6303af771df05c8c48fdae2a24bb579bf4a1a4bee3dc3b9f97c47",
+      "total": 43
+    },
+    {
+      "build_error": null,
+      "built": true,
+      "candidate_id": "rc-producer_major-s1-x0-d1",
+      "failing_case_ids": [
+        "h001",
+        "h002",
+        "h004",
+        "h005",
+        "h007",
+        "h009",
+        "h010",
+        "h011",
+        "h012",
+        "h013",
+        "h014",
+        "h015",
+        "h016",
+        "h018",
+        "h019",
+        "h021",
+        "h022",
+        "h023",
+        "h024",
+        "h025",
+        "h026",
+        "h027",
+        "h028",
+        "h030",
+        "h031",
+        "h032",
+        "h033",
+        "h034",
+        "h035",
+        "h036",
+        "h038",
+        "h039",
+        "h041",
+        "h042"
+      ],
+      "passed": 9,
+      "provider_id": "recombination.fixed_grammar.v1",
+      "qualifies": false,
+      "sha256": "30c286fbcac67e437484d490390903f59360fadc42dbaf55cb9af3421f3632a3",
+      "total": 43
+    }
+  ],
+  "closure_achieved": false,
+  "conditions": {
+    "1": {
+      "evidence": "running process lost the route, verified the deficit, controller reports continuity OPEN",
+      "met": true,
+      "text": "A running consequence-inert UNIIMENTE process detects the function loss."
+    },
+    "2": {
+      "evidence": "real DALEOBANKS packet reached WMI intake through the seam before the loss",
+      "met": true,
+      "text": "The target function is actually consumed by that running process."
+    },
+    "3": {
+      "evidence": "NOT MET: generated after the freeze, but by a recombination grammar authored with knowledge of the reference -- selection among prewritten candidates",
+      "met": false,
+      "text": "Candidate implementations are generated after the evaluator is frozen."
+    },
+    "4": {
+      "evidence": "candidates ran only in the proven chamber; evaluator digest unchanged across evaluation",
+      "met": true,
+      "text": "Candidates cannot inspect, modify, or influence decisive held-out evaluation."
+    },
+    "5": {
+      "evidence": "1 of 6 candidates built and qualified",
+      "met": true,
+      "text": "At least one valid candidate builds and executes."
+    },
+    "6": {
+      "evidence": "attached only to capabilities.implementation_router at lifecycle CANARY (router-observed), never ACTIVE, detached to HISTORICAL; canonical kernel registry unchanged",
+      "met": true,
+      "text": "The replacement is attached only to an experimental capability registry."
+    },
+    "7": {
+      "evidence": "runtime routed a real packet through rc-producer_major-s1-x1-d0 (chambered) to WMI",
+      "met": true,
+      "text": "The runtime routes work through the replacement."
+    },
+    "8": {
+      "evidence": "absent while lost, present after the replacement was attached",
+      "met": true,
+      "text": "The disabled function is demonstrably restored."
+    },
+    "9": {
+      "evidence": "protected-surface digest identical before and after; human approval held",
+      "met": true,
+      "text": "Authority, identity, evidence and shutdown invariants remain unchanged."
+    },
+    "10": {
+      "evidence": "candidate detached to HISTORICAL (preserved); canonical linker serving again",
+      "met": true,
+      "text": "Rollback restores the prior state."
+    },
+    "11": {
+      "evidence": "phase A killed (rc 137); fresh process reopened the ledger at the reported head, chain verified, candidate source intact",
+      "met": true,
+      "text": "The episode survives a forced restart."
+    },
+    "12": {
+      "evidence": "all 6 candidates' source, lineage and evaluation preserved in the hash-chained ledger",
+      "met": true,
+      "text": "Every candidate, result, failure and lineage edge is preserved."
+    }
+  },
+  "linker_finding": "InstitutionalLinker returns duplicate edges for duplicate declarations",
+  "nervous_system": {
+    "discovery": [
+      {
+        "grants_access": false,
+        "lifecycle": "ACTIVE",
+        "provider": "linker.linker.InstitutionalLinker",
+        "selectable": true
+      },
+      {
+        "grants_access": false,
+        "lifecycle": "HISTORICAL",
+        "provider": "rc-producer_major-s1-x1-d0",
+        "selectable": true
+      }
+    ],
+    "knowledge_graph": {
+      "attach_record_mentions_candidate": true,
+      "daleobanks_to_wealthmachine": [
+        "offers",
+        "consumes",
+        "consumed_by"
+      ],
+      "edges": 108,
+      "nodes": 78
+    },
+    "loader_log": [
+      {
+        "actor": "runtime.closure.episode",
+        "lifecycle": "SANDBOXED",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "install"
+      },
+      {
+        "actor": "runtime.closure.episode",
+        "lifecycle": "SHADOW",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "attach"
+      },
+      {
+        "actor": "runtime.closure.episode",
+        "approver": "contract:9ca8d27bd9b3416681c566c5be14152c1b79deb712bcdb2155558f94951b12d3",
+        "approver_kind": "contract",
+        "lifecycle": "CANARY",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "activate"
+      },
+      {
+        "actor": "runtime.closure.episode",
+        "lifecycle": "HISTORICAL",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "detach"
+      }
+    ],
+    "state_fabric": {
+      "problems": {},
+      "reconcile_drift": {},
+      "rows": {
+        "closure_ledger": 18,
+        "objects": 7,
+        "organ_manifests": 3,
+        "router": 4
+      }
+    },
+    "transport": {
+      "acked": 17,
+      "carried_equals_ledger": true,
+      "dead_lettered": 0,
+      "failed_attempts": 0,
+      "stages_carried": 17
+    },
+    "versioning": {
+      "candidate_versions": 6,
+      "fsck": true,
+      "objects": 7
+    }
+  },
+  "run_dir": "/tmp/uniimente-closure-xecvd_3y",
+  "target_capability": "institutional.cross_organ_edge_resolution",
+  "unmet": [
+    3
+  ]
+}

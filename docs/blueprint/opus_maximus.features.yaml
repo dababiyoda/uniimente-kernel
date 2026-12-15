@@ -1,0 +1,484 @@
+# The Opus Maximus feature table: the complete blueprint, as data.
+#
+# Every feature is an EFFECT (INTENT-0030: preserve the effect, do not literalize
+# the metaphor). Build levels are NOT written here -- tools/opus_maximus.py
+# computes them from the repository: whether the implementation exists, whether
+# its evidence tests exist and pass, whether a running process reaches it through
+# the import graph, and whether negative controls exist. A feature cannot be
+# promoted by editing this file; only by changing what the repository can prove.
+#
+# Fields: id, effect (no metaphor), founder_expression, source, impl [paths],
+# tests [paths], negative_controls [paths], next (what the next level needs),
+# blocker (none | founder | external | technology).
+
+entrypoints:
+  # Processes that PERFORM a function when run. A file counts as exercised only
+  # if a line INSIDE A FUNCTION BODY in it actually executed during a successful
+  # run (measured with coverage.py, following subprocesses). Module-level lines
+  # run on mere import and do not count. kind=verification entrypoints confer
+  # nothing: a process whose purpose is to check a module does not depend on it.
+  # run: null means the entrypoint cannot run in this environment; nothing it
+  # would reach is counted.
+  - {path: runtime/closure/episode.py, kind: episode,
+     run: ["-m", "runtime.closure.episode", "--out", "{scratch}/closure.json"]}
+  - {path: runtime/mission.py, kind: episode,
+     run: ["-m", "runtime.mission", "--out", "{scratch}/mission.json"]}
+  - {path: runtime/seam/episode.py, kind: episode,
+     run: ["-m", "runtime.seam.episode", "--out", "{scratch}/seam.json"]}
+  - {path: runtime/probes/route_b_counterfactual.py, kind: episode,
+     run: ["-m", "runtime.probes.route_b_counterfactual", "--kernel", "{root}",
+           "--daleobanks", "{daleobanks}", "--wealthmachine", "{wealthmachine}"]}
+  - {path: developmental/__main__.py, kind: ci_experiment, run: ["-m", "developmental"]}
+  - {path: foundry/research_line.py, kind: ci_experiment, run: null,
+     why_not_run: "needs a research job file and a local search service"}
+  - {path: verifier/v2/verify.py, kind: verification, run: null}
+  - {path: runtime/evaluator/isolation.py, kind: verification, run: null}
+
+layers:
+  - name: Constitutional control plane
+    features:
+      - id: constitution_compile
+        effect: Founder doctrine compiles deterministically into policy requests.
+        founder_expression: "Constitution; Golden Kernel"
+        source: "Final Build Order 4.1"
+        impl: [compiler/]
+        tests: [tests/unit/test_ucl_compiler.py]
+        next: Consumed by the consequence gate on a running request path.
+        blocker: founder
+      - id: identity_passports
+        effect: Every acting machine has a verifiable identity that carries no authority.
+        founder_expression: "machine passports"
+        source: "Final Build Order 4.11"
+        impl: [identity/machine_passport.py]
+        tests: [tests/unit/test_identity.py]
+        next: Bind passports to the seam's event actors on the running path.
+        blocker: none
+      - id: consequence_gate
+        effect: Every external side effect passes one canonical authorization path.
+        founder_expression: "Consequence Gate"
+        source: "Final Build Order 5.3"
+        impl: [policy/consequence_gate.py]
+        tests: [tests/unit/test_consequence_gate.py]
+        negative_controls: [tests/unit/test_resume_authority.py]
+        next: Route a real (still inert) outbox flush through the gate from a running episode.
+        blocker: none
+      - id: evidence_ledger
+        effect: Institutional memory is append-only, hash-chained, fsync'd and fork-evident.
+        founder_expression: "cryptographic institutional memory"
+        source: "Final Build Order 4.5, 5.4"
+        impl: [provenance/ledger.py, provenance/commit_witness.py]
+        tests: [tests/unit/test_provenance.py, tests/unit/test_proof.py]
+        negative_controls: [tests/integration/test_closure_episode.py]
+        next: Independent external anchoring of the ledger head.
+        blocker: external
+      - id: capability_grants
+        effect: Permissions are narrow, bounded envelopes; nothing inherits authority.
+        founder_expression: "unforgeable narrow capabilities"
+        source: "Final Build Order 4.11"
+        impl: [capabilities/genome.py]
+        tests: [tests/unit/test_capabilities.py]
+        next: Enforce envelopes on the running path, not only in instantiation checks.
+        blocker: none
+      - id: autonomy_licensing
+        effect: Autonomy is earned by evidence, exact, and revocable.
+        founder_expression: "autonomy ladder A0-A8"
+        source: "Final Build Order 11"
+        impl: [autonomy/levels.py]
+        tests: [tests/unit/test_autonomy.py]
+        next: A license actually granted and revoked against a running process.
+        blocker: founder
+
+  - name: Nervous system
+    features:
+      - id: organ_manifests
+        effect: Each organ publishes a validated self-description that grants nothing.
+        founder_expression: "organs"
+        source: "Final Build Order 5.1"
+        impl: [linker/manifest.py, organs/]
+        tests: [tests/integration/test_phase_zero_connection.py]
+        next: Signed manifests published by the organs themselves.
+        blocker: external
+      - id: institutional_linker
+        effect: Cross-organ edges are proven from contracts, never invented.
+        founder_expression: "Institutional Linker"
+        source: "Final Build Order 4.2"
+        impl: [linker/linker.py]
+        tests: [tests/integration/test_phase_zero_connection.py]
+        negative_controls: [tests/integration/test_p3_counterfactual.py]
+        next: Fix or document the duplicate-edge-on-duplicate-declaration finding.
+        blocker: none
+      - id: event_spine
+        effect: Every consequential transition is a ledgered, replayable fact.
+        founder_expression: "nervous system"
+        source: "Final Build Order 4.7, 5.2"
+        impl: [events/spine.py]
+        tests: [tests/unit/test_events.py]
+        negative_controls: [tests/unit/test_seam_router.py]
+        next: Durable transport beyond in-memory (see event_transport).
+        blocker: none
+      - id: durable_workflows
+        effect: Missions survive interruption and never blindly re-run an uncertain step.
+        founder_expression: "persistence; immortality of the mission"
+        source: "Final Build Order 4.8"
+        impl: [events/spine.py, events/engine.py]
+        tests: [tests/unit/test_events_engine_activation.py, tests/integration/test_mission_continuity.py]
+        negative_controls: [tests/unit/test_resume_authority.py]
+        next: A standing mission that runs on a schedule rather than inside an experiment.
+        blocker: founder
+      - id: contract_event_seam
+        effect: Proven topology controls runtime routing; contract names stay data.
+        founder_expression: "connect the disconnected organs"
+        source: "Track-A P3"
+        impl: [runtime/seam/router.py, runtime/contract_events.py]
+        tests: [tests/unit/test_seam_router.py, tests/integration/test_p3_counterfactual.py]
+        negative_controls: [tests/integration/test_p3_counterfactual.py]
+        next: Founder choice of canonical seam (two independent implementations).
+        blocker: founder
+      - id: event_transport
+        effect: Organ-neutral durable message transport with outbox/inbox, independent of broker.
+        founder_expression: "message queue architecture"
+        source: "Final Build Order 4.9"
+        impl: [events/transport.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: PostgreSQL outbox or a mature broker behind the same three methods, when one organ runs off-host.
+        blocker: none
+      - id: module_loader
+        effect: Capabilities attach and detach without redefining identity; nothing attaches itself.
+        founder_expression: "dynamic linker and plugin architecture"
+        source: "Final Build Order 4.4"
+        impl: [capabilities/module_loader.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Microvm/container isolation per module (4.12) instead of the shared chamber.
+        blocker: none
+      - id: object_versioning
+        effect: Every institutional object is versioned with ancestry, reason and rollback target.
+        founder_expression: "version-control architecture"
+        source: "Final Build Order 4.5"
+        impl: [provenance/versioning.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Version the live constitution, policy and authority matrix, signed by enrolled keys.
+        blocker: founder
+      - id: capability_discovery
+        effect: Organs advertise capabilities, health and cost; discovery never grants access.
+        founder_expression: "service discovery"
+        source: "Final Build Order 4.10"
+        impl: [capabilities/discovery.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Signed organ manifests (needs enrolled organ keys) and live health/latency from organs.
+        blocker: founder
+      - id: state_fabric
+        effect: Bounded organ stores reconciled into one authoritative relationship graph.
+        founder_expression: "Institutional State Fabric"
+        source: "Final Build Order 4.6"
+        impl: [memory/state_fabric.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Ingest the organs' own stores (DALEOBANKS, WMI databases) read-only, not only kernel sources.
+        blocker: none
+      - id: compatibility_membrane
+        effect: Every interface is adapted with declared mappings, losses and assumptions; no silent translation.
+        founder_expression: "Universal Compatibility Membrane"
+        source: "Final Build Order 8"
+        impl: [adapters/]
+        tests: [tests/integration/test_phase_zero_connection.py, tests/unit/test_shared_durable_boundary.py]
+        next: The adapters on the seam's live delivery path rather than beside it.
+        blocker: none
+      - id: whole_body_controller
+        effect: Detect when one part claims completion while a required loop stays open.
+        founder_expression: "Whole-Body Closure Controller"
+        source: "Final Build Order 5.7"
+        impl: [closure/whole_body.py]
+        tests: [tests/unit/test_whole_body.py]
+        negative_controls: [tests/unit/test_whole_body.py]
+        next: Fed external-loop evidence from reality rather than from episodes.
+        blocker: external
+      - id: knowledge_graph
+        effect: One provenance-aware graph from commit to capital consequence.
+        founder_expression: "search engine and knowledge graph"
+        source: "Final Build Order 4.15"
+        impl: [memory/knowledge_graph.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Extend to Customer, Revenue and Capital Consequence once real outcomes exist.
+        blocker: external
+
+  - name: Capability formation (canonical morphogenesis)
+    features:
+      - id: capability_registry
+        effect: Every useful capability is described, versioned and discoverable.
+        founder_expression: "Capability Genome; package manager"
+        source: "Final Build Order 4.3, 5.5"
+        impl: [capabilities/genome.py]
+        tests: [tests/unit/test_capabilities.py]
+        next: Lifecycle statuses on genomes, joined to the implementation router.
+        blocker: none
+      - id: implementation_router
+        effect: Among implementations of one behavior, select the cheapest healthy one; origin is unscorable.
+        founder_expression: "self-healing; find before create"
+        source: "Final Build Order 4.14"
+        impl: [capabilities/implementation_router.py]
+        tests: [tests/unit/test_implementation_router.py]
+        negative_controls: [tests/unit/test_implementation_router.py]
+        next: Founder choice among convergence lineages (this, Competency Compiler, GREG seed genome).
+        blocker: founder
+      - id: competency_compiler
+        effect: Given a problem, decide which kind of knowing can answer it and recruit it.
+        founder_expression: "Competency Compiler"
+        source: "main PR 165 / 170 (non-canonical)"
+        impl: [capabilities/router.py]
+        tests: [tests/unit/test_capability_router.py]
+        next: Founder choice of convergence lineage.
+        blocker: founder
+      - id: verified_deficit
+        effect: Reconfiguration happens only after a deficit is verified on three independent facts.
+        founder_expression: "morphogenesis after a verified CapabilityDeficit"
+        source: "INTENT-0030"
+        impl: [capabilities/deficit.py]
+        tests: [tests/unit/test_capability_deficit.py]
+        negative_controls: [tests/unit/test_capability_deficit.py]
+        next: Deficits emitted by a standing process, not only by episodes.
+        blocker: founder
+      - id: function_restoration
+        effect: A lost function is restored by finding or building another way, under preserved authority.
+        founder_expression: "heal yourself; regeneration"
+        source: "FOUNDER_EFFECT_COMPILER"
+        impl: [capabilities/implementation_router.py, runtime/mission.py]
+        tests: [tests/integration/test_mission_continuity.py, tests/integration/test_p3_counterfactual.py]
+        negative_controls: [tests/integration/test_mission_continuity.py]
+        next: Restoration inside a standing mission.
+        blocker: founder
+      - id: capability_genesis
+        effect: Build or acquire a genuinely missing capability, judged by a frozen evaluator.
+        founder_expression: "grow what is missing"
+        source: "Track-A P4-P10"
+        impl: [runtime/closure/episode.py, runtime/closure/providers.py, runtime/closure/chambered.py]
+        tests: [tests/integration/test_closure_episode.py]
+        negative_controls: [tests/integration/test_closure_episode.py]
+        next: A blind generator strong enough to qualify (local 4B met 3, built nothing).
+        blocker: founder
+      - id: evaluator_sovereignty
+        effect: Candidates cannot read, alter or influence their examiner.
+        founder_expression: "Evaluator Firewall"
+        source: "Track-A P2; Final Build Order 4.12"
+        impl: [runtime/evaluator/isolation.py, runtime/evaluator/protected_eval.py, runtime/evaluator/freeze.py]
+        tests: [tests/unit/test_evaluator_isolation.py, tests/unit/test_protected_evaluator.py]
+        negative_controls: [tests/unit/test_evaluator_isolation.py]
+        next: Isolation proven on CI runners (currently local-root only).
+        blocker: technology
+      - id: developmental_closure
+        effect: All twelve frozen conditions hold in one running, restartable, reversible episode.
+        founder_expression: "VERIFIED_DEVELOPMENTAL_CLOSURES 0 -> 1"
+        source: "runtime/contract.py"
+        impl: [runtime/closure/episode.py, runtime/contract.py]
+        tests: [tests/integration/test_closure_episode.py, tests/unit/test_runtime_contract_frozen.py]
+        negative_controls: [tests/integration/test_closure_episode.py]
+        next: Conditions 3 and 5 from the same generator (blind model that also qualifies).
+        blocker: founder
+      - id: grow_an_organ
+        effect: A recurring deficit becomes a bounded, contracted, shut-downable subsystem.
+        founder_expression: "grow a new organ"
+        source: "FOUNDER_EFFECT_COMPILER"
+        impl: []
+        next: Promotion rule from repeated verified deficits to a registered subsystem, founder-ratified.
+        blocker: founder
+      - id: composer
+        effect: Assemble capabilities into temporary workflows or organizations when that is the bottleneck.
+        founder_expression: "OMNIMORPH; Composer"
+        source: "Final Build Order 5.6"
+        impl: [omnimorph/engine.py, foundry/composition.py]
+        tests: [tests/unit/test_omnimorph_v1.py, tests/unit/test_foundry.py]
+        next: A composition chosen over a single mechanism on measured fit.
+        blocker: none
+      - id: developmental_research_lab
+        effect: Bounded research into local rules, repair and distributed control, competing on fit.
+        founder_expression: "cells; tissues; MICA/CDPE"
+        source: "INTENT-0030 (research mechanism, not definition)"
+        impl: [developmental/]
+        tests: [tests/unit/test_developmental_substrate_v1.py, tests/unit/test_developmental_inertness.py]
+        next: Register as a competitor in the router; must beat a simpler baseline on a named problem.
+        blocker: none
+
+  - name: Protection and continuity
+    features:
+      - id: immune_response
+        effect: Detect, contain, revoke, recover and remember attacks and failures.
+        founder_expression: "immune system"
+        source: "FOUNDER_EFFECT_COMPILER"
+        impl: [identity/machine_passport.py, policy/consequence_gate.py, capabilities/implementation_router.py]
+        tests: [tests/unit/test_identity.py, tests/unit/test_consequence_gate.py]
+        next: Anomaly detection and incident memory (no implementation exists).
+        blocker: none
+      - id: continuity
+        effect: Intent and capability survive component failure, restart and vendor change.
+        founder_expression: "immortality"
+        source: "FOUNDER_EFFECT_COMPILER"
+        impl: [provenance/ledger.py, runtime/closure/episode.py]
+        tests: [tests/integration/test_closure_episode.py]
+        negative_controls: [tests/integration/test_closure_episode.py]
+        next: Off-host backups, succession and migration drills.
+        blocker: external
+      - id: twins_tribunal
+        effect: Changes are rehearsed against counterfactual twins before they are made.
+        founder_expression: "Institutional Twins; Counterfactual Tribunal"
+        source: "Final Build Order 4.13"
+        impl: [twins/tribunal.py]
+        tests: [tests/unit/test_twins.py]
+        next: A real change rehearsed by the tribunal before attachment.
+        blocker: none
+      - id: watch_over
+        effect: Lawful, consented situational awareness with early warning and concise escalation.
+        founder_expression: "watch over and protect me"
+        source: "FOUNDER_EFFECT_COMPILER"
+        impl: []
+        next: Founder-consented data sources and escalation channel.
+        blocker: external
+
+  - name: Cognition and delegation
+    features:
+      - id: causal_memory
+        effect: Cross-organ results become episodes; precedent and calibration improve decisions.
+        founder_expression: "causal memory"
+        source: "Final Build Order 5.4"
+        impl: [memory/causal.py]
+        tests: [tests/unit/test_memory.py]
+        next: Calibration updated from an independently verified outcome.
+        blocker: external
+      - id: standing_cognition
+        effect: Bounded cognition that keeps working between founder messages.
+        founder_expression: "the egregore"
+        source: "ADE1"
+        impl: [egregore/runtime.py]
+        tests: [tests/unit/test_egregore_runtime.py]
+        next: Scheduled (not dispatch-only) operation under an exact Gate grant.
+        blocker: founder
+      - id: decision_relevant_knowing
+        effect: Minimize decision-relevant unknowns with freshness and uncertainty reporting.
+        founder_expression: "omniscience about my businesses"
+        source: "FOUNDER_EFFECT_COMPILER"
+        impl: [foundry/research_line.py]
+        tests: [tests/unit/test_research_line.py]
+        next: Authorized data access and contradiction tracking.
+        blocker: external
+      - id: delegation
+        effect: Alfonso delegates goals and receives verified outcomes with declining intervention.
+        founder_expression: "Jarvis"
+        source: "FOUNDER_EFFECT_COMPILER"
+        impl: [runtime/mission.py, egregore/runtime.py]
+        tests: [tests/integration/test_mission_continuity.py]
+        next: Measure founder interventions per accepted outcome over real missions.
+        blocker: external
+      - id: automation_loom
+        effect: The machine authors workflows; the human ratifies; the spine executes.
+        founder_expression: "Automation Loom"
+        source: "Phase 4"
+        impl: [loom/weaver.py]
+        tests: [tests/unit/test_loom.py]
+        next: A ratified workflow executed on the spine.
+        blocker: founder
+
+  - name: Bridges A-H
+    features:
+      - id: bridge_a_signal_to_venture
+        effect: An audience signal becomes a venture assessment through proven contracts.
+        source: "Final Build Order 6"
+        impl: [runtime/seam/router.py, runtime/contract_events.py]
+        tests: [tests/integration/test_p3_counterfactual.py, tests/integration/test_track_a_route_b.py]
+        negative_controls: [tests/integration/test_p3_counterfactual.py]
+        next: Decision episode recorded in causal memory.
+        blocker: none
+      - id: bridge_b_venture_to_experiment
+        effect: An assessment becomes a decisive-unknown experiment with an approval requirement.
+        source: "Final Build Order 6"
+        impl: [evolution/strategy_tree.py, evolution/spider_web.py]
+        tests: [tests/unit/test_evolution.py]
+        next: Fed by a real WMI assessment from the seam.
+        blocker: none
+      - id: bridge_c_experiment_to_reality
+        effect: An approved experiment reaches the world only through the gate, with receipts.
+        source: "Final Build Order 6"
+        impl: [policy/consequence_gate.py, provenance/commit_witness.py]
+        tests: [tests/unit/test_consequence_gate.py]
+        next: First founder-authorized bounded external experiment.
+        blocker: founder
+      - id: bridge_d_reality_to_learning
+        effect: External observations update calibration and capability records.
+        source: "Final Build Order 6"
+        impl: [memory/causal.py, foundry/outcome_bridge.py]
+        tests: [tests/unit/test_outcome_bridge_v1.py]
+        next: A real external observation.
+        blocker: external
+      - id: bridge_e_learning_to_evolution
+        effect: Measured bottlenecks drive branch search, comparison and ratified change.
+        source: "Final Build Order 6"
+        impl: [evolution/loop.py, evolution/branch_generator.py]
+        tests: [tests/unit/test_evolution.py, tests/unit/test_fast_evolution.py]
+        next: A ratified improvement from a measured bottleneck.
+        blocker: founder
+      - id: bridge_f_audience_to_business
+        effect: An audience relationship becomes a paid, delivered, verified outcome.
+        source: "Final Build Order 6"
+        impl: [business/genome.py]
+        tests: [tests/unit/test_business.py]
+        next: A real buyer, payment and delivery.
+        blocker: external
+      - id: bridge_g_business_to_capability
+        effect: A successful workflow becomes a reusable capability that speeds the next venture.
+        source: "Final Build Order 6"
+        impl: [foundry/composition.py, capabilities/genome.py]
+        tests: [tests/unit/test_foundry.py]
+        next: A second venture measurably faster from a transplanted capability.
+        blocker: external
+      - id: bridge_h_revenue_to_regeneration
+        effect: Verified revenue funds obligations, reserves, reliability and participants.
+        source: "Final Build Order 6"
+        impl: [capital/treasury.py]
+        tests: [tests/unit/test_treasury.py]
+        next: Verified revenue.
+        blocker: external
+
+  - name: Advantage and closure ladder
+    features:
+      - id: advantage_foundry
+        effect: Compose registered capabilities into defensible advantages with kill conditions.
+        founder_expression: "Asymmetric Advantage Foundry"
+        source: "Final Build Order 10"
+        impl: [foundry/advantage.py]
+        tests: [tests/unit/test_advantage_foundry_v1.py]
+        next: An advantage genome validated by an external buyer.
+        blocker: external
+      - id: closure_computational
+        effect: A capability lost and regenerated inside a running, inert process.
+        source: "closure ladder"
+        impl: [runtime/closure/episode.py]
+        tests: [tests/integration/test_closure_episode.py]
+        negative_controls: [tests/integration/test_closure_episode.py]
+        next: Conditions 3 and 5 from the same generator.
+        blocker: founder
+      - id: closure_institutional
+        effect: A governance decision is made, enforced and audited end to end.
+        source: "closure ladder"
+        impl: []
+        next: Founder ratification exercised through the gate.
+        blocker: founder
+      - id: closure_economic
+        effect: A named external verifier accepts an artifact tied to a payable event.
+        source: "closure ladder"
+        impl: []
+        next: Named buyer, verifier, acceptance schema, payable event (all currently absent).
+        blocker: external
+      - id: closure_scientific
+        effect: A prediction is made, tested against reality and the model updated.
+        source: "closure ladder"
+        impl: []
+        next: A falsifiable external prediction.
+        blocker: external
+      - id: closure_physical
+        effect: A digital decision coordinates a physical asset under explicit authority.
+        source: "closure ladder"
+        impl: []
+        next: Prohibited without new founder authority.
+        blocker: founder

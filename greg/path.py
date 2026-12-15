@@ -92,6 +92,7 @@ def validate(data: dict) -> None:
                 and horizon["feasibility"] not in ("FRONTIER",):
             raise PathError(f"horizon {horizon['id']}: a later capability names its prerequisite")
     horizon_ids = {h["id"] for h in data.get("horizons") or []}
+    _validate_succession(nodes, ids, {h["id"]: h["node"] for h in data.get("horizons") or []})
     for item in data.get("frontier_backcasts") or []:
         missing = [f for f in BACKCAST_FIELDS if not item.get(f)]
         if missing:
@@ -100,6 +101,41 @@ def validate(data: dict) -> None:
             raise PathError(f"frontier {item['id']}: unknown buildability {item['buildability_status']}")
         if item.get("node") not in ids or item.get("horizon") not in horizon_ids:
             raise PathError(f"frontier {item['id']}: unknown node or horizon")
+
+
+def _validate_succession(nodes: list, ids: list, horizon_node: dict) -> None:
+    """Section 14, "Every node must make at least one future node easier": each node names the durable assets it
+    leaves and at least one edge forward, to a later node or (the last node) to a horizon placed on it or later,
+    with the asset that eases it and how. A declared plan, checked for shape and direction only."""
+    order = {node_id: i for i, node_id in enumerate(ids)}
+    for node in nodes:
+        assets = node.get("durable_assets")
+        if not (isinstance(assets, list) and assets and all(isinstance(a, str) and a.strip() for a in assets)):
+            raise PathError(f"{node['id']}: names no durable asset it leaves")
+        edges = node.get("eases")
+        if not (isinstance(edges, list) and edges):
+            raise PathError(f"{node['id']}: eases no later node")
+        for edge in edges:
+            if not isinstance(edge, dict) or set(edge) != {"to", "asset", "how"} or not str(edge["how"]).strip():
+                raise PathError(f"{node['id']}: an eases entry is {{to, asset, how}}")
+            if edge["asset"] not in assets:
+                raise PathError(f"{node['id']}: eases {edge['to']} with an asset it does not leave")
+            target = edge["to"]
+            if isinstance(target, str) and target.startswith("horizon:"):
+                placed = horizon_node.get(target.split(":", 1)[1])
+                if placed is None:
+                    raise PathError(f"{node['id']}: eases unknown {target}")
+                if order[placed] < order[node["id"]]:
+                    raise PathError(f"{node['id']}: eases {target}, placed backwards at {placed}")
+            elif target not in order:
+                raise PathError(f"{node['id']}: eases unknown node {target}")
+            elif order[target] <= order[node["id"]]:
+                raise PathError(f"{node['id']}: eases {target}, which is not later (backwards)")
+
+
+def succession(data: dict) -> list[dict]:
+    """Every succession edge in path order: ``{from, to, asset, how}``."""
+    return [{"from": node["id"], **edge} for node in data.get("nodes") or [] for edge in node.get("eases") or []]
 
 
 # -- ledger predicates: exit evidence the body itself holds --------------------------------

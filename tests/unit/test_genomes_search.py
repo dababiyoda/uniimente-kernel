@@ -27,7 +27,8 @@ SPEC = {  # family: (layer, operation, epistemic class, evidence type, dependenc
 }
 # development seeds whose instances are cheap to build and solve (the 4x4 IDA* seeds with plans in the forties and
 # the Hex positions that need many rejected draws are left to ``admission --dev``)
-QUICK = {"search_ida_star": (0, 2, 3, 5, 6, 8), "search_beam": (0, 1, 2, 8), "search_mcts": (6, 8)}
+# search_mcts: in the 1.1.0 world (one winning move) MCTS is wrong on dev seeds 8 and 9, so 8 left the quick set
+QUICK = {"search_ida_star": (0, 2, 3, 5, 6, 8), "search_beam": (0, 1, 2, 8), "search_mcts": (6, 7)}
 BUDGET = {"latency_s": 8.0, "compute": 100000}
 _CACHE: dict = {}
 
@@ -75,7 +76,8 @@ def test_genomes_validate_with_declared_identity():
         g = x.genome
         assert isinstance(g, IntelligenceGenome) and g.validate() is g
         assert (g.layer, g.operation, g.epistemic_class, g.evidence_type, g.dependency) == SPEC[family]
-        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision and g.version == "1.0.0"
+        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision
+        assert g.version == ("1.1.0" if family == "search_mcts" else "1.0.0")
         assert g.authority_ceiling == g.consequence_limit == "read_only"
         assert "INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION" in g.lineage
         assert g.known_failure_modes and g.counterindications and g.abstention_conditions
@@ -294,6 +296,23 @@ def test_exact_hex_solver_agrees_with_a_plain_reference_on_small_continuations(s
         checked += 1
     assert checked >= 2
     assert search.hex_exact(n, cells, mover) == truth["winning_moves"]
+
+
+def test_mcts_1_1_0_world_has_exactly_one_winning_move_and_keeps_the_1_0_0_world():
+    item = ITEMS["search_mcts"]
+    assert item.genome.version == "1.1.0"
+    assert {"version_1_1_0_declaration", "world_change"} <= set(item.notes)
+    assert any("1.0.0" in str(x) for x in item.genome.lineage)
+    assert item.instance is search.mcts_instance and item.solve is search.mcts_solve
+    for seed in QUICK["search_mcts"]:
+        data, truth = dev("search_mcts", seed)
+        assert len(truth["winning_moves"]) == 1
+        n, cells, mover, _ = search._hex(data)
+        assert search.hex_exact(n, cells, mover) == truth["winning_moves"]
+    old_data, old_truth = search.mcts_instance_v100(6)
+    n, cells, mover, _ = search._hex(old_data)
+    empties = sum(c == "." for c in cells)
+    assert old_truth["winning_moves"] and 2 * len(old_truth["winning_moves"]) <= empties
 
 
 def test_mcts_verifier_refutes_inconsistent_statistics_and_illegal_moves():

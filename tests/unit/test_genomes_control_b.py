@@ -81,7 +81,8 @@ def test_genomes_validate_with_declared_identity_and_world():
         assert isinstance(g, IntelligenceGenome) and g.validate() is g
         assert (g.layer, g.operation, g.epistemic_class, g.evidence_type, g.dependency) == SPEC[family]
         assert worlds.world("genome", family) == "simulated_world"
-        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision and g.version == "1.0.0"
+        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision
+        assert g.version == ("1.1.0" if family == "control_robust_tube" else "1.0.0")
         assert g.authority_ceiling == g.consequence_limit == "read_only"
         assert "INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION" in g.lineage
         assert any("MIND-COVERAGE-2026-10-21" in item for item in g.lineage)
@@ -213,8 +214,8 @@ def test_tube_rejects_six_distinct_corruptions():
     c = copy.deepcopy(o)                                   # 3. nominal input pushed past the input bound
     c["nominal_inputs"][0][0] = data["u_max"][0] * 1.5
     corrupt.append((c, cert, "input_bounds_hold_on_every_vertex_sequence"))
-    d = copy.deepcopy(o)                                   # 4. a gain fifty times too strong saturates the input
-    d["K"] = [[50.0 * x for x in row] for row in o["K"]]
+    d = copy.deepcopy(o)                                   # 4. a gain of fifty saturates the input
+    d["K"] = [[50.0] * len(row) for row in o["K"]]
     corrupt.append((d, cert, "input_bounds_hold_on_every_vertex_sequence"))
     e = copy.deepcopy(o)                                   # 5. a model-consistent plan that rides the input bound
     p = C._rt(data)
@@ -223,7 +224,7 @@ def test_tube_rejects_six_distinct_corruptions():
     c0, G = C._rt_prediction(p)
     e["nominal_inputs"] = v.tolist()
     e["nominal_states"] = (c0 + np.einsum("tij,j->ti", G, v.reshape(-1))).tolist()
-    corrupt.append((o, dict(cert, worst_case_cost_bound=cert["nominal_cost"] * 0.5),   # 6. forged cost bound
+    corrupt.append((o, dict(cert, worst_case_cost_bound=cert["worst_case_cost_bound"] * 0.5),   # 6. forged cost bound
                     "worst_case_cost_within_certified_bound"))
     corrupt.append((o, dict(cert, worst_case_cost_bound=None), "worst_case_cost_within_certified_bound"))
     shape = copy.deepcopy(o)                               # 7. malformed shape
@@ -239,14 +240,76 @@ def test_tube_rejects_six_distinct_corruptions():
 
 
 def test_tube_feedback_matters_on_some_seed():
-    """Removing K, or keeping K but dropping the tightening, breaks robustness on some development seed."""
+    """Ablating 1.1.0's disturbance feedback (M = 0, K = 0: the same nominal plan, open loop) breaks robustness or
+    the certified cost on some development seed."""
     broken = 0
     for seed in _answered("control_robust_tube"):
         data, truth, out = solved("control_robust_tube", seed)
         o = copy.deepcopy(out["output"])
-        o["K"] = [[0.0] * len(data["A"])]
+        o["disturbance_feedback"] = [[[[0.0] * len(r) for r in blk] for blk in row]
+                                     for row in o["disturbance_feedback"]]
+        o["K"] = [[0.0] * len(row) for row in o["K"]]
         broken += not all(C.tube_verify(data, o, out["certificate"]).values())
     assert broken
+
+
+def test_tube_1_1_0_is_disturbance_feedback_and_keeps_1_0_0_reachable():
+    item = ITEMS["control_robust_tube"]
+    assert item.genome.version == "1.1.0" and "version_1_1_0_declaration" in item.notes
+    assert any("1.0.0" in str(x) for x in item.genome.lineage)
+    data, truth, out = _tube_answer()
+    o = out["output"]
+    N = data["horizon"]
+    assert len(o["disturbance_feedback"]) == N and all(len(o["disturbance_feedback"][t]) == t for t in range(N))
+    old = C.tube_solve_v100(data, BUDGET)
+    if old["status"] == "ANSWER":
+        assert "disturbance_feedback" not in old["output"]
+        assert all(C.tube_verify(data, old["output"], old["certificate"]).values())
+
+
+def test_tube_1_1_0_dominates_open_loop_and_1_0_0_on_the_development_seeds():
+    """Open-loop plans and 1.0.0's fixed-gain policy are affine disturbance feedback policies, so the LP optimum
+    is never worse than either whenever they answer."""
+    item = ITEMS["control_robust_tube"]
+    for seed in range(10):
+        data, truth = dev("control_robust_tube", seed)
+        new = C.tube_solve(data, BUDGET)
+        if new["status"] != "ANSWER":
+            continue
+        q = item.score(data, truth, new["output"])["quality"]
+        comp = C.tube_minmax_open_loop(data)
+        if comp is not None:
+            assert q >= item.score(data, truth, comp)["quality"] - 1e-6, seed
+        old = C.tube_solve_v100(data, BUDGET)
+        if old["status"] == "ANSWER":
+            assert q >= item.score(data, truth, old["output"])["quality"] - 1e-6, seed
+
+
+def test_tube_score_without_disturbance_feedback_is_the_1_0_0_score():
+    import importlib.util
+    import subprocess
+    import sys
+    src = subprocess.run(["git", "show", "6cc647ac:greg/cognition/genomes/control_b.py"], capture_output=True,
+                         text=True)
+    if src.returncode:
+        pytest.skip("base revision 6cc647ac not available")
+    spec = importlib.util.spec_from_loader("greg.cognition.genomes._control_b_100", loader=None)
+    old = importlib.util.module_from_spec(spec)
+    old.__package__ = "greg.cognition.genomes"
+    sys.modules[spec.name] = old
+    try:
+        exec(compile(src.stdout, "control_b_100.py", "exec"), old.__dict__)
+        for seed in range(10):
+            data, truth = dev("control_robust_tube", seed)
+            for policy in (C.tube_solve_v100(data, BUDGET)["output"], C.tube_nominal(data),
+                           C.tube_minmax_open_loop(data)):
+                if policy is None:
+                    continue
+                assert C._rt_worst_case(C._rt(data), policy) == pytest.approx(
+                    old._rt_worst_case(old._rt(data), policy), rel=1e-12, abs=1e-12)
+                assert ITEMS["control_robust_tube"].score(data, truth, policy) == old.tube_score(data, truth, policy)
+    finally:
+        sys.modules.pop(spec.name, None)
 
 
 def test_tube_score_superposition_agrees_with_the_verifier_simulation():
@@ -256,7 +319,8 @@ def test_tube_score_superposition_agrees_with_the_verifier_simulation():
         violation, cost = C._rt_worst_case(p, out["output"])
         assert violation <= 1e-9
         assert cost <= out["certificate"]["worst_case_cost_bound"] * (1 + 1e-9) + 1e-9
-        assert out["certificate"]["nominal_cost"] <= cost + 1e-6    # the nominal path is one admissible case
+        assert cost == pytest.approx(out["certificate"]["simulated_worst_case_cost"], rel=1e-9, abs=1e-9)
+        assert cost <= out["certificate"]["lp_worst_case_cost"] * (1 + 1e-6) + 1e-6   # the LP epigraph bounds it
 
 
 def test_tube_baseline_violates_somewhere_and_competitor_never_does():

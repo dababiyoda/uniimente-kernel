@@ -1653,8 +1653,7 @@ class Genesis:
 
         Returns the attached manifest, None when one awaits the founder's attach, or False
         when no package qualified (the caller continues to the builder route)."""
-        for cid, why_not in spec.get("project", ()):
-            self._route(deficit_id, "existing_project", f"{cid}: {why_not}", cid)
+        self._existing_project(function, spec, deficit_id)
         for name, why in spec.get("same_engine", ()):
             self._route(deficit_id, "installed_package", f"{name}: {why}", None)
         for candidate in spec["candidates"]:
@@ -1717,6 +1716,58 @@ class Genesis:
             self._route(deficit_id, "installed_package", "acquired", manifest.capability_id)
             return self._attach(mission, manifest, deficit_id, now, offered)
         return False
+
+    def _existing_project(self, function, spec, deficit_id) -> list[dict]:
+        """Examine this body's own registered capabilities before any installed package (acceptance C.G4).
+
+        It reads the registry, not prose: every capability the catalog names for this function, plus every
+        registered capability whose cognitive profile declares the function's operation. Each is recorded with
+        its real state, operations, proof class and outputs, and with why it does or does not provide this
+        function. A capability registered for this exact function was already searched (attached, then
+        verified-but-detached); one under another name is reported, never invoked through an interface it does
+        not declare. The catalog's explanation is kept, labelled as the catalog's note."""
+        operation = function.rsplit(".", 1)[-1].rsplit(":", 1)[-1]
+        notes = dict(spec.get("project", ()))
+        names = list(notes)
+        for cid in sorted(self.registry.manifests):
+            profile = self.registry.manifests[cid].cognitive_profile or {}
+            if operation in (profile.get("operations") or ()) and cid not in names:
+                names.append(cid)
+        examined = []
+        for cid in names:
+            manifest = self.registry.manifests.get(cid)
+            if manifest is None:
+                entry = {"capability_id": cid, "registered": False, "serves": False,
+                         "why": "not registered on this body"}
+            else:
+                profile = manifest.cognitive_profile or {}
+                operations = list(profile.get("operations") or ())
+                outputs = sorted(manifest.outputs)
+                serves = manifest.function == function
+                if serves:
+                    why = "registered for this function; searched as attached or verified-but-detached"
+                elif operation in operations and spec["output_field"] in outputs:
+                    why = (f"declares {operation} and a {spec['output_field']!r} output under function "
+                           f"{manifest.function!r}; not invoked through an interface it does not declare")
+                else:
+                    missing = [w for w, ok in ((f"operation {operation}", operation in operations),
+                                               (f"output {spec['output_field']!r}", spec["output_field"] in outputs))
+                               if not ok]
+                    why = f"function {manifest.function!r} lacks " + " and ".join(missing)
+                entry = {"capability_id": cid, "registered": True, "state": self.registry.state[cid],
+                         "function": manifest.function, "operations": operations,
+                         "proof_class": profile.get("proof_class"), "outputs": outputs, "serves": serves,
+                         "why": why}
+            if cid in notes:
+                entry["catalog_note"] = notes[cid]
+            examined.append(entry)
+            state = entry.get("state", "unregistered")
+            self._route(deficit_id, "existing_project", f"{cid} ({state}): {entry['why']}"
+                        + (f"; catalog note: {notes[cid]}" if cid in notes else ""), cid)
+        self.journal.record("genesis.existing_project", {"deficit_id": deficit_id, "function": function,
+                                                        "operation": operation, "examined": examined},
+                            key=[deficit_id, "existing_project", sha256_json(examined)])
+        return examined
 
     def _recombine_route(self, mission, function, deficit_id, seed, repair, now):
         """Construct the function by certified reduction onto an engine GREG already trusts (RECOMBINE).

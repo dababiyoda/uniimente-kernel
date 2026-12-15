@@ -274,10 +274,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A06)",
    "source_date": "2026-10-01",
    "intended_effect": "Probabilistic inference as its own method",
-   "interpretation": "#140 beta_update exists; the cortex family is reserved",
+   "interpretation": "#140 beta_update exists; the cortex family is reserved 2026-12-15: the bounded probabilistic domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: Bayesian networks, hierarchical inference, posterior predictive checks and calibration on real outcomes.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -287,16 +287,20 @@
     "cortex/genome.py",
     "greg/cognition/catalog.py",
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
    "evidence_refs": [
-    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json"
+    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json",
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
    ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: Bayesian networks, hierarchical inference, posterior predictive checks and calibration on real outcomes",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -401,10 +405,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A10)",
    "source_date": "2026-10-01",
    "intended_effect": "Graph and search intelligence",
-   "interpretation": "#140 shortest_path and state_search exist; cortex families reserved",
+   "interpretation": "#140 shortest_path and state_search exist; cortex families reserved 2026-12-15: the bounded graph, search domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: centrality, cuts beyond max flow, SCC and community analysis; A*, beam and MCTS.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -414,16 +418,20 @@
     "cortex/genome.py",
     "greg/cognition/catalog.py",
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
    "evidence_refs": [
-    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json"
+    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json",
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
    ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: centrality, cuts beyond max flow, SCC and community analysis; A*, beam and MCTS",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -433,10 +441,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A11)",
    "source_date": "2026-10-01",
    "intended_effect": "Continuous control",
-   "interpretation": "#140 PID exists; no cortex control family yet",
+   "interpretation": "#140 PID exists; no cortex control family yet 2026-12-15: the bounded control domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: state estimation (Kalman), MPC and measured regulation of a real plant.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "PARTIAL",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -444,16 +452,20 @@
    ],
    "implementation_refs": [
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
    "evidence_refs": [
-    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json"
+    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json",
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
    ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: state estimation (Kalman), MPC and measured regulation of a real plant",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -493,10 +505,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A13)",
    "source_date": "2026-10-01",
    "intended_effect": "Simulation and counterfactuals",
-   "interpretation": "#140 simulate exists; simulation never stands in for reality",
+   "interpretation": "#140 simulate exists; simulation never stands in for reality 2026-12-15: the bounded simulation domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: discrete-event, agent-based and system-dynamics models calibrated against reality.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "PARTIAL",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -504,16 +516,20 @@
    ],
    "implementation_refs": [
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
    "evidence_refs": [
-    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json"
+    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json",
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
    ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: discrete-event, agent-based and system-dynamics models calibrated against reality",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -523,10 +539,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A14)",
    "source_date": "2026-10-01",
    "intended_effect": "Games and mechanism design",
-   "interpretation": "Lawful deterrence geometry implemented; general game family reserved",
+   "interpretation": "Lawful deterrence geometry implemented; general game family reserved 2026-12-15: the bounded game domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: mechanism design, auctions, matching and repeated games.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -535,16 +551,20 @@
    "implementation_refs": [
     "cortex/organs/deterrence.py",
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_pipeline.py"
+    "tests/unit/test_cortex_pipeline.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
    "evidence_refs": [
-    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json"
+    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json",
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
    ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: mechanism design, auctions, matching and repeated games",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -554,10 +574,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row A15)",
    "source_date": "2026-10-01",
    "intended_effect": "Statistical, structural and institutional pattern recognition",
-   "interpretation": "Reserved family; #140 anomalies exists",
+   "interpretation": "Reserved family; #140 anomalies exists 2026-12-15: the bounded pattern solver is verified by the native benchmark (25 problems, 0 failures); not built: structural and institutional pattern recognition with out-of-sample false-alarm accounting.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "RESERVED_DISABLED",
+   "lifecycle_state": "active",
+   "implementation_state": "PARTIAL",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -570,13 +590,16 @@
     "greg/cognition/solvers.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
    "evidence_refs": [
-    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json"
+    "tests/evidence/cortex-seed-v0.2.1/heldout-results.json",
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
    ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: structural and institutional pattern recognition with out-of-sample false-alarm accounting",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -1884,10 +1907,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B06)",
    "source_date": "2026-10-01",
    "intended_effect": "Exact symbolic intelligence",
-   "interpretation": "#140 sympy route; cortex family reserved",
+   "interpretation": "#140 sympy route; cortex family reserved 2026-12-15: the bounded exact domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: computer algebra beyond polynomials of degree 1-4 and rational arithmetic.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -1897,14 +1920,19 @@
     "cortex/genome.py",
     "greg/cognition/catalog.py",
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_greg_cortex_bridge.py"
+    "tests/unit/test_greg_cortex_bridge.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: computer algebra beyond polynomials of degree 1-4 and rational arithmetic",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -1974,10 +2002,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B09)",
    "source_date": "2026-10-01",
    "intended_effect": "Graph intelligence",
-   "interpretation": "#140 graph family; cortex reserved",
+   "interpretation": "#140 graph family; cortex reserved 2026-12-15: the bounded graph domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: centrality, articulation points, SCC and community analysis.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -1985,14 +2013,19 @@
    ],
    "implementation_refs": [
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: centrality, articulation points, SCC and community analysis",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2030,10 +2063,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B11)",
    "source_date": "2026-10-01",
    "intended_effect": "Probabilistic intelligence",
-   "interpretation": "#140 beta_update; cortex reserved",
+   "interpretation": "#140 beta_update; cortex reserved 2026-12-15: the bounded probabilistic domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: Bayesian networks, hierarchical inference, posterior predictive checks and calibration on real outcomes.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -2041,14 +2074,19 @@
    ],
    "implementation_refs": [
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: Bayesian networks, hierarchical inference, posterior predictive checks and calibration on real outcomes",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2086,7 +2124,73 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B13)",
    "source_date": "2026-10-01",
    "intended_effect": "Search with valid transition models",
-   "interpretation": "#140 state_search",
+   "interpretation": "#140 state_search 2026-12-15: the bounded search domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: A*, beam, branch-and-bound and MCTS over generated state spaces.",
+   "canonical_owner": "greg/cognition + cortex (Kernel)",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
+   "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
+   "dependencies": [
+    "INTENT-20261001-greg-seed-genome",
+    "N1 (VEPMC) remains the project-wide active node"
+   ],
+   "implementation_refs": [
+    "greg/cognition/cortex.py",
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
+   ],
+   "tests": [
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
+   ],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
+   "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
+   "next_gate": "P5 family expansion: A*, beam, branch-and-bound and MCTS over generated state spaces",
+   "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
+   "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
+  },
+  {
+   "requirement_id": "SG-B14",
+   "exact_source_excerpt": "B14 | Control and stability | 4, 9, 17",
+   "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B14)",
+   "source_date": "2026-10-01",
+   "intended_effect": "Control and stability",
+   "interpretation": "#140 PID 2026-12-15: the bounded control domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: state estimation (Kalman), MPC and measured regulation of a real plant.",
+   "canonical_owner": "greg/cognition + cortex (Kernel)",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
+   "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
+   "dependencies": [
+    "INTENT-20261001-greg-seed-genome",
+    "N1 (VEPMC) remains the project-wide active node"
+   ],
+   "implementation_refs": [
+    "greg/cognition/cortex.py",
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
+   ],
+   "tests": [
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
+   ],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
+   "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
+   "next_gate": "P5 family expansion: state estimation (Kalman), MPC and measured regulation of a real plant",
+   "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
+   "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
+  },
+  {
+   "requirement_id": "SG-B15",
+   "exact_source_excerpt": "B15 | Sequential decisions and active inference | 11, 17",
+   "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B15)",
+   "source_date": "2026-10-01",
+   "intended_effect": "Sequential decisions and active inference",
+   "interpretation": "#140 MDP; active inference later 2026-12-15: the bounded sequential solver is verified by the native benchmark (25 problems, 0 failures); not built: active inference with an explicit generative model; bandits and POMDPs.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
    "implementation_state": "PARTIAL",
@@ -2100,67 +2204,15 @@
     "greg/cognition/solvers.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
-   "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
-   "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
-  },
-  {
-   "requirement_id": "SG-B14",
-   "exact_source_excerpt": "B14 | Control and stability | 4, 9, 17",
-   "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B14)",
-   "source_date": "2026-10-01",
-   "intended_effect": "Control and stability",
-   "interpretation": "#140 PID",
-   "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "PARTIAL",
-   "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
-   "dependencies": [
-    "INTENT-20261001-greg-seed-genome",
-    "N1 (VEPMC) remains the project-wide active node"
-   ],
-   "implementation_refs": [
-    "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
-   ],
-   "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
-   ],
-   "evidence_refs": [],
-   "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
-   "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
-   "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
-  },
-  {
-   "requirement_id": "SG-B15",
-   "exact_source_excerpt": "B15 | Sequential decisions and active inference | 11, 17",
-   "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B15)",
-   "source_date": "2026-10-01",
-   "intended_effect": "Sequential decisions and active inference",
-   "interpretation": "#140 MDP; active inference later",
-   "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "PARTIAL",
-   "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
-   "dependencies": [
-    "INTENT-20261001-greg-seed-genome",
-    "N1 (VEPMC) remains the project-wide active node"
-   ],
-   "implementation_refs": [
-    "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
-   ],
-   "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
-   ],
-   "evidence_refs": [],
-   "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: active inference with an explicit generative model; bandits and POMDPs",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2170,10 +2222,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B16)",
    "source_date": "2026-10-01",
    "intended_effect": "Pattern and mechanism recognition",
-   "interpretation": "Reserved",
+   "interpretation": "Reserved 2026-12-15: the bounded pattern solver is verified by the native benchmark (25 problems, 0 failures); not built: structural and institutional pattern recognition with out-of-sample false-alarm accounting.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "RESERVED_DISABLED",
+   "lifecycle_state": "active",
+   "implementation_state": "PARTIAL",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -2184,11 +2236,15 @@
     "greg/cognition/catalog.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: structural and institutional pattern recognition with out-of-sample false-alarm accounting",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2198,10 +2254,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B17)",
    "source_date": "2026-10-01",
    "intended_effect": "Information intelligence",
-   "interpretation": "Budget controller; #140 value_of_information",
+   "interpretation": "Budget controller; #140 value_of_information 2026-12-15: the bounded information domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: active learning and experimental design measured on real decisions.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -2211,14 +2267,19 @@
     "cortex/routing.py",
     "greg/cognition/bridge.py",
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_formal_engines.py"
+    "tests/unit/test_cortex_formal_engines.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P4 exit: learned routing beats the frozen static router on held-out tasks without new authority",
+   "next_gate": "P5 family expansion: active learning and experimental design measured on real decisions",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2228,24 +2289,29 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B18)",
    "source_date": "2026-10-01",
    "intended_effect": "Games and incentive design",
-   "interpretation": "Deterrence organ; game family reserved",
+   "interpretation": "Deterrence organ; game family reserved 2026-12-15: the bounded game domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: mechanism design, auctions, matching and repeated games.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
    "lifecycle_state": "active",
-   "implementation_state": "PARTIAL",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
     "N1 (VEPMC) remains the project-wide active node"
    ],
    "implementation_refs": [
-    "cortex/organs/deterrence.py"
+    "cortex/organs/deterrence.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_pipeline.py"
+    "tests/unit/test_cortex_pipeline.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: mechanism design, auctions, matching and repeated games",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },
@@ -2283,10 +2349,10 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B20)",
    "source_date": "2026-10-01",
    "intended_effect": "Simulation with reality-validation limits",
-   "interpretation": "#140 simulate",
+   "interpretation": "#140 simulate 2026-12-15: the bounded simulation domain is verified by a native benchmark (25 seeded problems per family, independent oracle, every supporting field checked, 0 failures) and closes a founder-signed mission through the body. Still open in this family: discrete-event, agent-based and system-dynamics models calibrated against reality.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "PARTIAL",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
@@ -2294,14 +2360,19 @@
    ],
    "implementation_refs": [
     "greg/cognition/cortex.py",
-    "greg/cognition/solvers.py"
+    "greg/cognition/solvers.py",
+    "greg/cognition/family_bench.py"
    ],
    "tests": [
-    "tests/unit/test_cortex_gates_genome.py"
+    "tests/unit/test_cortex_gates_genome.py",
+    "tests/unit/test_greg_family_bench.py",
+    "tests/integration/test_greg_family_missions.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-family-bench-2026-12-15/results.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: discrete-event, agent-based and system-dynamics models calibrated against reality",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },

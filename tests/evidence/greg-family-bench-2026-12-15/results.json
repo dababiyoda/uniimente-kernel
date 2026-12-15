@@ -1,0 +1,153 @@
+{
+ "schema": "greg-family-bench/0.1",
+ "seed": 20261215,
+ "per_family": 25,
+ "families": {
+  "exact": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.1002,
+   "latency_p95_s": 0.4107,
+   "declared_limits": "+ - * / ** over integers and decimals; polynomials of degree 1-4 with rational coefficients; reals only",
+   "failures": []
+  },
+  "estimation": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.0909,
+   "latency_p95_s": 0.0958,
+   "declared_limits": "1-32 named factors with ordered nonnegative low/central/high; interval enclosure, not a probability",
+   "failures": []
+  },
+  "formal": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.1361,
+   "latency_p95_s": 0.145,
+   "declared_limits": "linear integer constraints over bounded integer variables (Z3); SAT, UNSAT and UNKNOWN preserved",
+   "failures": []
+  },
+  "optimization": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.447,
+   "latency_p95_s": 0.477,
+   "declared_limits": "linear objective over bounded integer variables with linear constraints (OR-Tools CP-SAT)",
+   "failures": []
+  },
+  "graph": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.208,
+   "latency_p95_s": 0.2233,
+   "declared_limits": "shortest path on nonnegative weighted directed graphs, at most 10000 edges",
+   "failures": []
+  },
+  "search": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.2022,
+   "latency_p95_s": 0.243,
+   "declared_limits": "least-cost path search over a supplied transition graph with nonnegative costs",
+   "failures": []
+  },
+  "probabilistic": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.0931,
+   "latency_p95_s": 0.0999,
+   "declared_limits": "Beta-Bernoulli conjugate update; exchangeability is assumed, not tested",
+   "failures": []
+  },
+  "causal": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 9,
+   "latency_p50_s": 0.0946,
+   "latency_p95_s": 0.1,
+   "declared_limits": "randomized two-arm difference in means; any other design abstains as UNIDENTIFIED",
+   "failures": []
+  },
+  "control": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.0929,
+   "latency_p95_s": 0.0971,
+   "declared_limits": "one PID step with output clamp and conditional-integration anti-windup; no plant model",
+   "failures": []
+  },
+  "information": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.0937,
+   "latency_p95_s": 0.0981,
+   "declared_limits": "expected value of perfect information over supplied scenarios whose probabilities sum to one",
+   "failures": []
+  },
+  "simulation": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.092,
+   "latency_p95_s": 0.1005,
+   "declared_limits": "seeded iid Bernoulli step model, samples x steps within the compute ceiling",
+   "failures": []
+  },
+  "game": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.8339,
+   "latency_p95_s": 0.8741,
+   "declared_limits": "two-player finite zero-sum games up to 32 x 32 (row player's maximin)",
+   "failures": []
+  },
+  "pattern": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.0948,
+   "latency_p95_s": 0.0997,
+   "declared_limits": "population z-score anomalies over at least three observations",
+   "failures": []
+  },
+  "micro": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.0939,
+   "latency_p95_s": 0.1022,
+   "declared_limits": "ternary set-point rule (stimulate / abstain / inhibit)",
+   "failures": []
+  },
+  "sequential": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 0,
+   "latency_p50_s": 0.0925,
+   "latency_p95_s": 0.1,
+   "declared_limits": "finite-horizon fully observed MDP, at most 128 states, horizon at most 100",
+   "failures": []
+  },
+  "collective": {
+   "n": 25,
+   "correct": 25,
+   "abstentions_expected_and_given": 12,
+   "latency_p50_s": 0.0928,
+   "latency_p95_s": 0.1096,
+   "declared_limits": "weighted quorum over observers with declared independence groups",
+   "failures": []
+  }
+ },
+ "all_correct": true,
+ "claim_limit": "bounded generated domains stated in declared_limits; container CPU; one run"
+}

@@ -312,9 +312,22 @@ SHADOW_MUTANTS = [
      "    if len(order) > 1:\n", "    if order:\n"),
 ]
 
+# Path node P5: the native per-family benchmark must not pass a wrong or unverified answer.
+BENCH_TESTS = ["tests/unit/test_greg_family_bench.py"]
+BENCH_MUTANTS = [
+    ("benchmark ignores the falsifier's verdict", "greg/cognition/family_bench.py",
+     '            and receipt["evaluator_result"].get("verdict") == "STRUCTURALLY_VERIFIED"\n', ""),
+    ("benchmark checks only the headline exact value", "greg/cognition/family_bench.py",
+     '        return (out.get("exact") == exp["exact"] and out.get("numerator") == value.numerator',
+     '        return (out.get("exact") == exp["exact"] or out.get("numerator") == value.numerator'),
+    ("benchmark accepts any feasible assignment as optimal", "greg/cognition/family_bench.py",
+     '            and sum(exp["objective"][n] * point[n] for n in point) == exp["best"])', "            )"),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS), ("characterization", CHAR_TESTS, CHAR_MUTANTS),
-          ("advantage case", ADV_TESTS, ADV_MUTANTS), ("learned routing shadow", SHADOW_TESTS, SHADOW_MUTANTS)]
+          ("advantage case", ADV_TESTS, ADV_MUTANTS), ("learned routing shadow", SHADOW_TESTS, SHADOW_MUTANTS),
+          ("family benchmark", BENCH_TESTS, BENCH_MUTANTS)]
 
 
 def main() -> int:

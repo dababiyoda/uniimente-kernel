@@ -940,6 +940,15 @@ def _node_changed(node: str, read_base, read_head) -> bool:
     return then != now and node_text(then, node) != node_text(now, node)
 
 
+def _run_turned_green(node: str, base_outcomes: dict | None, head_outcomes: dict | None) -> bool:
+    """A node both recorded runs reached that did not pass at base and passes at head: the code it tests changed
+    its behaviour even if the test's own text did not. Only measured sides count; a static ceiling never does."""
+    if base_outcomes is None or head_outcomes is None:
+        return False
+    then, now = base_outcomes.get(node), head_outcomes.get(node)
+    return bool(then and now) and then.get("outcome") != "passed" and now.get("outcome") == "passed"
+
+
 def capability_delta(base: tuple[dict, dict, dict], head: tuple[dict, dict, dict], read_base, read_head,
                      base_outcomes: dict | None = None, head_outcomes: dict | None = None,
                      root: Path = ROOT) -> dict:
@@ -970,7 +979,8 @@ def capability_delta(base: tuple[dict, dict, dict], head: tuple[dict, dict, dict
             continue
         ask = live.get(aid) or live.get((now.get("retired") or {}).get("superseded_by"), {})
         nodes = evidence_nodes(ask, *head[1:]) if ask else []
-        changed = [n for n in nodes if _node_changed(n, read_base, read_head)]
+        changed = [n for n in nodes if _node_changed(n, read_base, read_head)
+                   or _run_turned_green(n, base_outcomes, head_outcomes)]
         row = {"id": aid, "ask": ask.get("ask", ""), "before": {"met": was_met, "tier": was_tier},
                "after": {"met": now["met"], "tier": now["tier"]}, "evidence": nodes, "changed_evidence": changed}
         if now["met"] and not was_met:

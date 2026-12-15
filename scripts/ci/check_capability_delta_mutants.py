@@ -19,6 +19,10 @@ MUTANTS = [
      "        if (now[\"met\"] or _rung(now[\"tier\"]) > _rung(was_tier)) and not was_met:"),
     ("a recorded run at head is ignored", "    after = _ask_rows(head, head_outcomes, root)",
      "    after = _ask_rows(head, None, root)"),
+    ("a recorded run at base is ignored", "    before = _ask_rows(base, base_outcomes, root)",
+     "    before = _ask_rows(base, None, root)"),
+    ("a test that turned green between two recorded runs is not counted as changed evidence",
+     "                   or _run_turned_green(n, base_outcomes, head_outcomes)]", "                   or False]"),
     ("an unchanged file is read as changed evidence", "    return then != now and node_text(then, node) != node_text(now, node)",
      "    return True"),
 ]

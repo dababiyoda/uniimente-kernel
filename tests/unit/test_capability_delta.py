@@ -103,6 +103,33 @@ def test_a_recorded_run_replaces_the_ceiling(head, read_head):
     assert _ids(delta, "gained") == []
 
 
+
+def _runs(doc, manifest, failing_ask):
+    passed = {n: {"outcome": "passed", "reason": ""}
+              for n in directive.cited_nodes(doc) + directive._manifest_nodes(manifest)}
+    return passed, {**passed, **{n: {"outcome": "failed", "reason": "assert"}
+                                 for n in directive.ask_nodes(_ask(doc, failing_ask))}}
+
+
+def test_a_test_that_failed_at_base_and_passes_at_head_is_a_gain(head, read_head):
+    """Both sides measured and no test text changed: the capability's code did. That is the strongest evidence."""
+    doc, manifest, _ = head
+    passed, failing = _runs(doc, manifest, MET)
+    delta = directive.capability_delta(head, head, read_head, read_head, base_outcomes=failing, head_outcomes=passed)
+    assert delta["measured"] == {"base": True, "head": True}
+    assert MET in _ids(delta, "gained") and MET not in _ids(delta, "unproven")
+    row = next(r for r in delta["gained"] if r["id"] == MET)
+    assert set(directive.ask_nodes(_ask(doc, MET))) & set(row["changed_evidence"])
+
+
+def test_a_recorded_run_at_base_replaces_its_ceiling(head, read_head):
+    doc, manifest, _ = head
+    _, failing = _runs(doc, manifest, MET)
+    delta = directive.capability_delta(head, head, read_head, read_head, base_outcomes=failing)
+    assert delta["measured"] == {"base": True, "head": False}
+    assert MET in _ids(delta, "unproven") + _ids(delta, "gained")
+
+
 @pytest.mark.skipif(not (directive.ROOT / ".git").exists(), reason="needs the repository's git history")
 def test_the_command_compares_with_a_git_ref(capsys, tmp_path):
     assert main(["delta", "--since", "no-such-ref-xyz"]) == 2

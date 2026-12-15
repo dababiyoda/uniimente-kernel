@@ -5628,7 +5628,9 @@
       "tests/unit/test_capability_delta.py::test_an_open_ask_that_came_closer_is_not_a_capability",
       "tests/unit/test_capability_delta.py::test_a_recorded_run_replaces_the_ceiling",
       "tests/unit/test_capability_delta.py::test_no_change_is_no_delta",
-      "tests/unit/test_capability_delta.py::test_the_command_compares_with_a_git_ref"
+      "tests/unit/test_capability_delta.py::test_the_command_compares_with_a_git_ref",
+      "tests/unit/test_capability_delta.py::test_a_test_that_failed_at_base_and_passes_at_head_is_a_gain",
+      "tests/unit/test_capability_delta.py::test_a_recorded_run_at_base_replaces_its_ceiling"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",

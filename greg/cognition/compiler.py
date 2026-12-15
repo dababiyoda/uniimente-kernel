@@ -1543,8 +1543,18 @@ def _state(registry, method: str) -> str | None:
         return None
 
 
+def _refused_input(inner: dict) -> list:
+    """The reasons a method gave for refusing the request's inputs as outside its domain (MODEL_INVALID), when that
+    is the whole of its abstention; empty for anything else. A refuted, timed-out or uncertain answer is never
+    retried on another route here: those are the method's findings about the question, not about its inputs."""
+    if inner.get("abstention_state") != "ABSTAIN":
+        return []
+    why = [str(m) for m in inner.get("missing_information") or []]
+    return why if why and all(m.startswith("MODEL_INVALID") for m in why) else []
+
+
 def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool, receipt: dict, budget, *, pid: str,
-            vector, journal=None):
+            vector, journal=None, after: dict | None = None):
     """Directive section 24, after the founder's attach: a mechanism Capability Genesis formed for a residual
     geometry (an installed open-source engine qualified on GREG's frozen oracle; ``greg.genesis``) serves it.
 
@@ -1600,7 +1610,7 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
                 receipt["dissent"].append(f"{cid} overran the thinking budget: {spent:.3g}s spent of {limit:.3g}s "
                                           "allotted; the Genesis runner, not the budget, bounds its engine")
         inner = _formed_receipt(pid, manifest, spec, g, vector, data, answer, time.monotonic() - started, high,
-                                [m.capability_id for m, _ in formed])
+                                [m.capability_id for m, _ in formed], after=after)
         if inhibited[cid]:
             receipt["dissent"].append(f"{cid}: {inhibited[cid]}")
         # the compile receipt carries the evidence the formed mechanism was chosen on, not only its own receipt
@@ -1638,7 +1648,7 @@ def _formed_tried(registry, receipt: dict) -> list:
 
 
 def _formed_receipt(pid: str, manifest, spec: dict, g: CompetencyGeometry, vector, data: dict, answer: dict,
-                    latency: float, high: bool, considered: list) -> dict:
+                    latency: float, high: bool, considered: list, after: dict | None = None) -> dict:
     """The formed mechanism's own CognitiveReceipt. Its method is the capability id and its version the package
     version pinned on the Mechanism Card (settlement checks both against Genesis's registration, never against
     BUILTINS). Its evaluator is GREG's certificate, which the adapter checked before this answer existed."""
@@ -1659,8 +1669,9 @@ def _formed_receipt(pid: str, manifest, spec: dict, g: CompetencyGeometry, vecto
         evidence_refs=[], assumptions=["Input and model validity are not established by computation"],
         excluded_variables=[], output=answer, uncertainty={"conditional_on_input": True, "world_confidence": None},
         proof_type=None, proof_artifact=None, alternative_methods_considered=[{"method": c} for c in considered],
-        method_selection_reason="founder-attached mechanism Capability Genesis formed for this residual geometry; no "
-                                "catalogued method fits or can run",
+        method_selection_reason=("founder-attached mechanism Capability Genesis formed for this residual geometry; "
+                                 + (f"the selected {after['method']} refused these inputs: {after['why'][0]}"[:300]
+                                    if after else "no catalogued method fits or can run")),
         strongest_counterargument="the declared inputs may not describe the world; the engine is untrusted and its "
                                   "answer stands only on GREG's certificate",
         falsification_condition="GREG's certificate fails on recomputation, or an observed outcome contradicts this "
@@ -2355,6 +2366,21 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
     if inner["abstention_state"] != "NONE":
         receipt["abstentions"].append(f"{inner['abstention_state']}: {inner['missing_information']}")
         if not conditional:
+            refused = _refused_input(inner)
+            if refused:
+                # Mind directive item 1: "If one route fails, try the next competent route within budget." The
+                # selected method refused these inputs as outside its domain (not a refuted or uncertain answer):
+                # a founder-attached mechanism Capability Genesis formed for this geometry may still serve them.
+                tried = {"method": chosen["method"], "state": inner["abstention_state"], "why": refused,
+                         "receipt_id": inner["receipt_id"]}
+                formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector,
+                                 journal=journal, after=tried)
+                receipt["routes_tried"] = [tried]
+                if formed is not None:
+                    receipt["intermediate_receipts"] = [inner["receipt_id"], *receipt["intermediate_receipts"]]
+                    return finish(*formed)
+                receipt["method_or_composition_selected"] = chosen["method"]
+                receipt["selected_receipt"] = inner
             return finish(inner["abstention_state"])
     # a high-consequence answer is a conditional result (WORLD_UNVERIFIED), never ANSWERED: the answer is kept,
     # evaluated (sensitivity, premises) and labelled; world assumptions and consequence authority stay separate

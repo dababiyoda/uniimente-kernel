@@ -300,6 +300,13 @@ jobs:
         # Fails, naming each artifact and the founder's exact steps, when a protected
         # artifact differs from what an enrolled founder key authorized.
         run: python -m governance.integrity --check
+      - run: pip install -r requirements-dev.txt -r requirements-cognition.txt
+      - name: Every ingress channel keeps data out of the authority plane (directive S34.A2)
+        # greg/ingress.py lists every channel; the test holds greg/ to the list and drives each channel on a
+        # real body with a validly signed founder command copied in as data.
+        run: python -m pytest -q -p no:cacheprovider tests/unit/test_ingress_plane_conformance.py
+      - name: Ingress plane mutations (each way data could reach the authority plane is caught)
+        run: python scripts/ci/check_ingress_plane_mutants.py
 
   sealed:
     name: "4 · Developmental work stays sealed"

@@ -331,7 +331,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 34",
    "depends_on": [
     "WU-10"
-   ]
+   ],
+   "closed_by": "branch claude/egregore-audit-consolidate-5sdzd9 (draft child of #196): greg/ingress.py registers every ingress channel with its plane (three data, four authority); tests/unit/test_ingress_plane_conformance.py finds every dataplane.ingest, inbox write, channel-carrying apply and command.accepted record in greg/ by AST and requires each to be a registered channel of the right plane, then drives every channel with a validly signed envelope sent as data plus an injection string (data: untrusted, quarantined, no command, no inbox file) and with forged, tampered and unsigned envelopes (authority: refused, a genuine one accepted); scripts/ci/check_ingress_plane_mutants.py (5 mutants) in Canonical CI job 3"
   },
   {
    "id": "D35-A",
@@ -2924,19 +2925,19 @@
      "excerpt": "DATA PLANE REASONING PLANE AUTHORITY PLANE EXECUTION PLANE",
      "owner_paths": [
       "greg/dataplane.py",
-      "greg/pipeline.py"
+      "greg/pipeline.py",
+      "greg/ingress.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_platform.py::test_external_injection_is_flagged_retained_and_powerless"
+      "tests/unit/test_greg_platform.py::test_external_injection_is_flagged_retained_and_powerless",
+      "tests/unit/test_ingress_plane_conformance.py::test_every_data_plane_ingest_is_a_registered_data_channel",
+      "tests/unit/test_ingress_plane_conformance.py::test_every_inbox_write_is_a_registered_authority_channel",
+      "tests/unit/test_ingress_plane_conformance.py::test_only_the_inbox_channel_applies_and_only_apply_records_an_accepted_command",
+      "tests/unit/test_ingress_plane_conformance.py::test_each_channel_keeps_the_planes_apart"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Channels are checked one by one; no conformance test covers every ingress",
-      "unit": "D34-A"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S34.A3",

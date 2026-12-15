@@ -573,6 +573,7 @@
     "greg/goal_gravity.py",
     "greg/gravity.py",
     "greg/improvement.py",
+    "greg/ingress.py",
     "greg/institution.py",
     "greg/isolation.py",
     "greg/journal.py",

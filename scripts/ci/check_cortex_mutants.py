@@ -382,6 +382,26 @@ DROPPED_PAYLOAD_MUTANTS = [
      "                            or False):"),
 ]
 
+DIVIDEND_TESTS = ["tests/unit/test_greg_genesis_capability_dividend.py"]
+DIVIDEND_MUTANTS = [
+    # a capability Genesis formed serves a later mission with no new build (acceptance J.G4)
+    ("an attached, usable capability is never found for its function", "greg/genesis.py",
+     "                  if self.registry.usable(manifest.capability_id)[0]]\n        if not usable:\n            return None",
+     "                  if self.registry.usable(manifest.capability_id)[0]]\n        if True:\n            return None"),
+    ("a built capability restarts VERIFIED, forgetting it was attached", "greg/genesis.py",
+     'self.registry.register(manifest, builders.built_adapter(origin["contract"], path, origin["source_sha256"]),\n'
+     '                                       state=self._restored_state(cid, state, ',
+     'self.registry.register(manifest, builders.built_adapter(origin["contract"], path, origin["source_sha256"]),\n'
+     '                                       state=self._restored_state(cid, "VERIFIED", '),
+    ("a rebuild identical to a founder-detached capability is attached anyway", "greg/genesis.py",
+     'if self.registry.state.get(manifest.capability_id) == "DETACHED":\n'
+     '                    self._route(deficit_id, "builder", "founder-detached; explicit attach required",',
+     'if False:\n'
+     '                    self._route(deficit_id, "builder", "founder-detached; explicit attach required",'),
+    ("a founder CAPABILITY_DETACH leaves the capability attached", "greg/body.py",
+     'state = "ATTACHED" if kind == "CAPABILITY_ATTACH" else "DETACHED"', 'state = "ATTACHED"'),
+]
+
 # 2026-10-29 shared-folder refusal (#211): a body home where Linux may serve a cached copy of another machine's file.
 SHARED_HOME_TESTS = ["tests/unit/test_greg_shared_home.py"]
 SHARED_HOME_MUTANTS = [
@@ -432,6 +452,18 @@ FOUNDER_TIER_BODY_MUTANTS = [
 ]
 
 # 2026-10-14 installed-body review: closure integrity. Each guard below was a reproduced defect.
+LIVE_BUILD_TESTS = ["tests/unit/test_greg_genesis_live_evidence.py"]
+LIVE_BUILD_MUTANTS = [
+    # the retained live build is re-verified from its own bytes (acceptance C.G1)
+    ("the oracle no longer compares a built function's output", "greg/builders.py",
+     '        elif result["value"] != vector["expected"]:', "        elif False:"),
+    ("the builder's prompt drops the public examples", "greg/builders.py",
+     "    for example in request[\"examples\"]:\n        lines.append(",
+     "    for example in []:\n        lines.append("),
+    ("the static screen admits any import", "greg/builders.py",
+     "                if name.split(\".\")[0] not in ALLOWED_IMPORTS:", "                if False:"),
+]
+
 CLOSURE_INTEGRITY_TESTS = ["tests/unit/test_greg_closure_integrity.py", "tests/unit/test_greg_human_work_latency.py",
                            "tests/unit/test_greg_capabilities.py"]
 CLOSURE_INTEGRITY_MUTANTS = [
@@ -519,6 +551,23 @@ PORTFOLIO_WORDS_MUTANTS = [
      "    if unknown:\n        raise ValueError(f\"{', '.join(unknown)}", "    if False:\n        raise ValueError(f\"{', '.join(unknown)}"),
     ("the planner never reads a portfolio", "greg/planner.py",
      "if PORTFOLIO.search(text) and PORTFOLIO_NEEDS.search(text):", "if False:"),
+]
+
+# attach authorization (acceptance C.G8): what may make an acquired capability usable, attacked; a group of its own
+ATTACH_AUTH_TESTS = ["tests/unit/test_greg_attach_authorization.py"]
+ATTACH_AUTH_MUTANTS = [
+    ("the founder can attach a quarantined capability", "greg/body.py",
+     'if kind == "CAPABILITY_ATTACH" and self.registry.state[cid] not in ("VERIFIED", "DETACHED", "ATTACHED"):',
+     "if False:"),
+    ("an unregistered capability id reaches the registry", "greg/body.py",
+     "if cid not in self.registry.manifests:", "if False:"),
+    ("auto_attach reaches past the mission's light cone", "greg/genesis.py",
+     '                   and mission.spec.get("auto_attach", {}).get("max_consequence_class") == "read_only"\n'
+     '                   and manifest.consequence_class == "read_only"\n'
+     "                   and mission.cone._capability_inside(manifest.capability_id))",
+     '                   and mission.spec.get("auto_attach", {}).get("max_consequence_class") == "read_only"\n'
+     '                   and manifest.consequence_class == "read_only")'),
+    ("a model draft keeps auto_attach", "greg/planner.py", '    draft.pop("auto_attach", None)\n', ""),
 ]
 
 BUDGETED_TESTS = ["tests/unit/test_greg_budgeted_selection.py"]
@@ -1205,6 +1254,27 @@ FOUNDER_KEY_MUTANTS = [
      "private key ({str(exc)[:160]}); nothing \"\n"),
 ]
 
+# Cortex 0.2.3 (review findings 4 and 5 on #196): what proves an optimum, and what a second engine's answer settles.
+PROOF_ACCEPTANCE_TESTS = ["tests/unit/test_cortex_proof_acceptance.py", "tests/unit/test_cortex_formal_engines.py"]
+PROOF_ACCEPTANCE_MUTANTS = [
+    ("a certificate need not bind the answer", "cortex/organs/adversarial.py",
+     'bound = cert.get("binding") == expected', "bound = True"),
+    ("native OPTIMAL alone counts as independent proof", "cortex/organs/adversarial.py",
+     "            elif not certified:\n", "            elif False:\n"),
+    ("the claimant may assert an optimum without its own basis", "cortex/organs/adversarial.py",
+     "            if not (own_proof or native):\n", "            if not (own_proof or native or certified):\n"),
+    ("the certificate carries no binding", "cortex/organs/cpsat.py",
+     '"version": z3.get_version_string(), "binding": binding,\n                "claim"',
+     '"version": z3.get_version_string(),\n                "claim"'),
+    ("an inconclusive engine confirms", "cortex/routing.py",
+     'conclusive = second.state in ("OK", "WORLD_UNVERIFIED") and key in second_answer',
+     "conclusive = key in second_answer"),
+    ("an unchecked witness contests", "cortex/routing.py",
+     'witness = formal_eval.check_assignment(Spec(model), second_answer["model"])["holds"]', "witness = True"),
+    ("a checked witness from an inconclusive engine is ignored", "cortex/routing.py",
+     "or witness:\n", "or False:\n"),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS),
           ("open-source metabolism", METABOLISM_TESTS, METABOLISM_MUTANTS), ("recombine", RECOMBINE_TESTS, RECOMBINE_MUTANTS),
@@ -1212,16 +1282,20 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("recovery", RECOVERY_TESTS, RECOVERY_MUTANTS),
           ("evidence chain at commit", COMMIT_CHAIN_TESTS, COMMIT_CHAIN_MUTANTS),
           ("dropped-payload ledger", DROPPED_PAYLOAD_TESTS, DROPPED_PAYLOAD_MUTANTS),
+          ("capability dividend", DIVIDEND_TESTS, DIVIDEND_MUTANTS),
           ("shared-folder body home", SHARED_HOME_TESTS, SHARED_HOME_MUTANTS),
           ("founder tier", FOUNDER_TIER_TESTS, FOUNDER_TIER_MUTANTS),
           ("founder tier (body)", FOUNDER_TIER_BODY_TESTS, FOUNDER_TIER_BODY_MUTANTS),
+          ("live build evidence", LIVE_BUILD_TESTS, LIVE_BUILD_MUTANTS),
           ("closure integrity", CLOSURE_INTEGRITY_TESTS, CLOSURE_INTEGRITY_MUTANTS),
           ("capability perception", CAPABILITY_PERCEPTION_TESTS, CAPABILITY_PERCEPTION_MUTANTS),
           ("goal-requested formation", GOAL_FORMATION_TESTS, GOAL_FORMATION_MUTANTS),
           ("portfolio words", PORTFOLIO_WORDS_TESTS, PORTFOLIO_WORDS_MUTANTS),
+          ("attach authorization", ATTACH_AUTH_TESTS, ATTACH_AUTH_MUTANTS),
           ("budgeted selection", BUDGETED_TESTS, BUDGETED_MUTANTS),
           ("seed ports", PORT_TESTS, PORT_MUTANTS),
-          ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS)]
+          ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS),
+          ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS)]
 
 
 def _run_one(work: Path, group: str, tests: list, name: str, rel: str, old: str, new: str) -> tuple[bool, str]:

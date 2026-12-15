@@ -979,12 +979,13 @@ class Genesis:
                 resolved.add(data["deficit_id"])
         self._resolve_founder_attached(at_restart=True)
 
-    def founder_attached(self, capability_id: str) -> list[str]:
-        """The founder's signed CAPABILITY_ATTACH of ``capability_id`` was just recorded: resolve each open deficit it
-        clears (board #96 packet G1). Returns the deficit ids it resolved."""
-        return self._resolve_founder_attached(only=capability_id)
+    def founder_attached(self, capability_id: str, now=None) -> list[str]:
+        """The founder's signed CAPABILITY_ATTACH of ``capability_id`` was just recorded at ``now`` (the Body's clock):
+        resolve each open deficit it clears (board #96 packet G1). Returns the deficit ids it resolved."""
+        return self._resolve_founder_attached(only=capability_id, now=now)
 
-    def _resolve_founder_attached(self, *, only: str | None = None, at_restart: bool = False) -> list[str]:
+    def _resolve_founder_attached(self, *, only: str | None = None, at_restart: bool = False,
+                                  now=None) -> list[str]:
         """Record ``deficit.resolved`` for each open deficit a founder attach cleared (section 11, behaviour 5).
 
         ``_attach`` records a resolution only for its own auto-attach. A capability formed for cognition, or one
@@ -998,8 +999,10 @@ class Genesis:
           after the deficit opened, and is still ATTACHED and usable (the latest such attach is the one recorded);
         * the deficit's need is now served (``serving``).
 
-        The resolution is dated at the attach, and the ``[deficit_id, "resolved"]`` key keeps it to one record. A
-        body killed between the attach and this record completes it at restart."""
+        The resolution is dated at the attach on the Body's clock, the clock its deficit opened on, and the
+        ``[deficit_id, "resolved"]`` key keeps it to one record. A body killed between the attach and this record
+        completes it at restart; the Body's clock at the attach is not recorded, so that record is dated by the attach
+        record's emission time and says ``completed_at_restart`` (as ``_finish_attaches`` does)."""
         opened = {e.payload["deficit_id"]: e for e in self.journal.replay("deficit.opened")}
         resolved = {e.payload["deficit_id"] for e in self.journal.replay("deficit.resolved")}
         # a mission that ended (achieved, or abandoned or superseded by the founder) has no original mission to resume
@@ -1036,7 +1039,8 @@ class Genesis:
             if attach is None or self.serving(deficit["mission_id"], deficit["function"]) is None:
                 continue
             record = {"deficit_id": did, "capability_id": attach.payload["capability_id"],
-                      "mission_id": deficit["mission_id"], "resume": "original mission", "at": attach.occurred_at,
+                      "mission_id": deficit["mission_id"], "resume": "original mission",
+                      "at": iso(now) if now is not None and not at_restart else attach.occurred_at,
                       "by": "founder command", "command_digest": attach.payload.get("command_digest")}
             if at_restart:
                 record["completed_at_restart"] = "the body stopped between the founder's attach and this record"

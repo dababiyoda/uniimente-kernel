@@ -67,7 +67,10 @@ def test_a_founder_attach_resolves_the_deficit_once_before_the_original_mission_
         [attach] = [e for e in body.journal.replay("capability.state")
                     if e.payload["capability_id"] == SCIPY and e.payload["state"] == "ATTACHED"]
         assert resolved["command_digest"] == attach.payload["command_digest"]
-        assert resolved["at"] == attach.occurred_at                       # the attach is the resolution point
+        [accepted] = [e.payload for e in body.journal.replay("command.accepted")
+                      if e.payload["digest"] == attach.payload["command_digest"]]
+        assert resolved["at"] == accepted["accepted_at"]                  # the Body's clock at the attach, the clock
+        assert "completed_at_restart" not in resolved                     # its deficit opened on
         run(body, clock, 3)
         assert body.engine.book.missions["m:assign"].status == "ACHIEVED"
         assert len(resolutions(body)) == 1
@@ -101,7 +104,7 @@ def test_a_body_killed_between_the_attach_and_its_resolution_completes_it_once_o
     clock = Clock()
     with monkeypatch.context() as crash:
         # the attach is durable, the body dies before Genesis hears it
-        crash.setattr(G.Genesis, "founder_attached", lambda self, capability_id: [])
+        crash.setattr(G.Genesis, "founder_attached", lambda self, capability_id, now=None: [])
         with Body(home, clock=clock) as body:
             body.boot()
             run(body, clock, 3)

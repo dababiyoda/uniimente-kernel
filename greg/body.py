@@ -741,7 +741,7 @@ class Body:
             self.journal.record("capability.state", {"capability_id": cid, "state": state, "by": "founder command",
                                                      "command_digest": digest}, key=[cid, state, digest])
             if state == "ATTACHED":   # an open deficit this attach clears is resolved now (packet G1)
-                self.genesis.founder_attached(cid)
+                self.genesis.founder_attached(cid, now)
             return {"capability_id": cid, "state": state}
         if kind == "BODY_PAUSE":
             self.journal.record("body.paused", {"command_digest": digest}, key=digest)

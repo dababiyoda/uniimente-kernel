@@ -178,6 +178,8 @@ def retained_reuse(journal: Journal) -> dict:
                 break
     resolutions = sorted(by_deficit.values(), key=lambda r: r[4])
     resolved_ids = {e.payload.get("deficit_id") for e in journal.replay("deficit.resolved")}
+    founder_resolved = {e.payload.get("deficit_id") for e in journal.replay("deficit.resolved")
+                        if e.payload.get("by") == "founder command"}
     formations = {}
     for _, cid, _, _, at, _ in resolutions:
         formations.setdefault(cid, []).append(at)
@@ -192,7 +194,8 @@ def retained_reuse(journal: Journal) -> dict:
                 "build_cost_usd": round(sum(c for c in costs if _is_cost(c)), 6),
                 "build_cost_known": all(_is_cost(c) for c in costs),
                 "verifications": len(checks.get(did, [])),
-                "founder_attach": formed_when is not None and did not in resolved_ids,
+                # a founder attach is either unrecorded (the attach route) or resolved by his command (packet G1)
+                "founder_attach": (formed_when is not None and did not in resolved_ids) or did in founder_resolved,
                 "blocked_seconds": _seconds(deficit.get("at"), formed_when)}
         formed.append({"mission_id": a, "capability_id": cid, "function": function, "acquisition": cost})
         shape_a = _shape(registered[a][0]) if a in registered else None

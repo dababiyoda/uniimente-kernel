@@ -115,6 +115,14 @@ class GenomeRegistry:
     def get(self, name: str, version: str) -> CapabilityGenome | None:
         return self._genomes.get(f"{name}@{version}")
 
+    def by_signature(self, inputs: dict) -> list[CapabilityGenome]:
+        """Genomes whose required inputs are exactly ``inputs``' keys (an optional input's type ends in ``?``),
+        in registration order. A query of the library by interface, never an instantiation."""
+        wanted = set(inputs)
+        return [g for g in self._genomes.values()
+                if {k for k, kind in g.interface.get("inputs", {}).items()
+                    if not str(kind).endswith("?")} == wanted]
+
     def may_instantiate(self, name: str, version: str, *,
                         requested_class: str, requested_budget_usd: float) -> tuple[bool, str]:
         """Bounded-authority check: the request must fit INSIDE the envelope."""

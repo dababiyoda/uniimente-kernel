@@ -1275,7 +1275,27 @@ PROOF_ACCEPTANCE_MUTANTS = [
      "or witness:\n", "or False:\n"),
 ]
 
+# 2026-12-15 (acceptance C.G4): reconfigure or compose what the body already has, before acquiring or building
+COMPOSITION_TESTS = ["tests/unit/test_greg_genesis_composition.py"]
+COMPOSITION_MUTANTS = [
+    ("composition is skipped and the ladder goes straight to installed software", "greg/genesis.py",
+     "                found = self._composition_route(mission, function, contract, deficit_id, now)\n",
+     "                found = False\n"),
+    ("a reader outside the mission's signed cone is composed", "greg/genesis.py",
+     "else \"outside the mission's signed light cone\" if not mission.cone._capability_inside(cid)",
+     "else \"outside the mission's signed light cone\" if False"),
+    ("a step changed since qualification still serves", "greg/genesis.py",
+     '            if registry.manifests[step["capability_id"]].digest() != step["manifest_digest"]:\n',
+     "            if False:\n"),
+    ("a chain is selected on the public examples alone", "greg/genesis.py",
+     "                if not answers(chain, held):\n", "                if False:\n"),
+    ("a package function's existing rung replays the catalog without reading the registry", "greg/genesis.py",
+     "        for genome in self.registry.genomes.by_signature(dict.fromkeys(required)):\n",
+     "        for genome in ():\n"),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
+          ("composition", COMPOSITION_TESTS, COMPOSITION_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS),
           ("open-source metabolism", METABOLISM_TESTS, METABOLISM_MUTANTS), ("recombine", RECOMBINE_TESTS, RECOMBINE_MUTANTS),
           ("mind construction", MIND_CONSTRUCTION_TESTS, MIND_CONSTRUCTION_MUTANTS),

@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass, field, asdict
+from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 import hashlib
 import json
@@ -1034,6 +1035,24 @@ def scope_findings(names: list[str], order_allowed: tuple, max_files: int | None
 
 # -- the capability adapter ---------------------------------------------------------------
 
+def _utcnow():
+    """GREG's clock for a worker's lease (the collector's reading; the appraisal re-derives it from the ledger)."""
+    return datetime.now(timezone.utc)
+
+
+def _instant(text):
+    """An ISO time as an aware datetime, or None when absent or unreadable."""
+    try:
+        when = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+
+
+def _iso(when) -> str:
+    return when.isoformat().replace("+00:00", "Z")
+
+
 def _order_dir(ctx: InvocationContext, order: str) -> Path:
     return _inside(ctx.workspace / "work-orders" / order, (ctx.workspace,))
 
@@ -1056,10 +1075,18 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         shutil.rmtree(root)
     root.mkdir(parents=True)
     work = root / ("repo" if order.mode == "repository" else "work")
+    # The lease ends when its single-action grant does (acceptance D.G7). A worker still runs under a grant that
+    # expires before its timeout; what it returns after the expiry is LEASE_EXPIRED: kept, booked, never committed,
+    # and never accepted by the independent appraisal (which reads the expiry and the receipt time from the ledger).
+    expires_at = ctx.grant_expires_at or None
+    expiry, started_at = _instant(expires_at), _utcnow()
     lease = {"order": order.order, "order_digest": order.digest(), "grant_id": order.grant_id,
              "authority_ref": order.authority_ref, "mission_id": order.mission_id,
              "provider": order.provider, "max_budget_usd": order.max_budget_usd,
              "timeout_seconds": order.timeout_seconds, "workspace": str(work),
+             "expires_at": expires_at, "started_at": _iso(started_at),
+             "timeout_within_lease": None if expiry is None else
+             started_at + timedelta(seconds=order.timeout_seconds) <= expiry,
              "authority_created": False, "push_rights": False, "secrets": "none",
              "acceptance": order.acceptance,
              "evaluator": "worker.appraise; every sentence answered by the Mind's evidence family (cognition.evidence)"
@@ -1104,6 +1131,9 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         report = WorkerReport(order.provider, order.provider, -1, 0.0, None,
                               error=f"worker failed with {type(exc).__name__}: {str(exc)[:300]}",
                               isolation=getattr(exc, "isolation", None) or {}, interrupted=not governed)
+    finished_at = _utcnow()
+    lease_state = {"expires_at": expires_at, "finished_at": _iso(finished_at),
+                   "within_lease": expiry is None or finished_at < expiry}
     spend = worker_spend(report.cost_usd, order.max_budget_usd)
     (root / "worker-report.json").write_text(json.dumps({**asdict(report), "cost_usd": spend["reported_usd"],
                                                          "spend": spend}, indent=2, sort_keys=True, default=str))
@@ -1130,7 +1160,8 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
     findings = scope_findings(names, order.allowed_paths, order.acceptance.get("max_changed_files"))
     commands = acceptance_commands(order.acceptance, names) if order.mode == "repository" else []
     stopped_for_spend = spend["status"] in ("invalid", "over_cap")
-    stopped = stopped_for_spend or collection_error is not None or report.interrupted or report.error is not None
+    stopped = (stopped_for_spend or collection_error is not None or report.interrupted or report.error is not None
+               or not lease_state["within_lease"])
     collected = _tree_digest(metadata) if names and commands and not stopped else None
     tests = run_tests(commands, work, timeout=min(order.timeout_seconds, 1200), stop_check=ctx.stop_check,
                       confinement=ctx.worker_confinement) if (
@@ -1174,12 +1205,15 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         status = "FAILED"
     if stopped_for_spend:
         status = "BUDGET_EXCEEDED" if spend["status"] == "over_cap" else "SPEND_INVALID"
+    if not lease_state["within_lease"]:
+        status = "LEASE_EXPIRED"
     if report.interrupted:
         status = "UNCERTAIN"
     summary = {
         "work_order": order.order, "status": status, "mode": order.mode, "mission_id": order.mission_id,
         "grant_id": order.grant_id, "order_digest": order.digest(), "repo": order.repo,
         "base_commit": base_commit, "branch": branch, "commit": commit, "changed_files": names,
+        "lease": lease_state,
         "patch_path": str(root / "change.patch"), "patch_sha256": _sha(patch_bytes),
         "output": output_file, "scope": findings, "greg_tests": tests,
         "greg_tests_passed": bool(tests) and all(t["passed"] for t in tests),
@@ -1285,6 +1319,7 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
         return {"order": order_name, "verdict": "REJECTED",
                 "findings": ["retained work order does not match its frozen digest"]}
     receipt_binding = "standalone appraisal: canonical commission receipt unavailable"
+    outlived = None
     if ctx.journal is not None:
         receipts = [r for r in ctx.journal.ledger.by_type("receipt")
                     if r.payload.get("grant_id") == order.get("grant_id")]
@@ -1297,7 +1332,7 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
                 or ctx.mission_id and order.get("mission_id") != ctx.mission_id):
             return {"order": order_name, "verdict": "REJECTED",
                     "findings": ["retained work order differs from its canonical commission receipt"]}
-        for field in ("patch_sha256", "changed_files", "base_commit", "commit", "spend"):
+        for field in ("patch_sha256", "changed_files", "base_commit", "commit", "spend", "lease"):
             if canonical.get(field) != summary.get(field):
                 return {"order": order_name, "verdict": "REJECTED",
                         "findings": [f"retained {field} differs from the canonical commission receipt"]}
@@ -1305,7 +1340,25 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
             return {"order": order_name, "verdict": "REJECTED",
                     "findings": ["retained spend differs from the canonical commission receipt"]}
         receipt_binding = "frozen work order and collected artifact bound to canonical commission receipt"
+        # Re-derived from the canonical ledger, not the collector (acceptance D.G7): the grant's issue record
+        # holds its expiry and the Gate stamped the receipt; an action receipted at or after the expiry ran
+        # past the authority it was dispatched under.
+        issued = [r.payload.get("expires_at") for r in ctx.journal.ledger.by_type("event")
+                  if r.payload.get("type") == "greg.authority.grant_issued"
+                  and r.payload.get("grant_id") == order.get("grant_id")]
+        expiry, stamped = _instant(issued[0]) if len(issued) == 1 else None, _instant(receipts[0].ts_utc)
+        if expiry is not None and stamped is not None and stamped >= expiry:
+            outlived = (f"the commission was receipted at {receipts[0].ts_utc}, after its grant expired at "
+                        f"{issued[0]}: the result came back outside its lease")
     findings, verdict, mind = [], "ACCEPTED", {}
+    lease = summary.get("lease")
+    if isinstance(lease, dict) and lease.get("within_lease") is False:
+        findings.append(f"the worker returned at {lease.get('finished_at')}, after its lease expired at "
+                        f"{lease.get('expires_at')}")
+        verdict = "REJECTED"
+    if outlived is not None:
+        findings.append(outlived)
+        verdict = "REJECTED"
     # A contract the mission signed into this sensor's params is checked before it is used, then applies.
     signed = params.get("bound_claims")
     if signed is not None:

@@ -90,6 +90,11 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_mission_d_body.py",
+   "starts": "supervisord",
+   "note": "`greg run` under supervisord with a stub executable named `codex` first on the Body's PATH, so the real CliAgentWorker codex provider runs a scripted program; every founder message is a `greg` CLI process signing with a per-test key."
+  },
+  {
    "file": "tests/integration/test_greg_phone_e2e.py",
    "starts": "supervisord",
    "note": "Skips here: needs playwright and Chromium."
@@ -855,12 +860,13 @@
      "id": "R1b",
      "obligation": "R1b. Multi-worker: the dependent tasks of that one mission are executed by more than one governed worker (WorkOrders), each under its own lease and grant.",
      "coverage": "partial",
-     "notes": "Only one worker.commission runs, plus an fs.write handoff gated by `requires: [work_accepted]`. That handoff is a fixed literal and receives no typed output from the worker. No tree test has two or more WorkOrders in one mission. A scratch probe ran worker-a (repository mode) and worker-b (document mode) through the real Body. worker-b's context was bound with `bind` from worker-a.commit. Result: ACHIEVED; spent_usd 0.7 = 0.4 + 0.3 provider-reported; worker-b's bindings[0].from_receipt is worker-a's receipt; ledger chain verified. So the capability exists in-process but is untested (gap G1). The worker is a scripted double, so this proves GREG governance, not worker capability. 2026-10-15: two worker.commission WorkOrders run in one signed mission; worker b consumes worker a's receipted commit through a typed bind edge after a's independent appraisal ACCEPTED it (scripted worker double; SANDBOX).",
+     "notes": "Only one worker.commission runs, plus an fs.write handoff gated by `requires: [work_accepted]`. That handoff is a fixed literal and receives no typed output from the worker. No tree test has two or more WorkOrders in one mission. A scratch probe ran worker-a (repository mode) and worker-b (document mode) through the real Body. worker-b's context was bound with `bind` from worker-a.commit. Result: ACHIEVED; spent_usd 0.7 = 0.4 + 0.3 provider-reported; worker-b's bindings[0].from_receipt is worker-a's receipt; ledger chain verified. So the capability exists in-process but is untested (gap G1). The worker is a scripted double, so this proves GREG governance, not worker capability. 2026-10-15: two worker.commission WorkOrders run in one signed mission; worker b consumes worker a's receipted commit through a typed bind edge after a's independent appraisal ACCEPTED it (scripted worker double; SANDBOX). 2026-12-15 (D.G8): the same two-worker mission runs in a real `greg run` process under supervisord, the workers on the real CliAgentWorker codex provider path (a stub executable, not a frontier worker), driven only by founder-signed `greg` CLI messages with a per-test key; worker-b's binding names worker-a's receipt.",
      "tests": [
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_accepted_producer_output_feeds_its_consumer",
-      "tests/unit/test_greg_workers.py::test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_mission_continues"
+      "tests/unit/test_greg_workers.py::test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_mission_continues",
+      "tests/integration/test_greg_mission_d_body.py::test_a_two_worker_mission_runs_in_a_supervised_body_through_approval_a_kill_and_reconciliation"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
@@ -882,13 +888,18 @@
      "id": "R3",
      "obligation": "R3. Worker leases remain coherent: each worker gets a short-lived passport and a single-action grant bound to its WorkOrder; no push rights, secrets or founder keys; a bounded workspace; the worker dies with its body.",
      "coverage": "partial",
-     "notes": "Through the Body, the tests assert: a private clone with no remote, a GREG-authored commit on greg/<order>, and an untouched source repository. The lease.json assertion at tests/unit/test_greg_workers.py:97 checks nothing. It reads `push_rights is False and grant_id.startswith(('grant','g')) or grant_id`. Grant ids are uuid4 hex and never start with 'g', so it passes through `or grant_id` and never checks push_rights. The bounds, argv, environment and parent-death tests are UNIT_VERIFIED; the parent-death test checks the _die_with_body helper in a separate process, not inside the Body. Untested: (a) lease timing. The grant TTL is 15 min (policy/consequence_gate.py GRANT_TTL) and the passport TTL is 900 s (greg/authority.py). WorkOrder.timeout_seconds allows up to 3600, and code_change defaults to 1200. Commit-time revalidation runs before dispatch, so a worker can be receipted after its lease expired. lease.json records no expiry. (b) The TimeoutExpired path. (c) Distinct, non-reused leases when two or more workers run in one mission (G7, G1).",
+     "notes": "Through the Body, the tests assert: a private clone with no remote, a GREG-authored commit on greg/<order>, and an untouched source repository. The lease.json assertion at tests/unit/test_greg_workers.py:97 checks nothing. It reads `push_rights is False and grant_id.startswith(('grant','g')) or grant_id`. Grant ids are uuid4 hex and never start with 'g', so it passes through `or grant_id` and never checks push_rights. The bounds, argv, environment and parent-death tests are UNIT_VERIFIED; the parent-death test checks the _die_with_body helper in a separate process, not inside the Body. Untested: (a) lease timing. The grant TTL is 15 min (policy/consequence_gate.py GRANT_TTL) and the passport TTL is 900 s (greg/authority.py). WorkOrder.timeout_seconds allows up to 3600, and code_change defaults to 1200. Commit-time revalidation runs before dispatch, so a worker can be receipted after its lease expired. lease.json records no expiry. (b) The TimeoutExpired path. (c) Distinct, non-reused leases when two or more workers run in one mission (G7, G1). 2026-12-15 (D.G7): the tests/unit/test_greg_workers.py lease assertion now checks push_rights, secrets, authority_created and expires_at. The WorkerLease carries its single-action grant's expiry (the grant's own record and the grant_issued event agree), each worker of a two-worker mission has its own grant, receipted once. A worker that returns after its lease expired is LEASE_EXPIRED, never committed, and worker.appraise rejects it both from the collector's record and from the ledger (receipt time against the grant's recorded expiry); an edited lease record is refused against the canonical receipt. The TimeoutExpired path is driven: FAILED, 'exceeded', signed cap booked, REJECTED. Contract chosen: dispatch under the grant, appraise a late result as not ACCEPTED; refusing before dispatch a WorkOrder whose timeout outruns the lease stays a founder option (templates.code_change defaults to 1200 s against a 900 s grant). Still partial: the parent-death test is UNIT level.",
      "tests": [
       "tests/unit/test_greg_workers.py::test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_mission_continues",
       "tests/unit/test_greg_workers.py::test_work_order_contract_refuses_unbounded_orders",
       "tests/unit/test_greg_workers.py::test_claude_worker_argv_is_bounded",
       "tests/unit/test_greg_workers.py::test_worker_environment_does_not_inherit_keys_home_or_proxy",
-      "tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body"
+      "tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body",
+      "tests/integration/test_greg_mission_d_leases.py::test_each_worker_lease_names_its_own_grant_and_carries_that_grants_expiry",
+      "tests/integration/test_greg_mission_d_leases.py::test_worker_timeout_is_recorded_and_never_accepted",
+      "tests/integration/test_greg_mission_d_leases.py::test_a_worker_that_outlives_its_lease_is_never_committed_or_accepted",
+      "tests/integration/test_greg_mission_d_leases.py::test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector",
+      "tests/integration/test_greg_mission_d_leases.py::test_an_edited_lease_record_is_refused_against_the_canonical_receipt"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -953,14 +964,15 @@
      "id": "R7",
      "obligation": "R7. Cancellation remains coherent: a founder stop or abandon admits no further dispatch of dependent tasks; prior approvals do not revive; an interrupted worker is reconciled, never blindly re-run; partial results are retained.",
      "coverage": "partial",
-     "notes": "Covered: STOP arriving mid-tick across two missions (fs.write); signed LIFECYCLE ABANDONED blocking a prior approved scope after restart (one cognition action); and UNCERTAIN on a dispatch claim with no receipt (AuthorityOffice with fs.write). None of these cancels a mission between or during dependent worker tasks. A probe confirmed LIFECYCLE ABANDONED after worker-a DONE stops worker-b from being dispatched (status ABANDONED, spent 0.4). Untested: that case (G6). The worker.commission interrupted -> RECONCILIATION path is now shown in-process and in a real Body process (H.G4, H.G11); the 'reused' early return in greg/workers.py commission() was removed on 2026-10-16 (01d8740), because it let unreceipted evidence stand in for a new grant's run.",
+     "notes": "Covered: STOP arriving mid-tick across two missions (fs.write); signed LIFECYCLE ABANDONED blocking a prior approved scope after restart (one cognition action); and UNCERTAIN on a dispatch claim with no receipt (AuthorityOffice with fs.write). None of these cancels a mission between or during dependent worker tasks. A probe confirmed LIFECYCLE ABANDONED after worker-a DONE stops worker-b from being dispatched (status ABANDONED, spent 0.4). Untested: that case (G6). The worker.commission interrupted -> RECONCILIATION path is now shown in-process and in a real Body process (H.G4, H.G11); the 'reused' early return in greg/workers.py commission() was removed on 2026-10-16 (01d8740), because it let unreceipted evidence stand in for a new grant's run. 2026-12-15 (D.G8): in a real `greg run` process under supervisord, a signed `greg lifecycle ... ABANDONED` after worker-a is DONE leaves worker-b never commissioned and keeps worker-a's receipted commit; and a Body SIGKILLed while worker-b runs gives one RECONCILIATION naming the killed grant, which is never receipted.",
      "tests": [
       "tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once",
       "tests/unit/test_greg_capabilities.py::test_crash_after_dispatch_is_uncertain_and_receipts_are_reused",
       "tests/unit/test_greg_cognition_seed_path.py::test_missing_permission_then_signed_approval_and_revocation_survive_restart",
       "tests/unit/test_greg_continuity.py::test_stop_arriving_mid_tick_admits_no_further_dispatch",
       "tests/unit/test_greg_mission_reconciliation.py::test_a_body_lost_after_the_work_order_evidence_but_before_its_receipt_is_recommissioned_not_closed",
-      "tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body"
+      "tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body",
+      "tests/integration/test_greg_mission_d_body.py::test_a_founder_abandon_between_two_workers_stops_the_consumer_in_a_supervised_body"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -969,14 +981,15 @@
      "id": "R8",
      "obligation": "R8. Results remain coherent: the mission closes only when every check is re-observed through the Gate; the final result is traceable to every contributing task's retained receipt and accepted output; separate appraisal verifies the closure.",
      "coverage": "partial",
-     "notes": "Closure on re-observed evidence and a separate mission appraisal (VERIFIED or REFUTED) are covered for two-task fs pipelines and for one worker. No test checks a multi-worker closure whose result traces to each worker's accepted receipt, and none runs in a real Body process (G1, G8). test_greg_body_supervised.py is the only real-process test with founder-signed CLI messages, and it runs a single-task mission, so it does not cover Mission D.",
+     "notes": "Closure on re-observed evidence and a separate mission appraisal (VERIFIED or REFUTED) are covered for two-task fs pipelines and for one worker. No test checks a multi-worker closure whose result traces to each worker's accepted receipt, and none runs in a real Body process (G1, G8). test_greg_body_supervised.py is the only real-process test with founder-signed CLI messages, and it runs a single-task mission, so it does not cover Mission D. 2026-12-15 (D.G8): a multi-worker closure in a real Body process: `greg run` under supervisord, a signed mission, a `greg decide` approval for worker-b, a SIGKILL while worker-b runs, a signed reconcile_not_executed and a second approval; the mission is ACHIEVED, the separate-process appraisal VERIFIED, every grant dispatched once and receipted at most once, the ledger chain verifies, spend is three signed caps. Per-test key; FOUNDER_ACCEPTED still needs Alfonso's own key and review.",
      "tests": [
       "tests/integration/test_greg_pipeline.py::test_handoff_survives_body_restart_and_is_appraised",
       "tests/unit/test_greg_workers.py::test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_mission_continues",
       "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission",
-      "tests/unit/test_greg_bindings.py::test_a_mistyped_input_holds_the_strategy_and_is_never_coerced"
+      "tests/unit/test_greg_bindings.py::test_a_mistyped_input_holds_the_strategy_and_is_never_coerced",
+      "tests/integration/test_greg_mission_d_body.py::test_a_two_worker_mission_runs_in_a_supervised_body_through_approval_a_kill_and_reconciliation"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     }
    ],
@@ -1038,18 +1051,20 @@
     {
      "id": "G7",
      "gap": "G7. Lease coherence over time and the timeout path are untested, and the existing lease assertion checks nothing. The grant TTL is 15 min and the passport TTL is 900 s, but worker timeout_seconds can be up to 3600. Authority is revalidated before dispatch only. lease.json has no expiry. The TimeoutExpired path is never driven. tests/unit/test_greg_workers.py:97 passes through `or lease['grant_id']`, so push_rights is never checked.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Fix the assertion to `assert lease['push_rights'] is False and lease['grant_id']`. Add test_worker_timeout_is_recorded_and_never_accepted: a runner double raises subprocess.TimeoutExpired; assert the evidence status is FAILED or NO_CHANGE with error 'exceeded', worker.appraise does not return ACCEPTED, and spend is booked at the signed cap. Add a lease-expiry contract test: lease.json carries expires_at equal to the grant's expires_at, and a WorkOrder whose timeout_seconds runs past the lease is refused before dispatch (or its result is appraised as lease-expired and not ACCEPTED). The founder must first choose which of those two contracts applies."
+     "next": "Fix the assertion to `assert lease['push_rights'] is False and lease['grant_id']`. Add test_worker_timeout_is_recorded_and_never_accepted: a runner double raises subprocess.TimeoutExpired; assert the evidence status is FAILED or NO_CHANGE with error 'exceeded', worker.appraise does not return ACCEPTED, and spend is booked at the signed cap. Add a lease-expiry contract test: lease.json carries expires_at equal to the grant's expires_at, and a WorkOrder whose timeout_seconds runs past the lease is refused before dispatch (or its result is appraised as lease-expired and not ACCEPTED). The founder must first choose which of those two contracts applies.",
+     "closed_by": "tests/integration/test_greg_mission_d_leases.py (SANDBOX; fails on 6cc647ac, where a worker returning after its two-second grant expired was ACCEPTED and the mission ACHIEVED): lease.json carries expires_at equal to its grant's; a result returned after the lease is LEASE_EXPIRED, never committed, and worker.appraise REJECTED, re-derived from the ledger (receipt time against the grant_issued expiry) as well as from the collector; an edited lease record is refused against the canonical receipt; the TimeoutExpired path is FAILED with 'exceeded', its signed cap booked, never ACCEPTED (it passed on 6cc647ac too: untested, not broken). tests/unit/test_greg_workers.py's lease assertion fixed. Contract: the second of the two named (appraised as lease-expired, not ACCEPTED); refusal before dispatch stays a founder option. Mutants in scripts/ci/check_worker_appraisal_mutants.py."
     },
     {
      "id": "G8",
      "gap": "G8. No BODY_VERIFIED evidence: no real GREG Body process runs a multi-task or multi-worker mission from founder-signed CLI messages.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend the tests/integration/test_greg_body_supervised.py harness; supervisord is installed at /usr/local/bin/supervisord. Put a stub executable named `codex` on the body process's PATH. CliAgentWorker resolves the binary when greg.workers is imported, so 'codex' becomes an available provider with no credentials. The stub edits files deterministically by order name. Submit the G1 mission with `greg mission submit --key` (per-test key) and drive approval and abandon with `greg decide` / `greg lifecycle`. SIGKILL the body while worker-b runs. Assert from ledger replay only: ACHIEVED or RECONCILIATION as appropriate, exactly one receipt per grant, verify_chain ok, and the supervisor restart recorded. The result is BODY_VERIFIED with a test founder key. FOUNDER_ACCEPTED still requires Alfonso's own key and review."
+     "next": "Extend the tests/integration/test_greg_body_supervised.py harness; supervisord is installed at /usr/local/bin/supervisord. Put a stub executable named `codex` on the body process's PATH. CliAgentWorker resolves the binary when greg.workers is imported, so 'codex' becomes an available provider with no credentials. The stub edits files deterministically by order name. Submit the G1 mission with `greg mission submit --key` (per-test key) and drive approval and abandon with `greg decide` / `greg lifecycle`. SIGKILL the body while worker-b runs. Assert from ledger replay only: ACHIEVED or RECONCILIATION as appropriate, exactly one receipt per grant, verify_chain ok, and the supervisor restart recorded. The result is BODY_VERIFIED with a test founder key. FOUNDER_ACCEPTED still requires Alfonso's own key and review.",
+     "closed_by": "tests/integration/test_greg_mission_d_body.py (BODY_VERIFIED, per-test key): `greg run` under supervisord with a stub `codex` on the Body's PATH runs the two-worker mission from `greg mission submit`; `greg decide` approves worker-b past the 0.7 cone; a SIGKILL while worker-b runs gives one RECONCILIATION on the killed grant; `greg decide ... reconcile_not_executed` and a second approval re-run it under a new grant; from ledger replay: ACHIEVED, separate-process appraisal VERIFIED, two boots and a recovery record, every grant dispatched once and receipted at most once, the killed grant never receipted, worker-b's binding names worker-a's receipt, spend three signed caps, verify_chain ok. A second test abandons with `greg lifecycle` between the workers: worker-b is never commissioned. FOUNDER_ACCEPTED still needs Alfonso's own key and review; a real frontier worker is G9."
     },
     {
      "id": "G9",

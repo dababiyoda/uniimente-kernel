@@ -144,7 +144,7 @@ def test_section11_map_matches_the_wording_and_the_connected_mission():
 
 
 def test_statuses_are_the_recorded_ones():
-    """The honest reading at 5ae92574: 5, 7 and 9 partial (G1; W7 and duplicate data-plane intake; only one class of
+    """The honest reading at 5ae92574: 5, 7 and 9 partial (G1; W7; no higher-consequence
     out-of-grant move), the rest shown; changing one is a deliberate edit."""
     by = {r["number"]: r["status"] for r in load_map()["behaviours"]}
     assert {n for n, s in by.items() if s == "partial"} == {5, 7, 9}

@@ -242,3 +242,43 @@ def test_while_a_cognition_deficit_is_asked_a_check_that_breaks_is_repaired_in_c
         assert fixed.read_text() == "ok"                                   # the independent part moved
         assert [e.payload["request_id"] for e in body.journal.replay("decision.requested")] == asks
         assert body.engine.book.missions["m:think"].blocker["request_id"] == blocker["request_id"]
+
+
+# -- the same rule while a sensor's capability is missing (its self-repair failed) ----------------------------------
+
+def test_while_a_sensors_capability_is_asked_for_the_other_check_is_repaired_in_cone(tmp_path):
+    from greg import builders
+    from greg.body import Body
+    from tests.greg_fixtures import Clock, drop, make_body, note_check, signed, workspace, write_strategy
+    from tests.unit.test_greg_self_repair import BUGGY, _events, _holding, _ticks
+    home, key, body_id, data = make_body(tmp_path)
+    spec = _holding(data)                                  # one check read by a built capability, 60 s cadence
+    fixed = workspace(home, "m:runbook") / "c.txt"
+    fixed.parent.mkdir(parents=True, exist_ok=True)
+    fixed.write_text("ok")
+    spec["success_checks"].append(note_check("c", fixed, "ok"))
+    spec["strategies"].append(write_strategy("w", "c.txt", "ok", ["c"]))
+    cone = spec["light_cone"]
+    cone["max_consequence_class"] = "internal_write"
+    cone["capabilities"] = cone["capabilities"] + ["fs.write"]
+    cone["targets"] = sorted(set(cone["targets"]) | {"fs:*", "workspace:*"})
+    drop(home, signed(key, body_id, "MISSION", spec))
+    clock = Clock()
+    body = Body(home, clock=clock, builder=builders.StaticBuilder(*[BUGGY] * 6, identity="static-test")).open()
+    try:
+        body.boot()
+        _ticks(body, clock, 4, 30)
+        doc = data / "FIRST_MISSION.md"                     # the input outgrows every build: self-repair fails
+        doc.write_text(doc.read_text() + "".join(f"- [x] done step {i} with a longer description\n" for i in range(12)))
+        _ticks(body, clock, 8)
+        blocker = body.engine.book.missions["m:runbook"].blocker
+        asks = [a["request_id"] for a in _events(body, "decision.requested")]
+        assert blocker["type"] == "capability" and blocker.get("holds_checks") == ["open-items-counted"]
+        assert asks == [blocker["request_id"]]
+        fixed.write_text("damaged")                          # an independent check breaks meanwhile
+        _ticks(body, clock, 6)
+        assert fixed.read_text() == "ok"                     # the independent part moved
+        assert [a["request_id"] for a in _events(body, "decision.requested")] == asks   # nothing new asked
+        assert body.engine.book.missions["m:runbook"].blocker["request_id"] == blocker["request_id"]
+    finally:
+        body.close()

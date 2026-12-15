@@ -117,3 +117,24 @@ def test_while_an_attach_is_asked_the_other_check_is_repaired_in_cone(world, fas
     assert [(r["kind"], r["request_id"]) for r in world.events("decision.requested")] == asks   # nothing new asked
     assert world.book().missions[MID].blocker["request_id"] == blocker["request_id"]
     assert all(p["awaiting"] == blocker["request_id"] for p in world.events("mission.prepared"))
+
+
+# -- the same rule while the open question is NO_STRATEGY ------------------------------------------------------------
+
+def test_while_no_strategy_is_asked_a_check_that_breaks_later_is_repaired_in_cone(world, fast):
+    from tests.greg_fixtures import mission, note_check, write_strategy
+    spec = mission(MID, checks=[note_check("c", world.ws / "c.txt", "ok"), note_check("d", world.ws / "d.txt", "done")],
+                   strategies=[write_strategy("w", "c.txt", "ok", ["c"]), write_strategy("bad", "d.txt", "wrong", ["d"])],
+                   capabilities=["fs.read", "fs.write"], targets=("fs:*", "workspace:*"),
+                   closure={"kind": "infinite", "ladder": [["c"], ["d"]], "cadence_seconds": int(DAY)})
+    world.submit("MISSION", spec, "a-mission.json")
+    world.tick(10)
+    blocker = world.book().missions[MID].blocker
+    asks = [(r["kind"], r["request_id"]) for r in world.events("decision.requested")]
+    assert asks == [("NO_STRATEGY", blocker["request_id"])] and blocker["failing_checks"] == ["d"]
+    (world.ws / "c.txt").write_text("damaged")                       # breaks after the ask was raised
+    world.tick(3, step=DAY / 2)
+    assert (world.ws / "c.txt").read_text() == "ok"                   # the independent part moved
+    assert (world.ws / "d.txt").read_text() == "wrong"                # the refuted route is not retried
+    assert [(r["kind"], r["request_id"]) for r in world.events("decision.requested")] == asks   # nothing new asked
+    assert world.book().missions[MID].blocker["request_id"] == blocker["request_id"]   # the question stays open

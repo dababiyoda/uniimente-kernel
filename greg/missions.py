@@ -3049,6 +3049,18 @@ class MissionEngine:
             declined = self._declined(m, now)
             if declined is not None:
                 return self._honor_refusal(m, now, *declined)
+        newly = (failing - set(m.blocker["failing_checks"]) - set(self.sensor_errors)) if waiting_on else set()
+        if newly:
+            # A check the open ask does not name broke since it was asked: repair it in cone while the question
+            # stays open (founder directive 2026-11-22, Mind item 1: "ask one precise question, then continue the
+            # parts that can move independently"). Preparation mode: static in-cone strategies only, nothing new is
+            # asked and nothing blocks (prepare_for="" awaits no strategy, so every in-cone route is eligible).
+            done = self._pursue(m, now, newly, evidence, prepare_for="")
+            if done.get("state") == "ACTED":
+                return {"state": "PREPARING", "awaiting": m.blocker["request_id"], "action": done["action"],
+                        "repairing": sorted(newly)}
+            if done.get("state") not in ("NOTHING_TO_PREPARE", "REPLANNING"):
+                return done              # e.g. an uncertain outcome now needs reconciliation
         if waiting_on:
             self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
             return {"state": "WAITING", "blocker": m.blocker, "still_failing": sorted(failing)}

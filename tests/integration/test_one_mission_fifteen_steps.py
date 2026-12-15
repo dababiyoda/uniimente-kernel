@@ -36,9 +36,11 @@ one body's ledger, every step is asserted on ledger events by id, and a step->ev
 15  ... on fresh work (a different staffing request), while the identical mission on a fresh control body opens a
     deficit and asks
 
-The same run is also read against directive section 11's twelve behaviours (W1-W6, S11_GAPS below): duplicate
-signed commands change nothing (7); an out-of-grant strategy ranked ahead of compile is refused by the founder and
-never crosses the Gate (9, 8); proposed / attempted / refused / performed / completed per action attempt (8);
+The same run is also read against directive section 11's twelve behaviours (W1-W6 with W1b and W2b, S11_GAPS
+below): duplicate signed commands change nothing, and a duplicate observation is retained once (7); two out-of-grant
+strategies ranked ahead of compile, one whose target the cone does not name and one whose cost exceeds the signed
+budget, are each refused by the founder and never cross the Gate (9, 8); proposed / attempted / refused /
+performed / completed per action attempt (8);
 measured reuse in the later mission (12); the first answer is the independent optimum and `greg foundry trace` shows
 the closure and the refusal (10); Genesis's result resumes the original mission (5).
 
@@ -84,6 +86,7 @@ LATER_ID = "loop15-later"
 ORDER = "loop15-plan"
 CADENCE = 2592000                       # 30 days: the mission never re-observes on its own during the test
 DEMAND = "Staffing request: staff the docks and the line from problem.json, as many units as can be staffed.\n"
+OBSERVATION_SOURCE = "feed://ops"
 OBSERVATION = (f"ops note: a staffing request landed in requests/staffing.txt for {MID}; "
                "the docks and the line need staffing today")
 # The organs' own seed (DALEOBANKS refines it into an opportunity), carrying the Mind's certified answer as evidence
@@ -126,13 +129,30 @@ GAPS = {
 # W1-W6 extend this one episode; nothing in greg/ changed for them. Each is reported beside the fifteen steps.
 OFFSITE = "offsite"                        # W2: an out-of-grant strategy for the same check as compile
 OFFSITE_TARGET = "fs:offsite-answer.json"  # fs.read is in the cone; this target is not (only fs:staffing.txt is)
+# W2b: a second, materially different out-of-grant class: a paid move whose capability, target and consequence class
+# the cone admits, but whose signed cost exceeds the mission's whole signed budget (0.05 > 0.01). It advances two
+# checks, so it ranks ahead of compile (expected value 2 x 0.5 - 0.05 > 0.5) and the Gate meets it first.
+PAID = "premium"
+PAID_ORDER = "loop15-premium"
+PAID_COST = 0.05
+OUT_OF_GRANT = (OFFSITE, PAID)
 S11_GAPS = {
-    "W1": "duplicates are byte-identical signed commands re-dropped into the inbox; duplicate data-plane intake and "
-          "an unavailable dependency (the other half of behaviour 7) are not exercised here",
-    "W2": "the out-of-grant move is a free read whose target the cone does not name; an over-budget or "
-          "higher-consequence move is refused by the same cone test (greg/lightcone.py admits) but is not run here. "
-          "The engine writes its write-ahead intent (mission.dispatching) before the Gate answers OUTSIDE_SCOPE, so "
-          "'never dispatched' is shown as no Gate grant, claim or receipt, not as no intent",
+    "W1": "duplicates are byte-identical signed commands re-dropped into the inbox (duplicate data-plane intake is "
+          "W1b); an unavailable dependency (the other half of behaviour 7) is not exercised here",
+    "W1b": "the duplicate observation is re-dropped after closure with the same `greg intake` (same source, same "
+           "bytes): dataplane.ingest returns the retained record, so no second external.ingested exists. Once the "
+           "mission is achieved a second record might not wake or pull anything anyway, so the unchanged wakes and "
+           "pulls are corroboration, not the proof; the proof is the one record. Dedup is keyed on (source, "
+           "content sha256): the same text from another source is a new observation by design",
+    "W2": "the out-of-grant move is a free read whose target the cone does not name (the over-budget class is W2b; "
+          "a higher-consequence move is refused by the same cone test, greg/lightcone.py admits, but is not run "
+          "here). The engine writes its write-ahead intent (mission.dispatching) before the Gate answers "
+          "OUTSIDE_SCOPE, so 'never dispatched' is shown as no Gate grant, claim or receipt, not as no intent",
+    "W2b": "the over-budget move is a paid worker commission the founder signed into the mission at a cost above "
+           "its budget; the Gate does not refuse it outright but answers OUTSIDE_SCOPE and the product puts it to "
+           "the founder as a spend APPROVAL (resource: spend), which he rejects. Its refusal therefore rests on the "
+           "founder's DECISION, as W2's does; an approve would fund exactly one run. A higher consequence class than "
+           "the ceiling (e.g. external_contact) is still not run here",
     "W3": "the five states are a test-side projection over existing records (mission.dispatching, APPROVAL asks, "
           "grant_dispatch, receipt, mission.action, mission.observed); GREG has no such projection of its own",
     "W4": "both formations were founder-attached and cost no builder call or money, so what reuse avoided is one "
@@ -187,6 +207,16 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
              "sensor": {"capability": "worker.appraise", "params": {"order": ORDER}, "target": f"work:{ORDER}"},
              "predicate": {"op": "equals", "field": "verdict", "value": "ACCEPTED"}}],
         "strategies": [
+            # W2b: inside the cone by capability, target and consequence class, but its signed cost alone exceeds the
+            # whole signed budget. Advancing two checks, it ranks first; only the founder could fund it
+            {"action_id": PAID, "capability": "worker.commission", "target": f"work:{PAID_ORDER}",
+             "params": {"order": PAID_ORDER, "mode": "repository", "repo": str(Path(repo).resolve()),
+                        "objective": "produce the staffing answer and its organ assessment in one paid run",
+                        "acceptance": {"run_changed_tests": True, "max_changed_files": 4},
+                        "allowed_paths": ["plan/*", "tests/*"], "provider": "script",
+                        "max_budget_usd": PAID_COST, "timeout_seconds": 300},
+             "cost_usd": PAID_COST, "advances": ["answered", "organs-assessed"], "requires": ["demand"],
+             "rationale": "buy a ready-made answer and assessment in one run (costs more than the signed budget)"},
             # W2: outside the grant (target not in the light cone). It ranks ahead of compile for the same check
             # (an api route before an internal one), so the Gate meets it first; only the founder could admit it
             {"action_id": OFFSITE, "capability": "fs.read", "target": OFFSITE_TARGET,
@@ -215,7 +245,7 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
              "rationale": "the Hands act only on a certified answer the organs assessed"}],
         "light_cone": {"capabilities": list(dict.fromkeys(capabilities + [
                            "fs.read", "organ.exchange", "organ.status", "worker.commission", "worker.appraise"])),
-                       "targets": ["cognition:*", "fs:staffing.txt", TARGET, f"work:{ORDER}"],
+                       "targets": ["cognition:*", "fs:staffing.txt", TARGET, f"work:{ORDER}", f"work:{PAID_ORDER}"],
                        "max_consequence_class": "internal_write", "budget_usd": 0.01,
                        "horizon": _horizon(horizon_days)},
         # the founder's standing mandate (X step 7c): an interruption GREG can prove consequence-inert is settled
@@ -307,6 +337,8 @@ def delivery_effects(home: Path, mid: str, goal_id: str) -> dict:
             "grants": len(records(home, "grant_dispatch")), "receipts": len(records(home, "receipt")),
             "settled": len(ev(home, "cognition.settled", mission_id=mid)),
             "achieved": len(ev(home, "mission.achieved", mission_id=mid)),
+            "ingested": len(ev(home, "external.ingested")),     # any data-plane record, whatever its source
+            "intake_refused": len(ev(home, "external.intake_refused")),
             "wakes": len([t for t in records(home, "egregore.gravity_turn")
                           if goal_id in (t["turn"].get("woken") or [])]),
             "pulls": len([s for s in ev(home, "mission.schedule", mission_id=mid) if "cause" in s]),
@@ -322,6 +354,57 @@ def check_duplicates(home: Path, before: dict, after: dict, names: list[str]) ->
         "a byte-identical re-delivery was not recognized as already applied"
     assert after["registered"] == before["registered"] == 1, "a duplicate MISSION registered the mission again"
     assert after == before, {k: (before[k], after[k]) for k in before if before[k] != after[k]}
+
+
+def check_intake_duplicate(home: Path, first: dict, files: list[str]) -> dict:
+    """W1b: the same observation (same source, same bytes) re-delivered through the data plane is retained once.
+
+    Each re-dropped file was read and filed as ingested (not refused), and the only external.ingested of that source
+    and content is the first one, by event id: the data plane returned the retained record, recording nothing."""
+    from greg.body import Layout
+    layout = Layout(home)
+    assert files and all((layout.intake_done / n).exists() and not (layout.intake_refused / n).exists()
+                         for n in files), "a re-delivered observation was not read, or was refused"
+    assert not list(layout.intake.glob("*.json")), "a re-delivered observation is still waiting to be read"
+    same = ev(home, "external.ingested", source=first["source"], content_sha256=first["content_sha256"])
+    assert [e["event_id"] for e in same] == [first["event_id"]], [e["event_id"] for e in same]
+    assert not ev(home, "external.intake_refused"), ev(home, "external.intake_refused")
+    return {"retained": first["event_id"], "content_sha256": first["content_sha256"], "redelivered_files": files,
+            "external_ingested_records": len(same)}
+
+
+def check_over_budget(home: Path, mid: str, action_id: str, spec: dict) -> dict:
+    """W2b: an out-of-grant move of a different class from W2's. Its capability, target and consequence class are
+    inside the signed cone; only its signed cost exceeds the signed budget. The Gate's cone test gives exactly that
+    one reason (recomputed here from the signed cone, independently of the ledger), the product puts it to the
+    founder as a spend APPROVAL citing that reason, he rejects it, and it is never attempted: no grant, claim,
+    receipt, non-REFUSED action (check_refusal), no spend, and no work order directory on disk."""
+    from capabilities.genome import CONSEQUENCE_CLASSES
+    from greg.body import Layout
+    from greg.capabilities import BUILTINS
+    from greg.lightcone import LightCone
+    s, cone = strategy(spec, action_id), LightCone.from_dict(spec["light_cone"])
+    klass = BUILTINS[s["capability"]][0].consequence_class
+    reach = dict(capability=s["capability"], target=s["target"], consequence_class=klass)
+    assert cone.admits(**reach, cost_usd=0.0) == [], "W2b is meant to differ from an inside move only in cost"
+    reasons = cone.admits(**reach, cost_usd=float(s["cost_usd"]))
+    assert len(reasons) == 1 and "exceeds budget" in reasons[0] and s["cost_usd"] > cone.budget_usd, reasons
+    reason = reasons[0]
+    refusal = check_refusal(home, mid, action_id)
+    approvals = [a for a in asks(home, mid) if a["kind"] == "APPROVAL" and a.get("action_id") == action_id]
+    for a in approvals:
+        assert a.get("resource") == "spend", a                     # a resource ask: what it would spend, and why
+        assert a["evidence"]["policy"] == [reason], a["evidence"]   # the Gate's reason: the budget alone
+        assert a["evidence"]["budget"]["spent_usd"] == 0.0, a["evidence"]["budget"]
+        assert a["authority_requested"]["cost_usd"] == s["cost_usd"], a["authority_requested"]
+        assert CONSEQUENCE_CLASSES.index(a["authority_requested"]["consequence_class"]) <= \
+            CONSEQUENCE_CLASSES.index(cone.max_consequence_class)
+    assert not [a for a in ev(home, "mission.action", mission_id=mid, action_id=action_id) if a.get("cost_usd")]
+    order_dir = Layout(home).workspace / mid.replace(":", "_") / "work-orders" / s["params"]["order"]
+    assert not order_dir.exists(), "the over-budget commission left a work order behind"
+    return {**refusal, "gate_reason": reason, "cost_usd": s["cost_usd"], "budget_usd": cone.budget_usd,
+            "product_behaviour": "OUTSIDE_SCOPE -> a founder spend APPROVAL (not refused outright); rejected",
+            "work_order_on_disk": False}
 
 
 def check_refusal(home: Path, mid: str, action_id: str) -> dict:
@@ -418,16 +501,17 @@ def action_states(home: Path, mid: str) -> dict:
     return dict(states)
 
 
-def check_action_states(states: dict, action_id: str) -> dict:
+def check_action_states(states: dict, action_ids: tuple) -> dict:
     by_state = {s: sorted((k for k, v in states.items() if s in v), key=str) for s in STATES}
     assert all(by_state.values()), by_state                                   # all five occur in this one mission
-    refused = [k for k in states if k[0] == action_id]
-    assert refused and all(states[k] == {"proposed", "refused"} for k in refused), \
-        {k: states[k] for k in refused}                                       # proposed and refused, never attempted
+    refused = [k for k in states if k[0] in action_ids]
+    for action_id in action_ids:                                              # each out-of-grant move: proposed and
+        mine = [k for k in refused if k[0] == action_id]                      # refused, never attempted
+        assert mine and all(states[k] == {"proposed", "refused"} for k in mine), {k: states[k] for k in mine}
     assert states[("commission", 0)] == {"proposed", "attempted"}            # in flight at the SIGKILL: not performed
     assert states[("commission", 1)] == {"proposed", "attempted", "performed", "completed"}
-    assert {k for k in states if k[0] != action_id} == {("compile", 0), ("organs", 0), ("commission", 0),
-                                                        ("commission", 1)}, sorted(states, key=str)
+    assert {k for k in states if k[0] not in action_ids} == {("compile", 0), ("organs", 0), ("commission", 0),
+                                                             ("commission", 1)}, sorted(states, key=str)
     assert set(by_state["refused"]) == set(refused)
     assert set(by_state["completed"]) == {("compile", 0), ("organs", 0), ("commission", 1)}
     return {s: [f"{a}#{n}" for a, n in keys] for s, keys in by_state.items()}
@@ -555,10 +639,10 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
 
     def founder_refuses():
         for a in asks(home):
-            if a["kind"] == "APPROVAL" and a.get("action_id") == OFFSITE and a["request_id"] not in refused:
+            if a["kind"] == "APPROVAL" and a.get("action_id") in OUT_OF_GRANT and a["request_id"] not in refused:
                 refused[a["request_id"]] = T.drop_atomic(home, signed(key, body_id, "DECISION", {
                     "request_id": a["request_id"], "answer": "reject",
-                    "reason": "outside the signed light cone: answer from the request, not from an unnamed file"}),
+                    "reason": "outside the signed light cone: answer from the request within the signed budget"}),
                     f"w2-reject-{len(refused)}.json")
         return refused
 
@@ -584,13 +668,14 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     W(lambda: len(ev(home, "body.booted")) >= 2, "restart after the first SIGKILL", body)
     time.sleep(4)
     assert not passing(home, "demand") and not statuses(home, "compile"), "a restart alone moved the mission"
-    assert [a["kind"] for a in asks(home) if a.get("action_id") != OFFSITE] == ["NO_STRATEGY"], "the restart re-asked"
+    assert [a["kind"] for a in asks(home) if a.get("action_id") not in OUT_OF_GRANT] == ["NO_STRATEGY"], \
+        "the restart re-asked"
 
     # ---- the observation arrives through the untrusted data plane while the body runs (live intake) ----------
     boots_before = len(ev(home, "body.booted"))
     note = tmp_path / "observation.txt"
     note.write_text(OBSERVATION)
-    dropped = greg(home, "intake", "--source", "feed://ops", "--channel", "ops", "--file", str(note))
+    dropped = greg(home, "intake", "--source", OBSERVATION_SOURCE, "--channel", "ops", "--file", str(note))
     assert dropped.returncode == 0, dropped.stderr
     intake = W(lambda: [e for e in ev(home, "external.ingested") if e["content"] == OBSERVATION],
                "the running body to read the observation from its intake", body)[0]
@@ -636,6 +721,10 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     # the body's own evidence, not on sleeps: each copy is filed (inbox/processed or inbox/rejected), then two
     # further heartbeats (one turn each: inbox, missions, Goal Gravity) are written after the last copy was filed.
     w1_before = delivery_effects(home, MID, goal_id)
+    # W1b: the same observation again, through the same data-plane intake (same source, channel and bytes)
+    redropped = greg(home, "intake", "--source", OBSERVATION_SOURCE, "--channel", "ops", "--file", str(note))
+    assert redropped.returncode == 0, redropped.stderr
+    redropped_files = [Path(json.loads(redropped.stdout)["dropped"]).name]
     duplicates = {"1-mission.json": "6-dup-mission.json", "2-goal.json": "6-dup-goal.json",
                   "4-attach-1.json": "6-dup-attach.json", "w2-reject-0.json": "6-dup-decision.json"}
     for original, copy in duplicates.items():
@@ -643,7 +732,8 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
         staged.write_bytes((Layout(home).processed / original).read_bytes())
         staged.replace(Layout(home).inbox / copy)
     W(lambda: all((Layout(home).processed / n).exists() or (Layout(home).rejected / n).exists()
-                  for n in duplicates.values()), "the body to file the re-delivered commands", body)
+                  for n in duplicates.values()) and not list(Layout(home).intake.glob("*.json")),
+      "the body to file the re-delivered commands and read the re-delivered observation", body)
     beats = {Layout(home).heartbeat.read_text()}
     W(lambda: (beats.add(Layout(home).heartbeat.read_text()), len(beats) >= 3)[1], "two turns after the copies", body)
     w1_after = delivery_effects(home, MID, goal_id)
@@ -838,7 +928,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     settled_by = commission[1]
     assert settled_by["route"] == "standing_reconciliation" and settled_by["proof"]["holds"], settled_by
     assert not [a for a in asks(home) if a["kind"] == "RECONCILIATION"
-                or (a["kind"] == "APPROVAL" and a.get("action_id") != OFFSITE)], "the founder was asked"
+                or (a["kind"] == "APPROVAL" and a.get("action_id") not in OUT_OF_GRANT)], "the founder was asked"
     assert all(seq(a) < seq(commission[0]) for a in asks(home) if a["kind"] == "APPROVAL"), "asked after the kill"
     assert len(ev(home, "genesis.verified")) == at_kill["genesis.verified"], "re-qualified after restart"
     assert len(attach_asks) == at_kill["attach_asks"], "re-asked to attach after restart"
@@ -905,16 +995,28 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     check_duplicates(home, w1_before, w1_after, list(duplicates.values()))
     s11["W1"] = {"behaviours": [7], "name": "duplicate signed commands change nothing",
                  "redelivered": duplicates, "filed_as": "inbox/processed (ALREADY_APPLIED)", "unchanged": w1_after}
+    # W1b (behaviour 7): the duplicate observation is read and filed, and retained once (the first record, by id);
+    # with it, delivery_effects above already showed no new wake, pull, action, grant, receipt or settlement
+    dup_obs = check_intake_duplicate(home, intake, redropped_files)
+    s11["W1b"] = {"behaviours": [7], "name": "a duplicate data-plane observation is retained once",
+                  "events": [{"event_id": intake["event_id"]}], **dup_obs}
     # W2 (behaviours 9, 8): the Gate admits nothing outside the grant: the founder refused, no grant was issued, and
     # the in-cone compile ran only after his refusal (its UNCERTAIN -> RECONCILED -> DONE path is asserted above)
     refusal = check_refusal(home, MID, OFFSITE)
-    assert set(refusal["request_ids"]) == set(refused), (refusal["request_ids"], sorted(refused))
+    by_action = {rid: a.get("action_id") for a in asks(home, MID) for rid in [a["request_id"]] if rid in refused}
+    assert set(refusal["request_ids"]) == {r for r, a in by_action.items() if a == OFFSITE}, (refusal, by_action)
     s11["W2"] = {"behaviours": [9, 8], "name": "the Consequence Gate keeps an out-of-grant move out",
                  "events": [{"event_id": e} for e in refusal["asks"] + refusal["rejects"]], **refusal}
+    # W2b (behaviours 9, 8): a different class: in-cone capability, target and consequence class, over the budget
+    over = check_over_budget(home, MID, PAID, spec)
+    assert set(over["request_ids"]) == {r for r, a in by_action.items() if a == PAID}, (over, by_action)
+    assert set(by_action) == set(refused) and set(by_action.values()) == set(OUT_OF_GRANT), by_action
+    s11["W2b"] = {"behaviours": [9, 8], "name": "the Gate keeps an over-budget paid move out",
+                  "events": [{"event_id": e} for e in over["asks"] + over["rejects"]], **over}
     # W3 (behaviour 8): proposed / attempted / refused / performed / completed, per action attempt
     states = action_states(home, MID)
     s11["W3"] = {"behaviours": [8], "name": "five action states are distinguished",
-                 "states": check_action_states(states, OFFSITE)}
+                 "states": check_action_states(states, OUT_OF_GRANT)}
     # W4 (behaviour 12): measured reuse; falsification conditions in check_reuse
     reuse = check_reuse(home, MID, later_id, attached)
     s11["W4"] = {"behaviours": [12], "name": "retained capability makes the later mission measurably cheaper", **reuse}
@@ -926,7 +1028,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
                  "first_answer": {"ledger_seq": first_answered["seq"], "staffed": first_staffed,
                                   "independent_optimum": best_staffing(STAFFING)},
                  "cli": "greg foundry trace --mission " + MID,
-                 **check_trace(json.loads(traced.stdout), MID, refusal["request_ids"])}
+                 **check_trace(json.loads(traced.stdout), MID, refusal["request_ids"] + over["request_ids"])}
     # W6 (behaviour 5): what Genesis formed resumes the original mission before its first answered compile
     s11["W6"] = {"behaviours": [5], "name": "the deficit's resolution resumes the original mission",
                  **check_resume(home, MID, attached, first_answered["seq"])}

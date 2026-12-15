@@ -1,7 +1,7 @@
 # Track-A resume packet. A fresh context should verify this file against the
 # branch and CI before acting. It is not an authority source.
 
-updated_at: '2026-09-25'
+updated_at: '2026-12-15'
 branch: claude/track-a-runtime-spine
 previous_head: 519a390cb18994b81d2a000363f142b7b7b9db2c
 head_resolution: git rev-parse HEAD
@@ -17,7 +17,7 @@ active_sbm: VERIFIED_DEVELOPMENTAL_CLOSURES
 closure_count: 0
 
 contract_hash: 408b197e73240c2c16cc805d495a1a0f5ed4ec9f6994299b49d1e14a509ea30c
-evaluator_hashes: e50b48fe1ccc50a782b97bb1d8662eab1df5fbf28892758355183f560a30154a
+evaluator_hashes: c4d4167f15c7c44e0f118faeabe6bf149fe55e28b5cc59b79d603174f96e80ac
 
 completed_phases:
   P1_runtime_contract: COMPLETE; frozen, self-sealed, 18 guard tests
@@ -110,6 +110,10 @@ evidence_paths:
   evaluator_freeze: runtime/evaluator/freeze.py
   capability_deficit: capabilities/deficit.py
   mission_continuity_comparison: runtime/mission.py
+  closure_episode: runtime/closure/episode.py
+  closure_episode_record: runtime/evidence/CLOSURE_EPISODE.json
+  protected_evaluator: runtime/evaluator/protected_eval.py
+  heldout_generator: runtime/evaluator/heldout_gen.py
 
 source_classification:
   doctrine: canonical founder requirement
@@ -156,6 +160,37 @@ founder_clarification_2026_09_09:
     ABANDONED by founder ruling 2026-09-13. Never referenced by Track-A; no
     Track-A artifact frames it as live.
 
+closure_episode_2026_12_15:
+  verdict: "10 of 12 conditions MET; 3 and 6 UNMET; closure_achieved false; delta 0"
+  how_it_runs: >-
+    Two OS processes. Phase A consumes the function, loses it, verifies the
+    deficit, consults the whole-body controller, confirms the evaluator frozen,
+    requests 6 candidates, judges each in the chamber, attaches the one
+    qualifier at lifecycle CANARY, then dies by os._exit(137). Phase B reopens
+    the ledger at the head phase A reported, routes a real packet through the
+    chambered candidate to WMI, verifies restoration, rolls back.
+  condition_3_unmet: >-
+    Candidates were generated after the freeze, by a recombination grammar this
+    session authored while knowing the reference linker. That is selection among
+    prewritten candidates in substance. Needs a provider blind to the reference
+    (a commissioned coding agent, a local model, or another session given only
+    runtime/closure/spec.py) dropped into UNIIMENTE_CANDIDATE_DIR with an
+    explicit named declaration.
+  condition_6_unmet_frozen_contract_contradiction: >-
+    REQUIRED_EXISTING_COMPONENTS names closure.developmental_registry as the
+    experimental registry. It is the MICA/CDPE five-closure health-probe
+    extension and cannot hold an attached capability. The candidate was attached
+    at lifecycle CANARY in capabilities/implementation_router and not to the
+    canonical registry, but that is not the named component. Amending the frozen
+    contract is a founder decision.
+  negative_controls: >-
+    All six contract REQUIRED_NEGATIVE_CONTROLS fire against real episode
+    machinery, and an instrument test proves condition 3 is passable on the
+    right evidence, so its refusal is not a hardcoded False.
+  linker_finding: >-
+    InstitutionalLinker returns the same Edge twice when a manifest declares a
+    contract twice. Confirmed by execution; recorded, not fixed.
+
 local_test_status:
   exact_pin_route_b_integration: 1 passed
   four_state_counterfactual: PASS
@@ -163,7 +198,7 @@ local_test_status:
   source_revision_attestation: PASS
   intent_ledger_validation: VALID; 5 records
   deliberation_validation: VALID; exactly two passes
-  canonical_full_kernel_suite: 589 passed, 1 skipped (was 512/15 at af82717)
+  canonical_full_kernel_suite: 759 passed, 5 skipped after merging main (was 512/15 at af82717)
   canonical_verifier_v2_unit_evidence: 491 passed, 14 skipped
   canonical_route_b_step: 1 passed
   canonical_ci_jobs: 4 of 4 succeeded
@@ -173,7 +208,7 @@ ci_regression_status: >-
   cross-repository gate reported 18 passed, 0 skipped. Earlier green:
   af827176763bd86ec2851fef272c369678c34da1 (run 31282596092).
 runtime_counterfactual_status: PASS_LOCAL_AND_CANONICAL_CI_EXACT_PINS
-held_out_evaluation_status: EVALUATOR_FROZEN; held-out cases not yet created
+held_out_evaluation_status: FROZEN; 43 adversarial cases committed in the evaluator digest before any candidate (commit f2d2f01)
 stop_reason: none
 
 # ---------------------------------------------------------------------------

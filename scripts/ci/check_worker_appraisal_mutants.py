@@ -44,6 +44,25 @@ MUTANTS = [
      "    elif limit == 1:", "    elif False:",
      "tests/unit/test_greg_worker_evidence_strength.py::"
      "test_a_sample_budget_of_one_or_none_never_crashes_the_appraisal"),
+    # Held-out acceptance cases the worker never sees (acceptance I.G8).
+    ("held-out cases never run", "greg/workers.py",
+     'if order["acceptance"].get("held_out"):', "if False:",
+     "tests/unit/test_greg_worker_held_out.py::test_a_change_shaped_to_the_visible_cases_is_refused_by_the_held_out_ones"),
+    ("held-out digest not checked", "greg/evidence_strength.py",
+     "if hashlib.sha256(data).hexdigest() != digest:", "if False:",
+     "tests/unit/test_greg_worker_held_out.py::test_a_held_out_case_whose_bytes_changed_after_signing_is_not_run"),
+    ("worker supplies its own held-out judge", "greg/workers.py",
+     "written = sorted(p for p in paths if p in names)", "written = []",
+     "tests/unit/test_greg_worker_held_out.py::test_a_patch_that_writes_a_held_out_path_cannot_supply_its_own_judge"),
+    ("held-out case visible in the clone", "greg/workers.py",
+     "visible = sorted(p for p in paths if p in base_files)", "visible = []",
+     "tests/unit/test_greg_worker_held_out.py::test_a_held_out_path_the_clone_already_held_is_not_held_out"),
+    ("held-out directory inside the repository", "greg/evidence_strength.py",
+     "if resolved == repo or repo in resolved.parents or resolved in repo.parents:", "if False:",
+     "tests/unit/test_greg_worker_held_out.py::test_an_unbounded_or_visible_held_out_spec_is_refused_at_the_order"),
+    ("held-out directory exposed as a worker input", "greg/workers.py",
+     "raise WorkerError(\"acceptance.held_out.dir cannot also be a worker input\")", "pass",
+     "tests/unit/test_greg_worker_held_out.py::test_a_worker_input_that_exposes_the_held_out_directory_is_refused"),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 

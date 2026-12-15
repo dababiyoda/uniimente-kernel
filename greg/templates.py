@@ -724,7 +724,8 @@ def _slug(text: str, limit: int = 40) -> str:
 def code_change(*, repo: str, objective: str, order: str | None = None, allowed_paths: list[str] | None = None,
                 tests: list[list[str]] | None = None, budget_usd: float = 3.0, provider: str = "claude-code",
                 timeout_seconds: int = 1200, horizon_days: float = 2, founder_expression: str | None = None,
-                workspace_root: Path | None = None, script: str | None = None) -> dict:
+                workspace_root: Path | None = None, script: str | None = None,
+                held_out: dict | None = None) -> dict:
     """Software work through a temporary coding worker; GREG appraises it independently, then hands off.
 
     1. ``worker.commission`` (internal_write, spends at most ``budget_usd``): a real worker edits a private
@@ -734,6 +735,8 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
        worker's own tests count only if they fail on the base and kill mutants of the change
        (``greg/evidence_strength.py``). Only ``ACCEPTED`` closes the check; a protected surface yields a
        founder decision, never acceptance.
+    ``held_out`` (``evidence_strength.seal_held_out``): acceptance cases fixed by digest that the worker never
+    sees; only the appraisal reads, checks and runs them (acceptance I.G8).
     ``script`` (with ``provider="script"``): the founder-signed program that does the work instead of a
     model-backed worker; it runs in the same confined envelope with no network (``greg.workers.ScriptWorker``).
     3. The handoff note is written only after acceptance (``requires``): the parent mission continues on
@@ -745,6 +748,8 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
     acceptance = {"run_changed_tests": True, "max_changed_files": 8}
     if tests:
         acceptance["tests"] = tests
+    if held_out:
+        acceptance["held_out"] = held_out
     handoff = f"handoff-{order}.md"
     mission_id = f"m:work-{order}"
     handoff_path = str(Path(workspace_root or ".").resolve() / mission_id.replace(":", "_") / handoff)

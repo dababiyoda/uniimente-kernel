@@ -1,0 +1,283 @@
+{
+ "decision_id": "DELIB-20261215-HELD-OUT-ACCEPTANCE",
+ "title": "worker.appraise: held-out acceptance cases the worker never sees, digest-pinned in the signed order (acceptance I.G8)",
+ "problem": "On #196 (6cc647ac) every acceptance case a worker is judged by is a file in its own clone. A sub() written to return 3, shipped with a test asserting sub(5, 2) == 3, passes the founder's visible oracle sub(5, 2) == 3, fails on the base and kills every mutant of its own line; worker.appraise ACCEPTED it and the mission closed.",
+ "founder_intent_refs": [
+  "INTENT-20261112-CONVERGENCE-USEFUL-PATH",
+  "INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS",
+  "INTENT-20261019-UPWARD-ASCENT",
+  "INTENT-2026-09-26-REAL-PRODUCT-METABOLISM"
+ ],
+ "baseline": "6cc647ac: test_a_change_shaped_to_the_visible_cases_is_refused_by_the_held_out_ones fails (mission achieved, ACCEPTED); 16 of the 18 new tests fail there.",
+ "alternatives": [
+  {
+   "name": "Proposed: acceptance.held_out = {dir, files: {path: sha256}, tests}, read and run only by the appraisal",
+   "description": "Files outside the repository under the body's read roots; digests in the founder-signed order; copied into the appraisal's own fresh clone after the digest check and run under the same confinement as every acceptance run.",
+   "advantages": [
+    "Closes case-by-case special-casing for any order that declares held-out cases",
+    "Reuses the sealed-oracle, fresh-clone and confinement paths already on the appraiser; no new subsystem",
+    "The signed digest makes a later swap to an easier judge visible and refused"
+   ],
+   "disadvantages": [
+    "Opt-in per order: the founder (or a template caller) must supply the cases",
+    "Runs under the existing confinement, not the I.G7 parent/child oracle"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "Inline the held-out test text in the signed mission",
+   "description": "The ledger holds the content; no external directory.",
+   "advantages": [
+    "No directory to keep, nothing to go missing"
+   ],
+   "disadvantages": [
+    "The order and its commission evidence are retained in the mission workspace; content would be kept in more places than a digest",
+    "Large tests bloat every signed record"
+   ],
+   "revival_evidence": "a body where no read root can hold founder files"
+  },
+  {
+   "name": "Property-based or mutation-generated hidden cases",
+   "description": "GREG generates fresh inputs at appraisal time.",
+   "advantages": [
+    "No founder authoring"
+   ],
+   "disadvantages": [
+    "Needs an oracle for the expected outputs, which is the thing missing"
+   ],
+   "revival_evidence": "an order whose objective carries an executable specification"
+  },
+  {
+   "name": "Wait for the I.G7 oracle and do both together",
+   "description": "The gap record's 'checked through the I.G7 oracle'.",
+   "advantages": [
+    "One combined mechanism"
+   ],
+   "disadvantages": [
+    "I.G7 needs an attack-patch corpus that provider safeguards stopped; I.G8's effect would wait on it"
+   ],
+   "revival_evidence": "I.G7 lands: route held-out runs through its oracle"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A worker that reads the founder's tests can return their expected answers and close the mission.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Acceptance measures only the cases the worker saw"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "ACCEPTED must mean the change works beyond the examples the worker read; this makes that true for orders with held-out cases.",
+   "material_concerns": [
+    "Opt-in leaves orders without held-out cases as they were"
+   ],
+   "evidence_refs": [
+    "test_a_change_shaped_to_the_visible_cases_is_refused_by_the_held_out_ones"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Small additions to evidence_strength (validate, seal, load) and one step in appraise; the template gains a held_out keyword.",
+   "material_concerns": [
+    "The worker prompt must say held-out cases exist without naming them"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_worker_held_out.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Attacked: guess the path and write it (refused), skip unseen tests with a conftest (refused as evaluator config), swap the file after signing (digest refused), leak it into the repo (refused), expose it as an input (refused at the order).",
+   "material_concerns": [
+    "Runtime subversion of the test process still passes (I.G7)"
+   ],
+   "evidence_refs": [
+    "six CAUGHT mutants in scripts/ci/check_worker_appraisal_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "Founder authors cases once; seal_held_out computes digests. A missing or edited file fails closed with a named finding.",
+   "material_concerns": [
+    "A founder who edits a held-out case must re-sign the order"
+   ],
+   "evidence_refs": [
+    "test_a_held_out_case_whose_bytes_changed_after_signing_is_not_run"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "Narrows acceptance only; no authority; the held-out spec is bound to the signed commission by the existing receipt binding, and hidden content never enters a result.",
+   "material_concerns": [
+    "The appraisal result must carry digests and pass/fail only"
+   ],
+   "evidence_refs": [
+    "test_honest_work_passes_the_held_out_cases",
+    "test_appraisal_binds_acceptance_to_the_original_commission"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A special-cased change closed a mission",
+   "tier": "sandbox_execution",
+   "reference": "test_a_change_shaped_to_the_visible_cases_is_refused_by_the_held_out_ones",
+   "finding": "fails on 6cc647ac (achieved), passes here (REJECTED)"
+  },
+  {
+   "claim": "Honest work is unaffected",
+   "tier": "sandbox_execution",
+   "reference": "test_honest_work_passes_the_held_out_cases",
+   "finding": "ACCEPTED, mission achieved, hidden content absent from the appraisal result"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Held-out cases close I.G8 for every order",
+   "tier": "sandbox_execution",
+   "reference": "test_without_held_out_cases_the_special_cased_change_is_accepted",
+   "finding": "false: an order without held-out cases is still special-casable; the mechanism is opt-in"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "ACCEPTED means the change also passes cases the worker could not see.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Every code_change mission that declares held-out cases inherits it",
+    "amplified_value": "Genesis builds and multi-worker missions judged by worker.appraise can use the same spec"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Opt-in per order",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Recorded as a residual in the I.G8 record; making held-out cases a default needs a founder choice of who authors them"
+   },
+   {
+    "id": "D2",
+    "statement": "Not run through the I.G7 oracle",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Same confinement as all acceptance runs; route through I.G7's oracle when it lands"
+   }
+  ],
+  "comparisons": {
+   "baseline": "special-cased change ACCEPTED at 6cc647ac",
+   "do_nothing": "acceptance measures only visible cases",
+   "simplest_viable_alternative": "digest-pinned held-out files run by the appraisal (selected)",
+   "strongest_competing_architecture": "I.G7 parent/child oracle running held-out cases",
+   "reversible_experiment": "one commit, revertible; opt-in per order"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Inline test text in the signed mission",
+    "rejection_reason": "content kept in more places than a digest; bloats records",
+    "revival_evidence": "a body with no read root for founder files"
+   },
+   {
+    "name": "Generated hidden cases",
+    "rejection_reason": "needs the expected-output oracle that is missing",
+    "revival_evidence": "an order carrying an executable specification"
+   },
+   {
+    "name": "Wait for I.G7",
+    "rejection_reason": "I.G7's corpus is blocked by provider safeguards; I.G8's effect would wait",
+    "revival_evidence": "I.G7 lands"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attack the deployed design: guessing, skipping, swapping, leaking, and what a worker learns from the prompt.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "The prompt tells the worker held-out cases exist; it could try to detect them at run time",
+    "strengthening_response": "Detecting them only helps a worker that then answers them correctly, which is the honest change; making the process report success regardless is I.G7, recorded"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A conftest that skips tests the worker did not write",
+    "strengthening_response": "Runner configuration is already frozen evaluator; tested by test_a_conftest_that_skips_unseen_tests_is_refused"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "A worker input that is a parent of the held-out directory would expose it",
+    "strengthening_response": "Refused at the order: test_a_worker_input_that_exposes_the_held_out_directory_is_refused"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "making held-out cases a default needs a founder choice of who authors them",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "a founder decision on default held-out authoring"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "same confinement as all acceptance; I.G7 is claimed by lane 9",
+    "owner": "lane 9 (session_012cg2bknzWBFYr1ZucX4Bru)",
+    "review_trigger": "I.G7's oracle lands"
+   }
+  ],
+  "final_design": "acceptance.held_out {dir, files: {path: sha256}, tests}; validated at the order (outside the repo, inside read roots, not an input); appraisal refuses visible, worker-written or digest-mismatched cases, otherwise copies them into its fresh clone and runs them confined; result carries digests and pass/fail only.",
+  "residual_risks": [
+   {
+    "risk": "Runtime subversion of the test process (I.G7) still passes held-out cases",
+    "mitigation": "recorded in the I.G8 closure",
+    "owner": "lane 9 (session_012cg2bknzWBFYr1ZucX4Bru)",
+    "review_trigger": "I.G7 lands"
+   },
+   {
+    "risk": "Orders without held-out cases remain special-casable",
+    "mitigation": "recorded; template keyword makes it one argument",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "founder default decision"
+   }
+  ],
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No dissent; D1 and D2 accepted with owners and triggers.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "Additive: orders without acceptance.held_out behave as before.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the I.G8 commit on claude/gap-i-g8-20261215"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A held-out case's content reaches the worker's clone, prompt or inputs",
+  "A case whose bytes differ from the signed digest is run"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "Alfonso Lopez (merge); integrator of #196 (intake)",
+ "review_trigger": "I.G7's oracle lands, or a founder choice to make held-out cases a default"
+}

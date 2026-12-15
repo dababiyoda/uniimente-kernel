@@ -65,6 +65,80 @@ def sealed_paths(acceptance: dict, base_files: set[str]) -> set[str]:
     return sealed
 
 
+# -- held-out acceptance (acceptance I.G8) ----------------------------------------------------
+#
+# A founder oracle the worker can read can be satisfied case by case: ``sub`` that returns 3 passes
+# ``assert sub(5, 2) == 3``. Held-out cases are files the worker never sees. The founder-signed order fixes
+# them by digest (``acceptance.held_out``: a directory under the body's read roots and outside the
+# repository, a {relative path: sha256} map and the argv lists that run them). The worker's clone, prompt
+# and collection never contain them; only the appraisal reads them, checks each digest, places them in its
+# own fresh clone and runs them. A case whose bytes differ from the signed digest is not run, and the work
+# is not accepted on it. The existence of held-out cases is told to the worker; their content is not.
+
+HELD_OUT_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _relative_ok(rel: str) -> bool:
+    parts = Path(rel).parts
+    return bool(rel) and not Path(rel).is_absolute() and ".." not in parts and "\\" not in rel and parts[0] != ".git"
+
+
+def validate_held_out(spec, *, repo: Path, read_roots) -> dict:
+    """The signed ``acceptance.held_out`` checked at the order: a bounded, digest-pinned, worker-invisible set."""
+    if not isinstance(spec, dict) or set(spec) - {"dir", "files", "tests"}:
+        raise ValueError("acceptance.held_out must be {dir, files, tests}")
+    files, tests = spec.get("files"), spec.get("tests")
+    if not isinstance(files, dict) or not files or len(files) > 64:
+        raise ValueError("acceptance.held_out.files must map 1..64 relative paths to sha256 digests")
+    for rel, digest in files.items():
+        if not isinstance(rel, str) or not _relative_ok(rel):
+            raise ValueError(f"acceptance.held_out.files names an unsafe path {rel!r}")
+        if not isinstance(digest, str) or not HELD_OUT_DIGEST.match(digest):
+            raise ValueError(f"acceptance.held_out.files[{rel!r}] must be a lowercase sha256 hex digest")
+    if not isinstance(tests, list) or not tests or not all(
+            isinstance(t, list) and t and all(isinstance(a, str) for a in t) for t in tests):
+        raise ValueError("acceptance.held_out.tests must be a non-empty list of argv lists")
+    root = Path(str(spec.get("dir", ""))).expanduser()
+    if not root.is_absolute():
+        raise ValueError("acceptance.held_out.dir must be an absolute path")
+    resolved = root.resolve()
+    if not any(resolved == Path(r).resolve() or Path(r).resolve() in resolved.parents for r in read_roots):
+        raise ValueError("acceptance.held_out.dir must be inside the body's read roots")
+    repo = Path(repo).resolve()
+    if resolved == repo or repo in resolved.parents or resolved in repo.parents:
+        raise ValueError("acceptance.held_out.dir must be outside the repository the worker receives")
+    return {"dir": str(resolved), "files": dict(files), "tests": [list(t) for t in tests]}
+
+
+def seal_held_out(directory, tests: list[list[str]]) -> dict:
+    """Founder-side helper: digest every file under ``directory`` into an ``acceptance.held_out`` spec."""
+    import hashlib
+    root = Path(directory).expanduser().resolve()
+    files = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in sorted(root.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
+    return {"dir": str(root), "files": files, "tests": [list(t) for t in tests]}
+
+
+def load_held_out(spec: dict, read_roots) -> tuple[dict[str, bytes], list[str]]:
+    """The held-out bytes, or the findings that refuse them: outside the roots, missing, or not the signed digest."""
+    import hashlib
+    root = Path(spec["dir"]).resolve()
+    if not any(root == Path(r).resolve() or Path(r).resolve() in root.parents for r in read_roots):
+        return {}, ["the held-out acceptance directory is outside the body's read roots"]
+    found, problems = {}, []
+    for rel, digest in sorted(spec["files"].items()):
+        path = (root / rel).resolve()
+        if root not in path.parents or not path.is_file():
+            problems.append(f"held-out case {rel} is missing")
+            continue
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            problems.append(f"held-out case {rel} does not match its signed digest; it was not run")
+            continue
+        found[rel] = data
+    return found, problems
+
+
 # -- compiled modules -------------------------------------------------------------------------
 
 # Python imports a native extension before the source beside it, and an unchecked-hash .pyc in __pycache__

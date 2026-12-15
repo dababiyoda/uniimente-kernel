@@ -2153,10 +2153,11 @@
     {
      "id": "G8",
      "gap": "Authoring-time special-casing of visible frozen tests is not excluded: the worker sees the frozen acceptance tests in its clone and can satisfy exactly their cases.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Held-out acceptance cases the worker never sees, fixed in the founder-signed order by digest and revealed only to the appraisal (Angle C's ledger-digest mechanism in docs/collaboration/IG7-ORACLE-DESIGN-2026-10-15.md), checked through the I.G7 oracle."
+     "next": "Held-out acceptance cases the worker never sees, fixed in the founder-signed order by digest and revealed only to the appraisal (Angle C's ledger-digest mechanism in docs/collaboration/IG7-ORACLE-DESIGN-2026-10-15.md), checked through the I.G7 oracle.",
+     "closed_by": "acceptance.held_out with tests/unit/test_greg_worker_held_out.py (SANDBOX, real Body, scripted worker double, per-test key): a sub() written to return 3 passes the founder's visible sub(5, 2) == 3, fails on the base and kills its own mutants, and was ACCEPTED at 6cc647ac; with held-out cases (files outside the repository, digest-pinned in the signed order, never in the worker's clone, inputs or prompt) it is REJECTED and the mission does not close. Refused before running: a held-out path already in the clone at the base, a patch that writes a held-out path, a case whose bytes differ from the signed digest; at the order, a held-out directory inside the repository, outside the read roots or exposed as a worker input. Six mutants caught (scripts/ci/check_worker_appraisal_mutants.py). Residuals: held-out cases are opt-in per order (templates.code_change(held_out=evidence_strength.seal_held_out(...))), so an order without them is still judged only by what the worker can see; the held-out cases run under the same confined acceptance as every other test, not yet through the I.G7 parent/child oracle, so a change that subverts the test process at run time (I.G7) can still pass them."
     },
     {
      "id": "G9",

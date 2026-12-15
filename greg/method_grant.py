@@ -177,12 +177,20 @@ def status(body, record, now: datetime) -> str:
 
 
 def _states(journal) -> tuple[dict, set]:
-    """The latest state record per capability, and every (capability, grant) a grant has ever attached."""
-    latest, touched = {}, set()
-    for e in journal.replay("capability.state"):
-        latest[e.payload["capability_id"]] = e.payload
-        if e.payload.get("by") == BY:
-            touched.add((e.payload["capability_id"], e.payload.get("grant_id")))
+    """The latest state record per capability, and every (capability, grant) pair that is settled for that grant: the
+    grant attached it once, or anyone else changed its state after the grant began. Either way, whatever follows is
+    final for this grant. A capability already ATTACHED when the grant began, then detached by the founder, is
+    therefore never re-attached by it (review of #358 at 50cb9950, finding 1)."""
+    latest, touched, begun = {}, set(), []
+    for e in journal.replay("capability."):
+        if e.type == "greg.capability.grant":
+            begun.append((e.payload["grant_id"], set(e.payload["capabilities"])))
+        elif e.type == "greg.capability.state":
+            cid, p = e.payload["capability_id"], e.payload
+            latest[cid] = p
+            if p.get("by") == BY:
+                touched.add((cid, p.get("grant_id")))
+            touched.update((cid, gid) for gid, caps in begun if cid in caps and gid != p.get("grant_id"))
     return latest, touched
 
 
@@ -208,10 +216,14 @@ def sweep(body, now: datetime) -> dict:
                                                              "grant_id": gid, "command_digest": record["command_digest"]},
                                         key=[cid, "ATTACHED", BY, gid])
                     attached.append(cid)
-            elif state != "ACTIVE" and ours:
+            elif ours and (state != "ACTIVE" or manifest is None or manifest.digest() != reviewed):
+                # A manifest that differs from the one reviewed is no longer covered (review of #358, finding 2).
+                why = (f"grant {state.lower()}" if state != "ACTIVE" else
+                       "manifest no longer registered" if manifest is None else
+                       "manifest differs from the one the founder reviewed")
                 body.registry.set_state(cid, "DETACHED")
                 body.journal.record("capability.state", {"capability_id": cid, "state": "DETACHED", "by": BY,
-                                                         "grant_id": gid, "why": f"grant {state.lower()}",
+                                                         "grant_id": gid, "why": why,
                                                          "at": iso(now)}, key=[cid, "DETACHED", BY, gid])
                 detached.append(cid)
     return {"attached": attached, "detached": detached}

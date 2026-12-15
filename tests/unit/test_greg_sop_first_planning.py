@@ -139,3 +139,64 @@ def test_without_a_body_or_a_ratification_planning_is_unchanged(tmp_path):
     (tmp_path / "fresh").mkdir()
     home, *_ = make_body(tmp_path / "fresh")              # a body with nothing ratified
     assert context(home=home).ratified_procedures() == {}
+
+
+def test_the_answered_run_is_signed_admitted_by_the_gate_and_counted_as_a_run_of_the_procedure(tmp_path):
+    """Review of S40-A: the planner's answer is not only a lookalike spec. On a running body, taught in the
+    founder's words through real signed runs, the words are answered while the body runs, the signed proposal
+    passes the Gate, closes without a model or an approval stop, and the trend counts it as a run of the SOP."""
+    from tests.greg_fixtures import Clock, drop, signed, workspace
+    from tests.unit.test_greg_sop_compounding import achieved, asks, tick
+
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    body = Body(home, clock=clock).open()
+    body.boot()
+    try:
+        drop(home, signed(key, body_id, "BODY_DESIGNATE", {"purpose": "first_founder_body"}, now=clock.now))
+        tick(body, clock, 1)
+        for n, text in enumerate(("ship the deck", "call the bank", "file the taxes")):
+            mid = f"m:weekly-{n}"
+            spec = note_mission(home, mid, text)
+            spec["founder_expression"] = WEEKLY.format(text)
+            drop(home, signed(key, body_id, "MISSION", spec, now=clock.now))
+            tick(body, clock)
+            [ask] = asks(body, mid)
+            drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"},
+                              now=clock.now))
+            tick(body, clock, 4)
+            assert achieved(body, mid)
+        [proposal] = [e.payload for e in body.journal.replay("sop.proposed")]
+        drop(home, signed(key, body_id, "SOP_RATIFY", {"procedure_id": proposal["procedure_id"],
+                                                       "pre_approve": ["w"]}, now=clock.now))
+        tick(body, clock, 1)
+        record = sop.ratified(body.journal)[proposal["procedure_id"]]["record"]
+
+        NeverPaid.calls = 0                       # read while the body runs: the planner never takes its lock
+        answer = planner.propose("write the weekly note: renew the lease", context(workspace=Layout(home).workspace),
+                                 transport=NeverPaid())
+        assert answer["status"] == "PROPOSED" and answer["model_calls"] == 0 and NeverPaid.calls == 0
+        spec = answer["spec"]
+        drop(home, signed(key, body_id, "MISSION", spec, now=clock.now))
+        tick(body, clock, 4)
+        assert achieved(body, spec["mission_id"]) and asks(body, spec["mission_id"]) == []
+        assert (workspace(home, spec["mission_id"]) / "n.txt").read_text() == "renew the lease"
+        [measured] = sop.trend(body.journal)["procedures"]
+        assert [r["mission_id"] for r in measured["sop_runs"]["missions"]] == [spec["mission_id"]]
+        assert measured["sop_runs"]["claimed_but_not_instantiating"] == []
+        assert measured["sop_runs"]["model_calls_per_outcome"] == 0.0
+        assert record["procedure_id"] == proposal["procedure_id"]
+    finally:
+        body.close()
+
+
+def test_a_body_whose_procedures_cannot_be_read_says_so_instead_of_falling_back_silently(tmp_path):
+    """Review of S40-A: an unreadable ledger must not let a model be paid without the founder being told that his
+    ratified procedures were never consulted."""
+    home, *_ = make_body(tmp_path)
+    teach_weekly_note(home)
+    (Path(home) / "body.json").write_text("{not json")        # the ledger cannot be opened
+    ctx = context(workspace=Layout(home).workspace)
+    proposal = planner.propose("Write the weekly note: renew the lease", ctx)
+    assert ctx.procedures_unreadable and not proposal.get("origin", "").startswith("sop")
+    assert any("ratified procedures could not be read" in n for n in proposal["notes"])

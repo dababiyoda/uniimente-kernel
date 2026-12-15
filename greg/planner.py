@@ -988,6 +988,16 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     proposal = sop_route(text, ctx)         # a ratified procedure first: never pay to rediscover it (S40.A4)
     if proposal is not None:
         return proposal
+    unreadable = getattr(ctx, "procedures_unreadable", None)
+    if unreadable:                          # never a silent fallback: say the procedures went unread (review of S40-A)
+        proposal = _routed(text, ctx, transport)
+        proposal.setdefault("notes", []).append(
+            f"your ratified procedures could not be read ({unreadable}), so none was consulted before this route")
+        return proposal
+    return _routed(text, ctx, transport)
+
+
+def _routed(text: str, ctx: PlannerContext, transport) -> dict:
     proposal = template_route(text, ctx)
     if proposal is not None:
         return proposal

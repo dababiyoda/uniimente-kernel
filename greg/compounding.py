@@ -174,7 +174,8 @@ def retained_reuse(journal: Journal) -> dict:
     # A formation is (mission, capability, deficit, ledger point, time). Two routes reach it:
     #  * Genesis resolves A's deficit with a capability verified under it (auto-attach, builder, package);
     #  * a capability verified under A's deficit waits for the founder, who attaches it (the Mind's constructions,
-    #    anything outside auto-attach scope). The attach is the formation point; no resolution is recorded.
+    #    anything outside auto-attach scope). The attach is the formation point. On ledgers before #367 (packet G1)
+    #    no resolution is recorded for it; after #367 the attach records deficit.resolved and takes the first route.
     by_deficit = {}
     for event in journal.replay("deficit.resolved"):
         res = event.payload

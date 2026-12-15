@@ -1,0 +1,281 @@
+{
+ "decision_id": "B-G9-GENOME-ADMISSION-RECOMPUTE-20261215",
+ "title": "Every recorded genome-admission status is re-derived from its retained rows and recorded rule inputs",
+ "problem": "Acceptance gap B.G9 said genome admission kept only aggregates. Inspection showed runs v1-v10 already retain the 30 held-out rows per genome, but a status was also decided by four library parameters that were never recorded (tolerance, standalone_decision, competitor_deployable, subregion) and demoted by a canonical-path smoke gate written inline in main(), so no status could be re-derived from the record and an edited status, row or input passed every test.",
+ "founder_intent_refs": [
+  "acceptance/missions.json Mission B gap G9 (directive 2026-10-13 section 33, Mission B: compare against a competent simpler baseline)",
+  "Claim #96 comment 7743252484 (lane 3)"
+ ],
+ "baseline": "6cc647ac: decide(item, rows) reads item parameters; results.json records rows and aggregates but not those parameters; the smoke demotion lives inline in main(); no test recomputes any admission status",
+ "alternatives": [
+  {
+   "name": "Record decision inputs for new runs and re-derive every frozen run with a recompute tool (selected)",
+   "description": "decide becomes decide_rows(rows, decision_inputs) plus smoke_gate; genome_entry records decision_inputs; recompute_entry/recompute_run and --recompute re-derive a results.json; frozen runs use today's library parameters under their own recorded rule text.",
+   "advantages": [
+    "No frozen file is touched",
+    "All 109 frozen statuses checked today",
+    "New runs need no library to re-derive"
+   ],
+   "disadvantages": [
+    "Frozen runs are checked with today's parameters, not the freeze-time ones"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Write a decision_inputs sidecar beside each frozen results.json",
+   "description": "Add the missing parameters next to each frozen run.",
+   "advantages": [
+    "Frozen runs would re-derive from the record alone"
+   ],
+   "disadvantages": [
+    "The parameters are only reproducible at each freeze commit; writing them from today's tree would assert what the run never recorded"
+   ],
+   "revival_evidence": "A checkout of each freeze commit that reads the parameters there"
+  },
+  {
+   "name": "Re-run the frozen admissions",
+   "description": "Regenerate results with recorded inputs.",
+   "advantages": [
+    "Complete records"
+   ],
+   "disadvantages": [
+    "Held-out seeds are spent; a re-run is a new look and new evidence, not the record"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Recompute only, without recording inputs",
+   "description": "A test that re-derives frozen runs from today's library.",
+   "advantages": [
+    "No harness change"
+   ],
+   "disadvantages": [
+    "Every future run stays dependent on a library that changes"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Recorded admission statuses stay unverifiable from the evidence; an edited status or row is never caught.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "B.G9 stays open; B6's admission evidence stays assertion"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The gap's own next step (retain rows, add a recompute test like crossgeo) is met for new runs and exceeded for frozen ones without rewriting them.",
+   "material_concerns": [
+    "The gap's premise (aggregates only) was wrong and is said so in the record"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_genome_admission_recompute.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The admission harness stays the one owner of the rule; decide keeps its signature for run_operations and the P8 pilots.",
+   "material_concerns": [
+    "admission.py is in every freeze's import closure, so a run frozen before this change refuses --run on a tree that contains it"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/cognition/genomes/admission.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: an edited status, an edited win count, rows rewritten to lose, a flipped standalone input, an entry with no inputs, and six ablation mutants of the new code; each is caught.",
+   "material_concerns": [
+    "Two frozen statuses differ from today's decide: v1 collective_market (rule text) and v8 convex_qp_dual (smoke); both are re-derived for the recorded reason, not excepted"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_genome_admission_recompute.py::test_the_recorded_rule_text_and_the_smoke_gate_decide_two_frozen_statuses"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Consumers of decide checked: run_operations, P8 pilots, protected evolution, library tests; all unchanged behaviour.",
+   "material_concerns": [
+    "Sessions running admissions v11/v12 froze admission.py's digest"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_operation_readmission.py",
+    "tests/unit/test_greg_protected_evolution.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "No evidence file is rewritten; frozen runs are labelled library_today so their weaker basis is visible.",
+   "material_concerns": [
+    "Operation-family runs and the #155 aggregates are not re-derived"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Every frozen genome-admission status re-derives from its record",
+   "finding": "109 of 109 statuses and their arms, vs_baseline, vs_competitor and subregions match across ten runs",
+   "reference": "tests/unit/test_genome_admission_recompute.py::test_every_frozen_genome_admission_status_recomputes_from_its_retained_rows",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A new entry re-derives with no library",
+   "finding": "library.executables patched to fail; status and detail re-derived from decision_inputs",
+   "reference": "tests/unit/test_genome_admission_recompute.py::test_a_new_run_records_its_decision_inputs_and_recomputes_without_the_library",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The test fails on the base",
+   "finding": "7 of 7 failed on 6cc647ac (no recompute, decision_inputs, smoke_gate or --recompute)",
+   "reference": "tests/unit/test_genome_admission_recompute.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Frozen runs are re-derived from the record alone",
+   "finding": "They use today's library parameters; the recorded versions differ from today's for 17 genome entries in v1-v3 and still match, which shows the parameters did not change in a way that alters any decision, not that they were identical",
+   "reference": "greg/cognition/genomes/admission.py::recompute_entry",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A recorded admission status is checkable against the evidence beside it, and an edit is caught.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "All 109 frozen statuses checked without touching a frozen file",
+    "amplified_value": "B6's admission evidence becomes recomputed, not asserted"
+   },
+   {
+    "id": "A2",
+    "statement": "New runs carry every rule input",
+    "amplified_value": "Re-derivation survives library changes"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Frozen runs depend on today's library parameters",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Labelled inputs_source library_today; a changed parameter surfaces as a mismatch"
+   },
+   {
+    "id": "D2",
+    "statement": "admission.py's digest changes for in-flight freezes",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Named in the PR and report to the v11/v12 sessions"
+   }
+  ],
+  "selected_design": "decision_inputs + decide_rows + smoke_gate; genome_entry records decision_inputs; recompute_entry, mismatch, recompute_run, --recompute",
+  "comparisons": {
+   "baseline": "No recomputation",
+   "do_nothing": "Statuses stay assertions",
+   "simplest_viable_alternative": "A test recomputing with today's library only",
+   "strongest_competing_architecture": "Freeze-commit checkouts reading each run's parameters",
+   "reversible_experiment": "Revert the commit; frozen evidence is untouched"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Sidecar inputs beside frozen runs",
+    "rejection_reason": "Would assert parameters the run never recorded",
+    "revival_evidence": "Per-freeze-commit extraction"
+   },
+   {
+    "name": "Re-running frozen admissions",
+    "rejection_reason": "Held-out seeds are spent",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for silent exceptions, unknown rule texts and recompute that trusts the record it checks.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A recompute could pass an edited entry by reading its own recorded detail",
+    "strengthening_response": "Only rows, decision_inputs and canonical_path are read; every decide detail is compared"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A future rule text could be silently treated as today's",
+    "strengthening_response": "Any rule other than today's or the pre-clause v1 text is refused"
+   },
+   {
+    "id": "W3",
+    "category": "dependency",
+    "statement": "The two non-matching frozen statuses could have been excepted by name",
+    "strengthening_response": "Each re-derives from its recorded rule or smoke; a test shows both departures and their cause"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Operation-family admission runs are not re-derived",
+    "mitigation": "Named as not covered in the B.G9 record",
+    "owner": "the #196 integrator",
+    "review_trigger": "next operation admission run"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "Labelled and fail-visible",
+    "review_trigger": "a genome parameter change"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "A run frozen before this change runs at its own commit",
+    "review_trigger": "v11/v12 landing"
+   }
+  ],
+  "final_design": "Admission records decision_inputs per genome; recompute_entry re-derives decide_rows and smoke_gate under the run's recorded rule; recompute_run and --recompute report mismatches and exit RECOMPUTE_MISMATCH.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a new field in future results.json; frozen runs are read as they are.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commit; no evidence file changes"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A frozen status that re-derives only through a named exception",
+  "A recompute that reads a recorded decision field as its own input",
+  "Any frozen evidence file rewritten"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The next admission run (v11/v12) recording decision_inputs"
+}

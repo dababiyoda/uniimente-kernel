@@ -81,7 +81,13 @@ REQUIRED_EXISTING_COMPONENTS = {
     "linker": "linker.linker.InstitutionalLinker",
     "closure_controller": "closure.whole_body",
     "capability_registry": "closure.kernel_registry",
-    "experimental_registry": "closure.developmental_registry",
+    # AMENDMENT 1 (founder decision, 2026-12-15): the experimental registry is
+    # the implementation router's experimental lifecycle (CANARY), not
+    # closure.developmental_registry. The original entry named a module whose
+    # contents are MICA/CDPE health probes, which cannot hold a candidate; the
+    # contract as written contradicted itself and condition 6 was unsatisfiable.
+    # Superseded value preserved: "closure.developmental_registry".
+    "experimental_registry": "capabilities.implementation_router",
     "adapters": "adapters",
     "events": "events",
     "provenance": "provenance",
@@ -245,7 +251,8 @@ def contract_digest() -> str:
 
 
 #: The frozen hash. Recomputed and compared by the guard test on every run.
-CONTRACT_SHA256 = "408b197e73240c2c16cc805d495a1a0f5ed4ec9f6994299b49d1e14a509ea30c"
+#: AMENDMENT 1 (2026-12-15, founder-authorized): was 408b197e73240c2c16cc805d495a1a0f5ed4ec9f6994299b49d1e14a509ea30c.
+CONTRACT_SHA256 = "9ca8d27bd9b3416681c566c5be14152c1b79deb712bcdb2155558f94951b12d3"
 
 
 def closure_achieved(satisfied: dict[int, bool]) -> bool:

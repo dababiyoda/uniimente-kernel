@@ -36,7 +36,7 @@ preserved, not erased:
 | Planning authority | Draft PR #68 |
 | Continuation ledger | Issue #69 |
 | Founder authorization | `authorization.p0_p1` (planning graph node) |
-| Frozen contract hash | `408b197e73240c2c16cc805d495a1a0f5ed4ec9f6994299b49d1e14a509ea30c` |
+| Frozen contract hash | `408b197e73240c2c16cc805d495a1a0f5ed4ec9f6994299b49d1e14a509ea30c` (at transfer; AMENDMENT 1 of 2026-12-15 moved it to `9ca8d27bd9b3416681c566c5be14152c1b79deb712bcdb2155558f94951b12d3`) |
 
 `runtime/contract.py` was copied without modification. Its sha256 is
 `e052a3c85f3233ada8c804abadbfe54d46592bf5c61bad79fcd6b02e2b0c55ec` on both

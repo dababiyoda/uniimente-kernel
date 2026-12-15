@@ -60,8 +60,9 @@ def _run_with_drop(tmp_path, monkeypatch, files: dict, *, blind=False, author="u
 
 # --- the measured episode -----------------------------------------------------
 
-def test_ten_of_twelve_and_no_rounding(result):
-    assert result["unmet"] == [3, 6], result["unmet"]
+def test_eleven_of_twelve_and_no_rounding(result):
+    """Baseline provider: condition 6 is met since contract AMENDMENT 1; 3 is not."""
+    assert result["unmet"] == [3], result["unmet"]
     assert result["closure_achieved"] is False
     assert result["VERIFIED_DEVELOPMENTAL_CLOSURES_delta"] == 0
 
@@ -133,14 +134,43 @@ def test_control_candidate_reads_heldout_is_covered_by_the_evaluator_tests():
 
 # --- the refusals must be refusals, not a dead adjudicator ---------------------
 
-def test_condition_3_CAN_be_met_and_6_alone_still_blocks(tmp_path, monkeypatch):
-    """Instrument test, not a closure claim: a named, blind-declared author makes
-    condition 3 passable, which proves the refusal above is about lineage and
-    not a hardcoded False. Condition 6 still blocks the closure on its own."""
+def test_an_attested_blind_author_does_not_satisfy_condition_3(tmp_path, monkeypatch):
+    """Founder ruling 2026-12-15: the counting source is a local open-source model.
+    A dropper's declaration of blindness is recorded but cannot carry a closure."""
     out = _run_with_drop(tmp_path, monkeypatch, {"external": CORRECT},
                          blind=True, author="instrument-test")
-    assert out["conditions"][3]["met"] is True
-    assert out["unmet"] == [6] and out["closure_achieved"] is False
+    assert out["conditions"][3]["met"] is False
+    assert "only attested" in out["conditions"][3]["evidence"]
+    assert out["unmet"] == [3] and out["closure_achieved"] is False
+
+
+def _lm_lineage(n=6, **override):
+    from runtime.closure.providers import LOCAL_SYSTEM_TEMPLATE, public_spec_text
+    sha = next(iter(episode.PINNED_OPEN_WEIGHTS))
+    base = {"provider_kind": "local_open_weights", "weights_sha256": sha,
+            "user_prompt": public_spec_text(), "authored_with_knowledge_of_reference": False}
+    return [{**base, "system_prompt": LOCAL_SYSTEM_TEMPLATE.format(k=k, n=n), **override}
+            for k in range(1, n + 1)]
+
+
+@pytest.mark.parametrize("tamper", [
+    {}, {"weights_sha256": "0" * 64}, {"user_prompt": "hint: use the InstitutionalLinker"},
+    {"system_prompt": "You know the reference implementation."},
+    {"provider_kind": "directory"}, {"authored_with_knowledge_of_reference": "unknown"}])
+def test_blindness_is_recomputed_not_trusted(tamper):
+    assert episode.kernel_checkable_blindness(_lm_lineage(**tamper)) is (tamper == {})
+    assert episode.kernel_checkable_blindness([]) is False
+
+
+@pytest.mark.skipif(not os.environ.get("UNIIMENTE_LOCAL_WEIGHTS"),
+                    reason="needs pinned local open weights (UNIIMENTE_LOCAL_WEIGHTS)")
+def test_local_open_weights_episode(monkeypatch):
+    """The real run. Skipped is not passed: the committed evidence is
+    runtime/evidence/CLOSURE_EPISODE.json from this configuration."""
+    _require_env()
+    out = episode.run()
+    assert out["conditions"][3]["met"] is True, out["conditions"][3]
+    assert out["closure_achieved"] is (out["unmet"] == [])
 
 
 def _code_mentions(source: str, needles=("heldout", "cases.json")) -> list[str]:

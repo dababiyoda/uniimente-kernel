@@ -169,3 +169,123 @@ class DirectoryProvider:
 def public_spec_text() -> str:
     """Exactly what a provider is given."""
     return f"{spec.BEHAVIOR}\n{spec.SIGNATURE}\n\n{spec.CONTRACT}"
+
+
+# --- local open-weights model (founder ruling 2026-12-15) ----------------------
+
+#: What the system message may say. Only the attempt counter varies; it carries
+#: no mechanism hint. The adjudicator re-renders this and compares.
+LOCAL_SYSTEM_TEMPLATE = (
+    "You write one Python function from a specification. Return a JSON object with "
+    "exactly one field, \"source\", whose value is the complete Python source of the "
+    "function, named exactly as in the signature. Standard library only. No docstring, "
+    "no comments, no explanation. Attempt {k} of {n}."
+)
+
+
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+@dataclass
+class LocalModelProvider:
+    """Candidates written by a local open-weights model shown ONLY the public spec.
+
+    The kernel starts the inference server itself on a loopback port from a
+    weights file it hashes itself, so the binding "these published weights
+    produced these candidates" is established by the kernel rather than
+    declared by whoever ran the model. The user prompt is exactly
+    :func:`public_spec_text`; the system prompt is :data:`LOCAL_SYSTEM_TEMPLATE`.
+    Both are recorded verbatim so the adjudicator can recompute and compare.
+    Inference goes through main's ``egregore.local_model.LocalModelClient``
+    (loopback-only, no hosted fallback) -- reused, not reimplemented.
+    """
+
+    weights_path: str
+    server_python: str
+    alias: str = "qwen3.5-4b-q4_k_m"
+    provider_id: str = "local_model.open_weights.v1"
+
+    def generate(self, n: int) -> list[Candidate]:
+        import json
+        import socket
+        import subprocess
+        import time
+        import urllib.request
+
+        from egregore.local_model import LocalModelClient, LocalModelConfig
+
+        weights_sha = _sha256_file(self.weights_path)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        server = subprocess.Popen(
+            [self.server_python, "-m", "llama_cpp.server", "--model", self.weights_path,
+             "--model_alias", self.alias, "--host", "127.0.0.1", "--port", str(port),
+             "--n_ctx", "4096"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        base = f"http://127.0.0.1:{port}/v1"
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            served = None
+            for _ in range(600):
+                if server.poll() is not None:
+                    raise RuntimeError(f"local inference server exited rc={server.returncode}")
+                try:
+                    served = [m["id"] for m in json.loads(
+                        opener.open(base + "/models", timeout=2).read())["data"]]
+                    break
+                except OSError:
+                    time.sleep(0.5)
+            if served is None:
+                raise RuntimeError("local inference server never became ready")
+            client = LocalModelClient(LocalModelConfig(base_url=base, model=self.alias,
+                                                       timeout_seconds=300, max_tokens=512))
+            user = public_spec_text()
+            out, seen = [], set()
+            for k in range(1, n + 1):
+                system = LOCAL_SYSTEM_TEMPLATE.format(k=k, n=n)
+                started = _now()
+                reply = client.complete(system, user)
+                try:
+                    source = json.loads(reply)["source"]
+                except (ValueError, KeyError, TypeError):
+                    source = ""                  # preserved and judged; it will not qualify
+                if not isinstance(source, str):
+                    source = ""
+                digest = hashlib.sha256(source.encode()).hexdigest()
+                cid = f"lm-{k:02d}-{digest[:8]}"
+                out.append(Candidate(
+                    candidate_id=cid, source=source, provider_id=self.provider_id,
+                    generated_at=started,
+                    lineage={
+                        "provider_kind": "local_open_weights",
+                        "declared_author": f"local model {self.alias}",
+                        "model_alias": self.alias, "served_models": served,
+                        "weights_file": os.path.basename(self.weights_path),
+                        "weights_sha256": weights_sha,
+                        "system_prompt": system, "user_prompt": user,
+                        "user_prompt_sha256": hashlib.sha256(user.encode()).hexdigest(),
+                        "sampling": {"temperature": 0.2, "max_tokens": 512,
+                                     "response_format": "json_object"},
+                        "raw_reply_sha256": hashlib.sha256(reply.encode()).hexdigest(),
+                        "duplicate_of_earlier_attempt": digest in seen,
+                        "public_spec_only": True,
+                        "authored_with_knowledge_of_reference": False,
+                        "blindness_basis": (
+                            "kernel-verifiable: the only task input was the public spec "
+                            "(recorded and recomputed). Not verifiable: whether the model's "
+                            "pretraining corpus contained this repository."),
+                    }))
+                seen.add(digest)
+            return out
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                server.kill()

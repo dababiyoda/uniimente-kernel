@@ -16,7 +16,10 @@ active_target_status: P3_COMPLETE_CANONICAL_CI_GREEN
 active_sbm: VERIFIED_DEVELOPMENTAL_CLOSURES
 closure_count: 0
 
-contract_hash: 408b197e73240c2c16cc805d495a1a0f5ed4ec9f6994299b49d1e14a509ea30c
+# AMENDMENT 1 (founder decision 2026-12-15): experimental_registry now names
+# capabilities.implementation_router (CANARY). Pre-amendment hash:
+# 408b197e73240c2c16cc805d495a1a0f5ed4ec9f6994299b49d1e14a509ea30c
+contract_hash: 9ca8d27bd9b3416681c566c5be14152c1b79deb712bcdb2155558f94951b12d3
 evaluator_hashes: c4d4167f15c7c44e0f118faeabe6bf149fe55e28b5cc59b79d603174f96e80ac
 
 completed_phases:
@@ -83,7 +86,7 @@ protected_invariants:
   - no dummy, fixture, or test consumer may stand in for WMI
   - WealthMachineClient is excluded from the decisive path
   - closure requires all twelve frozen conditions; no rounding
-  - runtime/contract.py remains byte-identical
+  - runtime/contract.py remains byte-identical except founder-authorized visible amendments (AMENDMENT 1, 2026-12-15)
 
 evidence_paths:
   frozen_contract: runtime/contract.py

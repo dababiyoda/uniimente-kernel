@@ -138,36 +138,46 @@ layers:
         effect: Organ-neutral durable message transport with outbox/inbox, independent of broker.
         founder_expression: "message queue architecture"
         source: "Final Build Order 4.9"
-        impl: []
-        next: SQLite/file-backed transport behind the spine interface; mature broker adapter later.
+        impl: [events/transport.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: PostgreSQL outbox or a mature broker behind the same three methods, when one organ runs off-host.
         blocker: none
       - id: module_loader
         effect: Capabilities attach and detach without redefining identity; nothing attaches itself.
         founder_expression: "dynamic linker and plugin architecture"
         source: "Final Build Order 4.4"
-        impl: []
-        next: inspect/validate/attach/detach/rollback over registered implementations.
+        impl: [capabilities/module_loader.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Microvm/container isolation per module (4.12) instead of the shared chamber.
         blocker: none
       - id: object_versioning
         effect: Every institutional object is versioned with ancestry, reason and rollback target.
         founder_expression: "version-control architecture"
         source: "Final Build Order 4.5"
-        impl: []
-        next: Use git or a content-addressed store for institutional objects, not a new VCS.
-        blocker: none
+        impl: [provenance/versioning.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Version the live constitution, policy and authority matrix, signed by enrolled keys.
+        blocker: founder
       - id: capability_discovery
         effect: Organs advertise capabilities, health and cost; discovery never grants access.
         founder_expression: "service discovery"
         source: "Final Build Order 4.10"
-        impl: []
-        next: Discovery index derived from organ manifests and the implementation router.
-        blocker: none
+        impl: [capabilities/discovery.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Signed organ manifests (needs enrolled organ keys) and live health/latency from organs.
+        blocker: founder
       - id: state_fabric
         effect: Bounded organ stores reconciled into one authoritative relationship graph.
         founder_expression: "Institutional State Fabric"
         source: "Final Build Order 4.6"
-        impl: []
-        next: Reconciliation over existing organ stores and the evidence ledger, on a mature database.
+        impl: [memory/state_fabric.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Ingest the organs' own stores (DALEOBANKS, WMI databases) read-only, not only kernel sources.
         blocker: none
       - id: compatibility_membrane
         effect: Every interface is adapted with declared mappings, losses and assumptions; no silent translation.
@@ -190,9 +200,11 @@ layers:
         effect: One provenance-aware graph from commit to capital consequence.
         founder_expression: "search engine and knowledge graph"
         source: "Final Build Order 4.15"
-        impl: []
-        next: Project the ledger, manifests and router decisions into one queryable graph.
-        blocker: none
+        impl: [memory/knowledge_graph.py]
+        tests: [tests/unit/test_nervous_system.py, tests/integration/test_closure_episode.py]
+        negative_controls: [tests/unit/test_nervous_system.py]
+        next: Extend to Customer, Revenue and Capital Consequence once real outcomes exist.
+        blocker: external
 
   - name: Capability formation (canonical morphogenesis)
     features:

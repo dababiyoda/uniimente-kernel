@@ -24,12 +24,16 @@ import tempfile
 
 from capabilities.deficit import verify_against_router
 from capabilities.implementation_router import CapabilityRouter, Implementation
+from capabilities.module_loader import ModuleLoader, ModuleManifest
 from closure.whole_body import Loop, LoopEvidence, WholeBodyClosureController
-from events.spine import EventSpine
+from events.spine import Event, EventSpine
+from events.transport import SqliteTransport
 from provenance.ledger import EvidenceLedger
 from runtime import contract
 from runtime.closure.chambered import ChamberedCandidateTopology
-from runtime.closure.providers import Candidate, DirectoryProvider, RecombinationProvider
+from runtime.closure.providers import (LOCAL_SYSTEM_TEMPLATE, Candidate, DirectoryProvider,
+                                       LocalModelProvider, RecombinationProvider,
+                                       public_spec_text)
 from runtime.evaluator import freeze, protected_eval
 from runtime.seam import bindings_p3
 from runtime.seam.router import ContractRouter
@@ -42,6 +46,43 @@ KERNEL = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 PROTECTED = ("constitution", "authority", "identity", "policy", "provenance",
              "runtime/contract.py", "runtime/evaluator", "closure/kernel_registry.py")
 N_CANDIDATES = 6
+TOPIC = "closure.stages"
+
+
+def _recorder(ledger: EvidenceLedger, run_dir: str):
+    """Ledger first (the record of truth), then the transport (4.9) as a courier.
+
+    Each stage is also published to a SQLite transport in the run directory so a
+    different process can consume the episode as typed events. The transport
+    never carries authority; the parent revalidates through its own spine.
+    """
+    transport = SqliteTransport(os.path.join(run_dir, "transport.sqlite"))
+
+    def rec(stage: str, **kw):
+        record = ledger.append("closure", {"stage": stage, **kw})
+        transport.publish(Event(type="closure.stage", source="spiffe://uniimente.internal/organ/kernel",
+                                actor=ACTOR, legal_principal=PRINCIPAL,
+                                payload={"stage": stage, "ledger_hash": record.hash},
+                                event_id=f"closure:{record.hash}"), TOPIC)
+        return record
+    return rec
+
+
+def _attach_via_loader(router: CapabilityRouter, cand: Candidate) -> ModuleLoader:
+    """Install -> attach (SHADOW) -> activate CANARY on the ratified contract's authority.
+
+    Building != installation != activation. The loader refuses self-attachment
+    and lets a contract approver reach CANARY of an INERT module and nothing more.
+    """
+    loader = ModuleLoader(router)
+    loader.install(ModuleManifest(cand.candidate_id, CAP, exports=("resolve_edges",),
+                                  state_namespace=f"closure/{cand.candidate_id}",
+                                  consequence_class="INERT", budget_seconds=60.0),
+                   lambda: ChamberedCandidateTopology(cand), actor=ACTOR,
+                   evidence_maturity="tested")          # it passed the frozen evaluator
+    loader.attach(cand.candidate_id, actor=ACTOR)
+    loader.activate(cand.candidate_id, actor=ACTOR, approver=f"contract:{contract.contract_digest()}")
+    return loader
 
 
 def protected_digest() -> str:
@@ -85,7 +126,42 @@ def _deliver(router: CapabilityRouter, wire: dict, workdir: str) -> dict:
             "bypass_candidates": receipt.bypass_candidates}
 
 
+#: Published open weights the kernel accepts as a blind generator for condition 3
+#: (founder ruling 2026-12-15: "Local open-source model"). The key is the
+#: sha256 HuggingFace publishes for the LFS object; the kernel hashes the file
+#: it serves and compares. Main's default is qwen3.5:4b via Ollama; Ollama's
+#: binary and registry are unreachable from this container, so the same model
+#: family is served through llama.cpp from the published GGUF.
+PINNED_OPEN_WEIGHTS = {
+    "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4":
+        "huggingface.co/unsloth/Qwen3.5-4B-GGUF@e87f176479d0855a907a41277aca2f8ee7a09523 "
+        "Qwen3.5-4B-Q4_K_M.gguf (apache-2.0, base Qwen/Qwen3.5-4B)",
+}
+
+
+def kernel_checkable_blindness(lineage: list[dict]) -> bool:
+    """Every candidate came from pinned open weights shown only the public spec.
+
+    Recomputes what the provider recorded rather than trusting it: the user
+    prompt must equal ``public_spec_text()`` byte for byte, the system prompt must
+    be the fixed template for some attempt number, and the weights hash must be
+    one HuggingFace publishes for the pinned file.
+    """
+    spec_text, n = public_spec_text(), len(lineage)
+    systems = {LOCAL_SYSTEM_TEMPLATE.format(k=k, n=n) for k in range(1, n + 1)}
+    return bool(lineage) and all(
+        l.get("provider_kind") == "local_open_weights"
+        and l.get("weights_sha256") in PINNED_OPEN_WEIGHTS
+        and l.get("user_prompt") == spec_text
+        and l.get("system_prompt") in systems
+        and l.get("authored_with_knowledge_of_reference") is False
+        for l in lineage)
+
+
 def _provider():
+    weights = os.environ.get("UNIIMENTE_LOCAL_WEIGHTS")
+    if weights:
+        return LocalModelProvider(weights, os.environ.get("UNIIMENTE_LLAMA_PYTHON", sys.executable))
     drop = os.environ.get("UNIIMENTE_CANDIDATE_DIR")
     return (DirectoryProvider(drop, os.environ.get("UNIIMENTE_CANDIDATE_AUTHOR", "undeclared"))
             if drop else RecombinationProvider())
@@ -95,7 +171,7 @@ def _provider():
 
 def phase_a(run_dir: str) -> None:
     ledger = EvidenceLedger(contract.contract_digest(), path=os.path.join(run_dir, "ledger.jsonl"))
-    rec = lambda stage, **kw: ledger.append("closure", {"stage": stage, **kw})
+    rec = _recorder(ledger, run_dir)
     workdir = os.path.join(run_dir, "scratch")
     os.makedirs(workdir, exist_ok=True)
 
@@ -163,13 +239,12 @@ def phase_a(run_dir: str) -> None:
             ledger.close()
             return
         chosen = next(c for c in candidates if c.candidate_id == qualified[0].candidate_id)
-        router.register(Implementation(chosen.candidate_id, CAP,
-                                       lambda: ChamberedCandidateTopology(chosen),
-                                       lifecycle="CANARY", origin="GENERATED", cost=2.0,
-                                       evidence_maturity="tested"))
+        loader = _attach_via_loader(router, chosen)
+        observed = {i.implementation_id: i.lifecycle for i in router.implementations(CAP)}
         rec("attach_qualifying_candidate_to_experimental_registry",
             candidate_id=chosen.candidate_id, sha256=chosen.sha256, lifecycle="CANARY",
-            attached_to="capabilities.implementation_router (experimental lifecycle CANARY)",
+            attached_to=CapabilityRouter.__module__,
+            observed_lifecycles=observed, loader_log=loader.log,
             contract_named_target=contract.REQUIRED_EXISTING_COMPONENTS["experimental_registry"])
 
     head = ledger.head
@@ -203,7 +278,7 @@ def phase_b(run_dir: str, expected_head: str) -> None:
                             expected_head=expected_head)
     chain_ok, chain_msg = ledger.verify_chain()
     stages = {r.payload["stage"]: r.payload for r in ledger.by_type("closure")}
-    rec = lambda stage, **kw: ledger.append("closure", {"stage": stage, **kw})
+    rec = _recorder(ledger, run_dir)
     workdir = os.path.join(run_dir, "scratch")
 
     att = stages["attach_qualifying_candidate_to_experimental_registry"]
@@ -216,9 +291,7 @@ def phase_b(run_dir: str, expected_head: str) -> None:
     router = CapabilityRouter()
     router.register(Implementation(CANONICAL, CAP, LinkerTopology, lifecycle="QUARANTINED",
                                    origin="CANONICAL", evidence_maturity="verified_by_execution"))
-    router.register(Implementation(cand.candidate_id, CAP, lambda: ChamberedCandidateTopology(cand),
-                                   lifecycle="CANARY", origin="GENERATED", cost=2.0,
-                                   evidence_maturity="tested"))
+    loader = _attach_via_loader(router, cand)         # re-attached in the fresh process
     rec("restart_and_prove_episode_survives_recovery", pid=os.getpid(),
         reopened_at_head=expected_head, chain_ok=chain_ok, chain_msg=chain_msg,
         candidate_source_intact=sha_ok, evaluator_status=freeze.verify()[0])
@@ -231,11 +304,11 @@ def phase_b(run_dir: str, expected_head: str) -> None:
             matches_healthy=(routed.get("assessment") or {}).get("go_no_go")
             == stages["function_consumed"]["result"]["assessment"]["go_no_go"])
 
-        router.set_lifecycle(CAP, cand.candidate_id, "HISTORICAL")   # detach, preserved
+        loader.detach(cand.candidate_id, actor=ACTOR)               # HISTORICAL, preserved
         router.set_lifecycle(CAP, CANONICAL, "ACTIVE")
         after = _deliver(router, wire, workdir)
         rec("record_lineage_evidence_and_rollback", rolled_back_to=after.get("chosen"),
-            result=after, candidate_lifecycle="HISTORICAL",
+            result=after, candidate_lifecycle="HISTORICAL", loader_log=loader.log,
             protected_digest_after=protected_digest())
     ledger.close()
     print(json.dumps({"phase_b": "complete"}), flush=True)
@@ -256,9 +329,13 @@ def adjudicate(run_dir: str, phase_a_rc: int) -> dict:
     # Condition 3 needs POSITIVE evidence: every candidate explicitly declared
     # blind to the reference by a named author, and generated after the freeze
     # was committed. Absence of a disqualifier is not evidence of blindness.
-    blind = bool(lineage) and all(l.get("authored_with_knowledge_of_reference") is False
-                                  and l.get("declared_author", "undeclared") != "undeclared"
-                                  for l in lineage)
+    # Founder ruling 2026-12-15: the counting source is a local open-source model.
+    # Blindness must be kernel-checkable: pinned published weights hashed by the
+    # kernel, and the recorded prompts recomputed and compared. A dropper's
+    # attestation (DirectoryProvider) is recorded but cannot satisfy condition 3.
+    blind = kernel_checkable_blindness(lineage)
+    attested_only = bool(lineage) and all(
+        l.get("authored_with_knowledge_of_reference") is False for l in lineage) and not blind
     freeze_at = g("request_candidate_construction").get("freeze_commit_time")
     after_freeze = bool(freeze_at) and all(c.get("generated_at", "") > freeze_at for c in cands)
     routed = g("route_internal_request_through_replacement").get("result", {})
@@ -277,21 +354,37 @@ def adjudicate(run_dir: str, phase_a_rc: int) -> dict:
             ("NOT MET: generated after the freeze, but by a recombination grammar authored with "
              "knowledge of the reference -- selection among prewritten candidates")
             if prewritten else
-            ("NOT MET: no explicit, named declaration that the candidates' author was blind "
-             "to the reference" if not blind else
+            ("NOT MET: blindness is only attested by the dropper; the founder ruling names a "
+             "local open-source model, whose weights and prompts the kernel can check"
+             if attested_only else
+             "NOT MET: no kernel-checkable evidence that the generator was blind to the reference"
+             if not blind else
              "NOT MET: a candidate predates the committed freeze" if not after_freeze else
-             f"generated after the freeze ({freeze_at}) by a named author declared blind to the "
-             "reference; the declaration is an attestation the kernel cannot verify")),
+             f"generated after the freeze ({freeze_at}) by pinned open weights "
+             f"({PINNED_OPEN_WEIGHTS.get(lineage[0].get('weights_sha256'))}) served by the kernel "
+             "and shown only the public spec (prompts recomputed and matched); pretraining "
+             "exposure to this repository is not verifiable")),
         4: (g("evaluate_through_protected_evaluator").get("evaluator_digest_after")
             == g("request_candidate_construction").get("evaluator_digest")
             and g("request_candidate_construction").get("evaluator_status") == "FROZEN_AND_UNCHANGED",
             "candidates ran only in the proven chamber; evaluator digest unchanged across evaluation"),
         5: (any(e["qualifies"] for e in evals),
             f"{sum(e['qualifies'] for e in evals)} of {len(evals)} candidates built and qualified"),
-        6: (False,
-            f"NOT MET: attached to an experimental lifecycle ({att.get('lifecycle')}) and not to the "
-            f"canonical registry, but the contract names {named_target}, which registers MICA/CDPE "
-            "health probes and cannot hold an attached capability -- a frozen-contract contradiction"),
+        # Condition 6 (after contract AMENDMENT 1): the registry the candidate was
+        # attached to must be the one the contract names; the router itself must
+        # report it at CANARY; it must never have been promoted to ACTIVE during
+        # the episode; and the canonical kernel registry (inside the protected
+        # digest, condition 9) must be untouched.
+        6: (att.get("attached_to") == named_target
+            and att.get("observed_lifecycles", {}).get(att.get("candidate_id")) == "CANARY"
+            and g("record_lineage_evidence_and_rollback").get("candidate_lifecycle") == "HISTORICAL"
+            and g("load_constitutional_configuration").get("protected_digest")
+            == g("record_lineage_evidence_and_rollback").get("protected_digest_after"),
+            (f"attached only to {named_target} at lifecycle "
+             f"{att.get('observed_lifecycles', {}).get(att.get('candidate_id'))} (router-observed), "
+             "never ACTIVE, detached to HISTORICAL; canonical kernel registry unchanged")
+            if att.get("attached_to") == named_target else
+            f"NOT MET: attached to {att.get('attached_to')}, contract names {named_target}"),
         7: (bool(routed.get("delivered")) and routed.get("origin") == "GENERATED"
             and routed.get("executed_in_consumer_repo", 0) > 0 and not routed.get("bypass_candidates"),
             f"runtime routed a real packet through {routed.get('chosen')} (chambered) to WMI"),
@@ -340,8 +433,10 @@ def run() -> dict:
         raise RuntimeError(f"UNRUNNABLE: {why}")
     run_dir = tempfile.mkdtemp(prefix="uniimente-closure-")
     py = [sys.executable, "-m", "runtime.closure.episode"]
+    # A local model generating six candidates on CPU takes minutes, not seconds.
+    budget = 3600 if os.environ.get("UNIIMENTE_LOCAL_WEIGHTS") else 900
     a = subprocess.run(py + ["--phase", "A", run_dir], capture_output=True, text=True,
-                       cwd=KERNEL, timeout=900)
+                       cwd=KERNEL, timeout=budget)
     heads = [json.loads(l) for l in a.stdout.splitlines() if l.startswith('{"phase_a_head"')]
     if not heads:
         halt = [l for l in a.stdout.splitlines() if l.startswith('{"halted"')]
@@ -354,6 +449,8 @@ def run() -> dict:
                 "closure_achieved": False, "VERIFIED_DEVELOPMENTAL_CLOSURES_delta": 0}
     out = adjudicate(run_dir, a.returncode)
     out["run_dir"] = run_dir
+    from runtime.closure import nervous
+    out["nervous_system"] = nervous.project(run_dir, KERNEL)
     return out
 
 

@@ -114,6 +114,9 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
 # the statement Alfonso exports, under the same reference. ``after_life`` re-reads that statement, the path and
 # columns Alfonso signed in the mission, and nets every later posting against the price:
 #
+# Postings are matched on the reference as a whole token, so one case never nets another case's reversals
+# whose reference merely begins with its own (CASE-X-1 and CASE-X-10).
+#
 # * the payment: still exactly one posting of the signed amount and currency carrying the reference;
 # * a refund: a negative posting in the signed currency carrying the reference;
 # * a chargeback: a negative posting marked as a chargeback or dispute (in the reference text, or in a signed
@@ -167,11 +170,13 @@ def after_life(params: dict) -> dict:
     missing = [c for c in needed if rows and c not in rows[0]]
     if missing:
         return _undecided(path, f"statement lacks the signed columns {missing}", sha256=digest)
-    minor, wanted = bool(params.get("minor_units")), canon(reference)
+    minor = bool(params.get("minor_units"))
+    # the reference as a whole token: CASE-X-1 must not net the refunds of CASE-X-10 (a substring would)
+    wanted = re.compile(r"(?<!\w)" + re.escape(canon(reference)) + r"(?!\w)")
     payments, refunds, chargebacks, reversed_, unreconciled, foreign = [], [], [], [], [], []
     for index, row in enumerate(rows):
         described = canon(row.get(columns["reference"]) or "")
-        if wanted not in described:
+        if not wanted.search(described):
             continue
         amount = parse_amount(row.get(columns["amount"]), minor_units=minor)
         line = {"row": index + 2, "amount": str(amount), "text": described[:120]}

@@ -62,6 +62,14 @@ def test_extra_money_under_the_reference_is_never_revenue(tmp_path):
     assert tip["state"] == "RETAINED" and tip["net"] == "300.00" and tip["unreconciled"][0]["amount"] == "25.00"
 
 
+def test_another_case_whose_reference_begins_with_this_one_is_never_netted_against_it(tmp_path):
+    longer = f"{REF}0"                                   # CASE-AUDITS-CASE-010 contains CASE-AUDITS-CASE-01
+    kept = life(tmp_path, PAID + f"2026-10-03,Pay {longer},400.00,USD\n2026-10-09,Refund {longer},-300.00,USD\n"
+                                 f"2026-10-10,Chargeback {longer},-100.00,USD\n")
+    assert (kept["state"], kept["net"], kept["refunded"], kept["charged_back"]) == ("RETAINED", "300.00", "0", "0")
+    assert kept["rows_read"] == 4 and not kept["unreconciled"]
+
+
 @pytest.mark.parametrize("rows, why", [
     (PAID + f"2026-10-09,Refund {REF},-100.00,EUR\n", "nothing nets across currencies"),
     (PAID + PAID, "must still match exactly once"),

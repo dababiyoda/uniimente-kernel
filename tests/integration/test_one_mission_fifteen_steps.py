@@ -309,7 +309,10 @@ def delivery_effects(home: Path, mid: str, goal_id: str) -> dict:
             "achieved": len(ev(home, "mission.achieved", mission_id=mid)),
             "wakes": len([t for t in records(home, "egregore.gravity_turn")
                           if goal_id in (t["turn"].get("woken") or [])]),
-            "pulls": len([s for s in ev(home, "mission.schedule", mission_id=mid) if "cause" in s])}
+            "pulls": len([s for s in ev(home, "mission.schedule", mission_id=mid) if "cause" in s]),
+            # a re-delivered founder DECISION neither re-asks nor changes the recorded answer (R1 review, finding 2)
+            "asks": sorted(a["request_id"] for a in ev(home, "decision.requested", mission_id=mid)),
+            "answers": sorted((a["request_id"], a.get("answer")) for a in ev(home, "decision.answered"))}
 
 
 def check_duplicates(home: Path, before: dict, after: dict, names: list[str]) -> None:
@@ -484,9 +487,24 @@ def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) 
     blocked = [b for b in ev(home, "mission.blocked", mission_id=mid) if b["blocker"]["type"] == "capability"]
     assert blocked and len(lifted) == len(blocked), (blocked, lifted)
     assert {b["blocker"]["function"] for b in blocked} <= {d["function"] for d in deficits}
-    last_attach = max(pos[s["event_id"]] for s in states)
     assert max(pos[d["event_id"]] for d in deficits) < min(pos[b["event_id"]] for b in blocked)
-    assert pos[lifted[-1]["event_id"]] > last_attach and max(pos[u["event_id"]] for u in lifted) < first_answered_seq
+    # Each block is paired with its own lift, and a founder attach lies between them; not merely "the last lift
+    # follows the last attach" (R1 review, finding 3). A construction's block may first wait on its ENGINE (lifted
+    # when the engine is attached) and then on the construction itself; so per function the LAST lift must follow
+    # the attach of a capability that serves that function.
+    attach_at = sorted(pos[s["event_id"]] for s in states)
+    by_pos = lambda rows: sorted(rows, key=lambda e: pos[e["event_id"]])   # noqa: E731
+    for b, u in zip(by_pos(blocked), by_pos(lifted)):
+        assert b["blocker"]["function"] == u["resolved"]["function"] and pos[b["event_id"]] < pos[u["event_id"]], (b, u)
+        assert any(pos[b["event_id"]] < at < pos[u["event_id"]] for at in attach_at), ("lifted with no attach", b, u)
+    function_of = {d["deficit_id"]: d["function"] for d in deficits}
+    serves = {g["capability_id"]: function_of[g["deficit_id"]] for g in ev(home, "genesis.verified")
+              if g.get("passed") and g["deficit_id"] in function_of}
+    for fn in {u["resolved"]["function"] for u in lifted}:
+        last = max(pos[u["event_id"]] for u in lifted if u["resolved"]["function"] == fn)
+        own = [pos[s["event_id"]] for s in states if serves.get(s["capability_id"]) == fn]
+        assert own and min(own) < last, (fn, own, last)
+    assert max(pos[u["event_id"]] for u in lifted) < first_answered_seq
     return {"lifted": [{"event_id": u["event_id"], "function": u["resolved"]["function"], "why": u["why"]}
                        for u in lifted], "first_answered_compile_seq": first_answered_seq,
             "deficit_resolved_records": len(ev(home, "deficit.resolved", mission_id=mid))}
@@ -612,7 +630,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     # further heartbeats (one turn each: inbox, missions, Goal Gravity) are written after the last copy was filed.
     w1_before = delivery_effects(home, MID, goal_id)
     duplicates = {"1-mission.json": "6-dup-mission.json", "2-goal.json": "6-dup-goal.json",
-                  "4-attach-1.json": "6-dup-attach.json"}
+                  "4-attach-1.json": "6-dup-attach.json", "w2-reject-0.json": "6-dup-decision.json"}
     for original, copy in duplicates.items():
         staged = Layout(home).inbox / (copy + ".partial")
         staged.write_bytes((Layout(home).processed / original).read_bytes())

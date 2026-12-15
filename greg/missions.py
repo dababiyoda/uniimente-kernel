@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,20 @@ RETRY_BACKOFF_SECONDS = 60
 def retry_delay(streak: int) -> int:
     """Seconds to wait before re-attempting after ``streak`` consecutive unknown outcomes (1-based)."""
     return 0 if streak <= 1 else RETRY_BACKOFF_SECONDS * 2 ** (streak - 2)
+
+
+# A dependency outage (section 11, behaviour 7): a dispatch REFUSED with ``failure_class`` "transient" (an organ that
+# timed out or would not start, isolation the host cannot give now) says nothing about the strategy. The strategy is
+# kept and retried after a growing back-off, capped, for as long as the outage lasts; an alternative runs meanwhile;
+# no deficit, quarantine or NO_STRATEGY ask follows from it. Nothing ran to completion, so the retry is no blind
+# re-execution of a consequence: the dependency refused before any effect was recorded.
+TRANSIENT_BACKOFF_SECONDS = 60
+TRANSIENT_BACKOFF_CAP = 3600
+
+
+def transient_delay(streak: int) -> int:
+    """Seconds before a strategy refused by ``streak`` consecutive dependency outages (1-based) is tried again."""
+    return min(TRANSIENT_BACKOFF_SECONDS * 2 ** (max(streak, 1) - 1), TRANSIENT_BACKOFF_CAP)
 
 # Asks no DECISION can close. An expired mandate is renewed only by a new signed MISSION, or ended by a
 # LIFECYCLE abandon/supersede; an "approve" here changed nothing and left the mission blocked with no
@@ -1025,6 +1040,8 @@ class MissionState:
     # ran). A retry-safe dispatch is never reconciled, so its reservation stands.
     reserved: dict = field(default_factory=dict)
     uncertain_streak: dict = field(default_factory=dict)  # action_id -> consecutive dispatches of unknown outcome
+    # action_id -> {"streak", "retry_at", "why"} while its latest dispatch was refused by a dependency outage
+    transient: dict = field(default_factory=dict)
     ended_command: str | None = None    # digest of the command that ended the mission (ABANDONED or SUPERSEDED)
     # Set when the device key whose command ended the mission is revoked (MissionBook._revoked): from then on a
     # compensation the Gate had not dispatched runs only on an approval of its exact scope, never on that command.
@@ -1517,6 +1534,8 @@ class MissionBook:
         elif kind == "mission.action":
             aid = data["action_id"]
             m.attempts[aid] = data["attempt"] + 1
+            if data.get("failure_class") != "transient":
+                m.transient.pop(aid, None)
             slot = (aid, data["attempt"])
             if data["status"] == "UNCERTAIN":
                 # The dispatch may have taken effect: its signed cap is reserved until reconciled. #184-era records
@@ -1559,6 +1578,12 @@ class MissionBook:
                     current = {c["check_id"] for c in m.current_checks()}
                     m.collateral[aid] = {c for c, o in m.observations.items()
                                          if o["passed"] and c in current and c not in strategy["advances"]}
+            elif data["status"] in ("REFUSED", "UNAVAILABLE") and data.get("failure_class") == "transient":
+                # A dependency outage: the strategy is kept, not failed, and is selectable again at retry_at.
+                streak = m.transient.get(aid, {}).get("streak", 0) + 1
+                wait = (data.get("retry") or {}).get("retry_in_seconds", transient_delay(streak))
+                m.transient[aid] = {"streak": streak, "why": "; ".join(data["reasons"])[:300],
+                                    "retry_at": iso(instant(data["at"]) + timedelta(seconds=wait))}
             elif data["status"] in ("REFUSED", "UNAVAILABLE"):
                 m.failed[aid] = "; ".join(data["reasons"])[:300]
             elif data["status"] == "RECONCILED_NOT_EXECUTED":
@@ -3885,9 +3910,14 @@ class MissionEngine:
         # (preparation leaves out the checks the awaited move advances; review of #209, E2).
         unmeasured = set(getattr(self, "sensor_errors", ())) - failing
         unproven = failing | unmeasured | set(getattr(self, "observed_failing", ()))
+        cooling = {}                         # action_id -> retry_at, for strategies a dependency outage refused
         for index, s in enumerate(m.spec["strategies"]):
             gain = len(set(s["advances"]) & failing)
             if not gain or s["action_id"] in m.failed or s["action_id"] in m.excluded:
+                continue
+            outage = m.transient.get(s["action_id"])
+            if outage is not None and instant(outage["retry_at"]) > now:
+                cooling[s["action_id"]] = outage["retry_at"]
                 continue
             if prepare_for is not None and (s["action_id"] == prepare_for or not self._inside_cone(m, s, now)):
                 continue
@@ -3907,6 +3937,12 @@ class MissionEngine:
             candidates.append((neg_expected, route, index, s, estimate))
         if not candidates and prepare_for is not None:
             return {"state": "NOTHING_TO_PREPARE"}
+        if not candidates and cooling:
+            # Every remaining route waits out a dependency outage (section 11, behaviour 7): GREG looks again when
+            # the earliest back-off ends. The founder is not asked for a strategy; none of them failed.
+            first = min(cooling.values(), key=instant)
+            self._schedule(m, now, max(1, math.ceil((instant(first) - now).total_seconds())))
+            return {"state": "DEPENDENCY_RETRY", "actions": sorted(cooling), "retry_at": first}
         waits_on = {c for cs in held.values() for c in cs}
         if not candidates and held and waits_on <= set(getattr(self, "awaiting_repair", ())):
             # Every remaining route waits only on a check whose formed sensor capability faulted for the first time
@@ -4167,6 +4203,13 @@ class MissionEngine:
                 streak = m.uncertain_streak.get(aid, 0) + 1
                 record["retry"] = {"consecutive_unknown": streak, "limit": RETRY_LIMIT,
                                    "retry_in_seconds": retry_delay(streak) if streak < RETRY_LIMIT else None}
+        if outcome.status in ("REFUSED", "UNAVAILABLE") and outcome.failure_class is not None:
+            record["failure_class"] = outcome.failure_class
+            if outcome.failure_class == "transient":
+                streak = m.transient.get(aid, {}).get("streak", 0) + 1     # this record is the latest of the streak
+                record["retry"] = {"consecutive_transient": streak, "retry_in_seconds": transient_delay(streak),
+                                   "why": "a dependency outage, not evidence against the strategy: it is tried "
+                                          "again after the back-off, an alternative runs meanwhile"}
         if bindings:
             record["bindings"] = bindings
         if budget_capped:

@@ -31,14 +31,18 @@ def _stamp(days):
     return (NOW - timedelta(days=days)).isoformat().replace("+00:00", "Z")
 
 
-def big_repo(*, ready_failing=True, draft_heads=10):
-    """Ten drafts first (they use the whole check budget in API order), then one ready pull request #99."""
+def big_repo(*, ready_failing=True, draft_heads=None):
+    """As many drafts as the check ceiling (briefs.MAX_CHECKED_PULLS) first, so API order spends the whole check
+    budget on them, then one ready pull request #99. ``draft_heads`` (default: all) of the drafts carry a head."""
+    drafts = range(1, briefs.MAX_CHECKED_PULLS + 1)
+    draft_heads = briefs.MAX_CHECKED_PULLS if draft_heads is None else draft_heads
+    assert briefs.MAX_CHECKED_PULLS < 99 and briefs.MAX_CHECKED_PULLS + 1 <= briefs.MAX_PULLS   # #99 stays listed
     pulls = [{"number": n, "title": f"draft {n}", "draft": True, "user": {"login": "agent"},
               "created_at": _stamp(3), "updated_at": _stamp(1), "head": {"sha": f"{n:040d}"} if n <= draft_heads else {},
-              "base": {"ref": "main"}} for n in range(1, 11)]
+              "base": {"ref": "main"}} for n in drafts]
     pulls.append({"number": 99, "title": "ready fix", "draft": False, "user": {"login": "alfonso"},
                   "created_at": _stamp(2), "updated_at": _stamp(1), "head": {"sha": "9" * 40}, "base": {"ref": "main"}})
-    checks = {f"{n:040d}": [("tests", "completed", "success")] for n in range(1, 11)}
+    checks = {f"{n:040d}": [("tests", "completed", "success")] for n in drafts}
     checks["9" * 40] = [("tests", "completed", "failure" if ready_failing else "success")]
     calls = []
 
@@ -125,7 +129,7 @@ def test_a_verified_failure_claim_teaches_ready_first_checks_and_it_survives_pro
     assert github_in["check_order"] == "ready_first"
     assert github_in["repos"]["acme/big"]["pulls"][-1]["checks"]["failing"] == 1
     assert "acme/big#99" in briefs.flagged_keys(output["inputs"])           # the failing PR now reaches Alfonso
-    assert github_in["api_calls"] == 11                                        # same ceiling: 1 list + 10 checks
+    assert github_in["api_calls"] == 1 + briefs.MAX_CHECKED_PULLS             # same ceiling: 1 list + the checks
     ok, detail = briefs.verify_delivery(output, Layout(m.home).home / "deliveries")
     assert ok, detail
     report = tribunal.morning_report(m.body.journal)

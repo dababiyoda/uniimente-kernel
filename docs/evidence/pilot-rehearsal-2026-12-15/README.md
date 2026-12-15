@@ -26,6 +26,7 @@ python -m pytest tests/unit/test_pilot_underwriting.py tests/unit/test_greg_pilo
 | STOP after the read, before the write; disk lost; restore from an older checkpoint | `test_a_stop_after_the_read_writes_nothing_and_a_restore_from_an_older_checkpoint_decides_once` | nothing written after the STOP; restored body held until a signed resume; then one WALK_AWAY superseding the restored decision |
 | Operation record unreadable after restart | `test_an_unreadable_operation_record_stays_in_reconciliation_and_nothing_runs_again` | UNCERTAIN, one RECONCILIATION ask, nothing re-run, mission not closed |
 | Dependency outage while an unrelated engineering brief runs on the same body | `test_an_independent_brief_completes_while_the_pilot_dependency_is_down` | brief delivered and VERIFIED during the outage; pilot decides once after, no founder ask |
+| Transfer to a warranty-claims case (30 claims, 9 flagged, 3 closed by the manufacturer's RMA system) | `test_the_pilot_path_transfers_unchanged_to_a_warranty_claims_case` | PROPOSE: buyer +$180, us +$180, cash $0; VERIFIED |
 | Dependency that stays down | `test_a_pilot_dependency_that_stays_down_stops_being_retried_and_the_founder_is_asked` | 5 tries with back-off 60/120/240/480 s, then one NO_STRATEGY ask |
 
 ## Defects found by this rehearsal and fixed
@@ -40,10 +41,19 @@ python -m pytest tests/unit/test_pilot_underwriting.py tests/unit/test_greg_pilo
    row, then counts as failed as before. Every `transient` raise site in `greg/` was checked: each refuses before
    acting or is read-only computation.
 
+## Transfer measured
+
+The warranty case ran through the same `pilot.status`/`pilot.decide` capabilities, `pilot-decision` template,
+appraiser check and mission path with no change to any of them. The one change was in `greg/pilot_underwriting.py`
+(50 lines added, 25 removed): a record lists `loads` or `cases`, and its reconciliation must name the same unit.
+Freight output is unchanged, including the basis digest that names each decision file (checked against the previous
+revision on the three freight packet sets of this suite). A reconciliation in another unit than its record is refused.
+
 ## Limits
 
 - Container only, test key: no founder-tier metric moves; VEPMC stays 0.
 - A delivery the founder confirms as executed without a Gate receipt stays REFUTED (gap H.G10, unchanged); whether to
   re-derive it from the delivered file is a founder decision.
 - Not covered here: the organ legs (WealthMachine revising its recommendation, DALEOBANKS draft corrections,
-  outreach cancellation, Treasury), and the transfer to a warranty case.
+  outreach cancellation, Treasury).
+- The warranty figures are synthetic; no real manufacturer, claim or RMA system was used.

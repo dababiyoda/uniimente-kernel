@@ -370,3 +370,48 @@ def test_a_pilot_dependency_that_stays_down_stops_being_retried_and_the_founder_
     assert len(calls) == OUTAGE_LIMIT and [a["failure_class"] for a in acts] == ["transient"] * OUTAGE_LIMIT
     assert [a["retry"]["retry_in_seconds"] for a in acts] == [outage_delay(n) for n in range(1, OUTAGE_LIMIT)] + [None]
     assert asked == ["NO_STRATEGY"] and _decisions(home) == []
+
+
+# -- transfer to a second, materially different case: warranty claims (section 13) -----------------------------------
+# The same capabilities, template, appraiser and mission path, unchanged, decide a warranty-claims pilot: 30 claims,
+# 9 flagged, the manufacturer's own RMA system had already closed 3. Six remain, $80 each recovered, against a $300
+# fee and $120 delivery cost: both parties gain, so the decision is PROPOSE (the founder decides whether to offer).
+# The only change the transfer needed was the unit name in the underwriting (cases instead of loads).
+
+def warranty_record(**extra):
+    claims = [{"case_id": f"W{i:03d}", "exception": i % 10 in (1, 4, 7)} for i in range(1, 31)]
+    return {"kind": "pilot.record", "event_id": "wr-record-1", "cases": claims, "value_per_case_cents": 8000,
+            "fee_cents": 30000, "delivery_cost_cents": 12000, **extra}
+
+
+WARRANTY_RECON = {"kind": "incumbent.reconciliation", "event_id": "wr-rma-1", "resolved_case_ids": ["W001", "W004", "W007"]}
+
+
+def test_the_pilot_path_transfers_unchanged_to_a_warranty_claims_case(tmp_path):
+    home, key, body_id, data = make_body(tmp_path)
+    packets = data / "warranty"
+    packets.mkdir()
+    (packets / "01-record.json").write_text(json.dumps(warranty_record()))
+    (packets / "02-rma.json").write_text(json.dumps(WARRANTY_RECON))
+    drop(home, signed(key, body_id, "MISSION", pilot_decision(packets_dir=str(packets), preauthorize_delivery=True)))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        assert _tick(body, clock, 2)[:2] == ["ACTED", "ACHIEVED"]
+        assert body.journal.replay("mission.appraised")[-1].payload["verdict"] == "VERIFIED"
+    path, = _decisions(home)
+    decision = json.loads(path.read_text())["decision"]
+    e = decision["economics"]
+    assert decision["verdict"] == "PROPOSE"
+    assert (e["flagged"], e["resolved_by_incumbent"], e["eligible"]) == (9, 3, 6)
+    assert (e["buyer_net_cents"], e["our_contribution_cents"], e["cash_collected_cents"]) == (18000, 18000, 0)
+    assert e["eligible_case_ids"] == ["W011", "W014", "W017", "W021", "W024", "W027"]
+    assert decision["mutual_fee_range"] == {"min_exclusive_cents": 12000, "max_exclusive_cents": 48000}
+
+
+def test_a_reconciliation_in_another_unit_than_its_record_is_refused():
+    from greg.pilot_underwriting import UnderwritingError, underwrite
+    with pytest.raises(UnderwritingError, match="names"):
+        underwrite([warranty_record(), RECON])
+    with pytest.raises(UnderwritingError, match="exactly one"):
+        underwrite([{**warranty_record(), "loads": []}])

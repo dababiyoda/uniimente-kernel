@@ -105,3 +105,19 @@ def test_without_an_attached_engine_the_refusal_is_recorded_and_nothing_is_forme
 ])
 def test_only_a_refusal_of_the_inputs_moves_to_another_route(inner, expected):
     assert bool(compiler._refused_input(inner)) is expected
+
+
+def test_when_the_attached_engine_also_refuses_the_receipt_keeps_the_refused_route_whole(tmp_path):
+    # x's bounds are inverted: the integer route and the attached LP engine both refuse the inputs. The compile
+    # abstains; its receipt names the route that was selected at the level it was selected on, records the route it
+    # left, and records the formed engine that ran without a certified answer (review of #408).
+    bad = {**CONTINUOUS, "variables": {"x": [5, 1], "y": [0, 10]}}
+    r, status, attached = _compile_on_body(tmp_path, bad)
+    (tmp_path / "alone").mkdir()
+    alone, _, _ = _compile_on_body(tmp_path / "alone", INTEGER, form=False)
+    assert attached and r["state"] == "ABSTAIN" and status != "ACHIEVED"
+    assert r["method_or_composition_selected"] == "cognition.optimization"
+    assert r["selection_level"] is not None and r["selection_level"] == alone["selection_level"]
+    assert r["routes_tried"][0]["why"][0].startswith("MODEL_INVALID")
+    assert [cid for cid, _ in r["formed_tried"]] == attached
+    assert r["selected_receipt"]["method"] == "cognition.optimization"

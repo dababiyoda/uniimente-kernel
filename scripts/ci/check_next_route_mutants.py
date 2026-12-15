@@ -12,6 +12,7 @@ ANSWERS = f"{TESTS}::test_a_continuous_programme_the_integer_route_refuses_is_an
 UNFORMED = f"{TESTS}::test_without_an_attached_engine_the_refusal_is_recorded_and_nothing_is_formed_by_the_compile"
 REFUTED = f"{TESTS}::test_only_a_refusal_of_the_inputs_moves_to_another_route[inner2-False]"
 MIXED = f"{TESTS}::test_only_a_refusal_of_the_inputs_moves_to_another_route[inner1-False]"
+BOTH_REFUSE = f"{TESTS}::test_when_the_attached_engine_also_refuses_the_receipt_keeps_the_refused_route_whole"
 C, G, L = "greg/cognition/compiler.py", "greg/genesis.py", "greg/cognition/linear.py"
 MUTANTS = [
     ("a refused input ends the compile (the behaviour before this change)", C,
@@ -23,6 +24,9 @@ MUTANTS = [
     ("the refused route is not recorded", C, '                receipt["routes_tried"] = [tried]\n', "", UNFORMED),
     ("the refused route's receipt is dropped from the chain", C,
      'receipt["intermediate_receipts"] = [inner["receipt_id"], *receipt["intermediate_receipts"]]', "pass", ANSWERS),
+    ("the refused route's selection level is not restored when every formed engine refuses", C,
+     'receipt["method_or_composition_selected"], receipt["selection_level"] = chosen["method"], level',
+     'receipt["method_or_composition_selected"] = chosen["method"]', BOTH_REFUSE),
     ("lp.optimize has no cognition signature (no compile reaches it)", G,
      '    "signature": {"classes": ("optimization",), "required": ("variables", "objective", "constraints"),\n'
      '                  "optional": ()},\n', "", ANSWERS),

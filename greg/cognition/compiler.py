@@ -1558,7 +1558,8 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
     """Directive section 24, after the founder's attach: a mechanism Capability Genesis formed for a residual
     geometry (an installed open-source engine qualified on GREG's frozen oracle; ``greg.genesis``) serves it.
 
-    Reached only when no catalogued method fits or can run. The founder's attach is the only way such a mechanism
+    Reached when no catalogued method fits or can run, and when the selected method refused the request's inputs as
+    outside its domain (``after`` names that route). The founder's attach is the only way such a mechanism
     becomes usable; every answer is accepted only on GREG's own certificate, which shares no code with the engine.
     A refusal (input outside competence, a changed package, a failed certificate) is recorded and the deficit
     stands. An answer carries the mechanism's own receipt (``selected_receipt``), which settlement credits by
@@ -2373,13 +2374,14 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
                 # a founder-attached mechanism Capability Genesis formed for this geometry may still serve them.
                 tried = {"method": chosen["method"], "state": inner["abstention_state"], "why": refused,
                          "receipt_id": inner["receipt_id"]}
+                level = receipt["selection_level"]      # _formed clears both when every formed engine refuses
                 formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector,
                                  journal=journal, after=tried)
                 receipt["routes_tried"] = [tried]
                 if formed is not None:
                     receipt["intermediate_receipts"] = [inner["receipt_id"], *receipt["intermediate_receipts"]]
                     return finish(*formed)
-                receipt["method_or_composition_selected"] = chosen["method"]
+                receipt["method_or_composition_selected"], receipt["selection_level"] = chosen["method"], level
                 receipt["selected_receipt"] = inner
             return finish(inner["abstention_state"])
     # a high-consequence answer is a conditional result (WORLD_UNVERIFIED), never ANSWERED: the answer is kept,

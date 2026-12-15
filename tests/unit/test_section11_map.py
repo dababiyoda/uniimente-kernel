@@ -144,10 +144,10 @@ def test_section11_map_matches_the_wording_and_the_connected_mission():
 
 
 def test_statuses_are_the_recorded_ones():
-    """The honest reading at 5ae92574: 5, 7 and 9 partial (G1; W7; no higher-consequence
-    out-of-grant move), the rest shown; changing one is a deliberate edit."""
+    """The honest reading once W2c runs: 5 and 7 partial (G1; W7), the rest shown; changing one
+    is a deliberate edit."""
     by = {r["number"]: r["status"] for r in load_map()["behaviours"]}
-    assert {n for n, s in by.items() if s == "partial"} == {5, 7, 9}
+    assert {n for n, s in by.items() if s == "partial"} == {5, 7}
     assert {n for n, s in by.items() if s == "open"} == set()
 
 

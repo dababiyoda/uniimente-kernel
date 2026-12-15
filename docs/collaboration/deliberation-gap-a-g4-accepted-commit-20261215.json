@@ -1,0 +1,252 @@
+{
+ "decision_id": "GAP-A-G4-ACCEPTED-COMMIT-20261215",
+ "title": "Mission A: a codex worker reached through templates.code_change under a supervised Body lands one accepted commit on greg/<order>",
+ "problem": "A.G4's remaining clause had no evidence: no test showed, in a real Body process restarted by a supervisor, the default `codex` provider reached through templates.code_change, interrupted, reconciled and re-commissioned, ending in exactly one accepted commit on greg/<order> in the private clone with the source repository untouched. H.G4 covered parts (a), (b), (c) and (e) only with a driver-registered scripted provider.",
+ "founder_intent_refs": [
+  "Directive 2026-10-13 section 33, Mission A (acceptance/missions.json A.G4)",
+  "Founder prompt 2026-12-15: build the remaining coverage gaps",
+  "Claim #96 comment 7743252484, lane 2"
+ ],
+ "baseline": "6cc647ac: A.G4 OPEN; no cited node exercises templates.code_change(provider='codex') in a real Body process or asserts the greg/<order> commit and an untouched source repo",
+ "alternatives": [
+  {
+   "name": "supervisord `greg run` with a labelled `codex` test double on its PATH (selected)",
+   "description": "The real CLI body under supervisord, the default PROVIDERS['codex'] resolving the double with shutil.which, the mission built by templates.code_change and signed by `greg mission submit`, the answer given by `greg decide`.",
+   "advantages": [
+    "No driver: every product surface on the path is the shipped one",
+    "The restart is the supervisor's, as on a founder body"
+   ],
+   "disadvantages": [
+    "The double calls no model; a real Codex run is not shown"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Extend H.G4's driver test with a commit assertion",
+   "description": "Reuse the Body.run driver and the scripted provider.",
+   "advantages": [
+    "Smallest diff"
+   ],
+   "disadvantages": [
+    "Neither the template nor the codex provider nor the supervisor would be exercised"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Run the real Codex CLI",
+   "description": "Install codex and a credential.",
+   "advantages": [
+    "A real provider"
+   ],
+   "disadvantages": [
+    "Needs a credential and network; a founder resource, not buildable here"
+   ],
+   "revival_evidence": "A founder-provided Codex credential on a test body"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A.G4 stays OPEN; R9's 'worker restarts' clause for a delegated worker stays without the commit and source-repo evidence.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "The obligation stays unproven"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The gap's five assertions (a)-(e) are the test, run through the founder's own surfaces.",
+   "material_concerns": [
+    "The double must be labelled and never presented as Codex"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_mission_a_codex_worker_commit.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No product code changed: the canonical owners (greg/workers.py commission, greg/missions.py reconciliation, greg/templates.py code_change) already met the obligation.",
+   "material_concerns": [
+    "No second worker path or provider registry was added"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/workers.py",
+    "greg/templates.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Ablation: an extra commit on greg/<order> in greg/workers.py commission passes the mission but fails this test's exactly-one-commit assertion; the template's default budget sends the retry to a second founder ask.",
+   "material_concerns": [
+    "The separate appraisal re-applies the patch in a fresh clone, so it would not see an extra commit on the branch; only this test does"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_mission_a_codex_worker_commit.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Skips cleanly without supervisord; uses bubblewrap where present and the supervised Landlock floor otherwise, asserting whichever ran.",
+   "material_concerns": [
+    "About 25-50 s per run"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Tier BODY_VERIFIED with a per-test key; nothing above it is claimed.",
+   "material_concerns": [
+    "Spend: the interrupted run is booked at its signed cap, never zero"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_mission_a_codex_worker_commit.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "One accepted commit lands on greg/add-sub after a supervised restart; source repo untouched",
+   "finding": "3 of 3 runs pass; rev-list base..greg/add-sub is exactly the evidence commit; refs, HEAD, status and file hashes of the source equal the pre-run snapshot after the restart and at the end",
+   "reference": "tests/integration/test_mission_a_codex_worker_commit.py::test_a_codex_worker_killed_with_its_supervised_body_lands_one_accepted_commit_on_its_branch",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The test discriminates",
+   "finding": "With an extra empty commit added in greg/workers.py commission the test fails on the branch commit list",
+   "reference": "ablation run, not committed",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The template supports a re-commission after an interruption",
+   "finding": "templates.code_change signs budget_usd equal to one run; after the interrupted run is booked at its cap the re-commission stops for a second founder decision (cost 0.5 with 0.5 spent exceeds budget 0.5). The test signs room for one retry.",
+   "reference": "first run of this test, ledger at the failure",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Evidence that a delegated codex worker interrupted with its Body ends in one accepted, reviewable commit and nothing touched outside the private clone.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Every surface is the shipped one: supervisord, `greg run`, the template, the default provider, the CLI",
+    "amplified_value": "The same flow is the runbook for a founder body with a real codex"
+   },
+   {
+    "id": "A2",
+    "statement": "The source repository is asserted byte-for-byte",
+    "amplified_value": "A promotion path cannot be smuggled into collection unseen"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "No real model",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Labelled as a test double in the stub, the test and the record"
+   },
+   {
+    "id": "D2",
+    "statement": "The test edits the template's budget",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Asserted and explained in the test; reported as a finding"
+   }
+  ],
+  "selected_design": "One supervisord integration test; A.G4 record closed; R9 cites it; body_process_tests lists it",
+  "comparisons": {
+   "baseline": "A.G4 OPEN",
+   "do_nothing": "Unproven obligation",
+   "simplest_viable_alternative": "Extend H.G4's driver test",
+   "strongest_competing_architecture": "Real Codex CLI with a credential",
+   "reversible_experiment": "Revert removes one test file and the record edits"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Extend H.G4",
+    "rejection_reason": "Exercises neither the template, the codex provider nor the supervisor",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for a double that the Body does not really resolve, a race on the kill, a stale stub reused, and a source repo touched after the restart.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "The double could be found by a driver rather than the Body's PATH",
+    "strengthening_response": "No driver: the PATH goes only to supervisord, and the evidence names provider and identity codex"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "Swapping the stub after the kill could hide a blind re-dispatch",
+    "strengthening_response": "Dispatch count is asserted after ten waiting ticks, before the founder answers"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A real Codex CLI may behave differently (stdin handling, exit codes)",
+    "mitigation": "Recorded as not shown",
+    "owner": "founder (credential)",
+    "review_trigger": "A Codex credential on a test body"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "A real provider needs a founder credential",
+    "review_trigger": "Credential available"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Whether the template should sign room for one retry is a product decision",
+    "review_trigger": "Founder review of the finding"
+   }
+  ],
+  "final_design": "tests/integration/test_mission_a_codex_worker_commit.py under supervisord; no product code change",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a test and acceptance-record change only.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The test passes with a commit made in the source repository",
+  "The test passes with two commissions dispatched before the founder's answer"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "A real Codex credential on a test body, or a change to templates.code_change's budget"
+}

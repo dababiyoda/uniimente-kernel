@@ -120,6 +120,11 @@
    "file": "tests/unit/test_greg_presence.py",
    "starts": "greg run",
    "note": "Only test_a_real_sigkilled_body_process_leaves_an_absence_bounded_by_its_last_heartbeat starts a process; the other tests in the file are in-process and do not count."
+  },
+  {
+   "file": "tests/integration/test_mission_a_codex_worker_commit.py",
+   "starts": "supervisord",
+   "note": "supervisord runs `greg run` (service.supervisord_program) with a labelled `codex` test double first on its PATH; the default CliAgentWorker resolves it."
   }
  ],
  "missions": [
@@ -261,7 +266,7 @@
      "id": "R9",
      "obligation": "R9. ...and the worker restarts: after the process executing the mission dies, a restarted one resumes without restating the goal, without a duplicate irreversible effect and without blind retry.",
      "coverage": "partial",
-     "notes": "Covered at BODY_VERIFIED where 'worker' means the GREG Body runtime process. supervisord restarts it after a real SIGKILL, and the cognition test replaces it with a new `greg run` process after a kill mid-capability. Each run resumes without the goal being restated, with exactly one DONE and at most one computation. Where 'worker' means a delegated WorkOrder worker from greg/workers.py (worker.commission): since 2026-10-16 a real Body process is SIGKILLed while its scripted worker runs (tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once); the worker dies with it, the restart reconciles and re-commissions exactly once, and the mission closes VERIFIED. Not covered: the accepted commit on greg/<order> with the source repo untouched, and a real provider (A.G4). The only test there is tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body: the child dies with its parent, with no mission or reconciliation involved. Uncertain dispatch leading to reconciliation is asserted only at capability level, in tests/unit/test_greg_capabilities.py.",
+     "notes": "Covered at BODY_VERIFIED where 'worker' means the GREG Body runtime process. supervisord restarts it after a real SIGKILL, and the cognition test replaces it with a new `greg run` process after a kill mid-capability. Each run resumes without the goal being restated, with exactly one DONE and at most one computation. Where 'worker' means a delegated WorkOrder worker from greg/workers.py (worker.commission): since 2026-10-16 a real Body process is SIGKILLed while its scripted worker runs (tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once); the worker dies with it, the restart reconciles and re-commissions exactly once, and the mission closes VERIFIED. Since 2026-12-15 (A.G4) the same holds under supervisord for the default `codex` provider reached through templates.code_change: a labelled test-double `codex` on the Body's PATH dies with the SIGKILLed `greg run`, the restarted Body asks one RECONCILIATION, re-commissions once after the signed answer, and exactly one accepted commit lands on greg/<order> in the private clone with the source repository unchanged (refs, HEAD, index, files) (tests/integration/test_mission_a_codex_worker_commit.py). Not covered: a real provider CLI (the double calls no model). The only test there is tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body: the child dies with its parent, with no mission or reconciliation involved. Uncertain dispatch leading to reconciliation is asserted only at capability level, in tests/unit/test_greg_capabilities.py.",
      "tests": [
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
@@ -269,7 +274,8 @@
       "tests/integration/test_greg_cognition_process.py::test_cli_composition_survives_sigkill_without_duplicate_computation[mission.action]",
       "tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once",
       "tests/integration/test_greg_vepmc_path.py::test_first_vepmc_path_requires_founder_body_designation",
-      "tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once"
+      "tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once",
+      "tests/integration/test_mission_a_codex_worker_commit.py::test_a_codex_worker_killed_with_its_supervised_body_lands_one_accepted_commit_on_its_branch"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -305,10 +311,11 @@
     {
      "id": "G4",
      "gap": "G4. Remaining from the original gap: one accepted commit landing on greg/<order> in the private clone with the source repo untouched after a restart, and the delegated worker reached as a `codex` stub on PATH through templates.code_change under a supervised Body. Parts (a), (b), (c) and (e) (the worker dies with its Body, UNCERTAIN with one RECONCILIATION, exactly one re-commission, ACCEPTED and VERIFIED) are shown in a real Body process by tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once (H.G4).",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "No credentials needed. Put a labelled test-double executable named `codex` on the supervised body's PATH; CliAgentWorker resolves it with shutil.which. The stub edits pkg/ and tests/ in the private clone, then sleeps. Build the mission with templates.code_change(provider='codex'). SIGKILL the body while the stub sleeps. Assert: (a) the stub dies with the body (pdeathsig); (b) the restarted body records the commission as UNCERTAIN and opens exactly one RECONCILIATION request, with no blind re-dispatch; (c) after a signed DECISION reconcile_not_executed it re-commissions exactly once; (d) exactly one accepted commit lands on greg/<order> in the private clone, and the source repo is untouched; (e) worker.appraise passes and mission.appraised is VERIFIED. If worker.commission turns out to be retry_safe, that is itself a finding to report."
+     "next": "No credentials needed. Put a labelled test-double executable named `codex` on the supervised body's PATH; CliAgentWorker resolves it with shutil.which. The stub edits pkg/ and tests/ in the private clone, then sleeps. Build the mission with templates.code_change(provider='codex'). SIGKILL the body while the stub sleeps. Assert: (a) the stub dies with the body (pdeathsig); (b) the restarted body records the commission as UNCERTAIN and opens exactly one RECONCILIATION request, with no blind re-dispatch; (c) after a signed DECISION reconcile_not_executed it re-commissions exactly once; (d) exactly one accepted commit lands on greg/<order> in the private clone, and the source repo is untouched; (e) worker.appraise passes and mission.appraised is VERIFIED. If worker.commission turns out to be retry_safe, that is itself a finding to report.",
+     "closed_by": "tests/integration/test_mission_a_codex_worker_commit.py (BODY_VERIFIED, per-test key): `greg run` under supervisord with a labelled `codex` test double on its PATH, reached as the default PROVIDERS['codex'] through templates.code_change; SIGKILL while it sleeps: (a) it dies with the Body; (b) the supervisor-restarted Body records UNCERTAIN and one RECONCILIATION, no re-dispatch over ten ticks; (c) after a signed reconcile_not_executed (`greg decide`) exactly one re-commission under a new grant; (d) exactly one commit on greg/add-sub over the base in the private clone, equal to the evidence commit, and the source repo's refs, HEAD, status and files unchanged after the restart and at the end; (e) worker.appraise ACCEPTED, handoff names the branch, separate-process appraisal VERIFIED. worker.commission is not retry_safe (asserted from its manifest). No product code changed: the obligation was unproven, not broken. Finding: the template signs budget_usd equal to one run, so after an interrupted run is booked at its cap the re-commission stops for a second founder decision (cost exceeds budget); the test signs room for one retry. The double calls no model: a real Codex CLI run is not shown."
     },
     {
      "id": "G5",

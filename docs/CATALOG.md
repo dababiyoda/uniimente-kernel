@@ -260,10 +260,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/intents-polyintelligence-cortex-20260930.json`](collaboration/intents-polyintelligence-cortex-20260930.json) | 2026-09-30 |  |
 | [`collaboration/intent-records-kimi-0027-0028.json`](collaboration/intent-records-kimi-0027-0028.json) |  |  |
 
-### Handoff (7)
+### Handoff (8)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/HANDOFF-GREG-RECONCILIATION-2026-10-28.md`](collaboration/HANDOFF-GREG-RECONCILIATION-2026-10-28.md) | 2026-10-28 | Handoff: GREG reconciliation session, 2026-09-30 to 2026-10-28 |
 | [`collaboration/HANDOFF-BOUNDED-BODY-MEMORY-2026-10-28.md`](collaboration/HANDOFF-BOUNDED-BODY-MEMORY-2026-10-28.md) | 2026-10-28 | Handoff: bounded body memory and ARM Chromebook engines (2026-10-28) |
 | [`collaboration/INTEGRATION-196-HANDOFF-2026-10-22.md`](collaboration/INTEGRATION-196-HANDOFF-2026-10-22.md) | 2026-10-22 | Integration candidate 2 (#196): handoff, 2026-10-22 |
 | [`collaboration/INTEGRATION-178-184-HANDOFF-2026-10-21.md`](collaboration/INTEGRATION-178-184-HANDOFF-2026-10-21.md) | 2026-10-21 | Integration of #178 into #184: handoff, 2026-10-21 |

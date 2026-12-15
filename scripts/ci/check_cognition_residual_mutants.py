@@ -30,6 +30,7 @@ CONSTRUCTION_DECISION = 'tests/unit/test_greg_construction_decision.py'
 ADVERSARIAL = 'tests/integration/test_greg_adversarial_machine.py'
 RECONCILIATION = 'tests/unit/test_greg_mission_reconciliation.py'
 RESERVATION = 'tests/unit/test_greg_reservation_release.py'
+BUILD_RESERVATION = 'tests/unit/test_greg_genesis_build_reservation.py'
 MUTANTS = [
  ('a construction answer is never settled', 'greg/cognition/settlement.py',
   'built = _constructed(receipt, constructed) if compiled is None else None', 'built = None',
@@ -412,6 +413,31 @@ MUTANTS = [
   'settled.update(cost_cap_usd=worst, provider_reported_usd=None, spend_basis="signed_cap: " + (',
   'test_a_receipted_interrupt_carries_its_provider_report_into_the_settlement[reconcile_not_executed]',
   RECONCILIATION),
+    # PR #184 96c7859e, carried onto the line: H.G4 overspend, appraiser re-derivation, billed build settlement
+    ('a receipted report over the cap is booked at the cap', 'greg/missions.py',
+     '    if booked and reported is not None and reported > worst + 1e-9:\n',
+     '    if False:\n',
+     'test_a_receipted_interrupt_that_reported_spending_over_its_cap_books_what_it_reported', RECONCILIATION),
+    ('the appraiser takes the engine reconciliation booking as given', 'greg/appraisal.py',
+     '                if cost < required - 1e-9:\n',
+     '                if False:\n',
+     'test_the_appraiser_refutes_a_closure_that_released_a_metered_not_executed_cap_and_retried', RECONCILIATION),
+    ('the appraiser does not count a not-executed booking as spend so far', 'greg/appraisal.py',
+     '                if action["status"] != "DONE":\n                    spent += cost\n                    continue\n',
+     '                if action["status"] != "DONE":\n                    continue\n',
+     'test_the_appraiser_counts_a_kept_reconciliation_booking_as_spend_so_far', RECONCILIATION),
+    ('a billed build failure is not a settlement', 'greg/genesis.py',
+     'SETTLES_BUILD = ("genesis.built", "genesis.unbuilt", "genesis.build_failed")',
+     'SETTLES_BUILD = ("genesis.built", "genesis.build_failed")',
+     'test_a_billed_failure_survives_a_kill_between_its_two_records_and_the_budget_bounds_the_next_call', BUILD_RESERVATION),
+    ('the mission book keeps a billed failure reserved', 'greg/missions.py',
+     '                payer.reserved.pop(("genesis", data["deficit_id"], data.get("build")), None)\n            return',
+     '                if kind == "genesis.built":\n                    payer.reserved.pop(("genesis", data["deficit_id"], data.get("build")), None)\n            return',
+     'test_a_billed_failure_survives_a_kill_between_its_two_records_and_the_budget_bounds_the_next_call', BUILD_RESERVATION),
+    ('an unused off-turn billed failure drops its bill', 'greg/genesis.py',
+     '            if getattr(exc, "cost_usd", None):\n                self.journal.record("genesis.unbuilt"',
+     '            if False:\n                self.journal.record("genesis.unbuilt"',
+     'test_an_unused_off_turn_billed_failure_books_its_bill_before_its_failure_so_a_kill_keeps_it', BUILD_RESERVATION),
 ]
 
 

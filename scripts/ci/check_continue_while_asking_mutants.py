@@ -11,6 +11,7 @@ TESTS = "tests/unit/test_greg_continue_while_asking.py"
 REPAIRS = f"{TESTS}::test_while_the_founder_decides_an_unpulled_mission_repairs_its_other_check_in_cone"
 CADENCE = f"{TESTS}::test_the_independent_work_keeps_the_missions_cadence"
 ATTACH = f"{TESTS}::test_while_an_attach_is_asked_the_other_check_is_repaired_in_cone"
+NO_STRATEGY = f"{TESTS}::test_while_no_strategy_is_asked_a_check_that_breaks_later_is_repaired_in_cone"
 # the paid-move approval found this regression in development: a pushed slot left the approved move waiting a day
 PAID_APPROVE = ("tests/unit/test_greg_goal_gravity.py::"
                 "test_approving_a_goals_ask_for_a_paid_move_is_the_approval_the_mission_runs")
@@ -23,6 +24,9 @@ MUTANTS = [
      ATTACH),
     ("a capability blocker no longer names the strategy it holds", "greg/missions.py",
      '                                         action_id=spec.get("action_id"))\n', ')\n', ATTACH),
+    ("an open NO_STRATEGY ask idles a check that broke after it (watch only waits or withdraws)", "greg/missions.py",
+     '        newly = (failing - set(m.blocker["failing_checks"]) - set(self.sensor_errors)) if waiting_on else set()\n',
+     '        newly = set()\n', NO_STRATEGY),
     ("an unpulled pass is due on every tick", "greg/missions.py",
      "        if not last:\n            return True\n", "        return True\n", CADENCE),
     ("unpulled passes share one record key, so only the first is ever timed", "greg/missions.py",

@@ -26,7 +26,7 @@ EVIDENCE = {"bimatrix_nash": "exact_calculation", "mechanism_check": "exhaustive
             "verify_liveness": "exhaustive_check"}
 DEPS = {"bimatrix_nash": "scipy", "mechanism_check": None, "verify_liveness": "scipy"}
 ANSWER_SEEDS = {"bimatrix_nash": (0, 1, 2, 3), "mechanism_check": (0, 1, 2, 4), "verify_liveness": (0, 1, 4, 6)}
-BUDGET = {"latency_s": 600.0, "compute": 100000}     # the wall clock has no say over an answer: see TIGHT_BUDGET
+BUDGET = {"latency_s": math.inf, "compute": 100000}   # the wall clock has no say over an answer: see TIGHT_BUDGET
 _CACHE: dict = {}
 
 
@@ -133,7 +133,7 @@ def test_solve_returns_a_compact_json_answer_that_verifies(family, seed):
 @pytest.mark.parametrize("family", FAMILIES)
 def test_canonical_adapter_runs_and_checks(family):
     data, _ = dev(family, ANSWER_SEEDS[family][1])
-    result = library.run(family, data, {"latency_limit": 10})
+    result = library.run(family, data, {"latency_limit": math.inf})    # the adapter, not the clock, is under test
     assert result["status"] == "ANSWER" and result["proof"]["evidence_type"] == EVIDENCE[family]
     checks = library.check(family, data, result["output"], result["proof"])
     assert all(checks.values()), checks

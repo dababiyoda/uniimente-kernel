@@ -137,3 +137,43 @@ def test_an_installed_binary_verified_before_a_kill_is_re_verified_and_registere
         assert any(r[0] == "installed_software" and "re-verified: passed" in r[1] for r in routes), routes
         assert ("installed_software", "acquired", cid) in routes, routes
         assert body.registry.state[cid] == "ATTACHED"
+        first, again = [e.payload for e in body.journal.replay("genesis.verified") if e.payload["capability_id"] == cid]
+        sha = body.registry.manifests[cid].provenance["binary_sha256"]
+        assert "binary_sha256" not in first                     # the record that names no binary
+        assert again["passed"] is True and again["binary_sha256"] == sha and again["reverified_after"]
+
+
+def test_a_failed_re_verification_supersedes_the_earlier_pass_and_is_not_re_run(tmp_path, monkeypatch):
+    """A binary that no longer passes after the restart is recorded as failed for this exact file; the newest
+    record decides, so later formations on the deficit skip it instead of running the oracle each time."""
+    if __import__("shutil").which("wc") is None:
+        pytest.skip("wc not installed")
+    from greg import genesis as genesis_mod
+    home, key, body_id, _ = make_body(tmp_path)
+    draft = tmp_path / "draft.txt"
+    draft.write_text("one two three\n")
+    drop(home, signed(key, body_id, "MISSION", word_limit(file=draft, max_words=10, workspace_root=home / "work")))
+    clock = Clock()
+    real = _kill_before_package_registration(monkeypatch, "binary_name", "wc")
+    with pytest.raises(Killed):
+        with Body(home, clock=clock) as body:
+            body.boot()
+            body.tick()
+    monkeypatch.setattr(Journal, "record", real)
+    runs = []
+
+    def failing(self, function, candidate, binary, seed, manifest, vectors=None, spec=None):
+        runs.append(candidate.binary_name)
+        return False, {"cases": 1, "failures": [{"case": "changed", "got": "0", "expected": "3"}]}
+
+    monkeypatch.setattr(genesis_mod.Genesis, "_verify", failing)
+    cid = "acquired.text.wordcount.wc"
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(4):
+            body.tick()
+            clock.advance(31)
+        records = [e.payload for e in body.journal.replay("genesis.verified") if e.payload["capability_id"] == cid]
+        assert [r["passed"] for r in records] == [True, False] and records[-1]["binary_sha256"]
+        assert runs == ["wc"]                                   # re-verified once, then the failed record stands
+        assert cid not in body.registry.state

@@ -1431,6 +1431,17 @@ class Genesis:
                                 f"outage ({str(exc)[:200]})", None)
                 raise
             if unregistered:
+                # The re-verification is evidence about this exact binary: its own fact, keyed by the binary's hash,
+                # so the registered binary cites it and a failed re-run supersedes the earlier pass.
+                binary_sha256 = manifest.provenance["binary_sha256"]
+                self.journal.record("genesis.verified", {"deficit_id": deficit_id,
+                                                         "capability_id": manifest.capability_id,
+                                                         "passed": passed, "report": report,
+                                                         "binary_sha256": binary_sha256,
+                                                         "reverified_after": "qualified but not registered "
+                                                                             "(the body stopped between the writes)",
+                                                         "verifier": "frozen oracle, independent of candidate"},
+                                    key=[deficit_id, manifest.capability_id, "reverified", binary_sha256])
                 self._route(deficit_id, "installed_software", f"{candidate.binary_name} was verified earlier on this "
                             f"deficit but not registered; re-verified: {'passed' if passed else 'failed'} "
                             f"({len(report.get('failures', []))} failures)", manifest.capability_id)

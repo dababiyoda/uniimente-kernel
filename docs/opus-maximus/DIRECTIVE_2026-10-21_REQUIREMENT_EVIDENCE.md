@@ -24,8 +24,8 @@ The directive asks for "one requirement-to-evidence table covering every section
 |---|---|
 | Full suite (`python -m pytest -q`) | {{FULL}} |
 | Both whole-machine proofs and the hostile cases, with the real organs at the CI pins (DALEOBANKS `667439f`, WealthMachineIntelligence `ec82b80`) and bubblewrap usable | {{PROOFS}} |
-| Mutation gates (eight CI scripts) | {{MUTANTS}} |
-| Adversarial matrix observed run, regenerated | {{MATRIX}} |
+| Mutation gates (eight CI scripts) | All eight exited 0, every mutant caught: cortex 135, residual cognition 106, worker appraisal 16, GREG cognition 6, native cognition 4, pipeline 3, cognition budget 3, WASM lifecycle 1 (274 in all). Run in a separate worktree at `0202d45` product code |
+| Adversarial matrix observed run, regenerated | `scripts/observe_adversarial_matrix.py` at `70bce1b` with the live organs: 150 passed, 0 failed, 0 skipped (the previous record had 143 at `74b1ff9`) |
 
 **CI.** On `0202d45`, CI was green on all nine jobs. Job 8 ran 105 passed, 0 skipped. That is PR #333's record, not this session's run.
 

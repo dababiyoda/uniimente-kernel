@@ -163,6 +163,12 @@ OSS_MUTANTS = [
     ("a package qualified before a kill is re-qualified instead of registered from its record", "greg/genesis.py",
      '            if prior is not None:\n                # Qualified on this deficit',
      '            if False:\n                # Qualified on this deficit'),
+    ("a willing builder is commissioned before the installed package route (S21.A2)", "greg/genesis.py",
+     "            found = self._package_route(mission, function, spec, deficit_id, seed, repair, now)\n"
+     "            if found is not False:\n                return found\n            return self._builder_route(",
+     "            found = False if self.builder is not None else "
+     "self._package_route(mission, function, spec, deficit_id, seed, repair, now)\n"
+     "            if found is not False:\n                return found\n            return self._builder_route("),
     ("a binary re-verified after a kill leaves no evidence record of its own", "greg/genesis.py",
      '                                    key=[deficit_id, manifest.capability_id, "reverified", binary_sha256])',
      '                                    key=[deficit_id, manifest.capability_id]) if False else None'),

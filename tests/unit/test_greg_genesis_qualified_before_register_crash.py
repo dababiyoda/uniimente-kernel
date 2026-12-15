@@ -177,3 +177,52 @@ def test_a_failed_re_verification_supersedes_the_earlier_pass_and_is_not_re_run(
         assert [r["passed"] for r in records] == [True, False] and records[-1]["binary_sha256"]
         assert runs == ["wc"]                                   # re-verified once, then the failed record stands
         assert cid not in body.registry.state
+
+
+# -- S21.A2: an installed package serves before any builder is commissioned ------------------------------------
+
+def _with_build_contract(spec):
+    """The same signed mission, plus a founder-frozen contract and build budget: a builder could be paid."""
+    from greg import genesis as genesis_mod
+    function = "graph.shortest_path"
+    spec["capability_specs"] = [{
+        "function": function, "description": genesis_mod.CATALOG[function]["description"],
+        "returns": "the shortest distance", "output_field": "distance",
+        "examples": [{"input_text": "a b 1", "expected": 1}],
+        "held_out": [{"input_text": f"a b {n}", "expected": n} for n in (2, 3, 5, 8)], "build_budget_usd": 1.0}]
+    spec["light_cone"]["budget_usd"] = 1.0
+    spec["light_cone"]["capabilities"] = sorted(set(spec["light_cone"]["capabilities"]) | {f"built.{function}.*"})
+    return spec
+
+
+@pytest.mark.parametrize("packages", ["installed", "absent"])
+def test_an_installed_package_is_acquired_before_a_willing_builder_is_commissioned(tmp_path, monkeypatch, packages):
+    """Acquire before building (S21.A2): with a builder attached and a signed build budget, the package route
+    serves the function and the builder is never called. The ablation removes the installed packages: the
+    same mission then commissions the builder, so the builder was really available to be skipped."""
+    from greg import builders
+    if packages == "absent":
+        monkeypatch.setattr(mechanisms, "installed", lambda name: None)
+    home, key, body_id, _ = make_body(tmp_path)
+    drop(home, signed(key, body_id, "MISSION",
+                      _with_build_contract(network_in_words(text=ROUTE, auto_attach=True))))
+    builder = builders.StaticBuilder("def run(text):\n    return int(text.split()[-1])\n", identity="would-build")
+    clock = Clock()
+    with Body(home, clock=clock, builder=builder) as body:
+        body.boot()
+        states = []
+        for _ in range(3):
+            states.append(body.tick()["missions"][0]["state"])
+            clock.advance(31)
+        routes = [(r, res) for r, res, _ in _routes(body)]
+        opened = body.journal.replay("deficit.opened")[0].payload
+        if packages == "installed":
+            assert builder.calls == [], routes                                   # acquired, never built
+            assert [r for r, _ in routes] == ["verified_detached", "existing_project", "installed_package"], routes
+            assert routes[-1] == ("installed_package", "acquired")
+            assert opened["search_order"].index("installed_package") < opened["search_order"].index("builder")
+            assert body.registry.state[CID] == "ATTACHED" and "ACHIEVED" in states, states
+        else:
+            assert len(builder.calls) == 1, routes                               # the builder was really there
+            assert [r for r, _ in routes][:3] == ["verified_detached", "existing_project", "installed_package"]
+            assert "builder" in [r for r, _ in routes]

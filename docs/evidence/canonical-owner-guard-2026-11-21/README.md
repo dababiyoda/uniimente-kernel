@@ -918,3 +918,8 @@ Reviewer `session_01TnTfFXr93jtNSzVD9SWeGx`, packet R2 from #96. Verdict: ADOPT,
 The reviewer's live probe now fails guard 4. An f-string *with* a placeholder still counts, because it evaluates code.
 
 **Ratchet attacks.** Reordered keywords, `hashlib.new`, explicit encodings, `bytes()`, the `update()` form and aliased imports were caught. `json.JSONEncoder(...).encode` remains a stated limit.
+
+**Second R2 review (session `session_01Wy6qJuxKgeiYK3xXXAE6QD`).** Composed on `df4414ec`: 146 passed, and 208/208 caught at that time.
+- `X.__setattr__("name", v)` and `X.__delattr__("name")` are now read as writes, like `setattr`/`delattr`. Two must-catch cases and one mutant cover them.
+- `setattr(*args)` (starred arguments) is a stated limit, with a control case.
+- Mutant gate after both reviews: **210/210 caught**. The two `_inert` mutants were rewritten for the new text.

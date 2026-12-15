@@ -28,7 +28,7 @@ The registry is ``function_owner_records`` in docs/collaboration/ARCHITECTURE-OW
    literal-key writes and the forms the older rules report (``_globals_uses``). So the statement the guards read is
    the one Python binds for the forms these rules read (the list below of forms they do not read is not complete).
    Python has other ways to rebind a name; among those the rules
-   do not read are: ``setattr`` or ``delattr`` with a computed name; ``sys.modules`` (``sys.modules[__name__]``, or
+   do not read are: ``setattr`` or ``delattr`` with a computed name or starred arguments (``setattr(*args)``); ``sys.modules`` (``sys.modules[__name__]``, or
    another module object put there); ``exec``; ``importlib.import_module``, ``__import__`` and ``runpy.run_path``; a
    module or class reached by assignment (``m = greg.body; m.send_signed = f``, ``_R = Relay; _R.send = f``), a
    consumer's name bound by assignment included (``send = send_signed``); a module or class reached through a
@@ -1052,6 +1052,14 @@ def _attribute_writes(tree: ast.Module) -> list[tuple[int, str, str]]:
             dotted = _dotted(node.args[0])
             if dotted:
                 out.append((node.lineno, f"{dotted}.{node.args[1].value}", ast.unparse(node)[:80]))
+            continue
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr in ("__setattr__", "__delattr__") and node.args
+              and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+              and _dotted(node.func.value)):
+            # ``teams.__setattr__("form", f)`` writes as ``setattr(teams, "form", f)`` does (review R2 of #341,
+            # session_01Wy6qJuxKgeiYK3xXXAE6QD)
+            out.append((node.lineno, f"{_dotted(node.func.value)}.{node.args[0].value}", ast.unparse(node)[:80]))
             continue
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "update"
               and _namespace_of(node.func.value)):
@@ -3705,6 +3713,9 @@ def test_a_registered_qualname_rebound_from_another_module_or_through_a_namespac
         "tools/class_method.py": "from greg.body import Relay\nRelay.send = print\n",
         "tools/class_through_module.py": "import greg.body as _b\n_b.Relay.reset = print\n",
         "tools/class_setattr.py": "from greg.body import Relay as _R\nsetattr(_R, 'send', print)\n",
+        # review R2 of #341: the dunder spelling of setattr/delattr
+        "tools/dunder_setattr.py": "import greg.body as _b\n_b.__setattr__('send_signed', print)\n",
+        "tools/dunder_delattr.py": "from greg.body import Relay as _R\n_R.__delattr__('send')\n",
         "greg/own.py": "class Loop:\n    def turn(self):\n        return 1\n\n\nLoop.helper = print\n",
     }
     controls = {   # none rebinds a registered object
@@ -3715,6 +3726,8 @@ def test_a_registered_qualname_rebound_from_another_module_or_through_a_namespac
         "tools/instance.py": "from greg.body import Relay\nrelay = Relay()\nrelay.send = print\n",
         # a stated limit: setattr with a computed name is not seen
         "tools/computed.py": "import greg.body as _b\nname = 'send_' + 'signed'\nsetattr(_b, name, print)\n",
+        # a stated limit (review R2 of #341): starred arguments are not read
+        "tools/starred.py": "import greg.body as _b\nsetattr(*(_b, 'send_signed', print))\n",
     }
     namespaces = {   # (c) a module holding a registered qualname binds a name to its own namespace
         "greg/ns_globals.py": OWNER_BODY + "_ns = globals()\n_ns['send_signed'] = print\n",

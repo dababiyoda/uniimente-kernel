@@ -55,6 +55,12 @@ class Proposal:
     expected_outcome: str
     context: dict = field(default_factory=dict)
     proposal_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    # CONTRADICTION-0003, Option A: the preregistered probability that the
+    # action succeeds. Recorded in witness v2 and used ONLY for calibration.
+    # Policy never reads it: the evidence floor governs `evidence_confidence`,
+    # read as confidence that acting is well-founded and contained. None means
+    # no prediction was preregistered.
+    predicted_success_probability: float | None = None
 
 
 @dataclass

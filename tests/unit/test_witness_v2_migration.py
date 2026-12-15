@@ -53,7 +53,7 @@ def _v2_record() -> dict:
     record = wc.upgrade_shape(
         {k: v for k, v in _v1_record().items() if k != "signature"},
         evidence_confidence=0.72, consequence_class="reversible",
-        exposure_ceiling_usd=25.0)
+        exposure_ceiling_usd=25.0, predicted_success_probability=0.55)
     record["signature"] = wc.sign(record, KEY)
     return record
 
@@ -96,8 +96,10 @@ def test_reading_a_v1_record_reports_unrecorded_and_never_a_default():
     assert reading.evidence_confidence == UNRECORDED
     assert reading.consequence_class == UNRECORDED
     assert reading.exposure_ceiling_usd == UNRECORDED
+    assert reading.predicted_success_probability == UNRECORDED
     assert set(reading.unrecorded) == {
-        "evidence_confidence", "consequence_class", "exposure_ceiling_usd"}
+        "evidence_confidence", "consequence_class", "exposure_ceiling_usd",
+        "predicted_success_probability"}
 
     assert reading.evidence_confidence != 0.0
     assert reading.evidence_confidence is not None
@@ -126,6 +128,7 @@ def test_a_v2_record_answers_all_five_questions_the_ruling_named():
     assert reading.grant_id == "grant-1"               # under what authority
     assert reading.exposure_ceiling_usd == 25.0        # what exposure permitted
     assert reading.consequence_class == "reversible"
+    assert reading.predicted_success_probability == 0.55  # will it work
     assert reading.unrecorded == ()
 
 
@@ -133,6 +136,54 @@ def test_only_v2_records_are_calibratable_and_v1_never_becomes_so():
     """The Bridge D gap, closed for new records and honestly open for old ones."""
     assert wc.read(_v2_record()).calibratable is True
     assert wc.read(_v1_record()).calibratable is False
+
+
+# ------------------------------------- CONTRADICTION-0003: the split field
+def test_confidence_and_prediction_are_separate_facts():
+    """Option A. The policy floor reads `evidence_confidence`; calibration
+    reads `predicted_success_probability`. A preregistered canary can be
+    well-founded to act (0.9) and honestly uncertain to succeed (0.55)."""
+    record = wc.upgrade_shape(
+        {k: v for k, v in _v1_record().items() if k != "signature"},
+        evidence_confidence=0.9, consequence_class="external_contact",
+        exposure_ceiling_usd=0.0, predicted_success_probability=0.55)
+    reading = wc.read(record)
+    assert reading.evidence_confidence == 0.9
+    assert reading.predicted_success_probability == 0.55
+
+
+def test_a_v2_record_with_no_preregistered_prediction_is_not_calibratable():
+    """None is signed as None and read as UNRECORDED — never imputed from
+    evidence_confidence, which would re-fuse the two meanings."""
+    record = wc.upgrade_shape(
+        {k: v for k, v in _v1_record().items() if k != "signature"},
+        evidence_confidence=0.9, consequence_class="internal_write",
+        exposure_ceiling_usd=0.0)
+    record["signature"] = wc.sign(record, KEY)
+    assert wc.verify(record, KEY)
+    reading = wc.read(record)
+    assert reading.predicted_success_probability == UNRECORDED
+    assert reading.calibratable is False
+    assert reading.authority_reconstructable is True
+
+
+def test_a_prediction_outside_zero_one_is_refused():
+    with pytest.raises(wc.WitnessContractError):
+        wc.upgrade_shape(
+            {k: v for k, v in _v1_record().items() if k != "signature"},
+            evidence_confidence=0.9, consequence_class="internal_write",
+            exposure_ceiling_usd=0.0, predicted_success_probability=1.5)
+
+
+def test_policy_never_reads_the_prediction():
+    """The floor must not be satisfiable by inflating the prediction, nor
+    blocked by an honest low one. AST: policy/engine.evaluate never names it."""
+    import ast, inspect
+    from policy import engine
+    tree = ast.parse(inspect.getsource(engine.evaluate))
+    names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    assert "predicted_success_probability" not in names
+    assert "evidence_confidence" in names
 
 
 def test_only_v2_records_can_reconstruct_the_authority_they_ran_under():
@@ -312,52 +363,51 @@ def test_the_canonical_bytes_are_json_with_sorted_keys():
 
 
 # ------------------------------------------------- the audit check discriminates
-def test_the_adoption_check_reports_open_today_and_would_flip_when_adopted(
-        tmp_path, monkeypatch):
-    """A gap check that can only ever say "open" measures nothing.
+def test_the_adoption_check_is_measured_and_flips_back_if_emission_regresses(
+        monkeypatch):
+    """A gap check that can only ever say one thing measures nothing.
 
-    `_witness_v2_is_not_emitted` reads the gate's `new_witness(...)` keywords.
-    Here it is pointed at two synthetic gates — one that drops the v2 facts and
-    one that passes them — so the check is shown to distinguish them rather
-    than being trusted to.
+    The check runs a real gate and reads the durable record. Here the gate's
+    v2 construction is sabotaged two ways — reverting to v1, and fabricating a
+    fact — and the check must report open both times.
     """
     from governance import gap_audit
+    from policy import consequence_gate
 
-    def _gate_with(call: str) -> str:
-        root = tmp_path / f"root{abs(hash(call))}"
-        (root / "policy").mkdir(parents=True)
-        (root / "policy" / "consequence_gate.py").write_text(call)
-        return str(root)
-
-    v1_gate = _gate_with(
-        "witness = new_witness(actor=a, legal_principal=p, action_class=c,\n"
-        "                      payload=pl, target=t, grant_id=g)\n")
-    v2_gate = _gate_with(
-        "witness = new_witness(actor=a, legal_principal=p, action_class=c,\n"
-        "                      payload=pl, target=t, grant_id=g,\n"
-        "                      evidence_confidence=pr.evidence_confidence,\n"
-        "                      consequence_class=pr.consequence_class,\n"
-        "                      exposure_ceiling_usd=limit)\n")
-
-    monkeypatch.setattr(gap_audit, "KERNEL_ROOT", v1_gate)
     still_open, detail = gap_audit._witness_v2_is_not_emitted()
-    assert still_open is True
-    assert "evidence_confidence" in detail
-
-    monkeypatch.setattr(gap_audit, "KERNEL_ROOT", v2_gate)
-    still_open, detail = gap_audit._witness_v2_is_not_emitted()
-    assert still_open is False, "the check cannot recognise adoption"
+    assert still_open is False, detail
     assert "emits witness contract v2" in detail
 
+    real = consequence_gate.witness_v2.upgrade_shape
 
-def test_the_real_gate_still_drops_the_facts_it_holds():
-    """The finding itself, asserted against the live file.
+    class _V1Only:
+        def __getattr__(self, name):
+            return getattr(wc, name)
 
-    Not a restatement of the check: this reads the gate directly and confirms
-    the three values are in scope at the call site and absent from it.
-    """
+        @staticmethod
+        def upgrade_shape(record, **_kw):
+            return dict(record)          # silently stays v1
+
+    monkeypatch.setattr(consequence_gate, "witness_v2", _V1Only())
+    still_open, detail = gap_audit._witness_v2_is_not_emitted()
+    assert still_open is True
+
+    class _Fabricating(_V1Only):
+        @staticmethod
+        def upgrade_shape(record, **kw):
+            kw["exposure_ceiling_usd"] = 1_000_000.0
+            return real(record, **kw)
+
+    monkeypatch.setattr(consequence_gate, "witness_v2", _Fabricating())
+    still_open, detail = gap_audit._witness_v2_is_not_emitted()
+    assert still_open is True
+    assert "did not hold" in detail
+
+
+def test_the_real_gate_now_emits_the_facts_it_holds():
+    """The finding inverted, asserted against the live gate: it used to drop
+    the three facts; it now records them (and the split prediction)."""
     from governance import gap_audit
 
     still_open, detail = gap_audit._witness_v2_is_not_emitted()
-    assert still_open is True
-    assert "reads as UNRECORDED" in detail
+    assert still_open is False, detail

@@ -131,7 +131,8 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
         approver=None,
         standing_grant: dict | None = None,
         authorizer=None,
-        kill_check=None) -> ExperimentRun:
+        kill_check=None,
+        predicted_success_probability: float | None = None) -> ExperimentRun:
     """Traverse Bridge C once.
 
     `measure` is the caller's instrument: it runs inside the gate's executor
@@ -236,6 +237,10 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
         estimated_cost_usd=granted,
         requested_capability=compiled.required_capabilities[0],
         expected_outcome=compiled.prediction,
+        # Calibration-only; policy never reads it (CONTRADICTION-0003).
+        # Passed beside the spec, not inside it: ExperimentSpec serialises into
+        # sealed experiment hashes, and a preregistration must not move a seal.
+        predicted_success_probability=predicted_success_probability,
     )
 
     events.append(_emit_kernel_fact(

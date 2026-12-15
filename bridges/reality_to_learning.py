@@ -203,14 +203,16 @@ def clean_verified_outcomes(ledger: EvidenceLedger) -> int:
 #: effective exposure ceiling, all covered by the signature. What remains is
 #: adoption, and the gap is rewritten to say so rather than closed: a contract
 #: nothing writes produces no pairs, exactly as before.
+#: AMENDED 2026-12-15: the gate emits witness v2, and CONTRADICTION-0003 was
+#: resolved by splitting the field. Calibration now joins outcomes to
+#: `predicted_success_probability`, never to the policy-floor quantity.
 CALIBRATION_GAP = (
-    "Witness contract v2 records evidence_confidence, but no v2 witness has "
-    "been written: policy/consequence_gate.py is a sealed continuity artifact "
-    "(pinned in evolution/repair/spec.CONTINUITY_ARTIFACT_SHA256) and still "
-    "calls the v1 constructor, dropping the consequence_class and "
-    "evidence_confidence its own Proposal already carries. Every historical "
-    "record is v1 and reads as UNRECORDED, never as zero. See "
-    "docs/deliberations/CONTRADICTION-0002-continuity-baseline.md."
+    "RESIDUAL. The gate emits witness v2 carrying predicted_success_probability "
+    "when the proposer preregistered one, so the join below can produce pairs. "
+    "Historical v1 records, and v2 records with no preregistered prediction, "
+    "read as UNRECORDED and are skipped, never imputed. No externally verified "
+    "outcome exists yet (clean_verified_outcomes = 0), so no real calibration "
+    "curve exists either: the mechanism is live, the evidence is not."
 )
 
 
@@ -244,7 +246,16 @@ def predicted_versus_realized(ledger: EvidenceLedger) -> list[tuple[float, bool]
         reading = witness_v2.read(witness)
         if not reading.calibratable:
             continue
-        pairs.append((float(reading.evidence_confidence),
+        # Only reality grades a prediction. Found 2026-12-15, the first time
+        # this join produced pairs: the gate also writes an outcome for every
+        # committed action, recorded_by the ACTOR and `internally_observed`.
+        # Admitting it would let an actor grade its own preregistered
+        # prediction — a perfect-calibration machine. Excluded on both counts.
+        if outcome.get("validation_status") != EXTERNALLY_VERIFIED:
+            continue
+        if outcome.get("recorded_by") in ("", None, reading.actor):
+            continue
+        pairs.append((float(reading.predicted_success_probability),
                       outcome.get("result_class") in POSITIVE))
     return pairs
 

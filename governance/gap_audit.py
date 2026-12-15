@@ -254,40 +254,66 @@ def _asymmetric_identity_is_not_adopted() -> tuple[bool, str]:
 def _witness_v2_is_not_emitted() -> tuple[bool, str]:
     """GAP-BRIDGE-D-001 / G-001 after the migration: is v2 actually written?
 
-    The contract exists (`provenance/witness_v2.py`) and both bridges read it.
-    Whether the institution can answer "how confident were we, under what
-    exposure" depends entirely on whether the gate EMITS it — and the gate is a
-    sealed continuity artifact, so it still calls the v1 constructor.
-
-    Checked at the one place it can be settled: the `new_witness(...)` call in
-    `policy/consequence_gate.py`. If its keywords carry the v2 facts, the gap is
-    closed; if not, every witness in the ledger is v1 regardless of how complete
-    the contract module is. Deliberately not satisfied by the contract merely
-    existing — that is the proxy failure `_SUPERSEDED_ASYMMETRIC_PRIMITIVES`
-    records.
+    AMENDED 2026-12-15. This used to read the keywords of the gate's
+    `new_witness(...)` call — a proxy for emission. It is now measured: a
+    real gate, over a throwaway in-memory ledger, runs one internal_write
+    action with an inert executor, and the durable witness it wrote is read
+    back. Open unless that record is contract v2, its signature verifies, and
+    its v2 facts equal the values the proposal and grant actually held
+    (presence alone would accept fabricated values).
     """
-    gate = os.path.join(KERNEL_ROOT, "policy", "consequence_gate.py")
     try:
-        with open(gate, encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-    except OSError:
-        return True, "policy/consequence_gate.py is unreadable"
+        from compiler.ucl_compiler import compile_constitution
+        from identity.machine_passport import PassportRegistry
+        from policy.consequence_gate import ConsequenceGate
+        from policy.engine import Proposal
+        from provenance import witness_v2
+        from provenance.commit_witness import WitnessSigner
+        from provenance.ledger import EvidenceLedger
 
-    required = {"evidence_confidence", "consequence_class", "exposure_ceiling_usd"}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        name = node.func.id if isinstance(node.func, ast.Name) else (
-            node.func.attr if isinstance(node.func, ast.Attribute) else "")
-        if name != "new_witness":
-            continue
-        passed = {kw.arg for kw in node.keywords if kw.arg}
-        missing = sorted(required - passed)
-        if not missing:
-            return False, "the gate now emits witness contract v2"
-        return True, (f"the gate calls new_witness without {missing}; every "
-                      "witness in the ledger is v1 and reads as UNRECORDED")
-    return True, "no new_witness call found in the gate"
+        compiled = compile_constitution(KERNEL_ROOT)
+        passports = PassportRegistry()
+        ledger = EvidenceLedger(compiled.constitution_hash)
+        signer = WitnessSigner(env="development")
+        gate = ConsequenceGate(compiled=compiled, passports=passports,
+                               ledger=ledger, signer=signer)
+        actor = passports.issue(
+            kind="agent", creator="alfonso", owner_organ="uniimente-kernel",
+            legal_principal="alfonso_lopez", declared_capabilities=["audit.probe"],
+            budget_ceiling_usd=0.0, consequence_class="internal_write")
+        proposal = Proposal(
+            actor=actor.passport_id, legal_principal="alfonso_lopez",
+            action_class="audit.probe", objective="measure witness emission",
+            payload={"probe": True}, target="sandbox://gap-audit",
+            consequence_class="internal_write", evidence_confidence=0.81,
+            evidence_refs=["gap-audit"], estimated_cost_usd=0.0,
+            requested_capability="audit.probe", expected_outcome="probe",
+            predicted_success_probability=0.42)
+        grant = gate.grants.issue_single_action(proposal=proposal,
+                                                policy_version="1.0.0")
+        gate.run(proposal, executor=lambda p: {"observed_outcome": "probe"},
+                 standing_grant=grant)
+    except Exception as exc:  # an unrunnable probe proves nothing either way
+        return True, f"the emission probe could not run: {type(exc).__name__}: {exc}"
+
+    records = [r.payload for r in ledger.by_type("witness")]
+    if not records:
+        return True, "the probe action wrote no witness at all"
+    w = records[0]
+    if witness_v2.detect_version(w) != 2:
+        return True, ("the gate wrote a v1 witness; consequence_class, "
+                      "evidence_confidence and the exposure ceiling are dropped "
+                      "and every record reads as UNRECORDED")
+    if not signer.verify_record(w):
+        return True, "the gate wrote a v2-shaped witness whose signature does not verify"
+    expected = {"evidence_confidence": 0.81, "consequence_class": "internal_write",
+                "exposure_ceiling_usd": float(grant.get("spending_limit_usd", 0)),
+                "predicted_success_probability": 0.42}
+    wrong = {k: w.get(k) for k, v in expected.items() if w.get(k) != v}
+    if wrong:
+        return True, f"the gate wrote v2 with facts it did not hold: {wrong}"
+    return False, ("the gate emits witness contract v2: signed, with the "
+                   "proposal's own confidence, class, prediction and the grant's ceiling")
 
 
 def _routing_decision_is_untyped() -> tuple[bool, str]:
@@ -420,7 +446,10 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
      _asymmetric_identity_is_not_adopted),
     (26, "NOT ADOPTED: no bridge, gate or organ calls `mutual_tls`",
      _asymmetric_identity_is_not_adopted),
-    (30, "The Gate does not emit witness contract v2", _witness_v2_is_not_emitted),
+    # #30 witness-v2 row retired 2026-12-15: the gate emits v2, the check
+    # reported STALE, and the register entry was removed in the same change.
+    # `_witness_v2_is_not_emitted` is kept and still tested, so a regression
+    # to v1 emission is caught by `test_witness_v2_migration.py`.
     # The #25 RoutingDecision-typing check was retired 2026-08-22, the same way
     # #26 and #48 were: it reported the gap STALE, the register was corrected in
     # the same change, and a check whose subject no longer exists would report

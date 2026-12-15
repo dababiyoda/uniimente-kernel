@@ -242,8 +242,12 @@ def test_the_blockers_are_reported_and_none_can_be_cleared_here():
     assert "founder authorization" in joined
     assert "credential" in joined
     assert "network surface" in joined
-    # And the one the institution can still act on is named as such.
-    assert any("witness contract v2" in b for b in found)
+    # The one the institution could act on (witness v2 emission) is done and
+    # no longer listed; the floor is cleared by derived containment, and the
+    # reading that permits that is itself a listed founder decision.
+    assert not any("witness contract v2 is not emitted" in b for b in found)
+    assert not any("refuses this packet" in b for b in found)
+    assert any("reading B" in b and "ratification" in b for b in found)
 
 
 def test_the_packet_names_the_second_canary_rather_than_hiding_the_runner_up():

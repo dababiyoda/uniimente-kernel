@@ -1,6 +1,10 @@
 # CONTRADICTION-0003 — the confidence floor forbids an honest first canary
 
-**Status:** open. Reported, not resolved.
+**Status:** RESOLVED (mechanism) 2026-12-15 — Option A applied under the
+founder's execution order ("CONTRADICTION-0002 → CONTRADICTION-0003 → Witness
+v2 live emission → ..."). Reading B is applied to CANARY-0001 and **requires
+founder ratification at the GO/NO-GO** — see §8.
+**Original status (2026-08-23):** open. Reported, not resolved.
 **Found:** 2026-08-23, by running CANARY-0001's rehearsal through the real Gate.
 **Requires:** a founder decision. Policy floors are constitutional.
 
@@ -122,3 +126,38 @@ The refusal is preserved as the finding.
 `tests/integration/test_graduation_rehearsal.py::test_the_gate_refuses_the_honest_first_canary_and_that_is_the_finding`
 pins it, so if the floor or the prediction ever moves, the change is deliberate
 and visible rather than a quiet unblocking.
+
+## 8. Resolution (2026-12-15)
+
+**Option A — split the field. Applied.**
+
+- `policy.engine.Proposal.predicted_success_probability` (optional, default
+  `None`). `policy.engine.evaluate` never reads it — asserted by AST in
+  `test_policy_never_reads_the_prediction`.
+- Witness contract v2 carries it as a fifth added field, under the signature.
+  It was added *before the first v2 write*, so no v3 is needed.
+- `WitnessReading.calibratable` and Bridge D's join key on the prediction, not
+  on `evidence_confidence`. A v2 record with no preregistered prediction reads
+  `UNRECORDED` and is never imputed from the floor quantity.
+- Found while doing this: the join would have admitted the gate's own
+  `internally_observed` outcome (recorded by the actor) as a grade of the
+  actor's prediction. It now admits only `externally_verified` outcomes from
+  an observer other than the actor (`test_an_actor_cannot_grade_its_own_prediction`).
+
+**Reading B — what the floor reads for a preregistered canary. Applied to
+CANARY-0001, pending ratification.**
+
+`graduation.packet.containment_confidence()` derives the floor input from ten
+checkable predicates over the packet (zero budget, zero ceiling, revocable
+kill switch, rollback, digest reconciliation, distinct external verifier,
+preregistered kill and falsification criteria, declared identity, not
+self-authorized). It is the fraction that hold — 1.00 today — and weakening
+the packet drops it under the floor again (hostile test). The prediction stays
+**0.55**; the floor stays **0.70**. Neither number moved.
+
+**What still stops CANARY-0001** (`graduation.packet.blockers()`): founder
+authorization (ruling 8), a live DALEOBANKS credential, a public network
+surface, and ratification of reading B. The rehearsal now halts at the gate
+for the right reason — *no pre-existing founder-issued grant* — not the floor.
+
+**Option C was not used.** No exception mechanism exists.

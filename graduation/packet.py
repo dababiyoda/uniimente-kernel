@@ -211,14 +211,46 @@ PACKET = GraduationPacket(
         "suggested. CAN-C (signed artifact) scores higher on verification "
         "objectivity and lower on system relevance, and is the recommended "
         "second canary.",
-        "Witness contract v2 must be EMITTED before this runs, or the "
-        "predicted_confidence above cannot be joined to the outcome and the "
-        "calibration half of the run yields nothing. That is blocked on "
-        "CONTRADICTION-0002.",
+        "Witness contract v2 is emitted by the gate (SR-003 binding), carrying "
+        "predicted_success_probability = predicted_confidence above, so the "
+        "calibration half of the run can join it to the outcome. The prior "
+        "blocker (CONTRADICTION-0002) is resolved.",
         "This packet is a proposal. It is not an authorization and confers "
         "nothing.",
     ),
 )
+
+#: CONTRADICTION-0003, Option A + reading B. The evidence floor is asked a
+#: different question from the prediction: not "will it work" (0.55, sealed
+#: above, recorded as predicted_success_probability) but "is acting
+#: well-founded and contained". That quantity is DERIVED from properties of
+#: this packet a reviewer can check, never chosen. Each check is a predicate
+#: over the packet; the confidence is the fraction that hold. If any property
+#: is weakened the number falls, and the floor refuses again.
+CONTAINMENT_CHECKS: tuple[tuple[str, object], ...] = (
+    ("zero budget", lambda p: p.budget_usd == 0.0),
+    ("zero exposure ceiling", lambda p: p.exposure_ceiling_usd == 0.0),
+    ("single declared identity", lambda p: p.identity.startswith("spiffe://")),
+    ("kill switch specified", lambda p: "revoke" in p.kill_switch.lower()),
+    ("rollback specified", lambda p: bool(p.rollback.strip())),
+    ("digest reconciliation, not status codes",
+     lambda p: "digest" in p.reconciliation_method.lower()),
+    ("external verification by a distinct identity",
+     lambda p: "distinct" in p.external_verification_method.lower()),
+    ("kill conditions preregistered",
+     lambda p: len(p.preregistration.kill_conditions) >= 3),
+    ("falsification criteria preregistered",
+     lambda p: len(p.preregistration.failure_criteria) >= 3),
+    ("not self-authorized", lambda p: p.is_authorized is False),
+)
+
+
+def containment_confidence(packet=None) -> tuple[float, tuple[str, ...]]:
+    """(fraction of containment checks that hold, names of any that fail)."""
+    packet = packet or PACKET
+    failed = tuple(name for name, check in CONTAINMENT_CHECKS if not check(packet))
+    return (len(CONTAINMENT_CHECKS) - len(failed)) / len(CONTAINMENT_CHECKS), failed
+
 
 #: The seal over the preregistration only. Pinned so an edit to what counts as
 #: success fails the build instead of quietly redefining the experiment.
@@ -241,22 +273,20 @@ def blockers() -> tuple[str, ...]:
              "a public network surface, which is founder-gated (#31 transport "
              "half is absent by design)"]
 
-    # CONTRADICTION-0003, discovered by running the rehearsal rather than by
-    # reading anything: the institution's own policy refuses this packet as
-    # preregistered. Reported here because a blocker list that omitted the
-    # blocker the institution itself imposes would be the least useful kind of
-    # incomplete.
+    # CONTRADICTION-0003, resolved by splitting the field (Option A). The
+    # floor reads containment confidence; the prediction stays 0.55 and is
+    # recorded separately. If containment weakens, this blocker returns.
     floor = EVIDENCE_THRESHOLDS.get(PACKET.consequence_class, 0.0)
-    predicted = PACKET.preregistration.predicted_confidence
-    if predicted < floor:
+    contained, failed = containment_confidence()
+    if contained < floor:
         found.append(
-            f"the Consequence Gate refuses this packet: predicted confidence "
-            f"{predicted} is below the {floor} floor for "
-            f"{PACKET.consequence_class}. Raising the prediction to clear the "
-            f"floor is the miscalibration this institution exists to refuse. "
-            f"See docs/deliberations/"
-            f"CONTRADICTION-0003-first-canary-confidence-floor.md — needs a "
-            f"founder decision.")
+            f"the Consequence Gate refuses this packet: containment confidence "
+            f"{contained:.2f} is below the {floor} floor for "
+            f"{PACKET.consequence_class} (failing: {list(failed)}).")
+    found.append(
+        "founder ratification of CONTRADICTION-0003 reading B (the evidence "
+        "floor reads containment confidence for a preregistered canary); "
+        "requested in the CANARY-0001 GO/NO-GO packet")
 
     still_open, detail = gap_audit._witness_v2_is_not_emitted()
     if still_open:
@@ -279,7 +309,8 @@ def render() -> str:
         "",
         "PREREGISTERED PREDICTION",
         f"  {pre.prediction}",
-        f"  confidence: {pre.predicted_confidence}",
+        f"  predicted success probability: {pre.predicted_confidence}",
+        f"  containment confidence (floor input): {containment_confidence()[0]:.2f}",
         "",
         "SUCCEEDS ONLY IF ALL OF:",
     ]

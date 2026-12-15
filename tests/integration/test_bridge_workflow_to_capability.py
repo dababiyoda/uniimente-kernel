@@ -121,27 +121,56 @@ def test_no_caller_can_set_the_consequence_class_or_budget():
         assert banned not in params, f"extract() accepts {banned}"
 
 
-def test_the_envelope_matches_the_authority_the_actor_actually_held(ran):
+def test_the_envelope_is_the_authority_this_action_ran_under_not_the_standing_one(ran):
+    """Witness v2 is emitted, so the envelope is the EXERCISED authority.
+
+    Before the gate emitted v2 this test asserted the passport's standing
+    ceiling (5.0 USD), and GAP-BRIDGE-G-001 named that as an over-estimate.
+    The action actually ran under a grant whose ceiling was the proposal's
+    estimated cost — 0.0 here. A genome packaged from it may not claim more.
+    """
     ledger, action_id, passports, actor = ran
     held = passports.to_dict(actor)
+    witness = next(w.payload for w in ledger.by_type("witness"))
+    assert witness["witness_version"] == 2
 
     result = bridge_g.extract(ledger, action_id, passports=passports,
                               failure_modes=MODES)
 
-    assert result.genome.authority.max_consequence_class == held["consequence_class"]
-    assert result.genome.authority.budget_ceiling_usd == held["budget_ceiling_usd"]
+    assert result.authority_source == "witness"
+    assert result.genome.authority.max_consequence_class == witness["consequence_class"]
+    assert result.genome.authority.budget_ceiling_usd == witness["exposure_ceiling_usd"]
+    assert result.genome.authority.budget_ceiling_usd <= held["budget_ceiling_usd"]
     assert result.exercised_consequence_class == held["consequence_class"]
+
+
+def _as_historical_v1_ledger(ledger):
+    """A ledger holding the same action as a pre-v2 (v1) witness would.
+
+    Built by copying records into a fresh ledger with the v2 fields absent —
+    exactly what every witness written before the SR-003 gate change looks
+    like. The live ledger is never mutated.
+    """
+    from provenance import witness_v2
+    old = EvidenceLedger("probe-v1")
+    for rec in ledger.by_type("witness"):
+        old.append("witness", {k: v for k, v in rec.payload.items()
+                               if k not in witness_v2.V2_ADDED_FIELDS})
+    for rec in ledger.by_type("receipt"):
+        old.append("receipt", rec.payload)
+    return old
 
 
 def test_an_unresolvable_identity_refuses_rather_than_defaulting(ran):
     """An invented ceiling is worse than no capability.
 
-    The passport registry is the only authority source available, so when it
-    cannot answer, extraction stops. It must not fall back to `read_only`, to
-    zero, or to anything else that would look like a safe default while being a
-    fabricated authority claim.
+    For a historical v1 witness the passport registry is the only authority
+    source available, so when it cannot answer, extraction stops. It must not
+    fall back to `read_only`, to zero, or to anything else that would look like
+    a safe default while being a fabricated authority claim.
     """
     ledger, action_id, _, _ = ran
+    ledger = _as_historical_v1_ledger(ledger)
 
     class Empty:
         def to_dict(self, _passport_id):
@@ -221,18 +250,23 @@ def test_the_faster_or_cheaper_claim_is_explicitly_not_made(ran):
 
 # --- the gap this bridge found ------------------------------------------------
 
-def test_the_ledger_really_cannot_supply_the_authority_envelope(ran):
+def test_the_ledger_now_supplies_the_authority_envelope(ran):
     """GAP-BRIDGE-G-001, asserted against the records rather than the prose.
 
-    If someone widens the witness or starts recording the budget, this fails and
-    the bridge should be revisited to read from the ledger instead of the
-    passport — which is the point of pinning it.
+    This test used to assert the fields were ABSENT and said: "If someone
+    widens the witness ..., this fails and the bridge should be revisited to
+    read from the ledger instead of the passport." The witness was widened
+    (contract v2, emitted by the gate) and the bridge already reads it — see
+    `test_the_envelope_is_the_authority_this_action_ran_under_not_the_standing_one`.
     """
     ledger, action_id, _, _ = ran
 
     witness = ledger.by_type("witness")[0].payload
-    assert "consequence_class" not in witness
-    assert "budget_ceiling_usd" not in witness
+    assert witness["witness_version"] == 2
+    assert "consequence_class" in witness
+    assert "exposure_ceiling_usd" in witness
+    # The receipt still carries no budget: the ceiling lives once, signed,
+    # in the witness, not duplicated where it could disagree.
 
     receipt = ledger.by_type("receipt")[0].payload
     assert "budget_usd" not in receipt
@@ -245,18 +279,16 @@ def test_the_ledger_really_cannot_supply_the_authority_envelope(ran):
 
 
 def test_the_gap_is_named_in_the_module_not_only_in_a_commit_message():
-    """Still asserted after the v2 migration, with the vocabulary it now uses.
+    """Still asserted after v2 emission, with the vocabulary it now uses.
 
     The purpose is unchanged: a reader of this module must find the gap in the
-    module. What changed is that the gap is no longer "the fields do not exist"
-    but "the fields exist and nothing writes them", so the text names the
-    concrete fields and the reason adoption is blocked.
+    module. The gap is now residual — historical v1 records only — and the
+    text must say that, and say which source a v1 extraction falls back to.
     """
     gap = bridge_g.GAP_BRIDGE_G_001
     assert "consequence_class" in gap
     assert "exposure_ceiling_usd" in gap
-    # The gap must say why it is still open, not merely that it is.
-    assert "CONTRADICTION-0002" in gap
+    assert "RESIDUAL" in gap and "v1" in gap
     assert "actor_passport" in gap, (
         "the fallback is an over-estimate and the gap text must say which "
         "source a reader is actually looking at"

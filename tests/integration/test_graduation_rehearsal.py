@@ -102,37 +102,75 @@ def test_the_unauthorized_canary_does_not_reach_a_receipt_by_default(wired):
     assert result.halted_at == "gate"
 
 
-def test_the_gate_refuses_the_honest_first_canary_and_that_is_the_finding():
-    """CONTRADICTION-0003, pinned so it cannot be quietly unblocked.
+def test_the_prediction_stays_honest_and_the_floor_reads_containment():
+    """CONTRADICTION-0003, resolved by splitting the field — and still pinned.
 
-    The packet preregisters 0.55 — the honest prior for a first integration that
-    has never run. `policy.engine.EVIDENCE_THRESHOLDS` requires 0.70 for
-    external_contact. Both are defensible and together they make an honestly
-    predicted first canary unauthorizable, which is a bootstrap: confidence
-    comes from calibration, calibration comes from external outcomes, external
-    outcomes require acting externally.
+    This test used to assert the honest 0.55 was refused by the 0.70 floor,
+    and said: "If the floor was lowered or the field was split under
+    CONTRADICTION-0003, update this test deliberately." The field was split.
 
-    The single most tempting edit in this repository is 0.55 -> 0.71. It would
-    turn the rehearsal green in one character and would be the institution
-    lying to itself about its first external act, in the exact place the whole
-    apparatus exists to prevent.
-
-    This test exists so that moving either number is deliberate and visible.
-    See docs/deliberations/CONTRADICTION-0003-first-canary-confidence-floor.md.
+    What it pins now: the prediction is STILL 0.55 (not raised), the floor is
+    STILL 0.70 (not lowered), and the floor is cleared only by a containment
+    confidence DERIVED from checkable packet properties.
     """
+    from graduation.packet import CONTAINMENT_CHECKS, containment_confidence
     from policy.engine import EVIDENCE_THRESHOLDS
 
-    predicted = PACKET.preregistration.predicted_confidence
     floor = EVIDENCE_THRESHOLDS[PACKET.consequence_class]
-
-    assert predicted < floor, (
-        "the predicted confidence now clears the floor. If the floor was "
-        "lowered or the field was split under CONTRADICTION-0003, update this "
-        "test deliberately. If the prediction was raised to clear the gate, "
-        "that is the miscalibration this institution exists to refuse."
-    )
     assert floor == 0.7
-    assert predicted == 0.55
+    assert PACKET.preregistration.predicted_confidence == 0.55
+    assert PACKET.preregistration.predicted_confidence < floor
+
+    contained, failed = containment_confidence()
+    assert failed == () and contained == 1.0
+    assert len(CONTAINMENT_CHECKS) >= 10
+
+
+def test_weakening_containment_drops_the_floor_input_and_the_gate_refuses_again():
+    """Hostile control: the containment number cannot be kept high by fiat.
+    Give the canary a budget and an exposure ceiling and a lost kill switch,
+    and the derived confidence falls under the floor."""
+    from dataclasses import replace
+    from graduation.packet import containment_confidence
+    from policy.engine import EVIDENCE_THRESHOLDS
+
+    weakened = replace(PACKET, budget_usd=50.0, exposure_ceiling_usd=500.0,
+                       kill_switch="none", rollback=" ",
+                       reconciliation_method="trust the 200 response")
+    contained, failed = containment_confidence(weakened)
+    assert contained < EVIDENCE_THRESHOLDS[PACKET.consequence_class]
+    assert "zero budget" in failed and "kill switch specified" in failed
+
+
+def test_the_rehearsal_records_both_numbers_separately(wired):
+    """Driven to a witness with a TEST-issued grant on a rehearsal target and
+    an inert executor — this test stands in for policy, not for the founder,
+    and nothing leaves the process. The signed v2 witness carries the honest
+    prediction for calibration and the containment score for the floor, never
+    one in place of the other. CVO stays 0."""
+    gate, ledger, actor = wired
+    result = rehearse(
+        gate=gate, actor=actor, legal_principal="alfonso_lopez", target=TARGET,
+        authorizer=lambda p: gate.grants.issue_single_action(
+            proposal=p, policy_version="1.0.0"))
+    witnesses = [r.payload for r in ledger.by_type("witness")]
+    assert witnesses, result.reason
+    for w in witnesses:
+        assert w["witness_version"] == 2
+        assert w["predicted_success_probability"] == 0.55
+        assert w["evidence_confidence"] == 1.0
+        assert w["consequence_class"] == "external_contact"
+        assert w["exposure_ceiling_usd"] == 0.0
+    assert clean_verified_outcomes(ledger) == 0
+
+
+def test_with_the_floor_resolved_the_only_gate_blocker_is_founder_authority(wired):
+    """The rehearsal now halts at the gate for the reason that SHOULD stop an
+    unauthorized external act: no pre-existing (founder-issued) grant."""
+    result, _ = _run(wired)
+    assert result.completed is False and result.halted_at == "gate"
+    assert "pre-existing grant" in result.reason
+    assert "floor" not in result.reason
 
 
 # ------------------------- the assertion the whole packet exists to protect

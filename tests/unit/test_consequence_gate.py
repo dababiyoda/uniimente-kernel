@@ -245,18 +245,33 @@ def test_witness_proves_the_exact_sentence(stack):
     assert witness["constitution_hash"].startswith("sha256:") # this exact law
     assert witness["evidence_refs"]                           # this exact evidence
     assert witness["expected_outcome"] == "draft queued"      # this exact result
-    from provenance.commit_witness import CommitWitness
-    w = CommitWitness(**witness)
-    assert gate.signer.verify(w)                              # proof remains valid
+    assert witness["witness_version"] == 2                    # contract v2
+    assert witness["consequence_class"] == "external_contact"         # this exact class
+    assert witness["evidence_confidence"] == 0.9                       # how sure
+    assert witness["exposure_ceiling_usd"] is not None        # this exact exposure
+    assert gate.signer.verify_record(witness)                 # proof remains valid
 
 
 def test_witness_tamper_detected(stack):
     gate, passports, ledger, actor, _ = stack
     rec = authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
     witness = [r for r in ledger.by_type("witness")][0].payload
+    assert gate.signer.verify_record(witness)
     witness["expected_outcome"] = "forged outcome"
-    from provenance.commit_witness import CommitWitness
-    assert not gate.signer.verify(CommitWitness(**witness))
+    assert not gate.signer.verify_record(witness)
+
+
+def test_witness_v2_fields_are_signed_and_cannot_be_stripped(stack):
+    """The v2 facts are under the signature, and the record cannot be
+    laundered into an apparently-valid v1 record by dropping them."""
+    from provenance import witness_v2
+    gate, passports, ledger, actor, _ = stack
+    authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
+    witness = dict([r for r in ledger.by_type("witness")][0].payload)
+    raised = dict(witness, exposure_ceiling_usd=witness["exposure_ceiling_usd"] + 1000)
+    assert not gate.signer.verify_record(raised)
+    stripped = {k: v for k, v in witness.items() if k not in witness_v2.V2_ADDED_FIELDS}
+    assert not gate.signer.verify_record(stripped)
 
 
 def test_no_approver_pending_human_expires(stack):

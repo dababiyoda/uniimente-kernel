@@ -84,6 +84,12 @@ V2_ADDED_FIELDS: Final[tuple[str, ...]] = (
     "evidence_confidence",     # what we believed, and how strongly
     "consequence_class",       # what class of consequence was authorised
     "exposure_ceiling_usd",    # the effective ceiling, not a reservation id
+    # Added before the first v2 write, resolving CONTRADICTION-0003 (Option A).
+    # `evidence_confidence` keeps its meaning and governs the policy floor;
+    # this is the preregistered chance the action works, and it is what
+    # calibration joins to outcomes. None means the proposer stated none and
+    # reads as UNRECORDED, never as a number.
+    "predicted_success_probability",
 )
 
 V2_SIGNED_FIELDS: Final[tuple[str, ...]] = V1_SIGNED_FIELDS + V2_ADDED_FIELDS
@@ -229,6 +235,7 @@ class WitnessReading:
     evidence_confidence: float | str
     consequence_class: str
     exposure_ceiling_usd: float | str
+    predicted_success_probability: float | str = UNRECORDED
     unrecorded: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -238,8 +245,13 @@ class WitnessReading:
         False for every v1 record, permanently and correctly. The alternative —
         imputing a confidence — would produce a calibration curve measuring the
         imputation, and would do it silently.
+
+        Keyed on `predicted_success_probability` (CONTRADICTION-0003, Option A):
+        calibration grades the prediction that the action would work, not the
+        policy-floor quantity "how well-evidenced is acting". A v2 record whose
+        proposer preregistered no prediction is not calibratable either.
         """
-        return self.evidence_confidence != UNRECORDED
+        return self.predicted_success_probability != UNRECORDED
 
     @property
     def authority_reconstructable(self) -> bool:
@@ -269,6 +281,7 @@ def read(record: dict[str, Any]) -> WitnessReading:
     confidence = v2_field("evidence_confidence")
     consequence = v2_field("consequence_class")
     ceiling = v2_field("exposure_ceiling_usd")
+    predicted = v2_field("predicted_success_probability")
 
     return WitnessReading(
         witness_id=record.get("witness_id", ""),
@@ -283,12 +296,14 @@ def read(record: dict[str, Any]) -> WitnessReading:
         evidence_confidence=confidence,
         consequence_class=consequence,
         exposure_ceiling_usd=ceiling,
+        predicted_success_probability=predicted,
         unrecorded=tuple(absent),
     )
 
 
 def upgrade_shape(record: dict[str, Any], *, evidence_confidence: float,
-                  consequence_class: str, exposure_ceiling_usd: float
+                  consequence_class: str, exposure_ceiling_usd: float,
+                  predicted_success_probability: float | None = None,
                   ) -> dict[str, Any]:
     """Build a v2 record from v1 fields plus values the CALLER actually holds.
 
@@ -310,4 +325,13 @@ def upgrade_shape(record: dict[str, Any], *, evidence_confidence: float,
     upgraded["evidence_confidence"] = float(evidence_confidence)
     upgraded["consequence_class"] = consequence_class
     upgraded["exposure_ceiling_usd"] = float(exposure_ceiling_usd)
+    # None is recorded as None (signed, and read back as UNRECORDED): the
+    # proposer did not preregister a prediction. It is never defaulted.
+    if predicted_success_probability is not None:
+        p = float(predicted_success_probability)
+        if not 0.0 <= p <= 1.0:
+            raise WitnessContractError(
+                f"predicted_success_probability {p} is not a probability")
+        predicted_success_probability = p
+    upgraded["predicted_success_probability"] = predicted_success_probability
     return upgraded

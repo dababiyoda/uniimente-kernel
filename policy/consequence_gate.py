@@ -35,6 +35,7 @@ from compiler.ucl_compiler import CompiledConstitution
 from identity.machine_passport import PassportRegistry
 from policy.engine import Proposal, Verdict, evaluate
 from provenance.ledger import EvidenceLedger
+from provenance import witness_v2
 from provenance.commit_witness import WitnessSigner, new_witness, sha256_obj
 
 TERMINAL_STATES = {"recorded", "refused", "denied", "expired", "revoked", "failed"}
@@ -280,12 +281,23 @@ class ConsequenceGate:
             grant_id=grant["grant_id"], capability=proposal.requested_capability,
             budget_reservation_id=reservation["reservation_id"],
             expected_outcome=proposal.expected_outcome, evidence_refs=proposal.evidence_refs)
-        self.signer.sign(witness)
+        # Witness contract v2 (FOUNDER-RULING-2026-08-22 ruling 3; SR-003
+        # subject binding). The gate already holds every fact the durable
+        # record needs; it now keeps them instead of dropping them. The v1
+        # fields are unchanged and the v2 signature covers all of them.
+        record = witness_v2.upgrade_shape(
+            asdict(witness),
+            evidence_confidence=proposal.evidence_confidence,
+            consequence_class=proposal.consequence_class,
+            exposure_ceiling_usd=float(grant.get("spending_limit_usd", 0)),
+            predicted_success_probability=proposal.predicted_success_probability)
+        record["signature"] = self.signer.sign_record(record)
+        witness.signature = record["signature"]
         rec.witness_id = witness.witness_id
-        self.ledger.append("witness", asdict(witness))
+        self.ledger.append("witness", record)
 
         # 10. commit-time revalidation ---------------------------------------
-        problem = self._reauthorize_at_commit(proposal, grant, witness)
+        problem = self._reauthorize_at_commit(proposal, grant, record)
         if problem is not None:
             self.budget.release(reservation["reservation_id"])
             state, reasons = problem
@@ -356,8 +368,13 @@ class ConsequenceGate:
     def _reauthorize_at_commit(self, proposal: Proposal, grant: dict, witness) -> tuple[str, list[str]] | None:
         """Authority is ALWAYS revalidated at the durability boundary."""
         reasons: list[str] = []
-        # witness signature must verify
-        if not self.signer.verify(witness):
+        # witness signature must verify, under the version it was written in.
+        # A v2 record stripped back to v1 shape is refused, not re-read.
+        if isinstance(witness, dict):
+            if (witness_v2.detect_version(witness) != witness_v2.WITNESS_CONTRACT_VERSION
+                    or not self.signer.verify_record(witness)):
+                reasons.append("witness signature invalid")
+        elif not self.signer.verify(witness):
             reasons.append("witness signature invalid")
         # grant must still be valid, fresh, unrevoked, unused, and bound to this effect
         managed = self.grants.get(grant["grant_id"])

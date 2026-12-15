@@ -266,7 +266,8 @@
    "id": "S24-A",
    "title": "Embodiment-change detection and re-designation after a body move",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 24 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/s24-a-20261215 (draft child of #196): a designation records the embodiment it was signed on (greg/doctor.py embodiment: platform, CPU, device class, salted digest of the host install id); each boot compares (greg/body.py Body._notice_move), records body.moved and one BODY_MOVED founder ask, withdraws it when the body comes back or moves on; only a founder-signed BODY_DESIGNATE naming the move re-designates, and a DECISION cannot; tests/unit/test_greg_body_move.py"
   },
   {
    "id": "S26-A",
@@ -2124,16 +2125,19 @@
       "greg/doctor.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_chromebook_doctor.py"
+      "tests/unit/test_greg_chromebook_doctor.py",
+      "tests/unit/test_greg_body_move.py::test_a_boot_on_other_hardware_is_detected_and_asks_never_re_designates",
+      "tests/unit/test_greg_body_move.py::test_only_a_founder_signed_designation_naming_the_move_re_designates",
+      "tests/unit/test_greg_body_move.py::test_re_designation_refuses_hardware_the_body_no_longer_runs_on",
+      "tests/unit/test_greg_body_move.py::test_coming_back_withdraws_the_ask_and_a_second_move_asks_again",
+      "tests/unit/test_greg_body_move.py::test_a_device_key_cannot_re_designate",
+      "tests/unit/test_greg_body_move.py::test_a_designation_recorded_before_the_field_compares_only_what_it_named",
+      "tests/unit/test_greg_body_move.py::test_embodiment_reads_the_running_host_and_records_only_a_digest_of_its_id",
+      "tests/unit/test_greg_body_move.py::test_move_ask_meets_the_ask_contract_and_is_not_answerable_by_decision"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The doctor probes the host; nothing notices that the body moved",
-      "unit": "S24-A"
-     }
+     "coverage": "covered"
     }
    ]
   },

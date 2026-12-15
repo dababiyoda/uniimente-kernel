@@ -203,6 +203,64 @@ def hold_ask(hold: dict) -> dict:
             "created_at": hold["at"], "reality_status": "RECORDED_LOCAL_MESSAGE"}
 
 
+# S24.A4 (directive 2026-10-28 section 24, "Do not hard-code stale hardware assumptions"): a designation names the
+# embodiment it was signed on; a boot on another one records the move and asks the founder. Nothing is re-designated,
+# paused or revoked by the body itself: only a founder-signed BODY_DESIGNATE naming the move re-designates.
+MOVE_ASK = "BODY_MOVED"
+MOVE_NOT_ANSWERABLE = ("a body move is not settled by a decision: sign BODY_DESIGNATE with {\"purpose\": "
+                       "\"first_founder_body\", \"after_move\": <move_id>} on the body to re-designate it, or move "
+                       "the body home back to its designated machine (the ask is then withdrawn)")
+
+
+def current_designation(journal: Journal) -> dict | None:
+    """The designation in force: the latest body.designated record (the first designation, or the latest
+    founder-signed re-designation after a move). None when the body was never designated."""
+    prior = journal.replay("body.designated")
+    return prior[-1].payload if prior else None
+
+
+def designated_embodiment(designation: dict) -> dict:
+    """The embodiment a designation was signed on. A designation recorded before the field existed still names its
+    platform and (later) device class; what it does not name is unknown, never assumed equal (doctor.embodiment_changes)."""
+    return designation.get("embodiment") or {"platform": designation.get("platform"),
+                                             "device_class": designation.get("device_class")}
+
+
+def open_moves(journal: Journal) -> list[dict]:
+    """Recorded body moves still waiting on the founder: neither withdrawn (the body came back, moved on again, or
+    was re-designated) nor answered by a re-designation."""
+    withdrawn = {e.payload["request_id"] for e in journal.replay("decision.withdrawn")}
+    redesignated = {e.payload.get("after_move") for e in journal.replay("body.designated")}
+    return [e.payload for e in journal.replay("body.moved")
+            if e.payload["request_id"] not in withdrawn and e.payload["move_id"] not in redesignated]
+
+
+def move_ask(move: dict) -> dict:
+    """The one founder ask a recorded body move raises, derived only from the move record (greg/asks.py contract).
+    Asking grants nothing, and no DECISION answers it (Body._dispatch refuses one: MOVE_NOT_ANSWERABLE)."""
+    return {"request_id": move["request_id"], "kind": MOVE_ASK, "mission_id": None, "action_id": None,
+            "scope_digest": sha256_json({"body_move": move["move_id"]}),
+            "why_now": (f"this body booted on an embodiment other than the one its designation was signed on "
+                        f"(differs in: {', '.join(move['differs'])}); its designation is not carried to new "
+                        f"hardware on its own"),
+            "recommendation": ("if you moved this body on purpose, sign BODY_DESIGNATE with after_move "
+                               f"{move['move_id']} on it; if you did not, treat the body home as copied and "
+                               "check where it came from before signing anything"),
+            "alternatives": [f"re-designate: a founder-signed BODY_DESIGNATE with {{\"purpose\": "
+                             f"\"first_founder_body\", \"after_move\": \"{move['move_id']}\"}}",
+                             "move the body home back to its designated machine: the next boot withdraws this ask",
+                             "sign BODY_STOP: the body exits and its supervisor does not restart it",
+                             "do nothing: the designation stays on the old embodiment and this ask stays open"],
+            "authority_requested": {"body": "re-designate this body as the first founder body (a founder-signed "
+                                            "BODY_DESIGNATE naming this move)", "spend": "none"},
+            "consequence_of_no_response": "the designation keeps naming the old embodiment; the body is not "
+                                          "re-designated, paused or stopped by this ask",
+            "evidence": {"move_id": move["move_id"], "differs": move["differs"], "designated": move["designated"],
+                         "observed": move["observed"], "designation_digest": move["designation_digest"],
+                         "boot_id": move["boot_id"]},
+            "created_at": move["at"], "reality_status": "RECORDED_LOCAL_MESSAGE"}
+
+
 # What a paused or held body contains instead of exiting (Body._contained, Body._set_aside), and how each clears.
 # Neither clearing lifts anything: only a signed BODY_RESUME lifts a pause or a hold.
 FAULT_CLEARS = ("fix the cause named by error and site; while it lasts it is recorded again at each boot, and a "
@@ -698,6 +756,9 @@ class Body:
         if kind == "MISSION":
             return {"mission_id": self.engine.register(body, digest)}
         if kind == "DECISION":
+            asked = self.engine.book.requests.get(body.get("request_id")) if isinstance(body, dict) else None
+            if (asked or {}).get("kind") == MOVE_ASK:        # an "approve" would re-designate nothing
+                raise MissionError(MOVE_NOT_ANSWERABLE)
             self.engine.answer(body, digest, signer=principal)   # some asks only the founder key answers
             return {"request_id": body["request_id"]}
         if kind == "LIFECYCLE":
@@ -756,17 +817,24 @@ class Body:
                         "evidence": {"command_digest": digest}, "at": iso(self.clock())}, key=[rid, "withdrawn"])
             return {"paused": False}
         if kind == "BODY_DESIGNATE":
-            if body != {"purpose": "first_founder_body"}:
+            after = body.get("after_move") if isinstance(body, dict) else None
+            if body != {"purpose": "first_founder_body"} and not (
+                    isinstance(after, str) and body == {"purpose": "first_founder_body", "after_move": after}):
                 raise MissionError("body designation must name exactly the first founder body purpose")
             prior = self.journal.replay("body.designated")
-            if prior:
-                if len(prior) == 1 and prior[0].payload["command_digest"] == digest:
+            for event in prior:
+                if event.payload["command_digest"] == digest:
                     # Power loss after the designation event but before command.accepted:
                     # the same signed envelope can finish its acceptance on replay.
-                    return prior[0].payload
-                raise MissionError("the first body is already designated; do not silently replace it")
+                    return event.payload
+            if after is None and prior:
+                raise MissionError("the first body is already designated; do not silently replace it (after a "
+                                   "body move, re-designate with after_move naming the recorded move)")
+            if after is not None:
+                return self._redesignate(after, digest)
             record = {"body_id": self.config["body_id"], "platform": os.uname().sysname,
                       "device_class": doctor.device_class(),   # informational; never part of founder_body
+                      "embodiment": doctor.embodiment(),       # what a later boot compares with (S24.A4)
                       "purpose": body["purpose"], "command_digest": digest, "at": iso(self.clock())}
             self.journal.record("body.designated", record, key=[self.config["body_id"], "first"])
             return record
@@ -1063,7 +1131,70 @@ class Body:
             ask = hold_ask(hold)
             if all(e.payload["request_id"] != ask["request_id"] for e in self.journal.replay("decision.requested")):
                 asks.record(self.journal, ask)
+        moved = self._notice_move(boot_id)
+        if moved is not None:
+            record["moved"] = moved["move_id"]
         self.boot_id = boot_id
+        return record
+
+    def _notice_move(self, boot_id: str) -> dict | None:
+        """Compare the embodiment this boot runs on with the designation in force (S24.A4). A difference is recorded
+        once per (designation, observed embodiment) as body.moved with one founder ask; nothing is re-designated,
+        paused or revoked here. An open move this boot no longer stands on (the body came back, or moved on again)
+        is withdrawn. Re-derived at every boot, so a crash between the move and its ask loses neither."""
+        designation = current_designation(self.journal)
+        if designation is None:
+            return None
+        observed = doctor.embodiment()
+        designated = designated_embodiment(designation)
+        differs = doctor.embodiment_changes(designated, observed)
+        now = iso(self.clock())
+        current = None
+        for move in open_moves(self.journal):
+            if (not differs or move["designation_digest"] != designation["command_digest"]
+                    or doctor.embodiment_changes(move["observed"], observed)):
+                why = ("the body booted on its designated embodiment again" if not differs else
+                       "the body booted on yet another embodiment; a newer move asks instead")
+                self.journal.record("decision.withdrawn", {
+                    "request_id": move["request_id"], "mission_id": None, "why": why,
+                    "evidence": {"move_id": move["move_id"], "boot_id": boot_id}, "at": now},
+                    key=[move["request_id"], "withdrawn"])
+            else:
+                current = move
+        if not differs:
+            return None
+        if current is None:
+            move_id = "move-" + sha256_json({"designation": designation["command_digest"], "observed": observed,
+                                             "boot_id": boot_id})[7:23]
+            current = {"move_id": move_id, "request_id": "req-" + move_id, "body_id": self.config["body_id"],
+                       "designation_digest": designation["command_digest"], "designated": designated,
+                       "observed": observed, "differs": differs, "boot_id": boot_id, "at": now}
+            self.journal.record("body.moved", current, key=[move_id])
+        if all(e.payload["request_id"] != current["request_id"] for e in self.journal.replay("decision.requested")):
+            asks.record(self.journal, move_ask(current))
+        return current
+
+    def _redesignate(self, move_id: str, digest: str) -> dict:
+        """A founder-signed BODY_DESIGNATE naming one open move: the designation in force moves to the embodiment
+        this body runs on now, which must still be the one the move observed (never a remembered one)."""
+        move = next((m for m in open_moves(self.journal) if m["move_id"] == move_id), None)
+        designation = current_designation(self.journal)
+        if move is None or designation is None or move["designation_digest"] != designation["command_digest"]:
+            raise MissionError(f"no open body move {move_id} for the designation in force: nothing to re-designate")
+        observed = doctor.embodiment()
+        if doctor.embodiment_changes(move["observed"], observed):
+            raise MissionError("this body no longer runs on the embodiment that move observed; reboot it where it "
+                               "is meant to run and answer the newer move")
+        record = {"body_id": self.config["body_id"], "platform": os.uname().sysname,
+                  "device_class": doctor.device_class(), "embodiment": observed, "purpose": "first_founder_body",
+                  "after_move": move_id, "redesignates": designation["command_digest"],
+                  "command_digest": digest, "at": iso(self.clock())}
+        self.journal.record("body.designated", record, key=[self.config["body_id"], "redesignated", move_id])
+        self.journal.record("decision.withdrawn", {
+            "request_id": move["request_id"], "mission_id": None,
+            "why": "a founder-signed BODY_DESIGNATE re-designated the body after this move",
+            "evidence": {"move_id": move_id, "command_digest": digest}, "at": iso(self.clock())},
+            key=[move["request_id"], "withdrawn"])
         return record
 
     def tick(self) -> dict:
@@ -1635,6 +1766,10 @@ def status(home: str | Path) -> dict:
             "presence": presence.summary(journal, now=utcnow(), since=utcnow() - presence.REVIEW_WINDOW,
                                          heartbeat=heartbeat),
             "designation": [e.payload for e in journal.replay("body.designated")],
+            # S24.A4: what the designation in force was signed on, and the moves still waiting on the founder
+            "embodiment": {"designated": (designated_embodiment(current_designation(journal))
+                                          if current_designation(journal) else None),
+                           "moves_awaiting_redesignation": open_moves(journal)},
             "developmental_position": _path_summary(journal),
             "cognition": {
                 "receipts": [{k: e.payload[k] for k in

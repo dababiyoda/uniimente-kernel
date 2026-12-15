@@ -719,10 +719,11 @@
     {
      "id": "G1",
      "gap": "G1. No executable test shows creation without a prewritten answer. The retained live Claude Code build (tests/evidence/greg-product/genesis-live-claude-code.json) is never re-verified.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add tests/unit/test_greg_genesis_live_evidence.py. Load the retained JSON and assert sha256(source[0]) == built[0].source_sha256 and source != test_greg_genesis_builder.GOOD. Recompute 'sha256:'+sha256(builders.build_prompt({function, description, returns, examples}, None)) from CONTRACT and assert it equals built[0].prompt_sha256, which proves the prompt was examples-only with no held-out vectors. Write the source to tmp_path and assert builders.screen(source)==[] and builders.verify(path, CONTRACT.examples+held_out) passes all 6 cases. Assert verified[0].verifier names the held-out oracle and resolved[0].resume=='original mission'. The scratchpad probe confirmed every one of these holds today. Honest tier: SANDBOX_VERIFIED re-verification of a retained artifact. It is not a new live build."
+     "next": "Add tests/unit/test_greg_genesis_live_evidence.py. Load the retained JSON and assert sha256(source[0]) == built[0].source_sha256 and source != test_greg_genesis_builder.GOOD. Recompute 'sha256:'+sha256(builders.build_prompt({function, description, returns, examples}, None)) from CONTRACT and assert it equals built[0].prompt_sha256, which proves the prompt was examples-only with no held-out vectors. Write the source to tmp_path and assert builders.screen(source)==[] and builders.verify(path, CONTRACT.examples+held_out) passes all 6 cases. Assert verified[0].verifier names the held-out oracle and resolved[0].resume=='original mission'. The scratchpad probe confirmed every one of these holds today. Honest tier: SANDBOX_VERIFIED re-verification of a retained artifact. It is not a new live build.",
+     "closed_by": "tests/unit/test_greg_genesis_live_evidence.py (SANDBOX re-verification of the retained 2026-09-26 live Claude Code build, not a new live build): source hash matches the ledger and appears in no prewritten candidate or code file; prompt digest recomputes from the public contract only and differs if any held-out vector or feedback is added; screen clean; frozen oracle passes 6 of 6 in the isolated interpreter and rejects WRONG; verifier names the held-out oracle; resume is the original mission"
     },
     {
      "id": "G2",
@@ -778,10 +779,11 @@
     {
      "id": "G8",
      "gap": "G8. Hostile attach-authorization controls are untested.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Tests on an in-process Body: (a) after test_a_lying_engine quarantines networkx, body.apply(signed CAPABILITY_ATTACH acquired.graph.shortest_path.networkx) raises 'only verified capabilities may be attached' and the state stays QUARANTINED. (b) Attaching the id of a candidate that failed qualification raises 'unknown capability'. (c) A mission with auto_attach whose light_cone lacks 'acquired.hash.sha256.*' records deficit.awaiting_attach, the state stays VERIFIED, there are no receipts, and a CAPABILITY_ATTACH ask is open. (d) A CAPABILITY_ATTACH signed by a fresh Ed25519 key, dropped into the inbox while the ask is open, ends in command.rejected and the state stays VERIFIED. (e) planner model-route drafts containing auto_attach are stripped: assert 'auto_attach' not in proposal['spec']."
+     "next": "Tests on an in-process Body: (a) after test_a_lying_engine quarantines networkx, body.apply(signed CAPABILITY_ATTACH acquired.graph.shortest_path.networkx) raises 'only verified capabilities may be attached' and the state stays QUARANTINED. (b) Attaching the id of a candidate that failed qualification raises 'unknown capability'. (c) A mission with auto_attach whose light_cone lacks 'acquired.hash.sha256.*' records deficit.awaiting_attach, the state stays VERIFIED, there are no receipts, and a CAPABILITY_ATTACH ask is open. (d) A CAPABILITY_ATTACH signed by a fresh Ed25519 key, dropped into the inbox while the ask is open, ends in command.rejected and the state stays VERIFIED. (e) planner model-route drafts containing auto_attach are stripped: assert 'auto_attach' not in proposal['spec'].",
+     "closed_by": "tests/unit/test_greg_attach_authorization.py on an in-process Body (SANDBOX): (a) a capability quarantined for real, because its binary changed after verification, is refused by a founder-signed CAPABILITY_ATTACH ('only verified capabilities may be attached') and stays QUARANTINED; (b) ids never registered are refused ('unknown capability'); (c) an auto_attach mission whose light cone lacks acquired.hash.sha256.* leaves the formed capability VERIFIED with deficit.awaiting_attach, no passing receipt and exactly one CAPABILITY_ATTACH ask; (d) a CAPABILITY_ATTACH signed by an unenrolled Ed25519 key is rejected as FounderAuthError through the inbox and through Body.apply, and the state stays VERIFIED; (e) a model-drafted mission carrying auto_attach is proposed without it. Four attach-authorization mutants (state gate, unknown id, light-cone check, planner strip) are caught. The lying-engine quarantine of the original note is replaced by a changed-binary quarantine, which reaches the same QUARANTINED state through restore."
     },
     {
      "id": "G9",
@@ -1320,7 +1322,7 @@
       "tests/unit/test_greg_goal_gravity_founder_effect.py::test_a_channel_only_goal_wakes_only_on_content_about_it",
       "tests/unit/test_greg_goal_gravity_founder_effect.py::test_intake_wakes_a_goal_by_what_its_content_names_not_by_its_channel"
      ],
-     "notes": "Off-topic noise, unchanged evidence and channel-only matches wake nothing. Weighting by confidence, trust level and freshness of on-topic evidence is not shown (gap G3). 2026-10-15: proven in a real `greg run` process: a signed GOAL survives a SIGKILL with exactly one open ask, the approve (via `greg decide`) runs the move once, noise wakes nothing and relevant evidence pulls the mission into an in-cone repair."
+     "notes": "Off-topic noise, unchanged evidence and channel-only matches wake nothing. Weighting by confidence, trust level and freshness of on-topic evidence is shown in tests/unit/test_greg_goal_gravity_evidence_weight.py (#371). 2026-10-15: proven in a real `greg run` process: a signed GOAL survives a SIGKILL with exactly one open ask, the approve (via `greg decide`) runs the move once, noise wakes nothing and relevant evidence pulls the mission into an in-cone repair."
     },
     {
      "id": "R7",
@@ -1359,10 +1361,11 @@
     {
      "id": "G3",
      "gap": "On-topic evidence is not weighed by confidence, trust level or freshness before it wakes a goal.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "A parametrized Body test: low-confidence, low-trust and stale on-topic signals wake nothing; a fresh, trusted one wakes exactly once."
+     "next": "A parametrized Body test: low-confidence, low-trust and stale on-topic signals wake nothing; a fresh, trusted one wakes exactly once.",
+     "closed_by": "tests/unit/test_greg_goal_gravity_evidence_weight.py (#371, SANDBOX): untrusted, below-0.5-confidence and stale on-topic readings wake nothing and are listed under evidence_held with the reason; a fresh attributed one wakes once. Freshness is enforced only when the Body and host clocks roughly agree (a reading is stale only if old by both)."
     },
     {
      "id": "G4",

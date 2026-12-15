@@ -597,4 +597,8 @@ jobs:
           GREG_REQUIRE_BROWSER: "1"
         run: |
           test -x "$GREG_CHROMIUM" || { echo "::error::GREG_CHROMIUM does not name the browser installed above: '$GREG_CHROMIUM'"; exit 1; }
-          python -m pytest -q -rs tests/unit/test_greg_computer.py tests/unit/test_greg_browser.py tests/integration/test_greg_mission_control_browser.py tests/integration/test_greg_phone_asks.py tests/integration/test_greg_phone_e2e.py tests/integration/test_greg_confined_egress.py tests/integration/test_greg_mcp_token.py
+          python -m pytest -q -rs tests/unit/test_greg_computer.py tests/unit/test_greg_browser.py tests/integration/test_greg_mission_control_browser.py tests/integration/test_greg_phone_asks.py tests/integration/test_greg_phone_e2e.py tests/integration/test_greg_confined_egress.py tests/integration/test_greg_mcp_token.py tests/unit/test_greg_browser_consequence_gate.py
+      - name: Browser consequence-gate mutations (method allowlist, GET/HEAD-only requests, typed credentials never sent, $from_action fills only declared values)
+        env:
+          GREG_REQUIRE_BROWSER: "1"
+        run: python scripts/ci/check_browser_gate_mutants.py

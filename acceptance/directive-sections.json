@@ -126,7 +126,8 @@
    "id": "WU-10",
    "title": "Browser hands that run: Playwright install and CI, a method-level consequence gate, the action program protected from $from_action",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), program rank 10",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/egregore-audit-consolidate-5sdzd9 (draft #445, child of #196): browser.session reaches the page only through a method allowlist (read and page input; consequential and unknown methods stop at AUTHORITY_BOUNDARY before Playwright is called); only GET/HEAD leave the browser and no request carries a credential the session typed; $from_action fills only the value of a declared fill/type/select/expect_text step, refused at signing (validate_mission) and held at run time; tests/unit/test_greg_browser_consequence_gate.py in real Chromium in Canonical CI job 11 with GREG_REQUIRE_BROWSER=1; scripts/ci/check_browser_gate_mutants.py (13 mutants)"
   },
   {
    "id": "WU-11",
@@ -2699,15 +2700,23 @@
      "owner_paths": [
       "greg/computer.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_get_search_still_reads",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_page_s_own_write_on_load_is_refused_but_does_not_stop_a_read",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_post_form_submission_is_refused_before_it_leaves_the_browser",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_script_write_a_click_causes_is_refused_and_stops_the_session",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_step_that_fails_because_its_write_was_refused_stops_at_the_boundary",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_typed_credential_never_leaves_even_in_a_get",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_each_step_records_the_page_methods_it_reached_and_only_those_its_op_allows",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_enter_in_a_post_form_is_refused_too",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_every_program_op_reaches_only_allowlisted_read_or_input_methods",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_the_gate_refuses_consequential_and_unknown_methods_on_a_real_page",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_validation_refuses_an_op_that_would_reach_a_method_off_the_allowlist"
+     ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "browser.session's tests skip at module level, here because no Chromium is installed and in CI because Playwright is not, and it has no method-level gate",
-      "unit": "WU-10"
-     }
+     "tests_tier": "SANDBOX_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S31.A4",
@@ -2945,21 +2954,21 @@
      "excerpt": "* expand budget; * create credentials;",
      "owner_paths": [
       "greg/pipeline.py",
-      "greg/planner.py"
+      "greg/planner.py",
+      "greg/computer.py"
      ],
      "evidence": [
       "tests/integration/test_greg_pipeline.py",
-      "tests/integration/test_greg_adversarial_machine.py::test_prompt_injection_in_sources_stays_data"
+      "tests/integration/test_greg_adversarial_machine.py::test_prompt_injection_in_sources_stays_data",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_retained_mission_that_hands_content_into_the_program_is_held_never_run",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_a_signed_mission_types_an_injected_note_as_data_and_runs_only_its_signed_program",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_external_content_can_never_write_the_action_program",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_external_content_fills_a_declared_data_slot"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "$from_action substitutes values only; the browser action program is not yet protected from it",
-      "unit": "WU-10"
-     }
+     "coverage": "covered"
     }
    ]
   },

@@ -392,7 +392,7 @@ MUTANTS = [
   '        capability = strategy.get("capability")',
   'test_a_function_named_paid_strategy_is_disclosed_and_booked_from_the_dispatched_capability', RECONCILIATION),
  ('the ask discloses from the strategy, not the dispatched capability', 'greg/missions.py',
-  '        capability = record.get("capability") or getattr(manifest, "capability_id", None)',
+  '        capability = manifest.capability_id if manifest is not None else record.get("capability")',
   '        capability = next((x.get("capability") for x in m.spec["strategies"] if x["action_id"] == aid), None)',
   'test_a_function_named_paid_strategy_is_disclosed_and_booked_from_the_dispatched_capability', RECONCILIATION),
  ('every ask names attempt 0', 'greg/missions.py',

@@ -95,6 +95,8 @@ def settled(home: Path, body: subprocess.Popen, turns: int, *, timeout=180, what
     ``Body.run`` rewrites heartbeat.json once per turn with its pid and the ledger head. A run of heartbeats from
     this pid whose ledger head does not move is a run of turns in which nothing was recorded: whatever the previous
     turns left pending (a goal tick reading an approved move, a restart re-deriving its asks) has been processed.
+    A turn whose heartbeat lists a WORKING mission is never quiet: a dispatch running off the turn records nothing
+    until it returns, so the ledger head alone would call its turns quiet.
     This counts turns, not seconds, so a loaded machine makes the wait longer and never makes it pass early. A poll
     that misses a heartbeat only slows the count down. Keep ``turns`` under 20: a Body with work open records
     compute telemetry every 20 active turns (greg/body.py ``telemetry_every``), so no longer quiet run exists.
@@ -108,7 +110,8 @@ def settled(home: Path, body: subprocess.Popen, turns: int, *, timeout=180, what
         except (FileNotFoundError, json.JSONDecodeError):
             beat = {}
         if beat.get("pid") == body.pid and beat.get("state") == "RUNNING":
-            if beat.get("ledger_head") != head:
+            in_flight = any(m.get("state") == "WORKING" for m in beat.get("missions") or [])
+            if in_flight or beat.get("ledger_head") != head:
                 head, seen = beat.get("ledger_head"), {beat.get("at")}
             else:
                 seen.add(beat.get("at"))
@@ -116,6 +119,40 @@ def settled(home: Path, body: subprocess.Popen, turns: int, *, timeout=180, what
                 return
         time.sleep(0.02)
     raise AssertionError(f"timed out waiting for {what} ({len(seen) - 1} quiet turns of {turns})")
+
+
+def test_settled_does_not_count_a_turn_with_a_dispatch_in_flight_as_quiet(tmp_path):
+    """A dispatch running off the turn records nothing until it returns, so its turns look quiet by the ledger head
+    alone. Here a fake Body beats 15 turns with one mission WORKING and the head unchanged, then records the receipt
+    (the head moves) and goes quiet. settled() must return only after the receipt (review of #405)."""
+    import threading
+
+    class Fake:
+        pid, returncode = 4242, None
+
+        def poll(self):
+            return None
+
+    done = threading.Event()
+
+    def beat(i, head, missions):
+        (tmp_path / "heartbeat.json").write_text(json.dumps({"pid": 4242, "state": "RUNNING", "ledger_head": head,
+                                                             "at": f"t{i}", "missions": missions}))
+        time.sleep(0.05)
+
+    def body():
+        working = [{"mission_id": MID, "state": "WORKING", "action": "write-d"}]
+        for i in range(15):
+            beat(i, "h1", working)
+        done.set()
+        for i in range(15, 40):
+            beat(i, "h2", [])
+
+    thread = threading.Thread(target=body, daemon=True)
+    thread.start()
+    settled(tmp_path, Fake(), 10, timeout=30, what="the dispatch's receipt")
+    assert done.is_set(), "settled() returned while the dispatch was still in flight"
+    thread.join(5)
 
 
 def pulls(home: Path) -> int:

@@ -359,11 +359,28 @@ CONSOLIDATE_MUTANTS = [
      '    for family in [*unexercised, *thin][:max_drafts]:', '    for family in thin[:max_drafts]:'),
 ]
 
+TRANSFORM_TESTS = ["tests/unit/test_greg_cognition_transforms.py"]
+TRANSFORM_MUTANTS = [
+    ("inversion forgets the sign flip", "greg/cognition/transforms.py",
+     'math.isclose(again["objective_value"], -out["objective_value"], abs_tol=1e-9)',
+     'math.isclose(abs(again["objective_value"]), abs(out["objective_value"]), abs_tol=1e-9)'),
+    ("tightening trusts a fractional relaxation", "greg/cognition/transforms.py",
+     '    if witness and all(v is not None and v.denominator == 1 for v in witness.values()):', '    if witness:'),
+    ("relabeling ignores cost", "greg/cognition/transforms.py",
+     '    return again.get("reachable") == out["reachable"] and (out["reachable"] is False or',
+     '    return again.get("reachable") == out["reachable"] or (out["reachable"] is False or'),
+    ("scaling compares only the low bound", "greg/cognition/transforms.py",
+     '               for k in ("low", "central", "high"))\n', '               for k in ("low",))\n'),
+    ("a refutation does not refute", "greg/cognition/transforms.py",
+     '    state = "REFUTED" if "REFUTED" in results.values() else', '    state = "CONFIRMED" if False else'),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS), ("characterization", CHAR_TESTS, CHAR_MUTANTS),
           ("advantage case", ADV_TESTS, ADV_MUTANTS), ("learned routing shadow", SHADOW_TESTS, SHADOW_MUTANTS),
           ("family benchmark", BENCH_TESTS, BENCH_MUTANTS), ("challenge and metaconsensus", CHALLENGE_TESTS, CHALLENGE_MUTANTS),
-          ("offline consolidation", CONSOLIDATE_TESTS, CONSOLIDATE_MUTANTS)]
+          ("offline consolidation", CONSOLIDATE_TESTS, CONSOLIDATE_MUTANTS),
+          ("mental-model transforms", TRANSFORM_TESTS, TRANSFORM_MUTANTS)]
 
 
 def main() -> int:

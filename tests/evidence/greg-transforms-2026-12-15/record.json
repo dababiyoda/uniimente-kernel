@@ -1,0 +1,29 @@
+{
+ "commit_base": "adc9f5037b34ef21bb9706d1b0a877df79c1004b",
+ "per_family": 25,
+ "true_answers": {
+  "optimization": {
+   "inversion:CONFIRMED": 25,
+   "tightening:CONFIRMED": 19
+  },
+  "graph": {
+   "relabeling:CONFIRMED": 25
+  },
+  "search": {
+   "relabeling:CONFIRMED": 25
+  },
+  "estimation": {
+   "scaling:CONFIRMED": 25
+  },
+  "exact": {
+   "equivalent_rewriting:CONFIRMED": 13
+  }
+ },
+ "negative_evidence": "the first tightening operator treated real-valued SAT as a refutation and refuted 2 of 12 true integer optima; fixed by integer witness check plus exhaustive integer search on boxes up to 100000 points",
+ "limits": [
+  "operators apply to optimize, shortest_path/state_search, estimate and calculate only",
+  "scaling cannot see differences under 1e-9 relative",
+  "a refutation shows disagreement, not which side is wrong"
+ ],
+ "authority_created": false
+}

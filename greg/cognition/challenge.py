@@ -76,9 +76,12 @@ def challenge(receipt: dict, request: dict, *, registry=None, grounds: str = "re
     compared = ("method", "abstention_state", "output")
     differs = [k for k in compared if canonical(again.get(k)) != canonical(receipt.get(k))]
     refuted = again["evaluator_result"].get("verdict") == "REFUTED"
-    verdict = "REFUTED" if differs or refuted else "UPHELD"
+    from .transforms import falsify                      # mental-model operators attack the claimed answer too
+    transforms = falsify(request, receipt, registry=registry)
+    verdict = "REFUTED" if differs or refuted or transforms["state"] == "REFUTED" else "UPHELD"
     return {"verdict": verdict, "receipt_id": receipt["receipt_id"], "rederived_receipt_id": again["receipt_id"],
-            "differing_fields": differs, "falsifier": again["evaluator_result"].get("verdict"), "grounds": grounds,
+            "differing_fields": differs, "falsifier": again["evaluator_result"].get("verdict"),
+            "transforms": transforms["operators"], "grounds": grounds,
             "note": "a challenge produces this separate record; the original receipt is never edited",
             "authority_created": False}
 

@@ -2601,25 +2601,29 @@
    "source_location": "docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (Appendix A, row B28)",
    "source_date": "2026-10-01",
    "intended_effect": "Mental models as transformation operators",
-   "interpretation": "Reserved family",
+   "interpretation": "Mental models run as transformation operators that falsify claimed answers (greg/cognition/transforms.py): inversion (max f = -min -f), tightening (one unit better must be infeasible: a real-valued UNSAT confirms, an integer witness refutes, a fractional witness is settled by exhaustive integer search or not judged), relabeling (graph cost invariant under renaming), scaling (a product estimate scales with one factor) and equivalent rewriting. True benchmark answers are never refuted; forged answers in five families are. greg cognition challenge now runs them. Open: operators exist for five operation types only; mental models as generators of candidate framings (not just falsifiers) are not built.",
    "canonical_owner": "greg/cognition + cortex (Kernel)",
-   "lifecycle_state": "deferred",
-   "implementation_state": "RESERVED_DISABLED",
+   "lifecycle_state": "active",
+   "implementation_state": "VERIFIED_IN_TESTED_ENVIRONMENT",
    "authority_scope": "development and evaluation only; consequence-inert; cognition creates no authority",
    "dependencies": [
     "INTENT-20261001-greg-seed-genome",
     "N1 (VEPMC) remains the project-wide active node"
    ],
    "implementation_refs": [
-    "cortex/genome.py",
-    "greg/cognition/catalog.py"
+    "greg/cognition/transforms.py",
+    "greg/cognition/challenge.py",
+    "cortex/genome.py"
    ],
    "tests": [
+    "tests/unit/test_greg_cognition_transforms.py",
     "tests/unit/test_cortex_gates_genome.py"
    ],
-   "evidence_refs": [],
+   "evidence_refs": [
+    "tests/evidence/greg-transforms-2026-12-15/record.json"
+   ],
    "failure_condition": "the horizon is dropped from greg/path.json or activated without its gate",
-   "next_gate": "P5 exit per family: real adapter, native benchmark, declared limits, integrated mission value",
+   "next_gate": "P5 family expansion: operators for formal, game, sequential and causal requests, and framing generation",
    "owner": "Alfonso Lopez (founder authority); cortex and GREG maintainers implement",
    "review_trigger": "a new frozen comparison, a founder correction, or the named gate's exit evidence"
   },

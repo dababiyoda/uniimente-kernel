@@ -87,6 +87,9 @@ def test_the_benchmark_reads_only_training_splits_and_its_heldout_seeds_draw_unu
         assert sid not in reserved and o + 13 <= len(train[sid])                    # never a test split
         assert d["history"] == train[sid][:o] and truth["actual"] == train[sid][o:o + 13]
         assert S.seasonality(d["history"])[1] >= S.STRONG                           # the native geometry
-    heldout = range(2100, 2130)
-    assert A.reused_instances(["forecast_seasonal_quantile"], heldout, A.spent_seeds()) == {}
-    assert not set(heldout) & (A.spent_seeds() | set(A.DEV_SEEDS) | set(A.P8_RESERVED))
+    # v11's held-out seeds were fresh against every other freeze, and v11's own freeze now spends them
+    heldout, v11 = range(2100, 2130), A.EVIDENCE / "2026-12-15-v11"
+    others = A.spent_seeds(exclude=v11)
+    assert A.reused_instances(["forecast_seasonal_quantile"], heldout, others) == {}
+    assert not set(heldout) & (others | set(A.DEV_SEEDS) | set(A.P8_RESERVED))
+    assert set(heldout) <= A.spent_seeds()

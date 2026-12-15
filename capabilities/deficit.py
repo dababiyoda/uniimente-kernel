@@ -110,7 +110,7 @@ def verify_against_router(capability: str, *, required_by: str,
     outcome: the function is not missing, something else went wrong, and
     reconfiguring would be treating a symptom.
     """
-    from capabilities.router import NoImplementationAvailable
+    from capabilities.implementation_router import NoImplementationAvailable
 
     examined = tuple(i.implementation_id for i in router.implementations(capability))
     reason = ""

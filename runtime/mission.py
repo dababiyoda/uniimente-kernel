@@ -40,7 +40,7 @@ import os
 import tempfile
 
 from capabilities import deficit as deficit_mod
-from capabilities.router import CapabilityRouter, Implementation
+from capabilities.implementation_router import CapabilityRouter, Implementation
 from events.spine import EventSpine, WorkflowKilled, WorkflowStep, durable_workflow, resume_workflow
 from provenance.ledger import EvidenceLedger
 from runtime.contract import TARGET_CAPABILITY, contract_digest
@@ -85,6 +85,38 @@ def _deliver(wire: dict, router: CapabilityRouter, workdir: str) -> dict:
     return receipt.result
 
 
+def _route_available(router: CapabilityRouter, workdir: str) -> bool:
+    """Whether the consequential step's dependency exists — checked WITHOUT running it.
+
+    Only materialises the route; never delivers. This is what lets a missing
+    dependency park the mission *before* the step rather than inside it.
+
+    Measured reason, not style: main hardened ``DurableWorkflow.resume`` so
+    that a step interrupted *during* execution (``killed_during:``) is treated
+    as possibly having taken effect, and is not re-run unless declared
+    ``retry_safe``. The first version of this mission parked by raising
+    ``WorkflowKilled`` from inside the routing step, which that hardening
+    correctly read as uncertain. Declaring the step ``retry_safe`` would have
+    silenced it by weakening the guarantee for the case where delivery does
+    happen. Checking first records ``killed_before:`` instead — a certain park,
+    because nothing ran.
+    """
+    spine = EventSpine(EvidenceLedger(constitution_hash=contract_digest()))
+    contract_router = ContractRouter(
+        spine, RoutedTopology(router), [bindings_p3.consumer_binding()], workdir=workdir)
+    return bool(contract_router.materialise())
+
+
+def _execute_until_parked(workflow, router: CapabilityRouter, workdir: str) -> bool:
+    """Run the mission; park cleanly before the routing step if its dependency is gone."""
+    kill_at = None if _route_available(router, workdir) else "route_to_intake"
+    try:
+        workflow.execute(kill_at_step=kill_at)
+    except WorkflowKilled:
+        return True
+    return False
+
+
 def _steps(wire: dict, router: CapabilityRouter, workdir: str, trace: list) -> list:
     """The persistent mission. Step 2 is the one that depends on the capability."""
 
@@ -94,14 +126,9 @@ def _steps(wire: dict, router: CapabilityRouter, workdir: str, trace: list) -> l
 
     def route(state):
         trace.append("route_to_intake")
-        try:
-            assessment = _deliver(wire, router, workdir)
-        except RouteNotEstablished as exc:
-            # A missing dependency PARKS the mission rather than failing it.
-            # WorkflowKilled leaves the checkpoint resumable, which is what
-            # makes the baseline a fair comparator instead of a straw man: the
-            # conventional runtime does not lose the work, it waits.
-            raise WorkflowKilled(f"capability unavailable: {exc}") from exc
+        # Reached only after _route_available() confirmed the route exists, so
+        # a failure here is a genuine step failure, not a parked dependency.
+        assessment = _deliver(wire, router, workdir)
         return {"go_no_go": assessment["go_no_go"],
                 "requires_human_approval": assessment["requires_human_approval"]}
 
@@ -126,12 +153,9 @@ def _run_arm(name: str, wire: dict, workdir: str, *, developmental: bool) -> dic
     router.set_lifecycle(TARGET_CAPABILITY, CANONICAL_IMPL, "QUARANTINED")
     router.set_lifecycle(TARGET_CAPABILITY, PRESERVED_IMPL, "QUARANTINED")
 
-    parked = False
-    try:
-        durable_workflow(spine, workflow_id, steps,
-                         actor=ACTOR, legal_principal=LEGAL_PRINCIPAL).execute()
-    except WorkflowKilled:
-        parked = True
+    parked = _execute_until_parked(
+        durable_workflow(spine, workflow_id, steps, actor=ACTOR, legal_principal=LEGAL_PRINCIPAL),
+        router, workdir)
 
     record: dict = {
         "arm": name,
@@ -174,6 +198,9 @@ def _run_arm(name: str, wire: dict, workdir: str, *, developmental: bool) -> dic
             f"{CANONICAL_IMPL}; the runtime cannot do this for itself")
 
     resumed = resume_workflow(spine, workflow_id, steps)
+    if not _route_available(router, workdir):
+        record["error"] = "recovery did not restore the route; mission stays parked"
+        return record
     resumed.execute()
     record.update({
         "external_interventions_required": interventions,
@@ -210,7 +237,7 @@ def run_comparison() -> dict:
         "question": ("can UNIIMENTE resume a persistent mission after a verified "
                      "CapabilityDeficit better than the conventional route?"),
         "primary_comparator": "events.spine.DurableWorkflow (conventional, pre-existing)",
-        "challenger": "capabilities.router.CapabilityRouter restoration",
+        "challenger": "capabilities.implementation_router.CapabilityRouter restoration",
         "metric": "external_interventions_required",
         "baseline": baseline,
         "challenger_arm": challenger,

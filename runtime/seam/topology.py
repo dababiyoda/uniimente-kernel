@@ -132,7 +132,7 @@ class RoutedTopology:
         return f"routed:{self.capability}"
 
     def resolve_edges(self) -> list[Edge]:
-        from capabilities.router import NoImplementationAvailable
+        from capabilities.implementation_router import NoImplementationAvailable
 
         try:
             implementation = self.router.resolve(self.capability)

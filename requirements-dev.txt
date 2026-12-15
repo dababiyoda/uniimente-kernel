@@ -1,6 +1,7 @@
 pyyaml>=6.0
 pytest>=8.0
 jsonschema>=4.20
+rfc3339-validator==0.1.4
 
 # Needed only to EXECUTE the DALEOBANKS producer in the cross-repository
 # counterfactual (tests/integration/test_p3_counterfactual.py). No kernel module

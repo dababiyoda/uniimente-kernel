@@ -1,5 +1,16 @@
 # Founder vocabulary and mechanism neutrality
 
+> **SUPERSEDED as controlling doctrine by `docs/FOUNDER_EFFECT_COMPILER.md`
+> (`INTENT-0030`), which main binds first in `CLAUDE.md`.** This file was
+> written on the Track-A branch before that canonical doctrine landed and
+> states a strict subset of it. Two binding interpretation documents would be
+> two interpretive authorities, so this one no longer binds. It is preserved,
+> not deleted (§12), because it records Track-A-specific consequences the
+> canonical doc does not: the routable-origin enum per resolution rung, the
+> baseline-vs-challenger measurement in `runtime/mission.py`, and the
+> three-fact `CapabilityDeficit` verification. Where they differ, the Effect
+> Compiler wins.
+
 Founder correction 2026-08-09, sharpened 2026-09-09 (`INTENT-0030`, relayed on
 PR #68). Standing interpretation rule for every session.
 

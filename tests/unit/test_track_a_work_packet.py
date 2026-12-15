@@ -110,7 +110,8 @@ def test_no_value_was_silently_truncated(packet):
 #: ``test_every_declared_evidence_path_exists`` passed, because verifying that
 #: listed paths exist says nothing about what was never listed.
 REQUIRED_EVIDENCE = (
-    "docs/FOUNDER_VOCABULARY_AND_MECHANISM_NEUTRALITY.md",
+    "docs/FOUNDER_EFFECT_COMPILER.md",   # canonical doctrine (INTENT-0030)
+    "capabilities/implementation_router.py",
     "runtime/contract.py",
     "runtime/seam",
     "runtime/evidence/P3_EPISODE.json",

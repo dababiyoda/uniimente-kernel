@@ -39,7 +39,7 @@ from runtime.contract import TARGET_CAPABILITY, contract_digest
 from runtime.seam import bindings_p3
 from runtime.seam.binding import BindingError
 from runtime.seam.router import BypassDetected, ContractRouter, RouteNotEstablished
-from capabilities.router import CapabilityRouter, Implementation
+from capabilities.implementation_router import CapabilityRouter, Implementation
 from runtime.seam.topology import (
     DisabledEdgeResolution,
     LinkerTopology,

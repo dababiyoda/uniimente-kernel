@@ -104,7 +104,9 @@ evidence_paths:
   p3_second_implementation_record: runtime/P3_SEAM_SECOND_IMPLEMENTATION.md
   p3_second_episode_record: runtime/evidence/P3_EPISODE.json
   p3_second_test: tests/integration/test_p3_counterfactual.py
-  capability_router: capabilities/router.py
+  # moved off capabilities/router.py, which main uses for the Competency Compiler
+  capability_router: capabilities/implementation_router.py
+  founder_effect_compiler: docs/FOUNDER_EFFECT_COMPILER.md
   evaluator_freeze: runtime/evaluator/freeze.py
   capability_deficit: capabilities/deficit.py
   mission_continuity_comparison: runtime/mission.py

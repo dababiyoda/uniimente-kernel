@@ -7,7 +7,7 @@ that make "verified" mean something.
 from __future__ import annotations
 
 from capabilities.deficit import RESOLUTION_LADDER, CapabilityDeficit, verify_against_router
-from capabilities.router import ORIGINS, CapabilityRouter, Implementation
+from capabilities.implementation_router import ORIGINS, CapabilityRouter, Implementation
 
 CAP = "test.capability"
 

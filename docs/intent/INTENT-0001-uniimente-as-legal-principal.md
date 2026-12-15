@@ -36,11 +36,3 @@ objective."* A thing is only refused explicitly if it was first considered.
 The rejection is additionally **structural**: the compiler will not compile a
 constitution that omits the prohibition. That is a refusal the system cannot
 forget.
-
-## Related, and deliberately NOT recorded as prohibited
-
-`IVIO_NEMT_LLC` is recorded as `status: proving_ground`, `jurisdiction:
-to_be_confirmed_by_founder`. That is **unconfirmed**, not prohibited. It remains
-a valid registered principal for internal and simulated use, and may not create
-contractual effects until its registered identity and jurisdiction are confirmed.
-Recording it as prohibited would misstate its status.

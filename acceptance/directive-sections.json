@@ -2133,7 +2133,9 @@
       "tests/unit/test_greg_body_move.py::test_a_device_key_cannot_re_designate",
       "tests/unit/test_greg_body_move.py::test_a_designation_recorded_before_the_field_compares_only_what_it_named",
       "tests/unit/test_greg_body_move.py::test_embodiment_reads_the_running_host_and_records_only_a_digest_of_its_id",
-      "tests/unit/test_greg_body_move.py::test_move_ask_meets_the_ask_contract_and_is_not_answerable_by_decision"
+      "tests/unit/test_greg_body_move.py::test_move_ask_meets_the_ask_contract_and_is_not_answerable_by_decision",
+      "tests/unit/test_greg_body_move.py::test_a_power_loss_between_re_designation_and_withdrawal_leaves_no_ask_open",
+      "tests/unit/test_greg_body_move.py::test_a_mac_records_a_digest_of_its_platform_uuid_so_a_mac_to_mac_move_is_noticed"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",

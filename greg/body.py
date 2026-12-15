@@ -826,6 +826,7 @@ class Body:
                 if event.payload["command_digest"] == digest:
                     # Power loss after the designation event but before command.accepted:
                     # the same signed envelope can finish its acceptance on replay.
+                    self._settle_redesignated_moves()
                     return event.payload
             if after is None and prior:
                 raise MissionError("the first body is already designated; do not silently replace it (after a "
@@ -1142,6 +1143,7 @@ class Body:
         once per (designation, observed embodiment) as body.moved with one founder ask; nothing is re-designated,
         paused or revoked here. An open move this boot no longer stands on (the body came back, or moved on again)
         is withdrawn. Re-derived at every boot, so a crash between the move and its ask loses neither."""
+        self._settle_redesignated_moves()
         designation = current_designation(self.journal)
         if designation is None:
             return None
@@ -1190,12 +1192,23 @@ class Body:
                   "after_move": move_id, "redesignates": designation["command_digest"],
                   "command_digest": digest, "at": iso(self.clock())}
         self.journal.record("body.designated", record, key=[self.config["body_id"], "redesignated", move_id])
-        self.journal.record("decision.withdrawn", {
-            "request_id": move["request_id"], "mission_id": None,
-            "why": "a founder-signed BODY_DESIGNATE re-designated the body after this move",
-            "evidence": {"move_id": move_id, "command_digest": digest}, "at": iso(self.clock())},
-            key=[move["request_id"], "withdrawn"])
+        self._settle_redesignated_moves()
         return record
+
+    def _settle_redesignated_moves(self) -> None:
+        """Withdraw the ask of every move a re-designation answered and whose withdrawal is not yet recorded: a power
+        loss between the re-designation and its withdrawal (open_moves already drops the move, so _notice_move would
+        never reach it) must not leave the founder an ask nothing can settle."""
+        withdrawn = {e.payload["request_id"] for e in self.journal.replay("decision.withdrawn")}
+        answered = {e.payload["after_move"]: e.payload["command_digest"]
+                    for e in self.journal.replay("body.designated") if e.payload.get("after_move")}
+        for move in (e.payload for e in self.journal.replay("body.moved")):
+            if move["move_id"] in answered and move["request_id"] not in withdrawn:
+                self.journal.record("decision.withdrawn", {
+                    "request_id": move["request_id"], "mission_id": None,
+                    "why": "a founder-signed BODY_DESIGNATE re-designated the body after this move",
+                    "evidence": {"move_id": move["move_id"], "command_digest": answered[move["move_id"]]},
+                    "at": iso(self.clock())}, key=[move["request_id"], "withdrawn"])
 
     def tick(self) -> dict:
         with self._turn:

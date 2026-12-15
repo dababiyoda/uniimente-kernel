@@ -39,6 +39,24 @@ MACHINE_ID_PATHS = ("/etc/machine-id", "/var/lib/dbus/machine-id")
 EMBODIMENT_FIELDS = ("platform", "machine", "device_class", "host_digest")
 
 
+def _salted(raw: str) -> str:
+    return "sha256:" + hashlib.sha256(("greg-embodiment:" + raw).encode()).hexdigest()
+
+
+def _darwin_platform_uuid() -> str | None:
+    """macOS keeps no machine-id file; its per-machine IOPlatformUUID is read through ioreg (read only, bounded)."""
+    try:
+        out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True,
+                             timeout=5, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in out.splitlines():
+        if '"IOPlatformUUID"' in line and "=" in line:
+            value = line.split("=", 1)[1].strip().strip('"').strip()
+            return value or None
+    return None
+
+
 def _host_digest(paths=MACHINE_ID_PATHS) -> str | None:
     for path in paths:
         try:
@@ -46,14 +64,17 @@ def _host_digest(paths=MACHINE_ID_PATHS) -> str | None:
         except (OSError, UnicodeDecodeError):
             continue
         if raw:
-            return "sha256:" + hashlib.sha256(("greg-embodiment:" + raw).encode()).hexdigest()
+            return _salted(raw)
+    if platform.system() == "Darwin":
+        raw = _darwin_platform_uuid()
+        return _salted(raw) if raw else None
     return None
 
 
 def embodiment(paths=MACHINE_ID_PATHS) -> dict:
     """What this process observes it is running on, read now and never cached: the operating system, the CPU
-    architecture, the device class and a digest of the host's install id (None where the host has none, e.g. macOS
-    on this path). Compared with the designation at each boot (greg.body ``Body._notice_move``) so a body home that
+    architecture, the device class and a digest of the host's install id (Linux machine-id; macOS IOPlatformUUID;
+    None where neither is readable). Compared with the designation at each boot (greg.body ``Body._notice_move``) so a body home that
     now runs on other hardware is noticed instead of assumed. Informational and forgeable, like ``device_class``:
     a copied machine-id or a patched interpreter changes it. Never an identity, ownership or VEPMC condition, and a
     difference grants and revokes nothing: it only asks the founder."""

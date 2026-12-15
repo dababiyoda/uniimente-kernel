@@ -191,3 +191,63 @@ def test_move_ask_meets_the_ask_contract_and_is_not_answerable_by_decision():
     asks.validate(ask)
     assert asks.screen(ask, ()) == []
     assert ask["authority_requested"]["spend"] == "none"
+
+
+def test_a_power_loss_between_re_designation_and_withdrawal_leaves_no_ask_open(tmp_path, host, monkeypatch):
+    """Review finding: the re-designation was recorded but its ask's withdrawal was not. open_moves already drops
+    the move, so the next boot never reached it and the founder kept an ask nothing could settle."""
+    home, key, body_id = designated_body(tmp_path, host)
+    host["now"] = dict(NEW_LAPTOP)
+    _, [move], _ = boot(home)
+    envelope = signed(key, body_id, "BODY_DESIGNATE", {"purpose": "first_founder_body", "after_move": move["move_id"]})
+    with Body(home) as body:
+        record = body.journal.record
+
+        def power_loss(kind, data, **kw):
+            if kind == "decision.withdrawn":
+                raise RuntimeError("power lost before the withdrawal was durable")
+            return record(kind, data, **kw)
+
+        monkeypatch.setattr(body.journal, "record", power_loss)
+        with pytest.raises(RuntimeError, match="power lost"):
+            body.apply(envelope)
+        assert len(body.journal.replay("body.designated")) == 2 and body.journal.replay("decision.withdrawn") == []
+    record_, moves, _ = boot(home)                                          # the next boot settles it
+    assert "moved" not in record_ and moves == []
+    assert all(r["kind"] != MOVE_ASK for r in status(home)["decisions_required"])
+    with Body(home) as body:
+        [withdrawal] = [e.payload for e in body.journal.replay("decision.withdrawn")]
+        assert withdrawal["request_id"] == move["request_id"] and withdrawal["evidence"]["move_id"] == move["move_id"]
+        assert body.apply(envelope)["status"] == "APPLIED"            # the interrupted acceptance finishes once
+        assert body.apply(envelope)["status"] == "ALREADY_APPLIED"
+        assert len(body.journal.replay("decision.withdrawn")) == 1
+
+
+def test_a_mac_records_a_digest_of_its_platform_uuid_so_a_mac_to_mac_move_is_noticed(tmp_path, monkeypatch):
+    """Review finding: macOS has no machine-id file, so every Mac recorded host_digest None and a move from one Mac
+    to another on the same CPU was not noticed. The IOPlatformUUID is read through ioreg; only its digest is kept."""
+    import subprocess
+    uuid = {"now": "11111111-2222-3333-4444-555555555555"}
+    calls = []
+
+    def ioreg(argv, **kw):
+        calls.append(argv)
+        out = f'+-o J314sAP  <class IOPlatformExpertDevice>\n    "IOPlatformUUID" = "{uuid["now"]}"\n'
+        return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(doctor.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(doctor.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(doctor.subprocess, "run", ioreg)
+    absent = (str(tmp_path / "absent"),)
+    first = doctor.embodiment(paths=absent)
+    assert first["device_class"] == "macos" and first["machine"] == "aarch64"
+    assert first["host_digest"].startswith("sha256:") and uuid["now"] not in first["host_digest"]
+    assert calls and calls[0][0] == "ioreg"
+    uuid["now"] = "66666666-7777-8888-9999-000000000000"
+    assert doctor.embodiment_changes(first, doctor.embodiment(paths=absent)) == ["host_digest"]
+
+    def unavailable(argv, **kw):
+        raise OSError("no ioreg")
+
+    monkeypatch.setattr(doctor.subprocess, "run", unavailable)
+    assert doctor.embodiment(paths=absent)["host_digest"] is None            # unknown, never assumed the same

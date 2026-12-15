@@ -185,9 +185,10 @@ def retained_reuse(journal: Journal) -> dict:
         if not deficit or deficit.get("mission_id") != a or cid in BUILTINS or not developed(did, cid):
             continue
         if res.get("by") == "founder command":
-            # a founder attach's resolution (#367, packet G1) is dated at the attach record's emission time; its
-            # Body-clock end is the signed command's acceptance, joined by digest, as on the unresolved route below
-            ends = (accepted_at.get(res.get("command_digest")), res.get("at") or event.occurred_at, True)
+            # a founder attach's resolution (#367, packet G1): its Body-clock end is the signed command's acceptance,
+            # joined by digest, as on the unresolved route below. Its own "at" may be on either clock (#367 has dated
+            # it both ways), so the emission-clock fallback is the record's own emission time, never that "at".
+            ends = (accepted_at.get(res.get("command_digest")), event.occurred_at, True)
         elif res.get("completed_at_restart"):
             # a resolution completed after a restart stamps the attach record's emission time, not the Body's clock
             ends = (None, res.get("at"))

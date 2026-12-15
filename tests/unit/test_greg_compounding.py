@@ -512,3 +512,23 @@ def test_a_founder_attach_that_records_its_resolution_stays_a_founder_attach_on_
     b_after(led)
     [reuse] = compounding.retained_reuse(led.j)["reuses"]
     assert reuse["avoided"]["founder_attach"] is True and reuse["avoided"]["blocked_seconds"] == 3600.0
+
+
+def test_a_founder_resolution_without_its_command_falls_back_to_emission_times_not_its_own_at(tmp_path):
+    """#367 may date the resolution on the Body's clock (here a year ahead). Without the command's acceptance on the
+    ledger, both ends are emission times: the resolution's "at" is never paired with the deficit's emission time."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": "2027-12-01T00:00:00Z"})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "founder command",
+                                 "command_digest": "sha256:missing"})
+    led.rec("deficit.resolved", {"deficit_id": "d1", "capability_id": CID, "mission_id": "m:a",
+                                 "resume": "original mission", "at": "2027-12-01T01:00:00Z", "by": "founder command",
+                                 "command_digest": "sha256:missing"})
+    led.use("m:a")
+    led.appraise("m:a")
+    b_after(led)
+    [reuse] = compounding.retained_reuse(led.j)["reuses"]
+    assert reuse["avoided"]["founder_attach"] is True
+    assert 0.0 <= reuse["avoided"]["blocked_seconds"] < 60

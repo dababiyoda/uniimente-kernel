@@ -75,6 +75,7 @@
     "egregore/competency.py (draft PR #160: the router mounted on the Goal Gravity loop as loop.competency)",
     "egregore/gps.py admissible_evidence + egregore/experience.py method typing (typed evidence clears typed gates)",
     "egregore/acquisition.py (draft PR #160: plan, qualify, founder attach, resume; no builder)",
-    "tests/unit/test_goal_gravity_competency.py, tests/unit/test_goal_gravity_acquisition.py (draft PR #160)"
+    "tests/unit/test_goal_gravity_competency.py, tests/unit/test_goal_gravity_acquisition.py (draft PR #160)",
+    "egregore/isolation.py + egregore/acquisition.py qualify(isolation=...) (draft PR #160, sixth increment: candidate tests run under util-linux namespaces with no network, a private PID namespace, a read-only root, a private /tmp and rlimits; labelled unisolated where namespaces are unavailable; not SANDBOX-VERIFIED, no microVM)"
   ]
 }

@@ -66,11 +66,15 @@
       "evidence_refs": [
         "tests/unit/test_goal_gravity_schedule.py",
         "tests/integration/test_goal_gravity_absence.py (schedule after the absence)",
-        "Evidence tier: IMPLEMENTED, UNIT-TESTED; no host scheduler has called turn() on its own clock"
+        "Evidence tier: IMPLEMENTED, UNIT-TESTED; no host scheduler has called turn() on its own clock",
+        "tests/integration/test_goal_gravity_host_restart.py (P1 discovery by a host-owned trigger; P2 restart after SIGKILL by a stand-in supervisor)",
+        "Evidence tier: IMPLEMENTED, UNIT-TESTED, INTEGRATION-TESTED; no real supervisor installed; G5 selection remains the owner's"
       ],
       "implementation_refs": [
         "egregore/schedule.py",
-        "egregore/gravity.py::GoalGravityLoop.wake_schedule"
+        "egregore/gravity.py::GoalGravityLoop.wake_schedule",
+        "egregore/host.py (one bounded invocation a selected supervisor calls; not a scheduler)",
+        "docs/HOST_ENTRY_POINT.md (linkage for systemd, cron, APScheduler, Temporal; G5 selection memo)"
       ],
       "owner": "alfonso_lopez (G5 selection); Kernel egregore maintainers implement",
       "next_review_trigger": "Founder selects the bounded host trigger (G5); first scheduler integration",
@@ -79,7 +83,7 @@
         "Should event-driven wakes (a relevant signal arriving between cadences) be routed through the same host or through the organ transport?"
       ],
       "created_at": "2026-10-14T16:40:00Z",
-      "updated_at": "2026-10-14T16:40:00Z"
+      "updated_at": "2026-12-15T00:00:00Z"
     },
     {
       "intent_id": "INTENT-20261014-git-native-causal-memory",
@@ -352,13 +356,17 @@
         "tests/integration/test_goal_gravity_absence.py",
         "docs/founder-loop-entry-gate.json (P1-P7; HOLD_ACTIVATION)",
         "Zero externally verified outcomes (CMC 0)",
-        "tests/integration/test_goal_gravity_process_kill.py (SIGKILL inside the dispatch-claim append, explicit torn-tail recovery, no re-dispatch)"
+        "tests/integration/test_goal_gravity_process_kill.py (SIGKILL inside the dispatch-claim append, explicit torn-tail recovery, no re-dispatch)",
+        "tests/integration/test_goal_gravity_host_restart.py (restart reopens history anchored on a checkpoint, acknowledges no risk, replays the same trigger once)",
+        "tests/unit/test_goal_gravity_isolation.py (qualification under util-linux namespaces: no network, private PID, read-only root)"
       ],
       "implementation_refs": [
         "egregore/gravity.py",
         "provenance/ledger.py",
         "egregore/retention.py",
-        "provenance/recovery.py"
+        "provenance/recovery.py",
+        "egregore/host.py",
+        "egregore/isolation.py"
       ],
       "owner": "alfonso_lopez (activation); Kernel egregore maintainers",
       "next_review_trigger": "G5 scheduler selection and the first host-driven turn; first externally verified outcome",
@@ -366,7 +374,7 @@
         "Which isolation facility (container with egress allow-list, WASI, microVM) qualifies untrusted candidates first?"
       ],
       "created_at": "2026-10-14T16:40:00Z",
-      "updated_at": "2026-11-21T19:23:16Z"
+      "updated_at": "2026-12-15T00:00:00Z"
     },
     {
       "intent_id": "INTENT-20261014-maturity-capabilities",

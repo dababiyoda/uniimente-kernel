@@ -263,8 +263,16 @@ class CapabilityAcquisition:
         return clean
 
     def qualify(self, goal_id: str, *, genome: CapabilityGenome, competency: Competency, acceptance_tests: Sequence[str],
-                evaluator: str, now: datetime | str, timeout_seconds: int = 300) -> dict[str, Any]:
+                evaluator: str, now: datetime | str, timeout_seconds: int = 300,
+                isolation: str = "auto") -> dict[str, Any]:
+        """Run the candidate's declared acceptance tests and record the result (lifecycle TESTED or QUARANTINED).
+
+        ``isolation``: ``"namespace"`` runs them inside :mod:`egregore.isolation` and refuses if this host cannot set
+        that boundary up; ``"subprocess"`` runs them unisolated; ``"auto"`` (default) isolates when the host can and
+        otherwise runs unisolated. The record always states which ran, and the attach decision quotes it."""
         at = iso(parse_time(now))
+        if isolation not in ("auto", "namespace", "subprocess"):
+            raise ContractError("isolation must be auto, namespace or subprocess")
         spec = self.loop.registry.get(goal_id)
         evaluator = require_text("evaluator", evaluator)
         def identity(value: Any) -> str:   # "x@anything" is still x
@@ -293,13 +301,26 @@ class CapabilityAcquisition:
         # add tests, never substitute them, so "passed its acceptance tests" means the tests the genome declares.
         nodes = self._check_nodes(list(dict.fromkeys(list(genome.acceptance_tests) + list(acceptance_tests))))
         cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *nodes]
-        env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR")}
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
-        try:
-            run = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout_seconds)
-            code, out = run.returncode, (run.stdout + run.stderr)
-        except subprocess.TimeoutExpired as exc:
-            code, out = -1, f"timeout after {timeout_seconds}s: {exc}"
+        from . import isolation as boundary
+        available = boundary.probe() if isolation != "subprocess" else {"available": False, "reason": "not requested"}
+        if isolation == "namespace" and not available["available"]:
+            raise ContractError(f"namespace isolation was required and is unavailable here: {available['reason']}")
+        profile = None
+        if available["available"]:
+            code, out, profile = boundary.run_isolated(cmd, cwd=ROOT, timeout_seconds=timeout_seconds)
+            if profile is None:
+                raise ContractError(f"the isolation boundary could not be set up for this run: {out.strip()[-300:]}")
+            isolation_label = boundary.ISOLATION_LABEL
+        else:
+            env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR")}
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            try:
+                run = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout_seconds)
+                code, out = run.returncode, (run.stdout + run.stderr)
+            except subprocess.TimeoutExpired as exc:
+                code, out = -1, f"timeout after {timeout_seconds}s: {exc}"
+            isolation_label = (boundary.UNISOLATED_LABEL if isolation == "subprocess"
+                               else f"{boundary.UNISOLATED_LABEL} (namespace isolation unavailable: {available['reason']})")
         passed = code == 0
         tail = out.strip().splitlines()[-1] if out.strip() else ""
         candidate = {"genome": {**genome.__dict__, "authority": genome.authority.__dict__},
@@ -311,7 +332,7 @@ class CapabilityAcquisition:
                   "exit_code": code, "passed": passed, "summary": tail[:300],
                   "output_digest": digest({"kind": "egregore-qualification-output", "output": out}),
                   "lifecycle": "TESTED" if passed else "QUARANTINED", "qualified_at": at,
-                  "isolation": "subprocess with a timeout inside this repository; not an isolation boundary",
+                  "isolation": isolation_label, "isolation_profile": profile,
                   "disposition": "qualified; awaiting founder attach decision" if passed else "failed; goal stays blocked"}
         appended = self.loop.ledger.append(self.QUALIFICATION_RECORD, canonical_copy(record))
         record["qualification_hash"] = appended.hash

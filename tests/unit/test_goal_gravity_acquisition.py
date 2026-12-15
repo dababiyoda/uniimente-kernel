@@ -86,7 +86,12 @@ def test_qualification_is_independent_bounded_and_never_attaches_by_itself(stack
         loop.acquisition.attach(failed["qualification_hash"], actor="alfonso_lopez", now=T1)
     passed = loop.acquisition.qualify(goal_id, genome=genome, competency=competency, acceptance_tests=[QUANTIFY_TEST],
                                       evaluator="harness:pytest", now=T1)
-    assert passed["passed"] is True and passed["lifecycle"] == "TESTED" and "not an isolation boundary" in passed["isolation"]
+    assert passed["passed"] is True and passed["lifecycle"] == "TESTED"
+    from egregore import isolation as boundary   # the record states which boundary actually ran, never more
+    if boundary.probe()["available"]:
+        assert passed["isolation"] == boundary.ISOLATION_LABEL and passed["isolation_profile"]["root_readonly"]
+    else:
+        assert "not an isolation boundary" in passed["isolation"] and passed["isolation_profile"] is None
     assert loop.genomes.get("opportunity.quantify", "1.0.0") is None   # qualification registers nothing
 
 

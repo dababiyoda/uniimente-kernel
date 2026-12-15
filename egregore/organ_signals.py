@@ -116,8 +116,8 @@ INFORMATION_ADDED = (
 ASSUMPTIONS = (
     "a verified transport result bound to the raw body it verified is the only basis for attributed trust",
     "WMI scores are simulations over constant market inputs, not measurements",
-    "on the ContextPacket and WMI plan routes, attributed trust covers only what the verified body itself said: a "
-    "field a resolver supplied, or one altered after verification, is observed untrusted",
+    "on every route, attributed trust covers only what the verified body itself said: a field a resolver supplied, "
+    "or one altered after verification, is observed untrusted (the envelope keeps the transport's trust)",
     "WMI plan fields are recommendations and echoes, not outcomes: they never feed AsymmetryRetention",
 )
 
@@ -189,22 +189,59 @@ def _envelope(kind: str, obj: Mapping[str, Any], *, ident: str, source: str, obs
                            kind=_TRUST_KIND.get(kind, "opportunity-packet")))
 
 
+def _body_says(kind: str, body: bytes | None, organ: str,
+               evidence_state: Mapping[str, Any] | None = None) -> dict[str, Any] | None:
+    """The canonical fields the verified body itself adapts to; None without a body (trust is then untrusted).
+
+    An assessment's ``evidence_state`` is the kernel's, passed to the adapter by the caller, never said by the body:
+    it is handed through unchanged so that it is not mistaken for a change."""
+    if body is None:
+        return None
+    try:
+        wire = json.loads(bytes(body))
+        if kind == "venture-assessment":
+            return dict(_wva.adapt(wire, transport_identity=organ,
+                                   evidence_state=dict(evidence_state) if evidence_state is not None else None))
+        return dict(_dop.adapt(wire, transport_identity=organ).partial)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None   # _trust refuses this body with the precise reason
+
+
+def _unbacked(fielded: list[tuple[tuple[str, ...], dict[str, Any]]], obj: Mapping[str, Any],
+              said: Mapping[str, Any] | None, *, envelope: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """Attributed trust covers only what the verified body said.
+
+    An attribute drawn from a field that differs from the body's own adaptation (resolved later, or changed after
+    verification) is recorded untrusted, whatever the envelope's trust. ``envelope`` names the fields that set every
+    observation's subject, source or time: when one of them differs, every attribute is untrusted, because none of
+    them is then what the body said about what it said it about."""
+    if said is None:
+        return [a for _, a in fielded]
+    changed = {name for name in set(obj) | set(said) if obj.get(name) != said.get(name)}
+    if changed.intersection(envelope):
+        return [{**a, "trust_level": "untrusted"} for _, a in fielded]
+    return [{**a, "trust_level": "untrusted"} if changed.intersection(sources) else a for sources, a in fielded]
+
+
 def packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, Any] | None = None,
                   body: bytes | None = None) -> SignalEnvelope:
     """A schema-valid canonical OpportunityPacket as experience. Partial translations are refused."""
     if isinstance(packet, AdaptationResult):
         raise ContractError("an unresolved translation is not a packet; use unresolved_signal")
     _validated(packet, "opportunity-packet")
-    attrs: list[dict[str, Any]] = []
+    fielded: list[tuple[tuple[str, ...], dict[str, Any]]] = []
     for name in ("observed_failure", "pain_owner", "budget_owner", "payer", "governing_bottleneck",
                  "cheapest_decisive_test", "smallest_intervention", "possible_business_form", "missing_proof",
                  "existing_workaround", "mandate_capable_actor", "wedge_to_control_path", "capital_requirement_usd"):
         if name in packet:
-            attrs.append({"attribute": name, "value": packet[name], "confidence": CONFIDENCE})
-    attrs += _flatten("affected_actor", list(packet.get("affected_actors", [])))
-    attrs += _flatten("key_risk", list(packet.get("key_risks", [])))
-    attrs.append({"attribute": "evidence_ref_count", "value": len(packet.get("evidence_refs", [])), "confidence": 1.0,
-                  "method": "deterministic_computation"})
+            fielded.append(((name,), {"attribute": name, "value": packet[name], "confidence": CONFIDENCE}))
+    fielded += [(("affected_actors",), a) for a in _flatten("affected_actor", list(packet.get("affected_actors", [])))]
+    fielded += [(("key_risks",), a) for a in _flatten("key_risk", list(packet.get("key_risks", [])))]
+    fielded.append((("evidence_refs",), {"attribute": "evidence_ref_count",
+                                         "value": len(packet.get("evidence_refs", [])),
+                                         "confidence": 1.0, "method": "deterministic_computation"}))
+    attrs = _unbacked(fielded, packet, _body_says("opportunity-packet", body, "daleobanks"),
+                      envelope=("packet_id", "created_by", "created_at", "schema_version"))
     return _envelope("opportunity-packet", packet, ident=packet["packet_id"], source=packet["created_by"],
                      observed_at=packet["created_at"], subject=f"opportunity:{packet['packet_id']}", attributes=attrs,
                      extra_refs=list(packet.get("evidence_refs", [])), organ="daleobanks", transport=transport, body=body)
@@ -215,19 +252,28 @@ def assessment_signal(assessment: Mapping[str, Any], *, transport: Mapping[str, 
     """A schema-valid canonical VentureAssessment as experience, typed as the hypothesis it is."""
     _validated(assessment, "venture-assessment")
     conf = float((assessment.get("evidence_state") or {}).get("confidence", CONFIDENCE))
-    attrs: list[dict[str, Any]] = [{"attribute": "wmi.recommended_verdict", "value": assessment["verdict"],
-                                    "confidence": conf, "method": "simulation"}]
+    fielded: list[tuple[tuple[str, ...], dict[str, Any]]] = [
+        (("verdict",), {"attribute": "wmi.recommended_verdict", "value": assessment["verdict"],
+                                 "confidence": conf, "method": "simulation"})]
     if "opportunity_score" in assessment:
-        attrs.append({"attribute": "wmi.opportunity_score", "value": assessment["opportunity_score"], "confidence": conf,
-                      "method": "simulation"})
+        fielded.append((("opportunity_score",), {"attribute": "wmi.opportunity_score",
+                                                          "value": assessment["opportunity_score"],
+                                                          "confidence": conf, "method": "simulation"}))
     cases = dict(assessment.get("adversarial_cases", {}))
     capping = list(cases.pop("capping_cases", []))
     for name, argument in sorted(cases.items()):
-        attrs.append({"attribute": f"wmi.case.{name}", "value": argument, "confidence": conf, "method": "adversarial_review"})
-    attrs += [{**a, "method": "adversarial_review"} for a in _flatten("wmi.capping_case", capping)]
-    attrs += _flatten("wmi.reason", list(assessment.get("structured_reasons", [])))
-    attrs.append({"attribute": "wmi.requires_human_approval", "value": bool(assessment["requires_human_approval"]),
-                  "confidence": 1.0, "method": "deterministic_computation"})
+        fielded.append((("adversarial_cases",), {"attribute": f"wmi.case.{name}", "value": argument,
+                                                          "confidence": conf, "method": "adversarial_review"}))
+    fielded += [(("adversarial_cases",), {**a, "method": "adversarial_review"})
+                for a in _flatten("wmi.capping_case", capping)]
+    fielded += [(("structured_reasons",), a) for a in _flatten("wmi.reason",
+                                                                list(assessment.get("structured_reasons", [])))]
+    fielded.append((("requires_human_approval",), {"attribute": "wmi.requires_human_approval",
+                                                   "value": bool(assessment["requires_human_approval"]),
+                                                   "confidence": 1.0, "method": "deterministic_computation"}))
+    said = _body_says("venture-assessment", body, "wealthmachine", assessment.get("evidence_state"))
+    attrs = _unbacked(fielded, assessment, said,
+                      envelope=("assessment_id", "packet_id", "assessed_by", "assessed_at", "schema_version"))
     refs = list((assessment.get("evidence_state") or {}).get("evidence_refs", []))
     return _envelope("venture-assessment", assessment, ident=assessment["assessment_id"], source=assessment["assessed_by"],
                      observed_at=assessment["assessed_at"], subject=f"opportunity:{assessment['packet_id']}",
@@ -280,28 +326,26 @@ def context_packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, 
         raise ContractError("an unresolved translation is not a packet; resolve it or use context_gap_signal")
     _validated_context(packet)
     conf = min(CONFIDENCE, float(packet["confidence"]))
-    fielded: list[tuple[str, dict[str, Any]]] = []
+    fielded: list[tuple[tuple[str, ...], dict[str, Any]]] = []
     for name in ("source", "actor", "topic", "human_cost", "system_failure", "evidence_needed", "risk",
                  "recommended_action"):
         if packet.get(name) is not None:
-            fielded.append((name, {"attribute": name, "value": packet[name], "confidence": conf}))
-    fielded.append(("confidence", {"attribute": "packet_confidence", "value": packet["confidence"], "confidence": conf}))
+            fielded.append(((name,), {"attribute": name, "value": packet[name], "confidence": conf}))
+    fielded.append((("confidence",), {"attribute": "packet_confidence", "value": packet["confidence"],
+                                      "confidence": conf}))
     for name, prefix in (("claims", "claim"), ("stakes", "stake"), ("incentives", "incentive")):
         if name in packet:
-            fielded += [(name, a) for a in _flatten(prefix, list(packet[name]), confidence=conf)]
+            fielded += [((name,), a) for a in _flatten(prefix, list(packet[name]), confidence=conf)]
     refs = list(packet["provenance"]["evidence_refs"])
-    fielded.append(("provenance", {"attribute": "evidence_ref_count", "value": len(refs), "confidence": 1.0,
-                                   "method": "deterministic_computation"}))
-    said = _said_by_body(body)
-    if said is not None:
-        resolved_here = {name for name in packet if packet[name] != said.get(name)}
-        fielded = [(name, {**a, "trust_level": "untrusted"} if name in resolved_here else a) for name, a in fielded]
+    fielded.append((("provenance",), {"attribute": "evidence_ref_count", "value": len(refs), "confidence": 1.0,
+                                      "method": "deterministic_computation"}))
+    attrs = _unbacked(fielded, packet, _said_by_body(body), envelope=("packet_id", "created_at"))
     tags = [f"source:{packet['source']}", f"risk:{packet['risk']}"]
     if packet.get("topic"):
         tags.append(f"topic:{packet['topic']}")
     return _envelope("context-packet", packet, ident=packet["packet_id"],
                      source=_dcp.SPIFFE_BY_TRANSPORT_IDENTITY[_dcp.PRODUCER], observed_at=packet["created_at"],
-                     subject=f"context:{packet['packet_id']}", attributes=[a for _, a in fielded],
+                     subject=f"context:{packet['packet_id']}", attributes=attrs,
                      extra_refs=refs + [packet["raw_ref"]], organ=_dcp.PRODUCER, transport=transport, body=body,
                      domain="perception", extra_tags=tuple(tags))
 
@@ -328,6 +372,8 @@ def context_gap_signal(result: Any, *, transport: Mapping[str, Any] | None = Non
 
 # ------------------------------------------------------------------ WMI plan fields (PROPOSED venture-assessment 1.2)
 
+_PLAN_ENVELOPE = ("assessment_id", "packet_id", "assessed_by", "assessed_at")
+
 def venture_plan_signal(assessment: Any, *, transport: Mapping[str, Any] | None = None,
                         body: bytes | None = None) -> SignalEnvelope:
     """WMI's validation plan, next action and monetization paths as experience on the opportunity's subject.
@@ -345,36 +391,40 @@ def venture_plan_signal(assessment: Any, *, transport: Mapping[str, Any] | None 
     if not any(name in assessment for name in _wvs.PLAN_FIELDS):
         raise ContractError("the assessment carries no plan field; its core travels through assessment_signal")
     conf = float((assessment.get("evidence_state") or {}).get("confidence", CONFIDENCE))
-    fielded: list[tuple[str, dict[str, Any]]] = []
+    fielded: list[tuple[tuple[str, ...], dict[str, Any]]] = []
     if "validation_plan" in assessment:
         plan = list(assessment["validation_plan"])
-        fielded += [("validation_plan", a) for a in _flatten("wmi.validation_step", plan, confidence=conf)]
+        fielded += [(("validation_plan",), a) for a in _flatten("wmi.validation_step", plan, confidence=conf)]
         origins = [_wvs.step_origin(step) for step in plan]
-        fielded += [("validation_plan", {"attribute": f"wmi.validation_step_origin.{i}", "value": o, "confidence": 1.0,
-                                         "method": "deterministic_computation"}) for i, o in enumerate(origins)]
-        fielded.append(("validation_plan", {"attribute": "wmi.non_template_step_count",
-                                            "value": sum(1 for o in origins if o != "engine_template"),
-                                            "confidence": 1.0, "method": "deterministic_computation"}))
+        fielded += [(("validation_plan",), {"attribute": f"wmi.validation_step_origin.{i}", "value": o,
+                                            "confidence": 1.0, "method": "deterministic_computation"})
+                    for i, o in enumerate(origins)]
+        fielded.append((("validation_plan",), {"attribute": "wmi.non_template_step_count",
+                                               "value": sum(1 for o in origins if o != "engine_template"),
+                                               "confidence": 1.0, "method": "deterministic_computation"}))
     if "recommended_next_action" in assessment:
-        fielded.append(("recommended_next_action", {"attribute": "wmi.recommended_next_action",
-                                                    "value": assessment["recommended_next_action"], "confidence": conf}))
-        fielded.append(("recommended_next_action", {"attribute": "wmi.next_action_origin",
-                                                    "value": _wvs.next_action_origin(dict(assessment)),
-                                                    "confidence": 1.0, "method": "deterministic_computation"}))
+        fielded.append((("recommended_next_action",), {"attribute": "wmi.recommended_next_action",
+                                                       "value": assessment["recommended_next_action"],
+                                                       "confidence": conf}))
+        fielded.append((("recommended_next_action",), {"attribute": "wmi.next_action_origin",
+                                                       "value": _wvs.next_action_origin(dict(assessment)),
+                                                       "confidence": 1.0, "method": "deterministic_computation"}))
     if "monetization_paths" in assessment:
-        fielded += [("monetization_paths", a)
+        fielded += [(("monetization_paths",), a)
                     for a in _flatten("wmi.monetization_path", list(assessment["monetization_paths"]), confidence=conf)]
+    said = None
     if body is not None:
-        # Attributed trust covers only what the verified body itself said (same rule as context_packet_signal).
+        # Attributed trust covers only what the verified body itself said (the same rule on every route).
         try:
             said = _wvs.adapt(json.loads(bytes(body)), transport_identity="wealthmachine").proposed
         except (ValueError, TypeError, KeyError, AttributeError):
             said = None   # _trust refuses this body with the precise reason
-        if said is not None:
-            fielded = [(name, {**a, "trust_level": "untrusted"} if assessment.get(name) != said.get(name) else a)
-                       for name, a in fielded]
+    attrs = _unbacked(fielded, {k: v for k, v in assessment.items() if k in _wvs.PLAN_FIELDS or k in _PLAN_ENVELOPE},
+                      None if said is None else {k: v for k, v in said.items()
+                                                 if k in _wvs.PLAN_FIELDS or k in _PLAN_ENVELOPE},
+                      envelope=_PLAN_ENVELOPE)
     refs = list((assessment.get("evidence_state") or {}).get("evidence_refs", []))
     return _envelope("venture-plan", assessment, ident=assessment["assessment_id"], source=assessment["assessed_by"],
                      observed_at=assessment["assessed_at"], subject=f"opportunity:{assessment['packet_id']}",
-                     attributes=[a for _, a in fielded], extra_refs=refs, organ="wealthmachine", transport=transport,
+                     attributes=attrs, extra_refs=refs, organ="wealthmachine", transport=transport,
                      body=body)

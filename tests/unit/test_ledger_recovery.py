@@ -12,7 +12,7 @@ import os
 
 import pytest
 
-from provenance.ledger import EvidenceLedger, WriterConflict
+from provenance.ledger import EvidenceLedger, WriterConflict, sha256_json
 import provenance.recovery as recovery
 from provenance.recovery import (EVENT_TYPE, RISKS, RecoveryInterrupted, RecoveryRefused,
                                  recover_torn_tail)
@@ -864,7 +864,15 @@ def test_every_cut_of_a_real_record_is_recovered_and_classified_by_what_was_writ
     hash_written = text.index('"hash": "%s' % record.hash) + len('"hash": "%s' % record.hash)
     type_written = text.index('"record_type": "%s"' % record.record_type) + len('"record_type": "%s"' % record.record_type)
     corrects_written = text.index('"corrects": ') + len('"corrects": ') + len(json.dumps(record.corrects))
-    digits_visible = text.index('"hash": "') + len('"hash": "sha256:')
+    hash_starts = text.index('"hash": "%s' % record.hash) + len('"hash": "')   # the record's own field, not payload text
+    digits_visible = hash_starts + len("sha256:")
+    # The hashes a record with these fields can carry when ``corrects`` is null or a hash of this chain (the ledger's
+    # own v2 formula). While only a few digits are visible, one of them can begin with those digits by chance, so a
+    # free-text correction cut there is indistinguishable from an ordinary partial append: that is ``partial``.
+    chain_hashes = [json.loads(row)["hash"] for row in prefix.decode("ascii").splitlines()]
+    body = {"seq": record.seq, "record_type": record.record_type, "payload": record.payload,
+            "prev_hash": record.prev_hash, "ts_utc": record.ts_utc, "hash_version": 2}
+    candidates = [sha256_json({**body, "corrects": c}) for c in [None, *chain_hashes]]
     stop = record.record_type in STOP_TYPES
     boundaries = {1, type_written - 1, type_written, hash_written - 1, hash_written, len(line) - 1, len(line)}
     for keep in range(1, len(line) + 1):
@@ -882,7 +890,8 @@ def test_every_cut_of_a_real_record_is_recovered_and_classified_by_what_was_writ
             elif keep >= hash_written:
                 want = ("content_complete_unverified" if kind == "correction_free_text" and keep < corrects_written
                         else "content_complete")
-            elif kind == "correction_free_text" and keep > digits_visible:
+            elif (keep > digits_visible
+                  and not any(h.startswith(text[hash_starts:keep]) for h in candidates)):
                 want = "partial_unverified"   # its hash digits match no record this chain can hold
             else:
                 want = "partial"
@@ -1089,8 +1098,8 @@ def test_every_event_type_the_code_writes_is_classified_as_a_stop_or_not():
     found = set()
     for source in root.rglob("*.py"):
         rel = source.relative_to(root).parts
-        if rel[0] in ("tests", ".venv", "venv") or "sandbox" in rel:
-            continue
+        if rel[0] in ("tests", "venv") or "sandbox" in rel or any(part.startswith(".") for part in rel[:-1]):
+            continue   # tests, hidden directories (.git, .venv, tool worktrees) and sandboxes are not the code
         text = source.read_text(errors="ignore")
         if 'append("event"' not in text and "append('event'" not in text:
             continue
@@ -1176,3 +1185,36 @@ def test_a_founder_supersede_writes_its_stop_first(tmp_path):
     _write(path, b"\n".join(lines[:first]) + b"\n" + lines[first][: len(lines[first]) - 3])   # torn: the stop
     with pytest.raises(RecoveryRefused, match="stop_record"):
         _recover(path, expected_head=head, acknowledged_risks=("complete_record",))
+
+
+def test_a_free_text_correction_cut_after_its_first_hash_digits_is_partial_only_when_those_digits_could_be_its_own(
+        tmp_path, monkeypatch):
+    """Regression for a flaky expectation (sixth increment): visible hash digits are checked against the hashes this
+    record could carry (``corrects`` null or a chain hash). One or two digits can begin one of them by chance; the
+    tail is then indistinguishable from an ordinary interrupted append and is ``partial``. Otherwise it is
+    ``partial_unverified``. Timestamps are pinned so both cases are exercised deterministically."""
+    import provenance.ledger as ledger_module
+    seen = {}
+    for n in range(400):
+        stamp = f"2026-12-15T00:00:{n // 60:02d}.{n % 60:06d}Z"
+        monkeypatch.setattr(ledger_module, "_now", lambda stamp=stamp: stamp)
+        case = tmp_path / f"t{n}"
+        case.mkdir()
+        prefix, line, head, record = _line_of_next(case, _KINDS["correction_free_text"])
+        text = line.decode("ascii")
+        hash_starts = text.index('"hash": "%s' % record.hash) + len('"hash": "')
+        keep = hash_starts + len("sha256:") + 1            # exactly one hex digit of the hash is visible
+        chain = [json.loads(row)["hash"] for row in prefix.decode("ascii").splitlines()]
+        body = {"seq": record.seq, "record_type": record.record_type, "payload": record.payload,
+                "prev_hash": record.prev_hash, "ts_utc": record.ts_utc, "hash_version": 2}
+        coincidental = any(sha256_json({**body, "corrects": c}).startswith(text[hash_starts:keep])
+                           for c in [None, *chain])
+        if coincidental in seen:
+            continue
+        path = str(case / "ledger.jsonl")
+        _write(path, prefix + line[:keep])
+        out = recover_torn_tail(path, ANCHOR, recovered_by="ops:test", reason="one digit", acknowledged_risks=RISKS)
+        seen[coincidental] = out["quarantined"]["classification"]
+        if len(seen) == 2:
+            break
+    assert seen == {True: "partial", False: "partial_unverified"}

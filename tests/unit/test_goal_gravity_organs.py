@@ -118,3 +118,72 @@ def test_a_wmi_score_can_clear_a_forecast_gate_but_never_a_demand_gate(stack):
     case = loop.world.belief(f"opportunity:{packet_id}", "wmi.case.bear")
     assert case.establishes == "objection"
     assert loop.world.belief(f"opportunity:{packet_id}", "wmi.requires_human_approval").value is True
+
+
+# ------------------------------------------------------------------ attributed trust is bound to the body, field by field
+
+def _trust_by_attribute(signal):
+    return {o["attribute"]: o.get("trust_level", signal.trust_level) for o in signal.payload["observations"]}
+
+
+def test_a_packet_field_changed_after_verification_is_not_attributed_to_the_organ():
+    """The verified body binds every field, not only the id: an altered field under the same id is untrusted."""
+    packet = canonical_packet()
+    honest = _trust_by_attribute(packet_signal(packet, transport=TRANSPORT, body=BODY))
+    assert honest["observed_failure"] == "attributed" and honest["payer"] == "attributed"
+    assert honest["governing_bottleneck"] == "untrusted"   # the kernel's resolver supplied it, not DALEOBANKS
+
+    altered = {**packet, "payer": "someone the organ never named"}
+    trust = _trust_by_attribute(packet_signal(altered, transport=TRANSPORT, body=BODY))
+    assert trust["payer"] == "untrusted"
+    assert trust["observed_failure"] == "attributed"   # what the body did say stays attributed
+    assert {k: v for k, v in trust.items() if k != "payer"} == {k: v for k, v in honest.items() if k != "payer"}
+
+
+def test_a_packet_whose_provenance_was_changed_attributes_nothing():
+    """created_by and created_at set the source and time of every observation: altering either untrusts them all."""
+    packet = canonical_packet()
+    for field, value in (("created_by", "spiffe://uniimente.internal/organ/wealthmachine"),
+                         ("created_at", "2001-01-01T00:00:00Z")):
+        trust = _trust_by_attribute(packet_signal({**packet, field: value}, transport=TRANSPORT, body=BODY))
+        assert set(trust.values()) == {"untrusted"}, field
+
+
+def test_an_assessment_field_changed_after_verification_is_not_attributed_to_the_organ():
+    wire = {**wire_assessment(), "opportunity_score": 0.4}
+    transport, body = bound(wire, "wealthmachine")
+    assessment = wva.adapt(wire, transport_identity="wealthmachine")
+    honest = _trust_by_attribute(assessment_signal(assessment, transport=transport, body=body))
+    assert set(honest.values()) == {"attributed"}
+
+    inflated = _trust_by_attribute(assessment_signal({**assessment, "opportunity_score": 0.99},
+                                                     transport=transport, body=body))
+    assert inflated["wmi.opportunity_score"] == "untrusted"
+    assert inflated["wmi.recommended_verdict"] == "attributed"
+
+    redirected = _trust_by_attribute(assessment_signal(
+        {**assessment, "packet_id": "00000000-0000-4000-8000-000000000000"}, transport=transport, body=body))
+    assert set(redirected.values()) == {"untrusted"}   # a changed subject untrusts every observation on it
+
+
+def test_the_kernels_own_evidence_state_does_not_lower_an_assessments_trust():
+    """evidence_state is supplied by the caller at adapt time, never by WMI: it is not a change to the body."""
+    wire = {**wire_assessment(), "opportunity_score": 0.7}
+    transport, body = bound(wire, "wealthmachine")
+    state = {"confidence": 0.6, "evidence_refs": ["sha256:" + "a" * 64]}
+    assessment = wva.adapt(wire, transport_identity="wealthmachine", evidence_state=state)
+    assert assessment["evidence_state"] == state
+    trust = _trust_by_attribute(assessment_signal(assessment, transport=transport, body=body))
+    assert set(trust.values()) == {"attributed"}
+
+
+def test_per_observation_trust_lowers_but_never_raises_the_world_model_belief(stack):
+    """End to end: an altered field reaches the world model untrusted, the untouched ones attributed."""
+    loop = make_loop(stack)
+    packet = canonical_packet()
+    altered = {**packet, "payer": "someone the organ never named"}
+    loop.turn(trigger_id="t-alter", now=T1, signals=[packet_signal(altered, transport=TRANSPORT, body=BODY)],
+              resources=governor())
+    subject = f"opportunity:{packet['packet_id']}"
+    assert loop.world.belief(subject, "payer").trust_level == "untrusted"
+    assert loop.world.belief(subject, "observed_failure").trust_level == "attributed"

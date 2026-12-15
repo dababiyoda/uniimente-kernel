@@ -135,6 +135,12 @@ def retained_reuse(journal: Journal) -> dict:
     opened = {e.payload["deficit_id"]: e.payload for e in journal.replay("deficit.opened")
               if e.payload.get("deficit_id")}
     own_deficits = {(d.get("mission_id"), d.get("function")) for d in opened.values()}
+    # Blocked time is read on one clock, the journal's: when the deficit's record was made and when its resolution's
+    # was. A payload ``at`` is the body clock at the start of a tick, so two stamps of one tick read 0 however long
+    # the build ran, and a replaced body clock cannot be compared with the journal's time of a founder's attach.
+    opened_when = {}
+    for e in journal.replay("deficit.opened"):
+        opened_when.setdefault(e.payload.get("deficit_id"), e.occurred_at)
     builds, checks = {}, {}
     for e in journal.replay("genesis.built"):
         builds.setdefault(e.payload.get("deficit_id"), []).append(e.payload)
@@ -163,7 +169,9 @@ def retained_reuse(journal: Journal) -> dict:
         deficit = opened.get(did)
         if not deficit or deficit.get("mission_id") != a or cid in BUILTINS or not developed(did, cid):
             continue
-        by_deficit.setdefault(did, (a, cid, did, deficit, seq[event.event_id], res.get("at")))
+        # a resolution completed at restart carries the attach's journal time; the record itself is the restart's
+        when = res.get("at") if res.get("completed_at_restart") else event.occurred_at
+        by_deficit.setdefault(did, (a, cid, did, deficit, seq[event.event_id], when))
     for did, deficit in opened.items():
         if did in by_deficit:
             continue
@@ -193,7 +201,7 @@ def retained_reuse(journal: Journal) -> dict:
                 "build_cost_known": all(_is_cost(c) for c in costs),
                 "verifications": len(checks.get(did, [])),
                 "founder_attach": formed_when is not None and did not in resolved_ids,
-                "blocked_seconds": _seconds(deficit.get("at"), formed_when)}
+                "blocked_seconds": _seconds(opened_when.get(did), formed_when)}
         formed.append({"mission_id": a, "capability_id": cid, "function": function, "acquisition": cost})
         shape_a = _shape(registered[a][0]) if a in registered else None
         content_a = _content(registered[a][0]) if a in registered else None

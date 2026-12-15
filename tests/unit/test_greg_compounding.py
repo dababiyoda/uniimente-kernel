@@ -5,8 +5,11 @@ cases fix the event order exactly, so each condition is shown to matter on its o
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
+from events import spine as spine_module
 from events.spine import EventSpine
 from greg import compounding, sop
 from greg.journal import Journal
@@ -22,6 +25,25 @@ def spec(mid, check="c1"):
             "predicate": {"op": "equals", "field": "n", "value": 1}}], "strategies": []}
 
 
+T0 = datetime(2026, 11, 5, tzinfo=timezone.utc)
+
+
+class JournalClock:
+    """The time the journal stamps on each event (``occurred_at``), moved only by the test."""
+    def __init__(self):
+        self.at = T0
+
+    def now(self, tz=None):
+        return self.at
+
+
+@pytest.fixture(autouse=True)
+def journal_clock(monkeypatch):
+    clock = JournalClock()
+    monkeypatch.setattr(spine_module, "datetime", clock)
+    return clock
+
+
 class Ledger:
     def __init__(self, tmp_path):
         self.j = Journal(EventSpine(EvidenceLedger("sha256:" + "4" * 64, path=str(tmp_path / "l.jsonl"))),
@@ -31,6 +53,12 @@ class Ledger:
     def rec(self, kind, data):
         self.n += 1
         return self.j.record(kind, data, key=[kind, self.n])
+
+    @staticmethod
+    def wait(seconds):
+        # moves the journal clock this module installs; another module importing these helpers keeps real time
+        if isinstance(spine_module.datetime, JournalClock):
+            spine_module.datetime.at += timedelta(seconds=seconds)
 
     def register(self, mid, check="c1"):
         self.rec("mission.registered", {"mission_id": mid, "spec": spec(mid, check)})
@@ -42,6 +70,7 @@ class Ledger:
             self.rec("genesis.built", {"deficit_id": did, "attempt": i + 1, "cost_usd": costs[i]})
             self.rec("genesis.verified", {"deficit_id": did, "passed": i == builds - 1,
                                           "capability_id": cid if i == builds - 1 else f"{cid}.rejected"})
+        self.wait(90)
         self.rec("deficit.resolved", {"deficit_id": did, "capability_id": cid, "mission_id": mid,
                                       "at": "2026-11-05T00:01:30Z"})
 
@@ -418,3 +447,57 @@ def test_a_founder_attach_of_a_candidate_that_failed_verification_is_not_a_forma
     led.appraise("m:a")
     b_after(led)
     assert compounding.retained_reuse(led.j)["formed"] == []
+
+
+# -- blocked time is measured on one clock, the journal's (packet C1, found by #362's W4) ------------------------
+# A deficit's payload ``at`` is the body clock at the start of its tick (``iso(now)``), which tests replace; a
+# founder's attach carries no ``at`` and is dated by the journal. Mixing the two, or reading two stamps of the same
+# tick, reported 0.0 for a mission that waited.
+
+def blocked(led):
+    [formed] = compounding.retained_reuse(led.j)["formed"]
+    return formed["acquisition"]["blocked_seconds"]
+
+
+def test_a_deficit_resolved_in_the_tick_that_opened_it_reports_the_time_the_mission_waited(tmp_path):
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    tick = "2026-11-05T00:00:00Z"                            # both payload stamps are the one tick's ``now``
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": tick})
+    led.rec("genesis.built", {"deficit_id": "d1", "attempt": 1, "cost_usd": 0.5})
+    led.wait(75)                                              # the builder ran for 75 seconds inside the tick
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.rec("deficit.resolved", {"deficit_id": "d1", "capability_id": CID, "mission_id": "m:a", "at": tick})
+    led.use("m:a")
+    led.appraise("m:a")
+    assert blocked(led) == 75.0
+
+
+def test_a_founder_attach_is_timed_on_the_journal_clock_not_against_a_replaced_body_clock(tmp_path):
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN,
+                               "at": "2030-01-01T00:00:00Z"})  # a harness clock ahead of the journal's
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.rec("deficit.awaiting_attach", {"deficit_id": "d1", "capability_id": CID})
+    led.wait(45)
+    led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "founder command"})
+    led.use("m:a")
+    led.appraise("m:a")
+    assert blocked(led) == 45.0
+
+
+def test_a_resolution_completed_at_restart_counts_until_the_attach_not_the_restart(tmp_path):
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": "2026-11-05T00:00:00Z"})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.wait(30)
+    attach = led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "auto_attach",
+                                          "mission_id": "m:a", "deficit_id": "d1"})
+    led.wait(600)                                             # the body was down; the restart completes the record
+    led.rec("deficit.resolved", {"deficit_id": "d1", "capability_id": CID, "mission_id": "m:a",
+                                 "at": attach.occurred_at, "completed_at_restart": "stopped between the two"})
+    led.use("m:a")
+    led.appraise("m:a")
+    assert blocked(led) == 30.0

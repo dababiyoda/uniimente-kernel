@@ -433,7 +433,7 @@ _DEV = "seeds 0-9 dev, held-out seeds fixed by the admission freeze"
 INTELLIGENCES = [
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="meta.active_inference.efe_bandit", version="1.0.0", family=FAMILY,
+            intelligence_id="meta.active_inference.efe_bandit", version="1.0.0", family="meta_active_inference_learning",
             layer=5, operation="active_infer_explore", epistemic_class="strategic",
             subgeometry="repeated choice among options whose success rates are unknown and learned from each trial: "
                         "a finite-horizon Bernoulli bandit with a declared Beta prior per arm",

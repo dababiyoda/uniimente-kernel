@@ -193,3 +193,20 @@ def test_an_attach_that_leaves_the_need_unserved_resolves_nothing(tmp_path, inde
         monkeypatch.setattr(G.Genesis, "serving", lambda self, mission_id, function: None)
         body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": SCIPY}))
         assert body.registry.state[SCIPY] == "ATTACHED" and resolutions(body) == []
+
+
+@pytest.mark.parametrize("end", ["ABANDONED", "SUPERSEDED"])
+def test_an_attach_after_the_founder_ended_the_mission_claims_no_resume(tmp_path, index, end):
+    """The founder ended the mission, then attached the capability it had waited for: there is no original mission
+    to resume, so no resolution says one resumes, live or at restart."""
+    home, key, body_id = blocked_body(tmp_path, ("m:assign", {"costs": COSTS}))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        run(body, clock, 3)
+        body.apply(signed(key, body_id, "LIFECYCLE", {"mission_id": "m:assign", "state": end}))
+        body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": SCIPY}))
+        assert body.registry.state[SCIPY] == "ATTACHED" and resolutions(body) == []
+    with Body(home, clock=clock) as body:
+        body.boot()
+        assert resolutions(body) == []

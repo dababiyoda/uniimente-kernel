@@ -992,7 +992,8 @@ class Genesis:
         mission, because ``resolve`` and ``serving`` see an attached capability, but it recorded no resolution, so
         the deficit stayed open for good. A deficit is resolved here when all of these hold:
 
-        * it is open and was not requested by a goal (``goal_gravity`` resolves those itself);
+        * it is open, was not requested by a goal (``goal_gravity`` resolves those itself), and its mission has not
+          ended (achieved, abandoned or superseded), so there is an original mission to resume;
         * a capability that Genesis verified, offered or awaited for that deficit was attached by founder command
           after the deficit opened, and is still ATTACHED and usable (the latest such attach is the one recorded);
         * the deficit's need is now served (``serving``).
@@ -1001,8 +1002,13 @@ class Genesis:
         body killed between the attach and this record completes it at restart."""
         opened = {e.payload["deficit_id"]: e for e in self.journal.replay("deficit.opened")}
         resolved = {e.payload["deficit_id"] for e in self.journal.replay("deficit.resolved")}
+        # a mission that ended (achieved, or abandoned or superseded by the founder) has no original mission to resume
+        ended = {e.payload["mission_id"] for e in self.journal.replay("mission.achieved")} | {
+            e.payload["mission_id"] for e in self.journal.replay("mission.lifecycle")
+            if e.payload.get("state") in ("ABANDONED", "SUPERSEDED")}
         waiting = {did: e for did, e in opened.items()
-                   if did not in resolved and not e.payload.get("requested_by_goal")}
+                   if did not in resolved and not e.payload.get("requested_by_goal")
+                   and e.payload["mission_id"] not in ended}
         if not waiting:
             return []
         attaches = [e for e in self.journal.replay("capability.state")

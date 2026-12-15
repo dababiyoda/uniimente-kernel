@@ -129,7 +129,8 @@ GREG_MUTANTS = [
      "elif set(FORMAL_ENGINES) & set(selected) and limits.max_solver_calls < 1:", "elif False:"),
 ]
 # Founder correction 2026-10-01 (#144): open-source engines are supply, GREG's certificate is the control.
-OSS_TESTS = ["tests/unit/test_greg_open_source_genesis.py", "tests/unit/test_greg_linear_genesis.py",
+OSS_TESTS = ["tests/unit/test_greg_genesis_qualified_before_register_crash.py",
+             "tests/unit/test_greg_open_source_genesis.py", "tests/unit/test_greg_linear_genesis.py",
              "tests/unit/test_greg_cognition.py"]
 # license qualification, document.text and the binary ceilings: their own group, so each mutant runs the tests that
 # catch it first instead of the slower genesis suites before them (job 6 hit its 40-minute limit with them merged)
@@ -153,6 +154,15 @@ OSS_MUTANTS = [
     ("repair re-admits the package that failed in service", "greg/genesis.py",
      '            if repair and repair.get("capability_id") == manifest.capability_id:',
      "            if False:"),
+    ("a package qualified before a kill is skipped on restart, never registered", "greg/genesis.py",
+     'if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):',
+     "if prior is not None:"),
+    ("a binary verified before a kill is skipped on restart, never registered", "greg/genesis.py",
+     'unregistered = prior is not None and prior["passed"] and manifest.capability_id not in self.registry.state',
+     "unregistered = False"),
+    ("a package qualified before a kill is re-qualified instead of registered from its record", "greg/genesis.py",
+     '            if prior is not None:\n                # Qualified on this deficit',
+     '            if False:\n                # Qualified on this deficit'),
     ("engine imported from an unqualified location", "greg/mechanisms.py",
      "if root not in module_file.parents:", "if False:"),
     ("#140 graph verifier accepts a longer route", "greg/cognition/verification.py",
@@ -261,7 +271,8 @@ RECOVERY_MUTANTS = [
     ("an identical re-block after an unblock is swallowed", "greg/missions.py",
      'key=[m.mission_id, blocker, self._generation(m, "mission.unblocked")])', "key=[m.mission_id, blocker])"),
     ("a recorded qualification is re-run on the same deficit", "greg/genesis.py",
-     '            if prior is not None:\n                self._route(deficit_id, "installed_package"',
+     '            if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):\n'
+     '                self._route(deficit_id, "installed_package"',
      '            if False:\n                self._route(deficit_id, "installed_package"'),
 ]
 

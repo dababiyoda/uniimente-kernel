@@ -354,9 +354,21 @@ def bounded_read(path: Path, refusal: str) -> bytes:
     return data
 
 
+def _looked_at(path: Path, probe) -> bool:
+    """``probe(path)`` (Path.exists, Path.is_dir), or the capability's refusal when GREG cannot look at the path.
+    Python 3.13 answers False only for ENOENT, ENOTDIR, EBADF and ELOOP and raises otherwise: a name longer than the
+    system allows (errno 36) or a directory the body may not search raised an untyped OSError past the authority
+    adapter (review of #322). Such a path is not known to be absent, so it is refused, never reported missing."""
+    try:
+        return probe(path)
+    except OSError as exc:
+        raise CapabilityError(f"{str(path)[:120]} cannot be looked at: "
+                              f"{os.strerror(exc.errno) if exc.errno else exc}") from None
+
+
 def fs_read(params, ctx: InvocationContext) -> dict:
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
-    if not path.exists():   # absence is a measurement of the world; a directory or FIFO there is a failed read
+    if not _looked_at(path, Path.exists):   # absence is a measurement of the world; a directory or FIFO is a failed read
         return {"path": str(path), "exists": False}
     data = bounded_read(path, "file exceeds read ceiling")
     return with_text({"path": str(path), "exists": True, "bytes": len(data),
@@ -365,7 +377,7 @@ def fs_read(params, ctx: InvocationContext) -> dict:
 
 def fs_list(params, ctx: InvocationContext) -> dict:
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
-    if not path.is_dir():
+    if not _looked_at(path, Path.is_dir):
         return {"path": str(path), "exists": False, "entries": []}
     entries = sorted(p.name + ("/" if p.is_dir() else "") for p in path.iterdir())[:1000]
     return {"path": str(path), "entries": entries}

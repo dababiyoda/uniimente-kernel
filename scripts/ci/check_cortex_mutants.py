@@ -382,6 +382,26 @@ DROPPED_PAYLOAD_MUTANTS = [
      "                            or False):"),
 ]
 
+DIVIDEND_TESTS = ["tests/unit/test_greg_genesis_capability_dividend.py"]
+DIVIDEND_MUTANTS = [
+    # a capability Genesis formed serves a later mission with no new build (acceptance J.G4)
+    ("an attached, usable capability is never found for its function", "greg/genesis.py",
+     "                  if self.registry.usable(manifest.capability_id)[0]]\n        if not usable:\n            return None",
+     "                  if self.registry.usable(manifest.capability_id)[0]]\n        if True:\n            return None"),
+    ("a built capability restarts VERIFIED, forgetting it was attached", "greg/genesis.py",
+     'self.registry.register(manifest, builders.built_adapter(origin["contract"], path, origin["source_sha256"]),\n'
+     '                                       state=self._restored_state(cid, state, ',
+     'self.registry.register(manifest, builders.built_adapter(origin["contract"], path, origin["source_sha256"]),\n'
+     '                                       state=self._restored_state(cid, "VERIFIED", '),
+    ("a rebuild identical to a founder-detached capability is attached anyway", "greg/genesis.py",
+     'if self.registry.state.get(manifest.capability_id) == "DETACHED":\n'
+     '                    self._route(deficit_id, "builder", "founder-detached; explicit attach required",',
+     'if False:\n'
+     '                    self._route(deficit_id, "builder", "founder-detached; explicit attach required",'),
+    ("a founder CAPABILITY_DETACH leaves the capability attached", "greg/body.py",
+     'state = "ATTACHED" if kind == "CAPABILITY_ATTACH" else "DETACHED"', 'state = "ATTACHED"'),
+]
+
 # 2026-10-29 shared-folder refusal (#211): a body home where Linux may serve a cached copy of another machine's file.
 SHARED_HOME_TESTS = ["tests/unit/test_greg_shared_home.py"]
 SHARED_HOME_MUTANTS = [
@@ -1187,6 +1207,45 @@ METABOLISM_MUTANTS = [
      'and e.payload.get("installed") == fingerprint for e in', "and False for e in"),
 ]
 
+# 2026-11-13 (#299 job 9): a wrong founder passphrase is decided by what was asked, never by the library's wording.
+FOUNDER_KEY_TESTS = ["tests/unit/test_greg_founder_key_errors.py"]
+FOUNDER_KEY_MUTANTS = [
+    ("a wrong passphrase in the library's other wording is a traceback", "greg/cli.py",
+     "    except ValueError as exc:\n        # Decided by what the file is",
+     "    except ValueError as exc:\n        if \"password\" not in str(exc).lower() and \"decrypt\" not in "
+     "str(exc).lower():\n            raise\n        # Decided by what the file is"),
+    ("a file that is not an encrypted key is called a wrong passphrase", "greg/cli.py",
+     "        if passphrase is not None and _protected(str(path)):\n", "        if passphrase is not None:\n"),
+    ("a missing or unreadable key file is a traceback", "greg/cli.py",
+     "    except OSError as exc:                 # missing, a directory, unreadable\n",
+     "    except ZeroDivisionError as exc:\n"),
+    ("an unreadable key is a traceback", "greg/cli.py",
+     "        raise BodyError(f\"the founder key {path} could not be read as a PEM private key ({str(exc)[:160]}); "
+     "nothing \"\n", "        raise\n        raise BodyError(f\"the founder key {path} could not be read as a PEM "
+     "private key ({str(exc)[:160]}); nothing \"\n"),
+]
+
+# Cortex 0.2.3 (review findings 4 and 5 on #196): what proves an optimum, and what a second engine's answer settles.
+PROOF_ACCEPTANCE_TESTS = ["tests/unit/test_cortex_proof_acceptance.py", "tests/unit/test_cortex_formal_engines.py"]
+PROOF_ACCEPTANCE_MUTANTS = [
+    ("a certificate need not bind the answer", "cortex/organs/adversarial.py",
+     'bound = cert.get("binding") == expected', "bound = True"),
+    ("native OPTIMAL alone counts as independent proof", "cortex/organs/adversarial.py",
+     "            elif not certified:\n", "            elif False:\n"),
+    ("the claimant may assert an optimum without its own basis", "cortex/organs/adversarial.py",
+     "            if not (own_proof or native):\n", "            if not (own_proof or native or certified):\n"),
+    ("the certificate carries no binding", "cortex/organs/cpsat.py",
+     '"version": z3.get_version_string(), "binding": binding,\n                "claim"',
+     '"version": z3.get_version_string(),\n                "claim"'),
+    ("an inconclusive engine confirms", "cortex/routing.py",
+     'conclusive = second.state in ("OK", "WORLD_UNVERIFIED") and key in second_answer',
+     "conclusive = key in second_answer"),
+    ("an unchecked witness contests", "cortex/routing.py",
+     'witness = formal_eval.check_assignment(Spec(model), second_answer["model"])["holds"]', "witness = True"),
+    ("a checked witness from an inconclusive engine is ignored", "cortex/routing.py",
+     "or witness:\n", "or False:\n"),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS),
           ("open-source metabolism", METABOLISM_TESTS, METABOLISM_MUTANTS), ("recombine", RECOMBINE_TESTS, RECOMBINE_MUTANTS),
@@ -1194,6 +1253,7 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("recovery", RECOVERY_TESTS, RECOVERY_MUTANTS),
           ("evidence chain at commit", COMMIT_CHAIN_TESTS, COMMIT_CHAIN_MUTANTS),
           ("dropped-payload ledger", DROPPED_PAYLOAD_TESTS, DROPPED_PAYLOAD_MUTANTS),
+          ("capability dividend", DIVIDEND_TESTS, DIVIDEND_MUTANTS),
           ("shared-folder body home", SHARED_HOME_TESTS, SHARED_HOME_MUTANTS),
           ("founder tier", FOUNDER_TIER_TESTS, FOUNDER_TIER_MUTANTS),
           ("founder tier (body)", FOUNDER_TIER_BODY_TESTS, FOUNDER_TIER_BODY_MUTANTS),
@@ -1202,7 +1262,9 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("goal-requested formation", GOAL_FORMATION_TESTS, GOAL_FORMATION_MUTANTS),
           ("portfolio words", PORTFOLIO_WORDS_TESTS, PORTFOLIO_WORDS_MUTANTS),
           ("budgeted selection", BUDGETED_TESTS, BUDGETED_MUTANTS),
-          ("seed ports", PORT_TESTS, PORT_MUTANTS)]
+          ("seed ports", PORT_TESTS, PORT_MUTANTS),
+          ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS),
+          ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS)]
 
 
 def _run_one(work: Path, group: str, tests: list, name: str, rel: str, old: str, new: str) -> tuple[bool, str]:

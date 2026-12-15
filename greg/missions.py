@@ -2104,7 +2104,7 @@ class MissionEngine:
                                                                                              "worker.appraise")
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
-                                                                       "organ.", "foundry.")) else None,
+                                                                       "organ.", "foundry.", "market.")) else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
                                  # eligibility view for the Mind, and for the evaluator that asks it
                                  capability_registry=self.registry if manifest.capability_id.startswith("cognition.")
@@ -2951,7 +2951,14 @@ class MissionEngine:
 
     def _record_routing_outcomes(self, m: MissionState):
         """Close the routing loop: an executed strategy that did not change the world
-        lowers its capability's reliability for every future mission."""
+        lowers its capability's reliability for every future mission.
+
+        One outcome per receipted execution: the first blame recorded for it stands. ``m.failed`` keeps the latest
+        observation's wording, which changes while the strategy stays blamed (a counter that one step moves and a
+        later step finishes); recording that new wording under the same fact identity raised from the tick and
+        stopped the Body (Mission G, G.G5)."""
+        recorded = {(e.payload["action_id"], e.payload.get("receipt")) for e in self.journal.replay("routing.outcome")
+                    if e.payload.get("mission_id") == m.mission_id}
         for aid, reason in m.failed.items():
             if not blames_strategy(reason):
                 continue
@@ -2959,7 +2966,7 @@ class MissionEngine:
                     if e.payload["mission_id"] == m.mission_id and e.payload["action_id"] == aid
                     and e.payload["status"] == "DONE" and e.payload.get("capability")]
             # A founder reconciliation has no receipt: it is not a receipted execution to blame.
-            if done and done[-1].get("receipt"):
+            if done and done[-1].get("receipt") and (aid, done[-1]["receipt"]) not in recorded:
                 last = done[-1]
                 # A dispatch the founder reconciled as executed has no receipt: it is identified by its attempt.
                 which = last.get("receipt") or ["reconciled attempt", last["attempt"]]

@@ -44,6 +44,30 @@ MUTANTS = [
      "    elif limit == 1:", "    elif False:",
      "tests/unit/test_greg_worker_evidence_strength.py::"
      "test_a_sample_budget_of_one_or_none_never_crashes_the_appraisal"),
+    # Held-out cases judged by a parent that never runs the worker's code (acceptance I.G7, I.G8).
+    ("held-out failure ignored", "greg/workers.py",
+     'if held["outcome"] in ("failed", "incomplete"):', "if False:",
+     "tests/unit/test_greg_held_out_acceptance.py::test_the_appraisal_verdict_follows_the_oracle_outcome_on_any_host[failed-REJECTED]"),
+    ("unconfined held-out run accepted", "greg/workers.py",
+     'elif held["outcome"] == "unconfined" and verdict == "ACCEPTED":', "elif False:",
+     "tests/unit/test_greg_held_out_acceptance.py::test_the_appraisal_verdict_follows_the_oracle_outcome_on_any_host[unconfined-NEEDS_FOUNDER_DECISION]"),
+    ("held-out comparison skipped", "greg/acceptance_oracle.py",
+     'passed = same(record["value"], case["expect"])', "passed = True",
+     "tests/unit/test_greg_held_out_acceptance.py::test_a_misreported_canary_makes_the_oracle_incomplete"),
+    ("canaries not required", "greg/acceptance_oracle.py",
+     'if out["canaries"] != {"must_pass": True, "must_fail": False}:', "if False:",
+     "tests/unit/test_greg_held_out_acceptance.py::test_a_misreported_canary_makes_the_oracle_incomplete"),
+    ("an unconfined child counted", "greg/acceptance_oracle.py", "    if unconfined:", "    if False:",
+     "tests/unit/test_greg_held_out_acceptance.py::test_a_child_the_operating_system_did_not_confine_cannot_accept"),
+    ("record nonce not checked", "greg/acceptance_oracle.py",
+     'if isinstance(record, dict) and record.get("nonce") == nonce:', "if isinstance(record, dict):",
+     "tests/unit/test_greg_held_out_acceptance.py::test_a_record_without_this_runs_nonce_or_of_another_type_decides_nothing"),
+    ("a look-alike exception counted", "greg/acceptance_oracle.py",
+     'and record.get("builtin") is True)', ")",
+     "tests/unit/test_greg_held_out_acceptance.py::test_an_exception_counts_only_when_it_is_the_builtin_one"),
+    ("held-out file inside the repository", "greg/acceptance_oracle.py",
+     "if repo is not None and _inside(path, [repo]):", "if False:",
+     "tests/unit/test_greg_held_out_acceptance.py::test_an_unusable_held_out_spec_is_refused_before_any_worker_runs[in_repo]"),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 

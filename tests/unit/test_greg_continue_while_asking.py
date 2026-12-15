@@ -196,3 +196,49 @@ def test_while_a_person_is_asked_to_do_a_step_a_check_that_breaks_is_repaired_in
     assert not (world.ws / "d.txt").exists()                          # GREG never substitutes for the person
     assert [(r["kind"], r["request_id"]) for r in world.events("decision.requested")] == asks
     assert world.book().missions[MID].blocker["request_id"] == blocker["request_id"]
+
+
+# -- the same rule while the open question is a cognition deficit's attach ------------------------------------------
+
+def test_while_a_cognition_deficit_is_asked_a_check_that_breaks_is_repaired_in_cone(tmp_path, monkeypatch):
+    import json
+    from greg.body import Body
+    from greg.cognition import compiler
+    from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
+    index = tmp_path / "index.json"                                  # an evidence index this test controls
+    index.write_text(json.dumps({"genomes": {}, "recipes": {}, "routing": {}}))
+    monkeypatch.setattr(compiler, "EVIDENCE_INDEX", index)
+    home, key, body_id, _ = make_body(tmp_path)
+    fixed = workspace(home, "m:think") / "c.txt"
+    fixed.parent.mkdir(parents=True, exist_ok=True)
+    fixed.write_text("ok")
+    params = {"problem_id": "real:m:think",
+              "compile": {"geometry": {"geometry": "optimization", "subgeometry": "assignment"},
+                          "data": {"costs": [[7, 3, 9, 4], [2, 8, 6, 5], [6, 4, 3, 8]]}}}
+    spec = mission("m:think", checks=[
+        {"check_id": "answered", "description": "a competent method answered",
+         "sensor": {"capability": "cognition.solve", "target": "cognition:residual", "params": params},
+         "predicate": {"op": "equals", "field": "state", "value": "ANSWERED"}},
+        note_check("c", fixed, "ok")],
+        strategies=[{"action_id": "compile", "capability": "cognition.solve", "target": "cognition:residual",
+                     "params": params, "advances": ["answered"], "rationale": "compile the residual geometry"},
+                    write_strategy("w", "c.txt", "ok", ["c"])],
+        capabilities=["cognition.solve", "fs.read", "fs.write"], targets=("cognition:*", "fs:*", "workspace:*"))
+    drop(home, signed(key, body_id, "MISSION", spec))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(4):
+            body.tick()
+            clock.advance(31)
+        blocker = body.engine.book.missions["m:think"].blocker
+        asks = [e.payload["request_id"] for e in body.journal.replay("decision.requested")]
+        assert blocker["type"] == "capability" and blocker.get("action_id") == "compile"   # the held strategy
+        assert asks == [blocker["request_id"]]
+        fixed.write_text("damaged")                                      # breaks while the attach is asked
+        for _ in range(3):
+            body.tick()
+            clock.advance(43200)
+        assert fixed.read_text() == "ok"                                   # the independent part moved
+        assert [e.payload["request_id"] for e in body.journal.replay("decision.requested")] == asks
+        assert body.engine.book.missions["m:think"].blocker["request_id"] == blocker["request_id"]

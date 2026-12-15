@@ -4301,7 +4301,9 @@ class MissionEngine:
             # The deficit is the missing function, not the (attached) solver that reported it: only a capability
             # attached for that function or one of the candidates Genesis named for it clears the blocker.
             cognition = {**deficit, "acquisition_candidates": outcome.output.get("acquisition_candidates") or []}
-            if self._deficit(m, {"function": deficit["function"]}, now, cognition=cognition,
+            # the strategy whose cognition step reported it is the one held (Mind item 1): the blocker names it, so
+            # the checks it does not advance keep moving while the attach is asked
+            if self._deficit(m, {"function": deficit["function"], "action_id": aid}, now, cognition=cognition,
                              purpose=f"cognition for {deficit.get('purpose', 'a cognitive request')}"[:200]) is None:
                 return {"state": "BLOCKED", "blocker": m.blocker}
         # DONE: re-observe next tick to verify the effect in the world; REFUSED/

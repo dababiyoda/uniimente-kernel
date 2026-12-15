@@ -157,6 +157,58 @@ acknowledge `unanchored` on the founder's behalf is part of that decision, not o
 Evidence tier: IMPLEMENTED / UNIT-TESTED / INTEGRATION-TESTED (real SIGKILL inside the dispatch-claim append and inside
 each step of applying a recovery); not externally verified; not founder-accepted.
 
+## Sixth increment: host entry point, isolation, organ trust — 2026-12-15
+
+The founder asked, on 2026-12-15, to "Build the remaining coverage gaps, all of them". No new intention is recorded.
+Repetition creates no additional authority. The work advances these records, and each now carries the new
+implementation and evidence references (validator exit 0):
+
+- `INTENT-20261013-GOAL-GRAVITY` (§25 restart continuity);
+- `INTENT-20261014-host-trigger-wake-schedule`;
+- `INTENT-20261014-minimum-viable-continuous-loop`;
+- `INTENT-20261014-competency-compiler`, whose blocked items named an isolation boundary for untrusted candidates.
+
+What was built, on draft PR #160 only:
+
+- `egregore/host.py` is the call a selected G5 supervisor makes. It is not a scheduler. It stops at any seal and
+  replays an unfinished trigger, bounded and without rewriting durable records. It runs at most one prepare-only
+  turn and never passes a Gate, an executor or a grant. Anything a person must decide becomes one counted escalation
+  (exit 3).
+  - A write-ahead checkpoint lets it repair its own interrupted append without acknowledging any risk. That answers
+    the fifth increment's open question for every case except the ones that need a person.
+- `egregore/isolation.py` uses commodity util-linux namespaces for capability qualification. A pass needs a junit
+  report in which every requested node passed.
+- Organ adapters carry declared loss: the DALEOBANKS `ContextPacket`, and the WMI validation plans, next actions and
+  monetization paths under a **proposed** venture-assessment 1.2. `attributed` trust now covers only what the
+  transport-verified body said. Resolver answers are attributed to the resolver.
+
+Decision record: `docs/decisions/ADR-GOAL-GRAVITY-005.md`. Deliberation:
+`docs/collaboration/deliberation-goal-gravity-sixth-increment-2026-12-15.json` (EXPERIMENT; adoption remains the
+founder's). Operator guide and G5 selection memo: `docs/HOST_ENTRY_POINT.md`.
+
+Review: five independent finders, each followed by a refuting verifier, raised 48 findings against `97d92521`. 47
+were confirmed and 1 refuted. 44 are fixed with regression tests, 2 are bounded and 1 is partial (no aggregate memory
+bound without a delegated cgroup). The refuted finding changed nothing. The first isolation boundary was rebuilt,
+because its candidate could undo its own mounts. Record: `tests/evidence/goal-gravity-20261013/review-increment-6.json`.
+
+**Still founder-held.**
+
+- G5: which supervisor, on which host.
+- Whether any supervisor may ever acknowledge a recovery risk on the founder's behalf. The host never does.
+- The budget a supervisor may pass.
+- The escalation delivery channel.
+- G6: an authenticated host identity.
+- Adoption of venture-assessment 1.2.
+- The SR001 microVM tier for untrusted generated code.
+
+**Organ-side:**
+
+- DALEOBANKS must serialize a `ContextPacket`, correct its manifest, set `recommended_action` and add CI.
+
+Evidence tier: IMPLEMENTED / UNIT-TESTED / INTEGRATION-TESTED (a stand-in supervisor; a real SIGKILL at ten points of a
+firing). It is not SANDBOX-VERIFIED and not run under a real supervisor. It is not externally verified and not
+founder-accepted.
+
 UNIIMENTE must never silently lose a founder intention, contributor objection, negative result, or superseded design.
 
 Every material intention discovered in chats, documents, issues, pull requests, repositories, or operating evidence must be normalized into an Intent Record and assigned exactly one lifecycle state:

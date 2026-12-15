@@ -358,7 +358,7 @@
         "Zero externally verified outcomes (CMC 0)",
         "tests/integration/test_goal_gravity_process_kill.py (SIGKILL inside the dispatch-claim append, explicit torn-tail recovery, no re-dispatch)",
         "tests/integration/test_goal_gravity_host_restart.py (restart reopens history anchored on a checkpoint, acknowledges no risk, replays the same trigger once)",
-        "tests/unit/test_goal_gravity_isolation.py (qualification under util-linux namespaces: no network, private PID, read-only root)"
+        "tests/unit/test_goal_gravity_isolation.py (qualification under util-linux namespaces: minimal read-only root, no capabilities, no network, private PID/IPC/UTS/cgroup; the review's escapes reproduced as tests)"
       ],
       "implementation_refs": [
         "egregore/gravity.py",

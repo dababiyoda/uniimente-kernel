@@ -84,6 +84,48 @@ def _methods_needed(deficit: Mapping[str, Any]) -> list[str]:
     return sorted(dict.fromkeys(out))
 
 
+OUTCOME_SOURCE = ("pytest's junit report and exit status, written by the process that ran the candidate's code: "
+                  "evidence against an honest but wrong candidate, not independent evidence against a hostile one")
+
+
+def junit_outcome(report: str | None, nodes: Sequence[str]) -> dict[str, Any]:
+    """Counts and per-node outcomes from a pytest junit report. Anything missing or unparseable is not a pass, and no
+    raw output of the candidate's process is carried forward: only counts and the node ids that did not pass."""
+    out: dict[str, Any] = {"verdict": "report_missing", "tests": 0, "failures": 0, "skipped": 0,
+                           "not_passed": list(nodes), "summary": "no pytest report was written"}
+    if not report:
+        return out
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(report)
+    except ET.ParseError:
+        out.update(verdict="report_unparseable", summary="the pytest report did not parse")
+        return out
+    cases = []
+    for case in root.iter("testcase"):
+        tags = {child.tag for child in case}
+        state = "failed" if tags & {"failure", "error"} else ("skipped" if "skipped" in tags else "passed")
+        cases.append((case.get("classname") or "", case.get("name") or "", state))
+    failures = sum(1 for c in cases if c[2] == "failed")
+    skipped = sum(1 for c in cases if c[2] == "skipped")
+    not_passed = []
+    for node in nodes:
+        path, *rest = node.split("::")
+        module = path[:-3].replace("/", ".")
+        if rest:
+            classname = ".".join([module, *rest[:-1]])
+            mine = [c for c in cases if c[0] == classname and (c[1] == rest[-1] or c[1].startswith(rest[-1] + "["))]
+        else:
+            mine = [c for c in cases if c[0] == module or c[0].startswith(module + ".")]
+        if not mine or any(c[2] != "passed" for c in mine):
+            not_passed.append(node)
+    verdict = "all_requested_passed" if cases and not not_passed and not failures else "not_all_passed"
+    out.update(verdict=verdict, tests=len(cases), failures=failures, skipped=skipped, not_passed=not_passed,
+               summary=f"{len(cases)} tests in the report, {failures} failed, {skipped} skipped; "
+                       f"{len(nodes) - len(not_passed)} of {len(nodes)} requested node(s) passed")
+    return out
+
+
 class CapabilityAcquisition:
     PLAN_RECORD = "egregore.acquisition_plan"
     QUALIFICATION_RECORD = "egregore.capability_qualification"
@@ -300,36 +342,56 @@ class CapabilityAcquisition:
         # The candidate's own declared acceptance tests always run (and must be runnable node ids); the caller may
         # add tests, never substitute them, so "passed its acceptance tests" means the tests the genome declares.
         nodes = self._check_nodes(list(dict.fromkeys(list(genome.acceptance_tests) + list(acceptance_tests))))
-        cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *nodes]
         from . import isolation as boundary
         available = boundary.probe() if isolation != "subprocess" else {"available": False, "reason": "not requested"}
         if isolation == "namespace" and not available["available"]:
             raise ContractError(f"namespace isolation was required and is unavailable here: {available['reason']}")
         profile = None
         if available["available"]:
-            code, out, profile = boundary.run_isolated(cmd, cwd=ROOT, timeout_seconds=timeout_seconds)
+            report_path = "/tmp/.qualification-junit.xml"
+            cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={report_path}", *nodes]
+            code, out, profile, report = boundary.run_isolated(cmd, cwd=ROOT, timeout_seconds=timeout_seconds,
+                                                               report_path=report_path)
             if profile is None:
                 raise ContractError(f"the isolation boundary could not be set up for this run: {out.strip()[-300:]}")
-            isolation_label = boundary.ISOLATION_LABEL
+            if not boundary.acceptable(profile):
+                raise ContractError(f"the boundary for this run left mounts writable: {profile.get('writable_left')}")
+            isolation_label = boundary.label(profile)
         else:
+            import tempfile
             env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "TMPDIR")}
             env["PYTHONDONTWRITEBYTECODE"] = "1"
-            try:
-                run = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout_seconds)
-                code, out = run.returncode, (run.stdout + run.stderr)
-            except subprocess.TimeoutExpired as exc:
-                code, out = -1, f"timeout after {timeout_seconds}s: {exc}"
+            with tempfile.TemporaryDirectory(prefix="qualification-") as scratch:
+                report_path = os.path.join(scratch, "junit.xml")
+                cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={report_path}",
+                       *nodes]
+                try:
+                    done = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True,
+                                          timeout=timeout_seconds, stdin=subprocess.DEVNULL, start_new_session=True)
+                    code, out = done.returncode, (done.stdout + done.stderr)
+                except subprocess.TimeoutExpired as exc:
+                    code, out = -1, f"timeout after {timeout_seconds}s: {exc}"
+                report = None
+                if os.path.isfile(report_path) and not os.path.islink(report_path):
+                    with open(report_path, encoding="utf-8", errors="replace") as fh:
+                        report = fh.read(boundary.REPORT_LIMIT)
             isolation_label = (boundary.UNISOLATED_LABEL if isolation == "subprocess"
                                else f"{boundary.UNISOLATED_LABEL} (namespace isolation unavailable: {available['reason']})")
-        passed = code == 0
-        tail = out.strip().splitlines()[-1] if out.strip() else ""
+        outcome = junit_outcome(report, nodes)
+        # Exit 0 alone is not a pass: code imported by a test can exit 0 before any test runs. Every requested node
+        # must appear in pytest's own report as passed. The report is still written by the process that ran the
+        # candidate's code, so a hostile candidate can forge it; the record says so instead of treating it as
+        # independent evidence.
+        passed = code == 0 and outcome["verdict"] == "all_requested_passed"
+
         candidate = {"genome": {**genome.__dict__, "authority": genome.authority.__dict__},
                      "competency": {"genome_name": competency.genome_name, "genome_version": competency.genome_version,
                                     "methods": list(competency.methods), "problem_classes": list(competency.problem_classes),
                                     "consequence_class": competency.consequence_class, "cost_usd": competency.cost_usd}}
         record = {"source": self.loop.source, "goal_id": goal_id, "candidate_key": f"{genome.name}@{genome.version}",
                   "candidate": canonical_copy(candidate), "acceptance_tests": nodes, "evaluator": evaluator,
-                  "exit_code": code, "passed": passed, "summary": tail[:300],
+                  "exit_code": code, "passed": passed, "summary": outcome["summary"], "test_report": outcome,
+                  "outcome_source": OUTCOME_SOURCE,
                   "output_digest": digest({"kind": "egregore-qualification-output", "output": out}),
                   "lifecycle": "TESTED" if passed else "QUARANTINED", "qualified_at": at,
                   "isolation": isolation_label, "isolation_profile": profile,
@@ -348,7 +410,8 @@ class CapabilityAcquisition:
             goal_id=goal_id, kind="decision", urgency="normal", marginal_value=0.8,
             title=f"{spec.desired_state[:60]}: attach {qualification['candidate_key']}",
             question=(f"Candidate {qualification['candidate_key']} passed {len(qualification['acceptance_tests'])} acceptance "
-                      f"test(s) run by {qualification['evaluator']} ({qualification['isolation']}). Attaching makes it routable "
+                      f"test(s) run by {qualification['evaluator']} ({qualification['isolation']}), as reported by the process "
+                      f"that ran its code. Attaching makes it routable "
                       f"for {', '.join(comp['problem_classes'])} via {', '.join(comp['methods'])} inside envelope "
                       f"{env['max_consequence_class']}. It starts unproven and earns a track record only from independently "
                       f"verified outcomes. Attaching is not a grant and executes nothing."),

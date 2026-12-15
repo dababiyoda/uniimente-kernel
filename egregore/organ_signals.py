@@ -47,7 +47,7 @@ from adapters import daleobanks_context_packet as _dcp
 from adapters import daleobanks_opportunity as _dop
 from adapters import wealthmachine_assessment as _wva
 from adapters import wealthmachine_venture_signals as _wvs
-from adapters.contract_validation import validate_contract
+from adapters.contract_validation import strict_json, validate_contract
 from adapters.daleobanks_opportunity import AdaptationResult
 
 from .contracts import ContractError, SignalEnvelope, digest
@@ -117,7 +117,11 @@ ASSUMPTIONS = (
     "a verified transport result bound to the raw body it verified is the only basis for attributed trust",
     "WMI scores are simulations over constant market inputs, not measurements",
     "on every route, attributed trust covers only what the verified body itself said: a field a resolver supplied, "
-    "or one altered after verification, is observed untrusted (the envelope keeps the transport's trust)",
+    "or one altered after verification, is observed untrusted (the envelope keeps the transport's trust); a gap must "
+    "be the verified body's own adaptation; only references the body backs travel as evidence on the envelope",
+    "a field a resolver supplied to a Resolved object is observed under the resolver's identity "
+    "(resolution_signals), never under the producer's; a plain dict copy loses that attribution and the field is "
+    "then observed untrusted under the producer's source",
     "WMI plan fields are recommendations and echoes, not outcomes: they never feed AsymmetryRetention",
 )
 
@@ -146,7 +150,7 @@ def _trust(transport: Mapping[str, Any] | None, body: bytes | None, *, organ: st
     if hashlib.sha256(bytes(body)).hexdigest() != transport["body_digest"]:
         raise ContractError("the body does not match the verified transport digest")
     try:
-        wire = json.loads(bytes(body))
+        wire = strict_json(bytes(body))   # duplicate keys and NaN are refused: no parser differential
         if kind == "venture-assessment":
             adapted_id = _wva.adapt(wire, transport_identity=organ)["assessment_id"]
         elif kind == "venture-plan":
@@ -198,7 +202,7 @@ def _body_says(kind: str, body: bytes | None, organ: str,
     if body is None:
         return None
     try:
-        wire = json.loads(bytes(body))
+        wire = strict_json(bytes(body))
         if kind == "venture-assessment":
             return dict(_wva.adapt(wire, transport_identity=organ,
                                    evidence_state=dict(evidence_state) if evidence_state is not None else None))
@@ -223,6 +227,27 @@ def _unbacked(fielded: list[tuple[tuple[str, ...], dict[str, Any]]], obj: Mappin
     return [{**a, "trust_level": "untrusted"} if changed.intersection(sources) else a for sources, a in fielded]
 
 
+def _resolver_fields(obj: Any) -> dict[str, str]:
+    """{canonical field: resolving identity} for a :class:`adapters.contract_validation.Resolved` object."""
+    return dict(getattr(obj, "resolutions", {}) or {})
+
+
+def _without_resolved(fielded: list[tuple[tuple[str, ...], dict[str, Any]]], resolved: Mapping[str, str]):
+    """A field a resolver supplied is never observed under the producer's source (see :func:`resolution_signals`)."""
+    return [(sources, a) for sources, a in fielded if not set(sources) & set(resolved)]
+
+
+def _refs(claimed: list[str], backed: list[str] | None, field: str):
+    """Envelope evidence references and observations for the rest. With a verified body, only references the body
+    backs go on the envelope (and so on every observation); any other reference is kept as its own untrusted
+    observation, never as evidence for attributed ones."""
+    if backed is None:
+        return list(claimed), []
+    extra = [r for r in claimed if r not in backed]
+    return list(backed), [((field,), {"attribute": f"unbacked_evidence_ref.{i}", "value": r, "confidence": CONFIDENCE,
+                                      "trust_level": "untrusted"}) for i, r in enumerate(extra)]
+
+
 def packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, Any] | None = None,
                   body: bytes | None = None) -> SignalEnvelope:
     """A schema-valid canonical OpportunityPacket as experience. Partial translations are refused."""
@@ -240,11 +265,14 @@ def packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, Any] | N
     fielded.append((("evidence_refs",), {"attribute": "evidence_ref_count",
                                          "value": len(packet.get("evidence_refs", [])),
                                          "confidence": 1.0, "method": "deterministic_computation"}))
-    attrs = _unbacked(fielded, packet, _body_says("opportunity-packet", body, "daleobanks"),
-                      envelope=("packet_id", "created_by", "created_at", "schema_version"))
+    said = _body_says("opportunity-packet", body, "daleobanks")
+    refs, extra = _refs(list(packet.get("evidence_refs", [])),
+                        None if said is None else list(said.get("evidence_refs", [])), "evidence_refs")
+    fielded = _without_resolved(fielded + extra, _resolver_fields(packet))
+    attrs = _unbacked(fielded, packet, said, envelope=("packet_id", "created_by", "created_at", "schema_version"))
     return _envelope("opportunity-packet", packet, ident=packet["packet_id"], source=packet["created_by"],
                      observed_at=packet["created_at"], subject=f"opportunity:{packet['packet_id']}", attributes=attrs,
-                     extra_refs=list(packet.get("evidence_refs", [])), organ="daleobanks", transport=transport, body=body)
+                     extra_refs=refs, organ="daleobanks", transport=transport, body=body)
 
 
 def assessment_signal(assessment: Mapping[str, Any], *, transport: Mapping[str, Any] | None = None,
@@ -288,6 +316,15 @@ def unresolved_signal(result: AdaptationResult, *, transport: Mapping[str, Any] 
     partial = result.partial
     if not partial.get("packet_id") or not partial.get("created_at") or not partial.get("created_by"):
         raise ContractError("the partial translation lacks identity or observation time")
+    if body is not None:
+        # A gap is what the verified body could not say: the gap, the partial and the producer must be the body's
+        # own adaptation, never the caller's object (a forged or stale gap would otherwise be attributed).
+        try:
+            own = _dop.adapt(strict_json(bytes(body)), transport_identity="daleobanks")
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise ContractError(f"the verified body does not adapt: {exc}") from exc
+        if sorted(own.unresolved) != sorted(result.unresolved) or dict(own.partial) != dict(partial):
+            raise ContractError("the gap was not adapted from the verified body")
     attrs = [{"attribute": f"unresolved.{f}", "value": True, "confidence": 1.0, "method": "deterministic_computation"}
              for f in sorted(result.unresolved)]
     attrs.append({"attribute": "unresolved_count", "value": len(result.unresolved), "confidence": 1.0,
@@ -309,12 +346,12 @@ def _validated_context(packet: Mapping[str, Any]) -> None:
         raise ContractError(str(exc)) from exc
 
 
-def _said_by_body(body: bytes | None) -> dict[str, Any] | None:
-    """What the verified body itself translates to; None when there is no body (trust is then untrusted anyway)."""
+def _context_body(body: bytes | None) -> Any:
+    """The verified body's own ContextAdaptation; None when there is no body (trust is then untrusted anyway)."""
     if body is None:
         return None
     try:
-        return _dcp.adapt(json.loads(bytes(body)), transport_identity=_dcp.PRODUCER).partial
+        return _dcp.adapt(strict_json(bytes(body)), transport_identity=_dcp.PRODUCER)
     except (ValueError, TypeError, KeyError, AttributeError):
         return None   # _trust refuses this body with the precise reason
 
@@ -325,7 +362,12 @@ def context_packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, 
     if isinstance(packet, _dcp.ContextAdaptation):
         raise ContractError("an unresolved translation is not a packet; resolve it or use context_gap_signal")
     _validated_context(packet)
-    conf = min(CONFIDENCE, float(packet["confidence"]))
+    own = _context_body(body)
+    said = None if own is None else own.partial
+    # The body's own confidence bounds every attributed observation's: a changed packet confidence is observed
+    # untrusted and never raises the others.
+    conf = min(CONFIDENCE, float(packet["confidence"]),
+               float(said["confidence"]) if said is not None and said.get("confidence") is not None else 1.0)
     fielded: list[tuple[tuple[str, ...], dict[str, Any]]] = []
     for name in ("source", "actor", "topic", "human_cost", "system_failure", "evidence_needed", "risk",
                  "recommended_action"):
@@ -336,17 +378,23 @@ def context_packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, 
     for name, prefix in (("claims", "claim"), ("stakes", "stake"), ("incentives", "incentive")):
         if name in packet:
             fielded += [((name,), a) for a in _flatten(prefix, list(packet[name]), confidence=conf)]
-    refs = list(packet["provenance"]["evidence_refs"])
-    fielded.append((("provenance",), {"attribute": "evidence_ref_count", "value": len(refs), "confidence": 1.0,
+    claimed = list(packet["provenance"]["evidence_refs"])
+    fielded.append((("provenance",), {"attribute": "evidence_ref_count", "value": len(claimed), "confidence": 1.0,
                                       "method": "deterministic_computation"}))
-    attrs = _unbacked(fielded, packet, _said_by_body(body), envelope=("packet_id", "created_at"))
+    # raw_ref is the audit pointer into DALEOBANKS's vault: observed as its own field, and on the envelope only
+    # when the body itself said it.
+    fielded.append((("raw_ref",), {"attribute": "raw_ref", "value": packet["raw_ref"], "confidence": conf}))
+    backed = None if own is None else list(own.evidence_refs) + ([said["raw_ref"]] if said.get("raw_ref") else [])
+    refs, extra = _refs(claimed + [packet["raw_ref"]], backed, "provenance")
+    fielded = _without_resolved(fielded + extra, _resolver_fields(packet))
+    attrs = _unbacked(fielded, packet, said, envelope=("packet_id", "created_at"))
     tags = [f"source:{packet['source']}", f"risk:{packet['risk']}"]
     if packet.get("topic"):
         tags.append(f"topic:{packet['topic']}")
     return _envelope("context-packet", packet, ident=packet["packet_id"],
                      source=_dcp.SPIFFE_BY_TRANSPORT_IDENTITY[_dcp.PRODUCER], observed_at=packet["created_at"],
                      subject=f"context:{packet['packet_id']}", attributes=attrs,
-                     extra_refs=refs + [packet["raw_ref"]], organ=_dcp.PRODUCER, transport=transport, body=body,
+                     extra_refs=refs, organ=_dcp.PRODUCER, transport=transport, body=body,
                      domain="perception", extra_tags=tuple(tags))
 
 
@@ -358,6 +406,15 @@ def context_gap_signal(result: Any, *, transport: Mapping[str, Any] | None = Non
     partial = result.partial
     if not partial.get("packet_id") or not partial.get("created_at"):
         raise ContractError("the partial translation lacks identity or observation time")
+    if result.producer != _dcp.SPIFFE_BY_TRANSPORT_IDENTITY[_dcp.PRODUCER]:
+        raise ContractError("a ContextPacket gap is DALEOBANKS's; another producer is refused")
+    if body is not None:
+        own = _context_body(body)
+        if own is None:
+            raise ContractError("the verified body does not adapt")
+        if (sorted(own.unresolved) != sorted(result.unresolved) or dict(own.partial) != dict(partial)
+                or list(own.evidence_refs) != list(result.evidence_refs)):
+            raise ContractError("the gap was not adapted from the verified body")
     attrs = [{"attribute": f"unresolved.{f}", "value": True, "confidence": 1.0, "method": "deterministic_computation"}
              for f in sorted(result.unresolved)]
     attrs.append({"attribute": "unresolved_count", "value": len(result.unresolved), "confidence": 1.0,
@@ -406,7 +463,8 @@ def venture_plan_signal(assessment: Any, *, transport: Mapping[str, Any] | None 
         fielded.append((("recommended_next_action",), {"attribute": "wmi.recommended_next_action",
                                                        "value": assessment["recommended_next_action"],
                                                        "confidence": conf}))
-        fielded.append((("recommended_next_action",), {"attribute": "wmi.next_action_origin",
+        # The origin compares the next action with the plan's steps: it reads both fields.
+        fielded.append((("recommended_next_action", "validation_plan"), {"attribute": "wmi.next_action_origin",
                                                        "value": _wvs.next_action_origin(dict(assessment)),
                                                        "confidence": 1.0, "method": "deterministic_computation"}))
     if "monetization_paths" in assessment:
@@ -416,7 +474,7 @@ def venture_plan_signal(assessment: Any, *, transport: Mapping[str, Any] | None 
     if body is not None:
         # Attributed trust covers only what the verified body itself said (the same rule on every route).
         try:
-            said = _wvs.adapt(json.loads(bytes(body)), transport_identity="wealthmachine").proposed
+            said = _wvs.adapt(strict_json(bytes(body)), transport_identity="wealthmachine").proposed
         except (ValueError, TypeError, KeyError, AttributeError):
             said = None   # _trust refuses this body with the precise reason
     attrs = _unbacked(fielded, {k: v for k, v in assessment.items() if k in _wvs.PLAN_FIELDS or k in _PLAN_ENVELOPE},
@@ -428,3 +486,38 @@ def venture_plan_signal(assessment: Any, *, transport: Mapping[str, Any] | None 
                      observed_at=assessment["assessed_at"], subject=f"opportunity:{assessment['packet_id']}",
                      attributes=attrs, extra_refs=refs, organ="wealthmachine", transport=transport,
                      body=body)
+
+
+# ------------------------------------------------------------------ resolver answers under the resolver's identity
+
+def resolution_signals(packet: Mapping[str, Any], *, observed_at: str | None = None) -> list[SignalEnvelope]:
+    """The fields a resolver supplied to a :class:`adapters.contract_validation.Resolved` packet, one untrusted
+    envelope per resolving identity, under that identity as the source. The producer's envelope never carries them,
+    so two resolvers' different answers are retained as a contradiction instead of one refreshing the other."""
+    resolved = _resolver_fields(packet)
+    if not resolved:
+        return []
+    context = "provenance" in packet and "raw_ref" in packet
+    subject = f"context:{packet['packet_id']}" if context else f"opportunity:{packet['packet_id']}"
+    at = observed_at or packet["created_at"]
+    out = []
+    for resolver in sorted(set(resolved.values())):
+        fields = sorted(f for f, who in resolved.items() if who == resolver)
+        attrs = []
+        for name in fields:
+            value = packet.get(name)
+            if isinstance(value, list):
+                attrs += _flatten(f"resolved.{name}", value)
+            elif isinstance(value, dict):
+                attrs += [{"attribute": f"resolved.{name}.{k}", "value": v, "confidence": CONFIDENCE}
+                          for k, v in sorted(value.items()) if isinstance(v, (str, int, float, bool)) or v is None]
+            else:
+                attrs.append({"attribute": f"resolved.{name}", "value": value, "confidence": CONFIDENCE})
+        content = digest({"kind": "egregore-organ-resolution", "packet_id": packet["packet_id"], "resolver": resolver,
+                          "fields": {f: packet.get(f) for f in fields}})
+        out.append(SignalEnvelope.build(
+            source=resolver, source_event_id=f"resolution:{packet['packet_id']}:{content[7:23]}", observed_at=at,
+            payload={"observations": [{"subject": subject, **a} for a in attrs],
+                     "domain": "perception" if context else "venture", "tags": ["resolution"]},
+            evidence_refs=(content,), trust_level="untrusted"))
+    return out

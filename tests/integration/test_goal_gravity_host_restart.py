@@ -8,22 +8,36 @@ only its newline. Which supervisor runs in production is the G5 owner's selectio
 """
 from __future__ import annotations
 
+import collections
 import json
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from egregore.goals import iso
 from egregore.host import EXIT_NEEDS_PERSON, REOPENED_RECORD, TRIGGER_RECORD, CheckpointedLedger, escalation_path
 from provenance.ledger import EvidenceLedger
 from provenance.recovery import EVENT_TYPE
 from tests.integration.host_factory import ROOT, build, compiled
 from tests.unit.test_goal_gravity import robotics_goal
 
-T0 = "2026-12-01T00:00:00Z"
-DUE = "2026-12-08T00:00:00Z"
-LATER = ["2026-12-08T00:00:00Z", "2026-12-08T00:01:00Z", "2026-12-08T00:02:00Z", "2026-12-08T00:03:00Z"]
+# The host refuses an injected time ahead of its wall clock, and these runs are real processes with the real clock,
+# so every time here is a fixed offset into the past: the tests do not depend on the date they run on.
+_BASE = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=30)
+
+
+def _at(**offset):
+    return iso(_BASE + timedelta(**offset))
+
+
+T0 = _at()
+EARLY = _at(days=1)
+DUE = _at(days=7)                  # authorization counts as a review: the seven-day cadence falls due here
+NEXT_FIRING = _at(days=7, hours=1)
+LATER = [_at(days=7, minutes=m) for m in range(4)]
 
 
 def _setup(tmp_path):
@@ -64,7 +78,7 @@ def _turn_ids(view):
 
 def test_p1_a_durable_obligation_is_discovered_by_the_host_trigger_without_a_human_tick(tmp_path):
     path = _setup(tmp_path)
-    runs = _supervise(path, clocks=["2026-12-02T00:00:00Z"])
+    runs = _supervise(path, clocks=[EARLY])
     assert runs[0][0] == 0 and runs[0][1]["status"] == "nothing_due" and runs[0][1]["next_due_at"] == DUE
     runs = _supervise(path, clocks=[DUE])
     assert runs[0][0] == 0 and runs[0][1]["status"] == "ran", runs
@@ -74,9 +88,32 @@ def test_p1_a_durable_obligation_is_discovered_by_the_host_trigger_without_a_hum
     assert _turn_ids(_view(path)) == [trigger["trigger_id"]]
 
 
-@pytest.mark.parametrize("tear", ["egregore.gravity_turn:half", "egregore.intervention:half",
-                                  "egregore.host_trigger:after_fsync"])
-def test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_closes_once(tmp_path, tear):
+def _census(view):
+    counts = collections.Counter()
+    for r in view.records:
+        counts[r.record_type if r.record_type != "event" else "event:" + str(r.payload.get("type"))] += 1
+    return counts
+
+
+@pytest.fixture(scope="module")
+def clean_census(tmp_path_factory):
+    """What one uninterrupted firing writes, record type by record type."""
+    path = _setup(tmp_path_factory.mktemp("clean"))
+    runs = _supervise(path)
+    assert [code for code, _, _ in runs] == [0], runs
+    return _census(_view(path))
+
+
+# Every tear point a turn passes through: torn records, and records made durable just before the kill (the replay
+# must not write them again; review increment 6, host-recovery-08 and tests-p2-replay-duplicates).
+TEARS = ["egregore.gravity_turn:half", "egregore.intervention:half", "egregore.host_trigger:after_fsync",
+         "egregore.experience_integrated:after_fsync", "egregore.goal_transition:after_fsync", "egregore.gps_fix:after_fsync",
+         "egregore.intervention_classified:after_fsync", "egregore.intervention:after_fsync",
+         "egregore.deficit:after_fsync", "egregore.gravity_turn:after_fsync"]
+
+
+@pytest.mark.parametrize("tear", TEARS)
+def test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_closes_once(tmp_path, tear, clean_census):
     path = _setup(tmp_path)
     runs = _supervise(path, tear=tear)
     assert runs[0][0] == -9, runs[0]                       # the real SIGKILL
@@ -87,7 +124,16 @@ def test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_cl
     assert _turn_ids(view) == [trigger["trigger_id"]]       # stable identity: the same trigger, closed exactly once
     assert view.by_type("egregore.gravity_turn")[0].payload["turn"]["at"] == trigger["discovered_at"]
     restarts = [r.payload for r in view.by_type(REOPENED_RECORD) if r.payload["event"] == "restart"]
-    assert [r["replayed_trigger_id"] for r in restarts] == [trigger["trigger_id"]]
+    closed_before_kill = tear == "egregore.gravity_turn:after_fsync"
+    assert [r["replayed_trigger_id"] for r in restarts] == [None if closed_before_kill else trigger["trigger_id"]]
+    # Exactly what an uninterrupted firing writes, plus the host's restart record and any torn-tail quarantine event.
+    extra = collections.Counter({"egregore.host_reopened": 1,
+                                 **({"event:ledger.torn_tail_quarantined": 1} if tear.endswith(":half") else {})})
+    assert _census(view) == clean_census + extra
+    if not closed_before_kill:
+        replayed = [t for _, result, _ in runs[1:] for t in result["turns"] if t["replayed"]]
+        # How many durable records answer the replay depends on the path; the census above is the property.
+        assert len(replayed) == 1 and isinstance(replayed[0]["records_reused_from_interrupted_attempt"], int)
     recoveries = [r.payload for r in view.records if r.record_type == "event" and r.payload.get("type") == EVENT_TYPE]
     if tear.endswith(":half"):
         assert len(recoveries) == 1 and recoveries[0]["acknowledged_risks"] == []
@@ -104,7 +150,7 @@ def test_p2_a_complete_but_unterminated_record_stops_for_a_person_and_never_rest
     assert [code for code, _, _ in runs] == [-9, EXIT_NEEDS_PERSON], runs
     with open(path, "rb") as fh:
         torn = fh.read()
-    again = _supervise(path, clocks=["2026-12-08T01:00:00Z"])   # the next timer firing
+    again = _supervise(path, clocks=[NEXT_FIRING])               # the next timer firing
     assert again[0][0] == EXIT_NEEDS_PERSON and again[0][1]["observations"] == 2
     with open(path, "rb") as fh:
         assert fh.read() == torn                                 # nothing decided on anyone's behalf

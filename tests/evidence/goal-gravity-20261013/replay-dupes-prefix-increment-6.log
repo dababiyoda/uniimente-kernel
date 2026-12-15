@@ -1,0 +1,19 @@
+# replay idempotence (host-recovery-08, tests-p2-replay-duplicates): host unit + restart integration tests with CheckpointedLedger.replaying disabled in the working tree (the pool check forced off); 6 fail, all pass with it enabled
+E        +  where 5 = LedgerRecord(seq=5, ts_utc='2026-12-15T18:31:46.140647Z', record_type='egregore.deficit', payload={'goal_id': 'g', 'de...6150d3', hash='sha256:69f139af126c220482279b4c1f6e76c4472fa8228147323e83e0c2c7be649911', corrects=None, hash_version=2).seq
+E        +  and   3 = LedgerRecord(seq=3, ts_utc='2026-12-15T18:31:46.135531Z', record_type='egregore.deficit', payload={'goal_id': 'g', 'de...cf3522', hash='sha256:59f99818e9619a1f3c1c9a795e13cf62a227b601af72749225958c6d5f7ed655', corrects=None, hash_version=2).seq
+
+tests/unit/test_goal_gravity_host.py:805: AssertionError
+=========================== short test summary info ============================
+FAILED tests/integration/test_goal_gravity_host_restart.py::test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_closes_once[egregore.intervention:half]
+FAILED tests/integration/test_goal_gravity_host_restart.py::test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_closes_once[egregore.gps_fix:after_fsync]
+FAILED tests/integration/test_goal_gravity_host_restart.py::test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_closes_once[egregore.intervention_classified:after_fsync]
+FAILED tests/integration/test_goal_gravity_host_restart.py::test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_closes_once[egregore.intervention:after_fsync]
+FAILED tests/integration/test_goal_gravity_host_restart.py::test_p2_a_kill_after_durable_acceptance_is_recovered_and_the_same_trigger_closes_once[egregore.deficit:after_fsync]
+FAILED tests/unit/test_goal_gravity_host.py::test_a_replay_reuses_each_durable_record_once_and_writes_only_what_is_missing
+6 failed, 58 passed in 9.62s
+
+# host-recovery-12 and replay unit test run against the reviewed commit 97d92521 (git archive), wall-clock pin made non-raising
+E       AttributeError: 'CheckpointedLedger' object has no attribute 'replaying'
+E       AssertionError: {'exit': 3, 'status': 'needs_person', 'kind': 'checkpoint_behind', 'escalation': '/tmp/pytest-of-root/pytest-233/test_the_checkpoint_is_compare0/ledger.jsonl.escalation.json', ...}
+E       assert (3 == 0)
+2 failed, 51 deselected in 0.26s

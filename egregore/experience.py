@@ -308,6 +308,25 @@ class WorldModel:
                 belief = previous
                 changes.append({"key": obs.key, "previous": previous.value, "current": previous.value, "updated": False,
                                 "contradiction": previous.contradicted, "disposition": "stale_ignored"})
+            elif (previous.source == obs.source and not _values_agree(previous.value, obs.value, self.tolerance)
+                  and self.TRUST_RANK[obs.trust_level] < self.TRUST_RANK[previous.trust_level]):
+                # A same-source reading at lower trust (a field altered after verification, say) does not refine
+                # the trusted reading: it is retained beside it as a contradiction and the trusted value stays.
+                alternative = {"value": obs.value, "confidence": obs.confidence, "source": obs.source,
+                               "observed_at": obs.observed_at, "signal_id": signal.signal_id,
+                               "evidence_refs": list(obs.evidence_refs), "trust_level": obs.trust_level}
+                if obs.method:
+                    alternative["method"] = obs.method
+                belief = Belief(previous.subject, previous.attribute, previous.value, previous.confidence,
+                                previous.observed_at, integrated_at, previous.source, previous.signal_id,
+                                previous.evidence_refs, True, previous.alternatives + (alternative,),
+                                previous.trust_level, previous.record_hash, previous.method, previous.establishes)
+                contradictions.append({"source": self.source, "key": obs.key, "signal_id": signal.signal_id,
+                                       "retained_belief": belief.to_dict(), "incoming": obs.to_dict(),
+                                       "disposition": "lower_trust_reading_retained_not_refreshed",
+                                       "detected_at": integrated_at})
+                changes.append({"key": obs.key, "previous": previous.value, "current": belief.value,
+                                "updated": False, "contradiction": True, "disposition": "contradiction_retained"})
             elif previous.source == obs.source or _values_agree(previous.value, obs.value, self.tolerance):
                 # Same source refines itself; agreeing sources corroborate. Alternatives that still
                 # disagree with the refreshed value are kept, and the contradiction flag follows them.

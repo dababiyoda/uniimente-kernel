@@ -123,6 +123,7 @@ STOP_EVENT_TYPES = frozenset({
     "repair.component_disabled", "repair.provider_withdrawn",
 })
 NON_STOP_EVENT_TYPES = frozenset({
+    "ledger.recovery_reviewed",   # a person's review of a recovery (egregore/host.py record_recovery_review)
     *(f"action.{s}" for s in ("proposed", "evaluating", "pending_human", "granted", "executing", "committed",
                               "recorded", "refused", "failed", "reconciled")),
     *(f"autonomy.{k}" for k in ("issued", "promoted", "promotion_refused", "renewed")),

@@ -16,43 +16,80 @@ new is built. This module is the call that any of those candidates makes.
 
 Each invocation does the following and then exits:
 
-1. **Reopens canonical history.** It reads the head checkpoint (`<ledger>.head`) and opens the ledger. A torn tail is
-   passed to `provenance.recovery.recover_torn_tail` with `expected_head` set to the checkpoint and **no acknowledged
-   risk**, so the only tail repaired unattended is a plain `partial` append that wrote no stop. Every other tail stops
-   for a person: `complete_record`, `stop_record`, `partial_unverified`, damage, or a refusal.
-2. **Checks the checkpoint against the verified chain.** A checkpoint equal to the head, or exactly one record behind
-   it (a crash between an append's fsync and its checkpoint), is normal. Two cases stop for a person: a checkpoint
-   further behind (appends bypassed the checkpoint), and a checkpoint the chain does not contain (acknowledged history
-   was truncated or forked).
-3. **Replays an unfinished trigger.** A durable `egregore.host_trigger` record that has no turn record is replayed
-   under the same trigger id and discovery time before anything new runs. The loop's per-trigger idempotence and its
-   open-attempt guard then apply.
-4. **Runs at most one due turn.** It reads `wake_schedule()`. If a goal is due, it appends a `host_trigger` record
+1. **Reopens canonical history under the writer lock.** It opens the ledger, then reads the head checkpoint
+   (`<ledger>.head`) and compares it with the verified chain. The checkpoint is written twice per append: before the
+   write it names the current head and the position about to be written (`in_flight`); after the record is durable it
+   names the new head with nothing in flight.
+2. **Repairs only its own interrupted append.** A torn tail is passed to `provenance.recovery.recover_torn_tail` with
+   `expected_head` set to the checkpoint and **no acknowledged risk**, and only when the checkpoint names that exact
+   position in flight. So the only tail repaired unattended is this host's plain `partial` append that wrote no stop.
+   Every other tail stops for a person: `complete_record`, `stop_record`, `partial_unverified`, damage, a refusal, or
+   a torn record no checkpoint names.
+3. **Stops at a seal.** Any `seal` record ends the invocation before any append, replay, turn or escalation filing.
+4. **Replays an unfinished trigger, at most three times.** A durable `egregore.host_trigger` record written by this
+   host, with no turn record, is replayed under the same trigger id and discovery time before anything new runs, at
+   this invocation's budget or the recorded one, whichever is lower. Records the interrupted attempt already made
+   durable are not written again. After three replays without a turn record it stops (`replay_not_completing`).
+5. **Runs at most one due turn.** It reads `wake_schedule()`. If a goal is due, it appends a `host_trigger` record
    naming the trigger id, the clock, the due alternatives it considered and the budget, and then calls `turn()`.
-5. **Passes no Consequence Gate, executor or grant.** No consequence can execute through this entry point.
+6. **Passes no Consequence Gate, executor or grant.** The factory must return a plain `GoalGravityLoop` over the
+   ledger it is given; the host calls the unbound `GoalGravityLoop.turn`. No consequence can execute through this
+   entry point.
+
+### What stops for a person
+
+| Kind | When |
+|---|---|
+| `checkpoint_missing` | history exists with no checkpoint (see adoption below) |
+| `checkpoint_unreadable` | the checkpoint file exists but does not parse; kept untouched, with or without the ledger |
+| `history_missing` | the checkpoint names a head the chain does not contain, or the ledger file is gone |
+| `checkpoint_behind` | the chain is more than one record past the checkpoint: appends bypassed it |
+| `ledger_unreadable_without_checkpoint` | the ledger does not open and there is no checkpoint to anchor a repair |
+| `torn_append_not_by_this_host` | a torn record the checkpoint does not name in flight at that position |
+| `recovery_refused`, `recovery_apply_failing` | the recovery needs an acknowledged risk, or keeps failing to apply |
+| `possible_stop_recovered` | the last record is a recovery that may have quarantined a stop |
+| `checkpoint_unwritable` | the checkpoint could not be written; any record already durable stays |
+| `replay_not_completing` | an unfinished trigger was replayed three times without a turn record |
+| `trigger_record_invalid` | an unfinished trigger record this host could not have written, or discovered in the future |
+| `factory_wiring`, `execution_through_host` | the factory returned something other than a plain loop over this ledger, or a turn executed |
+| `turn_failed`, `reopen_failed`, `internal_error` | any other exception, mapped into the contract instead of exit 1 |
+
+Every writer of a host-managed ledger must use `CheckpointedLedger`. A plain `EvidenceLedger` append reads as
+foreign: one complete foreign record is accepted under its own name (`checkpoint_one_behind_foreign_append`) and
+recorded, more stop as `checkpoint_behind`, and a torn one is never repaired unattended.
 
 ## Exit codes (the supervisor contract)
 
 | Exit | Status values | Meaning | Supervisor action |
 |---|---|---|---|
 | `0` | `ran`, `nothing_due`, `sealed`, `hibernating_by_budget` | the invocation completed | none; the next timer tick runs it again |
-| `2` | `configuration_error` | the factory or the constitution could not be loaded | stop; a person fixes the deployment |
-| `3` | `needs_person` | a state the host must not decide: a recovery that would need an acknowledged risk, missing or forked history, a checkpoint behind, a failing turn, wrong factory wiring | **do not restart**; read `<ledger>.escalation.json` |
-| `75` | `busy`, `checkpoint_lost` | another writer holds the ledger, an interrupted recovery is resumable, or a checkpoint write failed after a durable append | retry later (`EX_TEMPFAIL`) |
+| `2` | `configuration_error` | bad arguments, a factory or constitution that does not load, a host id outside `host:`, a malformed `--adopt-head`, an injected clock ahead of the wall clock | stop; a person fixes the deployment |
+| `3` | `needs_person` | any kind in the table above | **do not restart**; read `<ledger>.escalation.json` |
+| `75` | `busy` | another writer holds the ledger, or won a race for the recovery | retry later (`EX_TEMPFAIL`) |
 
 An unchanged blocked state is the same escalation. Each later observation increments `observations` and
 `last_observed_at` in the one escalation file and appends nothing to the ledger, so P5 holds: no duplicate escalation
-and no ledger growth without a change. When the escalated state no longer blocks a run, the file is moved to
-`<ledger>.escalation-resolved-<fingerprint>.json` and an `egregore.host_reopened` record with
-`event: escalation_resolved` is chained.
+and no ledger growth without a change. The file is rebuilt only from a verified previous one; a file that does not
+verify is moved aside as `<ledger>.escalation-unverified-<hash>.json` and never trusted. When the escalated state no
+longer blocks a run, an `egregore.host_reopened` record with `event: escalation_resolved` (fingerprint, kind,
+observations, first and last observed) is chained first, then the file is moved to
+`<ledger>.escalation-resolved-<fingerprint>.json`. A resolution already recorded is never recorded again, and a moved
+file is never overwritten (`-1`, `-2` suffixes).
 
-## First run and adoption
+## First run, adoption and recovery review
 
 - **A new ledger** (no file and no checkpoint) is created on the first run.
-- **Existing history with no checkpoint** stops with `checkpoint_missing`. A person adopts it once with `--adopt`,
-  which writes the checkpoint at the verified head. After that, every run is anchored.
+- **Existing history with no checkpoint** stops with `checkpoint_missing`. A person who reviewed it adopts it once
+  with `--adopt-head sha256:<head>`: the head must be the verified head, and the adoption is written into history as
+  an `egregore.host_reopened` record with `event: adopted`. After that, every run is anchored and the flag is
+  ignored.
 - **A missing ledger with a checkpoint** stops with `history_missing`. The host never starts a fresh chain where
   checkpointed history used to be.
+- **A recovery that may have quarantined a stop** (`possible_stop_recovered`) holds the body until the stop is
+  re-issued or a person records a review: `egregore.host.record_recovery_review(ledger_path, constitution_hash,
+  reviewed_by=..., note=...)` appends a `ledger.recovery_reviewed` event. It refuses when there is nothing to review or
+  when the checkpoint shows another question. The review is a person's act; no supervisor makes it.
+- **`--host-id`** must match `host:<name>`. It is declared, not authenticated, and is recorded as `recovered_by`.
 
 ## Budget
 
@@ -177,10 +214,13 @@ change, not new architecture.
 
 ## Evidence tier
 
-IMPLEMENTED, UNIT-TESTED and INTEGRATION-TESTED. A stand-in supervisor runs the CLI as a subprocess, and a real
-SIGKILL is sent inside the `gravity_turn`, `intervention` and `host_trigger` appends. Each crash is followed by one
-unattended restart that reopens the ledger, replays the same trigger once and closes it. A `no_newline` tear is
-escalated with exit 3 and does not restart-loop.
+IMPLEMENTED, UNIT-TESTED and INTEGRATION-TESTED, after an adversarial review that confirmed 23 host findings, all fixed
+or bounded (`tests/evidence/goal-gravity-20261013/review-increment-6.json`). A stand-in supervisor runs the CLI as a
+subprocess, and a real SIGKILL is sent at ten points of a firing: torn `gravity_turn` and `intervention` records,
+and records made durable just before the kill (`host_trigger`, `experience_integrated`, `goal_transition`,
+`gps_fix`, `intervention_classified`, `intervention`, `deficit`, `gravity_turn`). Each crash is followed by one
+unattended restart, and the ledger then holds exactly what an uninterrupted firing writes, plus the restart record
+and, for a torn record, the quarantine event. A `no_newline` tear is escalated with exit 3 and does not restart-loop.
 
 Not SANDBOX-VERIFIED and not run under any real supervisor. No supervisor is installed, so P2 in full ("the chosen
 supervisor restarts the process") still waits on the G5 selection.

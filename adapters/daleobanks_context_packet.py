@@ -314,7 +314,7 @@ def adapt(packet, *, transport_identity: str) -> ContextAdaptation:
     if patterns is not None and (not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns)):
         raise AdapterError("provenance.injection_patterns must be a list of strings")
     _optional_text("provenance.trust", provenance.get("trust"))
-    carried = [*claims, actor, topic, incentives, human_cost, system_failure]
+    carried = [*claims, actor, topic, incentives, human_cost, system_failure, vault_id, raw_ref]   # refs too
     if _unsanitized(carried):
         raise AdapterError("a carried string holds characters or role markers DALEOBANKS's firewall removes; "
                            "an unsanitized packet is refused, never cleaned here")
@@ -388,4 +388,5 @@ def resolve(result: ContextAdaptation, answers: dict, *, resolved_by: str) -> di
         else:
             packet[name] = value
     validate_canonical(packet)
-    return packet
+    from adapters.contract_validation import Resolved
+    return Resolved(packet, {name.split(".", 1)[0]: resolved_by for name in answers})

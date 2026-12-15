@@ -158,10 +158,10 @@
   ],
   "evidence": [
     {
-      "claim": "A stand-in supervisor restarts the host after a real SIGKILL inside three different appends; each restart reopens history anchored on the checkpoint, acknowledges no risk and closes the same trigger once",
+      "claim": "A stand-in supervisor restarts the host after a real SIGKILL at ten points of a firing; each restart reopens history under the writer lock against a write-ahead checkpoint, acknowledges no risk, closes the same trigger once, and leaves exactly the records of an uninterrupted firing plus the restart record (and a quarantine event for a torn record)",
       "tier": "unit_test",
       "reference": "tests/integration/test_goal_gravity_host_restart.py",
-      "finding": "pass on Python 3.11 and 3.13"
+      "finding": "pass on Python 3.11 and 3.13; five of the ten tear points failed the census before the replay fix (replay-dupes-prefix-increment-6.log)"
     },
     {
       "claim": "An unchanged blocked state is one escalation, counted, with no ledger growth",
@@ -192,6 +192,12 @@
       "tier": "primary_source",
       "reference": "https://man7.org/linux/man-pages/man5/systemd.service.5.html",
       "finding": "quoted in docs/HOST_ENTRY_POINT.md"
+    },
+    {
+      "claim": "An independent adversarial review of the increment (five finders, one refuting verifier per finder) raised 48 findings; 47 were confirmed and 1 refuted. 44 are fixed with regression tests, 2 bounded, 1 partial (no aggregate memory bound) and the refuted one changes nothing",
+      "tier": "unit_test",
+      "reference": "tests/evidence/goal-gravity-20261013/review-increment-6.json",
+      "finding": "pre-fix probes fail on 97d92521 (review-probes-host-prefix-increment-6.log, review-probes-organs-isolation-prefix-increment-6.log); the same tests pass on the fixed tree"
     }
   ],
   "counterevidence": [
@@ -294,7 +300,7 @@
     ]
   },
   "pass_2": {
-    "attack_summary": "The strengthened design was attacked by the author (a founder seal was bypassed by the host's own appends: reproduced and fixed) and by an independent five-dimension review with one skeptic per dimension; the review record is tests/evidence/goal-gravity-20261013/review-increment-6.json and every confirmed finding is disposed in ADR-GOAL-GRAVITY-005.",
+    "attack_summary": "The strengthened design was attacked by the author (a founder seal was bypassed by the host's own appends: reproduced and fixed) and by an independent review: five finders (host authority, host recovery, isolation, organ trust, tests), each followed by a verifier prompted to refute every finding with its own probe. 48 findings, 47 confirmed, 1 refuted (organ-trust-10). The isolation boundary was rebuilt (the candidate kept CAP_SYS_ADMIN over its own mounts and, under a root caller, was host uid 0); the checkpoint became write-ahead so a torn record is attributed; replays became bounded, budget-capped and non-duplicating; organ trust now covers evidence refs, gaps, resolver answers and same-source downgrades. Record: tests/evidence/goal-gravity-20261013/review-increment-6.json; dispositions in ADR-GOAL-GRAVITY-005.",
     "new_weaknesses": [
       {
         "id": "W1",
@@ -319,6 +325,30 @@
         "category": "comprehensibility",
         "statement": "Operators may read 'isolated' as 'sandboxed'",
         "strengthening_response": "Records carry the profile; docs state the kernel is shared"
+      },
+      {
+        "id": "W5",
+        "category": "fragility",
+        "statement": "The first isolation boundary was undoable from inside: the candidate held full capabilities in the user namespace that owned its mounts, ran as host uid 0 under a root caller, shared IPC/UTS/cgroup namespaces, saw host sockets and stdin, and could survive a timeout",
+        "strengthening_response": "Rebuilt: minimal read-only pivot_root root, trusted PID 1 bootstrap, candidate under setpriv with no capabilities and no_new_privs (uid 65534 for a root caller), every namespace, stdin /dev/null, survivors killed; acceptable(profile) gates qualify"
+      },
+      {
+        "id": "W6",
+        "category": "gaming",
+        "statement": "Qualification trusted the candidate's exit code and printed summary",
+        "strengthening_response": "A pass needs a junit report read by PID 1 in which every requested node passed; candidate output is never ledgered"
+      },
+      {
+        "id": "W7",
+        "category": "overfit",
+        "statement": "A replay re-wrote records the interrupted attempt had made durable, double-counting asks, deficits and classifications in the return report and measures",
+        "strengthening_response": "CheckpointedLedger.replaying: each durable record answers one identical append; census tests at ten tear points"
+      },
+      {
+        "id": "W8",
+        "category": "centralization",
+        "statement": "Trust covered fields but not evidence refs, gaps or resolver answers, and a lower-trust same-source reading refreshed a trusted belief",
+        "strengthening_response": "Unbacked refs untrusted; gaps must equal the body's; resolver answers under the resolver's identity; lower-trust same-source readings retained as contradictions"
       }
     ],
     "pass_1_disadvantage_dispositions": [
@@ -351,7 +381,7 @@
         "review_trigger": "Live organ transport"
       }
     ],
-    "final_design": "egregore/host.py (seal-aware, checkpoint-anchored, prepare-only), egregore/isolation.py (util-linux namespaces, labelled), qualify(isolation=auto|namespace|subprocess), organ adapters with declared loss and field-bound trust on every route.",
+    "final_design": "egregore/host.py (seal-aware; write-ahead checkpoint read under the writer lock; repairs only its own interrupted partial append; bounded, budget-capped, non-duplicating replay; verified counted escalations; prepare-only through the unbound GoalGravityLoop.turn), egregore/isolation.py (minimal read-only pivot_root root, trusted PID 1, capability-free setpriv candidate, every namespace, acceptable(profile)), qualify(isolation=auto|namespace|subprocess) passing only on a junit report, organ adapters with declared loss and field-bound trust on every route, resolver answers attributed to the resolver, lower-trust same-source readings retained as contradictions.",
     "residual_risks": [
       {
         "risk": "A supervisor configured to restart on exit 3 would loop on a blocked state",
@@ -370,6 +400,24 @@
         "mitigation": "Recorded as unverified",
         "owner": "alfonso_lopez",
         "review_trigger": "G6 / workload identity"
+      },
+      {
+        "risk": "No aggregate memory or process bound on the isolation namespace without a delegated cgroup",
+        "mitigation": "Per-process rlimits and RLIMIT_NPROC; stated in the label (isolation-9, partial)",
+        "owner": "SR001 owner",
+        "review_trigger": "Any qualification of generated code or a host that delegates cgroups"
+      },
+      {
+        "risk": "A turn that always dies is replayed three times before it escalates",
+        "mitigation": "Bounded at MAX_REPLAY_ATTEMPTS; no duplicate records; then one counted escalation (host-recovery-04/06, bounded)",
+        "owner": "G5 owner",
+        "review_trigger": "Supervisor installation"
+      },
+      {
+        "risk": "A replay that takes another path leaves the interrupted attempt's differing records as history",
+        "mitigation": "Only byte-identical records are reused; the ledger is append-only and the restart record names the replay",
+        "owner": "Kernel semantic owners",
+        "review_trigger": "A consumer that counts records across a replayed trigger"
       }
     ],
     "recommendation": "EXPERIMENT"

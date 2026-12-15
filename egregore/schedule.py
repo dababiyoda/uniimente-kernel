@@ -88,6 +88,13 @@ class WakeSchedule:
                      "goal_status": status, "anchor": payload.get("answered_at"),
                      "wake_reason_expected": "deferred founder ask re-surfaces"}
             if self._can_wake(goal_id):
+                woken = registry.state(goal_id).last_woken_at
+                if woken and parse_time(woken) >= due:
+                    # The goal has been woken at or after the resurface time, so the ask has re-surfaced: that turn
+                    # re-routed it if it still applies. Listing it again would make it overdue forever and a host would
+                    # run a new turn on every firing with nothing changed (sixth-increment review, P5). A review that
+                    # is not a wake (a preference change) does not re-route an ask, so only a wake retires it.
+                    continue
                 out.append(entry)
             else:
                 # A paused, revoked, superseded or completed goal cannot wake, so its deferred ask can never

@@ -371,3 +371,21 @@ def test_a_plan_of_only_fixed_steps_is_not_evidence_of_a_specific_test(stack):
     assert goal_id not in turn.woken
     report = loop.detector.detect(loop.registry.get(goal_id), now=T1, record=False)
     assert not report.favorable and "specific-test" in report.unsatisfied
+
+
+# ------------------------------------------------------------------ sixth-increment review: organ trust
+
+def test_the_next_action_origin_is_untrusted_when_either_field_it_reads_changed():
+    """organ-trust-05: the origin compares the next action with the plan but was bound to the next action only, so a
+    changed plan flipped it while it stayed attributed."""
+    payload = wire(recommended_next_action="Call ten buyers")
+    transport, body = bound(payload)
+    proposed = wvs.adapt(payload, transport_identity="wealthmachine").proposed
+    honest = {o["attribute"]: (o["value"], o.get("trust_level", "attributed"))
+              for o in venture_plan_signal(proposed, transport=transport, body=body).payload["observations"]}
+    assert honest["wmi.next_action_origin"] == ("unmatched", "attributed")
+    steered = {**proposed, "validation_plan": ["Call ten buyers", *proposed["validation_plan"][1:]]}
+    seen = {o["attribute"]: (o["value"], o.get("trust_level", "attributed"))
+            for o in venture_plan_signal(steered, transport=transport, body=body).payload["observations"]}
+    assert seen["wmi.next_action_origin"] == ("first_validation_step", "untrusted")
+

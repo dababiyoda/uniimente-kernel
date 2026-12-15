@@ -36,6 +36,15 @@ EXTERNALLY VERIFIED, not FOUNDER-ACCEPTED).
 | `review-probes-increment-5.log` | the first review's 26 probes replayed against the first fixed tree, with the mechanical adaptations listed |
 | `review2-probes-increment-5.log` | the second review's dispositions re-verified by the third round's fix-checkers on `621d2de` |
 | `review3-probes-increment-5.log` | the third round's probes replayed against the final tree, with how to read each result |
+| `pytest-full-suite-increment-6.log`, `pytest-full-suite-py311-increment-6.log` | sixth increment (host entry point, isolation, organ trust, after its review): full suite on Python 3.13 and 3.11 |
+| `verifier-v2-increment-6.log` | verifier V1–V5 after the sixth increment, with its run record |
+| `ci-check-*-increment-6.log` | schema references, authority singleton and sealed-developmental checks after the sixth increment, on a copy of the tree without the untracked agent worktree |
+| `validators-increment-6.log` | the sixth-increment deliberation record and the updated intent records against the protocol validators |
+| `review-increment-6.json` | the sixth increment's adversarial review: 48 findings from five finders against `97d92521`, each with its refuting verifier's verdict (47 confirmed, 1 refuted), disposition and regression test |
+| `review-probes-host-prefix-increment-6.log` | the host regression tests run against the reviewed commit: they fail there |
+| `review-probes-organs-isolation-prefix-increment-6.log` | the organ and isolation regression tests run against the reviewed commit: they fail there (the new API is absent) |
+| `review-probes-organs-after-increment-6.log` | the organ-trust reviewers' probes re-run on the fixed tree: refusals and capped confidence |
+| `replay-dupes-prefix-increment-6.log` | the replay-duplication and checkpoint-race tests with the fix disabled, and against the reviewed commit: they fail |
 
 Third-increment tier is unchanged: IMPLEMENTED, UNIT-TESTED, INTEGRATION-TESTED on synthetic ledgers with synthetic
 verifiers. Capability qualification runs repository tests in a pytest subprocess, which is not a sandbox, so nothing
@@ -51,3 +60,9 @@ is verified only as a view over durable state. Nothing here is SANDBOX-VERIFIED,
 Fifth-increment tier: IMPLEMENTED, UNIT-TESTED, INTEGRATION-TESTED on synthetic JSONL ledgers, with a real SIGKILL inside the
 Gate's dispatch-claim append and inside each step of applying a recovery. No supervisor calls recovery (G5), so the entry
 gate's P2 is not complete. Nothing here is SANDBOX-VERIFIED, EXTERNALLY VERIFIED or FOUNDER-ACCEPTED.
+
+Sixth-increment tier: IMPLEMENTED, UNIT-TESTED, INTEGRATION-TESTED. A stand-in supervisor runs the host CLI and a
+real SIGKILL lands at ten points of a firing; isolation is tested from inside the boundary where user namespaces are
+available; organ adapters are tested on synthetic wire payloads. No real supervisor has run the host (G5), so P2 in full
+is not complete. A namespace shares the host kernel, so nothing here is SANDBOX-VERIFIED; nothing is EXTERNALLY
+VERIFIED or FOUNDER-ACCEPTED.

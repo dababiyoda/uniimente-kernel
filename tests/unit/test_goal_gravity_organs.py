@@ -14,7 +14,8 @@ from adapters import daleobanks_opportunity as dop
 from adapters import wealthmachine_assessment as wva
 from egregore.contracts import ContractError
 from egregore.goals import GoalSpec, PlanNode, WakeCondition
-from egregore.organ_signals import ASSUMPTIONS, INFORMATION_ADDED, INFORMATION_LOST, assessment_signal, packet_signal, unresolved_signal
+from egregore.organ_signals import (ASSUMPTIONS, INFORMATION_ADDED, INFORMATION_LOST, assessment_signal, packet_signal,
+                                    resolution_signals, unresolved_signal)
 from tests.integration.test_phase_zero_connection import wire_assessment, wire_packet
 from tests.unit.test_goal_gravity import AUTH_REF, T0, T1, T2, brief_move, governor, make_loop, stack  # noqa: F401
 
@@ -81,9 +82,12 @@ def test_a_canonical_packet_integrates_with_honest_trust_and_content_identity(st
     other_transport, other_body = bound({**wire_packet(), "id": "00000000-0000-4000-8000-0000000000ff"}, "daleobanks")
     with pytest.raises(ContractError):   # a genuinely verified body for a different packet
         packet_signal(packet, transport=other_transport, body=other_body)
-    loop.turn(trigger_id="t1", now=T1, signals=[attributed], resources=governor())
+    resolution = resolution_signals(packet)   # the resolver's answer travels under the resolver's identity
+    loop.turn(trigger_id="t1", now=T1, signals=[attributed, *resolution], resources=governor())
     subject = f"opportunity:{packet['packet_id']}"
-    assert loop.world.belief(subject, "governing_bottleneck").value == "no automated input generator"
+    resolved = loop.world.belief(subject, "resolved.governing_bottleneck")
+    assert resolved.value == "no automated input generator" and resolved.source == KERNEL
+    assert resolved.trust_level == "untrusted" and loop.world.belief(subject, "governing_bottleneck") is None
     assert loop.world.belief(subject, "affected_actor_count").establishes == "fact_within_model"
     assert loop.world.belief(subject, "pain_owner").establishes is None   # organ synthesis is untyped
     assert packet_signal(packet, transport=TRANSPORT, body=BODY).signal_id == attributed.signal_id   # redelivery is the same signal
@@ -131,9 +135,12 @@ def test_a_packet_field_changed_after_verification_is_not_attributed_to_the_orga
     packet = canonical_packet()
     honest = _trust_by_attribute(packet_signal(packet, transport=TRANSPORT, body=BODY))
     assert honest["observed_failure"] == "attributed" and honest["payer"] == "attributed"
-    assert honest["governing_bottleneck"] == "untrusted"   # the kernel's resolver supplied it, not DALEOBANKS
+    assert "governing_bottleneck" not in honest   # the kernel's resolver supplied it: never under DALEOBANKS's source
+    plain = _trust_by_attribute(packet_signal(dict(packet), transport=TRANSPORT, body=BODY))
+    assert plain["governing_bottleneck"] == "untrusted"   # a plain copy lost the attribution: untrusted, not attributed
 
-    altered = {**packet, "payer": "someone the organ never named"}
+    from adapters.contract_validation import Resolved
+    altered = Resolved({**packet, "payer": "someone the organ never named"}, packet.resolutions)
     trust = _trust_by_attribute(packet_signal(altered, transport=TRANSPORT, body=BODY))
     assert trust["payer"] == "untrusted"
     assert trust["observed_failure"] == "attributed"   # what the body did say stays attributed
@@ -187,3 +194,39 @@ def test_per_observation_trust_lowers_but_never_raises_the_world_model_belief(st
     subject = f"opportunity:{packet['packet_id']}"
     assert loop.world.belief(subject, "payer").trust_level == "untrusted"
     assert loop.world.belief(subject, "observed_failure").trust_level == "attributed"
+
+
+def test_a_lower_trust_reading_from_the_same_source_never_replaces_the_verified_one(stack):
+    """organ-trust-06: an altered field (untrusted, same organ source) refreshed the attributed belief, erasing the
+    verified value from the belief state with no contradiction recorded."""
+    loop = make_loop(stack)
+    packet = canonical_packet()
+    loop.turn(trigger_id="t1", now=T1, signals=[packet_signal(packet, transport=TRANSPORT, body=BODY)],
+              resources=governor())
+    from adapters.contract_validation import Resolved
+    altered = Resolved({**packet, "payer": "someone the organ never named"}, packet.resolutions)
+    loop.turn(trigger_id="t2", now=T1, signals=[packet_signal(altered, transport=TRANSPORT, body=BODY)],
+              resources=governor())
+    belief = loop.world.belief(f"opportunity:{packet['packet_id']}", "payer")
+    assert belief.value == packet["payer"] and belief.trust_level == "attributed" and belief.contradicted
+    assert [a["value"] for a in belief.alternatives] == ["someone the organ never named"]
+    assert any(c["key"].endswith(":payer") or "payer" in c["key"] for c in loop.world.contradictions())
+
+
+def test_a_resolver_supplied_opportunity_field_is_observed_under_the_resolver():
+    packet = canonical_packet()
+    [signal] = resolution_signals(packet)
+    assert signal.source == KERNEL and signal.trust_level == "untrusted"
+    assert [o["attribute"] for o in signal.payload["observations"]] == ["resolved.governing_bottleneck"]
+    assert resolution_signals(dict(packet)) == []   # a plain copy carries no attribution (declared)
+
+
+def test_a_forged_opportunity_gap_is_refused():
+    """organ-trust-01 (opportunity route): a forged creator or gap with a genuinely verified body."""
+    result = dop.adapt(wire_packet(), transport_identity="daleobanks")
+    assert unresolved_signal(result, transport=TRANSPORT, body=BODY).trust_level == "attributed"
+    import dataclasses
+    for change in ({"unresolved": ["governing_bottleneck", "payer"]},
+                   {"partial": {**result.partial, "created_by": "spiffe://uniimente.internal/organ/wealthmachine"}}):
+        with pytest.raises(ContractError):
+            unresolved_signal(dataclasses.replace(result, **change), transport=TRANSPORT, body=BODY)

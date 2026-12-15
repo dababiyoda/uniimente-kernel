@@ -59,13 +59,13 @@
         "tests/unit/test_ledger_recovery.py",
         "tests/integration/test_goal_gravity_process_kill.py::test_sigkill_inside_the_dispatch_claim_append_is_recovered_without_loss_or_redispatch",
         "tests/evidence/goal-gravity-20261013/review-increment-5.json",
-        "tests/integration/test_goal_gravity_host_restart.py (stand-in supervisor; real SIGKILL inside three appends; one unattended restart each; same trigger closed once)",
+        "tests/integration/test_goal_gravity_host_restart.py (stand-in supervisor; real SIGKILL at ten points of a firing; one unattended restart each; same trigger closed once; ledger census equal to an uninterrupted firing plus the restart record)",
         "tests/unit/test_goal_gravity_host.py",
         "tests/unit/test_goal_gravity_isolation.py",
         "tests/unit/test_daleobanks_context_packet.py",
         "tests/unit/test_wealthmachine_venture_signals.py",
         "tests/unit/test_goal_gravity_organs.py (attributed trust bound to the verified body field by field)",
-        "tests/evidence/goal-gravity-20261013/review-increment-6.json"
+        "tests/evidence/goal-gravity-20261013/review-increment-6.json (48 findings: 47 confirmed, 1 refuted; 44 fixed, 2 bounded, 1 partial)"
       ],
       "implementation_refs": [
         "egregore/goals.py",

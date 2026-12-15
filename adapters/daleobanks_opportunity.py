@@ -177,7 +177,8 @@ def resolve(result: AdaptationResult, answers: dict, *, resolved_by: str) -> dic
         raise AdapterError(f"unresolved fields still unanswered: {missing}")
     packet = {**result.partial, **answers}
     _validate_canonical(packet)
-    return packet
+    from adapters.contract_validation import Resolved
+    return Resolved(packet, {name: resolved_by for name in answers})
 
 
 def enrich(wire, *, enrichment):

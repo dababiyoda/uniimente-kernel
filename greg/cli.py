@@ -636,6 +636,10 @@ def main(argv=None) -> int:
     pq.add_argument("--build", action="store_true",
                     help="the build frontier beside the acceptance frontier: per node STRUCTURALLY_BUILT, BUILD_OPEN "
                          "or NO_PREDICATE; structural evidence moves only the build frontier, never the founder's path")
+    il = sub.add_parser("intents", help="read-only: every founder intent normalized to the ledger's fifteen fields, "
+                                         "what each record leaves unresolved, horizon gaps, and whether any intent or "
+                                         "horizon id vanished since a base commit")
+    il.add_argument("--base", help="git revision to compare with (default GREG_CONTINUITY_BASE, else HEAD)")
     tr = sub.add_parser("treasury", help="venture books: verified revenue through your waterfall (node N7); moves no money")
     trs = tr.add_subparsers(dest="treasury_cmd", required=True)
     trs.add_parser("books", help="per venture: verified revenue, obligations and reserves, reinvestable surplus, transfers")
@@ -1007,6 +1011,11 @@ def main(argv=None) -> int:
             else:
                 data = where(None)
             print(json.dumps(data, indent=1))
+        elif args.cmd == "intents":
+            from greg import intent_ledger
+            result = intent_ledger.check(base=args.base)
+            print(json.dumps(result, indent=1))
+            return 0 if result["ok"] else 1
         elif args.cmd == "treasury":
             from greg import venture_books
             if args.treasury_cmd == "books":

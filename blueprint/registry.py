@@ -420,8 +420,9 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _test("tests/unit/test_events.py::test_type_must_be_namespaced"),
         _closure("events"), _cap("kernel.event_spine"),
     ], [
-        "In-memory only. The organ-neutral transport interface has no SQLite/file "
-        "implementation, no PostgreSQL outbox/inbox, and no broker adapter (FBO §4.9).",
+        "No PostgreSQL outbox/inbox and no broker adapter (FBO §4.9). The "
+        "interface exists since 2026-12-15 (events.transport.EventTransport) with "
+        "in-memory and SQLite stores; the production stores do not.",
     ], Owner.CHATGPT),
 
     # NOT CLOSED. Two routers exist and the canonical one is a founder decision.

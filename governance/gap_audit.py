@@ -493,14 +493,25 @@ def _no_module_loader() -> tuple[bool, str]:
 
 
 def _transport_is_in_memory_only() -> tuple[bool, str]:
-    """#24: the event transport has no durable implementation."""
-    events = os.path.join(KERNEL_ROOT, "events")
-    modules = sorted(n for n in os.listdir(events) if n.endswith(".py"))
-    durable = [n for n in modules
-               if any(k in n.lower() for k in ("sqlite", "postgres", "pg_", "broker"))]
-    if not durable:
-        return True, f"events/ holds {', '.join(modules)} — no durable backend"
-    return False, f"a durable transport now exists: {', '.join(durable)}"
+    """#24: no production-grade store implements the transport interface.
+
+    Re-pointed 2026-12-15. The first version grepped `events/` FILENAMES for
+    "sqlite", "postgres" or "broker", so it measured naming rather than
+    implementation: a SQLite store in a file called transport.py would have
+    left it reporting open forever. It now asks the interface which stores
+    implement it, and the gap is what those stores do not yet cover.
+    """
+    from events import transport
+
+    stores = sorted(name for name, obj in vars(transport).items()
+                    if isinstance(obj, type) and name.endswith("Transport")
+                    and name != "EventTransport")
+    production = [s for s in stores
+                  if any(k in s.lower() for k in ("postgres", "broker", "kafka", "nats"))]
+    if not production:
+        return True, (f"stores implementing EventTransport: {stores}; none is a "
+                      f"PostgreSQL outbox/inbox or a broker adapter")
+    return False, f"a production store now exists: {production}"
 
 
 def _egregore_is_disconnected() -> tuple[bool, str]:
@@ -583,7 +594,7 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
      _commerce_dependencies_unbuilt),
     (12, "No capability-genome contract schema types the genome", _no_genome_contract),
     (13, "The governed module loader of FBO §4.4 does not exist", _no_module_loader),
-    (24, "In-memory only", _transport_is_in_memory_only),
+    (24, "No PostgreSQL outbox/inbox and no broker adapter", _transport_is_in_memory_only),
 )
 
 #: The #48 egregore check was retired the same way #26 was: it reported the gap

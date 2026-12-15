@@ -65,14 +65,17 @@
  "alpha": 0.05,
  "declared_before_heldout": true,
  "predictions": {
-  "expected": "routed beats round_robin and forecast_only clearly; against pack_only and against lpt_median the gap is small and the sign may go either way, because CI durations are noisy and LPT is near-optimal on a dozen jobs.",
+  "expected": "After the development run: NO_LIFT is the expected verdict. Routed ties pack_only and loses to lpt_median, whose 20-run median predicts these durations better than the forecasting genome's quantile. The design is frozen as declared, not tuned to win.",
   "not_a_rule": true
  },
  "development_looks": [
   "2026-12-15 pilot (in a scratchpad, before this file): 296 usable dev runs, K in {2,3,4}: hindsight 175.6/130.7/103.5 min mean; LPT on 20-run median 188.3/140.4/109.7; LPT on last 188.3/189.6..; round-robin 200.4/194.7/136.9. K = 4 excluded: the longest job fixes the optimum in 155 of 233 runs.",
   "run_v7.py --select on the last 20 usable dev runs (static arm only, three quantiles): recorded in development-select-v7.json: totals 0.5 -> 368036 s, 0.6 -> 366164 s, 0.7 -> 369745 s; chosen 0.6 (within 1% of the others)",
-  "run_v7.py --dev on the same 20 runs, every arm: recorded in development-v7.json"
+  "run_v7.py --dev on the same 20 runs, every arm: recorded in development-v7.json: 40 items, every arm decided every item. Totals (s): hindsight 335441; lpt_median 353896; routed = static = compiled 366164; pack_only 366409 (best constituent); lpt_forecast 369664; forecast_only = round_robin 427278. Routed vs pack_only 15-14-11 (p 0.5); vs lpt_median 8-20-12. The rule's lift is NOT met on development (sign test)."
  ],
  "integrity": "freeze-v7.json pins the sha256 of every file in run_v7.FROZEN_FILES (runner, pre-registration, vpl_metrics, the data builder and dev extract, the recipe, cortex, worker, compiler, contracts, catalog, the forecasting genome, the library, the verifier, the capability registry) and the solver distributions; the held-out run refuses when any differs or any of them is modified in the working tree. This is lighter than run_v6's clean room by design: the held-out runs do not exist at the freeze, so the remaining risk (code changed after the held-out runs are seen) is what the hashes cover. Assumption stated: a job's duration on one runner transfers to another.",
- "authority_created": false
+ "authority_created": false,
+ "known_weaknesses": [
+  "forecast_only deals jobs round-robin in name order, so its plan never depends on its forecasts and equals round_robin; it is a weak constituent by construction, so the rule's best constituent is in practice pack_only. Disclosed before the freeze."
+ ]
 }

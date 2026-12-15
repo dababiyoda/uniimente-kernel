@@ -61,11 +61,14 @@ def _blocked(start_body, start_emitted, end_body, end_emitted):
 
     The Body's clock stamps a deficit open and a resolution or founder acceptance; the journal stamps every record
     with its emission time. A test harness, or a Body whose clock is set apart from its host's, runs the two apart,
-    and a span with one end on each came out negative and was clamped to 0.0. The Body's clock is used when both
-    ends have it; otherwise both ends are emission times; never one of each."""
-    if start_body is not None and end_body is not None:
-        return _seconds(start_body, end_body)
-    return _seconds(start_emitted, end_emitted)
+    and a span with one end on each came out negative and was clamped to 0.0. So each span has both ends on one
+    clock, never one of each. Where both spans exist the longer one is reported: the Body's clock stands still
+    within a tick (genesis.py stamps a deficit and its resolution with that tick's ``now``), so a build inside one
+    tick reads 0 there while the journal saw it run (#366); a Body clock run ahead of its host reads longer than
+    the journal. Each is a lower bound on the wait, so the larger is the better one."""
+    spans = [s for s in (_seconds(start_body, end_body) if start_body is not None and end_body is not None else None,
+                         _seconds(start_emitted, end_emitted)) if s is not None]
+    return max(spans) if spans else None
 
 
 def _engines(journal: Journal) -> dict:

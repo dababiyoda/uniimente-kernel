@@ -5,8 +5,11 @@ cases fix the event order exactly, so each condition is shown to matter on its o
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
+from events import spine as spine_module
 from events.spine import EventSpine
 from greg import compounding, sop
 from greg.journal import Journal
@@ -532,3 +535,34 @@ def test_a_founder_resolution_without_its_command_falls_back_to_emission_times_n
     [reuse] = compounding.retained_reuse(led.j)["reuses"]
     assert reuse["avoided"]["founder_attach"] is True
     assert 0.0 <= reuse["avoided"]["blocked_seconds"] < 60
+
+
+class _JournalClock:
+    """The time the journal stamps on each record (``occurred_at``), moved only by the test (from #366)."""
+    def __init__(self):
+        self.at = datetime(2026, 11, 5, tzinfo=timezone.utc)
+
+    def now(self, tz=None):
+        return self.at
+
+
+def test_a_build_inside_the_tick_that_opened_the_deficit_reports_the_time_the_mission_waited(tmp_path, monkeypatch):
+    """Found by #366 (session_01KucyfnPRxLT4YY1UibJ3Ee): genesis.py stamps a deficit and its auto-attach resolution
+    with the same tick's ``now``, so the Body's clock reads 0 for a build inside one tick. The journal saw the
+    builder run 75 seconds; that is the wait reported."""
+    clock = _JournalClock()
+    monkeypatch.setattr(spine_module, "datetime", clock)
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    tick = "2026-11-05T00:00:00Z"
+    led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": tick})
+    led.rec("genesis.built", {"deficit_id": "d1", "attempt": 1, "cost_usd": 0.5})
+    clock.at += timedelta(seconds=75)
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    led.rec("deficit.resolved", {"deficit_id": "d1", "capability_id": CID, "mission_id": "m:a",
+                                 "resume": "original mission", "at": tick})
+    led.use("m:a")
+    led.appraise("m:a")
+    b_after(led)
+    [formed] = compounding.retained_reuse(led.j)["formed"]
+    assert formed["acquisition"]["blocked_seconds"] == 75.0

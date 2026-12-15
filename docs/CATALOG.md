@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 88 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 201 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 203 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 551 | Measured evidence (frozen runs, admissions, proofs) |
@@ -187,10 +187,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (52)
+### Deliberation (five lenses, two passes) (54)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-resolution-bounded-20261215.json`](collaboration/deliberation-resolution-bounded-20261215.json) | 2026-12-15 | The resolution ask names the input the compiler lacks, carries the bounded answer, and prepares a successor that can run |
+| [`collaboration/deliberation-bounded-unknown-20261215.json`](collaboration/deliberation-bounded-unknown-20261215.json) | 2026-12-15 | A compile request that lacks one input the founder can bound gets a bounded, conditional answer |
 | [`collaboration/deliberation-worker-team-20261121.json`](collaboration/deliberation-worker-team-20261121.json) | 2026-11-21 | worker.team: one signed action fields a temporary worker team (Foundry #48) under one grant |
 | [`collaboration/deliberation-genesis-build-off-turn-20261121.json`](collaboration/deliberation-genesis-build-off-turn-20261121.json) | 2026-11-21 | Run a Genesis builder call off the Body's turn (S38-A follow-up) |
 | [`collaboration/deliberation-w5-ledger-memory-20261113.json`](collaboration/deliberation-w5-ledger-memory-20261113.json) | 2026-11-13 | Whiteboard W5: what bounds a body's evidence-ledger memory, after option 1 (#211) halved it. Outcome: RETAIN the correct |

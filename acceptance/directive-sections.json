@@ -2844,7 +2844,11 @@
      ],
      "evidence": [
       "tests/unit/test_greg_capabilities.py::test_secrets_resolve_only_for_declared_handles",
-      "tests/integration/test_greg_attack_campaign_process.py"
+      "tests/integration/test_greg_attack_campaign_process.py",
+      "tests/unit/test_greg_vault_absent_from_workers.py::test_script_worker_cannot_reach_the_vault",
+      "tests/unit/test_greg_vault_absent_from_workers.py::test_envelope_routes_cannot_reach_the_vault",
+      "tests/unit/test_greg_vault_absent_from_workers.py::test_supervised_fallback_with_the_landlock_floor_cannot_reach_the_vault",
+      "tests/unit/test_greg_vault_absent_from_workers.py::test_the_probe_finds_the_vault_when_nothing_confines_it"
      ],
      "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
@@ -2852,7 +2856,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Handles resolve only when declared; no filesystem assertion that a worker or node environment holds no vault file",
+      "reason": "A worker on every route GREG launches (script, provider, acceptance, supervised under the Landlock floor) is shown by the worker itself to hold no vault file or value; no such assertion yet for an enrolled node's environment",
       "unit": "MU-C"
      }
     },

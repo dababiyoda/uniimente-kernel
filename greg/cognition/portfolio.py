@@ -9,7 +9,7 @@ composition captures it after its own overhead.
 Freeze first, then run; the runner refuses a suite whose digest differs from its freeze.
 
 Declared before any result:
-- Problems: the routing_eval generator with a new seed (60 items: one-machine schedules, half
+- Problems: the routing_eval generator with a new seed (90 items: one-machine schedules, half
   feasibility, half optimization), exact truth by brute force.
 - Policies, timed the same way (wall clock around the call, alternating order per item):
   static = the routing policy's first engine alone; portfolio = both engines in parallel threads, the
@@ -34,7 +34,7 @@ from .contracts import digest
 from .routing_eval import ENGINES, ROOT, correct, suite
 
 DECLARATION = {
-    "generator": "greg.cognition.portfolio/0.1 over routing_eval items", "items": 60,
+    "generator": "greg.cognition.portfolio/0.1 over routing_eval items", "items": 90,
     "loss": "1.0 if wrong, else min(wall_s, 5) / 5",
     "verdict": "GAIN if relative gain >= 0.10, paired 95% lower bound > 0 and no item the static route gets "
                "right is wrong under the portfolio; NO_GAIN if the interval lies within +-0.01; else INCONCLUSIVE",

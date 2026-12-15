@@ -112,6 +112,10 @@ def validate_mission(spec: dict) -> dict:
         if outside:
             raise MissionError(f"strategy {strategy['action_id']} compensation outside the light cone: "
                                + "; ".join(outside))
+        from greg.computer import program_refusals
+        refused = program_refusals(strategy)
+        if refused:
+            raise MissionError(f"strategy {strategy['action_id']}: " + "; ".join(refused))
         for ref in inline_refs(strategy.get("params", {})):
             source = ref.get("action_id")
             if source not in actions or source == strategy["action_id"]:
@@ -2633,7 +2637,11 @@ class MissionEngine:
         Returns (bound params, bindings, sources) and the inline resolution (or None). Raises Unbound or
         BindingError while an input cannot be used: the one hold rule ``_pursue`` selects under and
         ``_askable`` asks ahead under."""
-        from greg.pipeline import resolve
+        from greg.computer import program_refusals
+        from greg.pipeline import BindingError, resolve
+        refused = program_refusals(s)        # a mission retained from before the program gate: held, never run
+        if refused:
+            raise BindingError("; ".join(refused))
         bound = self._bind(m, s) if s.get("bind") else (s.get("params", {}), [], [])
         resolve(bound[0], self.journal, m.mission_id)
         inline = resolve(s.get("params", {}), self.journal, m.mission_id) \

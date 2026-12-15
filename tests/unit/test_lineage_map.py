@@ -344,3 +344,22 @@ def test_a_record_that_agrees_with_the_derived_placement_does_not_hold_the_child
     verdicts[5] = "UNPORTED_DELTA"
     rows = {p["pr"]: p for p in lineage_map.place(live, CANON, verdicts, {}, restack)["placements"]}
     assert (rows[5]["source"], rows[6]["source"]) == ("recorded", "unplaced")
+
+
+def test_a_recorded_stacked_next_that_the_merged_parent_route_confirms_is_not_a_contradiction():
+    # Review of #330, finding 3: the record agrees with the live facts, so no violation; the record still decides.
+    live = _live((1, "a" * 40, CANON, "main"), (2, "b" * 40, "child", "merged-parent"),
+                 (3, "c" * 40, "orphan", "gone-parent"))
+    live += [{"number": "branch:merged-parent", "sha": "2" * 40, "ref": "merged-parent", "base": None},
+             {"number": "branch:gone-parent", "sha": "3" * 40, "ref": "gone-parent", "base": None}]
+    verdicts = {"branch:merged-parent": "CONTAINED_BY_ANCESTRY", "branch:gone-parent": "UNPORTED_DELTA",
+                2: "UNPORTED_DELTA", 3: "UNPORTED_DELTA"}
+    record = {"placements": [{"number": n, "head_sha": sha * 40, "disposition": "STACKED NEXT", "basis": "next"}
+                             for n, sha in ((2, "b"), (3, "c"))]}
+    out = lineage_map.place(live, CANON, verdicts, {}, record)
+    rows = {p["pr"]: p for p in out["placements"]}
+    assert (rows[2]["disposition"], rows[2]["source"]) == ("STACKED NEXT", "recorded")
+    flagged = {(v["pr"], v["kind"]) for v in out["violations"]}
+    assert (2, "contradicted") not in flagged
+    # a recorded STACKED NEXT with no route to the line is still contradicted
+    assert (3, "contradicted") in flagged

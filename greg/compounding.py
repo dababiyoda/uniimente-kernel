@@ -56,6 +56,17 @@ def _seconds(start, end):
     return None if a is None or b is None else max(0.0, round((b - a).total_seconds(), 3))
 
 
+def _blocked(deficit: dict, opened_stamp, formed_when, body_clock: bool):
+    """Seconds the deficit was open, read on one clock at both ends. A Genesis resolution carries the body's clock
+    in its ``at``, as the deficit does. A founder's attach carries none (greg/body.py records only the journal's
+    ``occurred_at``), nor does a resolution completed at restart, whose ``at`` is that attach's journal stamp; so
+    both ends are then read from the journal's clock. Mixing the two gave years or a clamped
+    0.0 whenever the body ran on a simulated clock (#362 W4, packet C1 of 2026-12-15)."""
+    if body_clock:
+        return _seconds(deficit.get("at"), formed_when)
+    return _seconds(opened_stamp, formed_when)
+
+
 def _engines(journal: Journal) -> dict:
     """capability_id -> the engine a construction is reduced onto (manifest provenance ``target_capability_id``)."""
     out = {}
@@ -132,8 +143,11 @@ def retained_reuse(journal: Journal) -> dict:
     rejected = {e.payload.get("mission_id") for e in journal.replay("mission.appraised")} - set(verified) - awaiting
     registered = {e.payload["mission_id"]: (e.payload.get("spec") or {}, seq[e.event_id])
                   for e in journal.replay("mission.registered") if e.payload.get("mission_id")}
-    opened = {e.payload["deficit_id"]: e.payload for e in journal.replay("deficit.opened")
-              if e.payload.get("deficit_id")}
+    opened, opened_stamp = {}, {}
+    for e in journal.replay("deficit.opened"):
+        if e.payload.get("deficit_id"):
+            opened[e.payload["deficit_id"]] = e.payload
+            opened_stamp[e.payload["deficit_id"]] = e.occurred_at   # the journal's clock (see blocked below)
     own_deficits = {(d.get("mission_id"), d.get("function")) for d in opened.values()}
     builds, checks = {}, {}
     for e in journal.replay("genesis.built"):
@@ -156,7 +170,7 @@ def retained_reuse(journal: Journal) -> dict:
     #  * Genesis resolves A's deficit with a capability verified under it (auto-attach, builder, package);
     #  * a capability verified under A's deficit waits for the founder, who attaches it (the Mind's constructions,
     #    anything outside auto-attach scope). The attach is the formation point; no resolution is recorded.
-    by_deficit = {}
+    by_deficit, journal_clock = {}, set()
     for event in journal.replay("deficit.resolved"):
         res = event.payload
         a, cid, did = res.get("mission_id"), res.get("capability_id"), res.get("deficit_id")
@@ -164,6 +178,8 @@ def retained_reuse(journal: Journal) -> dict:
         if not deficit or deficit.get("mission_id") != a or cid in BUILTINS or not developed(did, cid):
             continue
         by_deficit.setdefault(did, (a, cid, did, deficit, seq[event.event_id], res.get("at")))
+        if "completed_at_restart" in res:    # its ``at`` is the ATTACHED event's journal stamp (greg/genesis.py)
+            journal_clock.add(did)
     for did, deficit in opened.items():
         if did in by_deficit:
             continue
@@ -193,7 +209,8 @@ def retained_reuse(journal: Journal) -> dict:
                 "build_cost_known": all(_is_cost(c) for c in costs),
                 "verifications": len(checks.get(did, [])),
                 "founder_attach": formed_when is not None and did not in resolved_ids,
-                "blocked_seconds": _seconds(deficit.get("at"), formed_when)}
+                "blocked_seconds": _blocked(deficit, opened_stamp.get(did), formed_when,
+                                            did in resolved_ids and did not in journal_clock)}
         formed.append({"mission_id": a, "capability_id": cid, "function": function, "acquisition": cost})
         shape_a = _shape(registered[a][0]) if a in registered else None
         content_a = _content(registered[a][0]) if a in registered else None

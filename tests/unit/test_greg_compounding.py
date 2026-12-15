@@ -418,3 +418,55 @@ def test_a_founder_attach_of_a_candidate_that_failed_verification_is_not_a_forma
     led.appraise("m:a")
     b_after(led)
     assert compounding.retained_reuse(led.j)["formed"] == []
+
+
+def _founder_attach_formation(tmp_path, body_clock_at):
+    """A formation by the founder's signed attach: the capability is verified under A's deficit and attached by
+    command, with no deficit.resolved (greg/body.py records no body-clock ``at`` on that attach). The deficit's
+    payload ``at`` is the body's clock, which under a simulated clock need not be today's wall time."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    opened = led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN, "at": body_clock_at})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    attached = led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "founder command",
+                                            "command_digest": "sha256:c"})
+    led.use("m:a")
+    led.appraise("m:a")
+    led.register("m:b", check="c2")
+    led.use("m:b")
+    led.appraise("m:b")
+    return led, opened, attached
+
+
+@pytest.mark.parametrize("body_clock_at", ["2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z"])
+def test_a_founder_attach_prices_blocked_time_on_one_clock(tmp_path, body_clock_at):
+    """The attach is stamped only by the journal's own clock, so the time blocked is measured on that clock at both
+    ends. Mixing it with the deficit's body-clock ``at`` gave years (a past body clock) or a clamped 0.0 (a future
+    one, as under the fifteen-step mission's simulated clock, #362 W4)."""
+    led, opened, attached = _founder_attach_formation(tmp_path, body_clock_at)
+    reuse = compounding.retained_reuse(led.j)
+    [formed] = reuse["formed"]
+    assert formed["acquisition"]["founder_attach"] is True
+    assert formed["acquisition"]["blocked_seconds"] == compounding._seconds(opened.occurred_at, attached.occurred_at)
+    assert formed["acquisition"]["blocked_seconds"] < 60
+    [row] = reuse["reuses"]
+    assert row["avoided"]["blocked_seconds"] == formed["acquisition"]["blocked_seconds"]
+
+
+def test_a_resolution_completed_at_restart_is_read_on_the_journal_clock(tmp_path):
+    """greg/genesis.py completes a resolution the body stopped before recording, dated with the ATTACHED event's
+    journal stamp; that ``at`` is not the body's clock, so it is not set against the deficit's body-clock ``at``."""
+    led = Ledger(tmp_path)
+    led.register("m:a")
+    opened = led.rec("deficit.opened", {"deficit_id": "d1", "mission_id": "m:a", "function": FN,
+                                        "at": "2099-01-01T00:00:00Z"})
+    led.rec("genesis.verified", {"deficit_id": "d1", "passed": True, "capability_id": CID})
+    attached = led.rec("capability.state", {"capability_id": CID, "state": "ATTACHED", "by": "auto-attach",
+                                            "mission_id": "m:a", "deficit_id": "d1"})
+    led.rec("deficit.resolved", {"deficit_id": "d1", "capability_id": CID, "mission_id": "m:a",
+                                 "resume": "original mission", "at": attached.occurred_at,
+                                 "completed_at_restart": "the body stopped between the attach and this record"})
+    led.use("m:a")
+    led.appraise("m:a")
+    [formed] = compounding.retained_reuse(led.j)["formed"]
+    assert formed["acquisition"]["blocked_seconds"] == compounding._seconds(opened.occurred_at, attached.occurred_at)

@@ -470,7 +470,8 @@
    "id": "S63-A",
    "title": "Per-venture wedge-ladder position and participant-friction trend, derived from the ledger",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 63 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/s63-wedge-ladder-20261215 (draft child of #196): greg/venture_books.py wedge_ladder places each venture on SERVICE, PROCESS, PROOF and TRUST from the body ledger (closed N3 cases, a ratified procedure taught by them, its verified runs, a returning buyer), reports DEFAULT and INFRASTRUCTURE as unrecordable, and gives a per-venture participant-friction trend; tests/unit/test_greg_wedge_ladder.py; scripts/ci/check_wedge_ladder_mutants.py"
   },
   {
    "id": "S65-A",
@@ -5006,17 +5007,25 @@
      "ask": "Each venture's position on SERVICE, PROCESS, PROOF, TRUST, DEFAULT, INFRASTRUCTURE is derived from the ledger",
      "excerpt": "SERVICE → PROCESS → PROOF → TRUST → DEFAULT → INFRASTRUCTURE",
      "owner_paths": [
-      "greg/venture_books.py"
+      "greg/venture_books.py",
+      "tests/unit/test_greg_wedge_ladder.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_wedge_ladder.py::test_no_closed_case_is_below_the_ladder",
+      "tests/unit/test_greg_wedge_ladder.py::test_each_rung_is_reached_only_on_its_own_evidence_and_every_rung_below",
+      "tests/unit/test_greg_wedge_ladder.py::test_a_rung_above_an_unmet_one_is_not_reached_whatever_its_own_evidence",
+      "tests/unit/test_greg_wedge_ladder.py::test_proof_needs_two_verified_runs_and_no_failed_run",
+      "tests/unit/test_greg_wedge_ladder.py::test_a_returning_buyer_is_the_same_name_however_it_was_spaced_or_cased",
+      "tests/unit/test_greg_wedge_ladder.py::test_default_and_infrastructure_are_unrecordable_and_never_met",
+      "tests/unit/test_greg_wedge_ladder.py::test_a_case_below_the_founder_tier_makes_the_position_structural_only",
+      "tests/unit/test_greg_wedge_ladder.py::test_friction_is_a_trend_only_over_four_or_more_cases",
+      "tests/unit/test_greg_wedge_ladder.py::test_a_venture_climbs_the_ladder_on_a_running_body"
+     ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No wedge-ladder position",
-      "unit": "S63-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered",
+     "tests_tier": "SANDBOX_VERIFIED",
+     "note": "The rungs are ledger proxies, stated in each row (greg/venture_books.py RUNG_RULES). DEFAULT and INFRASTRUCTURE need outside parties, so no ledger record can show them: they are reported unrecordable and never met (S63.A3 is EXTERNAL)."
     },
     {
      "id": "S63.A3",

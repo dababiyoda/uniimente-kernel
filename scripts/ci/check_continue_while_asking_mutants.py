@@ -17,6 +17,7 @@ HUMAN = f"{TESTS}::test_while_a_person_is_asked_to_do_a_step_a_check_that_breaks
 FIRST = f"{TESTS}::test_the_first_pass_waits_one_cadence_after_the_ask_not_the_next_tick"
 APPROVE = f"{TESTS}::test_the_approve_still_runs_the_awaited_move_and_a_reject_never_does"
 LATER = f"{TESTS}::test_passes_stay_one_per_cadence_long_after_the_first"
+COGNITION = f"{TESTS}::test_while_a_cognition_deficit_is_asked_a_check_that_breaks_is_repaired_in_cone"
 # the paid-move approval found this regression in development: a pushed slot left the approved move waiting a day
 PAID_APPROVE = ("tests/unit/test_greg_goal_gravity.py::"
                 "test_approving_a_goals_ask_for_a_paid_move_is_the_approval_the_mission_runs")
@@ -43,6 +44,8 @@ MUTANTS = [
      "greg/missions.py",
      '        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")\n',
      '        since = last[-1] if last else None\n', FIRST),
+    ("a cognition deficit's blocker no longer names the strategy that reported it", "greg/missions.py",
+     '{"function": deficit["function"], "action_id": aid}', '{"function": deficit["function"]}', COGNITION),
     ("an unpulled pass is due on every tick", "greg/missions.py",
      '        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")\n',
      '        since = None\n', CADENCE),

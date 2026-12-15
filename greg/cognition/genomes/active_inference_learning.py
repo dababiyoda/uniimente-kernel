@@ -42,9 +42,13 @@ sub-optimality is carried by its quality, as in ``meta_active_inference``.
 
 Verifier (independent code path): the table is enumerated from the priors with its own recursion and its own key
 parser; every reachable state checked to have a legal action and every entry checked reachable; the expected reward
-recomputed; the declared parameters checked; and the root expected-free-energy table recomputed with a different
-digamma (central differences of ``math.lgamma``, not the solver's asymptotic series), the root action checked to be
-its argmin.
+recomputed; the declared parameters checked; and the expected-free-energy table recomputed with a different digamma
+(central differences of ``math.lgamma``, not the solver's asymptotic series) at the root *and at every reachable
+state*, each action checked to be its argmin. Two claims are reported as separate checks: (1) a legal policy whose
+expected reward is exact under the declared priors; (2) a policy that follows the declared active-inference rule at
+every reachable state. Founder review on 2026-12-15 asked for (2): before it, a policy that kept the root action and
+changed a later one, with an honestly recomputed reward, was accepted on 50 of 50 dev forgeries; after it, 0 of 50.
+Cost on dev: at most 0.17 s per verification, about one solve. Neither claim says the priors describe reality.
 
 Baseline: greedy posterior mean (pull the arm with the highest m_k; lowest index on ties).
 
@@ -340,11 +344,9 @@ def optimal_reward(data):
     return v(tuple((0, 0) for _ in priors), horizon)
 
 
-def _root_neg_efe(data):
-    """Root table recomputed with a different digamma (central differences of lgamma) and explicit two-step sums."""
-    priors, horizon = _model(data)
-    lam = 1.0 / math.log(PREFERENCE_RATIO)
-
+def _neg_efe_at(priors, counts, left, lam):
+    """-G per arm at one count state, recomputed with a different digamma (central differences of lgamma) and
+    explicit two-step sums; shares no helper with the solver."""
     def psi(x, eps=1e-5):
         return (lgamma(x + eps) - lgamma(x - eps)) / (2 * eps)
 
@@ -357,17 +359,37 @@ def _root_neg_efe(data):
             m = a / (a + b)
             out.append(m / lam + ent(a, b) - m * ent(a + 1, b) - (1 - m) * ent(a, b + 1))
         return out
-    posts = list(priors)
+    posts = [(pa + s, pb + f) for (pa, pb), (s, f) in zip(priors, counts)]
     table = []
     for k, (a, b) in enumerate(posts):
         m = a / (a + b)
-        first = one([posts[k]])[0]
-        if min(HORIZON, horizon) > 1:
+        value = one([posts[k]])[0]
+        if min(HORIZON, left) > 1:
             win = posts[:k] + [(a + 1, b)] + posts[k + 1:]
             lose = posts[:k] + [(a, b + 1)] + posts[k + 1:]
-            first += m * max(one(win)) + (1 - m) * max(one(lose))
-        table.append(first)
-    return table, lam
+            value += m * max(one(win)) + (1 - m) * max(one(lose))
+        table.append(value)
+    return table
+
+
+def _root_neg_efe(data):
+    priors, horizon = _model(data)
+    lam = 1.0 / math.log(PREFERENCE_RATIO)
+    return _neg_efe_at(priors, tuple((0, 0) for _ in priors), horizon, lam), lam
+
+
+def _follows_rule(data, table):
+    """True when the action at every state of a (legal, complete) policy table maximises the independently
+    recomputed -G there. Near ties (within 1e-7 relative) may resolve either way: equal values, equal policy value."""
+    priors, horizon = _model(data)
+    lam = 1.0 / math.log(PREFERENCE_RATIO)
+    for key, arm in table.items():
+        counts = _parse(key, len(priors))
+        values = _neg_efe_at(priors, counts, horizon - sum(s + f for s, f in counts), lam)
+        best = max(values)
+        if values[arm] < best - 1e-7 * max(1.0, abs(best)):
+            return False
+    return True
 
 
 def verify(data, output, certificate):
@@ -393,6 +415,9 @@ def verify(data, output, certificate):
     best = max(table)
     checks["root_action_is_efe_argmin"] = (type(root) is int and root == cert.get("root_action")
                                            and 0 <= root < len(table) and table[root] >= best - 1e-6 * max(1.0, best))
+    # Two different claims, kept apart: the checks above establish a legal policy with an exactly computed reward;
+    # this one establishes that every reachable action follows the declared active-inference rule.
+    checks["policy_follows_declared_rule_everywhere"] = not problems and _follows_rule(data, output["policy"])
     return checks
 
 
@@ -460,8 +485,9 @@ INTELLIGENCES = [
             evidence_type="decision_analysis",
             verification_method="independent enumeration of the policy table from the priors (own recursion and key "
                                 "parser): completeness on reachable states, no stray entries, legal arms, expected "
-                                "reward; root expected-free-energy table recomputed with a different digamma; root "
-                                "action checked as its argmin",
+                                "reward (claim 1: legal and exact); expected-free-energy table recomputed with a "
+                                "different digamma at every reachable state and each action checked as its argmin "
+                                "(claim 2: follows the declared rule everywhere)",
             confidence_semantics="the expected reward is exact under the declared priors; it says nothing about "
                                  "whether the priors describe the real options",
             resource_profile="O(reachable states x K^3) arithmetic; pure Python; refused above "

@@ -223,3 +223,30 @@ def test_canonical_path_withholds_until_attached_and_creates_no_authority():
     assert r["abstention_state"] == "NONE" and r["proof_type"] == "genome_certificate"
     assert r["evaluator_result"]["verdict"] == "STRUCTURALLY_VERIFIED" and r["authority_created"] is False
     assert ITEM.score(data, truth, r["output"])["category"] == "correct"
+
+
+# ------------------------------------------------------------------ the two claims are verified separately
+@pytest.mark.parametrize("seed", [0, 2, 5])
+def test_a_changed_downstream_action_with_an_honest_reward_is_refused_by_the_rule_check_only(seed):
+    """Founder review of #437 (2026-12-15): verifying the root action is not verifying the rule. A policy that keeps
+    the root action, changes one reachable later action and carries the honestly recomputed reward is a legal policy
+    with a correct reward (claim 1 holds) but does not implement active inference (claim 2 fails)."""
+    data, _, out = solved(seed)
+    priors, horizon = ail._model(data)
+    root = ail._key(tuple((0, 0) for _ in priors))
+    key = next(k for k in out["output"]["policy"] if k != root)
+    fixed, alt = ail._parse(key, len(priors)), (out["output"]["policy"][key] + 1) % len(priors)
+    table, value = ail._expand(priors, horizon, lambda c, left: alt if c == fixed else ail._plan(priors, c, left, 1.0)[0],
+                               ail._Clock(30))
+    cert = {**out["certificate"], "expected_reward": value}
+    checks = ITEM.verify(data, {"policy": table, "expected_reward": value}, cert)
+    assert table[root] == out["output"]["policy"][root]
+    assert checks["policy_legal_and_complete"] and checks["expected_reward_recomputed"]
+    assert checks["root_action_is_efe_argmin"]
+    assert checks["policy_follows_declared_rule_everywhere"] is False
+
+
+def test_competitor_policies_are_legal_but_do_not_follow_the_rule():
+    data, _ = dev(0)
+    checks = ITEM.verify(data, ail.bayes_lookahead2(data), {})
+    assert checks["policy_legal_and_complete"] and not checks["policy_follows_declared_rule_everywhere"]

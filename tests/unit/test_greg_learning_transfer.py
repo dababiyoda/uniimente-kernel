@@ -106,14 +106,17 @@ def test_a_retained_attention_policy_carries_over_to_a_new_mission_on_a_differen
 # -- the evidence-acquisition half: a learned check order on a repository it never saw ---------------------------
 
 def _wide_pulls():
-    """acme/wide: ten draft pull requests with checks come first in API order, then one ready one, #42, failing."""
+    """acme/wide: as many draft pull requests as the check ceiling (MAX_CHECKED_PULLS) come first in API order,
+    then one ready one, #42, failing; so API order spends the whole ceiling on drafts and never reads #42."""
+    drafts = range(1, briefs.MAX_CHECKED_PULLS + 1)
+    assert briefs.MAX_CHECKED_PULLS < 42 and briefs.MAX_CHECKED_PULLS + 1 <= briefs.MAX_PULLS   # #42 stays listed
     pulls = [{"number": n, "title": f"draft {n}", "draft": True, "user": {"login": "agent"},
               "created_at": fixtures._stamp(3), "updated_at": fixtures._stamp(1),
-              "head": {"sha": f"{n + 500:040d}"}, "base": {"ref": "main"}} for n in range(1, 11)]
+              "head": {"sha": f"{n + 500:040d}"}, "base": {"ref": "main"}} for n in drafts]
     pulls.append({"number": 42, "title": "ready change", "draft": False, "user": {"login": "alfonso"},
                   "created_at": fixtures._stamp(2), "updated_at": fixtures._stamp(1),
                   "head": {"sha": "4" * 40}, "base": {"ref": "main"}})
-    checks = {f"{n + 500:040d}": [("tests", "completed", "success")] for n in range(1, 11)}
+    checks = {f"{n + 500:040d}": [("tests", "completed", "success")] for n in drafts}
     checks["4" * 40] = [("tests", "completed", "failure")]
     return pulls, checks
 
@@ -169,7 +172,7 @@ def test_a_retained_ready_first_check_order_carries_over_to_a_new_mission_on_a_d
     ready = github_in["repos"]["acme/wide"]["pulls"][-1]
     assert ready["number"] == 42 and ready["checks"]["failing"] == 1
     assert "acme/wide#42" in briefs.flagged_keys(output["inputs"])         # the failing PR reaches the founder
-    assert github_in["api_calls"] == 11                                    # the ceiling: 1 list + 10 checks
+    assert github_in["api_calls"] == 1 + briefs.MAX_CHECKED_PULLS          # the ceiling: 1 list + every check
 
     # Ground truth: an exhaustive, independent read of every ready pull request's checks over the same lists,
     # and what the baseline API order would have read at the same ceiling.
@@ -178,7 +181,7 @@ def test_a_retained_ready_first_check_order_carries_over_to_a_new_mission_on_a_d
     assert seen["truth_complete"] and seen["truth"] == {"acme/wide#42": {
         "ready": True, "checks": ready["checks"], "failing": True}}
     baseline = seen["shadows"]["baseline"]
-    assert baseline["api_calls"] == github_in["api_calls"] == 11           # equal call ceiling
+    assert baseline["api_calls"] == github_in["api_calls"] == 1 + briefs.MAX_CHECKED_PULLS   # equal ceiling
     assert baseline["repos"]["acme/wide"]["pulls"][-1]["checks"] is None   # the baseline never reads #42
     assert "acme/wide#42" not in briefs.flagged_keys({**output["inputs"], "github": baseline})
     appraised = [e.payload for e in m.body.journal.replay("mission.appraised")

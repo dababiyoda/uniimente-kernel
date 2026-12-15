@@ -21,9 +21,24 @@ from bridges.signal_to_venture import (
     BridgeRun,
     Halt,
     causal_chain,
-    run,
+    run as _bridge_run,
 )
+from identity.pki import CertificateAuthority, RevocationList
 from provenance.ledger import EvidenceLedger
+
+# One internal CA and one daleobanks bridge workload for the module. Isolated
+# asymmetric identity is Bridge A's default (FOUNDER-RULING-2026-08-22 #7/#26),
+# so every traversal below presents it unless a test is about its absence.
+CA = CertificateAuthority()
+DALEOBANKS_BRIDGE, DALEOBANKS_ISSUED = CA.issue(
+    "spiffe://uniimente.internal/organ/daleobanks/bridge")
+WMI_BRIDGE, _ = CA.issue("spiffe://uniimente.internal/organ/wealthmachine/bridge")
+
+
+def run(packet, assessment, **kw):
+    kw.setdefault("sender_identity", DALEOBANKS_BRIDGE)
+    kw.setdefault("trust_bundle_pem", CA.trust_bundle)
+    return _bridge_run(packet, assessment, **kw)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
@@ -245,3 +260,83 @@ def test_adapters_are_no_longer_imported_only_by_tests():
 
     assert importers, "adapters must be reachable from production code"
     assert any(p.startswith("bridges" + os.sep) for p in importers), importers
+
+
+# ------------------------------------------- isolated identity (#7 / #26)
+def test_the_live_bridge_admits_only_an_isolated_identity_and_records_it():
+    led = ledger()
+    result = run(wire_packet(), wire_assessment(), ledger=led,
+                 resolver_answers=ANSWERS, resolved_by=KERNEL)
+    assert result.completed, result.reason
+    text = json.dumps([r.payload for r in led.records], default=str)
+    assert '"identity_isolated": "true"' in text
+    assert "spiffe://uniimente.internal/organ/daleobanks/bridge" in text
+
+
+def test_no_identity_is_refused_by_default():
+    result = _bridge_run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "isolated sender identity required" in result.reason
+
+
+def test_shared_key_only_is_explicit_and_reported_as_not_isolated():
+    led = ledger()
+    result = _bridge_run(wire_packet(), wire_assessment(), ledger=led,
+                         resolver_answers=ANSWERS, allow_shared_key_only=True)
+    assert result.completed, result.reason
+    text = json.dumps([r.payload for r in led.records], default=str)
+    assert '"identity_isolated": "false"' in text
+
+
+def test_a_valid_certificate_for_another_organ_cannot_speak_as_daleobanks():
+    """The attack the shared key permitted: any holder could claim any
+    identity. A genuine WMI certificate is refused as daleobanks."""
+    result = _bridge_run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS,
+                         sender_identity=WMI_BRIDGE, trust_bundle_pem=CA.trust_bundle)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "may not speak as" in result.reason
+
+
+def test_a_certificate_from_a_foreign_ca_is_refused():
+    rogue = CertificateAuthority(common_name="Rogue CA")
+    impostor, _ = rogue.issue("spiffe://uniimente.internal/organ/daleobanks/bridge")
+    result = _bridge_run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS,
+                         sender_identity=impostor, trust_bundle_pem=CA.trust_bundle)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "isolated identity refused" in result.reason
+
+
+def test_a_revoked_workload_is_refused():
+    revoked = RevocationList()
+    revoked.revoke(DALEOBANKS_ISSUED.serial, reason="key compromise drill")
+    result = run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS,
+                 revocations=revoked)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "revoked" in result.reason
+
+
+def test_a_tampered_identity_signature_is_refused():
+    from adapters import bridge_identity
+    body = b'{"id":"x"}'
+    headers = transport.build_headers(body, identity="daleobanks", schema_version="1.1")
+    signed = bridge_identity.attach_identity(headers, body, DALEOBANKS_BRIDGE)
+    # Same HMAC (body unchanged), but the identity signature is from another key.
+    other = bridge_identity.attach_identity(
+        transport.build_headers(body, identity="daleobanks", schema_version="1.1"),
+        body, DALEOBANKS_BRIDGE)
+    signed[bridge_identity.H_ID_SIGNATURE] = other[bridge_identity.H_ID_SIGNATURE]
+    with pytest.raises(transport.BridgeSecurityError, match="isolated identity refused"):
+        bridge_identity.verify_isolated(signed, body, nonce_cache=transport.NonceCache(),
+                                        trust_bundle_pem=CA.trust_bundle)
+
+
+def test_a_verified_identity_carries_no_authority():
+    from adapters import bridge_identity
+    body = b'{"id":"x"}'
+    headers = bridge_identity.attach_identity(
+        transport.build_headers(body, identity="daleobanks", schema_version="1.1"),
+        body, DALEOBANKS_BRIDGE)
+    admitted = bridge_identity.verify_isolated(
+        headers, body, nonce_cache=transport.NonceCache(), trust_bundle_pem=CA.trust_bundle)
+    for word in ("grant", "budget", "capabilit", "role", "approv", "may_"):
+        assert not any(word in k for k in admitted), admitted

@@ -246,3 +246,28 @@ def test_no_check_confuses_a_rung_with_a_reality():
     assert "reality" in source
     assert "awarded_rung" not in source, (
         "this check must read the reality axis, not the rung")
+
+
+def test_the_kernel_side_identity_adoption_is_measured_not_assumed(tmp_path, monkeypatch):
+    """#7/#26 rows were retired when Bridge A adopted isolated identity. The
+    check is kept: it reports adopted today, and reports open again for a
+    tree where nothing outside the PKI package uses it."""
+    still_open, detail = gap_audit._asymmetric_identity_is_not_adopted()
+    assert still_open is False, detail
+
+    (tmp_path / "identity" / "pki").mkdir(parents=True)
+    (tmp_path / "identity" / "pki" / "ca.py").write_text("import cryptography\n")
+    (tmp_path / "adapters").mkdir()
+    (tmp_path / "adapters" / "bridge_transport.py").write_text("import hmac\n")
+    monkeypatch.setattr(gap_audit, "KERNEL_ROOT", str(tmp_path))
+    still_open, _ = gap_audit._asymmetric_identity_is_not_adopted()
+    assert still_open is True
+
+
+def test_bridge_a_requires_isolated_identity_by_default():
+    """Adoption on the live path, not merely an import somewhere."""
+    import inspect
+    from bridges import signal_to_venture as sv
+    params = inspect.signature(sv.run).parameters
+    assert params["allow_shared_key_only"].default is False
+    assert "bridge_identity" in inspect.getsource(sv.run)

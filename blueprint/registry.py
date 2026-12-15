@@ -200,19 +200,22 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         # it did. Building a replacement is not adopting one, and recording it
         # as closed would be the kind of credit the founder ruled out for a
         # change that moves no integration boundary.
-        "The live bridge transport is still HMAC over a shared secret. The "
-        "DALEOBANKS, WealthMachine and kernel mirrors share one "
-        "WEALTHMACHINE_SIGNING_KEY, so a recognized transport identity remains a "
-        "CLAIMED identity: any holder of the shared secret can assert any known "
-        "identity. `adapters/bridge_transport.py` now reports "
-        "`identity_isolated: false` on every path so no reader can mistake a "
-        "valid signature for isolation, and refuses to run unsigned unless a "
-        "human sets UNIIMENTE_BRIDGE_DEV_UNSIGNED=1 — but the underlying "
-        "symmetry is unchanged until the bridges move to `identity/pki/`.",
-        "The asymmetric replacement has no transport. `mutual_tls` runs over "
+        # AMENDED 2026-12-15. Kernel side ADOPTED: `bridges/signal_to_venture.py`
+        # (Bridge A, the live cross-organ path) now requires isolated asymmetric
+        # identity by default through `adapters/bridge_identity.py`; shared-key-
+        # only admission is an explicit opt-in reported identity_isolated "false".
+        # `_asymmetric_identity_is_not_adopted` reported the old text STALE.
+        "Peer organs are not migrated. DALEOBANKS and WealthMachine still sign "
+        "and verify bridge messages with the shared WEALTHMACHINE_SIGNING_KEY "
+        "only; the kernel's isolated-identity layer (`adapters/bridge_identity.py`, "
+        "ECDSA over the SR-001 v2 context, SPIFFE ID bound to the registry) has "
+        "no peer implementation, so between real organs the identity is still a "
+        "CLAIMED identity until each peer signs with its own workload key.",
+        "Channel-level mTLS has no transport. `mutual_tls` runs over "
         "ssl.MemoryBIO: a real TLS 1.3 handshake with real chain validation and "
         "no socket, because the founder's standing constraints forbid opening a "
-        "network surface. No real peer has ever spoken it.",
+        "network surface. Message-level asymmetric identity IS live in-process; "
+        "no real peer has ever spoken either.",
         "Certificate distribution and key custody are unsolved. The CA is "
         "constructed in-process and `WorkloadIdentity.materialise()` writes the "
         "private key to a 0600 file inside a 0700 directory for the duration of "
@@ -469,12 +472,13 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         # the PKI yet. The founder's instruction was to advance only what the
         # evidence earns and not to game the ladder, and passing tests are not
         # adoption.
-        "Mutual TLS, per-service key isolation and certificate rotation now "
-        "exist in `identity/pki/` and are adversarially tested (impersonation, "
-        "wrong-cert identity, expiry, revocation, rotation, replay, downgrade "
-        "and cross-organ handshakes all fail closed). NOT ADOPTED: no bridge, "
-        "gate or organ calls `mutual_tls`, so the live trust boundary is "
-        "unchanged.",
+        # AMENDED 2026-12-15: per-service key isolation is adopted on the
+        # kernel's live Bridge A path (message signatures); the residue is the
+        # channel and the peers. Rung not moved here; rungs move by evidence.
+        "Per-service key isolation is adopted on the kernel's Bridge A path "
+        "(isolated identity required by default; foreign-CA, wrong-organ, "
+        "revoked and tampered senders refused). Channel mTLS is still not "
+        "called by any bridge, and neither peer organ signs with its own key.",
         "No network-level policy, and no network. The handshake is proven over "
         "in-memory BIOs; the transport half remains absent and founder-gated.",
         # CLOSED 2026-08-22 by `bridges/signal_to_venture.py`, which imports

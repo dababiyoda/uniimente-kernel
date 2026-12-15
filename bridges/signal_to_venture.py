@@ -127,7 +127,11 @@ def _emit_kernel_fact(spine: EventSpine, *, event_type: str, payload: dict,
 def run(wire_packet: dict, wire_assessment: dict, *,
         ledger: EvidenceLedger | None = None,
         resolver_answers: dict | None = None,
-        resolved_by: str = KERNEL) -> BridgeRun:
+        resolved_by: str = KERNEL,
+        sender_identity=None,
+        trust_bundle_pem: bytes | None = None,
+        revocations=None,
+        allow_shared_key_only: bool = False) -> BridgeRun:
     """Traverse Bridge A once.
 
     `resolver_answers` supplies attributed answers for fields the packet adapter
@@ -148,8 +152,24 @@ def run(wire_packet: dict, wire_assessment: dict, *,
             idempotency_key=str(packet_id or ""))
         # A fresh cache per run, so replay protection is real within a traversal
         # and never shared across unrelated ones.
-        transport.verify_headers(headers, body,
-                                 nonce_cache=transport.NonceCache())
+        #
+        # FOUNDER-RULING-2026-08-22 #7/#26: isolated asymmetric identity is the
+        # default. Shared-key-only admission is an explicit, named opt-in and
+        # is reported as identity_isolated "false" — never silently assumed.
+        if sender_identity is not None and trust_bundle_pem is not None:
+            from adapters import bridge_identity
+            headers = bridge_identity.attach_identity(headers, body, sender_identity)
+            admitted = bridge_identity.verify_isolated(
+                headers, body, nonce_cache=transport.NonceCache(),
+                trust_bundle_pem=trust_bundle_pem, revocations=revocations)
+        elif allow_shared_key_only:
+            admitted = transport.verify_headers(headers, body,
+                                                nonce_cache=transport.NonceCache())
+        else:
+            raise transport.BridgeSecurityError(
+                "isolated sender identity required (no workload identity or "
+                "trust bundle supplied); shared-key-only admission must be "
+                "requested explicitly with allow_shared_key_only=True")
     except (transport.BridgeSecurityError, ValueError, KeyError) as exc:
         return BridgeRun(completed=False, halted_at=Halt.TRANSPORT_REFUSED,
                          reason=f"transport refused the peer message: {exc}")
@@ -157,7 +177,9 @@ def run(wire_packet: dict, wire_assessment: dict, *,
     events.append(_ingest_peer_fact(
         spine, event_type="bridge.opportunity_signal_received",
         origin=DALEOBANKS,
-        payload={"packet_id": packet_id, "verified": True},
+        payload={"packet_id": packet_id, "verified": True,
+                 "identity_isolated": admitted.get("identity_isolated"),
+                 "spiffe_id": admitted.get("spiffe_id")},
         causal_parent=None))
 
     # --- leg 2: translate, and stop if the translation is incomplete ---------

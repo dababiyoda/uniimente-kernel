@@ -442,10 +442,11 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # Anchors re-pointed 2026-08-22 with the gap texts they track. Both rows
     # measure adoption now, not the presence of a primitive — see
     # `_asymmetric_identity_is_not_adopted`.
-    (7, "The live bridge transport is still HMAC over a shared secret",
-     _asymmetric_identity_is_not_adopted),
-    (26, "NOT ADOPTED: no bridge, gate or organ calls `mutual_tls`",
-     _asymmetric_identity_is_not_adopted),
+    # #7 / #26 adoption rows retired 2026-12-15: Bridge A adopted isolated
+    # asymmetric identity, the check reported STALE, and both register entries
+    # were rewritten to the residue (peers unmigrated; channel mTLS absent).
+    # `_asymmetric_identity_is_not_adopted` is kept and tested so a regression
+    # that drops the kernel-side adoption is caught.
     # #30 witness-v2 row retired 2026-12-15: the gate emits v2, the check
     # reported STALE, and the register entry was removed in the same change.
     # `_witness_v2_is_not_emitted` is kept and still tested, so a regression

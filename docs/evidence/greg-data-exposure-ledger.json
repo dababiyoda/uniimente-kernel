@@ -106,7 +106,7 @@
     ]
    }
   ],
-  "equality_digest": "sha256:090586b5e8e8b79d0bc82fcd2fa4e48b144221faf41f63995f346c0f7a42c470",
+  "equality_digest": "sha256:a88b8dfbd7bd96c89cfbb76ab6f43651e08f36d53c5cd1c4fe9524f2dd1ba731",
   "equivalences": [
    {
     "a": "greg.cognition.genomes.collective:flock_dropout_instance",
@@ -199,7 +199,7 @@
     ]
    }
   ],
-  "generators_sampled": 88,
+  "generators_sampled": 89,
   "sample_seeds": [
    0,
    1,
@@ -217,14 +217,14 @@
  "counts": {
   "by_lineage": {
    "#158": 389,
-   "#179": 109,
+   "#179": 110,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 150,
    "canary": 1,
-   "dev": 289,
+   "dev": 290,
    "held-out": 70,
    "review-pilot": 14,
    "train": 9
@@ -236,7 +236,7 @@
    "admission held-out / #179": 44,
    "canary / #158": 1,
    "dev / #158": 243,
-   "dev / #179": 23,
+   "dev / #179": 24,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 38,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 540,
+  "exposures": 541,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -26452,6 +26452,50 @@
     [
      3,
      3
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
+    "line_commits": [
+     "b3b2702f8ac2406e32ec8e22969a45f9db766789"
+    ],
+    "lines": [
+     84
+    ],
+    "path": "tests/unit/test_greg_forecast_seasonal_genome.py",
+    "sha256": "sha256:500d69cff2bb6c8536d9fa0963c6655f19eae7ae63cf6e2e9a8b2c2838838419"
+   },
+   "exposure_commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:b86cfe8f61518b02320d6ca88387501a7224f1535ce740d07fcbcb29cf9b582f",
+    "commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.forecasting_seasonal:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_seasonal",
+    "module_file_sha256": "sha256:0c4928e7a8a5462f6b10d34921e43421c8ccf00a704a4504bb3bf132100a2482",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_greg_forecast_seasonal_genome.py|dev|-|greg.cognition.genomes.forecasting_seasonal:instance:84",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.genomes.forecasting_seasonal:instance:84",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
     ]
    ]
   },

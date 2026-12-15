@@ -1769,7 +1769,9 @@
       "tests/unit/test_shared_durable_boundary.py::test_outbox_uncertain_dispatch_never_retried",
       "tests/unit/test_shared_durable_boundary.py::test_valid_preexisting_grant_and_uncertain_retry",
       "tests/unit/test_shared_durable_boundary.py::test_workflow_checkpoint_failure_cannot_repeat_effect",
-      "tests/unit/test_shared_durable_boundary.py::test_workflow_identity_cannot_restart_from_zero"
+      "tests/unit/test_shared_durable_boundary.py::test_workflow_identity_cannot_restart_from_zero",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_closure_over_an_unsettled_dispatch_claim_is_refuted",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_reconciliation_recorded_against_the_founders_signed_answer_is_refuted"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1803,7 +1805,9 @@
       "tests/unit/test_greg_workers.py::test_unknown_reported_zero_and_overcap_spend_remain_distinct",
       "tests/unit/test_shared_durable_boundary.py::test_interruption_is_reconciliation_not_redispatch",
       "tests/unit/test_shared_durable_boundary.py::test_unknown_append_ack_requires_reopen",
-      "tests/unit/test_shared_durable_boundary.py::test_valid_preexisting_grant_and_uncertain_retry"
+      "tests/unit/test_shared_durable_boundary.py::test_valid_preexisting_grant_and_uncertain_retry",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_metered_settlement_booked_at_zero_is_refuted",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_claim_settled_by_the_founders_matching_answer_stays_verified"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1909,7 +1913,8 @@
     {
      "id": "G12",
      "gap": "G12 The separate appraiser re-derives spend from DONE actions only (greg/appraisal.py, approval_boundaries_honored): it does not count a metered RECONCILED_NOT_EXECUTED booking (an interrupted worker.commission's signed cap) or UNCERTAIN reservations, so it does not independently verify the booking of an interrupted paid run, re-admits later actions against less spend than the engine committed, and would not refute an engine that booked $0.00 for such a run.",
-     "state": "OPEN",
+     "state": "CLOSED",
+     "closed_by": "greg/appraisal.py: committed spend is re-derived from every mission.action in ledger order (an UNCERTAIN reserves its signed strategy cost until a record of the same dispatch settles it; an unreceipted settlement books that cap when reconciled executed, or when its capability is metered per greg.missions.METERED_SPEND judged from the manifest retained before it and no signed standing proof makes it inert; otherwise nothing); a differing booking or reservation fails the new required check spend_rederived, and every DONE is re-admitted to the cone against booked plus reserved spend. Tests: tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_metered_settlement_booked_at_zero_is_refuted (an engine mutant booking the metered settlement at $0.00: VERIFIED on 6cc647ac, REFUTED now) and ::test_the_honest_metered_booking_stays_verified_and_its_cap_counts_as_spend; the H.G4 run (tests/integration/test_greg_worker_midflight_kill.py) stays VERIFIED. Stated limit: a DONE with its receipt books the adapter's recorded figure; the appraiser does not re-read the provider's reported spend from the receipt output.",
      "buildable_now": true,
      "dependency": "none",
      "next": "In greg/appraisal.py re-derive committed spend from every mission.action in ledger order: an UNCERTAIN reserves the signed strategy cost until its settlement; a settlement of a metered capability (greg.missions.METERED_SPEND, judged from the manifest registered before it) books that cap; compare with each record's cost_usd and refute a closure whose booking differs. Test: a journal whose metered settlement records cost_usd 0.0 is REFUTED, and the H.G4 run stays VERIFIED."
@@ -1925,7 +1930,8 @@
     {
      "id": "G14",
      "gap": "G14 The separate appraiser does not check that every consequential dispatch claim in a closure's window is settled (a receipt, or a reconciliation answer naming its grant). Under two mutants of the recovery path it returned VERIFIED for closures that left a claim unsettled; only the recovery harness's own judge caught them.",
-     "state": "OPEN",
+     "state": "CLOSED",
+     "closed_by": "greg/appraisal.py: new required check dispatch_claims_settled. Every Gate dispatch claim in the closure window under a grant of this mission (authority_ref is its signed digest), other than a free read-only one, needs a receipt for its grant or a later action record naming its grant: a founder reconciliation recording exactly what the founder signed (reconcile_executed as DONE, reconcile_not_executed as RECONCILED_NOT_EXECUTED) for a RECONCILIATION request naming that grant, the DECISION re-verified; or a standing reconciliation carrying the signed mandate and a holding proof. Tests (engine mutants; the appraiser is the real separate process): tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_closure_over_an_unsettled_dispatch_claim_is_refuted (MissionEngine._recover_dispatch disabled) and ::test_a_reconciliation_recorded_against_the_founders_signed_answer_is_refuted (reconcile_executed recorded as not executed), both VERIFIED on 6cc647ac and REFUTED now; control ::test_a_claim_settled_by_the_founders_matching_answer_stays_verified. The exact two mutants of the original refutation were not recorded; these are rebuilt from the harness judge's unsettled_claims and blind_retries conditions. Stated limit: a standing reconciliation's proof is read as recorded, not re-derived from the workspace.",
      "buildable_now": true,
      "dependency": "none",
      "next": "Refute such a closure in greg/appraisal.py (excluding free read-only claims), and require the recorded settlement to match the founder's signed answer (a reconcile_executed recorded as not executed must be refuted); pin it with unit tests built from those mutants."

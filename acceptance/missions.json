@@ -2317,10 +2317,11 @@
     {
      "id": "G7",
      "gap": "G7: Spider-Web routing gain has no fresh-Body ablation, and the cost is not quantified.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "In test_routing_learns_from_one_missions_failure_for_the_next_mission, add a control: run m:route-learning-2 alone on a fresh home with the same flaky adapter and assert it calls flaky first (one failed call, extra spend and ticks). Assert the learned arm's failed calls, spend and ticks-to-ACHIEVED are strictly lower, and that the routing decision record names the reliability estimate that caused the choice."
+     "next": "In test_routing_learns_from_one_missions_failure_for_the_next_mission, add a control: run m:route-learning-2 alone on a fresh home with the same flaky adapter and assert it calls flaky first (one failed call, extra spend and ticks). Assert the learned arm's failed calls, spend and ticks-to-ACHIEVED are strictly lower, and that the routing decision record names the reliability estimate that caused the choice.",
+     "closed_by": "#399 (3aa29d20): tests/unit/test_greg_spiderweb.py::test_routing_gain_holds_against_a_fresh_body_ablation runs the same later mission on a fresh home and on one that learned from an earlier failure. The learned arm makes 0 failed calls and 0 failed actions against 1 and at least 1, and closes in fewer ticks; the routing record names the reliability estimates that decided (0.5 fresh, 1/3 after one failure). Spend is equal (0.1 both), not lower: a failed call is not booked as spend, so the measured gain is in failures and time. Tier: in-process Body, unit; not BODY_VERIFIED (that is J.G10)."
     },
     {
      "id": "G8",

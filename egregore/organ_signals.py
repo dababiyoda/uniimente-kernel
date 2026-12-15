@@ -23,6 +23,18 @@ no fabricated fields; identity from transport, never payload; no authority infla
   ``market_demand`` gate, which only an ``empirical_experiment`` outcome can.
 * Signal identity includes content, so a corrected packet is a new signal, never a silent overwrite.
 * Arrays become ``<name>_count`` plus ``<name>.<i>`` because observations are scalars.
+
+Two later routes follow the same rules:
+
+* DALEOBANKS perception: ``adapters/daleobanks_context_packet.py`` turns a DALEOBANKS ContextPacket into a
+  kernel-valid canonical ContextPacket (or an explicit unresolved set); ``context_packet_signal`` and
+  ``context_gap_signal`` make either one experience. Attributed trust covers only what the verified body itself
+  said: a field an institutional resolver supplied, or one altered after verification, is observed ``untrusted``
+  (``venture_plan_signal`` applies the same rule).
+* WMI plan fields: ``adapters/wealthmachine_venture_signals.py`` keeps ``validation_plan``,
+  ``recommended_next_action`` and ``monetization_paths`` under the PROPOSED venture-assessment 1.2 shape;
+  ``venture_plan_signal`` makes them beliefs the relevance router, the intersection detector and plan metrics
+  read. They are recommendations and echoes, not outcomes, so they never feed ``AsymmetryRetention``.
 """
 from __future__ import annotations
 
@@ -31,8 +43,10 @@ from typing import Any, Mapping
 import hashlib
 import json
 
+from adapters import daleobanks_context_packet as _dcp
 from adapters import daleobanks_opportunity as _dop
 from adapters import wealthmachine_assessment as _wva
+from adapters import wealthmachine_venture_signals as _wvs
 from adapters.contract_validation import validate_contract
 from adapters.daleobanks_opportunity import AdaptationResult
 
@@ -60,20 +74,51 @@ ASSESSMENT_FIELD_MAPPING = {
     "requires_human_approval": "wmi.requires_human_approval, deterministic_computation, confidence 1.0",
     "evidence_state.confidence": "observation confidence when present",
 }
+CONTEXT_FIELD_MAPPING = {
+    "subject": "context:<packet_id>; domain 'perception'; tags context-packet, organ:daleobanks, source:<source>, "
+               "risk:<band> and topic:<topic> when a topic is present",
+    "source|actor|topic|human_cost|system_failure|evidence_needed|risk|recommended_action":
+        "same-named attribute, untyped (organ keyword synthesis establishes nothing); omitted when null",
+    "confidence": "packet_confidence, untyped (DALEOBANKS's text-cleanliness score, not belief in the claims)",
+    "claims": "claim_count (deterministic_computation) + claim.<i> (untyped)",
+    "stakes": "stake_count (deterministic_computation) + stake.<i> (untyped, e.g. 'level:high')",
+    "incentives": "incentive_count (deterministic_computation) + incentive.<i> (untyped), when present",
+    "provenance.evidence_refs": "evidence_ref_count (deterministic_computation) and the envelope's evidence_refs",
+    "raw_ref": "the envelope's evidence_refs (a pointer to DALEOBANKS's raw vault)",
+    "observation confidence": f"min({CONFIDENCE}, packet confidence) for untyped attributes; 1.0 for counts",
+}
+VENTURE_PLAN_FIELD_MAPPING = {
+    "subject": "opportunity:<packet_id> (the assessment's packet), attributes namespaced wmi.*",
+    "validation_plan": "wmi.validation_step_count (deterministic_computation) + wmi.validation_step.<i> (untyped) + "
+                       "wmi.validation_step_origin.<i> and wmi.non_template_step_count (deterministic_computation: "
+                       "comparison with WMI's two fixed steps)",
+    "recommended_next_action": "wmi.recommended_next_action (untyped) + wmi.next_action_origin "
+                               "(deterministic_computation: first_validation_step | empty_plan_fallback | unmatched)",
+    "monetization_paths": "wmi.monetization_path_count (deterministic_computation) + wmi.monetization_path.<i> (untyped)",
+    "evidence_state.confidence": "observation confidence for untyped attributes when present",
+}
 INFORMATION_LOST = (
     "array semantics (flattened to indexed scalar attributes)",
     "schema_version (kept on the envelope payload, not as an observation)",
     "everything the wire->canonical adapters already drop (see adapters/*.py INFORMATION_LOST)",
+    "null-valued ContextPacket fields: absence is not observed as a belief",
 )
 INFORMATION_ADDED = (
     "subject key opportunity:<packet_id>",
     f"confidence constant {CONFIDENCE} when the contract carries none",
     "content digest of the canonical object as an evidence reference and in the signal identity",
     "epistemic method typing per attribute (declared above)",
+    "subject key context:<packet_id>, domain 'perception' and the ContextPacket tags (declared above)",
+    "the DALEOBANKS spiffe id as a ContextPacket envelope's source (the contract has no author; DALEOBANKS is the "
+    "only producer the adapter admits, and trust stays untrusted without a verified transport)",
+    "WMI step origins and next-action origin (deterministic comparison with WMI's fixed steps)",
 )
 ASSUMPTIONS = (
     "a verified transport result bound to the raw body it verified is the only basis for attributed trust",
     "WMI scores are simulations over constant market inputs, not measurements",
+    "on the ContextPacket and WMI plan routes, attributed trust covers only what the verified body itself said: a "
+    "field a resolver supplied, or one altered after verification, is observed untrusted",
+    "WMI plan fields are recommendations and echoes, not outcomes: they never feed AsymmetryRetention",
 )
 
 
@@ -104,6 +149,10 @@ def _trust(transport: Mapping[str, Any] | None, body: bytes | None, *, organ: st
         wire = json.loads(bytes(body))
         if kind == "venture-assessment":
             adapted_id = _wva.adapt(wire, transport_identity=organ)["assessment_id"]
+        elif kind == "venture-plan":
+            adapted_id = _wvs.adapt(wire, transport_identity=organ).proposed["assessment_id"]
+        elif kind == "context-packet":
+            adapted_id = _dcp.adapt(wire, transport_identity=organ).partial.get("packet_id")
         else:
             adapted_id = _dop.adapt(wire, transport_identity=organ).partial.get("packet_id")
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -113,25 +162,31 @@ def _trust(transport: Mapping[str, Any] | None, body: bytes | None, *, organ: st
     return "attributed"
 
 
-def _flatten(prefix: str, items: list, method_count: str = "deterministic_computation") -> list[dict[str, Any]]:
+def _flatten(prefix: str, items: list, method_count: str = "deterministic_computation",
+             confidence: float = CONFIDENCE) -> list[dict[str, Any]]:
     out = [{"attribute": f"{prefix}_count", "value": len(items), "confidence": 1.0, "method": method_count}]
-    out += [{"attribute": f"{prefix}.{i}", "value": v, "confidence": CONFIDENCE} for i, v in enumerate(items)
+    out += [{"attribute": f"{prefix}.{i}", "value": v, "confidence": confidence} for i, v in enumerate(items)
             if isinstance(v, (str, int, float, bool)) or v is None]
     return out
 
 
+_TRUST_KIND = {"venture-assessment": "venture-assessment", "venture-plan": "venture-plan",
+               "context-packet": "context-packet", "context-gap": "context-packet"}
+
+
 def _envelope(kind: str, obj: Mapping[str, Any], *, ident: str, source: str, observed_at: str, subject: str,
               attributes: list[dict[str, Any]], extra_refs: list[str], organ: str,
-              transport: Mapping[str, Any] | None, body: bytes | None = None) -> SignalEnvelope:
+              transport: Mapping[str, Any] | None, body: bytes | None = None, domain: str = "venture",
+              extra_tags: tuple[str, ...] = ()) -> SignalEnvelope:
     content = digest({"kind": f"egregore-organ-{kind}", "object": dict(obj)})
     observations = [{"subject": subject, **a} for a in attributes]
     return SignalEnvelope.build(
         source=source, source_event_id=f"{kind}:{ident}:{content[7:23]}", observed_at=observed_at,
-        payload={"observations": observations, "domain": "venture", "tags": [kind, f"organ:{organ}"],
+        payload={"observations": observations, "domain": domain, "tags": [kind, f"organ:{organ}", *extra_tags],
                  "schema_version": obj.get("schema_version")},
         evidence_refs=tuple(list(extra_refs) + [content]),
         trust_level=_trust(transport, body, organ=organ, canonical_id=ident,
-                           kind="venture-assessment" if kind == "venture-assessment" else "opportunity-packet"))
+                           kind=_TRUST_KIND.get(kind, "opportunity-packet")))
 
 
 def packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, Any] | None = None,
@@ -195,3 +250,131 @@ def unresolved_signal(result: AdaptationResult, *, transport: Mapping[str, Any] 
                      ident=partial["packet_id"], source=partial["created_by"], observed_at=partial["created_at"],
                      subject=f"opportunity:{partial['packet_id']}", attributes=attrs,
                      extra_refs=list(partial.get("evidence_refs", [])), organ="daleobanks", transport=transport, body=body)
+
+
+# ------------------------------------------------------------------ DALEOBANKS perception (ContextPacket)
+
+def _validated_context(packet: Mapping[str, Any]) -> None:
+    if not isinstance(packet, Mapping):
+        raise ContractError("context-packet must be an object")
+    try:
+        _dcp.validate_canonical(dict(packet))
+    except ValueError as exc:   # AdapterError is a ValueError; one failure type for callers
+        raise ContractError(str(exc)) from exc
+
+
+def _said_by_body(body: bytes | None) -> dict[str, Any] | None:
+    """What the verified body itself translates to; None when there is no body (trust is then untrusted anyway)."""
+    if body is None:
+        return None
+    try:
+        return _dcp.adapt(json.loads(bytes(body)), transport_identity=_dcp.PRODUCER).partial
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None   # _trust refuses this body with the precise reason
+
+
+def context_packet_signal(packet: Mapping[str, Any], *, transport: Mapping[str, Any] | None = None,
+                          body: bytes | None = None) -> SignalEnvelope:
+    """A kernel-valid canonical ContextPacket as experience. Unresolved translations are refused."""
+    if isinstance(packet, _dcp.ContextAdaptation):
+        raise ContractError("an unresolved translation is not a packet; resolve it or use context_gap_signal")
+    _validated_context(packet)
+    conf = min(CONFIDENCE, float(packet["confidence"]))
+    fielded: list[tuple[str, dict[str, Any]]] = []
+    for name in ("source", "actor", "topic", "human_cost", "system_failure", "evidence_needed", "risk",
+                 "recommended_action"):
+        if packet.get(name) is not None:
+            fielded.append((name, {"attribute": name, "value": packet[name], "confidence": conf}))
+    fielded.append(("confidence", {"attribute": "packet_confidence", "value": packet["confidence"], "confidence": conf}))
+    for name, prefix in (("claims", "claim"), ("stakes", "stake"), ("incentives", "incentive")):
+        if name in packet:
+            fielded += [(name, a) for a in _flatten(prefix, list(packet[name]), confidence=conf)]
+    refs = list(packet["provenance"]["evidence_refs"])
+    fielded.append(("provenance", {"attribute": "evidence_ref_count", "value": len(refs), "confidence": 1.0,
+                                   "method": "deterministic_computation"}))
+    said = _said_by_body(body)
+    if said is not None:
+        resolved_here = {name for name in packet if packet[name] != said.get(name)}
+        fielded = [(name, {**a, "trust_level": "untrusted"} if name in resolved_here else a) for name, a in fielded]
+    tags = [f"source:{packet['source']}", f"risk:{packet['risk']}"]
+    if packet.get("topic"):
+        tags.append(f"topic:{packet['topic']}")
+    return _envelope("context-packet", packet, ident=packet["packet_id"],
+                     source=_dcp.SPIFFE_BY_TRANSPORT_IDENTITY[_dcp.PRODUCER], observed_at=packet["created_at"],
+                     subject=f"context:{packet['packet_id']}", attributes=[a for _, a in fielded],
+                     extra_refs=refs + [packet["raw_ref"]], organ=_dcp.PRODUCER, transport=transport, body=body,
+                     domain="perception", extra_tags=tuple(tags))
+
+
+def context_gap_signal(result: Any, *, transport: Mapping[str, Any] | None = None,
+                       body: bytes | None = None) -> SignalEnvelope:
+    """A ContextPacket translation that could not complete is itself knowledge: which facts are missing."""
+    if not isinstance(result, _dcp.ContextAdaptation) or result.resolved:
+        raise ContractError("context_gap_signal takes an unresolved ContextAdaptation")
+    partial = result.partial
+    if not partial.get("packet_id") or not partial.get("created_at"):
+        raise ContractError("the partial translation lacks identity or observation time")
+    attrs = [{"attribute": f"unresolved.{f}", "value": True, "confidence": 1.0, "method": "deterministic_computation"}
+             for f in sorted(result.unresolved)]
+    attrs.append({"attribute": "unresolved_count", "value": len(result.unresolved), "confidence": 1.0,
+                  "method": "deterministic_computation"})
+    refs = list(result.evidence_refs) + ([partial["raw_ref"]] if partial.get("raw_ref") else [])
+    return _envelope("context-gap", {"partial": partial, "unresolved": sorted(result.unresolved)},
+                     ident=partial["packet_id"], source=result.producer, observed_at=partial["created_at"],
+                     subject=f"context:{partial['packet_id']}", attributes=attrs, extra_refs=refs,
+                     organ=_dcp.PRODUCER, transport=transport, body=body, domain="perception",
+                     extra_tags=(f"source:{partial['source']}",))
+
+
+# ------------------------------------------------------------------ WMI plan fields (PROPOSED venture-assessment 1.2)
+
+def venture_plan_signal(assessment: Any, *, transport: Mapping[str, Any] | None = None,
+                        body: bytes | None = None) -> SignalEnvelope:
+    """WMI's validation plan, next action and monetization paths as experience on the opportunity's subject.
+
+    Input is the proposed 1.2 object (``adapt(...).proposed``). The 1.1 core travels through ``assessment_signal``.
+    """
+    if isinstance(assessment, _wvs.VentureAdaptation):
+        assessment = assessment.proposed
+    if not isinstance(assessment, Mapping):
+        raise ContractError("venture-assessment 1.2 must be an object")
+    try:
+        _wvs.validate_proposed(dict(assessment))
+    except ValueError as exc:
+        raise ContractError(str(exc)) from exc
+    if not any(name in assessment for name in _wvs.PLAN_FIELDS):
+        raise ContractError("the assessment carries no plan field; its core travels through assessment_signal")
+    conf = float((assessment.get("evidence_state") or {}).get("confidence", CONFIDENCE))
+    fielded: list[tuple[str, dict[str, Any]]] = []
+    if "validation_plan" in assessment:
+        plan = list(assessment["validation_plan"])
+        fielded += [("validation_plan", a) for a in _flatten("wmi.validation_step", plan, confidence=conf)]
+        origins = [_wvs.step_origin(step) for step in plan]
+        fielded += [("validation_plan", {"attribute": f"wmi.validation_step_origin.{i}", "value": o, "confidence": 1.0,
+                                         "method": "deterministic_computation"}) for i, o in enumerate(origins)]
+        fielded.append(("validation_plan", {"attribute": "wmi.non_template_step_count",
+                                            "value": sum(1 for o in origins if o != "engine_template"),
+                                            "confidence": 1.0, "method": "deterministic_computation"}))
+    if "recommended_next_action" in assessment:
+        fielded.append(("recommended_next_action", {"attribute": "wmi.recommended_next_action",
+                                                    "value": assessment["recommended_next_action"], "confidence": conf}))
+        fielded.append(("recommended_next_action", {"attribute": "wmi.next_action_origin",
+                                                    "value": _wvs.next_action_origin(dict(assessment)),
+                                                    "confidence": 1.0, "method": "deterministic_computation"}))
+    if "monetization_paths" in assessment:
+        fielded += [("monetization_paths", a)
+                    for a in _flatten("wmi.monetization_path", list(assessment["monetization_paths"]), confidence=conf)]
+    if body is not None:
+        # Attributed trust covers only what the verified body itself said (same rule as context_packet_signal).
+        try:
+            said = _wvs.adapt(json.loads(bytes(body)), transport_identity="wealthmachine").proposed
+        except (ValueError, TypeError, KeyError, AttributeError):
+            said = None   # _trust refuses this body with the precise reason
+        if said is not None:
+            fielded = [(name, {**a, "trust_level": "untrusted"} if assessment.get(name) != said.get(name) else a)
+                       for name, a in fielded]
+    refs = list((assessment.get("evidence_state") or {}).get("evidence_refs", []))
+    return _envelope("venture-plan", assessment, ident=assessment["assessment_id"], source=assessment["assessed_by"],
+                     observed_at=assessment["assessed_at"], subject=f"opportunity:{assessment['packet_id']}",
+                     attributes=[a for _, a in fielded], extra_refs=refs, organ="wealthmachine", transport=transport,
+                     body=body)

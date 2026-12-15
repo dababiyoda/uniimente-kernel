@@ -40,6 +40,8 @@ def test_a_brief_about_other_repositories_does_not_close_this_mission(tmp_path, 
 
         second = {**engineering_brief(local={"other": str(other)}, github=["acme/other"]),
                   "mission_id": "m:brief-other"}
+        assert second["success_checks"][0]["sensor"]["params"] == {
+            "kind": "engineering", "github": ["acme/other"], "local": ["other"]}     # the check names its sources
         states, requests = _deliver(body, clock, home, key, body_id, second)
         actions = [e.payload for e in body.journal.replay("mission.action")
                    if e.payload["mission_id"] == "m:brief-other" and e.payload["status"] == "DONE"]

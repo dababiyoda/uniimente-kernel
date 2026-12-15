@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/unit/test_greg_continue_while_asking.py"
 REPAIRS = f"{TESTS}::test_while_the_founder_decides_an_unpulled_mission_repairs_its_other_check_in_cone"
 CADENCE = f"{TESTS}::test_the_independent_work_keeps_the_missions_cadence"
+FIRST = f"{TESTS}::test_the_first_pass_waits_one_cadence_after_the_ask_not_the_next_tick"
+APPROVE = f"{TESTS}::test_the_approve_still_runs_the_awaited_move_and_a_reject_never_does"
+LATER = f"{TESTS}::test_passes_stay_one_per_cadence_long_after_the_first"
 # the paid-move approval found this regression in development: a pushed slot left the approved move waiting a day
 PAID_APPROVE = ("tests/unit/test_greg_goal_gravity.py::"
                 "test_approving_a_goals_ask_for_a_paid_move_is_the_approval_the_mission_runs")
@@ -17,16 +20,21 @@ GATE = "                if self._awaiting_approval(m) and (m.pull is not None or
 MUTANTS = [
     ("only a goal's pull prepares (the line before this change)", "greg/missions.py",
      GATE, "                if m.pull is not None and self._awaiting_approval(m):\n", REPAIRS),
+    ("the first unpulled pass is due on the next tick after the ask (re-reads what the ask just read)",
+     "greg/missions.py",
+     '        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")\n',
+     '        since = last[-1] if last else None\n', FIRST),
     ("an unpulled pass is due on every tick", "greg/missions.py",
-     "        if not last:\n            return True\n", "        return True\n", CADENCE),
+     '        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")\n',
+     '        since = None\n', CADENCE),
     ("unpulled passes share one record key, so only the first is ever timed", "greg/missions.py",
-     'm.pull if m.pull is not None else ["cadence", iso(now)]', "m.pull", CADENCE),
+     'm.pull if m.pull is not None else ["cadence", iso(now)]', "m.pull", LATER),
     ("an unpulled pass pushes the mission's observation slot (an approve then waits a cadence)", "greg/missions.py",
      '        return {"state": "WAITING", "blocker": m.blocker, "prepared": True, "still_failing": sorted(failing)}\n',
      '        if m.pull is None:\n'
      '            self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))\n'
      '        return {"state": "WAITING", "blocker": m.blocker, "prepared": True, "still_failing": sorted(failing)}\n',
-     PAID_APPROVE),
+     APPROVE),
 ]
 
 

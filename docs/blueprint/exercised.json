@@ -10,7 +10,7 @@
    "why": "needs a research job file and a local search service"
   },
   "runtime/closure/episode.py": {
-   "files_with_executed_function_bodies": 19,
+   "files_with_executed_function_bodies": 26,
    "status": "ran_ok",
    "stderr_tail": ""
   },
@@ -33,7 +33,9 @@
  "exercised_files": [
   "adapters/contract_validation.py",
   "capabilities/deficit.py",
+  "capabilities/discovery.py",
   "capabilities/implementation_router.py",
+  "capabilities/module_loader.py",
   "closure/whole_body.py",
   "developmental/__main__.py",
   "developmental/cdpe.py",
@@ -41,11 +43,16 @@
   "developmental/mica.py",
   "events/engine.py",
   "events/spine.py",
+  "events/transport.py",
   "linker/linker.py",
   "linker/manifest.py",
+  "memory/knowledge_graph.py",
+  "memory/state_fabric.py",
   "provenance/ledger.py",
+  "provenance/versioning.py",
   "runtime/closure/chambered.py",
   "runtime/closure/episode.py",
+  "runtime/closure/nervous.py",
   "runtime/closure/providers.py",
   "runtime/contract.py",
   "runtime/evaluator/freeze.py",
@@ -58,5 +65,5 @@
   "runtime/seam/router.py",
   "runtime/seam/topology.py"
  ],
- "measured_at_commit": "ab4fd11c"
+ "measured_at_commit": "d68de92f"
 }

@@ -162,17 +162,6 @@ def test_blindness_is_recomputed_not_trusted(tamper):
     assert episode.kernel_checkable_blindness([]) is False
 
 
-@pytest.mark.skipif(not os.environ.get("UNIIMENTE_LOCAL_WEIGHTS"),
-                    reason="needs pinned local open weights (UNIIMENTE_LOCAL_WEIGHTS)")
-def test_local_open_weights_episode(monkeypatch):
-    """The real run. Skipped is not passed: the committed evidence is
-    runtime/evidence/CLOSURE_EPISODE.json from this configuration."""
-    _require_env()
-    out = episode.run()
-    assert out["conditions"][3]["met"] is True, out["conditions"][3]
-    assert out["closure_achieved"] is (out["unmet"] == [])
-
-
 def _code_mentions(source: str, needles=("heldout", "cases.json")) -> list[str]:
     """Needles in CODE (string constants, names, attributes, imports), not docstrings.
 

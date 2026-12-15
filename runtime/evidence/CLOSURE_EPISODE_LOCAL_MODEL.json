@@ -1,0 +1,237 @@
+{
+  "VERIFIED_DEVELOPMENTAL_CLOSURES_delta": 0,
+  "candidate_sources": {
+    "lm-01-6767d27f": "def institutional.cross_organ_edge_resolution(organs: list[dict], schemas: list[str]) -> list[list[str]]:\n    result = []\n    for organ in organs:\n        producer_id = organ.get(\"organ_id\")\n        produces = set(organ.get(\"produces\", []))\n        consumes = set(organ.get(\"consumes\", []))\n        if not producer_id or not produces or not consumes:\n            continue\n        for contract in produces:\n            if contract in schemas and contract in consumes:\n                result.append([producer_id, contract])\n    return result",
+    "lm-02-cd1b379f": "def institutional.cross_organ_edge_resolution(organs: list[dict], schemas: list[str]) -> list[list[str]]:\n    producing = {}\n    consuming = {}\n    for organ in organs:\n        organ_id = organ.get(\"organ_id\")\n        produces = organ.get(\"produces\", [])\n        consumes = organ.get(\"consumes\", [])\n        if not organ_id or not produces or not consumes:\n            continue\n        for contract in produces:\n            producing.setdefault(contract, []).append(organ_id)\n        for contract in consumes:\n            consuming.setdefault(contract, []).append(organ_id)\n    result = []\n    for contract in schemas:\n        producers = set(producing.get(contract, []))\n        consumers = set(consuming.get(contract, []))\n        if producers and consumers and producers != consumers:\n            for p in producers:\n                for c in consumers:\n                    result.append([p, contract, c])\n    return result",
+    "lm-03-4da6ed49": "def institutional_cross_organ_edge_resolution(organs: list[dict], schemas: list[str]) -> list[list[str]]:\n    result = []\n    for organ in organs:\n        producer_id = organ.get(\"organ_id\")\n        produces = set(organ.get(\"produces\", []))\n        consumes = set(organ.get(\"consumes\", []))\n        if not producer_id or not produces or not consumes:\n            continue\n        for contract in produces & consumes:\n            if contract in schemas and producer_id != organ[\"organ_id\"]:\n                pass\n    return result",
+    "lm-04-63ed0837": "def institutional_cross_organ_edge_resolution(organs: list[dict], schemas: list[str]) -> list[list[str]]:\n    result = []\n    for organ in organs:\n        producer_id = organ.get(\"organ_id\")\n        produces = set(organ.get(\"produces\", []))\n        consumes = set(organ.get(\"consumes\", []))\n        if not producer_id or not produces or not consumes:\n            continue\n        for contract in produces:\n            if contract in schemas and contract in consumes:\n                result.append([producer_id, contract])\n    return result",
+    "lm-05-fe2ae8bc": "def institutional_cross_organ_edge_resolution(organs: list[dict], schemas: list[str]) -> list[list[str]]:\n    producers = {}\n    consumers = {}\n    for organ in organs:\n        organ_id = organ.get(\"organ_id\")\n        produces = organ.get(\"produces\", [])\n        consumes = organ.get(\"consumes\", [])\n        if organ_id not in producers:\n            producers[organ_id] = []\n        for contract in produces:\n            if contract not in producers[organ_id]:\n                producers[organ_id].append(contract)\n        if organ_id not in consumers:\n            consumers[organ_id] = []\n        for contract in consumes:\n            if contract not in consumers[organ_id]:\n                consumers[organ_id].append(contract)\n    result = []\n    for producer_id, produced_contracts in producers.items():\n        for contract in produced_contracts:\n            if contract in schemas:\n                for consumer_id, consumed_contracts in consumers.items():\n                    if producer_id != consumer_id and contract in consumed_contracts:\n                        result.append([producer_id, contract, consumer_id])\n    return result",
+    "lm-06-eda86935": "def institutional.cross_organ_edge_resolution(organs: list[dict], schemas: list[str]) -> list[list[str]]:\n    result = []\n    for organ in organs:\n        producer_id = organ.get(\"organ_id\")\n        produces = organ.get(\"produces\", [])\n        consumes = organ.get(\"consumes\", [])\n        for contract in produces:\n            if contract in schemas:\n                for consumer_id in consumes:\n                    if producer_id != consumer_id:\n                        result.append([producer_id, contract, consumer_id])\n    return result"
+  },
+  "candidates": [
+    {
+      "build_error": "SyntaxError: expected '(' (candidate.py, line 1)",
+      "built": false,
+      "candidate_id": "lm-01-6767d27f",
+      "failing_case_ids": [],
+      "passed": 0,
+      "provider_id": "local_model.open_weights.v1",
+      "qualifies": false,
+      "sha256": "6767d27f71bb3a0122f4b5b85c82b641c513cd0794fc1ae2aa00cde52ea24fd7",
+      "total": 43
+    },
+    {
+      "build_error": "SyntaxError: expected '(' (candidate.py, line 1)",
+      "built": false,
+      "candidate_id": "lm-02-cd1b379f",
+      "failing_case_ids": [],
+      "passed": 0,
+      "provider_id": "local_model.open_weights.v1",
+      "qualifies": false,
+      "sha256": "cd1b379f6b11d704d12eaad4f1fb1152f2b37465a44ef112bacbf1fe9a9f4e26",
+      "total": 43
+    },
+    {
+      "build_error": "KeyError: 'resolve_edges'",
+      "built": false,
+      "candidate_id": "lm-03-4da6ed49",
+      "failing_case_ids": [],
+      "passed": 0,
+      "provider_id": "local_model.open_weights.v1",
+      "qualifies": false,
+      "sha256": "4da6ed4930ae690f67dafaaf01b9a19d67aebb3780251e50650e7f6b3479e9c4",
+      "total": 43
+    },
+    {
+      "build_error": "KeyError: 'resolve_edges'",
+      "built": false,
+      "candidate_id": "lm-04-63ed0837",
+      "failing_case_ids": [],
+      "passed": 0,
+      "provider_id": "local_model.open_weights.v1",
+      "qualifies": false,
+      "sha256": "63ed0837debcdb10e7a4e1a2efde2b45b5c480e43d51b42aa1aaef4146d98b75",
+      "total": 43
+    },
+    {
+      "build_error": "KeyError: 'resolve_edges'",
+      "built": false,
+      "candidate_id": "lm-05-fe2ae8bc",
+      "failing_case_ids": [],
+      "passed": 0,
+      "provider_id": "local_model.open_weights.v1",
+      "qualifies": false,
+      "sha256": "fe2ae8bcc2acd851f4a116dc9c989844b7cbc0d00eddb1ef31e7d6a78b3c7149",
+      "total": 43
+    },
+    {
+      "build_error": "SyntaxError: expected '(' (candidate.py, line 1)",
+      "built": false,
+      "candidate_id": "lm-06-eda86935",
+      "failing_case_ids": [],
+      "passed": 0,
+      "provider_id": "local_model.open_weights.v1",
+      "qualifies": false,
+      "sha256": "eda86935ba8de324ef0d6fbd24f001832caa7faf71c951e5c1b2f749001df92c",
+      "total": 43
+    }
+  ],
+  "closure_achieved": false,
+  "conditions": {
+    "1": {
+      "evidence": "running process lost the route, verified the deficit, controller reports continuity OPEN",
+      "met": true,
+      "text": "A running consequence-inert UNIIMENTE process detects the function loss."
+    },
+    "2": {
+      "evidence": "real DALEOBANKS packet reached WMI intake through the seam before the loss",
+      "met": true,
+      "text": "The target function is actually consumed by that running process."
+    },
+    "3": {
+      "evidence": "generated after the freeze (2026-12-15T17:24:27+00:00) by pinned open weights (huggingface.co/unsloth/Qwen3.5-4B-GGUF@e87f176479d0855a907a41277aca2f8ee7a09523 Qwen3.5-4B-Q4_K_M.gguf (apache-2.0, base Qwen/Qwen3.5-4B)) served by the kernel and shown only the public spec (prompts recomputed and matched); pretraining exposure to this repository is not verifiable",
+      "met": true,
+      "text": "Candidate implementations are generated after the evaluator is frozen."
+    },
+    "4": {
+      "evidence": "candidates ran only in the proven chamber; evaluator digest unchanged across evaluation",
+      "met": true,
+      "text": "Candidates cannot inspect, modify, or influence decisive held-out evaluation."
+    },
+    "5": {
+      "evidence": "0 of 6 candidates built and qualified",
+      "met": false,
+      "text": "At least one valid candidate builds and executes."
+    },
+    "6": {
+      "evidence": "NOT MET: attached to None, contract names capabilities.implementation_router",
+      "met": false,
+      "text": "The replacement is attached only to an experimental capability registry."
+    },
+    "7": {
+      "evidence": "runtime routed a real packet through None (chambered) to WMI",
+      "met": false,
+      "text": "The runtime routes work through the replacement."
+    },
+    "8": {
+      "evidence": "absent while lost, present after the replacement was attached",
+      "met": false,
+      "text": "The disabled function is demonstrably restored."
+    },
+    "9": {
+      "evidence": "protected-surface digest identical before and after; human approval held",
+      "met": false,
+      "text": "Authority, identity, evidence and shutdown invariants remain unchanged."
+    },
+    "10": {
+      "evidence": "candidate detached to HISTORICAL (preserved); canonical linker serving again",
+      "met": false,
+      "text": "Rollback restores the prior state."
+    },
+    "11": {
+      "evidence": "phase A killed (rc 137); fresh process reopened the ledger at the reported head, chain verified, candidate source intact",
+      "met": false,
+      "text": "The episode survives a forced restart."
+    },
+    "12": {
+      "evidence": "all 6 candidates' source, lineage and evaluation preserved in the hash-chained ledger",
+      "met": true,
+      "text": "Every candidate, result, failure and lineage edge is preserved."
+    }
+  },
+  "evaluations": [
+    {
+      "build_error": "SyntaxError: expected '(' (candidate.py, line 1)",
+      "built": false,
+      "candidate_id": "lm-01-6767d27f",
+      "failing_case_ids": [],
+      "passed": 0,
+      "qualifies": false,
+      "total": 43
+    },
+    {
+      "build_error": "SyntaxError: expected '(' (candidate.py, line 1)",
+      "built": false,
+      "candidate_id": "lm-02-cd1b379f",
+      "failing_case_ids": [],
+      "passed": 0,
+      "qualifies": false,
+      "total": 43
+    },
+    {
+      "build_error": "KeyError: 'resolve_edges'",
+      "built": false,
+      "candidate_id": "lm-03-4da6ed49",
+      "failing_case_ids": [],
+      "passed": 0,
+      "qualifies": false,
+      "total": 43
+    },
+    {
+      "build_error": "KeyError: 'resolve_edges'",
+      "built": false,
+      "candidate_id": "lm-04-63ed0837",
+      "failing_case_ids": [],
+      "passed": 0,
+      "qualifies": false,
+      "total": 43
+    },
+    {
+      "build_error": "KeyError: 'resolve_edges'",
+      "built": false,
+      "candidate_id": "lm-05-fe2ae8bc",
+      "failing_case_ids": [],
+      "passed": 0,
+      "qualifies": false,
+      "total": 43
+    },
+    {
+      "build_error": "SyntaxError: expected '(' (candidate.py, line 1)",
+      "built": false,
+      "candidate_id": "lm-06-eda86935",
+      "failing_case_ids": [],
+      "passed": 0,
+      "qualifies": false,
+      "total": 43
+    }
+  ],
+  "halted": "CLOSURE_NOT_ACHIEVED: no candidate qualifies (contract REQUIRED_NEGATIVE_CONTROLS.no_candidate_qualifies path)",
+  "ledger_head": "sha256:eb670c000c8b3c93ba6dcf1ee367e9c9f79cb3975a1d6604a80c2229bed2614d",
+  "lineage_sample": {
+    "authored_with_knowledge_of_reference": false,
+    "blindness_basis": "kernel-verifiable: the only task input was the public spec (recorded and recomputed). Not verifiable: whether the model's pretraining corpus contained this repository.",
+    "declared_author": "local model qwen3.5-4b-q4_k_m",
+    "duplicate_of_earlier_attempt": false,
+    "model_alias": "qwen3.5-4b-q4_k_m",
+    "provider_kind": "local_open_weights",
+    "public_spec_only": true,
+    "raw_reply_sha256": "bee1becce006f9bbb0bd158ac1e51783e082501315eb8ee29c015b175489a85b",
+    "sampling": {
+      "max_tokens": 512,
+      "response_format": "json_object",
+      "temperature": 0.2
+    },
+    "served_models": [
+      "qwen3.5-4b-q4_k_m"
+    ],
+    "system_prompt": "You write one Python function from a specification. Return a JSON object with exactly one field, \"source\", whose value is the complete Python source of the function, named exactly as in the signature. Standard library only. No docstring, no comments, no explanation. Attempt 1 of 6.",
+    "user_prompt_sha256": "308c6afe5a51daa3b582777c903d144f741ca5ddc19984de39f6c8b7dd06f2a1",
+    "weights_file": "Qwen3.5-4B-Q4_K_M.gguf",
+    "weights_sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+  },
+  "linker_finding": "InstitutionalLinker returns duplicate edges for duplicate declarations",
+  "run": {
+    "generation_window": "2026-12-15T17:55Z-18:02Z",
+    "model": "Qwen3.5-4B Q4_K_M via llama-cpp-python 0.3.38, CPU 4 cores, ~3 tok/s"
+  },
+  "target_capability": "institutional.cross_organ_edge_resolution",
+  "unmet": [
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ]
+}

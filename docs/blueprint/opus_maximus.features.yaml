@@ -258,7 +258,7 @@ layers:
         impl: [runtime/closure/episode.py, runtime/closure/providers.py, runtime/closure/chambered.py]
         tests: [tests/integration/test_closure_episode.py]
         negative_controls: [tests/integration/test_closure_episode.py]
-        next: A candidate provider blind to the reference (condition 3).
+        next: A blind generator strong enough to qualify (local 4B met 3, built nothing).
         blocker: founder
       - id: evaluator_sovereignty
         effect: Candidates cannot read, alter or influence their examiner.
@@ -276,7 +276,7 @@ layers:
         impl: [runtime/closure/episode.py, runtime/contract.py]
         tests: [tests/integration/test_closure_episode.py, tests/unit/test_runtime_contract_frozen.py]
         negative_controls: [tests/integration/test_closure_episode.py]
-        next: Conditions 3 and 6 (blind provider; frozen-contract amendment for the experimental registry).
+        next: Conditions 3 and 5 from the same generator (blind model that also qualifies).
         blocker: founder
       - id: grow_an_organ
         effect: A recurring deficit becomes a bounded, contracted, shut-downable subsystem.
@@ -456,7 +456,7 @@ layers:
         impl: [runtime/closure/episode.py]
         tests: [tests/integration/test_closure_episode.py]
         negative_controls: [tests/integration/test_closure_episode.py]
-        next: Conditions 3 and 6.
+        next: Conditions 3 and 5 from the same generator.
         blocker: founder
       - id: closure_institutional
         effect: A governance decision is made, enforced and audited end to end.

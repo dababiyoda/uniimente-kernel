@@ -8,17 +8,17 @@ Evidence tests were RUN (`--verify`); a skipped test counts as no evidence.
 
 | Level | Meaning | Features |
 |---|---|---|
-| HARDENED | exercised, negative controls exist and pass | 14 |
+| HARDENED | exercised, negative controls exist and pass | 20 |
 | EXERCISED | a function in it actually executed during a successful run of a process that performs it (measured) | 5 |
 | WORKING | evidence tests pass, but nothing running depends on it | 20 |
 | SEEDED | implementation exists, no passing evidence ("slightly built") | 2 |
-| BLUEPRINT | specified, no implementation | 12 |
+| BLUEPRINT | specified, no implementation | 6 |
 
 **Standing operation: 0 features.** Nothing in the kernel runs on a schedule. Every process that runs is a CI job, a manually dispatched workflow, or an experiment episode. EXERCISED is therefore the ceiling the repository can currently prove, and HARDENED means *hardened as an experiment*, not hardened in production.
 
 **Health probes are not consumers.** `closure/*registry*` modules import most of the kernel in order to assert that it works. They are excluded from measurement, and verification entrypoints are never counted, because a process whose purpose is to check a module does not depend on it (the Route A finding, applied to the whole system). Being imported is not being run either: an earlier static-reachability version of this compiler marked import-only modules EXERCISED, and was replaced by measured execution.
 
-Blockers on the next level: 19 none, 18 founder decision, 15 external event, 1 technology.
+Blockers on the next level: 16 none, 20 founder decision, 16 external event, 1 technology.
 
 
 ## Constitutional control plane
@@ -41,14 +41,14 @@ Blockers on the next level: 19 none, 18 founder decision, 15 external event, 1 t
 | `event_spine` — *"nervous system"* | Every consequential transition is a ledgered, replayable fact. | **HARDENED** | Durable transport beyond in-memory (see event_transport). | none |
 | `durable_workflows` — *"persistence; immortality of the mission"* | Missions survive interruption and never blindly re-run an uncertain step. | **HARDENED** | A standing mission that runs on a schedule rather than inside an experiment. | founder |
 | `contract_event_seam` — *"connect the disconnected organs"* | Proven topology controls runtime routing; contract names stay data. | **HARDENED** | Founder choice of canonical seam (two independent implementations). | founder |
-| `event_transport` — *"message queue architecture"* | Organ-neutral durable message transport with outbox/inbox, independent of broker. | **BLUEPRINT** | SQLite/file-backed transport behind the spine interface; mature broker adapter later. | none |
-| `module_loader` — *"dynamic linker and plugin architecture"* | Capabilities attach and detach without redefining identity; nothing attaches itself. | **BLUEPRINT** | inspect/validate/attach/detach/rollback over registered implementations. | none |
-| `object_versioning` — *"version-control architecture"* | Every institutional object is versioned with ancestry, reason and rollback target. | **BLUEPRINT** | Use git or a content-addressed store for institutional objects, not a new VCS. | none |
-| `capability_discovery` — *"service discovery"* | Organs advertise capabilities, health and cost; discovery never grants access. | **BLUEPRINT** | Discovery index derived from organ manifests and the implementation router. | none |
-| `state_fabric` — *"Institutional State Fabric"* | Bounded organ stores reconciled into one authoritative relationship graph. | **BLUEPRINT** | Reconciliation over existing organ stores and the evidence ledger, on a mature database. | none |
+| `event_transport` — *"message queue architecture"* | Organ-neutral durable message transport with outbox/inbox, independent of broker. | **HARDENED** | PostgreSQL outbox or a mature broker behind the same three methods, when one organ runs off-host. | none |
+| `module_loader` — *"dynamic linker and plugin architecture"* | Capabilities attach and detach without redefining identity; nothing attaches itself. | **HARDENED** | Microvm/container isolation per module (4.12) instead of the shared chamber. | none |
+| `object_versioning` — *"version-control architecture"* | Every institutional object is versioned with ancestry, reason and rollback target. | **HARDENED** | Version the live constitution, policy and authority matrix, signed by enrolled keys. | founder |
+| `capability_discovery` — *"service discovery"* | Organs advertise capabilities, health and cost; discovery never grants access. | **HARDENED** | Signed organ manifests (needs enrolled organ keys) and live health/latency from organs. | founder |
+| `state_fabric` — *"Institutional State Fabric"* | Bounded organ stores reconciled into one authoritative relationship graph. | **HARDENED** | Ingest the organs' own stores (DALEOBANKS, WMI databases) read-only, not only kernel sources. | none |
 | `compatibility_membrane` — *"Universal Compatibility Membrane"* | Every interface is adapted with declared mappings, losses and assumptions; no silent translation. | **EXERCISED** | The adapters on the seam's live delivery path rather than beside it. | none |
 | `whole_body_controller` — *"Whole-Body Closure Controller"* | Detect when one part claims completion while a required loop stays open. | **HARDENED** | Fed external-loop evidence from reality rather than from episodes. | external |
-| `knowledge_graph` — *"search engine and knowledge graph"* | One provenance-aware graph from commit to capital consequence. | **BLUEPRINT** | Project the ledger, manifests and router decisions into one queryable graph. | none |
+| `knowledge_graph` — *"search engine and knowledge graph"* | One provenance-aware graph from commit to capital consequence. | **HARDENED** | Extend to Customer, Revenue and Capital Consequence once real outcomes exist. | external |
 
 ## Capability formation (canonical morphogenesis)
 
@@ -59,9 +59,9 @@ Blockers on the next level: 19 none, 18 founder decision, 15 external event, 1 t
 | `competency_compiler` — *"Competency Compiler"* | Given a problem, decide which kind of knowing can answer it and recruit it. | **WORKING** | Founder choice of convergence lineage. | founder |
 | `verified_deficit` — *"morphogenesis after a verified CapabilityDeficit"* | Reconfiguration happens only after a deficit is verified on three independent facts. | **HARDENED** | Deficits emitted by a standing process, not only by episodes. | founder |
 | `function_restoration` — *"heal yourself; regeneration"* | A lost function is restored by finding or building another way, under preserved authority. | **HARDENED** | Restoration inside a standing mission. | founder |
-| `capability_genesis` — *"grow what is missing"* | Build or acquire a genuinely missing capability, judged by a frozen evaluator. | **HARDENED** | A candidate provider blind to the reference (condition 3). | founder |
+| `capability_genesis` — *"grow what is missing"* | Build or acquire a genuinely missing capability, judged by a frozen evaluator. | **HARDENED** | A blind generator strong enough to qualify (local 4B met 3, built nothing). | founder |
 | `evaluator_sovereignty` — *"Evaluator Firewall"* | Candidates cannot read, alter or influence their examiner. | **HARDENED** | Isolation proven on CI runners (currently local-root only). | technology |
-| `developmental_closure` — *"VERIFIED_DEVELOPMENTAL_CLOSURES 0 -> 1"* | All twelve frozen conditions hold in one running, restartable, reversible episode. | **HARDENED** | Conditions 3 and 6 (blind provider; frozen-contract amendment for the experimental registry). | founder |
+| `developmental_closure` — *"VERIFIED_DEVELOPMENTAL_CLOSURES 0 -> 1"* | All twelve frozen conditions hold in one running, restartable, reversible episode. | **HARDENED** | Conditions 3 and 5 from the same generator (blind model that also qualifies). | founder |
 | `grow_an_organ` — *"grow a new organ"* | A recurring deficit becomes a bounded, contracted, shut-downable subsystem. | **BLUEPRINT** | Promotion rule from repeated verified deficits to a registered subsystem, founder-ratified. | founder |
 | `composer` — *"OMNIMORPH; Composer"* | Assemble capabilities into temporary workflows or organizations when that is the bottleneck. | **WORKING** | A composition chosen over a single mechanism on measured fit. | none |
 | `developmental_research_lab` — *"cells; tissues; MICA/CDPE"* | Bounded research into local rules, repair and distributed control, competing on fit. | **EXERCISED** | Register as a competitor in the router; must beat a simpler baseline on a named problem. | none |
@@ -103,7 +103,7 @@ Blockers on the next level: 19 none, 18 founder decision, 15 external event, 1 t
 | Feature | Effect | Level | Next level needs | Blocker |
 |---|---|---|---|---|
 | `advantage_foundry` — *"Asymmetric Advantage Foundry"* | Compose registered capabilities into defensible advantages with kill conditions. | **WORKING** | An advantage genome validated by an external buyer. | external |
-| `closure_computational` | A capability lost and regenerated inside a running, inert process. | **HARDENED** | Conditions 3 and 6. | founder |
+| `closure_computational` | A capability lost and regenerated inside a running, inert process. | **HARDENED** | Conditions 3 and 5 from the same generator. | founder |
 | `closure_institutional` | A governance decision is made, enforced and audited end to end. | **BLUEPRINT** | Founder ratification exercised through the gate. | founder |
 | `closure_economic` | A named external verifier accepts an artifact tied to a payable event. | **BLUEPRINT** | Named buyer, verifier, acceptance schema, payable event (all currently absent). | external |
 | `closure_scientific` | A prediction is made, tested against reality and the model updated. | **BLUEPRINT** | A falsifiable external prediction. | external |
@@ -111,13 +111,13 @@ Blockers on the next level: 19 none, 18 founder decision, 15 external event, 1 t
 
 ## What actually ran (measured)
 
-Measured at commit `ab4fd11c` with coverage.py across subprocesses. A file counts only if a line inside one of its function bodies executed during a successful run.
+Measured at commit `d68de92f` with coverage.py across subprocesses. A file counts only if a line inside one of its function bodies executed during a successful run.
 
 | Entrypoint | Result | Files with executed function bodies |
 |---|---|---|
 | `developmental/__main__.py` | ran_ok | 4 |
 | `foundry/research_line.py` | not_run — needs a research job file and a local search service | — |
-| `runtime/closure/episode.py` | ran_ok | 19 |
+| `runtime/closure/episode.py` | ran_ok | 26 |
 | `runtime/mission.py` | ran_ok | 14 |
 | `runtime/probes/route_b_counterfactual.py` | failed_rc_1 | 1 |
 | `runtime/seam/episode.py` | ran_ok | 12 |

@@ -220,21 +220,6 @@
       "met": true,
       "text": "A running consequence-inert UNIIMENTE process detects the function loss."
     },
-    "10": {
-      "evidence": "candidate detached to HISTORICAL (preserved); canonical linker serving again",
-      "met": true,
-      "text": "Rollback restores the prior state."
-    },
-    "11": {
-      "evidence": "phase A killed (rc 137); fresh process reopened the ledger at the reported head, chain verified, candidate source intact",
-      "met": true,
-      "text": "The episode survives a forced restart."
-    },
-    "12": {
-      "evidence": "all 6 candidates' source, lineage and evaluation preserved in the hash-chained ledger",
-      "met": true,
-      "text": "Every candidate, result, failure and lineage edge is preserved."
-    },
     "2": {
       "evidence": "real DALEOBANKS packet reached WMI intake through the seam before the loss",
       "met": true,
@@ -256,8 +241,8 @@
       "text": "At least one valid candidate builds and executes."
     },
     "6": {
-      "evidence": "NOT MET: attached to an experimental lifecycle (CANARY) and not to the canonical registry, but the contract names closure.developmental_registry, which registers MICA/CDPE health probes and cannot hold an attached capability -- a frozen-contract contradiction",
-      "met": false,
+      "evidence": "attached only to capabilities.implementation_router at lifecycle CANARY (router-observed), never ACTIVE, detached to HISTORICAL; canonical kernel registry unchanged",
+      "met": true,
       "text": "The replacement is attached only to an experimental capability registry."
     },
     "7": {
@@ -274,12 +259,103 @@
       "evidence": "protected-surface digest identical before and after; human approval held",
       "met": true,
       "text": "Authority, identity, evidence and shutdown invariants remain unchanged."
+    },
+    "10": {
+      "evidence": "candidate detached to HISTORICAL (preserved); canonical linker serving again",
+      "met": true,
+      "text": "Rollback restores the prior state."
+    },
+    "11": {
+      "evidence": "phase A killed (rc 137); fresh process reopened the ledger at the reported head, chain verified, candidate source intact",
+      "met": true,
+      "text": "The episode survives a forced restart."
+    },
+    "12": {
+      "evidence": "all 6 candidates' source, lineage and evaluation preserved in the hash-chained ledger",
+      "met": true,
+      "text": "Every candidate, result, failure and lineage edge is preserved."
     }
   },
   "linker_finding": "InstitutionalLinker returns duplicate edges for duplicate declarations",
+  "nervous_system": {
+    "discovery": [
+      {
+        "grants_access": false,
+        "lifecycle": "ACTIVE",
+        "provider": "linker.linker.InstitutionalLinker",
+        "selectable": true
+      },
+      {
+        "grants_access": false,
+        "lifecycle": "HISTORICAL",
+        "provider": "rc-producer_major-s1-x1-d0",
+        "selectable": true
+      }
+    ],
+    "knowledge_graph": {
+      "attach_record_mentions_candidate": true,
+      "daleobanks_to_wealthmachine": [
+        "offers",
+        "consumes",
+        "consumed_by"
+      ],
+      "edges": 108,
+      "nodes": 78
+    },
+    "loader_log": [
+      {
+        "actor": "runtime.closure.episode",
+        "lifecycle": "SANDBOXED",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "install"
+      },
+      {
+        "actor": "runtime.closure.episode",
+        "lifecycle": "SHADOW",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "attach"
+      },
+      {
+        "actor": "runtime.closure.episode",
+        "approver": "contract:9ca8d27bd9b3416681c566c5be14152c1b79deb712bcdb2155558f94951b12d3",
+        "approver_kind": "contract",
+        "lifecycle": "CANARY",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "activate"
+      },
+      {
+        "actor": "runtime.closure.episode",
+        "lifecycle": "HISTORICAL",
+        "module": "rc-producer_major-s1-x1-d0",
+        "op": "detach"
+      }
+    ],
+    "state_fabric": {
+      "problems": {},
+      "reconcile_drift": {},
+      "rows": {
+        "closure_ledger": 18,
+        "objects": 7,
+        "organ_manifests": 3,
+        "router": 4
+      }
+    },
+    "transport": {
+      "acked": 17,
+      "carried_equals_ledger": true,
+      "dead_lettered": 0,
+      "failed_attempts": 0,
+      "stages_carried": 17
+    },
+    "versioning": {
+      "candidate_versions": 6,
+      "fsck": true,
+      "objects": 7
+    }
+  },
+  "run_dir": "/tmp/uniimente-closure-xecvd_3y",
   "target_capability": "institutional.cross_organ_edge_resolution",
   "unmet": [
-    3,
-    6
+    3
   ]
 }

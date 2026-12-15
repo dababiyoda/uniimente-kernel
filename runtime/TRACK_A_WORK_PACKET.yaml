@@ -72,11 +72,12 @@ p3_route_b:
   source_revisions_verified: true
 
 next_action: >-
-  Before writing P4 candidate or evaluator code, inspect the complete evaluator,
-  experimental registry, closure controller, and planning authority already on
-  this branch. Define the held-out evaluator hashes, liveness controls, and exact
-  candidate-builder boundary without changing runtime/contract.py. Preserve P3
-  as sandbox routing evidence and keep the closure count at zero.
+  Condition 3 and 5 must hold for the same generator. Options for the founder:
+  a stronger local open-weights model (larger Qwen or a code model, pinned by
+  published sha256, same blind-prompt rules; CPU time grows with size), more
+  attempts per episode within RESOURCE_CEILINGS, or a commissioned coding agent
+  if the ruling is extended to it. Do not edit the public spec to steer the
+  model, and do not repair candidates.
 
 protected_invariants:
   - "PR #66 remains immutable at a6f14d3"
@@ -90,6 +91,8 @@ protected_invariants:
 
 evidence_paths:
   frozen_contract: runtime/contract.py
+  closure_episode_local_model: runtime/evidence/CLOSURE_EPISODE_LOCAL_MODEL.json
+  nervous_system: runtime/closure/nervous.py
   isolation_proof: runtime/evaluator/isolation.py
   p3_inspection: runtime/P3_INSPECTION.md
   p3_router: runtime/contract_events.py
@@ -168,32 +171,44 @@ founder_clarification_2026_09_09:
     Track-A artifact frames it as live.
 
 closure_episode_2026_12_15:
-  verdict: "10 of 12 conditions MET; 3 and 6 UNMET; closure_achieved false; delta 0"
+  verdict: >-
+    Closure 0. Two runs, each failing on exactly one side. Baseline
+    (recombination grammar): 11 of 12, only condition 3 unmet. Local open
+    weights (Qwen3.5-4B Q4_K_M, pinned HuggingFace sha256, shown only the
+    public spec): condition 3 MET with kernel-checkable blindness; no candidate
+    builds, so 5 and everything downstream of attachment (6-11) are unmet.
+    No closure claimed; delta 0.
   how_it_runs: >-
     Two OS processes. Phase A consumes the function, loses it, verifies the
     deficit, consults the whole-body controller, confirms the evaluator frozen,
-    requests 6 candidates, judges each in the chamber, attaches the one
-    qualifier at lifecycle CANARY, then dies by os._exit(137). Phase B reopens
-    the ledger at the head phase A reported, routes a real packet through the
-    chambered candidate to WMI, verifies restoration, rolls back.
-  condition_3_unmet: >-
-    Candidates were generated after the freeze, by a recombination grammar this
-    session authored while knowing the reference linker. That is selection among
-    prewritten candidates in substance. Needs a provider blind to the reference
-    (a commissioned coding agent, a local model, or another session given only
-    runtime/closure/spec.py) dropped into UNIIMENTE_CANDIDATE_DIR with an
-    explicit named declaration.
-  condition_6_unmet_frozen_contract_contradiction: >-
-    REQUIRED_EXISTING_COMPONENTS names closure.developmental_registry as the
-    experimental registry. It is the MICA/CDPE five-closure health-probe
-    extension and cannot hold an attached capability. The candidate was attached
-    at lifecycle CANARY in capabilities/implementation_router and not to the
-    canonical registry, but that is not the named component. Amending the frozen
-    contract is a founder decision.
+    requests 6 candidates, judges each in the chamber, attaches the qualifier
+    through the module loader (install, SHADOW, CANARY on the ratified
+    contract's authority), then dies by os._exit(137). Phase B reopens the
+    ledger at the head phase A reported, routes a real packet through the
+    chambered candidate to WMI, verifies restoration, detaches to HISTORICAL.
+    A third process consumes the stage events over the SQLite transport,
+    versions candidates and contract in git, materializes the fabric,
+    reconciles (no drift), projects the graph and queries discovery.
+  founder_rulings_2026_12_15:
+    condition_6: >-
+      AMENDMENT 1 to runtime/contract.py: experimental_registry is the
+      implementation router's CANARY lifecycle. Hash 408b197e -> 9ca8d27b,
+      visible in the diff. Condition 6 now MET from router-observed lifecycles.
+    condition_3: >-
+      The counting source is a local open-source model. LocalModelProvider
+      serves pinned weights the kernel hashes itself; the adjudicator
+      recomputes prompts. Directory attestations are recorded, never counted.
+    six_components: built (4.4, 4.5, 4.6, 4.9, 4.10, 4.15), commodity-first.
+    p3_seam: keep both implementations for now.
+  local_model_negative_result: >-
+    Qwen3.5-4B named the function after the capability id (dotted name:
+    SyntaxError in 3 of 6; renamed in the other 3) and most logic was wrong
+    (two-field edges, self-loops). The kernel does not rename or repair
+    candidates: that would supply the answer. Evidence:
+    runtime/evidence/CLOSURE_EPISODE_LOCAL_MODEL.json.
   negative_controls: >-
     All six contract REQUIRED_NEGATIVE_CONTROLS fire against real episode
-    machinery, and an instrument test proves condition 3 is passable on the
-    right evidence, so its refusal is not a hardcoded False.
+    machinery; tamper tests prove blindness is recomputed, not trusted.
   linker_finding: >-
     InstitutionalLinker returns the same Edge twice when a manifest declares a
     contract twice. Confirmed by execution; recorded, not fixed.

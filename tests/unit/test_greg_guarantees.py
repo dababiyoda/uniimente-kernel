@@ -14,7 +14,7 @@ import pytest
 from greg import guarantees
 from greg.body import status
 from greg.missions import MissionError, validate_mission
-from greg.templates import human_work
+from greg.templates import human_work, one_machine
 from tests.greg_fixtures import drop, make_body, mission, note_check, signed, workspace, write_strategy
 
 
@@ -49,7 +49,7 @@ def test_each_effect_is_enforced_when_the_cone_forbids_it(tmp_path):
 @pytest.mark.parametrize("unacceptable,kw,basis", [
     ("contacting anyone", {"ceiling": "external_contact"}, "admits external contact"),
     ("network fetches", {"capabilities": ("fs.read", "http.get")}, "http.get"),
-    ("any purchase", {"budget": 5}, "budget_usd is 5"),
+    ("any spending", {"budget": 5}, "budget_usd is 5"),
 ])
 def test_each_contradiction_names_the_cone_field_that_permits_it(tmp_path, unacceptable, kw, basis):
     [record] = guarantees.contradictions(spec(tmp_path, unacceptable=[unacceptable], **kw))
@@ -62,10 +62,21 @@ def test_a_negated_constraint_is_checked_and_a_positive_one_is_advisory(tmp_path
     s = spec(tmp_path, constraints=["nothing is sent, published or paid", "keep the tone calm"])
     records = {r["text"]: r for r in guarantees.classify(validate_mission(s))}
     assert records["nothing is sent, published or paid"]["status"] == "ENFORCED"
-    assert set(records["nothing is sent, published or paid"]["categories"]) == {"contact", "spend"}
+    assert set(records["nothing is sent, published or paid"]["categories"]) == {"contact", "pay"}
     assert records["keep the tone calm"]["status"] == "ADVISORY"
     with pytest.raises(MissionError, match="constraints entry"):
-        validate_mission(spec(tmp_path, constraints=["nothing is paid"], budget=3))
+        validate_mission(spec(tmp_path, constraints=["nothing is spent"], budget=3))
+
+
+def test_a_compute_budget_is_not_a_payment(tmp_path):
+    """A cone never reaches financial, so its budget is metered compute and worker spend: "nothing is paid" holds,
+    and "any purchase" is enforced; "spending" words still meet the budget."""
+    [record] = guarantees.classify(validate_mission(spec(tmp_path, constraints=["nothing is paid"], budget=3)))
+    assert record["status"] == "ENFORCED" and "below financial" in record["basis"]
+    [purchase] = guarantees.classify(validate_mission(spec(tmp_path, unacceptable=["any purchase"], budget=5)))
+    assert purchase["status"] == "ENFORCED"
+    with pytest.raises(MissionError, match="budget_usd is 3"):
+        validate_mission(spec(tmp_path, constraints=["no spending"], budget=3))
 
 
 def test_words_the_cone_cannot_express_stay_advisory_never_enforced(tmp_path):
@@ -81,6 +92,14 @@ def test_the_shipped_templates_carry_no_contradiction(tmp_path):
     work = validate_mission(human_work(function="professional.legal_review", purpose="Review my lease",
                                        workspace_root=tmp_path))
     assert not guarantees.contradictions(work)
+    # The one-machine mission says "nothing is sent, published, merged or paid" under a $0.05 worker budget
+    # (CI job 8 refused it at 2484e8fe): the budget is metered worker spend, not a payment.
+    organs = {k: str(tmp_path) for k in ("daleobanks_root", "daleobanks_python", "wealthmachine_root",
+                                         "wealthmachine_python")}
+    machine = one_machine(problem_id="p", data={}, sandbox_repo=str(tmp_path), organs=organs, seed="s",
+                          workspace_root=tmp_path)
+    assert machine["light_cone"]["budget_usd"] > 0
+    assert not guarantees.contradictions(machine), guarantees.contradictions(machine)
 
 
 def test_status_shows_each_entrys_class(tmp_path):

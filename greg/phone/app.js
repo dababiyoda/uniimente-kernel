@@ -77,7 +77,7 @@ function renderDecisions(list) {
 }
 
 // A question is a signed read: the words are in the signed path, and the answer cites the records it rests on.
-async function askQuestion() {
+async function askQuestion(spoken) {
   const text = $("question").value.trim();
   if (!text) return;
   const box = $("answer");
@@ -91,9 +91,88 @@ async function askQuestion() {
     if (!out.known) card.append(el("p", "Evidence that would answer it: " + out.evidence_needed, "muted"));
     for (const q of out.you_can_ask || []) card.append(el("p", "• " + q, "muted"));
     box.replaceChildren(card);
+    if (spoken === true) speakAnswer(out.answer.map((s) => s.text).join(" "));
   } catch (e) {
     box.replaceChildren(el("p", "Not answered: " + e.message, "muted"));
   }
+}
+
+// Voice is a way to type and to listen, nothing more: a spoken question fills the question box and asks it (a
+// signed read), and the answer is read aloud. Voice never sends a command. Speech stays on the phone: recognition
+// runs only where the browser itself confirms on-device processing (SpeechRecognition.processLocally), never on a
+// recognizer that may send audio to a speech service, and answers are read only in voices marked localService.
+function speechLang() { return (document.documentElement && document.documentElement.lang) || "en"; }
+function onDevice() { return { langs: [speechLang()], processLocally: true }; }
+
+function voiceNote(text) { $("voice").textContent = "Voice: " + text; }
+
+// Chrome may expose the recognizer only under its prefixed name; either name qualifies only with the on-device API.
+function onDeviceRecognizer() {
+  const R = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  if (!R || !("processLocally" in R.prototype)) return null;   // available() is asked below; a throw leaves voice off
+  return R;
+}
+
+async function setupVoice() {
+  const R = onDeviceRecognizer();
+  $("speak").disabled = true;
+  $("install-speech").hidden = true;
+  if (!R) { voiceNote("off. This browser cannot promise to keep speech on the phone, so it is never sent anywhere to be recognised."); return; }
+  let state;
+  try { state = await R.available(onDevice()); } catch (e) { voiceNote("off (" + e.message + ")."); return; }
+  if (state === "available") {
+    $("speak").disabled = false;
+    voiceNote("on. Speech is recognised on this phone; GREG receives only the question's words, signed.");
+  } else if (state === "downloadable" || state === "downloading") {
+    $("install-speech").hidden = false;
+    voiceNote("off until this phone installs its on-device speech pack for " + speechLang() + ".");
+  } else {
+    voiceNote("off. On-device speech for " + speechLang() + " is " + state + " here.");
+  }
+}
+
+async function installSpeech() {
+  const R = onDeviceRecognizer();
+  if (!R || typeof R.install !== "function") return setupVoice();
+  voiceNote("installing the on-device speech pack…");
+  try { await R.install(onDevice()); } catch (e) { voiceNote("install failed (" + e.message + ")."); return; }
+  await setupVoice();
+}
+
+function listen() {
+  const R = onDeviceRecognizer();
+  if (!R) return setupVoice();
+  const rec = new R();
+  rec.lang = speechLang();
+  rec.processLocally = true;
+  if (rec.processLocally !== true) { voiceNote("off. This browser would not keep this recognition on the phone."); return; }
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  rec.onresult = (e) => {
+    const words = e.results[0][0].transcript;
+    $("question").value = words;
+    askQuestion(true);
+  };
+  rec.onerror = (e) => voiceNote("stopped (" + e.error + ").");
+  voiceNote("listening on this phone…");
+  rec.start();
+}
+
+function localVoice() {
+  const synth = globalThis.speechSynthesis;
+  if (!synth) return null;
+  const base = speechLang().toLowerCase().split("-")[0];
+  const local = synth.getVoices().filter((v) => v.localService === true && (v.lang || "").toLowerCase().split("-")[0] === base);
+  return local.find((v) => v.default) || local[0] || null;
+}
+
+function speakAnswer(text) {
+  const voice = localVoice();
+  if (!voice) { voiceNote("the answer is on screen; this phone has no on-device voice to read it aloud."); return; }
+  const say = new SpeechSynthesisUtterance(text);
+  say.voice = voice;
+  say.lang = voice.lang;
+  globalThis.speechSynthesis.speak(say);
 }
 
 async function refresh() {
@@ -144,7 +223,10 @@ async function main() {
   $("resume").onclick = () => send("BODY_RESUME", {});
   $("stop").onclick = () => { if (confirm("Stop GREG? It stays stopped until someone at the body's computer runs greg start.")) send("BODY_STOP", {}); };
   $("refresh").onclick = refresh;
-  $("ask").onclick = askQuestion;
+  $("ask").onclick = () => askQuestion(false);
+  $("speak").onclick = listen;
+  $("install-speech").onclick = installSpeech;
+  setupVoice();   // not awaited: a slow availability check must not hold the page
   document.body.dataset.ready = "true";
   await refresh();
 }

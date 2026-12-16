@@ -231,14 +231,16 @@
      "id": "R7",
      "obligation": "R7. GREG presents an appropriate founder decision: one compressed, decidable ask at the real boundary, never re-asked while it waits, answerable from a fresh interface, followed by result acceptance.",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): the 'compressed, decidable' clause (the section-60 content contract of the ask) is asserted only on the in-process Body (SANDBOX_VERIFIED) and in greg gravity (UNIT_VERIFIED); the real-process tests show one ask at the boundary, never re-asked, answered from a fresh interface and followed by result acceptance. Body process (BODY_VERIFIED): the console review says 'Must ask you first', and decision.requested has kind APPROVAL naming the exact capability. The ask is not re-escalated across a SIGKILL. Approval comes from a fresh CLI or console process. The console then shows 'Accept result' with the delivered file, and a signed acceptance is recorded as critique.recorded. The section-60 content contract is asserted only on the in-process Body (SANDBOX_VERIFIED): asks.validate/screen, costed options including a no-cost one, uncertainty, and the same content on morning, status and console. greg gravity's screened ask is UNIT_VERIFIED. The phone-surface tests (tests/integration/test_greg_phone_e2e.py, test_greg_phone_asks.py) were not run: playwright and Chromium are absent, so they would skip.",
+     "notes": "Partial (coverage audit 2026-10-15): the 'compressed, decidable' clause (the section-60 content contract of the ask) is asserted only on the in-process Body (SANDBOX_VERIFIED) and in greg gravity (UNIT_VERIFIED); the real-process tests show one ask at the boundary, never re-asked, answered from a fresh interface and followed by result acceptance. Body process (BODY_VERIFIED): the console review says 'Must ask you first', and decision.requested has kind APPROVAL naming the exact capability. The ask is not re-escalated across a SIGKILL. Approval comes from a fresh CLI or console process. The console then shows 'Accept result' with the delivered file, and a signed acceptance is recorded as critique.recorded. The section-60 content contract is asserted only on the in-process Body (SANDBOX_VERIFIED): asks.validate/screen, costed options including a no-cost one, uncertainty, and the same content on morning, status and console. greg gravity's screened ask is UNIT_VERIFIED. Phone surface (BODY_VERIFIED, 2026-12-16, A.G5): under supervisord a real Body and its own `greg serve` run, Chromium runs the phone page with an iPhone 13 profile, and the phone-delegated key (device:iphone) answers the real APPROVAL; the closure appraisal is VERIFIED, the ask is never re-asked, and a tap on the reopened phone stops the body. Chromium stands in for iOS Safari; the founder key is per test. Canonical CI job 11 runs these with GREG_REQUIRE_BROWSER=1, and they ran here with it (playwright 1.63.0, the pre-installed Chromium). test_greg_phone_asks.py renders the section-60 ask in that page from in-process asks (its transport replaced).",
      "tests": [
       "tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once",
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
       "tests/unit/test_greg_missions.py::test_outside_scope_asks_once_waits_then_follows_founder_decision",
       "tests/unit/test_greg_founder_asks.py::test_a_paid_approval_is_a_full_resource_ask_and_every_surface_shows_its_costs",
-      "tests/unit/test_greg_gravity.py::test_one_turn_reaches_a_founder_decision_with_a_screened_ask_and_gate_proposals"
+      "tests/unit/test_greg_gravity.py::test_one_turn_reaches_a_founder_decision_with_a_screened_ask_and_gate_proposals",
+      "tests/integration/test_greg_phone_e2e.py::test_phone_page_approves_a_real_decision_and_stops_the_body",
+      "tests/integration/test_greg_phone_e2e.py::test_closing_the_phone_after_its_approval_does_not_stall_the_mission"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -247,12 +249,13 @@
      "id": "R8",
      "obligation": "R8. The mission continues correctly after the UI closes: the interface process ends and the body keeps pursuing the goal unattended.",
      "coverage": "covered",
-     "notes": "product_path terminates the console right after signing (ui.terminate(); ui = None). The supervised body then reaches the approval boundary on its own, and later a new console process reads and accepts the result. The chromebook run closes the console between every step. The supervised and vepmc tests use CLI interface processes that exit immediately. The browser is played by an HTTP client. The phone UI was not run (playwright absent).",
+     "notes": "product_path terminates the console right after signing (ui.terminate(); ui = None). The supervised body then reaches the approval boundary on its own, and later a new console process reads and accepts the result. The chromebook run closes the console between every step. The supervised and vepmc tests use CLI interface processes that exit immediately. The browser is played by an HTTP client. The phone UI (2026-12-16, A.G5): the body is frozen (SIGSTOP) before the phone's approve tap and stays frozen until the page, its browser context and the browser process are closed; at that moment nothing has been answered or appraised and the signed answer waits in the inbox. Resumed, the same supervised Body process applies it with no phone open and reaches a VERIFIED closure; a reopened phone (same profile, same delegated key) then stops it. Chromium stands in for iOS Safari.",
      "tests": [
       "tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once",
       "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
-      "tests/integration/test_greg_vepmc_path.py::test_first_vepmc_path_requires_founder_body_designation"
+      "tests/integration/test_greg_vepmc_path.py::test_first_vepmc_path_requires_founder_body_designation",
+      "tests/integration/test_greg_phone_e2e.py::test_closing_the_phone_after_its_approval_does_not_stall_the_mission"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -313,7 +316,7 @@
     {
      "id": "G5",
      "gap": "G5. The phone decision surface and phone UI close were not exercised in this run.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
      "next": "Install requirements-dev playwright plus Chromium on a runner and add both files to the Mission A command. Assert that the phone-delegated key approves the R7 decision and that closing the page does not stall the mission.",
@@ -347,7 +350,8 @@
       "buildable_around": [
        "All of it. The real-phone part (iOS Safari on Alfonso's phone) is A.G6 and K.G3, not this gap."
       ]
-     }
+     },
+     "closed_by": "tests/integration/test_greg_phone_e2e.py::test_closing_the_phone_after_its_approval_does_not_stall_the_mission (BODY_VERIFIED: supervisord, a real Body process, `greg serve`, Chromium on the phone page with a per-test delegated key; the body is SIGSTOPped across the approve tap and the full close of the phone UI, then reaches a VERIFIED closure with no phone open, and a reopened phone with the same key stops it) and tests/integration/test_greg_phone_e2e.py::test_phone_page_approves_a_real_decision_and_stops_the_body; both cited under A.R7 and A.R8 and run in Canonical CI job 11 with GREG_REQUIRE_BROWSER=1. Chromium stands in for iOS Safari: Alfonso's phone is A.G6 and K.G3."
     },
     {
      "id": "G6",
@@ -1099,7 +1103,7 @@
      "id": "R1a",
      "obligation": "R1a. One authorized (founder-signed) mission contains multiple tasks with typed dependencies; edges are validated at registration (unknown or own source, double binding, cycles, template/type mismatch) and a mistyped or unavailable input holds the dependent task instead of coercing it.",
      "coverage": "partial",
-     "notes": "The Body tests drive a signed MISSION through Body.tick -> MissionEngine._pursue/_bind or pipeline.resolve -> AuthorityOffice.act -> ConsequenceGate, and they assert receipts on the ledger. Every task in these tests is fs.read or fs.write, plus one human task; no dependent task is a worker. The research_post test only checks the template's structure (validate_mission) and never runs it. Registration validation exists only for the signed `bind` syntax (greg/missions.py _validate_bindings/_acyclic_bindings). Inline `$from_action` references are never checked at registration. A probe showed that an inline consumer listed first with no `requires` is accepted, then deadlocks (gap G2). The remaining tests are UNIT_VERIFIED: invalid edges, cycles, bound_value and the pipeline data-only test.",
+     "notes": "The Body tests drive a signed MISSION through Body.tick -> MissionEngine._pursue/_bind or pipeline.resolve -> AuthorityOffice.act -> ConsequenceGate, and they assert receipts on the ledger. Every task in these tests is fs.read or fs.write, plus one human task; no dependent task is a worker. Since 2026-12-16 (D.G10) the research_post template also runs: one signed mission whose tasks span browser.session, a typed `bind` into fs.write, worker.commission, daleobanks.verify, worker.appraise and daleobanks.publish, each held on its producer's check (SANDBOX, in-process Body). Registration validation exists only for the signed `bind` syntax (greg/missions.py _validate_bindings/_acyclic_bindings). Inline `$from_action` references are never checked at registration. A probe showed that an inline consumer listed first with no `requires` is accepted, then deadlocks (gap G2). The remaining tests are UNIT_VERIFIED: invalid edges, cycles, bound_value and the pipeline data-only test.",
      "tests": [
       "tests/unit/test_greg_bindings.py::test_one_signed_mission_composes_two_actions_through_a_receipted_edge",
       "tests/unit/test_greg_bindings.py::test_a_mistyped_input_holds_the_strategy_and_is_never_coerced",
@@ -1109,7 +1113,8 @@
       "tests/unit/test_greg_bindings.py::test_research_post_is_one_mission_with_the_browser_to_worker_edge",
       "tests/integration/test_greg_pipeline.py::test_handoff_survives_body_restart_and_is_appraised",
       "tests/integration/test_greg_pipeline.py::test_binding_is_data_and_cannot_recurse_as_instructions",
-      "tests/unit/test_greg_human_work.py::test_a_human_task_asks_for_a_person_and_other_checks_resume_once_it_is_observed"
+      "tests/unit/test_greg_human_work.py::test_a_human_task_asks_for_a_person_and_other_checks_resume_once_it_is_observed",
+      "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1130,13 +1135,14 @@
      "id": "R2",
      "obligation": "R2. Outputs become subsequent inputs without undocumented manual relay (the consumer reads the producer's retained Gate receipt, not a re-read source or a human copy).",
      "coverage": "partial",
-     "notes": "Strong for fs actions. The source is changed between two Body restarts, and the consumer still writes the retained receipt bytes. input_bindings[0].action_event equals the producer event. The separate appraisal returns VERIFIED. The Gate scope digest equals the resolved content. Not covered: worker-to-worker handoff and browser-to-worker handoff. The latter was relayed by hand in the 2026-10-02 evidence. The 2026-10-07 composition evidence (docs/evidence/greg-composition/2026-10-07) says that relay was removed. That artifact is narrative only: operator test key, no ledger file, not re-runnable here. Coverage also depends on an undocumented convention: an inline $from_action consumer must carry `requires` for its producer's check, or the mission deadlocks silently (G2). 2026-10-15: D3 regressions added (inline handoff without manual relay; no silent stall).",
+     "notes": "Strong for fs actions. The source is changed between two Body restarts, and the consumer still writes the retained receipt bytes. input_bindings[0].action_event equals the producer event. The separate appraisal returns VERIFIED. The Gate scope digest equals the resolved content. Browser-to-worker handoff (2026-12-16, D.G10, SANDBOX): a real Chromium session's receipt is bound (`bind` from operate-browser.extracted, from_receipt asserted) into the mission's facts.json, and the content worker's only input is that file; what the worker read equals what the mission wrote, with no relay. Not covered here: worker-to-worker handoff. The browser-to-worker handoff was relayed by hand in the 2026-10-02 evidence. The 2026-10-07 composition evidence (docs/evidence/greg-composition/2026-10-07) says that relay was removed. That artifact is narrative only: operator test key, no ledger file, not re-runnable here. Coverage also depends on an undocumented convention: an inline $from_action consumer must carry `requires` for its producer's check, or the mission deadlocks silently (G2). 2026-10-15: D3 regressions added (inline handoff without manual relay; no silent stall).",
      "tests": [
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_inline_consumer_listed_first_waits_for_its_producer",
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_inline_consumer_whose_producer_cannot_run_is_a_recorded_ask",
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_inline_reference_to_an_unknown_or_own_action_is_refused_at_registration",
       "tests/integration/test_greg_pipeline.py::test_handoff_survives_body_restart_and_is_appraised",
-      "tests/unit/test_greg_bindings.py::test_one_signed_mission_composes_two_actions_through_a_receipted_edge"
+      "tests/unit/test_greg_bindings.py::test_one_signed_mission_composes_two_actions_through_a_receipted_edge",
+      "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1364,7 +1370,7 @@
     {
      "id": "G10",
      "gap": "G10. The research_post composition (browser -> record-facts -> content worker -> DALEOBANKS verify -> publish request) is only validated structurally. Its multi-stage, cross-capability chain never runs in tests.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
      "next": "Serve a local static HTTP fixture page and use the test_greg_browser.py `web` fixture pattern for operate-browser. Use the scripted double for draft-post and a DALEOBANKS fixture root for daleobanks.verify. Assert that record-facts binds the browser receipt's `extracted` field, the worker's inputs contain the facts.json the mission itself wrote, request-publish stops at one founder decision, and the mission ends with publish_outcome_known. The multi-worker core (G1) does not depend on this.",
@@ -1399,7 +1405,8 @@
       "buildable_around": [
        "All of it."
       ]
-     }
+     },
+     "closed_by": "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome (SANDBOX: in-process Body, per-test key, scripted worker double that drafts only from its inputs; a real Chromium operates a page served on loopback; record-facts binds the browser receipt's `extracted` (from_receipt asserted) into the mission's facts.json; the worker's only input is that file and it read exactly those bytes; DALEOBANKS verify and the Mind's appraisal pass; request-publish is exactly one APPROVAL and never re-asked; after a signed approve DALEOBANKS's disarmed gate ledgers a dry run, publish_outcome_known passes, ACHIEVED, separate appraisal VERIFIED). DALEOBANKS is a fixture root run by the bridge in its own interpreter; where UNIIMENTE_DALEOBANKS_ROOT names a checkout the same test also runs the organ's own code (passed here on DALEOBANKS 667439f). Run in Canonical CI job 11 with GREG_REQUIRE_BROWSER=1."
     }
    ]
   },

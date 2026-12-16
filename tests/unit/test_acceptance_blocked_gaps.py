@@ -84,6 +84,7 @@ def test_a_gap_labelled_buildable_has_no_blocking_component(manifest):
     doc = copy.deepcopy(manifest)
     gap = _gap(doc, "D.G10")
     assert gap["buildable_now"], "D.G10 was reclassified buildable by the 2026-12-15 analysis"
+    gap["state"] = "OPEN"           # the rule binds an open gap; D.G10 itself was closed by building it (2026-12-16)
     gap["dependency_analysis"]["components"].append(
         {"component": "x", "class": "missing_founder_authority", "buildable_now": False, "detail": "x"})
     assert any("labelled buildable now" in p for p in _problems_about(doc, "D.G10"))

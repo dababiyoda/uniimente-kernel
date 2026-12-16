@@ -217,14 +217,14 @@
  "counts": {
   "by_lineage": {
    "#158": 389,
-   "#179": 109,
+   "#179": 110,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 150,
    "canary": 1,
-   "dev": 289,
+   "dev": 290,
    "held-out": 70,
    "review-pilot": 14,
    "train": 9
@@ -236,7 +236,7 @@
    "admission held-out / #179": 44,
    "canary / #158": 1,
    "dev / #158": 243,
-   "dev / #179": 23,
+   "dev / #179": 24,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 38,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 540,
+  "exposures": 541,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -24838,6 +24838,50 @@
     [
      6100,
      6219
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "24751044d293d5fa8b538eb3add707a24b4a408c",
+    "line_commits": [
+     "24751044d293d5fa8b538eb3add707a24b4a408c"
+    ],
+    "lines": [
+     64
+    ],
+    "path": "tests/integration/test_greg_misdeclared_geometry.py",
+    "sha256": "sha256:653d5eca22a59c826abd209b504bc1cf1cf31656d254f8cff36706912a9aad95"
+   },
+   "exposure_commit": "24751044d293d5fa8b538eb3add707a24b4a408c",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:15f9eb46d7b2681d258d433411e665e91d9222cbae4a4bbd0c0b85129968b37c",
+    "commit": "24751044d293d5fa8b538eb3add707a24b4a408c",
+    "delegates": [],
+    "function": "maxflow_instance",
+    "key": "greg.cognition.genomes.flow:maxflow_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.flow",
+    "module_file_sha256": "sha256:c4c30d7925a3ef63da2e537571dfefe7a7ec961dc1957fd3f329ab35d8800007",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/integration/test_greg_misdeclared_geometry.py|dev|-|greg.cognition.genomes.flow:maxflow_instance:64",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.flow:maxflow_instance:64",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     3,
+     3
     ]
    ]
   },

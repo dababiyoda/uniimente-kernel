@@ -503,6 +503,11 @@ def seam_payload(*, organ: str, action: str, resource: str, target: str, content
             "content_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
 
 
+def seam_gate_target(organ: str) -> str:
+    """The Gate target an organ effect must be admitted under: the decision is only for the organ the grant names."""
+    return "organ:" + organ
+
+
 def seam_key_id(public_key) -> str:
     """A stable identifier of the Kernel seam key: sha256 of its raw public bytes."""
     from cryptography.hazmat.primitives import serialization
@@ -539,6 +544,9 @@ def seam_executor(*, ledger, signer, seam_key, ttl_seconds: int = SEAM_DECISION_
             raise CapabilityError("the Commit Witness does not verify under the Kernel signer")
         if witness.payload_hash != sha256_obj(payload) or witness.grant_id != claim["grant_id"]:
             raise CapabilityError("the Commit Witness does not bind this seam payload and grant")
+        if witness.target != seam_gate_target(payload["organ"]):
+            # The Gate's grant names its target; a decision for another organ's seam would outrun that grant.
+            raise CapabilityError("the Gate admitted another target than this seam payload's organ")
         issued = clock()
         body = {"version": SEAM_DECISION_VERSION, "decision": "ALLOW", "decision_id": _decision_id(),
                 "issued_at": _iso(issued), "expires_at": _iso(issued + timedelta(seconds=ttl_seconds)),
@@ -578,11 +586,11 @@ class SeamDecision:
 
 
 def verify_gate_decision(token, *, kernel_public_key, organ: str, action: str, resource: str, target: str,
-                         content: str = "", used: set | None = None, now=None) -> SeamDecision:
+                         content: str = "", used: set, now=None) -> SeamDecision:
     """The organ seam's check, in place of an organ-local grant: allow one effect only when ``token`` is a Kernel
     gate decision, signed by ``kernel_public_key``, for exactly this organ, action, resource, target and text,
-    still in force and not used before. ``used`` is the seam's own set of spent decision ids; a decision allowed
-    here is added to it. Every other outcome is a refusal with its reason; nothing here raises on bad input."""
+    still in force and not used before. ``used`` is the seam's own set of spent decision ids and is required (a
+    seam without one could not refuse a replay); a decision allowed here is added to it. Every other outcome is a refusal with its reason; nothing here raises on bad input."""
     from cryptography.exceptions import InvalidSignature
     from provenance.commit_witness import sha256_obj
     try:
@@ -610,6 +618,8 @@ def verify_gate_decision(token, *, kernel_public_key, organ: str, action: str, r
         return SeamDecision(False, "outside_kernel_decision:" + ",".join(differs), **ids)
     if body.get("payload_hash") != sha256_obj(asked):
         return SeamDecision(False, "payload_hash_mismatch", **ids)
+    if body.get("gate_target") != seam_gate_target(organ):
+        return SeamDecision(False, "gate_target_not_this_organ", **ids)
     try:
         moment = now or datetime.now(timezone.utc)
         if not _parse_iso(body["issued_at"]) <= moment < _parse_iso(body["expires_at"]):
@@ -619,13 +629,14 @@ def verify_gate_decision(token, *, kernel_public_key, organ: str, action: str, r
     decision_id = body.get("decision_id")
     if not isinstance(decision_id, str) or not decision_id:
         return SeamDecision(False, "unreadable_decision", **ids)
-    if used is not None:
-        if decision_id in used:
-            return SeamDecision(False, "decision_already_used", **ids)
-        used.add(decision_id)
+    if not isinstance(used, set):
+        return SeamDecision(False, "no_spent_decision_set", **ids)
+    if decision_id in used:
+        return SeamDecision(False, "decision_already_used", **ids)
+    used.add(decision_id)
     return SeamDecision(True, "kernel_gate_decision", **ids)
 
 
 __all__ = ["DALEOBANKS_STAGE", "PAIR", "REPRODUCIBLE", "SEAM_DECISION_VERSION", "SeamDecision", "TARGET",
-           "WEALTHMACHINE_STAGE", "exchange", "seam_executor", "seam_key_id", "seam_payload", "status", "trace_for",
+           "WEALTHMACHINE_STAGE", "exchange", "seam_executor", "seam_gate_target", "seam_key_id", "seam_payload", "status", "trace_for",
            "verify_gate_decision"]

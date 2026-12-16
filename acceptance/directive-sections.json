@@ -4313,6 +4313,8 @@
       "tests/unit/test_organ_gate_decision.py::test_a_kernel_gate_decision_allows_exactly_its_one_effect_at_the_organ_seam",
       "tests/unit/test_organ_gate_decision.py::test_the_seam_refuses_any_effect_outside_the_kernel_decision",
       "tests/unit/test_organ_gate_decision.py::test_an_organ_cannot_mint_or_alter_a_kernel_decision",
+      "tests/unit/test_organ_gate_decision.py::test_a_seam_without_a_spent_set_refuses_rather_than_allowing_replays",
+      "tests/unit/test_organ_gate_decision.py::test_a_decision_never_reaches_an_organ_the_gate_target_does_not_name",
       "tests/unit/test_organ_gate_decision.py::test_a_decision_is_in_force_only_for_its_bounded_window",
       "tests/unit/test_organ_gate_decision.py::test_no_decision_exists_without_the_kernel_gate_having_admitted_the_effect",
       "tests/unit/test_organ_gate_decision.py::test_a_witness_under_another_kernel_signer_is_not_attested",

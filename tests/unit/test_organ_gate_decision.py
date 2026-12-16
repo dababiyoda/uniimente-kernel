@@ -20,7 +20,7 @@ from greg.capabilities import CapabilityError
 from identity.machine_passport import PassportRegistry
 from policy.consequence_gate import ConsequenceGate
 from policy.engine import Proposal
-from provenance.commit_witness import WitnessSigner
+from provenance.commit_witness import WitnessSigner, sha256_obj
 from provenance.ledger import EvidenceLedger
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -68,6 +68,7 @@ def _verify(kernel, token, **overrides):
     asked = {**EFFECT, **overrides}
     kw = {k: asked.pop(k) for k in ("used", "now", "kernel_public_key") if k in asked}
     kw.setdefault("kernel_public_key", kernel["seam_key"].public_key())
+    kw.setdefault("used", set())
     return organs.verify_gate_decision(token, **asked, **kw)
 
 
@@ -121,6 +122,32 @@ def test_an_organ_cannot_mint_or_alter_a_kernel_decision(kernel):
                  {"decision": token["decision"], "signature": "not-hex"}):
         refused = _verify(kernel, junk)
         assert not refused.allowed and refused.reason == "unreadable_decision", junk
+
+
+def test_a_seam_without_a_spent_set_refuses_rather_than_allowing_replays(kernel):
+    token = _receipted_decision(kernel, _decide(kernel))
+    with pytest.raises(TypeError):
+        organs.verify_gate_decision(token, kernel_public_key=kernel["seam_key"].public_key(), **EFFECT)
+    assert _verify(kernel, token, used=None).reason == "no_spent_decision_set"
+    assert _verify(kernel, token, used=[]).reason == "no_spent_decision_set"
+
+
+def test_a_decision_never_reaches_an_organ_the_gate_target_does_not_name(kernel):
+    # The grant and witness name organ:daleobanks; a payload naming another organ is refused at the executor.
+    elsewhere = organs.seam_payload(**{**EFFECT, "organ": "wealthmachine"})
+    rec = _decide(kernel, payload=elsewhere)
+    assert rec.state == "reconciliation_required"
+    assert any("another target" in r for r in rec.refusal_reasons)
+    assert not kernel["ledger"].by_type("receipt")
+    # And the seam itself refuses a decision whose signed Gate target is not its own organ.
+    token = _receipted_decision(kernel, _decide(kernel))
+    assert token["decision"]["gate_target"] == organs.seam_gate_target("daleobanks")
+    refused = _verify(kernel, token, organ="wealthmachine")
+    assert not refused.allowed and refused.reason == "outside_kernel_decision:organ"
+    # Even a Kernel-signed body that names one organ in its payload and another as its Gate target is refused.
+    body = {**token["decision"], "payload": elsewhere, "payload_hash": sha256_obj(elsewhere)}
+    skewed = {"decision": body, "signature": kernel["seam_key"].sign(organs._canonical_json(body)).hex()}
+    assert _verify(kernel, skewed, organ="wealthmachine").reason == "gate_target_not_this_organ"
 
 
 def test_a_decision_is_in_force_only_for_its_bounded_window(kernel):

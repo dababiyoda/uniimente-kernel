@@ -548,6 +548,114 @@ def measure(journal: Journal | None, node_id: str, data: dict | None = None) -> 
     return out
 
 
+# -- directive section 15: off-node work is admitted only for one of five reasons --------------------
+# "At all times keep exactly one operationally primary developmental node. Parallel work is allowed only when it
+# directly: clears the active gate; preserves a necessary future seam; removes a blocker; protects validated
+# capability; produces decisive evidence." and "Do not attempt Node 8 because the destination contains Node 8."
+# A pull-forward seam (``position()['pull_forward_seams']``) was the only off-node work admitted by rule. This
+# checks any proposed work item against the active node read from the same ledger, and admits off-node work only
+# when it names one of the five reasons and the facts that make it direct. Each reason's facts are checked against
+# the path, not trusted: the gate it clears is the active one, the node a seam is needed by lies ahead of it, the
+# blocked node is not achieved, the protected capability is an achieved node, and decisive evidence names both
+# outcomes and what each changes. Admission orders work; it moves no node, grants no installation, activation or
+# consequence authority, and writes nothing.
+
+OFF_NODE_REASONS = {
+    "CLEARS_ACTIVE_GATE": ("gate",),                     # the active node whose gate this work clears
+    "PRESERVES_FUTURE_SEAM": ("seam", "needed_by"),      # the interface kept open, and the later node that needs it
+    "REMOVES_BLOCKER": ("blocker", "blocks"),            # what blocks, and the not-yet-achieved node it blocks
+    "PROTECTS_VALIDATED_CAPABILITY": ("protects",),      # an achieved node whose capability this work protects
+    "PRODUCES_DECISIVE_EVIDENCE": ("decides", "if_met", "if_not_met"),  # the open node it decides, both outcomes
+}
+ON_ACTIVE_NODE = "ON_ACTIVE_NODE"
+OFF_NODE_RULE = ("work on the operationally primary node is admitted; work on any other node is admitted only when it "
+                 "directly clears the active gate, preserves a necessary future seam, removes a blocker, protects "
+                 "validated capability or produces decisive evidence, names the facts its reason rests on and cites "
+                 "evidence refs. That the destination contains a node is never a reason. Admission moves no node and "
+                 "grants no installation, activation or consequence authority")
+DESTINATION_IS_NOT_A_REASON = "Do not attempt Node 8 because the destination contains Node 8 (directive section 15)"
+
+
+def _refused(work: dict, why: str, **extra) -> dict:
+    return {"id": work.get("id") if isinstance(work, dict) else None, "admitted": False, "why": why, **extra}
+
+
+def admit_work(work: dict, journal: Journal | None = None, data: dict | None = None,
+               where: dict | None = None) -> dict:
+    """Whether one proposed work item may proceed now (directive section 15), against the one primary node.
+
+    ``work`` names ``id`` and the path ``node`` it advances. On the active node it is admitted as such. Off it, it
+    names a ``reason`` from ``OFF_NODE_REASONS``, that reason's fields and non-empty ``evidence_refs``; each field
+    is checked against the path as measured on ``journal`` (or the given ``where``). Anything else is refused with
+    the reason, and the active node is reported unchanged."""
+    data = data or load()
+    if not isinstance(work, dict) or not str(work.get("id") or "").strip():
+        return _refused(work if isinstance(work, dict) else {}, "a work item names its id")
+    where = where or position(journal, data)
+    ids = [n["id"] for n in data["nodes"]]
+    active = (where.get("active") or {}).get("id")
+    achieved = set(where.get("achieved") or [])
+    node = work.get("node")
+    base = {"node": node, "active": active}
+    if node not in ids:
+        return _refused(work, f"unknown node {node!r}; work is placed on a path node", **base)
+    if node == active:
+        return {"id": work["id"], "admitted": True, "basis": ON_ACTIVE_NODE, **base}
+    reason = work.get("reason")
+    if reason not in OFF_NODE_REASONS:
+        why = (DESTINATION_IS_NOT_A_REASON if "DESTINATION" in str(reason).upper()
+               else f"off the active node {active}, work names one of {sorted(OFF_NODE_REASONS)}; got {reason!r}")
+        return _refused(work, why, **base)
+    missing = [f for f in OFF_NODE_REASONS[reason] if not str(work.get(f) or "").strip()]
+    if missing:
+        return _refused(work, f"{reason}: missing {missing}", reason=reason, **base)
+    refs = work.get("evidence_refs")
+    if not (isinstance(refs, list) and refs and all(isinstance(r, str) and r.strip() for r in refs)):
+        return _refused(work, f"{reason}: 'directly' is shown by evidence_refs; none cited", reason=reason, **base)
+    index = {i: k for k, i in enumerate(ids)}
+    problem = None
+    if reason == "CLEARS_ACTIVE_GATE" and work["gate"] != active:
+        problem = f"the gate cleared is {work['gate']!r}; the active gate is {active!r}"
+    elif reason == "PRESERVES_FUTURE_SEAM":
+        later = work["needed_by"]
+        if later not in index:
+            problem = f"needed_by names unknown node {later!r}"
+        elif active is not None and index[later] <= index[active]:
+            problem = f"a future seam is needed by a node after the active {active}; {later} is not after it"
+    elif reason == "REMOVES_BLOCKER":
+        if work["blocks"] not in index:
+            problem = f"blocks names unknown node {work['blocks']!r}"
+        elif work["blocks"] in achieved:
+            problem = f"{work['blocks']} is achieved; nothing there is blocked"
+    elif reason == "PROTECTS_VALIDATED_CAPABILITY" and work["protects"] not in achieved:
+        problem = (f"validated capability is an achieved node ({sorted(achieved)}); {work['protects']!r} is not "
+                   "achieved on this evidence")
+    elif reason == "PRODUCES_DECISIVE_EVIDENCE":
+        if work["decides"] not in index:
+            problem = f"decides names unknown node {work['decides']!r}"
+        elif work["decides"] in achieved:
+            problem = f"{work['decides']} is already achieved; evidence about it decides nothing open"
+        elif str(work["if_met"]).strip() == str(work["if_not_met"]).strip():
+            problem = "evidence is decisive only when its two outcomes lead to different next steps"
+    if problem:
+        return _refused(work, f"{reason}: {problem}", reason=reason, **base)
+    seams = {s["node"] for s in where.get("pull_forward_seams") or []}
+    out = {"id": work["id"], "admitted": True, "basis": reason, **base}
+    if reason == "PRESERVES_FUTURE_SEAM":
+        out["pull_forward_seam_open"] = bool({node, work["needed_by"]} & seams)
+    return out
+
+
+def admit_all(items, journal: Journal | None = None, data: dict | None = None) -> dict:
+    """Every proposed work item checked by ``admit_work`` against one reading of the path."""
+    data = data or load()
+    where = position(journal, data)
+    decisions = [admit_work(w, journal, data, where) for w in items or []]
+    return {"active": (where.get("active") or {}).get("id"), "rule": OFF_NODE_RULE,
+            "admitted": [d for d in decisions if d["admitted"]],
+            "refused": [d for d in decisions if not d["admitted"]]}
+
+
 # -- the build frontier, beside the acceptance frontier ---------------------------------------------
 # Founder correction of 2026-10-30 (INTENT-20261030-BUILD-BEFORE-DEVICE-RUN): "Continue building and doing the
 # prompt verbatim. No real Chromebook run is needed. That is done when we completely build the prompt". The

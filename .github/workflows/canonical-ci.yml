@@ -285,7 +285,7 @@ jobs:
   authority:
     name: "3 · One source of authority"
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -309,6 +309,18 @@ jobs:
         run: python -m pytest -q -p no:cacheprovider tests/unit/test_ingress_plane_conformance.py
       - name: Ingress plane mutations (each way data could reach the authority plane is caught)
         run: python scripts/ci/check_ingress_plane_mutants.py
+      - name: No intent, horizon or frontier id disappears without a superseding record (directive S6.A3, S11.A1, S54.A2)
+        # A pull request compares with its merge-base on the target branch (greg/intent_ledger.py); a push compares
+        # with the commit it replaced, unless it created the branch, when the previous commit stands in.
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            export GREG_CONTINUITY_BASE="$BEFORE"
+          fi
+          python -m greg.intent_ledger --ci
+      - name: Intent-ledger mutations (an unread dialect, a vanished id or an unreadable base is never passed)
+        run: python scripts/ci/check_intent_ledger_mutants.py
 
   sealed:
     name: "4 · Developmental work stays sealed"

@@ -732,6 +732,13 @@ def main(argv=None) -> int:
     fdr2.add_argument("--store", required=True, help="the seed store directory")
     fdr2.add_argument("--seed", required=True, help="the seed's sha256: address, as `greg foundry seed` printed it")
     sub.add_parser("learning", help="brief corrections per labelled brief, and every learned change kept, rejected or reverted")
+    cw = sub.add_parser("corrections", help="read-only: every delivered claim's freshness and correction state; "
+                                            "`watch` drafts an unsigned standing mission that re-reads their sources")
+    cws = cw.add_subparsers(dest="corrections_cmd")
+    cwd = cws.add_parser("watch", help="print a correction-watch MISSION draft (unsigned: sign it to run it)")
+    cwd.add_argument("--cadence", type=int, default=86400, help="seconds between re-reads (60 to 2592000)")
+    cwd.add_argument("--days", type=float, default=30.0, help="the draft's horizon in days")
+    cwd.add_argument("--mission-id", default="m:correction-watch")
     sub.add_parser("acceptance", help="read-only founder-device acceptance report from this body's own ledger")
     cd = sub.add_parser("cathedral", help="read-only: the constitution's cathedral kill condition over a window, git "
                                           "activity against founder-tier outcomes; asks, pauses and grants nothing")
@@ -1348,6 +1355,18 @@ def main(argv=None) -> int:
             restart = ("launchctl kickstart gui/$(id -u)/" + service.LABEL if sys.platform == "darwin"
                        else "systemctl --user start greg-body.service")
             print(json.dumps({"cleared_stop": prior, "next": restart + "  (or start the supervisor unit)"}, indent=1))
+        elif args.cmd == "corrections":
+            from greg import corrections
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                now = corrections.now_utc()
+                if args.corrections_cmd == "watch":
+                    if not 60 <= args.cadence <= 2592000:
+                        raise SystemExit("--cadence must be between 60 and 2592000 seconds")
+                    out = corrections.watch_spec(journal, now, mission_id=args.mission_id,
+                                                 cadence_seconds=args.cadence, horizon_days=args.days)
+                else:
+                    out = {"claims": corrections.claims(journal, now)}
+                print(json.dumps(out, indent=1, default=str))
         elif args.cmd == "learning":
             from greg import improvement
             with observe(home, actor="spiffe://uniimente.internal/greg/cli") as journal:

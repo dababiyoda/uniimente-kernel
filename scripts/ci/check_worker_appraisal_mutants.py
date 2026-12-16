@@ -50,9 +50,10 @@ MUTANTS = [
      "tests/integration/test_greg_mission_d_leases.py::"
      "test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector"),
     ("collector's lease reading ignored", "greg/workers.py",
-     '"within_lease": expiry is None or finished_at < expiry}', '"within_lease": True}',
-     "tests/integration/test_greg_mission_d_leases.py::"
-     "test_a_worker_that_outlives_its_lease_is_never_committed_or_accepted"),
+     '"within_lease": expiry is None or (finished_at < expiry and not clock.expired()),',
+     '"within_lease": True,',
+     "tests/integration/test_greg_lease_governs_worker.py::"
+     "test_a_worker_that_fails_after_its_lease_is_read_as_a_lease_expiry"),
     ("lease carries no grant expiry", "greg/workers.py",
      "expires_at = ctx.grant_expires_at or None", "expires_at = None",
      "tests/integration/test_greg_mission_d_leases.py::"
@@ -93,6 +94,31 @@ MUTANTS = [
     ("retry allowance ignored at signing", "greg/missions.py",
      "problems = retry.validate(strategy, cone.budget_usd, cone.horizon)", "problems = []",
      "tests/unit/test_greg_bounded_retry.py::test_an_inconsistent_retry_block_is_refused_at_signing"),
+    # Decision 2 of 2026-12-15: the lease governs the worker.
+    ('worker tree not swept', 'greg/workers.py',
+     '    for _ in range(rounds):\n', '    for _ in range(0):\n',
+     'tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree'),
+    ('children carry no lease token', 'greg/workers.py',
+     'env = {**(os.environ if env is None else env), LEASE_MARKER: token}', 'env = env',
+     'tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree'),
+    ('worker deadline not clamped to the lease', 'greg/workers.py',
+     'run_order = replace(order, timeout_seconds=plan["worker_seconds"]) if plan["decision"] == "clamped" else order', 'run_order = order',
+     'tests/integration/test_greg_lease_governs_worker.py::test_at_the_lease_deadline_the_whole_tree_dies_and_nothing_is_committed'),
+    ('no abstention on a lease too short', 'greg/workers.py',
+     '    if plan["decision"] == "abstained":\n        raise WorkerError(plan["why"])', '    if False:\n        raise WorkerError(plan["why"])',
+     'tests/integration/test_greg_lease_governs_worker.py::test_a_lease_too_short_for_any_work_abstains_before_cloning_or_spending'),
+    ('no lease check before the commit', 'greg/workers.py',
+     'if not stopped and clock.expired():', 'if False:',
+     'tests/integration/test_greg_lease_governs_worker.py::test_a_lease_that_ends_during_acceptance_leaves_nothing_committed'),
+    ('lease read by the wall clock alone', 'greg/workers.py',
+     '        return min(wall, mono)\n', '        return wall\n',
+     'tests/integration/test_greg_lease_governs_worker.py::test_a_wall_clock_that_jumps_either_way_cannot_extend_the_lease'),
+    ('a lease stop treated as an ordinary failure', 'greg/workers.py',
+     'lease_stopped = (plan["decision"] == "clamped" and report.error is not None', 'lease_stopped = (False and report.error is not None',
+     'tests/integration/test_greg_lease_governs_worker.py::test_at_the_lease_deadline_the_whole_tree_dies_and_nothing_is_committed'),
+    ('template timeout not fitted to the lease', 'greg/templates.py',
+     '    if timeout_seconds > fits:\n', '    if False:\n',
+     'tests/integration/test_greg_lease_governs_worker.py::test_the_code_change_template_fits_its_worker_inside_the_grant'),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 

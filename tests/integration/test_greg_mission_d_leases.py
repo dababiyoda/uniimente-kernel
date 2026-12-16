@@ -68,6 +68,15 @@ def _drive(tmp_path, monkeypatch, provider, *, one_worker=False, ticks=8, inspec
     return out
 
 
+def _two_second_lease(monkeypatch):
+    """A two-second grant. Since decision 2 (2026-12-15) GREG abstains from a worker whose lease leaves less than
+    MIN_WORKER_SECONDS after the collection margin, so these tests, which drive a worker past such a lease, shrink
+    both to fit it: the worker is still started, and still outlives its lease."""
+    monkeypatch.setattr(consequence_gate, "GRANT_TTL", timedelta(seconds=2))
+    monkeypatch.setattr(workers, "LEASE_COMMIT_MARGIN", 0.5)
+    monkeypatch.setattr(workers, "MIN_WORKER_SECONDS", 0.5)
+
+
 def _findings(run, check: str) -> list[str]:
     """The independent appraisal's findings, read from the receipt of the last observation of ``check``."""
     last = [o for o in run["observed"] if o["check_id"] == check][-1]
@@ -142,7 +151,7 @@ class Outlives(Double):
 
 
 def test_a_worker_that_outlives_its_lease_is_never_committed_or_accepted(tmp_path, monkeypatch):
-    monkeypatch.setattr(consequence_gate, "GRANT_TTL", timedelta(seconds=2))
+    _two_second_lease(monkeypatch)
     run = _drive(tmp_path, monkeypatch, Outlives(), one_worker=True, ticks=3)
     lease, evidence = _order(run["home"], "a")
     summary = evidence["summary"]
@@ -161,7 +170,7 @@ def test_a_worker_that_outlives_its_lease_is_never_committed_or_accepted(tmp_pat
 def test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector(tmp_path, monkeypatch):
     """The collector's clock says the worker finished inside its lease; the canonical ledger (the grant's issue
     record and its receipt's time) says the action outlived it. The independent appraisal believes the ledger."""
-    monkeypatch.setattr(consequence_gate, "GRANT_TTL", timedelta(seconds=2))
+    _two_second_lease(monkeypatch)
     monkeypatch.setattr(workers, "_utcnow", lambda: datetime.now(timezone.utc) - timedelta(hours=1))
     run = _drive(tmp_path, monkeypatch, Outlives(), one_worker=True, ticks=3)
     summary = _order(run["home"], "a")[1]["summary"]
@@ -177,7 +186,7 @@ def test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector(tm
 def test_an_edited_lease_record_is_refused_against_the_canonical_receipt(tmp_path, monkeypatch):
     """Rewriting the retained evidence to say the worker finished inside its lease does not make it acceptable:
     the lease record is bound to the commission's canonical receipt."""
-    monkeypatch.setattr(consequence_gate, "GRANT_TTL", timedelta(seconds=2))
+    _two_second_lease(monkeypatch)
 
     def forge_then_appraise(body):
         from greg.capabilities import BUILTINS, InvocationContext

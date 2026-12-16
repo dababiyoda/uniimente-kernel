@@ -725,7 +725,7 @@ def _slug(text: str, limit: int = 40) -> str:
 
 def code_change(*, repo: str, objective: str, order: str | None = None, allowed_paths: list[str] | None = None,
                 tests: list[list[str]] | None = None, budget_usd: float = 3.0, provider: str = "claude-code",
-                timeout_seconds: int = 1200, horizon_days: float = 2, founder_expression: str | None = None,
+                timeout_seconds: int = 600, horizon_days: float = 2, founder_expression: str | None = None,
                 workspace_root: Path | None = None, script: str | None = None, retries: int = 0) -> dict:
     """Software work through a temporary coding worker; GREG appraises it independently, then hands off.
 
@@ -745,7 +745,19 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
     ``2 x budget_usd``. An interrupted attempt is reconciled first, by GREG only when its own evidence shows the attempt
     collected and committed nothing, else by the founder; the retry runs under a fresh grant before the mission's
     horizon (``greg/retry.py``). The default (``retries=0``) is the single-attempt mission, budget ``budget_usd``.
+    ``timeout_seconds`` (founder Decision 2, 2026-12-15) must fit inside the worker's lease: the single-action
+    grant's lifetime less GREG's collection margin. The default was 1200 s against a 900 s grant; it is 600 s now,
+    and a longer one is refused here rather than silently extended. Longer work is decomposed into smaller
+    orders, or needs a longer lease the founder authorizes separately (not available today).
     """
+    from greg.workers import LEASE_COMMIT_MARGIN
+    from policy.consequence_gate import GRANT_TTL
+    fits = int(GRANT_TTL.total_seconds()) - LEASE_COMMIT_MARGIN
+    if timeout_seconds > fits:
+        raise ValueError(f"timeout_seconds {timeout_seconds} does not fit the worker's lease: a single-action grant "
+                         f"lasts {int(GRANT_TTL.total_seconds())}s and GREG keeps {LEASE_COMMIT_MARGIN}s to collect, "
+                         f"test and commit, so at most {fits}s. Decompose the work into smaller orders; a longer "
+                         "lease needs a separate founder authorization")
     order = order or _slug(objective, 30)
     horizon = _horizon(horizon_days)
     resilience = retry.offer(per_attempt_usd=budget_usd, retries=retries, deadline=horizon) if retries else None

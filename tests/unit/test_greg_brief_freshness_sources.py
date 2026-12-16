@@ -6,6 +6,7 @@ that another mission had delivered, and the appraiser verified it: the founder w
 was waiting for him when no brief on it existed ("fabricated status" is one of the template's unacceptable
 outcomes). Now the check counts only briefs whose sources cover the mission's own repositories and checkouts.
 """
+from greg import briefs
 from greg.body import Body, Layout
 from greg.capabilities import BUILTINS, InvocationContext
 from greg.templates import engineering_brief
@@ -73,3 +74,28 @@ def test_freshness_counts_only_briefs_covering_every_named_source(tmp_path, repo
         assert adapter({"kind": "engineering", "github": ["acme/other"]}, ctx)["latest"] is None
         assert adapter({"kind": "engineering", "local": ["other"]}, ctx)["latest"] is None
         assert adapter({"kind": "engineering"}, ctx)["count"] == 1      # no sources named: unchanged behaviour
+
+
+# Independent review of 54d48ac0: pin "every named source" and keep table headers out of the checkout rows.
+
+BRIEF = "\n".join([
+    "### acme/kernel — 2 open pull requests", "",
+    "| PR | Title | Draft | Idle | Checks |", "|---|---|---|---|---|",
+    "| #1 | a title | no | 1d | passing |", "",
+    "### acme/organ — no open pull requests", "",
+    "## Local checkouts", "",
+    "| Repo | Branch | HEAD | vs cached origin/main | Uncommitted |", "|---|---|---|---|---|",
+    "| kernel | main | 0123456789 | up to date | 0 |",
+])
+
+
+def test_a_brief_covering_only_some_named_sources_does_not_count():
+    assert briefs.covers(BRIEF, ["acme/kernel", "acme/organ"], ["kernel"])
+    assert not briefs.covers(BRIEF, ["acme/kernel", "acme/other"], ["kernel"])     # one repository missing
+    assert not briefs.covers(BRIEF, ["acme/kernel", "acme/organ"], ["kernel", "organ"])   # one checkout missing
+    assert not briefs.covers(BRIEF, ["acme/kernel", "acme/organ"], ["organ"])
+
+
+def test_a_table_header_cell_is_not_a_checkout_row():
+    for name in ("Repo", "PR"):
+        assert not briefs.covers(BRIEF, [], [name])

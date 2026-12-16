@@ -562,7 +562,11 @@ def covers(text: str, github: list[str], local: list[str]) -> bool:
     ``| #N |``, so untrusted text cannot forge either marker."""
     lines = text.splitlines()
     headings = {line[4:].split(" — ", 1)[0] for line in lines if line.startswith("### ")}
-    rows = {line.split("|")[1].strip() for line in lines if line.startswith("| ") and not line.startswith("| #")}
+    # A table's header row (the line just above its |---| separator) is not a checkout: a checkout named
+    # "Repo" or "PR" would otherwise match a header cell and count as covered with no row of its own.
+    headers = {i - 1 for i, line in enumerate(lines) if line.startswith("|---")}
+    rows = {line.split("|")[1].strip() for i, line in enumerate(lines)
+            if line.startswith("| ") and not line.startswith("| #") and i not in headers}
     return set(github) <= headings and set(local) <= rows
 
 

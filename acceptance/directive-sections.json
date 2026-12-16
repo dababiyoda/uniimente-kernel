@@ -215,7 +215,7 @@
    "title": "One disposition index: every material path has exactly one current section-5 disposition",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 5",
    "depends_on": [],
-   "closed_by": "branch claude/s5-a-w2-20261215 (draft PR into claude/greg-full-machine-completion-whgiee): the section5_index of docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json translates the metabolism dispositions, the inheritance archives and index-only rows into the section-5 vocabulary, and greg/path.py disposition_index resolves every tracked kernel file and every recorded path to exactly one current disposition; tests/unit/test_section5_disposition_index.py"
+   "closed_by": "#461 (branch claude/s5-a-w2-20261215, draft into claude/greg-full-machine-completion-whgiee): the section5_index of docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json translates the metabolism dispositions, the inheritance archives and index-only rows into the section-5 vocabulary, and greg/path.py disposition_index resolves every tracked kernel file and every recorded path to exactly one current disposition; tests/unit/test_section5_disposition_index.py"
   },
   {
    "id": "S7-A",

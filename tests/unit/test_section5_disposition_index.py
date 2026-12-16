@@ -96,7 +96,13 @@ def test_two_current_dispositions_for_one_path_are_refused(records):
     record = copy.deepcopy(metabolism)
     _rows(record).append({"repo": "uniimente-kernel", "path": "egregore/goal_*.py", "disposition": "EVIDENCE",
                           "source": "index", "reason": "overlapping glob"})
-    _refused(record, placements, tracked, "matched by several glob rows")
+    _refused(record, placements, tracked, "matched by several rows")
+    # A broad glob may not silently replace the dispositions of the directory rows it overlaps (twins/ is LAB,
+    # so EVIDENCE; a '*.py' row must not turn its files into PRODUCTIZE).
+    record = copy.deepcopy(metabolism)
+    _rows(record).append({"repo": "uniimente-kernel", "path": "[a-df-z]*.py", "disposition": "PRODUCTIZE",
+                          "source": "index", "reason": "a glob over every directory"})
+    _refused(record, placements, tracked, "uniimente-kernel:twins/__init__.py: matched by several rows")
 
 
 def test_a_stale_or_mistranslated_disposition_is_refused(records):

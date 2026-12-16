@@ -909,9 +909,13 @@ def _governing_row(rows: dict, file: str) -> tuple[str | None, list[str]]:
     if file in rows:
         return file, []
     globs = [p for p in rows if any(c in p for c in "*?[") and fnmatch.fnmatchcase(file, p)]
-    if globs:
-        return globs[0], globs[1:]
     prefixes = [p for p in rows if p.endswith("/") and file.startswith(p)]
+    if globs:
+        # A glob may not silently override a directory row narrower than the glob's own literal directory:
+        # '*.py' would otherwise replace every directory's disposition, translated ones included.
+        literal = re.split(r"[*?\[]", globs[0], maxsplit=1)[0]
+        literal = literal[:literal.rfind("/") + 1]
+        return globs[0], globs[1:] + [p for p in prefixes if len(p) > len(literal)]
     return (max(prefixes, key=len), []) if prefixes else (None, [])
 
 
@@ -993,7 +997,8 @@ def disposition_index(record: dict | None = None, placements: dict | None = None
             problems.append(f"{SECTION5_TREE}:{file}: material path without a section-5 disposition")
             continue
         if rivals:
-            problems.append(f"{SECTION5_TREE}:{file}: matched by several glob rows {[path, *rivals]}")
+            problems.append(f"{SECTION5_TREE}:{file}: matched by several rows {[path, *rivals]}; a glob may "
+                            "not override another glob or a narrower directory row")
         used.add(path)
         resolved[file] = tree_rows[path]["disposition"]
     tracked_set = set(tracked)

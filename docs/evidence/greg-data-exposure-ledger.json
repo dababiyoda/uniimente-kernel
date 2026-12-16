@@ -25068,7 +25068,7 @@
      81
     ],
     "path": "tests/unit/test_genomes_active_inference_learning.py",
-    "sha256": "sha256:590c059977ca38a30356759cd07f01cbb44bea81ca2d19b883a722fba8a1f00b"
+    "sha256": "sha256:cf4cb8e5a64d220130754b169e29abddf299e3efdeb85b3733f44207d9cabd7a"
    },
    "exposure_commit": "a2995fa2783cfa962848b957a8a2bba248b8c3b4",
    "family": null,

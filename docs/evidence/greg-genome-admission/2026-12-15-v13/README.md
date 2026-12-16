@@ -155,3 +155,20 @@ The current genome refuses both. That is the next decisive experiment:
 **Status of the work:**
 - **What is not yet done:** making exact DP a routable genome. It needs its own admission.
 - **What is not claimed:** attachment, live use and any natural workload. VEPMC stays 0.
+
+## Erratum, 2026-12-16: verifier 1.0.1, found by CI after the run
+
+**What CI found:** CI's single-leaf corruption audit (`test_genomes_library.py`, job 9) found that 1.0.0's rule
+check accepted one kind of altered answer. The alteration swaps the chosen arm at a state where two arms tie exactly.
+- The reward of the altered answer is unchanged, so the action still maximises expected free energy.
+- It breaks the declared tie rule (lowest arm index).
+
+**The fix (1.0.1):** the verifier now also refuses an action when a lower-index arm ties it exactly in the verifier's
+own arithmetic. A regression test fails on 1.0.0 and passes on 1.0.1.
+
+**Effect on honest answers:** none is newly refused. The solver and every output are unchanged. All 130 answers on
+seeds 0-9, 2500-2529 and 2700-2789 pass 1.0.1's checks.
+
+**What the verdict covers:** the v13 verdict stands as measured, and it is bound to 1.0.0's code. 1.0.1 changes only
+the verifier, but it is a different version. Under the closure-binding rule it needs its own admission on fresh seeds
+before it is routed. That run is recorded as open, not done.

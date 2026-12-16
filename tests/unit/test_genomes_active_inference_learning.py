@@ -50,7 +50,7 @@ def test_genome_validates_with_declared_identity():
     assert isinstance(g, IntelligenceGenome) and g.validate() is g
     assert (g.family, g.layer, g.operation, g.epistemic_class, g.evidence_type, g.dependency) == (
         FAMILY, 5, "active_infer_explore", "strategic", "decision_analysis", None)
-    assert g.version == "1.0.0" and g.authority_ceiling == g.consequence_limit == "read_only"
+    assert g.version == "1.0.1" and g.authority_ceiling == g.consequence_limit == "read_only"
     assert any("7743490772" in x for x in g.lineage) and "seeds 0-9 dev" in g.benchmark_suite
     assert ITEM.competitor is ail.bayes_lookahead2 and ITEM.competitor_deployable
 
@@ -250,3 +250,21 @@ def test_competitor_policies_are_legal_but_do_not_follow_the_rule():
     data, _ = dev(0)
     checks = ITEM.verify(data, ail.bayes_lookahead2(data), {})
     assert checks["policy_legal_and_complete"] and not checks["policy_follows_declared_rule_everywhere"]
+
+
+def test_a_swapped_action_at_an_exact_tie_is_refused_although_its_reward_is_unchanged():
+    """1.0.1: CI's single-leaf corruption audit found 1.0.0 accepting a policy that picks the higher arm at a state
+    where both arms tie exactly. The reward is unchanged, but the declared tie rule (lowest index) is broken."""
+    data = {"arm_priors": [[1.0, 1.0], [1.0, 1.0]], "horizon": 6}
+    res = ail.solve(data, {"latency_s": 30})
+    assert all(ail.verify(data, res["output"], res["certificate"]).values())
+    root = ail._key(((0, 0), (0, 0)))
+    assert res["output"]["policy"][root] == 0              # symmetric priors: an exact tie, resolved to arm 0
+    tree, value = ail._expand(ail._model(data)[0], 6,
+                            lambda counts, left: 1 if counts == ((0, 0), (0, 0)) else ail._plan(
+                                ail._model(data)[0], counts, left, 1.0)[0], ail._Clock(30))
+    forged = {"policy": tree, "expected_reward": value}
+    assert abs(value - res["output"]["expected_reward"]) <= 1e-9     # same reward: only the tie rule refutes it
+    checks = ail.verify(data, forged, dict(res["certificate"], root_action=1))
+    assert checks["policy_legal_and_complete"] and checks["expected_reward_recomputed"]
+    assert not checks["policy_follows_declared_rule_everywhere"]

@@ -380,7 +380,11 @@ def _root_neg_efe(data):
 
 def _follows_rule(data, table):
     """True when the action at every state of a (legal, complete) policy table maximises the independently
-    recomputed -G there. Near ties (within 1e-7 relative) may resolve either way: equal values, equal policy value."""
+    recomputed -G there, and follows the declared tie rule (lowest arm index). An exact tie in this independent
+    arithmetic arises only from arms with identical posteriors, where the solver ties exactly too, so any lower-index
+    arm with an exactly equal value refutes the action. Near ties that are not exact (within 1e-7 relative) may still
+    resolve either way, because two digamma implementations cannot order them reliably. (1.0.1: CI's single-leaf
+    corruption audit found 1.0.0 accepting a swapped action at exact ties; reward unchanged, tie rule broken.)"""
     priors, horizon = _model(data)
     lam = 1.0 / math.log(PREFERENCE_RATIO)
     for key, arm in table.items():
@@ -388,6 +392,8 @@ def _follows_rule(data, table):
         values = _neg_efe_at(priors, counts, horizon - sum(s + f for s, f in counts), lam)
         best = max(values)
         if values[arm] < best - 1e-7 * max(1.0, abs(best)):
+            return False
+        if any(values[j] == values[arm] for j in range(arm)):
             return False
     return True
 
@@ -458,7 +464,7 @@ _DEV = "seeds 0-9 dev, held-out seeds fixed by the admission freeze"
 INTELLIGENCES = [
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="meta.active_inference.efe_bandit", version="1.0.0", family="meta_active_inference_learning",
+            intelligence_id="meta.active_inference.efe_bandit", version="1.0.1", family="meta_active_inference_learning",
             layer=5, operation="active_infer_explore", epistemic_class="strategic",
             subgeometry="repeated choice among options whose success rates are unknown and learned from each trial: "
                         "a finite-horizon Bernoulli bandit with a declared Beta prior per arm",

@@ -238,7 +238,9 @@ def test_linux_pointer_moves_and_clicks_at_the_named_point_of_the_named_window_o
     assert (moved["root_x"], moved["root_y"], moved["clicks"]) == (299, 120, 0)
     assert not [e for e in client.events() if e["type"] == BUTTON_PRESS]       # a move is not a click
     for bad in ({"window": window, "x": 200, "y": 10, "button": 1}, {"window": window, "x": -1, "y": 10},
-                {"window": window, "x": 5, "y": 5, "button": 4}, {"window": window, "x": "a", "y": 1}):
+                {"window": window, "x": 5, "y": 5, "button": 4}, {"window": window, "x": "a", "y": 1},
+                {"window": window, "x": 5, "y": 5, "button": 1, "clicks": "two"},
+                {"window": window, "x": 5, "y": 5, "button": True}):
         with pytest.raises(CapabilityError):
             _run(tmp_path, "linux.pointer", **bad)
     assert not [e for e in client.events() if e["type"] == BUTTON_PRESS]
@@ -361,7 +363,8 @@ def test_linux_accessibility_reads_a_real_gtk_applications_tree(tmp_path, displa
         assert nodes[frame["parent"]]["role"] == "application"
         bounded = _run(tmp_path, "linux.accessibility", max_depth=1, max_nodes=2)
         assert len(bounded["nodes"]) <= 2 and all(n["depth"] <= 1 for n in bounded["nodes"])
-        for bad in ({"max_depth": 21}, {"max_nodes": 0}, {"max_nodes": caps.LINUX_MAX_A11Y_NODES + 1}):
+        for bad in ({"max_depth": 21}, {"max_nodes": 0}, {"max_nodes": caps.LINUX_MAX_A11Y_NODES + 1},
+                    {"max_depth": "deep"}):
             with pytest.raises(CapabilityError):
                 _run(tmp_path, "linux.accessibility", **bad)
     # With the registry gone the read is refused, never a fabricated tree, and the body process is unharmed.
@@ -411,3 +414,55 @@ def test_desktop_input_runs_only_through_the_gate_under_an_external_contact_gran
         assert not [e for e in client.events() if e["type"] == KEY_PRESS]
     finally:
         body.close()
+
+
+def test_linux_input_holds_the_server_so_focus_and_stacking_cannot_change_mid_action(tmp_path, client, monkeypatch):
+    """The focus and stacking checks hold until the last synthetic event: another client's request that would move the
+    focus, or map a window over the point, waits behind the action instead of redirecting its keystrokes or click."""
+    target = client.window("greg-fixture-held", 10, 400, 200, 80)
+    thief = client.window("greg-fixture-thief", 300, 400, 200, 80)
+    canvas = client.window("greg-fixture-held-canvas", 520, 300, 200, 150)
+    client.events()
+    lib = client.lib
+    lib.XSetInputFocus.restype, lib.XSetInputFocus.argtypes = c.c_int, [c.c_void_p, c.c_ulong, c.c_int, c.c_ulong]
+    real = caps._xtest()
+    interfere = []
+
+    class Racing:
+        """XTEST whose first synthetic event is preceded by another client's request (flushed, not waited on)."""
+
+        def __getattr__(self, name):
+            fn = getattr(real, name)
+            if not name.startswith("XTestFake"):
+                return fn
+
+            def wrapped(*args):
+                while interfere:
+                    interfere.pop(0)()
+                    lib.XFlush(client.display)
+                    time.sleep(0.2)                    # ample time for an ungrabbed server to act on the request
+                return fn(*args)
+            return wrapped
+    monkeypatch.setattr(caps, "_xtest", lambda: Racing())
+    interfere.append(lambda: lib.XSetInputFocus(client.display, thief, 2, 0))
+    _run(tmp_path, "linux.keyboard", window=target, text="mine", focus=True)
+    pressed = [e for e in client.events() if e["type"] == KEY_PRESS]
+    assert "".join(e["text"] for e in pressed if e["window"] == target) == "mine"
+    assert not [e for e in pressed if e["window"] == thief]
+    # A window mapped over the checked point between the stacking check and the click: the click still lands where
+    # it was checked, and the cover appears only afterwards.
+    cover = lib.XCreateSimpleWindow(client.display, client.root, 540, 320, 60, 60, 0, 0, 0)
+    lib.XSelectInput(client.display, cover, BUTTON_PRESS_MASK | STRUCTURE_NOTIFY_MASK)
+    client.windows.append(cover)
+    calls = []
+
+    class ClickRacing(Racing):
+        def __getattr__(self, name):
+            if name == "XTestFakeButtonEvent" and not calls:
+                calls.append(name)
+                interfere.append(lambda: lib.XMapWindow(client.display, cover))
+            return Racing.__getattr__(self, name)
+    monkeypatch.setattr(caps, "_xtest", lambda: ClickRacing())
+    _run(tmp_path, "linux.pointer", window=canvas, x=40, y=40, button=1)
+    clicks = [(e["window"], e["x"], e["y"]) for e in client.events() if e["type"] == BUTTON_PRESS]
+    assert clicks == [(canvas, 40, 40)], clicks

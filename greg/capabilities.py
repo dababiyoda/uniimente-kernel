@@ -1659,7 +1659,7 @@ def _x11():
            "XQueryPointer": (i, [d, w, p(w), p(w), p(i), p(i), p(i), p(i), p(c.c_uint)]),
            "XGetImage": (p(_XImage), [d, w, i, i, c.c_uint, c.c_uint, ul, i]),
            "XSync": (i, [d, i]), "XFlush": (i, [d]), "XDisplayWidth": (i, [d, i]), "XDisplayHeight": (i, [d, i]),
-           "XDefaultScreen": (i, [d])}
+           "XDefaultScreen": (i, [d]), "XGrabServer": (i, [d]), "XUngrabServer": (i, [d])}
     for name, (restype, argtypes) in sig.items():
         fn = getattr(lib, name)
         fn.restype, fn.argtypes = restype, argtypes
@@ -1707,8 +1707,21 @@ class _XDisplay:
         if not self.display:
             raise CapabilityError(f"cannot open X display {name!r}", failure_class="transient")
         self.root = lib.XDefaultRootWindow(self.display)
+        self.grabbed = False
         _X_ERRORS.clear()
         return self
+
+    def hold(self) -> None:
+        """Grab the server: until ``release`` no other client's request runs, so the focus and stacking this call
+        checks cannot change before its last synthetic event (a window manager's focus change waits behind it)."""
+        self.lib.XGrabServer(self.display)
+        self.grabbed = True
+
+    def release(self) -> None:
+        if self.grabbed:
+            self.lib.XUngrabServer(self.display)
+            self.lib.XFlush(self.display)
+            self.grabbed = False
 
     def sync(self, what: str) -> None:
         self.lib.XSync(self.display, 0)
@@ -1717,6 +1730,7 @@ class _XDisplay:
             raise CapabilityError(f"the X server refused {what} (X error codes {codes})")
 
     def __exit__(self, *exc):
+        self.release()
         self.lib.XCloseDisplay(self.display)
 
     def attributes(self, window: int):
@@ -1882,6 +1896,7 @@ def linux_keyboard(params, ctx: InvocationContext) -> dict:
         if params.get("focus"):
             x.lib.XSetInputFocus(x.display, window, 2, 0)   # RevertToParent, CurrentTime
             x.sync(f"focusing window {window:#x}")
+        x.hold()   # from the focus check to the last key event no other client runs: the focus cannot move between
         focus = x.focus()
         if not x.contains(window, focus):
             raise CapabilityError(f"window {window:#x} does not hold the keyboard focus ({focus:#x} does); nothing "
@@ -1908,6 +1923,7 @@ def linux_keyboard(params, ctx: InvocationContext) -> dict:
             for mod in reversed(down):
                 xtest.XTestFakeKeyEvent(x.display, mod, 0, 0)
         x.sync("the synthetic key events")
+        x.release()
     return {"window": window, "keystrokes": len(sequence), "typed": text if text is not None else None,
             "chord": chord}
 
@@ -1919,12 +1935,17 @@ def linux_pointer(params, ctx: InvocationContext) -> dict:
         px, py = int(params["x"]), int(params["y"])
     except (KeyError, TypeError, ValueError):
         raise CapabilityError("x and y must be integers in window coordinates") from None
-    button, clicks = params.get("button"), int(params.get("clicks", 1))
-    if button is not None and button not in (1, 2, 3):
+    button = params.get("button")
+    try:
+        clicks = int(params.get("clicks", 1))
+    except (TypeError, ValueError):
+        raise CapabilityError("clicks must be an integer 1..3") from None
+    if button is not None and (isinstance(button, bool) or button not in (1, 2, 3)):
         raise CapabilityError("button must be 1 (left), 2 (middle) or 3 (right)")
     if not 1 <= clicks <= 3:
         raise CapabilityError("clicks must be 1..3")
     with _XDisplay() as x:
+        x.hold()   # from the geometry and stacking checks to the click no other client runs: nothing can move above
         attrs = x.attributes(window)
         if not (attrs.map_state == 2 and 0 <= px < attrs.width and 0 <= py < attrs.height):
             raise CapabilityError(f"({px}, {py}) is not inside viewable window {window:#x} "
@@ -1957,6 +1978,7 @@ def linux_pointer(params, ctx: InvocationContext) -> dict:
                 xtest.XTestFakeButtonEvent(x.display, button, 1, 0)
                 xtest.XTestFakeButtonEvent(x.display, button, 0, 0)
             x.sync("the synthetic click")
+        x.release()
     return {"window": window, "root_x": ox + px, "root_y": oy + py, "button": button,
             "clicks": clicks if button is not None else 0, "on_window": hit}
 
@@ -2081,8 +2103,11 @@ def linux_accessibility(params, ctx: InvocationContext) -> dict:
     """Read the AT-SPI accessibility tree (applications, windows, controls: name and role), depth- and size-bounded.
 
     The walk runs in a child process so a silent accessibility bus costs a timeout, never a stuck body."""
-    max_depth = int(params.get("max_depth", 6))
-    max_nodes = int(params.get("max_nodes", LINUX_MAX_A11Y_NODES))
+    try:
+        max_depth = int(params.get("max_depth", 6))
+        max_nodes = int(params.get("max_nodes", LINUX_MAX_A11Y_NODES))
+    except (TypeError, ValueError):
+        raise CapabilityError("max_depth and max_nodes must be integers") from None
     if not (0 <= max_depth <= 20 and 1 <= max_nodes <= LINUX_MAX_A11Y_NODES):
         raise CapabilityError(f"max_depth must be 0..20 and max_nodes 1..{LINUX_MAX_A11Y_NODES}")
     script = ("import json, sys\nfrom greg.capabilities import CapabilityError, _atspi_tree\ntry:\n"

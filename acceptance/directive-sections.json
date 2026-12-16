@@ -294,7 +294,8 @@
    "id": "S28-A",
    "title": "Founder alerts: one ledger-derived alert policy delivered to the phone and the local desktop",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 28 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "this change (branch claude/s28-a-w2-20261215): greg/remote.py alerts is the one ledger-derived alert policy; /api/alerts and greg/phone/app.js deliver it to the phone, python -m greg.remote alerts --notify to the local desktop; tests/unit/test_greg_alerts.py"
   },
   {
    "id": "S28-C",
@@ -2411,15 +2412,18 @@
       "greg/remote.py",
       "greg/phone/app.js"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_alerts.py::test_one_alert_policy_derives_alerts_from_the_record_and_clears_them",
+      "tests/unit/test_greg_alerts.py::test_the_phone_receives_the_same_alerts_over_a_signed_read",
+      "tests/unit/test_greg_alerts.py::test_the_desktop_gets_each_new_alert_once_through_the_platform_notifier",
+      "tests/unit/test_greg_alerts.py::test_without_a_notifier_the_desktop_prints_and_remembers_nothing",
+      "tests/unit/test_greg_alerts.py::test_the_phone_page_shows_the_alerts_and_notifies_each_once"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No alert policy or delivery",
-      "unit": "S28-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered",
+     "note": "One policy (greg/remote.py alerts) derives the alerts from the body's record; the phone reads it over the signed /api/alerts read and raises each new one once as a system notification, and the desktop gets each new one once through notify-send or osascript (python -m greg.remote alerts --notify). Tested with a real Body and ledger in-process, the real desktop process against a notifier on PATH, and the real phone page code in node against a real HTTP server. Not shown: delivery on Alfonso's iPhone in Safari (S28.A7) or a notification seen on his desktop."
     },
     {
      "id": "S28.A5",

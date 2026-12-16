@@ -376,7 +376,8 @@
    "id": "S41-A",
    "title": "Multi-person work fabric: roster, role routing, working hours, cross-person dependencies, overdue-blocker detection",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 41 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "claude/s41-a-w2-20261215 on #196 d824ae52: a founder roster on the ledger (greg/missions.py validate_roster, MissionEngine.set_roster) routes every person's step once, by role and working hours, then earliest window and lighter load (route_step); the work.handoff_routed record carries the step's context, its cross-person dependencies with where the earlier person's work sits, and what it unblocks; work_queue puts a handoff in front of its person only in their hours and flags an overdue blocker against a founder threshold; GREG contacts no one; tests/unit/test_greg_work_fabric.py (a real in-process Body)"
   },
   {
    "id": "S42-A",
@@ -3462,15 +3463,17 @@
      "owner_paths": [
       "greg/missions.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_work_fabric.py::test_steps_route_by_role_and_hours_and_the_handoff_carries_context_and_the_cross_person_dependency",
+      "tests/unit/test_greg_work_fabric.py::test_a_step_no_one_on_the_roster_can_do_is_recorded_unrouted_and_the_founders_ask_stands",
+      "tests/unit/test_greg_work_fabric.py::test_without_a_roster_nothing_is_routed_and_the_ask_is_as_before",
+      "tests/unit/test_greg_work_fabric.py::test_routing_prefers_who_works_now_then_the_earliest_window_then_the_lighter_load",
+      "tests/unit/test_greg_work_fabric.py::test_a_roster_that_could_mislead_routing_is_refused"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "One named person per mission; no roster, hours or cross-person dependencies",
-      "unit": "S41-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S41.A3",

@@ -2201,16 +2201,16 @@ def _linux_x_available() -> tuple[bool, str]:
     for name in (LINUX_X11_LIBRARY, LINUX_XTEST_LIBRARY):
         try:
             _linux_library(name)
-        except CapabilityError as exc:
-            return False, str(exc)
+        except CapabilityError as missing:
+            return False, str(missing)
     return True, "available"
 
 
 def _linux_a11y_available() -> tuple[bool, str]:
     try:
         _linux_library(LINUX_ATSPI_LIBRARY)
-    except CapabilityError as exc:
-        return False, str(exc)
+    except CapabilityError as missing:
+        return False, str(missing)
     if not (os.environ.get("AT_SPI_BUS_ADDRESS") or os.environ.get("DBUS_SESSION_BUS_ADDRESS")
             or os.environ.get("DISPLAY")):
         return False, "no accessibility bus: neither AT_SPI_BUS_ADDRESS, a session bus nor an X display is set"

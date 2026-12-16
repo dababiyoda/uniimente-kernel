@@ -403,7 +403,8 @@
    "id": "S45-A",
    "title": "Correction watch: re-verify delivered informational outputs and record append-only corrections",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 45 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/egregore-audit-consolidate-5sdzd9 (draft #445, child of #196): a corrected delivered output holds every later step that would use it (bind, inline $from_action, sensor input) with a typed correction blocker until the founder re-confirms or the input is produced again; settlement and competence withhold the outcomes a correction impugns (append-only invalidation with contaminated_by); `greg corrections watch` drafts a founder-signed, read-only, budget-0 watch that re-reads delivered claims' sources and records append-only SOURCE_CHANGED corrections; tests/unit/test_greg_correction_watch.py; scripts/ci/check_correction_watch_mutants.py (12 mutants)"
   },
   {
    "id": "S45-B",
@@ -3601,7 +3602,7 @@
   {
    "n": 43,
    "heading": "END-TO-END BUSINESS OPERATION",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S43.A1",
@@ -3674,17 +3675,18 @@
      ],
      "evidence": [
       "tests/unit/test_greg_media_case.py::test_real_daleobanks_consumes_the_minds_receipts",
-      "tests/unit/test_greg_evidence_corrections.py"
+      "tests/unit/test_greg_evidence_corrections.py",
+      "tests/unit/test_greg_correction_watch.py::test_a_founder_rejected_outcome_is_withheld_from_competence_and_its_reobservation_earns_nothing",
+      "tests/unit/test_greg_correction_watch.py::test_a_reject_keeps_the_step_held_until_its_input_is_produced_again",
+      "tests/unit/test_greg_correction_watch.py::test_a_rejected_output_holds_the_step_that_would_consume_it_until_the_founder_reconfirms",
+      "tests/unit/test_greg_correction_watch.py::test_a_signed_correction_watch_rereads_delivered_claims_and_records_the_correction",
+      "tests/unit/test_greg_correction_watch.py::test_consumption_hold_reads_recorded_facts_only_and_an_approve_reconfirms",
+      "tests/unit/test_greg_correction_watch.py::test_the_watch_draft_skips_what_it_cannot_watch_and_drafts_nothing_without_delivered_sources"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Corrections after delivery are recorded, propagated and put to the founder; a corrected claim does not yet hold a later mission that consumes its output, and settlement does not yet skip the outcomes a cause contains",
-      "unit": "S45-A"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S43.A5",

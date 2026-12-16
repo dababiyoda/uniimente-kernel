@@ -200,3 +200,39 @@ def test_a_roster_that_could_mislead_routing_is_refused(change, why):
         validate_roster({"people": [ROSTER["people"][0], ROSTER["people"][0]]})
     with pytest.raises(RosterError, match="at least one person"):
         validate_roster({"people": []})
+
+
+def test_a_closed_handoff_is_never_put_in_front_of_anyone_and_only_an_observed_deliverable_is_delivered(tmp_path):
+    """Review finding: a handoff whose mission was abandoned stayed READY (and was flagged an overdue blocker), and any
+    withdrawal of its ask read as DELIVERED. Now an ended mission's handoff is ENDED, and a withdrawal with the
+    deliverable unobserved (a restore, a revocation, a sensor read again) is WITHDRAWN, never DELIVERED."""
+    home, key, body_id, _ = make_body(tmp_path)
+    set_roster(home)
+    first = two_person_mission(home)
+    drop(home, signed(key, body_id, "MISSION", first, now=MONDAY_3PM_UTC))
+    clock = Clock(MONDAY_3PM_UTC)
+    run(home, clock, 3)
+    [photo] = events(home, "work.handoff_routed")
+    drop(home, signed(key, body_id, "LIFECYCLE", {"mission_id": first["mission_id"], "state": "ABANDONED",
+                                                    "reason": "no longer needed"}, now=clock.now))
+    run(home, clock, 3)
+    with Body(home) as body:
+        [row] = work_queue(body.journal, clock.now + timedelta(hours=3), "bea", overdue_after=timedelta(hours=2))
+    assert row["request_id"] == photo["request_id"]
+    assert row["state"] == "ENDED" and row["overdue_blocker"] is False
+
+    # an ask withdrawn for a reason other than the deliverable (here, as a restore withdraws one) is not delivered
+    (tmp_path / "second").mkdir()
+    home2, key2, body_id2, _ = make_body(tmp_path / "second")
+    set_roster(home2)
+    drop(home2, signed(key2, body_id2, "MISSION", two_person_mission(home2), now=MONDAY_3PM_UTC))
+    clock2 = Clock(MONDAY_3PM_UTC)
+    run(home2, clock2, 3)
+    [photo2] = events(home2, "work.handoff_routed")
+    with Body(home2) as body:
+        body.journal.record("decision.withdrawn", {"request_id": photo2["request_id"],
+                                                   "mission_id": photo2["mission_id"], "why": "restored from a backup",
+                                                   "at": "2026-12-14T15:05:00Z"},
+                            key=[photo2["request_id"], "withdrawn", "test-restore"])
+        [row2] = work_queue(body.journal, clock2.now, "bea")
+    assert row2["state"] == "WITHDRAWN"

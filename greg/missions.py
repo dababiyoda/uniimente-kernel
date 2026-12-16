@@ -1884,14 +1884,47 @@ def route_step(roster: dict, function: str, now: datetime, load: dict) -> tuple[
     return chosen, ranked
 
 
+OPEN_HANDOFF = ("READY", "OFF_HOURS", "WAITING")
+
+
+def handoff_states(journal: Journal) -> dict:
+    """request_id -> the state of every routed handoff, read in ledger order. DECLINED: the person's refusal was
+    honored. DELIVERED: every check its deliverable is observed by passed after it was routed, and then its ask
+    closed (or the mission was achieved). WITHDRAWN: its ask closed for another reason (a sensor read again, a
+    restore, a revocation) with the deliverable not observed. ENDED: its mission was abandoned or superseded first.
+    OPEN otherwise. Only an observed deliverable makes a handoff DELIVERED: a closed ask alone never does."""
+    states, remaining, by_mission = {}, {}, {}
+    for event in journal.replay(""):
+        kind, p = event.type[len("greg."):], event.payload
+        if kind == "work.handoff_routed":
+            rid = p["request_id"]
+            states[rid] = "OPEN"
+            remaining[rid] = {c["check_id"] for c in p["context"]["deliverable_observed_by"]}
+            remaining[rid] = remaining[rid] or None          # nothing observes it: it can never be DELIVERED
+            by_mission.setdefault(p["mission_id"], []).append(rid)
+            continue
+        open_here = [r for r in by_mission.get(p.get("mission_id"), []) if states[r] == "OPEN"]
+        if kind == "mission.observed" and p.get("passed") is True:
+            for rid in open_here:
+                if remaining[rid] is not None:
+                    remaining[rid].discard(p.get("check_id"))
+        elif kind == "human.refusal_honored" and states.get(p.get("request_id")) == "OPEN":
+            states[p["request_id"]] = "DECLINED"
+        elif kind == "decision.withdrawn" and states.get(p.get("request_id")) == "OPEN":
+            rid = p["request_id"]
+            states[rid] = "DELIVERED" if remaining[rid] == set() else "WITHDRAWN"
+        elif kind == "mission.achieved":
+            for rid in open_here:
+                states[rid] = "DELIVERED" if remaining[rid] == set() else "ENDED"
+        elif kind == "mission.lifecycle" and p.get("state") in ("ABANDONED", "SUPERSEDED"):
+            for rid in open_here:
+                states[rid] = "ENDED"
+    return states
+
+
 def handoff_state(journal: Journal, handoff: dict) -> str:
-    """DECLINED (the person's refusal was honored), DELIVERED (its ask closed on the observed deliverable) or OPEN."""
-    rid = handoff["request_id"]
-    if any(e.payload.get("request_id") == rid for e in journal.replay("human.refusal_honored")):
-        return "DECLINED"
-    if any(e.payload.get("request_id") == rid for e in journal.replay("decision.withdrawn")):
-        return "DELIVERED"
-    return "OPEN"
+    """One handoff's state (``handoff_states``)."""
+    return handoff_states(journal).get(handoff["request_id"], "OPEN")
 
 
 def work_queue(journal: Journal, now: datetime, person_id: str | None = None, *,
@@ -1900,10 +1933,11 @@ def work_queue(journal: Journal, now: datetime, person_id: str | None = None, *,
     outside them (with when it becomes ready), and WAITING while a dependency from another person is undelivered.
     With ``overdue_after``, an undelivered handoff that later steps of its mission wait on (``unblocks``) and that has
     stood open longer than that since it became available is marked ``overdue_blocker``: the founder's cue, never a
-    reminder GREG sends anyone. With ``person_id``, only that person's handoffs, oldest first. Read-only: it derives
-    everything from the ledger."""
+    reminder GREG sends anyone. Closed work keeps its ``handoff_states`` state (DELIVERED, DECLINED, WITHDRAWN,
+    ENDED) and is never READY or overdue: a handoff of an abandoned mission is not put in front of anyone. With
+    ``person_id``, only that person's handoffs, oldest first. Read-only: it derives everything from the ledger."""
     routed = [e.payload for e in journal.replay("work.handoff_routed")]
-    states = {h["request_id"]: handoff_state(journal, h) for h in routed}
+    states = handoff_states(journal)
     rows = []
     for h in routed:
         if person_id is not None and h["person"]["person_id"] != person_id:
@@ -3681,7 +3715,7 @@ class MissionEngine:
                    "mission_effect": m.spec.get("intended_effect", ""), "deliverable_observed_by": checks}
         load = {}
         for h in work_queue(self.journal, now):
-            if h["state"] not in ("DELIVERED", "DECLINED"):
+            if h["state"] in OPEN_HANDOFF:
                 load[h["person"]["person_id"]] = load.get(h["person"]["person_id"], 0) + 1
         person, considered = route_step(current["roster"], function, now, load)
         if person is None:

@@ -3468,7 +3468,8 @@
       "tests/unit/test_greg_work_fabric.py::test_a_step_no_one_on_the_roster_can_do_is_recorded_unrouted_and_the_founders_ask_stands",
       "tests/unit/test_greg_work_fabric.py::test_without_a_roster_nothing_is_routed_and_the_ask_is_as_before",
       "tests/unit/test_greg_work_fabric.py::test_routing_prefers_who_works_now_then_the_earliest_window_then_the_lighter_load",
-      "tests/unit/test_greg_work_fabric.py::test_a_roster_that_could_mislead_routing_is_refused"
+      "tests/unit/test_greg_work_fabric.py::test_a_roster_that_could_mislead_routing_is_refused",
+      "tests/unit/test_greg_work_fabric.py::test_a_closed_handoff_is_never_put_in_front_of_anyone_and_only_an_observed_deliverable_is_delivered"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",

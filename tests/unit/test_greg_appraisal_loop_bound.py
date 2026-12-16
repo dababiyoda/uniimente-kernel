@@ -5,7 +5,8 @@ Before this change the retry came on the very next tick, and every pending closu
 so a hung appraiser held one tick for 120 s per pending closure and a founder STOP or pause waited behind it.
 
 Now:
-- a tick runs no further appraiser once one run in it gave no verdict;
+- a tick runs no further appraiser once one run in it gave no verdict after holding the loop APPRAISAL_HELD_SECONDS
+  or more (a run that failed at once cost the loop nothing, so the tick's other closures are still judged);
 - a retry waits APPRAISAL_RETRY_SECONDS * 2**(attempt-1) after the failed run's recorded time, so the wait
   survives a restart;
 - the bound of APPRAISAL_ATTEMPTS runs and the final UNAVAILABLE are unchanged.
@@ -20,11 +21,23 @@ from tests.greg_fixtures import Clock, make_body
 
 # read with a default so the test fails on its assertions, not on an import, against a body without the back-off
 APPRAISAL_RETRY_SECONDS = getattr(body_module, "APPRAISAL_RETRY_SECONDS", 300)
+TIMEOUT = body_module.APPRAISAL_TIMEOUT_SECONDS
 
 
-def _hung_appraiser(monkeypatch, runs: list):
+class Monotonic:
+    """The Body's monotonic clock; a hung appraiser run advances it by the appraisal timeout."""
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def _hung_appraiser(monkeypatch, runs: list, mono: "Monotonic | None" = None, held: float = TIMEOUT):
     def hung(self, mission_id, *, closure_event=None):
         runs.append(mission_id)
+        if mono is not None:
+            mono.now += held                        # the run held the loop this long before it was killed
         return {"mission_id": mission_id, "head": self.ledger.head, "verdict": "UNAVAILABLE", "checks": {},
                 "findings": ["the appraiser gave no verdict within 120 s and was killed"],
                 "appraiser": "separate process"}
@@ -42,9 +55,9 @@ def _attempts(b: Body, mid: str) -> list[int]:
 
 
 def test_one_hung_run_ends_the_ticks_appraisals(tmp_path, monkeypatch):
-    home, clock, runs = make_body(tmp_path)[0], Clock(), []
-    _hung_appraiser(monkeypatch, runs)
-    with Body(home, clock=clock) as b:
+    home, clock, runs, mono = make_body(tmp_path)[0], Clock(), [], Monotonic()
+    _hung_appraiser(monkeypatch, runs, mono)
+    with Body(home, clock=clock, monotonic=mono) as b:
         _achieved(b, "m:a", "m:b", "m:c")
         b._close_out(clock())
         assert len(runs) == 1, f"a tick ran {len(runs)} appraisers after the first gave no verdict"
@@ -53,9 +66,9 @@ def test_one_hung_run_ends_the_ticks_appraisals(tmp_path, monkeypatch):
 
 
 def test_a_retry_waits_its_back_off_and_the_bound_still_holds(tmp_path, monkeypatch):
-    home, clock, runs = make_body(tmp_path)[0], Clock(), []
-    _hung_appraiser(monkeypatch, runs)
-    with Body(home, clock=clock) as b:
+    home, clock, runs, mono = make_body(tmp_path)[0], Clock(), [], Monotonic()
+    _hung_appraiser(monkeypatch, runs, mono)
+    with Body(home, clock=clock, monotonic=mono) as b:
         _achieved(b, "m:a")
         b._close_out(clock())
         assert _attempts(b, "m:a") == [1]
@@ -81,9 +94,9 @@ def test_a_retry_waits_its_back_off_and_the_bound_still_holds(tmp_path, monkeypa
 
 
 def test_the_back_off_is_read_from_the_ledger_so_a_restart_keeps_it(tmp_path, monkeypatch):
-    home, clock, runs = make_body(tmp_path)[0], Clock(), []
-    _hung_appraiser(monkeypatch, runs)
-    with Body(home, clock=clock) as b:
+    home, clock, runs, mono = make_body(tmp_path)[0], Clock(), [], Monotonic()
+    _hung_appraiser(monkeypatch, runs, mono)
+    with Body(home, clock=clock, monotonic=mono) as b:
         _achieved(b, "m:a")
         b._close_out(clock())
     with Body(home, clock=clock) as b:              # a new process: no in-memory state survives
@@ -111,9 +124,9 @@ def test_an_answering_appraiser_is_not_slowed(tmp_path, monkeypatch):
 
 
 def test_an_unparseable_recorded_time_retries_rather_than_waiting_forever(tmp_path, monkeypatch):
-    home, clock, runs = make_body(tmp_path)[0], Clock(), []
-    _hung_appraiser(monkeypatch, runs)
-    with Body(home, clock=clock) as b:
+    home, clock, runs, mono = make_body(tmp_path)[0], Clock(), [], Monotonic()
+    _hung_appraiser(monkeypatch, runs, mono)
+    with Body(home, clock=clock, monotonic=mono) as b:
         _achieved(b, "m:a")
         b.journal.record("mission.closure_context", {"mission_id": "m:a"}, key=["m:a", "context"])
         b.journal.record("mission.appraisal_unavailable", {
@@ -123,3 +136,16 @@ def test_an_unparseable_recorded_time_retries_rather_than_waiting_forever(tmp_pa
         b._close_out(clock())
         assert _attempts(b, "m:a") == [1, 2]
     assert iso(clock())   # the helper the body records times with
+
+
+def test_a_run_that_failed_at_once_does_not_stop_the_tick(tmp_path, monkeypatch):
+    """A run that gave no verdict without holding the loop (the appraiser failed at once) cost the tick nothing: the
+    tick's other closures are still judged, and each failed closure still waits its back-off."""
+    home, clock, runs, mono = make_body(tmp_path)[0], Clock(), [], Monotonic()
+    _hung_appraiser(monkeypatch, runs, mono, held=0.5)
+    with Body(home, clock=clock, monotonic=mono) as b:
+        _achieved(b, "m:a", "m:b", "m:c")
+        b._close_out(clock())
+        assert len(runs) == 3, "a run that failed at once stopped the tick's other appraisals"
+        b._close_out(clock())
+        assert len(runs) == 3, "a retry came inside its back-off"

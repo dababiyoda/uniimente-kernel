@@ -317,7 +317,8 @@ def readiness_rows(caps: list[dict], st: dict, evidence: dict) -> dict:
                  contract=governed_contract(manifest, state=c.get("state") or "", health=health.get(c["capability_id"]),
                                             held_handles=held, failure=evidence.get("failures", {}).get(c["capability_id"])))
         rows.append(r)
-    return {**readiness_summary(rows), "rules": READINESS_RULES}
+    return {**readiness_summary(rows), "rules": READINESS_RULES,
+            "rows": [{"capability_id": r["capability_id"], "grant_live_in": r["grant_live_in"]} for r in rows]}
 
 
 # -- rendering ---------------------------------------------------------------------------------
@@ -747,7 +748,9 @@ def _founder_mode(console, p, form) -> str:
     r = p["readiness"]
     caps = [c for c in p["capabilities"] if c.get("readiness")]
     order = {k: i for i, k in enumerate(READINESS)}
+    live = {row["capability_id"]: row["grant_live_in"] for row in r.get("rows", [])}
     rows = [[f"<code>{_e(c['capability_id'])}</code>", _cls(c["readiness"]),
+             _e(", ".join(live.get(c["capability_id"]) or []) or "none"),
              _e((c.get("readiness_blocker") or {}).get("kind") or "none: VERIFIED on evidence"),
              _e((c.get("readiness_blocker") or {}).get("who_acts") or ""),
              _e(((c.get("readiness_blocker") or {}).get("why") or "")[:200]),
@@ -775,10 +778,11 @@ def _founder_mode(console, p, form) -> str:
     ]
     return ("<section><h2>Capabilities by readiness</h2><p class=reality>Each rung is computed from retained evidence on "
             "this body, cumulatively: " + "; ".join(f"<b>{_e(k)}</b>: {_e(v)}" for k, v in r["rules"].items())
-            + ". A rung never grants anything.</p><div class=grid>"
+            + ". A rung never grants anything. GRANTED records that a signed light cone named the capability; the Live grant "
+            "column lists only missions whose cone is unexpired and not abandoned or superseded.</p><div class=grid>"
             + "".join(f"<div class=stat><b>{r['at_least'][k]}</b>at least {_cls(k)}</div>" for k in READINESS)
             + f"</div><p>Success here is <b>{r['success']}</b> capabilities {_e(r['success_rung'])}: {_e(r['rule'])}.</p>"
-            + _table(["Capability", "Readiness", "Blocker", "Who acts", "Why", "Next move", "Health"], rows) + "</section>"
+            + _table(["Capability", "Readiness", "Live grant in", "Blocker", "Who acts", "Why", "Next move", "Health"], rows) + "</section>"
             "<section><h2>The rest of founder mode</h2>" + _table(["", ""], facts)
             + "<p class=muted>Goals and work: <a href=/mc/goals>Goal Chase</a>; typed mission blockers: Goal Chase; "
             "accounts and permissions: <a href=/mc/authority>Authority</a>; evidence: <a href=/mc/proof>Proof &amp; "

@@ -1724,17 +1724,24 @@ SUCCESS_RUNG = "VERIFIED"
 def readiness_evidence(journal) -> dict:
     """Fold the retained journal into the evidence the ladder reads. ``journal`` needs only ``replay(prefix)``.
 
-    cones: every founder-signed mission light cone (mission id, capability patterns, ceiling, horizon);
+    cones: every founder-signed mission light cone (mission id, capability patterns, ceiling, horizon, and whether
+    a founder LIFECYCLE command ended its mission: an ended mission's cone is history, never a live grant);
     exercised: capability id -> [(mission id, receipt hash)] from DONE actions and sensor readings with a receipt;
     verified: mission id -> the appraisal event id of its latest VERIFIED appraisal;
     failures: capability id -> the latest capability.state record while that state is QUARANTINED."""
+    ended = {}                                 # mission id -> ABANDONED / SUPERSEDED by a founder LIFECYCLE command
+    for e in journal.replay("mission.lifecycle"):
+        if e.payload.get("state") in ("ABANDONED", "SUPERSEDED") and e.payload.get("mission_id"):
+            ended[e.payload["mission_id"]] = e.payload["state"]
     cones = []
     for e in journal.replay("mission.registered"):
         spec = e.payload.get("spec") or {}
         cone = spec.get("light_cone") or {}
-        cones.append({"mission_id": e.payload.get("mission_id") or spec.get("mission_id"),
+        mid = e.payload.get("mission_id") or spec.get("mission_id")
+        cones.append({"mission_id": mid,
                       "capabilities": [str(c) for c in cone.get("capabilities") or []],
-                      "ceiling": cone.get("max_consequence_class"), "horizon": cone.get("horizon")})
+                      "ceiling": cone.get("max_consequence_class"), "horizon": cone.get("horizon"),
+                      "ended": ended.get(mid)})
     exercised: dict = {}
     for e in journal.replay("mission.action"):
         p = e.payload
@@ -1784,6 +1791,8 @@ def capability_readiness(manifest: CapabilityManifest, *, state: str, health: st
              and _within(manifest.consequence_class, c["ceiling"])]
     live = []
     for c in cones:
+        if c.get("ended"):                     # abandoned or superseded by the founder: the grant is withdrawn
+            continue
         try:
             if _instant(c["horizon"]) > _now():
                 live.append(c["mission_id"])
@@ -1801,7 +1810,7 @@ def capability_readiness(manifest: CapabilityManifest, *, state: str, health: st
         "GRANTED": (state == "ATTACHED" and bool(cones),
                     (f"state {state}; " if state != "ATTACHED" else "ATTACHED; ")
                     + (f"named by {len(cones)} signed light cone(s) ({', '.join(sorted({str(c['mission_id']) for c in cones})[:3])}), "
-                       f"{len(live)} unexpired" if cones else "no signed light cone names it")),
+                       f"{len(live)} live (unexpired, not ended)" if cones else "no signed light cone names it")),
         "EXERCISED": (bool(exercises), f"{len(exercises)} receipt(s) in {len(used_in)} mission(s); latest "
                                        f"{exercises[-1][1]}" if exercises else "no retained receipt"),
         "VERIFIED": (bool(verified_in), "appraised VERIFIED: " + ", ".join(verified_in[:3]) if verified_in else

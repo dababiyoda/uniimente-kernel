@@ -87,6 +87,7 @@ def test_founder_mode_shows_readiness_computed_from_a_real_body(founder):
     for fact in ("Models", "Compute", "Security", "Evidence", "Decisions required", "Authority", "System health"):
         assert f"<td>{fact}</td>" in page, fact
     assert "ledger chain verified" in page and "1 signed mission envelope(s)" in page
+    assert "<th>Live grant in</th>" in page and "<td>m:note</td>" in row(page, "fs.write")
     assert SECRET not in page
 
     # Detaching withdraws the grant: the ladder falls back, and the exercise and verification stay on record.

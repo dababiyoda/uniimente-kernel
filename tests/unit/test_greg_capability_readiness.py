@@ -172,3 +172,19 @@ def test_credential_values_never_enter_the_contract_or_the_ladder(tmp_path):
     assert c["credentials"] == [{"handle": "github_token", "held": True}]
     assert r["rungs"][2]["evidence"] == "handles held: github_token"
     assert secret not in json.dumps([c, r], default=str)
+
+
+def test_an_abandoned_or_superseded_mission_is_never_a_live_grant():
+    """Review of MU-B: a founder LIFECYCLE command that ends a mission withdraws its cone. GRANTED keeps the signed
+    record (so the rungs above it stay computable), but grant_live_in never lists an ended mission."""
+    m = manifest()
+    for state in ("ABANDONED", "SUPERSEDED"):
+        j = Journal(cone("m:a", ["fs.write"]), ("mission.lifecycle", {"mission_id": "m:a", "state": state}))
+        r = ladder(m, j)
+        assert r["readiness"] == "GRANTED" and r["grant_live_in"] == [], state
+        assert "0 live" in r["rungs"][3]["evidence"]
+    paused = Journal(cone("m:a", ["fs.write"]), ("mission.lifecycle", {"mission_id": "m:a", "state": "PAUSED"}))
+    assert ladder(m, paused)["grant_live_in"] == ["m:a"]
+    other = Journal(cone("m:a", ["fs.write"]), cone("m:b", ["fs.*"]),
+                    ("mission.lifecycle", {"mission_id": "m:a", "state": "ABANDONED"}))
+    assert ladder(m, other)["grant_live_in"] == ["m:b"]

@@ -5,8 +5,12 @@ only once the world has reported, and stays unscored on its certificate alone. E
 a scratch copy of the tree; the named test must then fail. Bytecode is never written and every __pycache__ is purged
 before each run.
 """
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
-import os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/integration/test_greg_mind_remembers_attached_answer.py"
@@ -35,8 +39,8 @@ MUTANTS = [
      "    built = _objective_answer(retained, constructed, formed)\n    if built is None:\n        raise ValueError(\"resolutions",
      "    built = _constructed(retained, constructed)\n    if built is None:\n        raise ValueError(\"resolutions", DISPUTE),
     ("a formed answer's observations are in no claim", S,
-     "_construction_claims(journal, constructed, _constructed_functions(journal),\n"
-     "                                                        formed)",
+     ("_construction_claims(journal, constructed, _constructed_functions(journal),\n"
+      "                                                        formed)"),
      "_construction_claims(journal, constructed, _constructed_functions(journal))", DISPUTE),
 ]
 
@@ -50,7 +54,7 @@ def pytest(repo: Path, node: str):
     purge(repo)
     return subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", node],
                           cwd=repo, env={**os.environ, "PYTHONPATH": str(repo), "PYTHONDONTWRITEBYTECODE": "1"},
-                          capture_output=True, text=True, timeout=600)
+                          capture_output=True, text=True, timeout=600, check=False)
 
 
 def main():

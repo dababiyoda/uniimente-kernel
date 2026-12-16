@@ -1286,6 +1286,18 @@
    ],
    "justification": "the git calls of _git, private_clone and appraise, run as subprocess.run ran them but in their own process group registered while they run, so a closing Body's shutdown kills them (#273 re-review B), and always on PATH=/usr/bin:/bin, set here over whatever env the caller hands in (#273 re-review 2, E)",
    "pin": "39441b8798f5281f3f6ce537a7203c4d9698dc4c07dd79838551100210db34d6"
+  },
+  {
+   "module": "greg/acceptance_held.py",
+   "qualname": "Channel._start",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "capability:worker.appraise",
+    "confinement:greg.isolation.restrict"
+   ],
+   "justification": "the held-test parent (itself run by run_tests inside the appraisal's confinement) starts one child per test item with an isolated interpreter, an empty environment, only its two protocol pipes and stdout/stderr discarded; the child confines itself with Landlock (reads the runtime and the patched view, writes only its scratch, signal- and socket-scoped at ABI >= 6) before anything of the patched tree is importable and exits if it cannot",
+   "pin": "82ff1e5b57e95b46ac8eb16632a4ca1de95883095cf007a5d21d295c56b15e4d"
   }
  ],
  "known_unmediated": [

@@ -26,18 +26,21 @@ def _still_open(aids):
     """The attacked asks that real evidence has not closed since: an attack needs an open ask to aim at.
 
     An ask that later closes through new evidence (S5.A1, by the S5-A disposition index) has left the attack
-    surface; the attacks keep running against the ones still open, and fail loudly once none remain.
+    surface; the attacks keep running against the ones still open, and fail a test once none remain.
     """
     doc, manifest, extra = d.defaults()
     rep = d.directive_report(doc, manifest, extra)
     closed = {a["id"] for s in rep["sections"] for a in s["asks"] if a["met"]}
-    left = tuple(a for a in aids if a not in closed)
-    assert left, "every historically attacked ask is now met; name a new open ask for the ratchet attacks"
-    return left
+    return tuple(a for a in aids if a not in closed)
 
 
 ATTACKED = _still_open(HISTORIC_ATTACKED)
-SUBJECT = ATTACKED[-1]                           # the one open ask each single-ask attack below aims at
+SUBJECT = ATTACKED[-1] if ATTACKED else None     # the one open ask each single-ask attack below aims at
+
+
+def test_an_attacked_ask_is_still_open_to_aim_at():
+    """Checked as a test, not at import: a checker that met every attacked ask must fail here, not abort collection."""
+    assert ATTACKED, "every historically attacked ask is now met; name a new open ask for the ratchet attacks"
 PIN_PATH = d.PIN.relative_to(d.ROOT).as_posix()
 
 

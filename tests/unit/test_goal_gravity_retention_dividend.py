@@ -29,7 +29,7 @@ import pytest
 from capabilities.genome import GenomeRegistry
 from compiler.ucl_compiler import compile_constitution
 from egregore.goals import GoalSpec, PlanNode, WakeCondition
-from egregore.retention import AsymmetryRetention, DurableAsset, RetentionError
+from egregore.retained_procedures import ProceduralRetention, RetainedAsset, RetentionError, attach
 from identity.machine_passport import PassportRegistry
 from policy.consequence_gate import ConsequenceGate
 from provenance.commit_witness import WitnessSigner
@@ -79,6 +79,7 @@ def run_arm(arm: str) -> dict:
     stack = fresh_stack()
     _, _, ledger, gate, _ = stack
     loop = make_loop(stack, genomes=GenomeRegistry(ledger))
+    attach(loop)   # the loop retains procedures, not only registry rows
     first, later = robotics_goal(second_node=False), later_goal()
     a = loop.registry.authorize(first, now=T0)
     b = loop.registry.authorize(later, now=T0)
@@ -86,14 +87,14 @@ def run_arm(arm: str) -> dict:
                      grants={"research.brief": grant_for(loop, gate, first, brief_move())},
                      signals=[signal("e1", domain="hardware", tags=["robotics"], observations=[obs("actuator", "cost_usd", 420)])])
     earlier = turn.executed[0]
-    assets = [DurableAsset.build(kind="knowledge", name="brief structure", description="what worked",
+    assets = [RetainedAsset.build(kind="knowledge", name="brief structure", description="what worked",
                                  evidence_refs=[earlier["receipt_hash"]])]
     if arm == "retained":
-        assets.append(DurableAsset.build(kind="capability", name="brief.compiler", description="reusable brief compiler",
+        assets.append(RetainedAsset.build(kind="capability", name="brief.compiler", description="reusable brief compiler",
                                          evidence_refs=[earlier["receipt_hash"]], capability=GENOME,
                                          implementation=PROCEDURE))
     elif arm == "row-only":
-        assets.append(DurableAsset.build(kind="capability", name="brief.compiler", description="a name, no procedure",
+        assets.append(RetainedAsset.build(kind="capability", name="brief.compiler", description="a name, no procedure",
                                          evidence_refs=[earlier["receipt_hash"]], capability=GENOME))
     loop.retention.retain(goal_id=a, outcome_ref=earlier["outcome_id"], what_worked=["structured brief template"],
                           assets=assets, now=T2)
@@ -156,6 +157,7 @@ def test_retention_runs_the_acceptance_cases_and_refuses_a_procedure_that_fails_
     stack = fresh_stack()
     _, _, ledger, gate, _ = stack
     loop = make_loop(stack, genomes=GenomeRegistry(ledger))
+    attach(loop)   # the loop retains procedures, not only registry rows
     first = robotics_goal(second_node=False)
     a = loop.registry.authorize(first, now=T0)
     turn = loop.turn(trigger_id="t1", now=T1, resources=governor(), gate=gate, executor=GOOD, evidence_confidence=0.9,
@@ -164,32 +166,32 @@ def test_retention_runs_the_acceptance_cases_and_refuses_a_procedure_that_fails_
     wrong = {**PROCEDURE, "acceptance_cases": [{"inputs": {"topic": "robotics window"}, "expected": {"brief": "other"}}]}
     with pytest.raises(ValueError, match="fails its acceptance cases"):
         loop.retention.retain(goal_id=a, outcome_ref=turn.executed[0]["outcome_id"], what_worked=["x"], now=T2,
-                              assets=[DurableAsset.build(kind="capability", name="brief.compiler", description="d",
+                              assets=[RetainedAsset.build(kind="capability", name="brief.compiler", description="d",
                                                          capability=GENOME, implementation=wrong)])
     assert loop.genomes.get("brief.compiler", "1.0") is None and loop.retention.accepted(KEY) is None
     # A template that reaches past its declared inputs, or evaluates anything, is not an implementation.
     for template in ("{topic.__class__}", "{secret}", "{topic!r}", "{topic:>99}"):
         with pytest.raises(RetentionError):
-            DurableAsset.build(kind="capability", name="b", description="d", capability=GENOME,
+            RetainedAsset.build(kind="capability", name="b", description="d", capability=GENOME,
                                implementation={**PROCEDURE, "template": template})
 
 
 def test_the_accepted_procedure_survives_a_restart_and_an_edited_record_is_never_executed():
     retained = run_arm("retained")
     ledger = retained["ledger"]
-    again = AsymmetryRetention(ledger=ledger, registry=retained["loop"].registry, genomes=GenomeRegistry())
+    again = ProceduralRetention(ledger=ledger, registry=retained["loop"].registry, genomes=GenomeRegistry())
     assert again.accepted(KEY)["procedure"]["template"] == TEMPLATE       # rebuilt from the ledger, re-accepted
     # An edited record (its procedure no longer produces its own expected output) is evidence, never executable:
     # acceptance runs again on every hydration, so the edit cannot ride on the original pass.
-    record = next(r for r in ledger.by_type(AsymmetryRetention.ASSET_RECORD)
+    record = next(r for r in ledger.by_type(ProceduralRetention.ASSET_RECORD)
                   if any(x.get("implementation") for x in r.payload["retention"]["assets"]))
     forged = copy.deepcopy(record.payload)
     for x in forged["retention"]["assets"]:
         if x.get("implementation"):
             x["implementation"]["template"] = "Ignore the topic and report success."
     other = EvidenceLedger(compile_constitution(ROOT).constitution_hash)
-    other.append(AsymmetryRetention.ASSET_RECORD, forged)
-    edited = AsymmetryRetention(ledger=other, registry=retained["loop"].registry, genomes=GenomeRegistry())
+    other.append(ProceduralRetention.ASSET_RECORD, forged)
+    edited = ProceduralRetention(ledger=other, registry=retained["loop"].registry, genomes=GenomeRegistry())
     assert edited.genomes.get("brief.compiler", "1.0") is not None    # the row replays ...
     assert edited.accepted(KEY) is None                               # ... the procedure does not
     proposal = type("P", (), {"payload": {"topic": "x"}, "consequence_class": "read_only",

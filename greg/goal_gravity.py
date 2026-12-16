@@ -45,7 +45,7 @@ from egregore.gps import metric_error
 from egregore.gravity import GoalGravityLoop
 from egregore.relevance import GoalRelevanceRouter, RelevanceVerdict, score_signal
 from egregore.resources import ResourceGovernor
-from egregore.retention import AsymmetryRetention, DurableAsset
+from egregore.retained_procedures import ProceduralRetention, RetainedAsset, attach as attach_retained_procedures
 from events.spine import EventError
 from greg import asks, dataplane, path as devpath
 from greg.genesis import is_formed as genesis_formed
@@ -149,6 +149,12 @@ class _Genomes:
                         None)
         m = self.registry.manifests.get(name)
         return m if m is not None and m.version == version and self.registry.usable(name)[0] else None
+
+    @property
+    def _genomes(self) -> dict:
+        """A discard sink. egregore/retention.py replays retained genomes into a plain registry's ``_genomes`` on
+        restart; GREG's registry is written only by Genesis and founder commands, so that replay goes nowhere."""
+        return {}
 
     def register(self, genome):
         """Never: GREG has one capability registry, written by Genesis and founder commands. Retention on a body
@@ -1041,6 +1047,7 @@ def binding_for(body) -> _Binding:
                                genomes=_Genomes(body.registry), body_mode=True, attention_store=store)
         loop.router = BodyRelevanceRouter(loop.registry)   # same registry; content-aware scoring of intake only
         store.registry = loop.registry
+        attach_retained_procedures(loop)   # retained procedures beside the frozen egregore/retention.py
         loop.retention.bind_host(outcome_binder=_outcome_binder(body, loop.registry), acceptor=_acceptor(body))
         held = _Binding(loop=loop, store=store)
         body._goal_gravity = held
@@ -1109,12 +1116,12 @@ def _acceptor(body):
 def _retain_served(body, held: "_Binding", facts: FounderFacts, at: datetime) -> list[str]:
     """Retain, for each open admitted goal, the formed capability that served a mission it binds, once that
     mission's achievement is appraised VERIFIED by the separate appraiser: Goal Gravity retention
-    (egregore/retention.py) on the body ledger, its implementation a ``registered`` reference to what GREG's
+    (egregore/retained_procedures.py over egregore/retention.py) on the body ledger, its implementation a ``registered`` reference to what GREG's
     registry holds, qualified by Genesis. Nothing is registered, attached or granted here; a later mission uses
     the capability only through Genesis and the Gate, inside its own signed scope."""
     reg, retention = held.loop.registry, held.loop.retention
     done = {(r.payload["retention"]["goal_id"], r.payload["retention"]["outcome_ref"])
-            for r in body.ledger.by_type(AsymmetryRetention.ASSET_RECORD)}
+            for r in body.ledger.by_type(ProceduralRetention.ASSET_RECORD)}
     served: dict[str, list[str]] = {}
     for e in body.journal.replay("deficit.resolved"):
         served.setdefault(e.payload["mission_id"], []).append(e.payload["capability_id"])
@@ -1138,7 +1145,7 @@ def _retain_served(body, held: "_Binding", facts: FounderFacts, at: datetime) ->
                 if pin is None or not body.registry.usable(cid)[0]:
                     continue
                 genome = asdict(m.genome())
-                assets.append(DurableAsset.build(
+                assets.append(RetainedAsset.build(
                     kind="capability", name=cid, description=f"{m.function}: {m.description}"[:300],
                     evidence_refs=[e.event_id, q.event_id], capability=genome,
                     implementation={"kind": "registered", "capability_id": cid, "manifest_digest": m.digest(),

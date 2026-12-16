@@ -73,7 +73,7 @@
    "recommendation": "EXPERIMENT",
    "evidence_refs": [
     "greg/goal_gravity.py",
-    "egregore/retention.py"
+    "egregore/retained_procedures.py"
    ]
   },
   {
@@ -168,7 +168,7 @@
     "redesigned_response": "Reported as such; construction work is measured by builder calls, spend and qualification cases"
    }
   ],
-  "selected_design": "registered implementation kind in egregore/retention.py with host acceptor and outcome binder bound by greg/goal_gravity.binding_for; _retain_served in the Goal Gravity tick",
+  "selected_design": "registered implementation kind in egregore/retained_procedures.py (ProceduralRetention, beside egregore/retention.py, which stays byte-identical because the frozen Cortex 0.2.3 evaluation hashes it) with host acceptor and outcome binder bound by greg/goal_gravity.binding_for; _retain_served in the Goal Gravity tick",
   "comparisons": {
    "baseline": "No retention on a body",
    "do_nothing": "J.G5 open",

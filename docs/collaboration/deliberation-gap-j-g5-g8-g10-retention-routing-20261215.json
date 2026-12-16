@@ -81,13 +81,13 @@
   },
   {
    "role": "systems architect",
-   "position": "egregore/retention.py stays the one owner of retention; the Gate pipeline and the loop are unchanged; the GREG learning engine (greg/improvement.py) is untouched for G10.",
+   "position": "egregore/retention.py stays the one owner of retention and is left byte-identical (the frozen Cortex 0.2.3 evaluation hashes it); the executable procedures live in egregore/retained_procedures.py, which extends AsymmetryRetention without changing it; the Gate pipeline and the loop are unchanged; the GREG learning engine (greg/improvement.py) is untouched for G10.",
    "material_concerns": [
     "G5's GREG-mission half is not built and stays open"
    ],
    "recommendation": "EXPERIMENT",
    "evidence_refs": [
-    "egregore/retention.py",
+    "egregore/retained_procedures.py",
     "tests/integration/test_greg_learning_process.py"
    ]
   },
@@ -95,7 +95,7 @@
    "role": "adversarial reviewer",
    "position": "Attacked: a row with no procedure, a procedure failing its cases, an edited ledger record, attribute/index/conversion/format-spec fields, a move above the retained envelope. Five manual mutants of the guards each fail a test.",
    "material_concerns": [
-    "Mutants were run by hand; no CI mutant gate exists for egregore/retention.py"
+    "Mutants were run by hand; no CI mutant gate exists for egregore/retained_procedures.py"
    ],
    "recommendation": "EXPERIMENT",
    "evidence_refs": [
@@ -250,7 +250,7 @@
     "review_trigger": "G11's real-repository run"
    }
   ],
-  "final_design": "egregore/retention.py: a capability asset may carry a template procedure with acceptance cases; retain runs them and refuses on failure; hydration re-runs them; retention.executor(key) runs only an accepted procedure, within its retained envelope. tests/integration/test_greg_learning_process.py drives the J1 acquisition lever on a Body.run driver process across SIGKILL.",
+  "final_design": "egregore/retained_procedures.py (beside egregore/retention.py, which is unchanged because the frozen Cortex evaluation hashes it): a capability asset (RetainedAsset) may carry a template procedure with acceptance cases; retain runs them and refuses on failure; hydration re-runs them; ProceduralRetention.executor(key) runs only an accepted procedure, within its retained envelope. tests/integration/test_greg_learning_process.py drives the J1 acquisition lever on a Body.run driver process across SIGKILL.",
   "recommendation": "EXPERIMENT"
  },
  "dissent": {

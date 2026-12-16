@@ -11,7 +11,7 @@ import pytest
 
 from capabilities.genome import AuthorityEnvelope, CapabilityGenome
 from egregore.goals import GoalSpec, PlanNode, WakeCondition
-from egregore.retention import AsymmetryRetention, DurableAsset, RetentionError
+from egregore.retained_procedures import ProceduralRetention, RetainedAsset, RetentionError
 from greg import goal_gravity as gg
 from greg.body import Body
 from tests.greg_fixtures import Clock, drop, make_body, signed
@@ -61,7 +61,7 @@ def formed(tmp_path, *, goal_missions=("m:first",), revoke_first=False, ticks=6)
 
 
 def retained(body):
-    return [r.payload["retention"] for r in body.ledger.by_type(AsymmetryRetention.ASSET_RECORD)]
+    return [r.payload["retention"] for r in body.ledger.by_type(ProceduralRetention.ASSET_RECORD)]
 
 
 def test_a_goal_retains_the_formed_capability_only_after_its_mission_is_appraised_verified(tmp_path):
@@ -140,7 +140,7 @@ def test_a_forged_or_unusable_registered_implementation_is_never_accepted_or_reg
         ghost["capability"]["name"] = ghost["implementation"]["capability_id"] = "built.ghost.000000000000"
         with pytest.raises(ValueError, match="registers nothing|fails its acceptance"):
             retention.retain(goal_id=gid, outcome_ref=record["outcome_ref"], what_worked=["x"], now=body.clock(),
-                             assets=[DurableAsset.build(kind="capability", name="ghost", description="d",
+                             assets=[RetainedAsset.build(kind="capability", name="ghost", description="d",
                                                         capability=ghost["capability"],
                                                         implementation=ghost["implementation"])])
         with pytest.raises(ValueError, match="registers nothing"):

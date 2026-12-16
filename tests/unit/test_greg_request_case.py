@@ -711,6 +711,28 @@ def test_a_longer_reference_is_another_case_in_the_request_and_on_the_statement(
     assert other["payment"]["reason"] == "not known yet: no posting carries the case reference"
 
 
+def test_a_suffixed_sibling_reference_is_another_case_in_the_request_and_on_the_statement(tmp_path):
+    """Re-check of round 2 (medium, present since round 1): a posting for LD-240117-B counted as LD-240117's payment,
+    so one posting could settle two cases. A reference joined to a further part by '-', '/' or '_' (LD-240117-B,
+    LD-240117/2, A-LD-240117) is another reference; sentence punctuation after it (LD-240117., LD-240117,) is not."""
+    from greg.business_loop import carries_reference
+    from greg.dataplane import ingest
+    for other in ("LD-240117-B", "LD-240117‑B", "LD-240117/2", "LD-240117_b", "A-LD-240117", "x/LD-240117"):
+        assert not carries_reference(f"Carrier payment {other}", "LD-240117"), other
+    for same in ("LD-240117.", "LD-240117,", "(LD-240117)", "LD-240117-", "load LD-240117 - paid", "LD-240117"):
+        assert carries_reference(f"Carrier payment {same}", "LD-240117"), same
+    assert carries_reference("Carrier payment LD-240117-B", "LD-240117-B")
+    home, *_ = make_body(tmp_path)
+    rulebook, folder = case_files(tmp_path / "data")
+    (folder / "statement.csv").write_text(HEADER + "2026-11-10,Carrier payment LD-240117-B,1925.00,USD\n")
+    with Body(home) as body:
+        ingest(body.journal, source="mail://carrier", channel=CHANNEL, content="Please pay load LD-240117-B.")
+        sibling = assess(params(rulebook, folder), ctx(tmp_path / "data", journal=EventReader(body.journal)))
+    assert sibling["request_recorded"] is False and sibling["request"]["records"] == []
+    assert sibling["payment_observed"] is False and sibling["projection"]["actual"] == []
+    assert sibling["payment"]["reason"] == "not known yet: no posting carries the case reference"
+
+
 def test_a_timed_out_assessment_lapses_no_precondition_and_the_persons_ask_stays_open(case, monkeypatch):
     """T2, F5: a timeout measures nothing. The open acceptance ask is not withdrawn as 'no longer holds', and once
     the sensor reads again no second ask is raised for the same act."""

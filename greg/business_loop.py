@@ -49,12 +49,15 @@ def reference_key(text) -> str:
 
 def carries_reference(text, reference) -> bool:
     """``text`` names ``reference`` as a whole (reference_key on both): a longer reference that only contains it does
-    not (LD-2401170 does not carry LD-240117), so a letter or digit may not touch either end of it."""
+    not (LD-2401170 does not carry LD-240117), so a letter or digit may not touch either end of it. Nor may a
+    reference joiner ('-', '/' or '_') that leads on to a letter or digit: LD-240117-B, LD-240117/2 and A-LD-240117
+    are other references (re-check of #314 round 2: a posting for LD-240117-B settled LD-240117's case, so one
+    posting could settle two). Sentence punctuation after it (LD-240117., LD-240117,) still carries it."""
     wanted = reference_key(reference)
     if not wanted:
         return False
-    before = r"(?<![^\W_])" if re.match(r"[^\W_]", wanted[0]) else ""
-    after = r"(?![^\W_])" if re.match(r"[^\W_]", wanted[-1]) else ""
+    before = r"(?<![^\W_])(?<![^\W_][-/_])" if re.match(r"[^\W_]", wanted[0]) else ""
+    after = r"(?![^\W_])(?![-/_][^\W_])" if re.match(r"[^\W_]", wanted[-1]) else ""
     return re.search(before + re.escape(wanted) + after, reference_key(text)) is not None
 
 

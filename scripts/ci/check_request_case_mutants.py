@@ -50,7 +50,11 @@ MUTANTS = [
      'folded = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", str(text)).casefold())',
      'folded = str(text).casefold()'),
     ("a longer reference carries this one", "greg/business_loop.py",
-     'after = r"(?![^\\W_])" if re.match(r"[^\\W_]", wanted[-1]) else ""', 'after = ""'),
+     'after = r"(?![^\\W_])(?![-/_][^\\W_])" if re.match(r"[^\\W_]", wanted[-1]) else ""', 'after = ""'),
+    ("a suffixed sibling reference (LD-240117-B) carries this one", "greg/business_loop.py",
+     'after = r"(?![^\\W_])(?![-/_][^\\W_])"', 'after = r"(?![^\\W_])"'),
+    ("a prefixed sibling reference (A-LD-240117) carries this one", "greg/business_loop.py",
+     'before = r"(?<![^\\W_])(?<![^\\W_][-/_])"', 'before = r"(?<![^\\W_])"'),
     ("a posting for a longer reference is counted as this case's payment", "greg/business_loop.py",
      '        if not carries_reference(row.get(columns["reference"]) or "", reference):\n            continue',
      '        if False:\n            continue'),
@@ -106,9 +110,8 @@ MUTANTS = [
      '            measured_failing = failing - set(self.sensor_errors) - set(self.unread)',
      '            measured_failing = failing'),
     # one refused sensor shared by several checks: every one of them is unread, none a decided failure
-    ("a refused receipt reused reads as done with no output", "greg/authority.py",
-     '        if receipt is not None and receipt.payload["result"].get("result_class") != "positive":',
-     '        if False:'),
+    ("a refused receipt reused is not read as refused", "greg/authority.py",  # #196's outcome_of since the merge
+     '        if klass == "negative":', '        if False:'),
     # the rulebook is applied as written
     ("the rulebook's filter ignores case", "greg/cases.py",
      '        if "only" in spec and not re.search(spec["only"], found.group(2)):',

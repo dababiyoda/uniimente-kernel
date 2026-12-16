@@ -71,6 +71,14 @@ prohibited_actions:
   - simulating independent public support across account lanes
   - guaranteed financial claims or personalized financial advice
   - executing validation actions without human approval
+# Consequence seam (directive S51-A). DALEOBANKS services/publish_authority.py still decides live
+# platform writes on an organ-local CapabilityGrant, "the organ-local approximation of Kernel
+# ConsequenceGate mediation": a competing decision point until it is replaced. Its Kernel replacement
+# exists: the Kernel ConsequenceGate signs a decision for one exact effect (greg.organs.seam_executor)
+# and the seam checks it with the Kernel's public key alone (greg.organs.verify_gate_decision),
+# consulting no organ-local grant. Adoption on the organ's main line, with a boundary pin that ships
+# the check, is S51.A3. This is a comment, not a capability or unresolved entry, because the frozen
+# repair corpus (evolution/repair/spec.py REQUIRED_REFUSALS) measures this manifest's live fields.
 authority:
   max_consequence_class: external_contact
   external_actions_require_kernel_gate: true

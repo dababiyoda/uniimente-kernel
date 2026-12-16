@@ -442,7 +442,8 @@
    "id": "S51-A",
    "title": "Organ consequence seams verify a Kernel gate decision instead of an organ-local approximation",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 51 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/s51-a-w3-20261216 (draft PR into claude/greg-full-machine-completion-whgiee): the Kernel ConsequenceGate signs a decision bound to its Commit Witness for one organ effect (greg/organs.py seam_executor) and the organ seam verifies it with the Kernel public key alone (verify_gate_decision); tests/unit/test_organ_gate_decision.py. Organ main-line adoption is S51.A3"
   },
   {
    "id": "S53-A",
@@ -4278,7 +4279,7 @@
   {
    "n": 51,
    "heading": "REPOSITORY OWNERSHIP",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S51.A1",
@@ -4309,17 +4310,19 @@
       "greg/organs.py"
      ],
      "evidence": [
-      "mission:E.R5",
+      "tests/unit/test_organ_gate_decision.py::test_a_kernel_gate_decision_allows_exactly_its_one_effect_at_the_organ_seam",
+      "tests/unit/test_organ_gate_decision.py::test_the_seam_refuses_any_effect_outside_the_kernel_decision",
+      "tests/unit/test_organ_gate_decision.py::test_an_organ_cannot_mint_or_alter_a_kernel_decision",
+      "tests/unit/test_organ_gate_decision.py::test_a_decision_is_in_force_only_for_its_bounded_window",
+      "tests/unit/test_organ_gate_decision.py::test_no_decision_exists_without_the_kernel_gate_having_admitted_the_effect",
+      "tests/unit/test_organ_gate_decision.py::test_a_witness_under_another_kernel_signer_is_not_attested",
+      "tests/unit/test_organ_gate_decision.py::test_the_seam_keeps_no_competing_plane",
       "tests/unit/test_repair_adapters.py"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Organ seams decide on organ-local approximations; they do not verify a Kernel gate decision",
-      "unit": "S51-A"
-     }
+     "coverage": "covered",
+     "note": "S51-A: the Kernel's own ConsequenceGate signs, through its executor (greg.organs.seam_executor), an Ed25519 decision bound to its Commit Witness for one exact organ effect, and the organ seam's check (greg.organs.verify_gate_decision) allows that effect only on such a decision, with the Kernel's public key alone and no organ-local grant. mission:E.R5 is no longer cited: its partial coverage is its run-time clause (that a cross-organ mission's Body ledger is the only grant and receipt chain), which this ask does not state. Adoption of the check at DALEOBANKS services/publish_authority.py on the organ's main line, with a boundary pin that ships it, is S51.A3 and stays open."
     },
     {
      "id": "S51.A3",

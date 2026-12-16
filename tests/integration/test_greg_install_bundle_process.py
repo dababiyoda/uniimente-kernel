@@ -250,7 +250,8 @@ def _members(bundle: Path) -> list[tuple[tarfile.TarInfo, bytes | None]]:
         return [(m, archive.extractfile(m).read() if m.isfile() else None) for m in archive.getmembers()]
 
 
-@pytest.mark.parametrize("attack", ["parent_path", "outside_folder", "symlink", "unlisted_file", "edited_file"])
+@pytest.mark.parametrize("attack", ["parent_path", "outside_folder", "symlink", "unlisted_file", "unlisted_bytecode",
+                                    "edited_file"])
 def test_a_bundle_matching_its_digest_but_unsafe_or_inconsistent_inside_is_refused(tmp_path, attack):
     """The digest only says these are the published bytes; the installer still refuses a hostile or broken one."""
     env = env_for(tmp_path)
@@ -268,6 +269,11 @@ def test_a_bundle_matching_its_digest_but_unsafe_or_inconsistent_inside_is_refus
     elif attack == "unlisted_file":
         info = tarfile.TarInfo("uniimente-kernel/greg/sitecustomize.py"); info.size = 9
         members.append((info, b"import os"))
+    elif attack == "unlisted_bytecode":
+        # A fresh bundle never holds bytecode (it carries tracked files only), so a planted .pyc, which Python
+        # would load in place of its source, is refused at install even though a running release may write some.
+        info = tarfile.TarInfo("uniimente-kernel/greg/__pycache__/cli.cpython-311.pyc"); info.size = 9
+        members.append((info, b"planted!!"))
     else:
         members = [(m, (b"echo changed\n" if m.name.endswith("/tool.sh") else c)) for m, c in members]
         for m, c in members:
@@ -278,6 +284,7 @@ def test_a_bundle_matching_its_digest_but_unsafe_or_inconsistent_inside_is_refus
     assert refused.returncode == 18, refused.stdout + refused.stderr
     expected = {"parent_path": "'..' in its path", "outside_folder": "outside uniimente-kernel/",
                 "symlink": "not a plain file or folder", "unlisted_file": "do not match its own manifest",
+                "unlisted_bytecode": "do not match its own manifest",
                 "edited_file": "do not match its own manifest"}[attack]
     assert expected in refused.stderr
     assert not (tmp_path / "escaped.txt").exists() and not (tmp_path / "releases/escaped.txt").exists()

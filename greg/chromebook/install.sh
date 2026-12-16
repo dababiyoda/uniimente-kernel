@@ -174,15 +174,21 @@ if [ -n "$BUNDLE_SRC" ]; then
   [ -z "$BAD" ] || bundle_stop "The bundle holds a member with '..' in its path: $BAD. Refused; nothing was installed." 18
   mkdir -p "$RELEASES"
   RELEASE="$RELEASES/$BUNDLE_SHA"
-  check_release() {  # $1: an extracted release folder. Every file listed and matching; nothing unlisted.
+  check_release() {  # $1: an extracted release folder; $2: "fresh" right after extraction. Every file listed and
+                     # matching; nothing unlisted.
     if [ ! -f "$1/BUNDLE-SHA256SUMS" ] || [ ! -f "$1/BUNDLE.json" ]; then echo "no BUNDLE-SHA256SUMS or BUNDLE.json"; return 1; fi
     if ! (cd "$1" && sha256sum -c --strict --quiet BUNDLE-SHA256SUMS) > "$WORK/sumcheck" 2>&1; then
       echo "files differ from BUNDLE-SHA256SUMS: $(head -n 3 "$WORK/sumcheck" | tr '\n' ' ')"; return 1
     fi
     (cd "$1" && sed 's/^[0-9a-f]\{64\}  //' BUNDLE-SHA256SUMS | LC_ALL=C sort) > "$WORK/listed"
-    # __pycache__ holds bytecode Python writes at run time; it is not part of the bundle and is not checked.
-    (cd "$1" && find . -name __pycache__ -type d -prune -o ! -type d ! -path ./BUNDLE-SHA256SUMS -printf '%P\n' \
-      | LC_ALL=C sort) > "$WORK/present"
+    # __pycache__ holds bytecode Python writes at run time, so a release that has run is allowed it. A fresh
+    # extraction is not: a bundle carries tracked files only, and a planted .pyc would run in place of its source.
+    if [ "${2:-}" = fresh ]; then
+      (cd "$1" && find . ! -type d ! -path ./BUNDLE-SHA256SUMS -printf '%P\n' | LC_ALL=C sort) > "$WORK/present"
+    else
+      (cd "$1" && find . -name __pycache__ -type d -prune -o ! -type d ! -path ./BUNDLE-SHA256SUMS -printf '%P\n' \
+        | LC_ALL=C sort) > "$WORK/present"
+    fi
     if ! cmp -s "$WORK/listed" "$WORK/present"; then
       echo "files present but not listed, or listed but missing: $(LC_ALL=C comm -3 "$WORK/listed" "$WORK/present" | head -n 3 | tr -s '\t\n' '  ')"
       return 1
@@ -196,7 +202,7 @@ if [ -n "$BUNDLE_SRC" ]; then
     rm -rf "$PARTIAL"; mkdir -p "$PARTIAL"
     tar -xzf "$WORK/bundle.tar.gz" -C "$PARTIAL" --no-same-owner \
       || { rm -rf "$PARTIAL"; bundle_stop "The bundle did not extract. Nothing was installed." 18; }
-    WHY="$(check_release "$PARTIAL/uniimente-kernel")" \
+    WHY="$(check_release "$PARTIAL/uniimente-kernel" fresh)" \
       || { rm -rf "$PARTIAL"; bundle_stop "The bundle's contents do not match its own manifest ($WHY). Refused; nothing was installed." 18; }
     mv "$PARTIAL/uniimente-kernel" "$RELEASE"
     rm -rf "$PARTIAL"

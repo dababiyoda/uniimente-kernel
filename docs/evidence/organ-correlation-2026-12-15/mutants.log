@@ -1,0 +1,14 @@
+FAILED tests/unit/test_greg_organ_exchange_verdict.py::test_live_exchange_states_the_capped_verdict_beside_the_engines
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 5.45s
+
+CAUGHT a live claim DALEOBANKS makes while disarmed counts as a post
+CAUGHT daleobanks.publish runs without a Kernel grant
+CAUGHT an organ answer claiming authority is accepted
+CAUGHT the observer accepts an organ record naming another grant
+CAUGHT the observer accepts a receipted post the organ never recorded live
+CAUGHT the observer accepts an assessment WealthMachine did not record
+CAUGHT the observer ignores a performed assessment no receipt witnesses
+CAUGHT the observer accepts a post whose outcome the organ recorded as unknown
+CAUGHT the observer accepts a provider acknowledgment the receipt does not count
+CAUGHT the observer accepts an organ content check of other content

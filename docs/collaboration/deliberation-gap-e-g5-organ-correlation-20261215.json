@@ -1,0 +1,280 @@
+{
+ "decision_id": "GAP-E-G5-ORGAN-CORRELATION-20261215",
+ "title": "Each organ keeps its own record of a Kernel-requested operation, and a separate observer reconciles both organs with the Gate receipts",
+ "problem": "Acceptance E.G5 asked for independent, reconcilable organ-side records. #438's observer reconciled DALEOBANKS only, by witnessed entry hash, against a DALEOBANKS patch that no longer applied to DALEOBANKS main (#98-#103 merged on 2026-12-15). WealthMachine kept no record on the venture.assess path GREG runs, so a WealthMachine contribution was checked only for asserting no authority, never reconciled. DALEOBANKS recorded no Kernel mission or grant on its publish entries, did not tell a provider acknowledgment from a verified publication, and recorded no content check.",
+ "founder_intent_refs": [
+  "DIRECTIVE-2026-12-15 Decision 3 and sections VI, VIII, XVII (lane E wave 2 brief)",
+  "acceptance/missions.json E.G5 (OPEN at aa33db18)"
+ ],
+ "baseline": "#438 aa33db18: greg/organ_observer.py reconciles the DALEOBANKS DecisionLedger with daleobanks.publish receipts; venture.assess receipts are checked only for asserting no authority",
+ "alternatives": [
+  {
+   "name": "Each organ records in its own durable state; the Kernel observer reconciles (selected)",
+   "description": "WealthMachine claims and completes venture.assess in BridgeState(owner='wealthmachine') through a receiving interface (WMI #51); DALEOBANKS binds every publish entry to one attempt and the Kernel mission and grant, and records content_verified (DALEOBANKS #107); greg/ventures.py calls the WMI interface when the checkout has it; greg/organ_observer.py re-derives both organs' chains and reconciles them with the Gate receipts.",
+   "advantages": [
+    "The organ's record is written by the organ, not by the Kernel, so the comparison is between two independent records",
+    "Uses the Kernel-owned BridgeState and EvidenceLedger verifier WealthMachine already depends on: no new ledger format"
+   ],
+   "disadvantages": [
+    "Needs organ PRs; an organ checkout without them stays UNRECONCILED, not CONSISTENT"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "The Kernel writes the WealthMachine record on the organ's behalf",
+   "description": "greg/ventures.py appends a record into the WMI workspace after evaluate_packet returns.",
+   "advantages": [
+    "No organ PR"
+   ],
+   "disadvantages": [
+    "Not independent: the same process writes the receipt and the record it is reconciled with"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Route venture.assess through WealthMachine's HTTP bridge",
+   "description": "Reuse the route that already writes bridge_state.",
+   "advantages": [
+    "Existing organ code"
+   ],
+   "disadvantages": [
+    "Needs a running server, a network namespace and the shared HMAC key; the shared key lets a verifier impersonate a sender"
+   ],
+   "revival_evidence": "Per-workload Ed25519 keys provisioned (founder-gated)"
+  },
+  {
+   "name": "Re-port #438's DALEOBANKS patch only",
+   "description": "Rebase the old patch onto the new DALEOBANKS main.",
+   "advantages": [
+    "Smallest change"
+   ],
+   "disadvantages": [
+    "Leaves WealthMachine unreconciled and the acknowledgment/verified distinction unrecorded"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "E.G5 stays OPEN; a WealthMachine assessment the Kernel never receipted, or a receipt for an assessment WealthMachine never made, goes unseen.",
+  "advantages": [
+   "No organ changes"
+  ],
+  "disadvantages": [
+   "No independent record of the venture path"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Each record says only what the organ did: an assessment is not proof of demand, an acknowledgment is not a publication, a content check is not an approval.",
+   "material_concerns": [
+    "No 'verified publication' state exists anywhere, because nothing reads a post back"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_organ_correlation.py::test_each_publish_attempt_is_reported_as_the_organ_recorded_it_never_as_verified"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No new plane: WealthMachine's state is anchored to the Body's constitution hash and the observer's census still finds the Body ledger the only grant/receipt plane.",
+   "material_concerns": [
+    "verify_delivery re-runs the plain engine so the appraiser writes no second record"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_organ_correlation.py::test_wealthmachines_own_record_of_the_assessment_reconciles_with_the_kernel_receipt"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: an organ record for another mission, an assessment WealthMachine did not record, an unreceipted assessment, a claim never completed, a rewritten or missing state, an acknowledgment the receipt ignores, an unknown outcome counted as published, an attempt with no result, a content check of other content.",
+   "material_concerns": [
+    "Five new mutants in scripts/ci/check_organ_verdict_mutants.py, all caught"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "scripts/ci/check_organ_verdict_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "An older organ checkout degrades to UNRECONCILED with a reason, never to a crash or a false CONSISTENT.",
+   "material_concerns": [
+    "DALEOBANKS main still pins kernel boundaries 4999acff; the live organ exchange refuses it until DALEOBANKS #96 lands (pre-existing)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_organ_correlation.py::test_a_wealthmachine_without_a_receiving_interface_is_unreconciled_not_consistent"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Organ governance only narrows: WealthMachine refuses a wider operation or effect and records why; the Kernel surfaces the refusal as a CapabilityError; DALEOBANKS records a refusal against the same attempt.",
+   "material_concerns": [
+    "HMAC transport lets any key holder sign as any identity; documented, not used on this path"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_organ_correlation.py::test_wealthmachine_saying_no_stops_the_assessment"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Both organs' records reconcile with the Gate receipts at their PR heads",
+   "finding": "Real DALEOBANKS 29d9eec (#107) and real WealthMachine f21e3f1 (#51): tests/unit/test_greg_organ_observer.py and test_greg_organ_correlation.py 24 passed; the venture mission is CONSISTENT and RECONCILED, every DALEOBANKS attempt REFUSED (disarmed) with correlation metadata",
+   "reference": "tests/unit/test_greg_organ_observer.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Every disagreement class is caught in each CI job",
+   "finding": "15 stand-in tests; all 15 fail on aa33db18 and pass here",
+   "reference": "tests/unit/test_greg_organ_correlation.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The organs' own tests",
+   "finding": "DALEOBANKS: 14 new, full suite 838 passed. WealthMachine: 15 new, full suite 136 passed with 6 pre-existing environment failures (packaged startup without fastapi)",
+   "reference": "DALEOBANKS #107, WealthMachineIntelligence #51",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Real-organ reconciliation runs in CI",
+   "finding": "The real-organ nodes are env-gated and skip in CI until E.G4 provides organ checkouts there",
+   "reference": "acceptance E.G4",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "For every Kernel-requested organ operation, the organ's own record and the Kernel's receipt can be compared by a process that wrote neither.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The venture path gains an independent record",
+    "amplified_value": "An assessment without a receipt, or a receipt without an assessment, becomes visible"
+   },
+   {
+    "id": "A2",
+    "statement": "Publish lifecycle in the organ's words",
+    "amplified_value": "Refused, unknown and acknowledged are distinct; nothing is called verified"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Depends on two organ PRs",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Without them the observer says UNRECONCILED with the reason"
+   },
+   {
+    "id": "D2",
+    "statement": "The WMI record is written inside the confined organ run, so its workspace directory must be writable",
+    "severity": "low",
+    "response_type": "governance",
+    "redesigned_response": "Only the mission's wealthmachine/ workspace directory is added to the namespace's writable set"
+   }
+  ],
+  "selected_design": "WMI assess_for_kernel over BridgeState; DALEOBANKS kernel_correlation; greg/ventures.py organ_record; greg/organ_observer.py _venture, _lifecycle, _reconcile_verify",
+  "comparisons": {
+   "baseline": "#438: DALEOBANKS by entry hash; WealthMachine unreconciled",
+   "do_nothing": "E.G5 open",
+   "simplest_viable_alternative": "Kernel writes the record (not independent)",
+   "strongest_competing_architecture": "HTTP bridge with per-workload Ed25519 keys",
+   "reversible_experiment": "Revert the three PRs; the observer falls back to #438's behaviour"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Kernel-written record",
+    "rejection_reason": "Not independent",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "HTTP bridge",
+    "rejection_reason": "Shared HMAC key; needs network",
+    "revival_evidence": "Workload keys provisioned"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for forged organ state, replays, crashes and refusals.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A rewritten WealthMachine state crashed the observer: the canonical ledger refuses it at load",
+    "strengthening_response": "A load failure is reported as a chain-check contradiction"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "publish_result carrying capability_grant_id was counted by DecisionEpisode as a second executed action",
+    "strengthening_response": "publish_result omits capability_grant_id; tested in DALEOBANKS"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "A verify mission whose check passed on sensing never produced a receipted daleobanks.verify action to reconcile",
+    "strengthening_response": "The stand-in mission's check cannot pass, so the receipted action runs"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "HMAC transport lets a verifier impersonate a sender on the HTTP bridge",
+    "mitigation": "Not on this path; asymmetric workload identity documented in both organ PRs",
+    "owner": "the founder (workload-key provisioning)",
+    "review_trigger": "Workload keys provisioned"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the organ maintainers",
+    "rationale": "Drafts open; the Kernel degrades truthfully without them",
+    "review_trigger": "Organ PR review"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "One directory per mission",
+    "review_trigger": "Integrator review"
+   }
+  ],
+  "final_design": "As selected, with load failures reported and the verify path exercised as a receipted action.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: organ checkouts without the new interfaces keep working and are reported UNRECONCILED.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert this PR; the observer returns to #438's behaviour",
+   "Close DALEOBANKS #107 and WealthMachineIntelligence #51"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "An organ record that names authority or enlarges a grant",
+  "A CONSISTENT verdict while an organ record disagrees with its receipt",
+  "Any state called verified publication without a read-back"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner, on this draft's evidence; merges remain the founder's",
+ "review_trigger": "E.G4 puts organ checkouts in CI, or DALEOBANKS #107 / WealthMachineIntelligence #51 change"
+}

@@ -1,7 +1,7 @@
 """The organ exchange's binding verdict must survive hostile, self-consistent local edits.
 
 Each mutant removes one safeguard of greg/organs.py's verdict, of the DALEOBANKS bridge's narrowing of the Kernel grant
-(acceptance E.G7) or of the separate organ observer's reconciliation (E.G5), and must be caught by its named test in a separate copy
+(acceptance E.G7) or of the separate organ observer's reconciliation with each organ's own record (E.G5), and must be caught by its named test in a separate copy
 of the repository. Each named test is first run unmutated in that copy: a test that does not pass there (for example
 because the organs are missing) cannot catch anything, so it counts as invalid, not caught. The live-exchange test
 needs the real organs (CI job 8's environment).
@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 T = "tests/unit/test_greg_organ_exchange_verdict.py::"
 N = "tests/unit/test_greg_organ_authority_narrowing.py::"
 O = "tests/unit/test_greg_organ_observer.py::"
+C = "tests/unit/test_greg_organ_correlation.py::"
 MUTANTS = [
     ("the engine's verdict is stated uncapped", "greg/organs.py",
      'return binding_verdict(assessment.get("go_no_go"), unresolved, packet.get("evidence", []))',
@@ -41,6 +42,22 @@ MUTANTS = [
     ("the observer accepts a receipted post the organ never recorded live", "greg/organ_observer.py",
      "if published - live_in_organ:", "if False:",
      O + "test_a_receipted_post_the_organ_never_recorded_live_is_a_contradiction"),
+    ("the observer accepts an assessment WealthMachine did not record", "greg/organ_observer.py",
+     'if record.get("assessment_digest") != sha256_json(inputs.get("assessment")):', "if False:",
+     C + "test_an_organ_record_that_disagrees_with_the_receipt_is_a_contradiction[assessment-is not the one "
+         "WealthMachine recorded]"),
+    ("the observer ignores a performed assessment no receipt witnesses", "greg/organ_observer.py",
+     'if grant not in receipted.get(mission_id, set()) and record.get("outcome") == "assessment_performed":',
+     "if False:", C + "test_an_unreceipted_assessment_and_a_claim_never_completed_are_reported"),
+    ("the observer accepts a post whose outcome the organ recorded as unknown", "greg/organ_observer.py",
+     'if a["state"] == "OUTCOME_UNKNOWN" and a["platform"] in published:', "if False:",
+     C + "test_a_post_counted_while_the_organ_recorded_an_unknown_outcome_is_a_contradiction"),
+    ("the observer accepts a provider acknowledgment the receipt does not count", "greg/organ_observer.py",
+     'if a["state"] == "ACKNOWLEDGED" and a["platform"] not in published and output.get("status") != "CONTRADICTED":',
+     "if False:", C + "test_a_provider_acknowledgment_the_receipt_does_not_count_is_a_contradiction"),
+    ("the observer accepts an organ content check of other content", "greg/organ_observer.py",
+     'if "sha256:" + str(p.get("content_sha256")) != output.get("draft_sha256"):', "if False:",
+     C + "test_an_organ_content_check_of_other_content_is_a_contradiction"),
 ]
 
 

@@ -10,9 +10,17 @@ read-only through ``greg.body.observe`` (no writer lock, never a tick), and read
   ``daleobanks.publish`` receipt witnessed must be in that chain unchanged, the witnessed range must hold a
   ``publish_attempt``, a live ``publish_result`` must agree with what the receipt counted as published, and when
   the organ records ``greg_mission``/``greg_grant`` they must name the receipt's mission and Gate grant.
-* WealthMachine: it keeps no organ-side record on the ``venture.assess`` path (only its HTTP route writes
-  ``events/bridge_state``), so the observer says there is nothing organ-side to reconcile instead of inventing a
-  match. It still checks every venture receipt asserts no authority.
+  Each publish call's entries share one ``attempt_id``; the observer reports the attempt's lifecycle as the organ
+  recorded it (attempted, refused, outcome unknown, provider acknowledged) and never as a verified publication: no
+  platform read-back exists. A ``daleobanks.verify`` receipt is matched with the organ's ``content_verified`` entry
+  (same content digest, same check results).
+* WealthMachine: its receiving interface (``src/services/kernel_assessment_record.py``) claims and completes the
+  ``venture.assess`` operation in its own durable bridge state (``events.bridge_state.BridgeState``,
+  owner ``wealthmachine``). The observer reads that state with the canonical ledger verifier, read-only, and the
+  completed record must name the receipt's mission and Gate grant and hold the digests of the packet and assessment
+  the receipt retained. A claim never completed is an unknown outcome; a performed assessment no receipt witnesses
+  is reported. A WealthMachine checkout without the interface leaves the receipt UNRECONCILED, never CONSISTENT.
+  Every venture receipt must still assert no authority.
 
 Anything that does not reconcile is reported as a contradiction with the evidence; nothing is accepted silently.
 
@@ -80,6 +88,33 @@ def _receipted(journal, capabilities) -> list[dict]:
     return out
 
 
+def _lifecycle(held: list[dict]) -> dict:
+    """What the organ recorded for each publish attempt, in the organ's own words. Never 'verified': no read-back."""
+    attempts: dict[str, dict] = {}
+    for e in held:
+        p = e.get("payload") or {}
+        aid = p.get("attempt_id")
+        if not isinstance(aid, str) or e.get("event") not in ("publish_attempt", "publish_gated", "publish_result",
+                                                                "external_execution_result"):
+            continue
+        a = attempts.setdefault(aid, {"attempt_id": aid, "platform": p.get("platform"), "attempted": False,
+                                      "refused": None, "outcome_unknown": False, "acknowledgment": None,
+                                      "publication_verified": False})
+        if e["event"] == "publish_attempt":
+            a["attempted"] = True
+        elif e["event"] == "publish_gated":
+            a["refused"] = p.get("reason")
+        elif e["event"] == "external_execution_result" and p.get("outcome") == "unknown":
+            a["outcome_unknown"] = True
+        elif e["event"] == "publish_result":
+            a["acknowledgment"] = p.get("acknowledgment")
+    for a in attempts.values():
+        a["state"] = ("OUTCOME_UNKNOWN" if a["outcome_unknown"] else "REFUSED" if a["refused"] else
+                      "ACKNOWLEDGED" if a["acknowledgment"] == "provider_identifier" else
+                      "ATTEMPTED" if a["attempted"] else "INCOMPLETE")
+    return attempts
+
+
 def _reconcile_publish(home: Path, item: dict, organ_path: Path | None) -> dict:
     contradictions = []
     receipt = item["receipt"]
@@ -142,10 +177,57 @@ def _reconcile_publish(home: Path, item: dict, organ_path: Path | None) -> dict:
                               f"that the receipt does not count")
     if output.get("authority_created") is not False:
         contradictions.append("the publish output does not assert authority_created False")
+    lifecycle = _lifecycle(held)
+    for a in lifecycle.values():
+        if a["attempted"] and a["state"] == "ATTEMPTED" and a["acknowledgment"] is None:
+            contradictions.append(f"organ attempt {a['attempt_id']} records no result, refusal or unknown outcome")
+        if a["state"] == "ACKNOWLEDGED" and a["platform"] not in published and output.get("status") != "CONTRADICTED":
+            contradictions.append(f"organ attempt {a['attempt_id']} was acknowledged by {a['platform']}; the "
+                                  f"receipt does not count it")
+        if a["state"] == "OUTCOME_UNKNOWN" and a["platform"] in published:
+            contradictions.append(f"the receipt counts {a['platform']} as published; the organ recorded the outcome "
+                                  f"of attempt {a['attempt_id']} as unknown")
     return {**_ident(item), "grant_id": grant, "organ_record": str(path), "organ_chain_ok": organ["chain_ok"],
             "witnessed_entries": len(witnessed), "receipt_status": output.get("status"),
             "correlation": "metadata" if attempts and tagged == attempts else "content_addressed",
+            "attempts": sorted(lifecycle.values(), key=lambda a: a["attempt_id"]),
+            "reconciliation": "CONTRADICTED" if contradictions else "RECONCILED",
             "contradictions": contradictions}
+
+
+def _reconcile_verify(home: Path, item: dict, organ_path: Path | None) -> dict:
+    """A daleobanks.verify receipt against the organ's own content_verified entry."""
+    receipt = item["receipt"] or {}
+    output = (receipt.get("result") or {}).get("output")
+    if not isinstance(output, dict) or not output.get("present"):
+        return {**_ident(item), "organ_record": None, "reconciliation": "NOTHING_TO_RECONCILE",
+                "contradictions": []}
+    claimed = (output.get("daleobanks") or {}).get("content_verified")
+    if not isinstance(claimed, dict):
+        return {**_ident(item), "organ_record": None, "reconciliation": "NO_ORGAN_RECORD",
+                "organ_record_reason": "this DALEOBANKS checkout records no content_verified entry", "contradictions": []}
+    path = organ_path or _workspace(home, item["mission_id"]) / "daleobanks" / "decision_ledger.jsonl"
+    organ = decision_chain(path)
+    contradictions = []
+    if not organ["present"]:
+        contradictions.append(f"the organ's own record {path} is absent")
+    elif not organ["chain_ok"]:
+        contradictions.append(f"the organ's chain breaks at seq {organ['first_bad_seq']} (re-derived here)")
+    entry = next((e for e in organ["entries"] if e.get("hash") == claimed.get("hash")), None)
+    if entry is None or entry.get("event") != "content_verified":
+        contradictions.append("the content_verified entry the receipt cites is not in the organ's record")
+    else:
+        p, checks = entry.get("payload") or {}, output.get("daleobanks") or {}
+        if "sha256:" + str(p.get("content_sha256")) != output.get("draft_sha256"):
+            contradictions.append("the organ verified other content than the draft the receipt names")
+        if p.get("ethics_approved") is not (checks.get("ethics") or {}).get("approved") \
+                or p.get("critic_blocking_issues") != (checks.get("critic") or {}).get("blocking_issues") \
+                or p.get("checks_passed") is not claimed.get("checks_passed"):
+            contradictions.append("the organ's recorded check results differ from the receipt's")
+        if p.get("greg_mission", item["mission_id"]) != item["mission_id"]:
+            contradictions.append(f"the organ's content_verified names mission {p.get('greg_mission')!r}")
+    return {**_ident(item), "organ_record": str(path), "reconciliation": "CONTRADICTED" if contradictions
+            else "RECONCILED", "contradictions": contradictions}
 
 
 def _ident(item: dict) -> dict:
@@ -153,10 +235,41 @@ def _ident(item: dict) -> dict:
             "receipt_hash": item["receipt_hash"]}
 
 
-def _venture(item: dict) -> dict:
+def _wmi_state(home: Path, mission_id: str, path: Path | None, anchor: str) -> dict:
+    """WealthMachine's durable bridge state for a mission: its chain checked by the canonical ledger verifier,
+    read-only, and its venture.assess operations grouped by Gate grant."""
+    from provenance.ledger import EvidenceLedger
+    path = path or _workspace(home, mission_id) / "wealthmachine" / "assessment_state.jsonl"
+    if not path.is_file():
+        return {"present": False, "path": str(path), "chain_ok": False, "operations": {}}
+    try:
+        ledger = EvidenceLedger(anchor, str(path), read_only=True)
+    except ValueError as exc:       # the canonical verifier refuses a rewritten chain at load
+        return {"present": True, "path": str(path), "chain_ok": False, "operations": {}, "load_error": str(exc)}
+    try:
+        ok, _ = ledger.verify_chain()
+        events = [r.payload for r in ledger.by_type("event")]
+    finally:
+        ledger.close()
+    operations: dict[str, dict] = {}
+    for e in events:
+        body = e.get("payload") or {}
+        if e.get("type") not in ("bridge.operation.claimed", "bridge.operation.completed") \
+                or body.get("operation") != "venture.assess":
+            continue
+        op = operations.setdefault(body.get("key"), {"claimed": None, "completed": None, "owner_ok": True})
+        op["claimed" if e["type"].endswith("claimed") else "completed"] = body
+        op["owner_ok"] = op["owner_ok"] and e.get("source", "").endswith("/adapter/wealthmachine") \
+            and e.get("actor", "").endswith("/organ/wealthmachine")
+    return {"present": True, "path": str(path), "chain_ok": ok is True, "operations": operations}
+
+
+def _venture(home: Path, item: dict, state: dict) -> dict:
+    from provenance.ledger import sha256_json
     contradictions = []
     output = ((item["receipt"] or {}).get("result") or {}).get("output")
-    canonical = ((output or {}).get("inputs") or {}).get("canonical") if isinstance(output, dict) else None
+    inputs = (output or {}).get("inputs") if isinstance(output, dict) else None
+    canonical = (inputs or {}).get("canonical")
     if not isinstance(canonical, dict):
         contradictions.append("the venture receipt retained no canonical organ view")
     else:
@@ -164,10 +277,66 @@ def _venture(item: dict) -> dict:
             contradictions.append("the WealthMachine assessment does not carry execution_authority False")
         if canonical.get("assessment_requires_human_approval") is not True:
             contradictions.append("the WealthMachine assessment does not carry requires_human_approval True")
-    return {**_ident(item), "organ_record": None,
-            "organ_record_reason": "WealthMachine writes no organ-side record on the venture.assess path; only its "
-                                   "HTTP route writes events/bridge_state. Nothing organ-side is reconciled.",
+    grant = (item["receipt"] or {}).get("grant_id")
+    claimed = (output or {}).get("organ_record") if isinstance(output, dict) else None
+    op = state["operations"].get(grant) if grant else None
+    base = {**_ident(item), "grant_id": grant, "organ_record": state["path"] if state["present"] else None}
+    if op is None and not (isinstance(claimed, dict) and claimed.get("record")):
+        reason = (claimed or {}).get("reason") if isinstance(claimed, dict) else None
+        return {**base, "organ_record": None, "reconciliation": "NO_ORGAN_RECORD",
+                "organ_record_reason": reason or "the receipt cites no WealthMachine record and none is held for "
+                                                 "this grant", "contradictions": contradictions}
+    if not state["present"]:
+        contradictions.append(f"the receipt cites a WealthMachine record; the organ's state {state['path']} is absent")
+    elif not state["chain_ok"]:
+        contradictions.append("WealthMachine's durable state fails its chain check")
+    if op is None:
+        contradictions.append(f"WealthMachine holds no operation for grant {grant!r}")
+    elif op["completed"] is None:
+        contradictions.append(f"WealthMachine's claim for grant {grant!r} never completed: its outcome is unknown "
+                              f"(reconciliation required); the receipt cannot stand on it")
+    else:
+        done = op["completed"]
+        result = done.get("result") or {}
+        record = result.get("record") or {}
+        if not op["owner_ok"]:
+            contradictions.append("the WealthMachine operation was not recorded by the wealthmachine workload")
+        if done.get("result_digest") != sha256_json(result):
+            contradictions.append("WealthMachine's retained result does not match its own digest")
+        expect = {"mission_id": item["mission_id"], "grant_id": grant, "attempt_id": grant,
+                  "requested_operation": "venture.assess", "outcome": "assessment_performed",
+                  "authority_created": False, "proof_of_demand": False, "requires_human_approval": True}
+        for key, value in expect.items():
+            if record.get(key) != value:
+                contradictions.append(f"WealthMachine's record has {key} {record.get(key)!r}; expected {value!r}")
+        if isinstance(inputs, dict):
+            if record.get("packet_digest") != sha256_json(inputs.get("packet")):
+                contradictions.append("WealthMachine assessed another packet than the receipt retains")
+            if record.get("assessment_digest") != sha256_json(inputs.get("assessment")):
+                contradictions.append("the assessment the receipt retains is not the one WealthMachine recorded")
+            if record.get("decision") != (inputs.get("assessment") or {}).get("go_no_go"):
+                contradictions.append("WealthMachine's recorded decision differs from the receipt's")
+        if isinstance(claimed, dict) and claimed.get("record") not in (None, record):
+            contradictions.append("the record the receipt cites differs from the one WealthMachine holds")
+    return {**base, "reconciliation": "CONTRADICTED" if contradictions else "RECONCILED",
+            "decision": ((op or {}).get("completed") or {}).get("result", {}).get("record", {}).get("decision"),
+            "limitations": ((op or {}).get("completed") or {}).get("result", {}).get("record", {}).get("limitations"),
             "contradictions": contradictions}
+
+
+def _unwitnessed_assessments(states: dict, receipted: dict) -> list[str]:
+    """A performed WealthMachine assessment for a mission that no venture.assess receipt witnesses."""
+    out = []
+    for mission_id, state in states.items():
+        for grant, op in state["operations"].items():
+            record = ((op.get("completed") or {}).get("result") or {}).get("record") or {}
+            if grant not in receipted.get(mission_id, set()) and record.get("outcome") == "assessment_performed":
+                out.append(f"{mission_id}: WealthMachine assessed under grant {grant!r}, which no venture.assess "
+                           f"receipt witnesses")
+            elif grant not in receipted.get(mission_id, set()) and op.get("completed") is None:
+                out.append(f"{mission_id}: WealthMachine's claim under grant {grant!r} never completed and no "
+                           f"receipt witnesses it (outcome unknown)")
+    return out
 
 
 def _evidence_ledger(path: Path) -> dict | None:
@@ -210,7 +379,8 @@ def census(home: Path, constitution_hash: str, roots=()) -> dict:
     return {"body_ledger": str(body_ledger), "other_evidence_ledgers": found, "duplicate_planes": duplicates}
 
 
-def observe(home: str | Path, *, daleobanks_ledgers: dict | None = None, roots=()) -> dict:
+def observe(home: str | Path, *, daleobanks_ledgers: dict | None = None, wmi_states: dict | None = None,
+            roots=()) -> dict:
     """Reconcile every organ receipt in the Body ledger at ``home`` with the organs' own records, read-only."""
     from greg.body import observe as body_observe
     home = Path(home).resolve()
@@ -219,19 +389,30 @@ def observe(home: str | Path, *, daleobanks_ledgers: dict | None = None, roots=(
         items = _receipted(journal, ORGAN_CAPABILITIES)
         counts = {t: len(journal.ledger.by_type(t)) for t in ("grant_dispatch", "receipt", "outcome")}
         head = journal.ledger.head
-    organs = []
+    organs, states, receipted = [], {}, {}
     for item in items:
         if item["capability"] == "daleobanks.publish":
             organs.append(_reconcile_publish(home, item, (daleobanks_ledgers or {}).get(item["mission_id"])))
+        elif item["capability"] == "daleobanks.verify":
+            organs.append(_reconcile_verify(home, item, (daleobanks_ledgers or {}).get(item["mission_id"])))
         elif item["capability"] == "venture.assess":
-            organs.append(_venture(item))
+            mid = item["mission_id"]
+            if mid not in states:
+                states[mid] = _wmi_state(home, mid, (wmi_states or {}).get(mid), config["constitution_hash"])
+            receipted.setdefault(mid, set()).add((item["receipt"] or {}).get("grant_id"))
+            organs.append(_venture(home, item, states[mid]))
     planes = census(home, config["constitution_hash"], roots)
     contradictions = [f"{o['mission_id']}/{o['action_id']}: {c}" for o in organs for c in o["contradictions"]]
+    contradictions += _unwitnessed_assessments(states, receipted)
     contradictions += planes["duplicate_planes"]
-    verdict = "CONTRADICTED" if contradictions else ("CONSISTENT" if organs else "NOTHING_TO_OBSERVE")
+    unreconciled = [f"{o['mission_id']}/{o['action_id']}" for o in organs
+                    if o.get("reconciliation") == "NO_ORGAN_RECORD"]
+    verdict = ("CONTRADICTED" if contradictions else "NOTHING_TO_OBSERVE" if not organs
+               else "UNRECONCILED" if unreconciled else "CONSISTENT")
     return {"observer": "greg.organ_observer", "read_only": True, "body_ledger_head": head,
             "constitution_hash": config["constitution_hash"], "kernel_records": counts, "organs": organs,
-            "planes": planes, "contradictions": contradictions, "verdict": verdict, "authority_created": False}
+            "planes": planes, "contradictions": contradictions, "unreconciled": unreconciled, "verdict": verdict,
+            "authority_created": False}
 
 
 def main(argv=None) -> int:
@@ -239,10 +420,14 @@ def main(argv=None) -> int:
     parser.add_argument("--home", required=True, help="the Body home whose ledger is observed (read-only)")
     parser.add_argument("--daleobanks-ledger", action="append", default=[], metavar="MISSION=PATH",
                         help="the DALEOBANKS DecisionLedger for a mission, when it is not in the mission workspace")
+    parser.add_argument("--wmi-state", action="append", default=[], metavar="MISSION=PATH",
+                        help="WealthMachine's durable bridge state for a mission, when it is not in the workspace")
     parser.add_argument("--root", action="append", default=[], help="a further tree to census for ledgers")
     args = parser.parse_args(argv)
     ledgers = dict(item.split("=", 1) for item in args.daleobanks_ledger)
-    report = observe(args.home, daleobanks_ledgers={k: Path(v) for k, v in ledgers.items()}, roots=args.root)
+    wmi = dict(item.split("=", 1) for item in args.wmi_state)
+    report = observe(args.home, daleobanks_ledgers={k: Path(v) for k, v in ledgers.items()},
+                     wmi_states={k: Path(v) for k, v in wmi.items()}, roots=args.root)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 3 if report["verdict"] == "CONTRADICTED" else 0
 

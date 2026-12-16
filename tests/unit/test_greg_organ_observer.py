@@ -96,11 +96,16 @@ def test_a_separate_observer_reconciles_the_real_daleobanks_ledger_with_the_kern
     [observed] = [o for o in report["organs"] if o["capability"] == "daleobanks.publish"]
     assert observed["mission_id"] == MID and observed["organ_chain_ok"] is True and observed["witnessed_entries"]
     assert observed["receipt_status"] == "BLOCKED_BY_DALEOBANKS"         # disarmed: a request, never a post
-    # An organ carrying the patch docs/evidence/organ-observer-2026-12-15/DALEOBANKS-publish-attempt-correlation.patch
-    # records the mission and Gate grant on publish_attempt, and the observer matches them; without it the match is
-    # by witnessed entry hash only.
-    records_correlation = "greg_mission" in (DALEOBANKS / "services" / "social_base.py").read_text()
+    # A DALEOBANKS with its kernel_correlation interface (DALEOBANKS draft PR, E.G5 organ side) records the mission
+    # and Gate grant on every publish entry, and the observer matches them; without it the match is by witnessed
+    # entry hash only.
+    records_correlation = (DALEOBANKS / "services" / "kernel_correlation.py").is_file()
     assert observed["correlation"] == ("metadata" if records_correlation else "content_addressed")
+    if records_correlation:
+        # one attempt, refused by DALEOBANKS's own disarmed gate, recorded as such; never a verified publication
+        assert [a["state"] for a in observed["attempts"]] == ["REFUSED"] * len(observed["attempts"])
+        assert observed["attempts"] and not any(a["publication_verified"] for a in observed["attempts"])
+        assert observed["reconciliation"] == "RECONCILED"
     events = [json.loads(line)["event"] for line in organ.read_text().splitlines()]
     assert "publish_attempt" in events and "publish_result" in events
     # The receipt's Gate grant is the one the Body ledger dispatched for this action.
@@ -253,9 +258,37 @@ def test_the_real_venture_mission_adds_no_plane_and_its_organ_output_carries_no_
         for _ in range(3):
             body.tick(); clock.advance(30)
     code, report = _observer(home, "--root", str(tmp_path))
-    assert code == 0 and report["verdict"] == "CONSISTENT", report["contradictions"]
     [venture] = [o for o in report["organs"] if o["capability"] == "venture.assess"]
-    assert venture["contradictions"] == [] and venture["organ_record"] is None   # WMI keeps no organ-side record
     assert report["planes"]["duplicate_planes"] == []
     counts = report["kernel_records"]
     assert counts["grant_dispatch"] == counts["receipt"] == counts["outcome"] >= 1
+    if not (wmi / "src" / "services" / "kernel_assessment_record.py").is_file():
+        # a WealthMachine without its receiving interface keeps no organ-side record: unreconciled, never consistent
+        assert code == 0 and report["verdict"] == "UNRECONCILED", report["contradictions"]
+        assert venture["reconciliation"] == "NO_ORGAN_RECORD" and venture["contradictions"] == []
+        return
+    # E.G5: WealthMachine's own durable record of this assessment reconciles with the Kernel receipt
+    assert code == 0 and report["verdict"] == "CONSISTENT", report["contradictions"]
+    assert venture["reconciliation"] == "RECONCILED" and venture["contradictions"] == []
+    assert venture["decision"] in ("go", "defer", "kill", "needs_more_evidence")
+    assert any("not proof of demand" in limit for limit in venture["limitations"])
+    from greg.body import observe
+    with observe(home) as journal:
+        dispatches = [r.payload["grant_id"] for r in journal.ledger.by_type("grant_dispatch")]
+    assert venture["grant_id"] in dispatches
+    # An assessment WealthMachine performed for this mission under a grant no receipt witnesses is reported, and a
+    # claim it never completed is an unknown outcome, not a pass.
+    state = Path(venture["organ_record"])
+    from events.bridge_state import BridgeState
+    from provenance.ledger import sha256_json
+    with observe(home) as journal:
+        anchor = journal.ledger.by_type("genesis")[0].payload["constitution_hash"]
+    extra = BridgeState(str(state), anchor, owner="wealthmachine", legal_principal="alfonso_lopez")
+    identity, _ = extra.begin(caller="kernel", operation="venture.assess", key="grant-nobody-receipted",
+                              body_digest=sha256_json({}))
+    extra.close()
+    code, report = _observer(home, "--root", str(tmp_path))
+    assert code == 3 and any("never completed and no receipt witnesses it" in c for c in report["contradictions"])
+    state.unlink()
+    code, report = _observer(home, "--root", str(tmp_path))
+    assert code == 3 and any("is absent" in c for c in report["contradictions"])

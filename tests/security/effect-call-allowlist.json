@@ -1286,6 +1286,17 @@
    ],
    "justification": "the git calls of _git, private_clone and appraise, run as subprocess.run ran them but in their own process group registered while they run, so a closing Body's shutdown kills them (#273 re-review B), and always on PATH=/usr/bin:/bin, set here over whatever env the caller hands in (#273 re-review 2, E)",
    "pin": "39441b8798f5281f3f6ce537a7203c4d9698dc4c07dd79838551100210db34d6"
+  },
+  {
+   "module": "greg/rehearsal.py",
+   "qualname": "spawn_driver",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "operator:greg rehearse --path --body-process"
+   ],
+   "justification": "starts this repository's own `python -m greg.rehearsal --body HOME OFFSET TICK` driver as a child of a person-run rehearsal: a fixed argv of sys.executable and repr(tick_seconds), output appended to the rehearsal log, and the driver itself refuses any home without the rehearsal mark (require_rehearsal_body) before it moves a clock",
+   "pin": "0cc9082c06422d6f456db9d01141e52aea6a22bd53f7f046e28d84883eee39c8"
   }
  ],
  "known_unmediated": [

@@ -1593,94 +1593,6 @@ BUILTINS.update(_cognitive_entries(CapabilityManifest, _lazy))
 from greg.backup import builtin_entries as _bk; BUILTINS.update(_bk(CapabilityManifest, _lazy))  # noqa: E402,E702
 
 
-class CapabilityRegistry:
-    """In-memory projection of capability events retained on the canonical spine."""
-
-    def __init__(self):
-        self.manifests: dict[str, CapabilityManifest] = {}
-        self.adapters: dict[str, object] = {}
-        self.state: dict[str, str] = {}
-        self.genomes = GenomeRegistry()
-
-    def register(self, manifest: CapabilityManifest, adapter, *, state: str) -> None:
-        if state not in STATES:
-            raise CapabilityError(f"unknown state {state}")
-        problems = manifest.validate()
-        if problems:
-            raise CapabilityError(f"invalid manifest {manifest.capability_id}: {problems}")
-        from greg.asks import human_work
-        if human_work(manifest.function):
-            raise CapabilityError(f"{manifest.capability_id}: {manifest.function} is work only a person may do; "
-                                  "GREG asks for that person and observes the deliverable, and never registers "
-                                  "software in their place")
-        self.genomes.register(manifest.genome())
-        self.manifests[manifest.capability_id] = manifest
-        self.adapters[manifest.capability_id] = adapter
-        self.state[manifest.capability_id] = state
-
-    def set_state(self, capability_id: str, state: str) -> None:
-        if capability_id not in self.manifests or state not in STATES:
-            raise CapabilityError("unknown capability or state")
-        self.state[capability_id] = state
-
-    def usable(self, capability_id: str) -> tuple[bool, str]:
-        if capability_id not in self.manifests:
-            return False, "not registered"
-        if self.state[capability_id] != "ATTACHED":
-            return False, f"state {self.state[capability_id]}"
-        return self.manifests[capability_id].available()
-
-    def by_function(self, function: str) -> list[CapabilityManifest]:
-        return [m for m in self.manifests.values() if m.function == function]
-
-    def inventory(self) -> list[dict]:
-        rows = []
-        for cid, manifest in sorted(self.manifests.items()):
-            ok, why = manifest.available()
-            rows.append({"capability_id": cid, "function": manifest.function, "route": manifest.route,
-                         "description": manifest.description, "inputs": manifest.inputs,
-                         "outputs": manifest.outputs, "target_prefix": manifest.target_prefix,
-                         "filesystem": manifest.filesystem,
-                         "consequence_class": manifest.consequence_class, "state": self.state[cid],
-                         "provider": manifest.provider, "health": "available" if ok else why,
-                         "credentials": list(manifest.credentials), "network": manifest.network,
-                         "strengthens": list(manifest.strengthens)})
-        return rows
-
-
-def installed_binary(name: str) -> str | None:
-    """Locate an installed executable on the standard system path only."""
-    found = shutil.which(name, path="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin")
-    return str(Path(found).resolve()) if found else None
-
-# Seed-path cognition (#142 lineage): the static smallest-sufficient router over cortex.seed methods.
-# Converged 2026-10-02: the canonical ``cognition.solve`` is the cortex 0.2.1 bridge registered by
-# greg.cognition.catalog (#143/#140 lineage); this solver stays registered as the governed
-# alternative ``cognition.seed.solve`` (benchmark twin and fallback), never as a second authority.
-# ``cognition.status`` / ``cognition.settle`` keep their ids: they read and settle seed-path receipts.
-from dataclasses import asdict as _profile_dict
-from cortex.seed.contracts import CognitiveCapabilityProfile, METHODS, PROOFS
-
-for _cid, _handler, _consequence, _inputs in (
-    ('cognition.seed.solve', 'solve', 'read_only', {'problem': 'cognition/1'}),
-    ('cognition.status', 'status', 'read_only', {'problem_id': 'str'}),
-    ('cognition.settle', 'settle', 'internal_write', {'outcome_id': 'str', 'receipt_id': 'str',
-        'tier': 'str', 'score': 'number|null', 'evidence_refs': 'list', 'supersedes': 'str|null', 'conditions': 'dict'}),
-):
-    STRENGTHENS[_cid] = ('eligibility', 'routing', 'proof', 'settlement')
-    BUILTINS[_cid] = (_builtin(_cid, _cid, 'Bounded typed cognition with canonical authority and evidence',
-        'internal', _consequence, 'cognition:', _inputs, {'receipt': 'dict'},
-        strengthens=('eligibility', 'routing', 'proof', 'settlement'),
-        tests=('tests/unit/test_greg_cognition_seed_path.py',),
-        network='egress-allowlist' if _handler == 'solve' else 'none',
-        egress_allowlist=('127.0.0.1',) if _handler == 'solve' else (),
-        cognitive_profiles=tuple(_profile_dict(CognitiveCapabilityProfile(
-            METHODS[k], k, PROOFS[k], 'bounded seed; availability checked per request'))
-            for k in METHODS) if _handler == 'solve' else (),
-        provenance={'source': 'greg/cognition/seed_path.py', 'intent': 'INTENT-2026-10-01-POLYINTELLIGENCE-SEED'}),
-        _lazy('greg.cognition.seed_path', _handler))
-
-
 # -- Linux desktop OS-automation route (directive S31.A5, gap-map unit D31-D) ---------------------------------------
 # The macOS body has osascript and screencapture; the Linux body had nothing on the os_automation and visual routes.
 # Acquire before building: these adapters speak to the X server through the system's own client libraries (libX11,
@@ -2262,3 +2174,91 @@ BUILTINS.update({
 AVAILABLE_AT_CALL_TIME.update({"linux.windows": _linux_x_available, "linux.keyboard": _linux_x_available,
                                "linux.pointer": _linux_x_available, "linux.screenshot": _linux_x_available,
                                "linux.accessibility": _linux_a11y_available})
+
+
+class CapabilityRegistry:
+    """In-memory projection of capability events retained on the canonical spine."""
+
+    def __init__(self):
+        self.manifests: dict[str, CapabilityManifest] = {}
+        self.adapters: dict[str, object] = {}
+        self.state: dict[str, str] = {}
+        self.genomes = GenomeRegistry()
+
+    def register(self, manifest: CapabilityManifest, adapter, *, state: str) -> None:
+        if state not in STATES:
+            raise CapabilityError(f"unknown state {state}")
+        problems = manifest.validate()
+        if problems:
+            raise CapabilityError(f"invalid manifest {manifest.capability_id}: {problems}")
+        from greg.asks import human_work
+        if human_work(manifest.function):
+            raise CapabilityError(f"{manifest.capability_id}: {manifest.function} is work only a person may do; "
+                                  "GREG asks for that person and observes the deliverable, and never registers "
+                                  "software in their place")
+        self.genomes.register(manifest.genome())
+        self.manifests[manifest.capability_id] = manifest
+        self.adapters[manifest.capability_id] = adapter
+        self.state[manifest.capability_id] = state
+
+    def set_state(self, capability_id: str, state: str) -> None:
+        if capability_id not in self.manifests or state not in STATES:
+            raise CapabilityError("unknown capability or state")
+        self.state[capability_id] = state
+
+    def usable(self, capability_id: str) -> tuple[bool, str]:
+        if capability_id not in self.manifests:
+            return False, "not registered"
+        if self.state[capability_id] != "ATTACHED":
+            return False, f"state {self.state[capability_id]}"
+        return self.manifests[capability_id].available()
+
+    def by_function(self, function: str) -> list[CapabilityManifest]:
+        return [m for m in self.manifests.values() if m.function == function]
+
+    def inventory(self) -> list[dict]:
+        rows = []
+        for cid, manifest in sorted(self.manifests.items()):
+            ok, why = manifest.available()
+            rows.append({"capability_id": cid, "function": manifest.function, "route": manifest.route,
+                         "description": manifest.description, "inputs": manifest.inputs,
+                         "outputs": manifest.outputs, "target_prefix": manifest.target_prefix,
+                         "filesystem": manifest.filesystem,
+                         "consequence_class": manifest.consequence_class, "state": self.state[cid],
+                         "provider": manifest.provider, "health": "available" if ok else why,
+                         "credentials": list(manifest.credentials), "network": manifest.network,
+                         "strengthens": list(manifest.strengthens)})
+        return rows
+
+
+def installed_binary(name: str) -> str | None:
+    """Locate an installed executable on the standard system path only."""
+    found = shutil.which(name, path="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin")
+    return str(Path(found).resolve()) if found else None
+
+# Seed-path cognition (#142 lineage): the static smallest-sufficient router over cortex.seed methods.
+# Converged 2026-10-02: the canonical ``cognition.solve`` is the cortex 0.2.1 bridge registered by
+# greg.cognition.catalog (#143/#140 lineage); this solver stays registered as the governed
+# alternative ``cognition.seed.solve`` (benchmark twin and fallback), never as a second authority.
+# ``cognition.status`` / ``cognition.settle`` keep their ids: they read and settle seed-path receipts.
+from dataclasses import asdict as _profile_dict
+from cortex.seed.contracts import CognitiveCapabilityProfile, METHODS, PROOFS
+
+for _cid, _handler, _consequence, _inputs in (
+    ('cognition.seed.solve', 'solve', 'read_only', {'problem': 'cognition/1'}),
+    ('cognition.status', 'status', 'read_only', {'problem_id': 'str'}),
+    ('cognition.settle', 'settle', 'internal_write', {'outcome_id': 'str', 'receipt_id': 'str',
+        'tier': 'str', 'score': 'number|null', 'evidence_refs': 'list', 'supersedes': 'str|null', 'conditions': 'dict'}),
+):
+    STRENGTHENS[_cid] = ('eligibility', 'routing', 'proof', 'settlement')
+    BUILTINS[_cid] = (_builtin(_cid, _cid, 'Bounded typed cognition with canonical authority and evidence',
+        'internal', _consequence, 'cognition:', _inputs, {'receipt': 'dict'},
+        strengthens=('eligibility', 'routing', 'proof', 'settlement'),
+        tests=('tests/unit/test_greg_cognition_seed_path.py',),
+        network='egress-allowlist' if _handler == 'solve' else 'none',
+        egress_allowlist=('127.0.0.1',) if _handler == 'solve' else (),
+        cognitive_profiles=tuple(_profile_dict(CognitiveCapabilityProfile(
+            METHODS[k], k, PROOFS[k], 'bounded seed; availability checked per request'))
+            for k in METHODS) if _handler == 'solve' else (),
+        provenance={'source': 'greg/cognition/seed_path.py', 'intent': 'INTENT-2026-10-01-POLYINTELLIGENCE-SEED'}),
+        _lazy('greg.cognition.seed_path', _handler))

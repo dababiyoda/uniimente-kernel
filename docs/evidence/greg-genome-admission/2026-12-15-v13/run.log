@@ -1,0 +1,4 @@
+{"family": "meta_active_inference_learning", "status": "DEFAULT_FOR_GEOMETRY", "vs_baseline": {"wins": 30, "losses": 0, "ties": 0, "p_better": 0.0, "p_worse": 1.0}, "vs_competitor": {"wins": 25, "losses": 2, "ties": 3, "p_better": 3e-06, "p_worse": 1.0}}
+{
+ "meta_active_inference_learning": "DEFAULT_FOR_GEOMETRY"
+}

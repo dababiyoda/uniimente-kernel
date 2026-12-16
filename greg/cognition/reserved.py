@@ -40,7 +40,9 @@ EXECUTED_ON_GREG = {
                                 "tightening) robust to a declared disturbance box on a declared linear model; no "
                                 "terminal invariant set and no real plant"),
     "cortex.sequential.bandit": (("cognition.basal_bandit", "cognition.sequential"),
-                                 "Thompson sampling and finite-horizon MDP backward induction"),
+                                 "Thompson sampling and finite-horizon MDP backward induction; "
+                                 "cognition.meta_active_inference_learning also plans finite-horizon Beta-Bernoulli "
+                                 "bandits by expected free energy (Layer 5, under cortex.meta.active_inference)"),
     "cortex.pattern.anomaly": (("cognition.pattern", "cognition.basal_cusum_detect"),
                                "population z-score anomalies (descriptive only) and two-sided CUSUM mean-shift "
                                "detection on a supplied numeric stream with a declared in-control model "
@@ -101,10 +103,11 @@ EXECUTED_ON_GREG = {
                                            "strong centralized baseline with replication (the P10 exit) is not met"),
     "cortex.developmental.mica_field": (("cognition.develop_repair",),
                                         "sink-potential waves and local adoption rules on a simulated lattice"),
-    "cortex.meta.active_inference": (("cognition.meta_active_inference",),
+    "cortex.meta.active_inference": (("cognition.meta_active_inference", "cognition.meta_active_inference_learning"),
                                      "receding-horizon expected-free-energy policy selection (risk plus epistemic "
-                                     "value, horizon 2) on declared fault-diagnosis generative models, scored "
-                                     "against the exact DP optimum; admission evidence decides its status"),
+                                     "value, horizon 2) on declared fault-diagnosis generative models (known model) "
+                                     "and on Beta-Bernoulli bandits (model learned from trials), each scored against "
+                                     "the exact DP optimum; admission evidence decides each status"),
     "cortex.collective.ecology_market": (("cognition.collective_ecology_bidding",),
                                          "species bid optimistic success claims discounted by a proper-scoring "
                                          "reputation; a budgeted greedy auction allocates runs and restarts on a "

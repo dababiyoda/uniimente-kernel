@@ -2496,12 +2496,13 @@ def _with_leaf(value, path, new, prefix=""):
 
 
 def _skeleton(value):
-    """The answer with every number blanked: what was decided (which edges, which items, which order), not how
-    much. Two answers with different skeletons are different decisions."""
+    """What the answer decided, not how much: identities and order are kept, and every number is reduced to whether
+    it is zero (a product left out of the plan, a route carrying no flow). Two answers with different skeletons are
+    different decisions; a number that only grows or shrinks changes the value."""
     if isinstance(value, bool) or not isinstance(value, (int, float, dict, list)):
         return value
     if isinstance(value, (int, float)):
-        return None
+        return abs(value) > 1e-9
     if isinstance(value, dict):
         return {k: _skeleton(v) for k, v in value.items()}
     return [_skeleton(v) for v in value]

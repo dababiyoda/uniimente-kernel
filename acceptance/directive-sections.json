@@ -323,7 +323,8 @@
    "id": "D31-D",
    "title": "Linux desktop OS-automation route (window list, keyboard and pointer, screenshot, accessibility read)",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 31",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/d31-d-w3-20261216 (draft child of #196): linux.windows, linux.keyboard, linux.pointer, linux.screenshot and linux.accessibility in greg/capabilities.py (system libX11 + XTEST and libatspi through ctypes); tests/integration/test_greg_linux_desktop.py against a real Xvfb and AT-SPI registry"
   },
   {
    "id": "D34-A",
@@ -2733,15 +2734,20 @@
      "owner_paths": [
       "greg/capabilities.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/integration/test_greg_linux_desktop.py::test_linux_route_is_registered_bounded_and_honest_about_availability",
+      "tests/integration/test_greg_linux_desktop.py::test_linux_windows_lists_real_windows_with_title_geometry_and_focus",
+      "tests/integration/test_greg_linux_desktop.py::test_linux_keyboard_types_only_into_the_window_that_holds_the_focus",
+      "tests/integration/test_greg_linux_desktop.py::test_linux_pointer_moves_and_clicks_at_the_named_point_of_the_named_window_only",
+      "tests/integration/test_greg_linux_desktop.py::test_linux_screenshot_writes_a_png_of_the_pixels_the_server_holds",
+      "tests/integration/test_greg_linux_desktop.py::test_linux_accessibility_reads_a_real_gtk_applications_tree",
+      "tests/integration/test_greg_linux_desktop.py::test_desktop_input_runs_only_through_the_gate_under_an_external_contact_grant"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "macOS-only routes exist; none for Linux",
-      "unit": "D31-D"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered",
+     "note": "linux.windows, linux.keyboard, linux.pointer, linux.screenshot (visual) and linux.accessibility, through the system libX11/XTEST and libatspi, run against a real Xvfb X server and, for accessibility, a real GTK 3 application under the at-spi2-core registry; keyboard input reaches the canonical office and Gate only under an external_contact grant and is receipted. Where Xvfb, libXtst, at-spi2-core or GTK 3 is missing the tests skip with the reason, and a skip is not a pass: all seven passed locally on 2026-12-16; CI images without at-spi2-core skip the accessibility node. The founder's own Linux desktop (a window manager, Wayland) is not exercised: under Wayland these X11 routes reach only XWayland windows."
     },
     {
      "id": "S31.A6",

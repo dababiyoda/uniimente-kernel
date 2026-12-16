@@ -240,8 +240,8 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
                           "sign it again if you meant it; a refused command changed nothing", "ledger"))
     for device in security.get("devices") or []:
         left = instant(device["expires_at"]) - now
-        if left <= DEVICE_EXPIRY_NOTICE:
-            out.append(_alert("device_expiring", [device["device_key_id"], device["expires_at"]],
+        if left <= DEVICE_EXPIRY_NOTICE:   # expired is a new alert, so a surface that showed "soon" shows it again
+            out.append(_alert("device_expiring", [device["device_key_id"], device["expires_at"], left <= timedelta(0)],
                               "high" if left <= timedelta(0) else "notice",
                               f"Device {device['label']} " + ("has expired" if left <= timedelta(0)
                                                               else "expires soon"),

@@ -119,12 +119,16 @@ function renderAlerts(list) {
   try { localStorage.setItem(SHOWN, JSON.stringify([...shown].filter((id) => standing.has(id)))); } catch (e) { /* private mode */ }
 }
 
-async function refresh() {
+async function refreshAlerts() {
   try {   // on its own, so an alert read that fails never hides the decisions below
     renderAlerts((await api("/api/alerts")).alerts);
   } catch (e) {
     if ($("alerts-status")) $("alerts-status").textContent = "Alerts unavailable: " + e.message;
   }
+}
+
+async function refresh() {
+  await refreshAlerts();
   try {
     const status = (await api("/api/status")).data;
     const hb = status.background || {};
@@ -175,7 +179,9 @@ async function main() {
   alertsSection();
   document.body.dataset.ready = "true";
   await refresh();
-  setInterval(refresh, 60000);   // alerts arrive while the page is open; nothing depends on it staying open
+  // Alerts arrive while the page is open; nothing depends on it staying open. Only the alerts are polled: a full
+  // refresh would rebuild the decision cards and drop a reason the founder is typing.
+  setInterval(refreshAlerts, 60000);
 }
 
 main().catch((e) => { note("Startup failed: " + e.message); });

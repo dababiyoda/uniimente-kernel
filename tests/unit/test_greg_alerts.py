@@ -100,6 +100,10 @@ def test_one_alert_policy_derives_alerts_from_the_record_and_clears_them(tmp_pat
     assert "command_rejected" in _rules(remote.alerts(home, now=clock.now))
     assert "command_rejected" not in _rules(remote.alerts(home, now=clock.now + timedelta(days=2)))
     assert "device_expiring" in _rules(remote.alerts(home, now=clock.now + timedelta(days=28)))
+    soon, gone = ([a for a in remote.alerts(home, now=clock.now + timedelta(days=d)) if a["rule"] == "device_expiring"]
+                  for d in (28, 31))
+    assert [a["severity"] for a in soon + gone] == ["notice", "high"]
+    assert soon[0]["alert_id"] != gone[0]["alert_id"]                # expiring, then expired: each is shown once
     ranked = remote.alerts(home, now=clock.now + timedelta(days=28))
     assert [remote.SEVERITIES.index(a["severity"]) for a in ranked] == sorted(
         remote.SEVERITIES.index(a["severity"]) for a in ranked)     # most severe first
@@ -223,18 +227,23 @@ const notified = [];
 globalThis.Notification = class { static permission = "granted"; constructor(title, opts) { notified.push({ title, tag: opts.tag }); } };
 globalThis.confirm = () => true;
 const realFetch = globalThis.fetch;
-globalThis.fetch = (u, o) => realFetch(new URL(u, base), o);
+let fetched = [];
+globalThis.fetch = (u, o) => { fetched.push(String(u)); return realFetch(new URL(u, base), o); };
+const timers = [];   // the page's poll, run on "tick" instead of after 60 s
+globalThis.setInterval = (f, ms) => { timers.push({ f, ms }); return timers.length; };
 await import(appjs);
 while (document.body.dataset.ready !== "true" || !ids.get("state").textContent) await new Promise((r) => setTimeout(r, 20));
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const report = () => ({ pubkey: ids.get("pubkey").textContent, state: ids.get("state").textContent,
   status: ids.get("alerts-status")?.textContent, title: document.title,
-  alerts: (ids.get("alerts")?.children || []).map((c) => ({ id: c.dataset.alertId, text: c.text() })), notified });
+  alerts: (ids.get("alerts")?.children || []).map((c) => ({ id: c.dataset.alertId, text: c.text() })), notified,
+  fetched, polls: timers.map((t) => t.ms) });
 console.log(JSON.stringify(report()));
 for (;;) {
   const { value, done } = await lines.next();
   if (done || value === "exit") break;
-  await ids.get("refresh").onclick();
+  fetched = [];
+  if (value === "tick") { for (const t of timers) await t.f(); } else { await ids.get("refresh").onclick(); }
   console.log(JSON.stringify(report()));
 }
 process.exit(0);
@@ -273,9 +282,13 @@ def test_the_phone_page_shows_the_alerts_and_notifies_each_once(tmp_path):
         assert seen["notified"] == [{"title": "GREG: " + expected[0]["title"], "tag": expected[0]["alert_id"]}]
         again = step("refresh")
         assert len(again["notified"]) == 1                              # a standing alert notifies once
+        assert again["polls"] == [60000]
         (home / "STOP").write_text("founder stop")
+        polled = step("tick")                                           # the minute's poll, with the page left open
+        assert polled["fetched"] == ["/api/alerts"]                     # only alerts: decision cards are not rebuilt
+        assert [n["title"] for n in polled["notified"]][1:] == ["GREG: GREG is stopped"]
         stopped = step("refresh")
-        assert [n["title"] for n in stopped["notified"]][1:] == ["GREG: GREG is stopped"]
+        assert len(stopped["notified"]) == 2                            # the refresh after it notifies nothing new
         assert stopped["status"] == "2 alert(s) standing"
     finally:
         try:

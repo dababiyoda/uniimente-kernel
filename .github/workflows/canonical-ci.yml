@@ -321,6 +321,10 @@ jobs:
           python -m greg.intent_ledger --ci
       - name: Intent-ledger mutations (an unread dialect, a vanished id or an unreadable base is never passed)
         run: python scripts/ci/check_intent_ledger_mutants.py
+      - name: Questions are answered from the ledger, every sentence cited, and change nothing (directive S27.A2)
+        run: python -m pytest -q -p no:cacheprovider tests/unit/test_greg_questions.py
+      - name: Question mutations (an uncited or invented answer, a write, or a guessed question is caught)
+        run: python scripts/ci/check_questions_mutants.py
 
   sealed:
     name: "4 · Developmental work stays sealed"

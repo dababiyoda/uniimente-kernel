@@ -162,7 +162,8 @@
    "id": "MU-B",
    "title": "Capability readiness ladder `greg capabilities --readiness` (KNOWN .. VERIFIED), values never shown",
    "source": "gap-map review: units the ranked program missed (session 2026-10-30)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/mu-b-w3-20261216 (draft PR into claude/greg-full-machine-completion-whgiee): greg/capabilities.py computes each capability's KNOWN..VERIFIED rung cumulatively from retained evidence (capability_readiness, readiness_evidence, readiness_summary) and its section-32 governed contract (governed_contract); greg/mission_control.py shows them on the Founder mode view with typed blockers; tests/unit/test_greg_capability_readiness.py, tests/integration/test_greg_mission_control_readiness.py"
   },
   {
    "id": "MU-D",
@@ -2198,7 +2199,7 @@
   {
    "n": 26,
    "heading": "INSTALLABLE PRODUCT EXPERIENCE",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S26.A1",
@@ -2252,17 +2253,13 @@
       "greg/mission_control.py"
      ],
      "evidence": [
-      "tests/integration/test_greg_mission_control.py"
+      "tests/integration/test_greg_mission_control.py",
+      "tests/integration/test_greg_mission_control_readiness.py::test_founder_mode_shows_readiness_computed_from_a_real_body"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Mission Control shows five capability classes, not the KNOWN..VERIFIED readiness, and blockers are untyped",
-      "unit": "MU-B"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S26.A4",
@@ -2786,7 +2783,7 @@
   {
    "n": 32,
    "heading": "CAPABILITY BROKER",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S32.A1",
@@ -2798,16 +2795,14 @@
      ],
      "evidence": [
       "tests/unit/test_greg_capabilities.py::test_manifest_rejects_unbounded_or_mislabelled_capabilities",
-      "tests/unit/test_greg_spiderweb.py"
+      "tests/unit/test_greg_spiderweb.py",
+      "tests/unit/test_greg_capability_readiness.py::test_every_catalog_capability_exposes_the_governed_contract",
+      "tests/unit/test_greg_capability_readiness.py::test_contract_failure_state_names_quarantine_and_unavailability",
+      "tests/unit/test_greg_capability_readiness.py::test_credential_values_never_enter_the_contract_or_the_ladder"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The manifest has most fields; health, failure state and limitations are not one readable contract",
-      "unit": "MU-B"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S32.A2",
@@ -2817,15 +2812,18 @@
       "greg/capabilities.py",
       "greg/mission_control.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_capability_readiness.py::test_readiness_climbs_one_rung_per_kind_of_evidence",
+      "tests/unit/test_greg_capability_readiness.py::test_a_rung_never_counts_above_a_missing_rung_and_its_evidence_stays_visible",
+      "tests/unit/test_greg_capability_readiness.py::test_grant_needs_attachment_a_signed_cone_and_its_ceiling",
+      "tests/unit/test_greg_capability_readiness.py::test_receipts_and_only_receipts_count_as_exercise",
+      "tests/unit/test_greg_capability_readiness.py::test_quarantine_is_a_typed_blocker_with_its_incident",
+      "tests/unit/test_greg_capability_readiness.py::test_success_is_verified_capabilities_never_a_raw_tool_count",
+      "tests/integration/test_greg_mission_control_readiness.py::test_founder_mode_shows_readiness_computed_from_a_real_body"
+     ],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No readiness ladder",
-      "unit": "MU-B"
-     }
+     "tier": "UNIT_VERIFIED",
+     "coverage": "covered"
     }
    ]
   },

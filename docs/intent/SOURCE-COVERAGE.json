@@ -1,0 +1,37 @@
+{
+ "kind": "uniimente-founder-source-coverage/1",
+ "rule": "Every file or folder in docs/intent/sources is cited by name in an intent record (docs/intent/*.json, docs/intent/*.md) or in docs/FOUNDER_INTENT_LEDGER.md, or is listed here with the record that carries its intent and how that was checked. tests/unit/test_founder_source_coverage.py enforces it; entries here may only be removed, never added without a reason.",
+ "checked": "2026-12-14, session_01KucyfoSggs1NJTVRdxj4qF",
+ "covered_elsewhere": {
+  "POLYINTELLIGENCE-CORTEX-BUILD-DIRECTIVE-SEED-GENOME-2026-10-01.md": {
+   "carried_by": "GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md (INTENT-20261001-greg-seed-genome)",
+   "evidence": "The text between the BEGIN and END markers is byte-identical in both files (87,094 characters, sha256 3a18620e43e3e38496ad916a5426591e56ce78d6c915f71cc73b4a793cc8d342). The other file states 3e3b9adc..., the digest of the same text with one trailing newline; the founder text does not differ."
+  },
+  "POLYINTELLIGENCE-CORTEX-FOUNDER-EXPRESSION-2026-10-01.md": {
+   "carried_by": "INTENT-20261019-UPWARD-ASCENT (interconnectedness of the whole) and the review passes POLYINTELLIGENCE-CORTEX-REVIEW-PASS-1/2-2026-09-30.md",
+   "evidence": "The new founder text is one preface sentence ('NOTHING IS DISCONNECTED ... interconnectedness of all things'); the rest is the preserved review, rebuilt byte for byte by tests/unit/test_cortex_register.py::TestFounderExpression20261001."
+  },
+  "FULL-POLYINTELLIGENCE-MIND-CONTINUATION-2026-10-07-source.md": {
+   "carried_by": "INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION (POLYINTELLIGENCE-MIND-CONTINUATION-DIRECTIVE-2026-10-07-source.md)",
+   "evidence": "Same founder message of 2026-10-07 recorded by the #155 session; it points to the verbatim quotations already preserved in the seed-genome and cortex sources."
+  },
+  "project-context-2026-11-12": {
+   "carried_by": "docs/collaboration/CONTEXT-ROUTE-2026-11-12.md and the folder's README interpretation table; read and digested record by record in docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json (2026-10-15)",
+   "evidence": "Eleven project attachments, publication approved by the founder (#315 comment 6841834495); cited from AGENTS.md and docs/BACKCAST_GPS.md."
+  }
+ },
+ "not_preserved": [
+  {
+   "source": "OPUS MAXIMUS ABSOLUTUM, the supreme founder execution directive",
+   "received": "2026-12-12 (twice) and 2026-12-14, session_01KucyfoSggs1NJTVRdxj4qF",
+   "why": "The directive says no public disclosure is granted implicitly, and this repository is public. Its verbatim text is held only in that session transcript until the founder decides where it lives.",
+   "decision": "docs/opus-maximus/REALITY-REPORT-2026-12-12.md, founder decision on directive preservation"
+  },
+  {
+   "source": "Founder clarifications of December 5 (collaboration, moral refusal, the expanding forest, legacy, increasingly ambitious goals)",
+   "received": "not available to any repository-accessible session at 2026-12-14",
+   "why": "The founder asks that they be kept in a private founder-intent context; they are not in this repository and were not supplied to this session.",
+   "decision": "none needed from this record; the founder supplies them to a private store of his choosing"
+  }
+ ]
+}

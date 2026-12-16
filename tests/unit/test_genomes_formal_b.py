@@ -299,9 +299,15 @@ def test_prover_honours_the_request_latency_budget():
     premises = [[f"In({p},{h})" for h in range(holes)] for p in range(holes + 1)]
     premises += [[f"~In({p},{h})", f"~In({q},{h})"] for h in range(holes) for p in range(holes + 1)
                  for q in range(p + 1, holes + 1)]
-    started = time.monotonic()
+    # The deadline, not the clause limit, must end the search (without it this instance runs into the
+    # generated-clause limit in about 1.4 s, so a bare elapsed-time bound could not tell the two apart).
+    # CPU time, not wall time, bounds the work: a hosted runner can stall for seconds between two
+    # deadline checks (observed: 5.4 s of wall time on a 0.5 s budget, run 49190762720).
+    started = time.process_time()
     out = formal_b.prove_solve({"premise_clauses": premises, "goal_clauses": [[]]}, {"latency_s": 0.5})
-    assert out["status"] == "UNKNOWN" and time.monotonic() - started < 5.0
+    assert out["status"] == "UNKNOWN"
+    assert "request latency budget" in out["certificate"]["reason"]
+    assert time.process_time() - started < 5.0
 
 
 @pytest.mark.parametrize("bad", [

@@ -59,6 +59,16 @@ EPOCH = datetime.min.replace(tzinfo=timezone.utc)
 # strategy, or one NO_STRATEGY ask on the founder-ask path. A non-retry-safe dispatch is never retried blindly.
 RETRY_LIMIT = 3
 RETRY_BACKOFF_SECONDS = 60
+# A strategy its capability refused because the host or an infrastructure dependency was down (``transient``: the
+# capability says it did not act) is no evidence against the strategy: it is tried again after a growing back-off,
+# up to OUTAGE_LIMIT refusals in a row, and only then counts as failed (the mission replans or asks, as before).
+OUTAGE_LIMIT = 5
+OUTAGE_RETRY_CAP_SECONDS = 3600
+
+
+def outage_delay(streak: int) -> int:
+    """Seconds to wait before trying a strategy again after ``streak`` consecutive host-outage refusals."""
+    return min(RETRY_BACKOFF_SECONDS * 2 ** (streak - 1), OUTAGE_RETRY_CAP_SECONDS)
 
 
 def retry_delay(streak: int) -> int:
@@ -1025,6 +1035,7 @@ class MissionState:
     # ran). A retry-safe dispatch is never reconciled, so its reservation stands.
     reserved: dict = field(default_factory=dict)
     uncertain_streak: dict = field(default_factory=dict)  # action_id -> consecutive dispatches of unknown outcome
+    outage_streak: dict = field(default_factory=dict)     # action_id -> consecutive host-outage refusals
     ended_command: str | None = None    # digest of the command that ended the mission (ABANDONED or SUPERSEDED)
     # Set when the device key whose command ended the mission is revoked (MissionBook._revoked): from then on a
     # compensation the Gate had not dispatched runs only on an approval of its exact scope, never on that command.
@@ -1542,6 +1553,8 @@ class MissionBook:
                 self._reconciled |= {named} if named else {
                     rid for rid, r in self.requests.items() if r.get("kind") == "RECONCILIATION"
                     and r.get("mission_id") == m.mission_id and r.get("action_id") == aid and rid in self.answers}
+            if data["status"] not in ("REFUSED", "UNAVAILABLE"):
+                m.outage_streak.pop(aid, None)
             if data["status"] == "DONE":
                 m.actions_done += 1
                 m.spent_usd += data.get("cost_usd", 0.0)
@@ -1560,7 +1573,10 @@ class MissionBook:
                     m.collateral[aid] = {c for c, o in m.observations.items()
                                          if o["passed"] and c in current and c not in strategy["advances"]}
             elif data["status"] in ("REFUSED", "UNAVAILABLE"):
-                m.failed[aid] = "; ".join(data["reasons"])[:300]
+                outage = m.outage_streak[aid] = (m.outage_streak.get(aid, 0) + 1
+                                                 if data.get("failure_class") == "transient" else 0)
+                if not 0 < outage < OUTAGE_LIMIT:     # a host outage below the limit leaves the strategy open
+                    m.failed[aid] = "; ".join(data["reasons"])[:300]
             elif data["status"] == "RECONCILED_NOT_EXECUTED":
                 m.spent_usd += data.get("cost_usd", 0.0)   # a metered run's unmeasured spend; 0.0 otherwise
         elif kind == "mission.blocked":
@@ -1764,6 +1780,18 @@ def _mechanism_summary(provenance: dict) -> dict:
         "license_assessment": {k: (provenance.get("license_assessment") or {}).get(k)
                                for k in ("verdict", "class", "reason", "obligations")}}
 
+
+
+class _ReplayOnly:
+    """The journal's ``replay`` and nothing else: a read-only sensor (consequence.status) can list facts but is
+    handed no ``record`` it could write through."""
+    __slots__ = ("_replay",)
+
+    def __init__(self, journal):
+        self._replay = journal.replay if journal is not None else (lambda kind="": [])
+
+    def replay(self, kind_prefix: str = ""):
+        return self._replay(kind_prefix)
 
 class MissionEngine:
     """One tick = one bounded turn of every active mission's feedback loop."""
@@ -2102,7 +2130,10 @@ class MissionEngine:
                                  journal=self._ledger_reader() if manifest.capability_id in ("venture.assess",
                                                                                              "daleobanks.verify",
                                                                                              "worker.appraise")
-                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
+                                 else _ReplayOnly(self.journal) if manifest.capability_id == "consequence.status"
+                                 # propagation records each organ's verified acknowledgment on the canonical ledger
+                                 else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome",
+                                                                                 "consequence.propagate")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
                                                                        "organ.", "foundry.")) else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
@@ -2120,6 +2151,14 @@ class MissionEngine:
                     if e.payload.get("mission_id") == m.mission_id
                     and e.payload.get("action_id") == strategy["action_id"]
                     and e.payload.get("route") == "standing_reconciliation")
+        if manifest.capability_id == "consequence.propagate":
+            # Not inert (organs applied what they received) but idempotent: every receiving inbox deduplicates
+            # by supersession_id, so a redelivery changes nothing already applied (greg.propagation).
+            from greg.propagation import redelivery_proof
+            from greg.workers import STANDING_RECONCILIATION_LIMIT
+            return redelivery_proof(spec=m.spec, strategy=strategy, capability_id=manifest.capability_id,
+                                    consequence_class=manifest.consequence_class, prior=prior,
+                                    limit=STANDING_RECONCILIATION_LIMIT)
         return inert_interruption_proof(spec=m.spec, strategy=strategy, capability_id=manifest.capability_id,
                                         consequence_class=manifest.consequence_class,
                                         mission_workspace=self.workspace_root / m.mission_id.replace(":", "_"),
@@ -2545,6 +2584,11 @@ class MissionEngine:
         # A check whose formed sensor capability itself faulted is left out too (``pursuable`` above). Before, such a
         # check rode along with another check's real failure, and the completed write that advances it was dispatched
         # a second time, over whatever the world then held.
+        if self._stop_check is not None and self._stop_check():
+            # A STOP that arrived while the sensors read admits no dispatch: the tick checked for one before this
+            # step, and observation can take as long as any sensor. Before, a STOP after the read and before the
+            # write let the write run in the same step (section 13 rehearsal). The world is re-observed after resume.
+            return {"state": "NOT_STEPPED", "why": "stop requested after observation; nothing dispatched"}
         return self._pursue(m, now, pursuable, evidence)
 
     def _settle_uncertain(self, m: MissionState, s: dict, manifest, aid: str, attempt: int, scope_digest: str,
@@ -2559,14 +2603,17 @@ class MissionEngine:
             # interrupted run could not have left a consequence: settle it with the proof, retry once.
             self.journal.record("mission.action", {
                 "mission_id": m.mission_id, "action_id": aid, "attempt": attempt,
-                "status": "RECONCILED_NOT_EXECUTED", "capability": manifest.capability_id,
+                "status": proof.get("status", "RECONCILED_NOT_EXECUTED"), "capability": manifest.capability_id,
                 "reconciles": {"proposal_id": (record or {}).get("proposal_id"), "grant_id": (record or {}).get("grant_id")},
                 "route": "standing_reconciliation", "dispatch_route": manifest.route, "receipt": None,
                 "at": iso(now), "mandate": m.command_digest, "proof": proof, "cost_usd": 0.0,
-                "reasons": ["standing reconciliation: a consequence-inert interruption, settled under the "
+                "reasons": ["standing reconciliation: an interrupted idempotent delivery; what was applied stays "
+                            "applied and a redelivery changes nothing twice" if proof.get("status") else
+                            "standing reconciliation: a consequence-inert interruption, settled under the "
                             "founder-signed mission mandate"]},
                 key=[m.mission_id, aid, "standing", attempt])
-            return {"state": "RETRYING", "action": aid, "why": "standing reconciliation of an inert interruption"}
+            return {"state": "RETRYING", "action": aid, "why": "standing reconciliation of an inert interruption"
+                    if not proof.get("status") else "standing reconciliation of an interrupted idempotent delivery"}
         unmet = [k for k, ok in proof["predicates"].items() if not ok]
         # One reconciliation per dispatch (#178 H1): the request names this attempt's proposal and grant, so the
         # answer settles exactly this dispatch and a later uncertain dispatch opens its own request.
@@ -3286,6 +3333,9 @@ class MissionEngine:
             settled.update(reconciles={k: m.blocker.get(k) for k in ("request_id", "proposal_id", "grant_id")},
                            scope_digest=m.blocker.get("scope_digest"))
         if executed:       # it executed, but its spend was never measured: book the signed cap
+            # Founder ruling of 2026-12-15 (decision 3): this record is a founder attestation, nothing stronger. No
+            # Gate receipt is created for it after the fact; the appraiser's ladder says which tiers evidence adds.
+            settled.update(evidence_tier="founder_attested", gate_receipt=None, receipt_manufactured=False)
             settled.update(cost_cap_usd=worst, provider_reported_usd=None,
                            spend_basis="signed_cap: founder reconciled the dispatch as executed; "
                                        "its spend was never measured")
@@ -4167,6 +4217,12 @@ class MissionEngine:
                 streak = m.uncertain_streak.get(aid, 0) + 1
                 record["retry"] = {"consecutive_unknown": streak, "limit": RETRY_LIMIT,
                                    "retry_in_seconds": retry_delay(streak) if streak < RETRY_LIMIT else None}
+        outage = (outcome.status in ("REFUSED", "UNAVAILABLE") and outcome.failure_class == "transient")
+        if outage:
+            streak = m.outage_streak.get(aid, 0) + 1
+            record["failure_class"] = "transient"
+            record["retry"] = {"consecutive_outages": streak, "limit": OUTAGE_LIMIT,
+                               "retry_in_seconds": outage_delay(streak) if streak < OUTAGE_LIMIT else None}
         if bindings:
             record["bindings"] = bindings
         if budget_capped:
@@ -4240,6 +4296,13 @@ class MissionEngine:
             if self._deficit(m, {"function": deficit["function"]}, now, cognition=cognition,
                              purpose=f"cognition for {deficit.get('purpose', 'a cognitive request')}"[:200]) is None:
                 return {"state": "BLOCKED", "blocker": m.blocker}
+        if outage and record["retry"]["retry_in_seconds"] is not None:
+            # The host or a dependency was down and the capability did not act: the same strategy is tried again
+            # after the back-off. Before, one outage marked it failed for good and the founder was asked for a new
+            # strategy (section 13 rehearsal: the pilot never decided after its dependency came back).
+            self._schedule(m, now, record["retry"]["retry_in_seconds"])
+            return {"state": "RETRYING", "action": aid, "why": "host or dependency outage; the capability did not act",
+                    "attempt": attempt, "retry_in_seconds": record["retry"]["retry_in_seconds"]}
         # DONE: re-observe next tick to verify the effect in the world; REFUSED/
         # UNAVAILABLE: the failure is retained and an alternative is tried next.
         return {"state": "ACTED" if outcome.status == "DONE" else "REPLANNING", "action": aid,

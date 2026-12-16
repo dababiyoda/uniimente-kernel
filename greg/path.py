@@ -602,13 +602,16 @@ def admit_work(work: dict, journal: Journal | None = None, data: dict | None = N
     if node == active:
         return {"id": work["id"], "admitted": True, "basis": ON_ACTIVE_NODE, **base}
     reason = work.get("reason")
-    if reason not in OFF_NODE_REASONS:
+    if not isinstance(reason, str) or reason not in OFF_NODE_REASONS:
         why = (DESTINATION_IS_NOT_A_REASON if "DESTINATION" in str(reason).upper()
                else f"off the active node {active}, work names one of {sorted(OFF_NODE_REASONS)}; got {reason!r}")
         return _refused(work, why, **base)
     missing = [f for f in OFF_NODE_REASONS[reason] if not str(work.get(f) or "").strip()]
     if missing:
         return _refused(work, f"{reason}: missing {missing}", reason=reason, **base)
+    not_text = [f for f in OFF_NODE_REASONS[reason] if not isinstance(work[f], str)]
+    if not_text:                                   # a list or dict here would be unhashable in the checks below
+        return _refused(work, f"{reason}: {not_text} must each be text", reason=reason, **base)
     refs = work.get("evidence_refs")
     if not (isinstance(refs, list) and refs and all(isinstance(r, str) and r.strip() for r in refs)):
         return _refused(work, f"{reason}: 'directly' is shown by evidence_refs; none cited", reason=reason, **base)

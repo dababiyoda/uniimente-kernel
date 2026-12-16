@@ -79,6 +79,11 @@ def test_off_node_work_without_one_of_the_five_reasons_is_refused(tmp_path, reas
     ("CLEARS_ACTIVE_GATE", {"evidence_refs": []}),                    # 'directly' is not shown
     ("REMOVES_BLOCKER", {"evidence_refs": "tests/x.py"}),
     ("PROTECTS_VALIDATED_CAPABILITY", {"evidence_refs": [""]}),
+    ("CLEARS_ACTIVE_GATE", {"gate": ["N1"]}),                         # malformed facts are refused, not a crash
+    ("PRESERVES_FUTURE_SEAM", {"needed_by": ["N8"]}),
+    ("REMOVES_BLOCKER", {"blocks": ["N3"]}),
+    ("PROTECTS_VALIDATED_CAPABILITY", {"protects": ["N0"]}),
+    ("PRODUCES_DECISIVE_EVIDENCE", {"decides": {"node": "N2"}}),
 ])
 def test_a_named_reason_is_checked_against_the_path_not_trusted(tmp_path, reason, change):
     journal, where = _where(tmp_path)
@@ -91,7 +96,8 @@ def test_malformed_work_is_refused_and_work_on_the_active_node_needs_no_reason(t
     journal, where = _where(tmp_path)
     assert devpath.admit_work({"id": "w", "node": "N1"}, journal, where=where)["basis"] == devpath.ON_ACTIVE_NODE
     for bad in ({"node": "N1"}, {"id": " ", "node": "N1"}, {"id": "w", "node": "N99", "reason": "REMOVES_BLOCKER"},
-                {"id": "w"}, "N1"):
+                {"id": "w"}, "N1", {"id": "w", "node": "N2", "reason": ["CLEARS_ACTIVE_GATE"], "gate": "N1",
+                                    "evidence_refs": REFS}):
         assert not devpath.admit_work(bad, journal, where=where)["admitted"]
 
 

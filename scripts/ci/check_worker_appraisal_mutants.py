@@ -70,6 +70,29 @@ MUTANTS = [
      '"authority_ref": command_digest, "expires_at": grant["expires_at"],', '"authority_ref": command_digest,',
      "tests/integration/test_greg_mission_d_leases.py::"
      "test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector"),
+    # Decision 1 of 2026-12-15: a founder-signed bounded retry runs only when GREG's own evidence shows no result.
+    ("retry proof ignores a collected result", "greg/retry.py",
+     '"no_collected_result": root is not None and status in _RERUNNABLE_STATUS and commit is None,',
+     '"no_collected_result": root is not None,',
+     "tests/unit/test_greg_bounded_retry.py::test_an_interruption_that_may_have_left_its_result_is_never_retried_without_the_founder"),
+    ("retry proof ignores a review branch", "greg/retry.py",
+     '"no_review_branch": clone is not None and not _branch_exists(clone, order),', '"no_review_branch": True,',
+     "tests/unit/test_greg_bounded_retry.py::test_an_interruption_that_may_have_left_its_result_is_never_retried_without_the_founder"),
+    ("retry proof ignores the attempt count", "greg/retry.py",
+     '"attempt_remaining": isinstance(attempt, int) and attempt + 1 < max_attempts,', '"attempt_remaining": True,',
+     "tests/unit/test_greg_bounded_retry.py::test_the_proof_is_a_pure_function_of_retained_facts"),
+    ("retry proof ignores the deadline", "greg/retry.py",
+     '"before_deadline": deadline is not None and now < deadline,', '"before_deadline": True,',
+     "tests/unit/test_greg_bounded_retry.py::test_after_the_deadline_the_founder_reconciles_and_no_retry_runs"),
+    ("retry dispatch ignores the deadline", "greg/retry.py",
+     "if next_attempt > 0 and (deadline is None or now >= deadline):", "if False:",
+     "tests/unit/test_greg_bounded_retry.py::test_a_deadline_that_passes_after_the_reconciliation_stops_the_retry"),
+    ("retry reconciliation books nothing", "greg/missions.py",
+     "booked = reserved if manifest.capability_id in METERED_SPEND else 0.0", "booked = 0.0",
+     "tests/unit/test_greg_bounded_retry.py::test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence_and_retried_under_a_new_grant"),
+    ("retry allowance ignored at signing", "greg/missions.py",
+     "problems = retry.validate(strategy, cone.budget_usd, cone.horizon)", "problems = []",
+     "tests/unit/test_greg_bounded_retry.py::test_an_inconsistent_retry_block_is_refused_at_signing"),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 

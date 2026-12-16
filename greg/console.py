@@ -813,6 +813,10 @@ def render_proposal(console: Console, pid: str) -> bytes:
                f"<tr><th>Without asking</th><td>{'<br>'.join(_e(x) for x in summary['may_do_without_asking'])}</td></tr>"
                f"<tr><th>Must ask you first</th><td>{'<br>'.join(_e(x) for x in summary['must_ask_you_first']) or '—'}</td></tr>"
                f"<tr><th>Budget</th><td>${_e(summary['budget_usd'])}</td></tr>"
+               + "".join(f"<tr><th>Bounded retry</th><td>{_e(r['words'])}</td></tr>"
+                         for r in summary.get("bounded_retry", []))
+               + (f"<tr><th>Maximum exposure</th><td>${_e(summary['max_exposure_usd'])}</td></tr>"
+                  if "max_exposure_usd" in summary else "") +
                f"<tr><th>Mandate expires</th><td>{_e(summary['expires'])}</td></tr>"
                f"<tr><th>Never</th><td>{'<br>'.join(_e(x) for x in summary['never'])}</td></tr></table></section>")
     checks = "".join(f"<li><b>{_e(c['check_id'])}</b>: {_e(c['description'])} "

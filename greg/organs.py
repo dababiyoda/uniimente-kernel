@@ -60,6 +60,7 @@ from greg import isolation, organ_bridge
 from adapters.contract_validation import validate_contract
 from greg.capabilities import KERNEL_ROOT, CapabilityError, InvocationContext, _inside, run_isolated
 from events.spine import EventError
+from provenance.digests import compact_json_bytes
 from greg.workers import WorkerInterrupted, _tree_digest
 
 PAIR = "daleobanks-wealthmachine"
@@ -487,10 +488,6 @@ SEAM_DECISION_TTL_SECONDS = 300
 SEAM_PAYLOAD_KEYS = ("action", "content_sha256", "organ", "resource", "target")
 
 
-def _canonical_json(obj) -> bytes:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
-
-
 def seam_payload(*, organ: str, action: str, resource: str, target: str, content: str = "") -> dict:
     """The exact effect an organ seam asks the Kernel about. This dict is the Gate proposal's ``payload``, so the
     Commit Witness's payload hash binds every field, the approved text included (by its sha256)."""
@@ -556,10 +553,10 @@ def seam_executor(*, ledger, signer, seam_key, ttl_seconds: int = SEAM_DECISION_
                 "gate_target": witness.target, "policy_version": witness.policy_version,
                 "constitution_hash": witness.constitution_hash,
                 "key_id": seam_key_id(seam_key.public_key())}
-        decision = {"decision": body, "signature": seam_key.sign(_canonical_json(body)).hex()}
+        decision = {"decision": body, "signature": seam_key.sign(compact_json_bytes(body, default=str)).hex()}
         return {"observed_outcome": proposal.expected_outcome, "result_class": "positive",
                 "validation_status": "internally_observed", "organ_decision": decision,
-                "organ_decision_sha256": hashlib.sha256(_canonical_json(decision)).hexdigest()}
+                "organ_decision_sha256": hashlib.sha256(compact_json_bytes(decision, default=str)).hexdigest()}
 
     return execute
 
@@ -601,7 +598,7 @@ def verify_gate_decision(token, *, kernel_public_key, organ: str, action: str, r
             return SeamDecision(False, "unknown_decision_version")
         if body.get("key_id") != seam_key_id(kernel_public_key):
             return SeamDecision(False, "not_signed_by_the_kernel_seam_key")
-        kernel_public_key.verify(signature, _canonical_json(body))
+        kernel_public_key.verify(signature, compact_json_bytes(body, default=str))
     except InvalidSignature:
         return SeamDecision(False, "kernel_signature_invalid")
     except (KeyError, TypeError, ValueError, AttributeError):

@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from compiler.ucl_compiler import compile_constitution
 from greg import organs
+from provenance.digests import compact_json_bytes
 from greg.capabilities import CapabilityError
 from identity.machine_passport import PassportRegistry
 from policy.consequence_gate import ConsequenceGate
@@ -107,11 +108,11 @@ def test_an_organ_cannot_mint_or_alter_a_kernel_decision(kernel):
     organ_key = Ed25519PrivateKey.generate()
     # Signed by any other key (an organ's own): refused by key id, before any effect is considered.
     own = {"decision": {**token["decision"], "key_id": organs.seam_key_id(organ_key.public_key())}}
-    own["signature"] = organ_key.sign(organs._canonical_json(own["decision"])).hex()
+    own["signature"] = organ_key.sign(compact_json_bytes(own["decision"], default=str)).hex()
     assert _verify(kernel, own).reason == "not_signed_by_the_kernel_seam_key"
     # Claiming the Kernel's key id does not help: the signature does not verify.
     forged = {"decision": dict(token["decision"]),
-              "signature": organ_key.sign(organs._canonical_json(token["decision"])).hex()}
+              "signature": organ_key.sign(compact_json_bytes(token["decision"], default=str)).hex()}
     assert _verify(kernel, forged).reason == "kernel_signature_invalid"
     # Widening a genuine decision to another resource breaks the Kernel's signature.
     widened = {"decision": {**token["decision"],
@@ -146,7 +147,7 @@ def test_a_decision_never_reaches_an_organ_the_gate_target_does_not_name(kernel)
     assert not refused.allowed and refused.reason == "outside_kernel_decision:organ"
     # Even a Kernel-signed body that names one organ in its payload and another as its Gate target is refused.
     body = {**token["decision"], "payload": elsewhere, "payload_hash": sha256_obj(elsewhere)}
-    skewed = {"decision": body, "signature": kernel["seam_key"].sign(organs._canonical_json(body)).hex()}
+    skewed = {"decision": body, "signature": kernel["seam_key"].sign(compact_json_bytes(body, default=str)).hex()}
     assert _verify(kernel, skewed, organ="wealthmachine").reason == "gate_target_not_this_organ"
 
 

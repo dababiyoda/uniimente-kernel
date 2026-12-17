@@ -1,8 +1,15 @@
 """DALEOBANKS work surface: GREG runs DALEOBANKS's own checks and publishing gate in DALEOBANKS's interpreter.
 
-Runs against the pinned organ when UNIIMENTE_DALEOBANKS_ROOT/UNIIMENTE_DALEOBANKS_PYTHON name it (as CI does), else
-a DALEOBANKS checkout with an installed interpreter beside this repository (``../DALEOBANKS/.venv``); skipped when
-neither exists. No platform credentials or LIVE arming are ever supplied here.
+The real organ is found, in this order:
+
+1. UNIIMENTE_DALEOBANKS_ROOT and UNIIMENTE_DALEOBANKS_PYTHON (as CI job 8 sets them);
+2. GREG_TEST_DALEOBANKS, a DALEOBANKS checkout, as the other real-organ tests take it (test_greg_organ_exchange's
+   test_real_organs), with its interpreter at GREG_TEST_DALEOBANKS_PYTHON or else the checkout's .venv;
+3. a checkout with a .venv beside this repository (``../DALEOBANKS/.venv``).
+
+When none names a usable interpreter the real-organ tests skip, and say what was looked for; under
+UNIIMENTE_REQUIRE_ORGANS=1 (CI's no-skip gate) they fail instead. The tests that stand in for the organ's interpreter
+need no checkout and always run. No platform credentials or LIVE arming are ever supplied here.
 """
 from __future__ import annotations
 
@@ -14,9 +21,32 @@ import pytest
 from greg import daleobanks_bridge as bridge
 from greg.capabilities import BUILTINS, InvocationContext, SecretBroker
 
-DALEOBANKS = Path(os.environ.get("UNIIMENTE_DALEOBANKS_ROOT") or Path(__file__).resolve().parents[3] / "DALEOBANKS")
-PYTHON = Path(os.environ.get("UNIIMENTE_DALEOBANKS_PYTHON") or DALEOBANKS / ".venv/bin/python")
-pytestmark = pytest.mark.skipif(not PYTHON.exists(), reason="no DALEOBANKS checkout with an installed interpreter")
+
+def _locate(env, sibling: Path) -> tuple[Path, Path, str]:
+    """(checkout, interpreter, where the pair came from). Pure, so the order above is itself tested."""
+    if env.get("UNIIMENTE_DALEOBANKS_ROOT"):
+        root = Path(env["UNIIMENTE_DALEOBANKS_ROOT"])
+        return root, Path(env.get("UNIIMENTE_DALEOBANKS_PYTHON") or root / ".venv/bin/python"), \
+            "UNIIMENTE_DALEOBANKS_ROOT"
+    if env.get("GREG_TEST_DALEOBANKS"):
+        root = Path(env["GREG_TEST_DALEOBANKS"])
+        return root, Path(env.get("GREG_TEST_DALEOBANKS_PYTHON") or root / ".venv/bin/python"), "GREG_TEST_DALEOBANKS"
+    return sibling, Path(env.get("UNIIMENTE_DALEOBANKS_PYTHON") or sibling / ".venv/bin/python"), "../DALEOBANKS"
+
+
+DALEOBANKS, PYTHON, FOUND_BY = _locate(os.environ, Path(__file__).resolve().parents[3] / "DALEOBANKS")
+_MISSING = (f"no DALEOBANKS interpreter at {PYTHON} (from {FOUND_BY}); set GREG_TEST_DALEOBANKS to a checkout with a "
+            ".venv, or GREG_TEST_DALEOBANKS_PYTHON to an interpreter with its requirements installed")
+
+
+@pytest.fixture
+def real_organ():
+    """Every test that runs the real DALEOBANKS takes this; a skip under the CI no-skip gate is a failure."""
+    if not (PYTHON.exists() and DALEOBANKS.is_dir()):
+        if os.environ.get("UNIIMENTE_REQUIRE_ORGANS") == "1":
+            pytest.fail(_MISSING)
+        pytest.skip(_MISSING)
+    return DALEOBANKS
 
 
 def ctx(tmp_path, capability):
@@ -32,7 +62,7 @@ def files(tmp_path, draft: str):
             "source": str(tmp_path / "source.txt")}
 
 
-def test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks(tmp_path):
+def test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks(tmp_path, real_organ):
     params = files(tmp_path, "z3-solver 5.1.0.0 is on PyPI, after 5.0.0.0.")
     verdict = bridge.verify(params, ctx(tmp_path, "daleobanks.verify"))
     assert verdict["verdict"] == "VERIFIED", verdict["findings"]
@@ -54,20 +84,20 @@ def test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks(
     assert outcome["requested"] and outcome["outcome"] == "BLOCKED_DRY_RUN" and outcome["organ_consistent"]
 
 
-def test_figures_absent_from_the_source_are_rejected(tmp_path):
+def test_figures_absent_from_the_source_are_rejected(tmp_path, real_organ):
     params = files(tmp_path, "z3-solver 6.0 is out and 90% faster.")
     verdict = bridge.verify(params, ctx(tmp_path, "daleobanks.verify"))
     assert verdict["verdict"] == "REJECTED" and any("not found in the source" in f for f in verdict["findings"])
 
 
-def test_live_arming_is_never_forwarded_by_greg(tmp_path, monkeypatch):
+def test_live_arming_is_never_forwarded_by_greg(tmp_path, real_organ, monkeypatch):
     monkeypatch.setenv("LIVE", "true")                      # even if the body's environment says LIVE...
     params = files(tmp_path, "z3-solver 5.1.0.0 is on PyPI.")
     out = bridge.publish(params, ctx(tmp_path, "daleobanks.publish"))
     assert out["kill_switch_armed"] is False and out["published"] == {}   # ...GREG never arms DALEOBANKS
 
 
-def test_the_real_organ_runs_inside_the_confined_namespace_and_reaches_nothing_while_disarmed(tmp_path):
+def test_the_real_organ_runs_inside_the_confined_namespace_and_reaches_nothing_while_disarmed(tmp_path, real_organ):
     """#26: on a confined body DALEOBANKS's own interpreter runs in a network namespace behind the relay. Its checks
     and its disarmed publishing gate work unchanged there; anything it tried to reach would be journaled."""
     from foundry.systems.segmentation import Journal, Relay
@@ -104,7 +134,7 @@ def _armed_interpreter(tmp_path) -> str:
     return str(shim)
 
 
-def test_an_armed_daleobanks_without_its_grant_is_reported_with_its_own_gate_reason(tmp_path):
+def test_an_armed_daleobanks_without_its_grant_is_reported_with_its_own_gate_reason(tmp_path, real_organ):
     """Armed and under its rate limit, DALEOBANKS still needs a grant a human approved there for this exact draft.
     Without one its publish authority refuses before any platform call and ledgers why; GREG reports that reason,
     not a guess (before: "rate governor or credentials")."""
@@ -185,3 +215,18 @@ def test_armed_with_no_gate_recorded_says_credentials_not_the_rate_governor(tmp_
     out = bridge.publish(params, context)
     assert out["status"] == "BLOCKED_BY_DALEOBANKS" and "no gate recorded a refusal" in out["why"]
     assert "rate governor" not in out["why"]
+
+
+def test_the_real_organ_is_found_from_greg_test_daleobanks_as_the_other_organ_tests_take_it(tmp_path):
+    """Acceptance E.G4: the bridge tests looked only for ../DALEOBANKS/.venv beside the Kernel checkout, so they
+    skipped wherever the organ was named by GREG_TEST_DALEOBANKS (test_real_organs' variable) or lived elsewhere."""
+    sibling = tmp_path / "beside" / "DALEOBANKS"
+    root, python, by = _locate({"GREG_TEST_DALEOBANKS": "/o/D"}, sibling)
+    assert (root, python, by) == (Path("/o/D"), Path("/o/D/.venv/bin/python"), "GREG_TEST_DALEOBANKS")
+    root, python, _ = _locate({"GREG_TEST_DALEOBANKS": "/o/D", "GREG_TEST_DALEOBANKS_PYTHON": "/v/bin/python"}, sibling)
+    assert (root, python) == (Path("/o/D"), Path("/v/bin/python"))
+    # CI's pair wins over the test variable; with neither, the sibling checkout's .venv is the fallback.
+    root, python, by = _locate({"UNIIMENTE_DALEOBANKS_ROOT": "/ci/d", "UNIIMENTE_DALEOBANKS_PYTHON": "/ci/py",
+                                "GREG_TEST_DALEOBANKS": "/o/D"}, sibling)
+    assert (root, python, by) == (Path("/ci/d"), Path("/ci/py"), "UNIIMENTE_DALEOBANKS_ROOT")
+    assert _locate({}, sibling) == (sibling, sibling / ".venv/bin/python", "../DALEOBANKS")

@@ -554,12 +554,40 @@ def _engineering_brief(params, ctx: InvocationContext) -> dict:
     return output
 
 
+def covers(text: str, github: list[str], local: list[str]) -> bool:
+    """Whether a rendered brief reports on every named source.
+
+    ``render`` gives each GitHub repository a ``### owner/name`` heading and each local checkout a row starting
+    ``| name |`` in the local-checkouts table. Pull request titles are escaped table cells inside rows that start
+    ``| #N |``, so untrusted text cannot forge either marker."""
+    lines = text.splitlines()
+    headings = {line[4:].split(" — ", 1)[0] for line in lines if line.startswith("### ")}
+    # A table's header row (the line just above its |---| separator) is not a checkout: a checkout named
+    # "Repo" or "PR" would otherwise match a header cell and count as covered with no row of its own.
+    headers = {i - 1 for i, line in enumerate(lines) if line.startswith("|---")}
+    rows = {line.split("|")[1].strip() for i, line in enumerate(lines)
+            if line.startswith("| ") and not line.startswith("| #") and i not in headers}
+    return set(github) <= headings and set(local) <= rows
+
+
 def brief_freshness(params, ctx: InvocationContext) -> dict:
+    """Age of the newest delivered brief of one kind.
+
+    With ``github`` and/or ``local`` named, only briefs that report on every one of those sources count. Before,
+    the newest brief of the kind counted whoever it was for, so a one-off brief mission over one repository closed
+    ACHIEVED, with no action, on a brief another mission had delivered about other repositories. Without sources
+    the reading is unchanged."""
     kind = params.get("kind", "engineering")
     if kind not in ("engineering",):
         raise CapabilityError("unknown brief kind")
+    github = _repos({"github": params.get("github", [])})
+    local = params.get("local", [])
+    if not isinstance(local, list) or len(local) > MAX_REPOS or not all(isinstance(n, str) and n for n in local):
+        raise CapabilityError("local must be a list of checkout names")
     folder = _deliver_dir(ctx)
     found = sorted(folder.glob(f"*-{kind}-brief*.md"), key=lambda p: (p.stat().st_mtime, p.name))
+    if github or local:
+        found = [p for p in found if covers(p.read_text(encoding="utf-8", errors="replace"), github, local)]
     if not found:
         return {"kind": kind, "count": 0, "latest": None, "age_hours": None}
     latest = found[-1]

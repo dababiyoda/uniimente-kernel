@@ -90,6 +90,10 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_package_route_supervised.py",
+   "starts": "supervisord"
+  },
+  {
    "file": "tests/integration/test_greg_phone_e2e.py",
    "starts": "supervisord",
    "note": "Skips here: needs playwright and Chromium."
@@ -799,10 +803,11 @@
     {
      "id": "G10",
      "gap": "G10. BODY_VERIFIED reaches only the installed-binary route with auto_attach. The package route, the explicit founder CAPABILITY_ATTACH through the console, and route and provenance assertions have never run in a supervised body process.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach."
+     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach.",
+     "closed_by": "tests/integration/test_greg_package_route_supervised.py (BODY_VERIFIED, per-test key, VEPMC 0): `greg run` under supervisord; the founder asks the ROUTE in words through `greg console` (signed MISSION, no auto_attach); Genesis qualifies networkx and opens a CAPABILITY_ATTACH ask; the body is SIGKILLed while it waits and restarted by the supervisor; the founder signs CAPABILITY_ATTACH through the console /attach form; appraisal VERIFIED. The ledger, read from outside the process with ledger seq numbers, shows existing_project before installed_package 'acquired' (membership and relative order only, so it stays true with or without draft #451's composition route), no builder route, genesis.verified passed with a card of license BSD-3-Clause and a 64-hex package_digest, every ATTACHED capability.state by 'founder command', and every certified receipt (distance 7, Warehouse-Hub-Store, engine networkx) after the attach. Caught: a body.py mutant recording the attach by 'console', and a genesis.py mutant that auto-attaches without the mission's auto_attach scope (the ask never opens); seven record mutants in the same file. Caveat: a Linux container with networkx installed stands in for the founder's body; G13 (founder key, designated body) stays open."
     },
     {
      "id": "G11",

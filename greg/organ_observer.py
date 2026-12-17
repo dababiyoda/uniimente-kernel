@@ -137,7 +137,7 @@ def _reconcile_publish(home: Path, item: dict, organ_path: Path | None) -> dict:
     if published - live_in_organ:
         contradictions.append(f"the receipt counts {sorted(published - live_in_organ)} as published; the organ "
                               f"recorded no live publish_result there")
-    if live_in_organ - published and output.get("status") != "CONTRADICTED":
+    if live_in_organ - published and output.get("status") != "ORGAN_CONTRADICTION":
         contradictions.append(f"the organ recorded a live publish_result on {sorted(live_in_organ - published)} "
                               f"that the receipt does not count")
     if output.get("authority_created") is not False:

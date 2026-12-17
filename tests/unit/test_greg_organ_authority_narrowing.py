@@ -132,20 +132,23 @@ def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path,
     assert (out["status"] == "PUBLISHED") == live
     if not armed and not dry_run:
         # The organ claims a live post while its own kill switch is disarmed: a contradiction, never a post.
-        assert out["status"] == "CONTRADICTED" and out["published"] == {}
-        assert out["contradicted_live_claims"] == {"x": answer["results"]["x"]}
+        assert out["status"] == "ORGAN_CONTRADICTION" and out["published"] == {}
+        assert out["claimed_live"] == {"x": answer["results"]["x"]}
     elif not live:
         assert out["status"] == "BLOCKED_BY_DALEOBANKS"
 
 
 @pytest.mark.parametrize("claim", [{"execution_authority": True}, {"authorize": True}, {"authorized": True},
                                    {"execution_authority": False}])
-def test_an_organ_authority_field_in_the_publish_answer_is_refused(tmp_path, monkeypatch, claim):
+def test_an_organ_authority_field_in_the_publish_answer_does_not_travel(tmp_path, monkeypatch, claim):
+    """The integrated contract (line 053f07b2): the receipt is built only from fields GREG names, so an organ's
+    claim of authority, whatever its value, never reaches it. This branch first refused such an answer outright;
+    which of the two the Kernel keeps is recorded for the founder (#96)."""
     answer = {"kill_switch_armed": True, "platforms": ["x"], "publish_gated": [],
               "results": {"x": {"post_id": "1", "dry_run": False}}, "ethics": {}, "critic": {}, **claim}
     monkeypatch.setattr(bridge.subprocess, "run", _Organ(answer))
-    with pytest.raises(CapabilityError, match="authority"):
-        bridge.publish(_params(tmp_path), _context(tmp_path, "grant-kernel"))
+    out = bridge.publish(_params(tmp_path), _context(tmp_path, "grant-kernel"))
+    assert not (set(claim) & set(out)) and out["authority_created"] is False
 
 
 def test_the_outcome_projection_never_turns_a_contradiction_into_a_post(tmp_path):
@@ -155,7 +158,7 @@ def test_the_outcome_projection_never_turns_a_contradiction_into_a_post(tmp_path
     from greg.journal import Journal
     from provenance.ledger import EvidenceLedger
     journal = Journal(EventSpine(EvidenceLedger("sha256:" + "7" * 64)), actor="spiffe://uniimente.internal/greg/test")
-    out = {"status": "CONTRADICTED", "published": {}, "contradicted_live_claims": {"x": {"post_id": "1"}},
+    out = {"status": "ORGAN_CONTRADICTION", "published": {}, "claimed_live": {"x": {"post_id": "1"}},
            "daleobanks_ledger": {"chain_ok": True, "tail": []}, "authority_created": False}
     receipt = journal.ledger.append("receipt", {"result": {"result_class": "positive", "output": out}}).hash
     journal.record("mission.action", {"mission_id": "m:narrow", "action_id": "publish", "status": "DONE",

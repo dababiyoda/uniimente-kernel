@@ -1789,12 +1789,13 @@ def capability_readiness(manifest: CapabilityManifest, *, state: str, health: st
     missing = [h for h in manifest.credentials if h not in held]
     cones = [c for c in evidence.get("cones", []) if any(fnmatchcase(cid, pat) for pat in c["capabilities"])
              and _within(manifest.consequence_class, c["ceiling"])]
+    from provenance.digests import utc_now
     live = []
     for c in cones:
         if c.get("ended"):                     # abandoned or superseded by the founder: the grant is withdrawn
             continue
         try:
-            if _instant(c["horizon"]) > _now():
+            if _instant(c["horizon"]) > utc_now():
                 live.append(c["mission_id"])
         except Exception:                      # an unreadable horizon is not a live grant
             pass
@@ -1839,11 +1840,6 @@ def capability_readiness(manifest: CapabilityManifest, *, state: str, health: st
         blocker = {"rung": gap, "kind": kind, "who_acts": actor, "why": why, "next_move": move}
     return {"capability_id": cid, "readiness": level, "rungs": rungs, "blocker": blocker,
             "grant_live_in": sorted(map(str, live)), "rule": "cumulative; each rung computed from retained evidence"}
-
-
-def _now():
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc)
 
 
 def readiness_summary(rows: list[dict]) -> dict:

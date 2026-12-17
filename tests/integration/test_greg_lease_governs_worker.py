@@ -24,7 +24,7 @@ import pytest
 
 from greg import templates, workers
 from greg.capabilities import BUILTINS, InvocationContext, SecretBroker
-from tests.greg_fixtures import host_worker_confinement
+from tests.greg_fixtures import supervised_floor
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the process-tree kill reads /proc")
@@ -128,7 +128,7 @@ def _commission(tmp_path, monkeypatch, *, lease_seconds, timeout=60, run_seconds
                             secrets=SecretBroker(tmp_path / "secrets.json"),
                             manifest=BUILTINS["worker.commission"][0], mission_id="m:lease",
                             grant_id="g-lease", grant_expires_at=expires.isoformat().replace("+00:00", "Z"),
-                            worker_confinement=host_worker_confinement())
+                            worker_confinement=supervised_floor(monkeypatch))
     params = {"order": "lease", "mode": "repository", "repo": str(repo), "objective": "add sub()",
               "provider": "lease-stand-in", "max_budget_usd": 0.5, "timeout_seconds": timeout,
               "allowed_paths": ["pkg/*"], "acceptance": {"run_changed_tests": True, "max_changed_files": 4,

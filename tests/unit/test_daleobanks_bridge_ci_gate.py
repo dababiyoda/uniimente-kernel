@@ -53,6 +53,9 @@ def test_without_the_organ_interpreter_the_bridge_tests_fail_under_the_ci_gate_a
                               cwd=ROOT, env={**env, **({"UNIIMENTE_REQUIRE_ORGANS": "1"} if required else {})},
                               capture_output=True, text=True, timeout=300)
     gated, local = run(True), run(False)
-    assert gated.returncode != 0 and " passed" not in gated.stdout and " skipped" not in gated.stdout, gated.stdout
-    assert "no DALEOBANKS checkout with an installed interpreter" in gated.stdout
+    # Under the gate every test that needs the real organ fails (none skips); the stand-in tests, which need no
+    # organ, still run and pass (the line's real_organ fixture, merged at 053f07b2).
+    assert gated.returncode != 0 and " skipped" not in gated.stdout, gated.stdout
+    assert " error" in gated.stdout or " failed" in gated.stdout, gated.stdout
+    assert "no DALEOBANKS interpreter at" in gated.stdout
     assert local.returncode == 0 and " skipped" in local.stdout and " failed" not in local.stdout, local.stdout

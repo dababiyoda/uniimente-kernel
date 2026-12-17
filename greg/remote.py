@@ -196,67 +196,67 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
                        "The body has no history yet.", "start it on the body's computer (greg start)", "home")]
     security = full["security"]
     if not security["chain_verified"]:
-        out.append(_alert("chain_broken", security.get("chain"), "critical", "History chain does not verify",
+        out.extend([_alert("chain_broken", security.get("chain"), "critical", "History chain does not verify",
                           f"The ledger's hash chain failed verification: {security.get('chain')}",
-                          "stop using this body's record until it is restored from a verified copy", "ledger"))
+                          "stop using this body's record until it is restored from a verified copy", "ledger")])
     if security.get("crash_loop_hold"):
-        out.append(_alert("crash_loop_hold", security["crash_loop_hold"], "critical", "GREG is held after repeated "
+        out.extend([_alert("crash_loop_hold", security["crash_loop_hold"], "critical", "GREG is held after repeated "
                           "crashes", str(security["crash_loop_hold"]),
-                          "read the body's error log, fix the cause, then sign BODY_RESUME", "ledger"))
+                          "read the body's error log, fix the cause, then sign BODY_RESUME", "ledger")])
     if security.get("stop_file_present"):
-        out.append(_alert("body_stopped", "STOP", "high", "GREG is stopped",
+        out.extend([_alert("body_stopped", "STOP", "high", "GREG is stopped",
                           "A founder stop is in force; the supervisor does not restart the body.",
-                          "on the body's computer, clear it with greg start", "home"))
+                          "on the body's computer, clear it with greg start", "home")])
     with observe(home, actor="spiffe://uniimente.internal/greg/alert-reader") as journal:
         pauses = body_pauses(journal, pause_file=layout.pause_file.exists())
         rejected = [e.payload for e in journal.replay("command.rejected")]
     for pause in pauses:
         if pause.get("by") == BREAKER and security.get("crash_loop_hold"):
             continue   # already the critical hold alert above
-        out.append(_alert("body_paused", pause.get("by"), "notice", "GREG is paused",
+        out.extend([_alert("body_paused", pause.get("by"), "notice", "GREG is paused",
                           f"{pause.get('by')}" + (f": {pause['why']}" if pause.get("why") else ""),
-                          pause.get("lifted_by", "a signed BODY_RESUME"), "ledger"))
+                          pause.get("lifted_by", "a signed BODY_RESUME"), "ledger")])
     for ask in asks.for_signer(full.get("decisions_required", []), principal):
         if ask.get("answered"):
             continue
-        out.append(_alert("decision_required", ask["request_id"], "high",
+        out.extend([_alert("decision_required", ask["request_id"], "high",
                           f"Decision needed: {ask.get('kind')}" + (f" · {ask['mission_id']}"
                                                                   if ask.get("mission_id") else ""),
                           ask.get("why_now", ""),
                           ask.get("answer_effect") if ask.get("answerable") is False
-                          else "answer it under Decisions", "ledger"))
+                          else "answer it under Decisions", "ledger")])
     for fault in security.get("contained_faults") or []:
         key = fault.get("file") or [fault.get("error"), fault.get("site"), fault.get("boot_id")]
-        out.append(_alert("contained_fault", key, "high", "A fault is contained",
-                          fault.get("file") or str(fault.get("error", "")), fault.get("clear_with", ""), "ledger"))
+        out.extend([_alert("contained_fault", key, "high", "A fault is contained",
+                          fault.get("file") or str(fault.get("error", "")), fault.get("clear_with", ""), "ledger")])
     for item in rejected:
         try:
             if now - instant(item["at"]) > REJECTION_WINDOW:
                 continue   # a refusal changed nothing; it is news for a day, not a standing alert
         except (KeyError, TypeError, ValueError, FounderAuthError):
             continue
-        out.append(_alert("command_rejected", [item.get("file"), item.get("reason")], "notice",
+        out.extend([_alert("command_rejected", [item.get("file"), item.get("reason")], "notice",
                           "The body refused a signed command", f"{item.get('file')}: {item.get('reason')}",
-                          "sign it again if you meant it; a refused command changed nothing", "ledger"))
+                          "sign it again if you meant it; a refused command changed nothing", "ledger")])
     for device in security.get("devices") or []:
         left = instant(device["expires_at"]) - now
         if left <= DEVICE_EXPIRY_NOTICE:   # expired is a new alert, so a surface that showed "soon" shows it again
-            out.append(_alert("device_expiring", [device["device_key_id"], device["expires_at"], left <= timedelta(0)],
+            out.extend([_alert("device_expiring", [device["device_key_id"], device["expires_at"], left <= timedelta(0)],
                               "high" if left <= timedelta(0) else "notice",
                               f"Device {device['label']} " + ("has expired" if left <= timedelta(0)
                                                               else "expires soon"),
                               f"Its delegation ends at {device['expires_at']}.",
-                              "delegate it again with greg device enroll and the founder key", "ledger"))
+                              "delegate it again with greg device enroll and the founder key", "ledger")])
     if beat and beat.get("state") != "STOPPED" and not security.get("stop_file_present"):
         try:
             age = now - instant(beat["at"])
         except (KeyError, TypeError, ValueError, FounderAuthError):
             age = None
         if age is not None and age > SILENT_AFTER:
-            out.append(_alert("body_silent", beat.get("at"), "high", "GREG has gone silent",
+            out.extend([_alert("body_silent", beat.get("at"), "high", "GREG has gone silent",
                               f"Last heartbeat {beat.get('at')} ({int(age.total_seconds() // 60)} minutes ago), "
                               f"state {beat.get('state')}.",
-                              "check the body's computer is on and its supervisor is running", "heartbeat"))
+                              "check the body's computer is on and its supervisor is running", "heartbeat")])
     return sorted(out, key=lambda a: (SEVERITIES.index(a["severity"]), a["rule"], a["alert_id"]))
 
 
@@ -298,7 +298,7 @@ def notify_desktop(home: str | Path, *, now: datetime | None = None) -> dict:
                 ok = done.returncode == 0
             except (OSError, subprocess.SubprocessError):
                 ok = False
-            (delivered if ok else failed).append(alert["alert_id"])
+            (delivered if ok else failed).extend([alert["alert_id"]])
         standing = {a["alert_id"] for a in current}
         keep = sorted((shown & standing) | set(delivered))
         tmp = note.with_suffix(".tmp")

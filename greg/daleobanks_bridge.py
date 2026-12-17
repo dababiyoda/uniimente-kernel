@@ -59,7 +59,13 @@ if request["action"] == "publish":
     mux = SocialMultiplexer()
     out["platforms"] = sorted(mux.enabled_platforms())
     ledger = DecisionLedger()
-    before = len(ledger.replay())
+    # The organ's own chained record of who asked: written through DALEOBANKS's ledger API before its gate runs, so
+    # an observer can tie each publish_attempt that follows to the Kernel grant and the exact draft (acceptance E.G5).
+    import hashlib
+    ledger.record("greg_publish_request", {"greg_mission": request["mission_id"], "greg_grant": request["grant_id"],
+                                           "content_sha256": hashlib.sha256(draft.encode()).hexdigest(),
+                                           "chars": len(draft)})
+    start = before = len(ledger.replay()) - 1
     metadata = {"greg_mission": request["mission_id"], "greg_grant": request["grant_id"]}
     if request.get("daleobanks_grant"):
         metadata.update(capability_grant_id=request["daleobanks_grant"], draft_id=request["draft_id"])
@@ -71,7 +77,8 @@ if request["action"] == "publish":
                             for e in ledger.replay()[before:] if e.get("event") == "publish_gated"]
     ok = ledger.verify_chain()
     out["ledger"] = {"path": ledger.path, "chain_ok": ok if isinstance(ok, bool) else ok[0],
-                     "tail": [{k: e.get(k) for k in ("seq", "event", "payload", "hash")} for e in ledger.replay()[-6:]]}
+                     "tail": [{k: e.get(k) for k in ("seq", "event", "payload", "hash")}
+                              for e in ledger.replay()[start:][:16]]}
 print(json.dumps(out, default=str))
 '''
 

@@ -1086,7 +1086,8 @@
       "tests/unit/test_greg_ventures.py::test_signed_mission_asks_first_delivers_one_memo_and_is_independently_verified",
       "tests/unit/test_greg_ventures.py::test_standing_mission_reassesses_when_evidence_changes_and_each_hold_is_appraised",
       "tests/unit/test_greg_ventures.py::test_standing_hold_is_refuted_when_its_new_delivery_was_altered",
-      "tests/unit/test_greg_bindings.py::test_research_post_is_one_mission_with_the_browser_to_worker_edge"
+      "tests/unit/test_greg_bindings.py::test_research_post_is_one_mission_with_the_browser_to_worker_edge",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_one_signed_mission_runs_three_real_organs_and_nothing_is_published"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1095,12 +1096,13 @@
      "id": "R2",
      "obligation": "R2. The mission combines at least two real operational organs: real organ code, not stand-ins, contributes to the one mission result.",
      "coverage": "partial",
-     "notes": "test_real_organs skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI are set. I set them to the probe checkouts and it passed. It runs real RailScout (from unmerged PR #9; RAILSCOUT main 017d9f3 has no railscout/ package) and real WMI OpportunityIntakeService, each in its own process. It asserts NEEDS_EVIDENCE, needs_more_evidence, an empty audience, budget_owner unresolved, execution_authority False, and that verify_delivery re-runs both organs and passes. It is a direct capability call, not a signed mission, so it does not show two real organs inside one authorized mission. The DALEOBANKS bridge tests run real DALEOBANKS code, but only one organ. In the tree they skip because no .venv sits at scratchpad/DALEOBANKS. They passed 3 of 3 against a probe copy of DALEOBANKS main a8341ba with a fresh venv (scratchpad/missione_probe/scripts/test_dbk_probe.py; only the path constant changed). No mission or test combines DALEOBANKS with WMI or RailScout. Under the directive section 20 taxonomy, internal Kernel subsystems (Mind/cortex, Foundry) are also called organs. Many Body tests combine those, but they are the Kernel's own components and were not counted as real operational organs here.",
+     "notes": "test_real_organs skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI are set. I set them to the probe checkouts and it passed. It runs real RailScout (from unmerged PR #9; RAILSCOUT main 017d9f3 has no railscout/ package) and real WMI OpportunityIntakeService, each in its own process. It asserts NEEDS_EVIDENCE, needs_more_evidence, an empty audience, budget_owner unresolved, execution_authority False, and that verify_delivery re-runs both organs and passes. It is a direct capability call, not a signed mission, so it does not show two real organs inside one authorized mission. The DALEOBANKS bridge tests run real DALEOBANKS code, but only one organ. In the tree they skip because no .venv sits at scratchpad/DALEOBANKS. They passed 3 of 3 against a probe copy of DALEOBANKS main a8341ba with a fresh venv (scratchpad/missione_probe/scripts/test_dbk_probe.py; only the path constant changed). No mission or test combines DALEOBANKS with WMI or RailScout. Under the directive section 20 taxonomy, internal Kernel subsystems (Mind/cortex, Foundry) are also called organs. Many Body tests combine those, but they are the Kernel's own components and were not counted as real operational organs here. Update 2026-12-17 (E.G3): an env-gated Body test runs one signed mission over real RailScout, WMI and DALEOBANKS (venture_post); it skips in CI without the organs.",
      "tests": [
       "tests/unit/test_greg_ventures.py::test_real_organs",
       "tests/unit/test_greg_daleobanks_bridge.py::test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks",
       "tests/unit/test_greg_daleobanks_bridge.py::test_figures_absent_from_the_source_are_rejected",
-      "tests/unit/test_greg_daleobanks_bridge.py::test_live_arming_is_never_forwarded_by_greg"
+      "tests/unit/test_greg_daleobanks_bridge.py::test_live_arming_is_never_forwarded_by_greg",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_one_signed_mission_runs_three_real_organs_and_nothing_is_published"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1131,14 +1133,16 @@
      "id": "R4",
      "obligation": "R4. Independently observed results: each organ's contribution and the mission result are observed and verified by a party other than the acting path. A tampered or substituted result is refuted.",
      "coverage": "partial",
-     "notes": "verify_delivery re-renders the memo from the receipt and re-runs both organs, comparing the STABLE_ASSESSMENT fields. It refutes memo, source, manifest, engine and receipt substitutions (with stubs), and passes with the real organs (test_real_organs). This is GREG's own appraiser re-running the same organ code on the same machine: a reproducibility check, not observation by an independent party. DALEOBANKS's own hash-chained decision ledger is read back (chain_ok True, outcome BLOCKED_DRY_RUN), but only in the skipped or probe run, and for one organ. WMI keeps no organ-side record in this path. No external observer, so EXTERNALLY_VERIFIED is not reached. The causal-episode ledger check is synthetic.",
+     "notes": "verify_delivery re-renders the memo from the receipt and re-runs both organs, comparing the STABLE_ASSESSMENT fields. It refutes memo, source, manifest, engine and receipt substitutions (with stubs), and passes with the real organs (test_real_organs). This is GREG's own appraiser re-running the same organ code on the same machine: a reproducibility check, not observation by an independent party. DALEOBANKS's own hash-chained decision ledger is read back (chain_ok True, outcome BLOCKED_DRY_RUN), but only in the skipped or probe run, and for one organ. WMI keeps no organ-side record in this path. No external observer, so EXTERNALLY_VERIFIED is not reached. The causal-episode ledger check is synthetic. Update 2026-12-17 (E.G5): a separate observer process reconciles DALEOBANKS's own ledger, read by DALEOBANKS's code, with the Body's read-only receipts and reports mismatches as contradictions (env-gated; same machine, not an external party).",
      "tests": [
       "tests/unit/test_greg_ventures.py::test_appraiser_refutes_every_substitution",
       "tests/unit/test_greg_ventures.py::test_signed_mission_asks_first_delivers_one_memo_and_is_independently_verified",
       "tests/unit/test_greg_ventures.py::test_standing_hold_is_refuted_when_its_new_delivery_was_altered",
       "tests/unit/test_greg_ventures.py::test_real_organs",
       "tests/unit/test_greg_daleobanks_bridge.py::test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks",
-      "tests/integration/test_phase_zero_connection.py::test_cross_organ_causal_episode"
+      "tests/integration/test_phase_zero_connection.py::test_cross_organ_causal_episode",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_a_separate_observer_finds_the_organ_record_and_the_receipts_tell_one_story",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_a_rechained_forgery_still_contradicts_the_kernel_receipts"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1185,10 +1189,11 @@
     {
      "id": "G3",
      "gap": "DALEOBANKS takes part in no mission at all on a Body (daleobanks_post and research_post are only spec-validated), and in no two-organ composition.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add an env-gated Body test (DALEOBANKS .venv required). Steps: a signed mission whose strategies are venture.assess (real RailScout+WMI) -> fs.write with a typed bind from the assess-venture receipt (verdict/path) rendering a source-bound draft -> daleobanks.verify sensor -> daleobanks.publish (external_contact, outside the cone, so a founder DECISION) -> daleobanks.outcome. Assert three organs ran, one Gate grant per consequential action on the Body ledger, publish status BLOCKED_BY_DALEOBANKS with published == {} and kill_switch_armed False, DALEOBANKS ledger chain_ok, outcome BLOCKED_DRY_RUN, and that the DALEOBANKS ledger payload carries greg_mission and greg_grant equal to the Body's grant id."
+     "next": "Add an env-gated Body test (DALEOBANKS .venv required). Steps: a signed mission whose strategies are venture.assess (real RailScout+WMI) -> fs.write with a typed bind from the assess-venture receipt (verdict/path) rendering a source-bound draft -> daleobanks.verify sensor -> daleobanks.publish (external_contact, outside the cone, so a founder DECISION) -> daleobanks.outcome. Assert three organs ran, one Gate grant per consequential action on the Body ledger, publish status BLOCKED_BY_DALEOBANKS with published == {} and kill_switch_armed False, DALEOBANKS ledger chain_ok, outcome BLOCKED_DRY_RUN, and that the DALEOBANKS ledger payload carries greg_mission and greg_grant equal to the Body's grant id.",
+     "closed_by": "tests/integration/test_greg_daleobanks_venture_mission.py::test_one_signed_mission_runs_three_real_organs_and_nothing_is_published (and ::test_the_outcome_sensor_reports_the_dry_run_block), over the new greg.templates.venture_post: one founder-signed mission on a Body runs venture.assess (real RailScout and WMI) -> fs.write bound to the assess receipt's verdict only -> daleobanks.verify (real DALEOBANKS, VERIFIED) -> daleobanks.publish, which waited for a signed DECISION; DALEOBANKS was not asked before it. Asserted: three DONE actions, each on its own Gate grant from the Body ledger; publish BLOCKED_BY_DALEOBANKS, published == {}, kill_switch_armed False, every platform dry-run; DALEOBANKS chain_ok; outcome BLOCKED_DRY_RUN with organ_consistent; appraisal VERIFIED; Body chain verifies. The DALEOBANKS ledger entry carrying greg_mission and greg_grant (= the publish receipt's grant id) is new: DALEOBANKS main writes no GREG metadata in publish_attempt, so greg/daleobanks_bridge.py now records a greg_publish_request (mission, grant, draft sha256 and length) through DALEOBANKS's own DecisionLedger before its gate runs. Fail-before: with only that change reverted, the test fails 'assert [] == [{greg_mission ...}]'. Caveats: env-gated (GREG_TEST_RAILSCOUT, GREG_TEST_WMI, GREG_TEST_DALEOBANKS, GREG_TEST_DALEOBANKS_PYTHON), so CI skips it; passed locally against RailScout PR #9 232f7242, WMI 7a45d22 and DALEOBANKS 664ac98 with a disarmed DALEOBANKS and no credentials. The Body runs in the pytest process with a per-test founder key: SANDBOX, not BODY_VERIFIED. tests/unit/test_greg_bindings.py::test_venture_post_is_one_mission_over_three_organs_with_publish_outside_the_cone checks the mission's shape in CI."
     },
     {
      "id": "G4",
@@ -1201,10 +1206,11 @@
     {
      "id": "G5",
      "gap": "'Independently observed' is only GREG's own appraiser re-running the same organ code. No separate observer reconciles organ-side records with Kernel receipts.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Follow the tests/greg_proof_observer.py pattern: a separate observer process opens the Body ledger read_only and each organ's own record. For DALEOBANKS, assert DecisionLedger verify_chain plus a publish_attempt entry whose metadata greg_mission and greg_grant match the Body receipt. For WMI, use the events/bridge_state BridgeState history with owner='wealthmachine' once WMI writes it on this path. Assert the digests match the receipted inputs and that a mismatch is reported as a contradiction, not silently accepted."
+     "next": "Follow the tests/greg_proof_observer.py pattern: a separate observer process opens the Body ledger read_only and each organ's own record. For DALEOBANKS, assert DecisionLedger verify_chain plus a publish_attempt entry whose metadata greg_mission and greg_grant match the Body receipt. For WMI, use the events/bridge_state BridgeState history with owner='wealthmachine' once WMI writes it on this path. Assert the digests match the receipted inputs and that a mismatch is reported as a contradiction, not silently accepted.",
+     "closed_by": "tests/integration/test_greg_daleobanks_venture_mission.py::test_a_separate_observer_finds_the_organ_record_and_the_receipts_tell_one_story, ::test_a_tampered_organ_record_is_reported_as_a_contradiction and ::test_a_rechained_forgery_still_contradicts_the_kernel_receipts, with the observer tests/greg_daleobanks_observer.py run as a separate process. It opens the Body ledger read_only and reads DALEOBANKS's DecisionLedger with DALEOBANKS's own code in its own interpreter (verify_chain, replay). It requires one greg_publish_request for the mission whose greg_grant is the publish receipt's grant id, whose content_sha256 equals the fs.write receipt, the daleobanks.verify receipt and the draft on disk, publish_attempt character counts equal to the draft's, publish_result entries equal to what the receipt says DALEOBANKS returned, and every organ entry the receipt witnessed still present unchanged. A tampered entry (chain broken, grant changed) and a forgery re-chained with DALEOBANKS's own code (chain verifies; grant, digest, chars, a claimed live post) are each reported as named contradictions. Seven observer mutants (each comparison disabled, or the report forced consistent) are each caught by these tests. Caveats: env-gated like G3, so CI skips; the greg_publish_request entry is written by GREG's bridge through DALEOBANKS's ledger API, so DALEOBANKS's own gate code attests only the publish_attempt and publish_result that follow it; the observer is another process on the same machine, not an external party. WMI writes no BridgeState on the venture.assess path (it only calls OpportunityIntakeService.evaluate_packet), so there is no WMI-side record to reconcile."
     },
     {
      "id": "G6",

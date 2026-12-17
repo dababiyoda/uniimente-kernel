@@ -58,7 +58,7 @@ import time
 
 from greg import evidence_strength, isolation
 from greg.capabilities import CapabilityError, InvocationContext, _inside
-from greg.worker_isolation import WorkerIsolationError, envelope_cannot_confine, prepare_worker
+from greg.worker_isolation import LEASE_MARKER, WorkerIsolationError, envelope_cannot_confine, prepare_worker
 
 # Surfaces a worker may never change on its own: authority, permission semantics, approval
 # rules, shutdown, evidence retention, capability promotion, founder intent and this fabric.
@@ -173,7 +173,7 @@ def kill_live_workers(threads=None) -> list[int]:
     return groups
 
 
-LEASE_MARKER = "GREG_WORKER_LEASE"   # set in every supervised child's environment; one random token per run
+# LEASE_MARKER (greg/worker_isolation.py): set in every supervised child's environment; one random token per run
 
 
 def _proc_table() -> dict[int, int]:

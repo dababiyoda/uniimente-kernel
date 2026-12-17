@@ -11,6 +11,7 @@ and a quarantined capability. Test keys: the result is a structural candidate, n
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 from greg import builders, compounding, tribunal
 from greg.body import Body
@@ -190,3 +191,45 @@ def test_the_minds_founder_attached_constructions_are_seen_when_a_later_mission_
     assert all(r["relation"] == "different procedure" or tier == "same_family" for r in credited)
     if tier == "cross_family":
         assert {f["function"] for f in measured["formed"] if f["mission_id"] == task} == {"assignment.matching"}
+
+
+def test_a_founder_attached_formation_is_priced_on_the_bodys_own_clock(tmp_path):
+    """Packet C1 (#96, 2026-12-15): ``blocked_seconds`` read 0.0 for a formation the founder attached. The deficit's
+    start is the Body's clock (``deficit.opened``'s ``at``); the attach's end was the record's emission time, the
+    host clock. Under a Body clock ahead of the host clock, as in every test harness that advances it, the span came
+    out negative and was clamped to 0.0. Now the end is the Body's own acceptance time for the founder's signed
+    attach, so the span is the time the mission actually waited on the Body's clock."""
+    home, key, body_id, data = make_body(tmp_path)
+    drop(home, signed(key, body_id, "MISSION", mission_a(data, auto_attach=False)))
+    clock = Clock()
+    body = Body(home, clock=clock, builder=builders.StaticBuilder(WRONG, GOOD, identity="static-test")).open()
+    body.boot()
+    for _ in range(4):
+        clock.advance(30)
+        body.tick()
+    j = body.journal
+    [opened] = [e.payload for e in j.replay("deficit.opened") if e.payload["mission_id"] == "m:runbook"]
+    [waiting] = [e.payload for e in j.replay("deficit.awaiting_attach")]
+    [cid] = [c for c, m in body.registry.manifests.items() if c.startswith(f"built.{FUNCTION}.")
+             and body.registry.state[c] == "VERIFIED"]
+    assert waiting["deficit_id"] == opened["deficit_id"] and not j.replay("deficit.resolved")
+
+    clock.advance(3600)                                  # the founder attaches an hour later, by the Body's clock
+    drop(home, signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": cid}))
+    for _ in range(3):
+        body.tick()
+        clock.advance(30)
+    assert states(body)["m:runbook"] == "ACHIEVED"
+    [accepted] = [e.payload for e in j.replay("command.accepted") if e.payload["kind"] == "CAPABILITY_ATTACH"]
+    body.close()
+
+    drop(home, signed(key, body_id, "MISSION", mission_b(data)))
+    body = run(home, builders.StaticBuilder(GOOD, identity="static-test"))
+    assert states(body)["m:release"] == "ACHIEVED"
+    [reuse] = compounding.retained_reuse(body.journal)["reuses"]
+    expected = (datetime.fromisoformat(accepted["accepted_at"].replace("Z", "+00:00"))
+                - datetime.fromisoformat(opened["at"].replace("Z", "+00:00"))).total_seconds()
+    assert expected >= 3600
+    assert reuse["avoided"]["founder_attach"] is True
+    assert reuse["avoided"]["blocked_seconds"] == round(expected, 3)
+    body.close()

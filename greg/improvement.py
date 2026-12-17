@@ -397,6 +397,11 @@ def _learn_preferences(journal: Journal, ledger, now: datetime, written: list):
         if "retained" in state:
             since = state["retained"]["decided_after_seq"]
             later = [c for c in cases if c["brief_seq"] > since]
+            for case in later:       # the paired counterfactual on every later case, winning or not (J.G1)
+                journal.record("improvement.monitored", {
+                    "candidate_id": cand["candidate_id"], "lever": lever, "case_id": case["case_id"],
+                    "errors": {"retained": errors(cand["policy"], case), "restored": errors(cand["replaces"], case)}},
+                    key=[cand["candidate_id"], case["case_id"], "monitored"])
             if len(later) >= HELD_OUT_MIN:
                 kept = sum(errors(cand["policy"], c) for c in later)
                 prior = sum(errors(cand["replaces"], c) for c in later)
@@ -470,6 +475,14 @@ def _learn_evidence(journal: Journal, ledger, now: datetime, written: list):
         if "retained" in state:
             since = state["retained"]["decided_after_seq"]
             later = _acquisition_cases(journal, ledger, "replaced:" + cand["candidate_id"], since, set())
+            for case in later:       # the paired counterfactual on every later brief, winning or not (J.G1)
+                journal.record("improvement.monitored", {
+                    "candidate_id": cand["candidate_id"], "lever": lever, "case_id": case["brief_event_id"],
+                    "errors": {"retained": evidence_score(case["production"]),
+                               "restored": evidence_score(case["shadow"])},
+                    "api_calls": {"retained": case["production"]["api_calls"],
+                                  "restored": case["shadow"]["api_calls"]}},
+                    key=[cand["candidate_id"], case["brief_event_id"], "monitored"])
             if len(later) >= HELD_OUT_MIN:
                 kept = sum(evidence_score(c["production"]) for c in later)
                 prior = sum(evidence_score(c["shadow"]) for c in later)

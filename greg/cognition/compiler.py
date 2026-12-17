@@ -1640,7 +1640,7 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
             def rerun(_key, varied, _limit, manifest=manifest, adapter=adapter):
                 try:
                     again = genesis.run_formed(manifest, adapter, varied)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - any failed re-run abstains that run only, never the answer
                     return {"abstention_state": f"ABSTAIN: {str(exc)[:120]}"}
                 return {"abstention_state": "NONE", "output": again}
             receipt["sensitivity"] = _perturbation_runs(data, answer, budget, receipt, rerun)

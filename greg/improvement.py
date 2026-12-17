@@ -374,6 +374,28 @@ def _record_decision(journal: Journal, verdict: str, record: dict) -> dict:
     return record
 
 
+def _record_monitored(journal: Journal, cand: dict, case_id: str, brief_event_id: str, errs: dict, *,
+                      metrics: dict | None = None) -> None:
+    """The paired counterfactual on ONE later task after retention, kept as durable evidence.
+
+    A retained policy keeps being compared with the policy it replaced on every later case (exact replay of
+    receipted inputs for a preference lever, the replaced acquisition's shadow against independent observation
+    for an evidence lever). Before, that per-task comparison was written only when it caused a reversion, so a
+    winning retained change left no record of the gain it produced. Read-only: it decides nothing, changes no
+    policy and no authority; the reversion rule below still reads the same cases."""
+    journal.record("improvement.monitored", {
+        "candidate_id": cand["candidate_id"], "lever": cand["lever"], "case_id": case_id,
+        "brief_event_id": brief_event_id, "errors": errs, **({"metrics": metrics} if metrics else {}),
+        "gain": errs["restored"] - errs["retained"], "read_only": True, "authority_changed": False},
+        key=[cand["candidate_id"], case_id, "monitored"])
+
+
+def monitored(journal: Journal, candidate_id: str | None = None) -> list[dict]:
+    """Every recorded post-retention paired comparison, oldest first (optionally for one candidate)."""
+    return [d for d in _payloads(journal, "improvement.monitored")
+            if candidate_id is None or d["candidate_id"] == candidate_id]
+
+
 def _expire(journal: Journal, now: datetime, written: list):
     for cand in _proposals(journal):
         if cand["candidate_id"] in _decided(journal):
@@ -397,6 +419,9 @@ def _learn_preferences(journal: Journal, ledger, now: datetime, written: list):
         if "retained" in state:
             since = state["retained"]["decided_after_seq"]
             later = [c for c in cases if c["brief_seq"] > since]
+            for case in later:
+                _record_monitored(journal, cand, case["case_id"], case["brief_event_id"],
+                                  {"retained": errors(cand["policy"], case), "restored": errors(cand["replaces"], case)})
             if len(later) >= HELD_OUT_MIN:
                 kept = sum(errors(cand["policy"], c) for c in later)
                 prior = sum(errors(cand["replaces"], c) for c in later)
@@ -470,6 +495,11 @@ def _learn_evidence(journal: Journal, ledger, now: datetime, written: list):
         if "retained" in state:
             since = state["retained"]["decided_after_seq"]
             later = _acquisition_cases(journal, ledger, "replaced:" + cand["candidate_id"], since, set())
+            for case in later:
+                _record_monitored(journal, cand, case["brief_event_id"], case["brief_event_id"],
+                                  {"retained": evidence_score(case["production"]),
+                                   "restored": evidence_score(case["shadow"])},
+                                  metrics={"retained": case["production"], "restored": case["shadow"]})
             if len(later) >= HELD_OUT_MIN:
                 kept = sum(evidence_score(c["production"]) for c in later)
                 prior = sum(evidence_score(c["shadow"]) for c in later)
@@ -694,4 +724,5 @@ def report(journal: Journal, ledger) -> dict:
             "proposed": ids("proposed"), "retained": ids("retained"), "rejected": ids("rejected"),
             "reverted": ids("reverted"), "expired": ids("expired"),
             "claims": _payloads(journal, "improvement.claim_checked"),
+            "monitored": monitored(journal),
             "no_candidate": len(journal.replay("improvement.no_candidate"))}

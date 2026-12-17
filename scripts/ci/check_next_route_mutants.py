@@ -3,8 +3,12 @@
 Each mutant removes one part of the change in a scratch copy of the tree; a behavioral test must then fail. Bytecode
 is never written and every __pycache__ is purged before each run, so no mutant is judged against a stale module.
 """
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
-import os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/unit/test_greg_next_route.py"
@@ -24,8 +28,8 @@ MUTANTS = [
     ("the refused route's receipt is dropped from the chain", C,
      'receipt["intermediate_receipts"] = [inner["receipt_id"], *receipt["intermediate_receipts"]]', "pass", ANSWERS),
     ("lp.optimize has no cognition signature (no compile reaches it)", G,
-     '    "signature": {"classes": ("optimization",), "required": ("variables", "objective", "constraints"),\n'
-     '                  "optional": ()},\n', "", ANSWERS),
+     ('    "signature": {"classes": ("optimization",), "required": ("variables", "objective", "constraints"),\n'
+      '                  "optional": ()},\n'), "", ANSWERS),
     ("the LP engine refuses the compiler's {name: [lower, upper]} variables", L,
      "    if isinstance(variables, dict):\n", "    if False:\n", ANSWERS),
 ]
@@ -40,7 +44,7 @@ def pytest(repo: Path, node: str):
     purge(repo)
     return subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", node],
                           cwd=repo, env={**os.environ, "PYTHONPATH": str(repo), "PYTHONDONTWRITEBYTECODE": "1"},
-                          capture_output=True, text=True, timeout=600)
+                          capture_output=True, text=True, timeout=600, check=False)
 
 
 def main():

@@ -605,6 +605,7 @@
     "greg/recombine.py",
     "greg/recovery.py",
     "greg/rehearsal.py",
+    "greg/reinvestment.py",
     "greg/remote.py",
     "greg/resilience.py",
     "greg/revocation.py",

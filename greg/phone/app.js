@@ -109,26 +109,43 @@ function voiceNote(text) { $("voice").textContent = "Voice: " + text; }
 // Chrome may expose the recognizer only under its prefixed name; either name qualifies only with the on-device API.
 function onDeviceRecognizer() {
   const R = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-  if (!R || !("processLocally" in R.prototype)) return null;   // available() is asked below; a throw leaves voice off
+  if (!R || !("processLocally" in R.prototype)) return null;   // available() is asked on a press; a throw leaves voice off
   return R;
 }
 
-async function setupVoice() {
+// Loading the page never asks the browser whether on-device speech is available: on some Chromium builds that
+// query (SpeechRecognition.available) takes the whole page down, and this page carries the stop control. The
+// question is asked only when the founder presses Speak or Install, so a browser that fails it loses voice, not GREG.
+function setupVoice() {
   const R = onDeviceRecognizer();
-  $("speak").disabled = true;
   $("install-speech").hidden = true;
-  if (!R) { voiceNote("off. This browser cannot promise to keep speech on the phone, so it is never sent anywhere to be recognised."); return; }
+  if (!R || typeof R.available !== "function") {
+    $("speak").disabled = true;
+    voiceNote("off. This browser cannot promise to keep speech on the phone, so it is never sent anywhere to be recognised.");
+    return;
+  }
+  $("speak").disabled = false;
+  voiceNote("press Speak; the phone is asked first whether it can recognise speech without sending it anywhere.");
+}
+
+// Asks the browser now; true only when on-device recognition is available for the page's language.
+async function voiceAvailable(R) {
   let state;
-  try { state = await R.available(onDevice()); } catch (e) { voiceNote("off (" + e.message + ")."); return; }
+  try { state = await R.available(onDevice()); } catch (e) { $("speak").disabled = true; voiceNote("off (" + e.message + ")."); return false; }
   if (state === "available") {
     $("speak").disabled = false;
+    $("install-speech").hidden = true;
     voiceNote("on. Speech is recognised on this phone; GREG receives only the question's words, signed.");
-  } else if (state === "downloadable" || state === "downloading") {
+    return true;
+  }
+  $("speak").disabled = true;
+  if (state === "downloadable" || state === "downloading") {
     $("install-speech").hidden = false;
     voiceNote("off until this phone installs its on-device speech pack for " + speechLang() + ".");
   } else {
     voiceNote("off. On-device speech for " + speechLang() + " is " + state + " here.");
   }
+  return false;
 }
 
 async function installSpeech() {
@@ -136,12 +153,16 @@ async function installSpeech() {
   if (!R || typeof R.install !== "function") return setupVoice();
   voiceNote("installing the on-device speech pack…");
   try { await R.install(onDevice()); } catch (e) { voiceNote("install failed (" + e.message + ")."); return; }
-  await setupVoice();
+  await voiceAvailable(R);
 }
 
-function listen() {
+async function speak() {
   const R = onDeviceRecognizer();
-  if (!R) return setupVoice();
+  if (!R || typeof R.available !== "function") return setupVoice();
+  if (await voiceAvailable(R)) listen(R);
+}
+
+function listen(R) {
   const rec = new R();
   rec.lang = speechLang();
   rec.processLocally = true;
@@ -224,9 +245,9 @@ async function main() {
   $("stop").onclick = () => { if (confirm("Stop GREG? It stays stopped until someone at the body's computer runs greg start.")) send("BODY_STOP", {}); };
   $("refresh").onclick = refresh;
   $("ask").onclick = () => askQuestion(false);
-  $("speak").onclick = listen;
+  $("speak").onclick = speak;
   $("install-speech").onclick = installSpeech;
-  setupVoice();   // not awaited: a slow availability check must not hold the page
+  setupVoice();   // synchronous: availability is asked only when the founder presses Speak
   document.body.dataset.ready = "true";
   await refresh();
 }

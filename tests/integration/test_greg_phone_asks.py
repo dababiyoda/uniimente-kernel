@@ -217,9 +217,16 @@ def _run(mode, *, voices=(LOCAL, REMOTE), say="what is m:brief waiting on", acti
     return out | {"asked": asked, "commands": commands}
 
 
+def test_loading_the_page_never_asks_the_browser_about_on_device_speech():
+    # On some Chromium builds SpeechRecognition.available() crashes the renderer, taking the stop control with it,
+    # so the page asks only when the founder presses Speak or Install.
+    out = _run("available")
+    assert out["available"] == [] and out["constructed"] == 0 and not out["speak_disabled"]
+
+
 @pytest.mark.parametrize("mode", ["cloud", "no-promise", "no-check", "unavailable"])
 def test_voice_input_stays_off_where_the_browser_cannot_keep_speech_on_the_phone(mode):
-    out = _run(mode)
+    out = _run(mode, actions=["press-speak"] if mode == "unavailable" else ())
     assert out["speak_disabled"] and out["install_hidden"]
     assert out["constructed"] == 0 and out["starts"] == []     # no recognizer is ever created, let alone started
     assert out["voice"].startswith("Voice: off")
@@ -244,9 +251,10 @@ def test_an_answer_is_not_read_aloud_without_an_on_device_voice():
 
 
 def test_a_downloadable_pack_is_installed_only_when_the_founder_presses_install():
-    before = _run("downloadable")
+    before = _run("downloadable", actions=["press-speak"])
     assert before["speak_disabled"] and not before["install_hidden"] and before["installs"] == []
-    after = _run("downloadable", actions=["install", "speak"])
+    assert before["constructed"] == 0
+    after = _run("downloadable", actions=["press-speak", "install", "speak"])
     assert after["installs"] == [{"langs": ["en"], "processLocally": True}]
     assert after["starts"] == [{"processLocally": True, "lang": "en"}] and after["asked"] == ["what is m:brief waiting on"]
 
@@ -261,3 +269,4 @@ def test_recognition_does_not_start_when_the_browser_ignores_the_on_device_setti
     assert not out["speak_disabled"]                             # available() said yes, so the button is offered
     out = _run("ignores", actions=["press-speak"])
     assert out["starts"] == [] and out["asked"] == [] and "would not keep" in out["voice"]
+

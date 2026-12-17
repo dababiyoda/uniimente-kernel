@@ -1,8 +1,8 @@
 diff --git a/greg/body.py b/greg/body.py
-index 13b93824..00fa843d 100644
+index c7b44a05..f689a854 100644
 --- a/greg/body.py
 +++ b/greg/body.py
-@@ -36,7 +36,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+@@ -38,7 +38,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
  
  from compiler.ucl_compiler import compile_constitution
  from events.spine import EventSpine
@@ -11,7 +11,7 @@ index 13b93824..00fa843d 100644
  from greg.authority import AuthorityOffice
  from greg.capabilities import BUILTINS, CapabilityRegistry, SecretBroker
  from greg.founder import FounderAuthError, FounderVerifier, instant, key_id, spent_nonce, validate_device_grant
-@@ -632,10 +632,17 @@ class Body:
+@@ -736,10 +736,17 @@ class Body:
                  raise MissionError("unknown capability")
              if kind == "CAPABILITY_ATTACH" and self.registry.state[cid] not in ("VERIFIED", "DETACHED", "ATTACHED"):
                  raise MissionError("only verified capabilities may be attached")
@@ -27,6 +27,6 @@ index 13b93824..00fa843d 100644
 +                                                     "command_digest": digest,
 +                                                     **({"license_clearance": clearance} if clearance else {})},
 +                                key=[cid, state, digest])
+             if state == "ATTACHED":   # an open deficit this attach clears is resolved now (packet G1)
+                 self.genesis.founder_attached(cid, now)
              return {"capability_id": cid, "state": state}
-         if kind == "BODY_PAUSE":
-             self.journal.record("body.paused", {"command_digest": digest}, key=digest)

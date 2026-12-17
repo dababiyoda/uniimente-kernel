@@ -17,7 +17,8 @@ from datetime import timedelta
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from greg import compute, nodes
+from greg import compute
+from greg import node_work as nodes
 from greg import path as devpath
 from greg.body import Body
 from greg.founder import public_bytes

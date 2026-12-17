@@ -1,7 +1,7 @@
 """WU-06 with the node as its own process: lease, node-signed receipt, admission, keep only if verified.
 
 The body is a real body with a real ledger; founder commands (NODE_ENROLL, NODE_REVOKE) are signed and applied
-through ``Body.apply``. The node is another process, ``python -m greg.nodes perform``, holding its own Ed25519 key
+through ``Body.apply``. The node is another process, ``python -m greg.node_work perform``, holding its own Ed25519 key
 file: it reads the lease, runs the real workload, and writes a signed receipt. Nothing crosses between them but the
 lease file and the receipt file.
 
@@ -27,7 +27,8 @@ from pathlib import Path
 
 import pytest
 
-from greg import compute, nodes
+from greg import compute
+from greg import node_work as nodes
 from greg import path as devpath
 from greg.body import Body
 from greg.founder import generate_founder_key
@@ -42,7 +43,7 @@ NODE = "node-2"
 def node_process(lease: dict, keyfile: Path, out: Path) -> subprocess.Popen:
     lease_file = out.with_name(out.stem + ".lease.json")
     lease_file.write_text(json.dumps(lease))
-    return subprocess.Popen([sys.executable, "-m", "greg.nodes", "perform", str(lease_file), str(keyfile), str(out)],
+    return subprocess.Popen([sys.executable, "-m", "greg.node_work", "perform", str(lease_file), str(keyfile), str(out)],
                             cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)},
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 

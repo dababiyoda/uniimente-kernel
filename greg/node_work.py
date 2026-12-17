@@ -271,12 +271,12 @@ def evaluate(journal: Journal, lease_id: str, *, now: datetime | None = None) ->
 
 
 def main(argv: list[str]) -> int:
-    """``python -m greg.nodes perform LEASE.json NODE_KEY.pem RECEIPT.json``: run on the node, as its own process."""
+    """``python -m greg.node_work perform LEASE.json NODE_KEY.pem RECEIPT.json``: run on the node, as its own process."""
     from pathlib import Path
 
     from greg.founder import load_founder_key
     if argv[:1] != ["perform"] or len(argv) != 4:
-        print("usage: python -m greg.nodes perform LEASE.json NODE_KEY.pem RECEIPT.json")
+        print("usage: python -m greg.node_work perform LEASE.json NODE_KEY.pem RECEIPT.json")
         return 2
     record = json.loads(Path(argv[1]).read_text())
     receipt = perform(record, load_founder_key(argv[2], None))

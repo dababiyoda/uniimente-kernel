@@ -481,11 +481,11 @@ def infrastructure_scaling(journal: Journal) -> dict:
     In ledger order: a COMPUTE or BODY_AVAILABILITY ask (greg/compute.py, greg/presence.py), the founder's signed
     DECISION approving it, a node enrolled by NODE_ENROLL after
     that answer, a receipt that node signed for an evaluation lease and the body admitted inside the node's cone
-    (greg/nodes.py), and that evaluation's RETAIN: the node's benchmark of the leased workload VERIFIED faster than the
+    (greg/node_work.py), and that evaluation's RETAIN: the node's benchmark of the leased workload VERIFIED faster than the
     body's own. The node's timings are its own signed measurement; the body verifies that it did the work. Whether the
     machine was bought, rented or borrowed, and at what price, is the founder's and is not on the ledger.
     """
-    from greg import nodes
+    from greg import node_work as nodes
     from greg.missions import signed_answer
     seq = {r.payload.get("event_id"): r.seq for r in journal.ledger.by_type("event")}
     signed = {e.payload.get("digest"): e.payload for e in journal.replay("command.accepted")}

@@ -589,7 +589,7 @@
     "greg/model_child.py",
     "greg/model_keys.py",
     "greg/models.py",
-    "greg/nodes.py",
+    "greg/node_work.py",
     "greg/organ_bridge.py",
     "greg/organ_exchange.py",
     "greg/organs.py",

@@ -977,6 +977,76 @@ class Genesis:
                     "completed_at_restart": "the body stopped between the attach and this record"},
                     key=[data["deficit_id"], "resolved"])
                 resolved.add(data["deficit_id"])
+        self._resolve_founder_attached(at_restart=True)
+
+    def founder_attached(self, capability_id: str, now=None) -> list[str]:
+        """The founder's signed CAPABILITY_ATTACH of ``capability_id`` was just recorded at ``now`` (the Body's clock):
+        resolve each open deficit it clears (board #96 packet G1). Returns the deficit ids it resolved."""
+        return self._resolve_founder_attached(only=capability_id, now=now)
+
+    def _resolve_founder_attached(self, *, only: str | None = None, at_restart: bool = False,
+                                  now=None) -> list[str]:
+        """Record ``deficit.resolved`` for each open deficit a founder attach cleared (section 11, behaviour 5).
+
+        ``_attach`` records a resolution only for its own auto-attach. A capability formed for cognition, or one
+        outside the mission's auto_attach scope, waits for the founder's signed attach. That attach resumes the
+        mission, because ``resolve`` and ``serving`` see an attached capability, but it recorded no resolution, so
+        the deficit stayed open for good. A deficit is resolved here when all of these hold:
+
+        * it is open, was not requested by a goal (``goal_gravity`` resolves those itself), and its mission has not
+          ended (achieved, abandoned or superseded), so there is an original mission to resume;
+        * a capability that Genesis verified, offered or awaited for that deficit was attached by founder command
+          after the deficit opened, and is still ATTACHED and usable (the latest such attach is the one recorded);
+        * the deficit's need is now served (``serving``).
+
+        The resolution is dated at the attach on the Body's clock, the clock its deficit opened on, and the
+        ``[deficit_id, "resolved"]`` key keeps it to one record. A body killed between the attach and this record
+        completes it at restart; the Body's clock at the attach is not recorded, so that record is dated by the attach
+        record's emission time and says ``completed_at_restart`` (as ``_finish_attaches`` does)."""
+        opened = {e.payload["deficit_id"]: e for e in self.journal.replay("deficit.opened")}
+        resolved = {e.payload["deficit_id"] for e in self.journal.replay("deficit.resolved")}
+        # a mission that ended (achieved, or abandoned or superseded by the founder) has no original mission to resume
+        ended = {e.payload["mission_id"] for e in self.journal.replay("mission.achieved")} | {
+            e.payload["mission_id"] for e in self.journal.replay("mission.lifecycle")
+            if e.payload.get("state") in ("ABANDONED", "SUPERSEDED")}
+        waiting = {did: e for did, e in opened.items()
+                   if did not in resolved and not e.payload.get("requested_by_goal")
+                   and e.payload["mission_id"] not in ended}
+        if not waiting:
+            return []
+        attaches = [e for e in self.journal.replay("capability.state")
+                    if e.payload.get("by") == "founder command" and e.payload.get("state") == "ATTACHED"
+                    and (only is None or e.payload.get("capability_id") == only)
+                    and self.registry.state.get(e.payload.get("capability_id")) == "ATTACHED"
+                    and self.registry.usable(e.payload["capability_id"])[0]]
+        if not attaches:
+            return []
+        candidates: dict[str, set] = {}
+        for kind, field in (("deficit.awaiting_attach", "capability_id"), ("genesis.verified", "capability_id"),
+                            ("deficit.candidates", "candidates")):
+            for e in self.journal.replay(kind):
+                did = e.payload.get("deficit_id")
+                if did not in waiting or (kind == "genesis.verified" and e.payload.get("passed") is not True):
+                    continue
+                named = e.payload.get(field)
+                candidates.setdefault(did, set()).update(named if isinstance(named, list) else [named])
+        seq = {r.payload.get("event_id"): r.seq for r in self.journal.ledger.by_type("event")}
+        done = []
+        for did, opening in waiting.items():
+            deficit = opening.payload
+            attach = next((e for e in reversed(attaches) if e.payload["capability_id"] in candidates.get(did, ())
+                           and seq.get(e.event_id, -1) > seq.get(opening.event_id, -1)), None)
+            if attach is None or self.serving(deficit["mission_id"], deficit["function"]) is None:
+                continue
+            record = {"deficit_id": did, "capability_id": attach.payload["capability_id"],
+                      "mission_id": deficit["mission_id"], "resume": "original mission",
+                      "at": iso(now) if now is not None and not at_restart else attach.occurred_at,
+                      "by": "founder command", "command_digest": attach.payload.get("command_digest")}
+            if at_restart:
+                record["completed_at_restart"] = "the body stopped between the founder's attach and this record"
+            self.journal.record("deficit.resolved", record, key=[did, "resolved"])
+            done.append(did)
+        return done
 
     def _restored_state(self, cid, state, why, key):
         """The state a capability resumes in. Changed or missing pieces quarantine it, but never over the founder's

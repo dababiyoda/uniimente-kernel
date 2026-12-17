@@ -88,7 +88,8 @@ def test_run_reports_each_outcome_and_never_counts_a_skip_as_a_pass(tmp_path, mo
     assert [c["outcome"] for c in report["attack_classes"]] == ["PASSED", "FAILED"]
     assert report["requirements"] == {"I1": {"outcome": "PASSED", "nodes": {f + "test_holds": "PASSED"}}}
     assert report["counts"]["SKIPPED"] == 1 and report["counts"]["PASSED"] == 1
-    assert set(report["test_files"]) == {"tests/test_planted.py"} and len(report["test_files"]["tests/test_planted.py"]) == 64
+    assert set(report["test_files"]) == {"tests/test_planted.py"} and report["test_files"]["tests/test_planted.py"].startswith("sha256:") \
+        and len(report["test_files"]["tests/test_planted.py"]) == 71
     assert {"head", "clean_tree", "environment", "threat_model_sha256", "independence"} <= set(report)
     assert json.loads((tmp_path / "out" / "report.json").read_text()) == report
 

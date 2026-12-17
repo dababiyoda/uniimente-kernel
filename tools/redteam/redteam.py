@@ -15,7 +15,6 @@ by the agents that built the machine. It is what an external red team starts fro
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -30,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL = Path(__file__).resolve().parent / "threat_model.json"
 sys.path.insert(0, str(ROOT))
 
+from provenance.digests import sha256_file  # noqa: E402
 import acceptance  # noqa: E402  (the repository's acceptance harness: node_problem, minimal_nodes, the manifest)
 
 OUTCOMES = ("FAILED", "ERROR", "NOT_COLLECTED", "SKIPPED", "PASSED")       # worst first
@@ -81,10 +81,6 @@ def problems(model: dict, root: Path = ROOT, manifest: dict | None = None) -> li
     for rid in sorted(listed - {r["id"] for r in mission["requirements"]}):
         found.append(f"the threat model lists {rid}, which Mission {mission['id']} does not have")
     return found
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _git(*args: str) -> str:
@@ -158,8 +154,8 @@ def run(model: dict, out: Path, only: list[str] | None = None, workers: int = 0,
         "head": _git("rev-parse", "HEAD"), "clean_tree": _git("status", "--porcelain") == "",
         "environment": {"python": platform.python_version(), "platform": platform.platform(),
                         "facilities": facilities()},
-        "threat_model_sha256": _sha256(MODEL) if MODEL.is_file() else None,
-        "test_files": {p: _sha256(root / p) for p in sorted({n.split("::")[0] for n in per_node})},
+        "threat_model_sha256": sha256_file(MODEL) if MODEL.is_file() else None,
+        "test_files": {p: sha256_file(root / p) for p in sorted({n.split("::")[0] for n in per_node})},
         "pytest_exit": done.returncode,
         "attack_classes": [{"id": c["id"], "name": c["name"], "outcome": worst(c["nodes"]),
                             "nodes": {n: per_node[n] for n in c["nodes"]}} for c in classes],

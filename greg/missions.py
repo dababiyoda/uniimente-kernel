@@ -1207,6 +1207,20 @@ RECONCILIATION_ASKS = ("RECONCILIATION",)
 NO_AUTHORITY_ASKS = ("NO_STRATEGY", "SENSOR_FAILURE", "COMPUTE", "BODY_AVAILABILITY")
 
 
+def post_action_deficit(output) -> dict | None:
+    """The compiler's deficit in a DONE receipt (a missing function), as Genesis receives it, or None."""
+    if not isinstance(output, dict) or output.get("state") != "CAPABILITY_DEFICIT":
+        return None
+    deficit = output.get("capability_deficit")
+    if not isinstance(deficit, dict) or not deficit.get("function"):
+        return None
+    return {**deficit, "acquisition_candidates": output.get("acquisition_candidates") or []}
+
+
+def deficit_purpose(cognition: dict) -> str:
+    return f"cognition for {cognition.get('purpose', 'a cognitive request')}"[:200]
+
+
 def unused_authority(request: dict, answer: dict, *, consumed: bool, reconciled: bool) -> str | None:
     """What a recorded answer still authorizes that has not happened yet, or None (founder policy 2026-11-11: a
     revoked device's unused authority authorizes no new effect; ``MissionBook`` voids exactly these).
@@ -2387,6 +2401,9 @@ class MissionEngine:
         resumed = self._resume_unsettled(m, now)     # no blocker: a question a crash lost comes first
         if resumed is not None:
             return resumed
+        resumed = self._resume_interrupted_deficit(m, now)   # killed inside the search an action's deficit started
+        if resumed is not None:
+            return resumed
         m = self._withdraw_spent_paid_asks(m, now)   # a paid ask the mission's spend has made unfundable
         # A shared body-level ask is not this mission's to finish: when it lapses, _shared_ask_lapsed asks about the
         # rest of the need with every candidate kept (#184).
@@ -3172,6 +3189,63 @@ class MissionEngine:
         if not ok:
             return None, None, cid
         return self.registry.manifests[cid], self.registry.adapters[cid], None
+
+    def _resume_interrupted_deficit(self, m: MissionState, now: datetime) -> dict | None:
+        """The body stopped while Capability Genesis searched for a function an action's receipt named missing.
+
+        The action's DONE record is written before that search runs (``_act``), so a restart finds the action
+        spent, nothing formed and no blocker: the strategy is then excluded as ineffective and the founder is asked
+        NO_STRATEGY about a mission GREG had not finished working on. The search re-runs instead, from the
+        retained receipt, under the same mission. It is handled once anything after that action answers it: the
+        mission blocked, the deficit resolved, or a capability for the function attached."""
+        if m.blocker is not None or self.genesis is None:
+            return None
+        # Only a stopped process leaves the search unfinished (a live body runs it inline after the action), so
+        # each mission is looked at once per process, on its first unblocked step, not on every tick.
+        checked = self.__dict__.setdefault("_formation_resume_checked", set())
+        if m.mission_id in checked:
+            return None
+        checked.add(m.mission_id)
+        events = self.journal.replay()
+        last = next((i for i in range(len(events) - 1, -1, -1)
+                     if events[i].type == "greg.mission.action" and events[i].payload.get("mission_id") == m.mission_id),
+                    None)
+        if last is None:
+            return None
+        action = events[last].payload
+        if action.get("status") != "DONE" or not action.get("receipt"):
+            return None
+        record = self.journal.ledger.find(action["receipt"])
+        output = (record.payload.get("result") or {}).get("output") if record is not None else None
+        cognition = post_action_deficit(output)
+        if cognition is None:
+            return None
+        function = cognition["function"]
+        # Only this function's deficit counts: the search may resolve an engine's deficit on the way (a
+        # construction's engine) and still stop before the function itself is formed.
+        opened = {e.payload.get("deficit_id"): e.payload.get("function") for e in events
+                  if e.type == "greg.deficit.opened"}
+        for e in events[last + 1:]:
+            p = e.payload
+            if p.get("mission_id") != m.mission_id:
+                continue
+            if e.type == "greg.mission.blocked" or (e.type == "greg.deficit.resolved" and
+                                                    opened.get(p.get("deficit_id")) == function):
+                return None
+        if self.genesis.find_attached(function) is not None:
+            return None
+        purpose = deficit_purpose(cognition)
+        self.journal.record("mission.resumed_formation", {
+            "mission_id": m.mission_id, "action_id": action.get("action_id"), "receipt": action["receipt"],
+            "function": function, "at": iso(now),
+            "why": "the body stopped while Capability Genesis searched for the function this action's receipt "
+                   "named missing; the search re-runs from that receipt"},
+            key=[m.mission_id, action["receipt"], "resumed_formation", iso(now)])
+        if self._deficit(m, {"function": function}, now, cognition=cognition, purpose=purpose) is None:
+            return {"state": "BLOCKED", "blocker": m.blocker}
+        self._schedule(m, now, 0)
+        return {"state": "ACTED", "action": action.get("action_id"), "status": "DONE",
+                "resumed": f"Capability Genesis for {function} after a restart"}
 
     def _deficit(self, m: MissionState, spec: dict, now: datetime, *, purpose: str, cognition: dict | None = None):
         function = spec.get("function") or self.registry.manifests.get(spec.get("capability"), None)
@@ -4229,16 +4303,15 @@ class MissionEngine:
         if outcome.status == "DONE" and isinstance(outcome.output, dict) \
                 and outcome.output.get("abstention_state") == "CAPABILITY_DEFICIT":
             self._cognition_ask(m, aid, outcome.output, now)
-        deficit = outcome.output.get("capability_deficit") if outcome.status == "DONE" and \
-            isinstance(outcome.output, dict) and outcome.output.get("state") == "CAPABILITY_DEFICIT" else None
-        if isinstance(deficit, dict) and deficit.get("function"):
+        cognition = post_action_deficit(outcome.output) if outcome.status == "DONE" else None
+        if cognition is not None:
             # Directive 2026-10-07 section 24: no current intelligence fits the residual geometry, so the one
             # Capability Genesis loop searches for it under this mission's authority, else asks the founder once.
             # The deficit is the missing function, not the (attached) solver that reported it: only a capability
             # attached for that function or one of the candidates Genesis named for it clears the blocker.
-            cognition = {**deficit, "acquisition_candidates": outcome.output.get("acquisition_candidates") or []}
-            if self._deficit(m, {"function": deficit["function"]}, now, cognition=cognition,
-                             purpose=f"cognition for {deficit.get('purpose', 'a cognitive request')}"[:200]) is None:
+            # A body stopped inside this search resumes it on restart (``_resume_interrupted_deficit``).
+            if self._deficit(m, {"function": cognition["function"]}, now, cognition=cognition,
+                             purpose=deficit_purpose(cognition)) is None:
                 return {"state": "BLOCKED", "blocker": m.blocker}
         # DONE: re-observe next tick to verify the effect in the world; REFUSED/
         # UNAVAILABLE: the failure is retained and an alternative is tried next.

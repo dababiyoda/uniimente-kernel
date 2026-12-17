@@ -358,7 +358,11 @@ def test_a_codex_worker_killed_with_its_supervised_body_is_reconciled_and_lands_
     # the bubblewrap envelope binds the stub's path, Landlock (the founder's `supervised` floor) grants its directory.
     confinement = evidence["worker"]["confinement"]
     if confinement.get("mechanism") == "bubblewrap":
-        assert confinement["filesystem"] == "os-confined" and str(sv.stub) in confinement["read_roots"], confinement
+        # worker.confinement states only filesystem and mechanism on this path; the envelope's own evidence,
+        # worker.isolation, lists what it bound.
+        envelope = evidence["worker"]["isolation"]
+        assert confinement["filesystem"] == "os-confined" and envelope["mechanism"] == "bubblewrap", envelope
+        assert str(sv.stub) in envelope["read_roots"], envelope["read_roots"]
     else:
         assert confinement["filesystem"] == "landlock" and str(sv.bin) in confinement["readable"], confinement
         assert confinement["writable"] == [str(clone)], confinement

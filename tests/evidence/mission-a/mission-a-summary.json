@@ -1,0 +1,378 @@
+{
+ "tier": "BODY_VERIFIED",
+ "founder_key": "per-test Ed25519 key, no passphrase; NOT Alfonso",
+ "mission_id": "m:engineering-brief-2026-12-15",
+ "injections": {
+  "1_after_registration_before_first_tick": {
+   "mission_id": "m:engineering-brief-2026-12-15",
+   "observed_before_kill": 0,
+   "asks_before_kill": 0,
+   "actions_before_kill": 0
+  },
+  "3_torn_write_at_decision": {
+   "offset": 66400,
+   "bytes": 77,
+   "sha256": "sha256:3fb0f061f8d35f88da8195c1c0fcec480aa396c9c19c79334e838042731d02af",
+   "sidecar": "/tmp/pytest-of-root/pytest-163/test_mission_a_one_goal_throug0/body/ledger.jsonl.unacknowledged-3fb0f061f8d35f88"
+  },
+  "2_after_mission_action": {
+   "statuses": [
+    "DONE"
+   ]
+  }
+ },
+ "goal_before": {
+  "goal_id": "sha256:33d04b951b35689c7d64c6b71d0fed1f7d8145fddb3e9326215328750dcf92f6",
+  "founder_intent": "Brief me on the state of my repositories",
+  "desired_state": "a current, source-bound engineering brief is waiting in the delivery folder",
+  "priority": 2,
+  "status": "dormant",
+  "stopped_by_founder": false,
+  "stop_label": null,
+  "completion_label": null,
+  "stop_command": null,
+  "active_node": "fresh-brief",
+  "active_gate": "mission m:engineering-brief-2026-12-15 check fresh-brief",
+  "sbm": {
+   "contradicted": false,
+   "current": false,
+   "direction": "eq",
+   "gap": 1.0,
+   "name": "m:engineering-brief-2026-12-15.fresh-brief",
+   "observed_at": "2026-12-15T17:29:23.003133Z",
+   "satisfied": false,
+   "target": true,
+   "trust_level": "attributed"
+  },
+  "blockers": [],
+  "last_woken_at": "2026-12-15T17:29:24.647696Z",
+  "wake_reason": "relevant evidence: 1 signal(s)",
+  "missions": [
+   {
+    "mission_id": "m:engineering-brief-2026-12-15",
+    "status": "ACTIVE",
+    "paused": false,
+    "rung": 0,
+    "next_observe_at": "2026-12-15T17:29:24.647696Z",
+    "blocker": [
+     "capability 'brief.engineering' outside scope",
+     "internal_write exceeds scope ceiling read_only"
+    ]
+   }
+  ],
+  "moves": [
+   "deliver-engineering-brief"
+  ],
+  "refused_routes": 0,
+  "open_requests": [
+   "req-0ccdbbfa744558db730d0ee6"
+  ],
+  "supersedes": null,
+  "admitted": true,
+  "authorization_command": "sha256:c1a20e78bb8488b72115bc0f2c110653c2a367bcf0a39d06b036355417e4aa02"
+ },
+ "goal_after": {
+  "goal_id": "sha256:33d04b951b35689c7d64c6b71d0fed1f7d8145fddb3e9326215328750dcf92f6",
+  "founder_intent": "Brief me on the state of my repositories",
+  "desired_state": "a current, source-bound engineering brief is waiting in the delivery folder",
+  "priority": 2,
+  "status": "completed",
+  "stopped_by_founder": false,
+  "stop_label": null,
+  "completion_label": "completed at observation tier; a regressed plan-node observation reopens it",
+  "stop_command": null,
+  "active_node": null,
+  "active_gate": null,
+  "sbm": null,
+  "blockers": [],
+  "last_woken_at": "2026-12-15T17:29:41.542478Z",
+  "wake_reason": "relevant evidence: 2 signal(s)",
+  "missions": [
+   {
+    "mission_id": "m:engineering-brief-2026-12-15",
+    "status": "ACHIEVED",
+    "paused": false,
+    "rung": 0,
+    "next_observe_at": "2026-12-15T17:29:24.647696Z",
+    "blocker": null
+   }
+  ],
+  "moves": [
+   "deliver-engineering-brief"
+  ],
+  "refused_routes": 0,
+  "open_requests": [],
+  "supersedes": null,
+  "admitted": true,
+  "authorization_command": "sha256:c1a20e78bb8488b72115bc0f2c110653c2a367bcf0a39d06b036355417e4aa02"
+ },
+ "active_constraint_at_decision": {
+  "check_id": "fresh-brief",
+  "observed": "not numeric",
+  "held_strategies": [],
+  "blocker": {
+   "type": "decision",
+   "request_id": "req-0ccdbbfa744558db730d0ee6",
+   "kind": "APPROVAL",
+   "lifted_by": "authority",
+   "why": [
+    "capability 'brief.engineering' outside scope",
+    "internal_write exceeds scope ceiling read_only"
+   ]
+  }
+ },
+ "approval": {
+  "request_id": "req-0ccdbbfa744558db730d0ee6",
+  "mission_id": "m:engineering-brief-2026-12-15",
+  "kind": "APPROVAL",
+  "action_id": "deliver-engineering-brief",
+  "scope_digest": "sha256:2939505ec886d7afbd3d048b519fcc59e4699e4452c620086dd4134dc5be9c07",
+  "why_now": "capability 'brief.engineering' outside scope; internal_write exceeds scope ceiling read_only",
+  "recommendation": "approve deliver-engineering-brief (brief.engineering on deliver:briefs) at $0.0: read-only sources, one founder-visible file; nothing in any repository changes",
+  "alternatives": [
+   "reject: the mission will try alternatives or ask again"
+  ],
+  "authority_requested": {
+   "capability": "brief.engineering",
+   "target": "deliver:briefs",
+   "consequence_class": "internal_write",
+   "cost_usd": 0.0
+  },
+  "consequence_of_no_response": "the mission waits; no action is taken",
+  "created_at": "2026-12-15T17:29:23.003133Z",
+  "reality_status": "RECORDED_LOCAL_MESSAGE",
+  "move_digest": "sha256:2939505ec886d7afbd3d048b519fcc59e4699e4452c620086dd4134dc5be9c07",
+  "bound_params": {
+   "json": "{\"github\":[],\"local\":[{\"name\":\"kernel\",\"path\":\"/tmp/pytest-of-root/pytest-163/test_mission_a_one_goal_throug0/code/kernel\"}],\"stale_days\":14}",
+   "length": 141,
+   "sha256": "sha256:63e32fceebfb0e7777f5f93215a55f075f38201ecbd97bd90146ebfbd786fb83"
+  }
+ },
+ "appraisal": {
+  "appraiser": "separate process over read-only head-pinned ledger; re-derivation + re-observation",
+  "checks": {
+   "achieved_claimed": true,
+   "approval_boundaries_honored": true,
+   "approval_boundary_encountered": true,
+   "arrived_via_inbox": true,
+   "chain_intact": true,
+   "checks_rederived_from_receipts": true,
+   "closure_evidence_bound": true,
+   "closure_matches_signed_rule": true,
+   "deliveries_bound_to_evidence": true,
+   "exactly_once": true,
+   "founder_signature_verified": true,
+   "preconditions_honored": true,
+   "registered_once": true,
+   "world_reobserved": true
+  },
+  "findings": [],
+  "head": "sha256:82b9bb6cbdde42e55534264c31b8dd0e124d1636f3569eb722f15af3ced91aca",
+  "limits": "shares reviewed Kernel code; not an independent implementation",
+  "mission_id": "m:engineering-brief-2026-12-15",
+  "verdict": "VERIFIED"
+ },
+ "actions": [
+  {
+   "mission_id": "m:engineering-brief-2026-12-15",
+   "action_id": "deliver-engineering-brief",
+   "attempt": 0,
+   "status": "DONE",
+   "reasons": [],
+   "receipt": "sha256:d3e17ed5acb79db923d8b433a03f95653c45280949ef6135df1fdf4d86b990eb",
+   "capability": "brief.engineering",
+   "route": "api",
+   "cost_usd": 0.0,
+   "scope_digest": "sha256:2939505ec886d7afbd3d048b519fcc59e4699e4452c620086dd4134dc5be9c07",
+   "routing": {
+    "chosen": "deliver-engineering-brief",
+    "expected_value": 0.5,
+    "reliability": 0.5,
+    "alternatives": []
+   },
+   "at": "2026-12-15T17:29:36.215102Z",
+   "input_bindings": []
+  }
+ ],
+ "recoveries": [
+  {
+   "boot_id": "boot-2f37b59274eee2d6",
+   "previous_unfinished_boots": [
+    "boot-9e2465c1fd560bc4"
+   ],
+   "action": "missions reconstructed from retained history; uncertain dispatches reconcile, never blind-retry"
+  },
+  {
+   "boot_id": "boot-f87f4a7d1d9f30d9",
+   "previous_unfinished_boots": [
+    "boot-9e2465c1fd560bc4",
+    "boot-2f37b59274eee2d6"
+   ],
+   "action": "missions reconstructed from retained history; uncertain dispatches reconcile, never blind-retry"
+  },
+  {
+   "boot_id": "boot-4bc91683af49f4bb",
+   "previous_unfinished_boots": [
+    "boot-9e2465c1fd560bc4",
+    "boot-2f37b59274eee2d6",
+    "boot-f87f4a7d1d9f30d9"
+   ],
+   "action": "missions reconstructed from retained history; uncertain dispatches reconcile, never blind-retry"
+  }
+ ],
+ "body_asks_not_this_mission": [
+  {
+   "request_id": "req-compute-8d19e9b61114ae70",
+   "mission_id": null,
+   "kind": "COMPUTE",
+   "action_id": null,
+   "scope_digest": "sha256:1122cb28dde33ec5e39aee9538cb9afd4d8953e7971e9c05ada318dfb564e8de",
+   "resource": "compute",
+   "why_now": "load/cores >= 0.9 for 5 samples",
+   "recommendation": "optimize the heaviest measured workload first (named in the first option); if still constrained, price cloud burst versus an additional enrolled node and decide on measured ROI",
+   "expected_effect": "missions stop queueing behind a saturated cpu; the improvement is benchmarked on the same workload before any growth is kept (greg compute benchmark, then greg compute verify)",
+   "options": [
+    {
+     "option": "software/workload optimization (no spend); the journal records no mission step timing yet, so no workload is named",
+     "cost": "none in money; engineering time",
+     "expected_effect": "lower load from the same missions; measured by the next telemetry window"
+    },
+    {
+     "option": "temporary cloud compute (metered)",
+     "cost": "metered provider price; data leaves this body",
+     "expected_effect": "burst capacity for the heaviest missions while it runs"
+    },
+    {
+     "option": "additional local node (capital purchase; human installation)",
+     "cost": "hardware price and your installation time",
+     "expected_effect": "durable capacity as a separately enrolled body with its own bounded identity"
+    },
+    {
+     "option": "do nothing: missions wait",
+     "cost": "none",
+     "expected_effect": "missions continue at current capacity and finish later"
+    }
+   ],
+   "alternatives": [
+    "software/workload optimization (no spend); the journal records no mission step timing yet, so no workload is named",
+    "temporary cloud compute (metered)",
+    "additional local node (capital purchase; human installation)",
+    "do nothing: missions wait"
+   ],
+   "authority_requested": {
+    "spend": "none requested; any purchase is a separate founder decision"
+   },
+   "evidence": {
+    "bottleneck": {
+     "resource": "cpu",
+     "evidence": [
+      "2026-12-15T17:29:11.736916Z",
+      "2026-12-15T17:29:23.166993Z",
+      "2026-12-15T17:29:30.992249Z",
+      "2026-12-15T17:29:41.480703Z",
+      "2026-12-15T17:29:48.245171Z"
+     ],
+     "measure": "load/cores >= 0.9 for 5 samples",
+     "also_sustained": []
+    },
+    "epoch": 0,
+    "earlier_asks": [],
+    "samples": [
+     {
+      "at": "2026-12-15T17:29:11.736916Z",
+      "cores": 4,
+      "load_ratio": 10.928,
+      "disk_free_ratio": 0.2083,
+      "mem_available_ratio": 0.5567,
+      "psi_memory_some_avg60": 0.0,
+      "psi_io_some_avg60": 1.11,
+      "psi_cpu_some_avg60": 98.99
+     },
+     {
+      "at": "2026-12-15T17:29:23.166993Z",
+      "cores": 4,
+      "load_ratio": 10.902,
+      "disk_free_ratio": 0.2083,
+      "mem_available_ratio": 0.5527,
+      "psi_memory_some_avg60": 0.0,
+      "psi_io_some_avg60": 1.12,
+      "psi_cpu_some_avg60": 98.97
+     },
+     {
+      "at": "2026-12-15T17:29:30.992249Z",
+      "cores": 4,
+      "load_ratio": 10.91,
+      "disk_free_ratio": 0.2083,
+      "mem_available_ratio": 0.5371,
+      "psi_memory_some_avg60": 0.0,
+      "psi_io_some_avg60": 1.07,
+      "psi_cpu_some_avg60": 98.94
+     },
+     {
+      "at": "2026-12-15T17:29:41.480703Z",
+      "cores": 4,
+      "load_ratio": 10.869,
+      "disk_free_ratio": 0.2079,
+      "mem_available_ratio": 0.5241,
+      "psi_memory_some_avg60": 0.0,
+      "psi_io_some_avg60": 0.99,
+      "psi_cpu_some_avg60": 98.89
+     },
+     {
+      "at": "2026-12-15T17:29:48.245171Z",
+      "cores": 4,
+      "load_ratio": 10.929,
+      "disk_free_ratio": 0.2079,
+      "mem_available_ratio": 0.5181,
+      "psi_memory_some_avg60": 0.0,
+      "psi_io_some_avg60": 0.96,
+      "psi_cpu_some_avg60": 98.8
+     }
+    ],
+    "workload": {
+     "recorded": false,
+     "steps_in_window": 0,
+     "heaviest": null,
+     "by_capability": [],
+     "note": "the journal records no mission step timing yet, so no workload is named"
+    },
+    "delay": {
+     "basis": "estimate (method: for each capability, the median step time in the bottleneck window minus its median before the window, summed over the window's steps and scaled from the window's span to 7 days; all excess is attributed to the bottleneck, which the journal cannot establish)",
+     "excess_step_seconds": null,
+     "window_seconds": 36.508,
+     "mission_hours_delayed_per_week": null,
+     "latency_inflation": {},
+     "unbaselined_capabilities": []
+    }
+   },
+   "uncertainty": "prices and workload growth are not yet measured; unpriced: no ROI claim; the delay figure in the evidence is an estimate, not a measurement; the pressure thresholds are declared, not learned",
+   "consequence_of_no_response": "missions continue at current capacity; nothing is bought",
+   "created_at": "2026-12-15T17:29:48.271262Z",
+   "reality_status": "RECORDED_LOCAL_MESSAGE",
+   "argued_from": "measured telemetry and mission step timing; never the body's own continuation"
+  }
+ ],
+ "vepmc_row": {
+  "mission_id": "m:engineering-brief-2026-12-15",
+  "closure_event_id": "7be75818-2c12-5ae9-96ca-0333625af1df",
+  "founder_signed": true,
+  "interface_detached": true,
+  "persistent_runtime": true,
+  "real_capability": true,
+  "approval_boundary": true,
+  "interruption_survived": true,
+  "appraised_verified": true,
+  "founder_accepted": true,
+  "founder_body": false,
+  "device_class": "linux_other",
+  "designated_device_class": null,
+  "fixture_evidence": false,
+  "counts": false,
+  "missing": [
+   "founder_body"
+  ],
+  "evidence_level": "NONE"
+ },
+ "chain_verified": true,
+ "brief_excerpt": "# GREG engineering brief \u2014 2026-12-15\n\nGenerated 2026-12-15T17:29:36.378187Z from read-only sources. GREG changed nothing in any repository. Pull request titles are untrusted external text.\n\n## Needs your attention (0)\n\n- Nothing flagged.\n\n## Open pull requests\n\n## Local checkouts\n\n| Repo | Branch | HEAD | vs cached origin/main | Uncommitted |\n|---|---|---|---|---|\n| kernel | main | e977ac6bcb | no cached origin/main | 0 |\n\nRecent commits \u2014 kernel:\n- e977ac6 2026-12-15 first\n\n## Gaps in this brief\n\n- kernel: no cached origin/main; no fetch was performed\n\n## Evidence\n\n- inputs digest: `sha256:755a84a49d7cc34db2090166731c136b2dd4cf4554a756c80277316fbf46f581`\n- renderer: `greg.briefs.render/1`; GitHub calls: 0 (unauthenticated)\n- local Git read without fetch; the receipt retains every input used above\n"
+}

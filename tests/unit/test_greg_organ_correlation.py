@@ -338,3 +338,17 @@ def test_an_organ_content_check_of_other_content_is_a_contradiction(tmp_path, mo
     code, report = _observer(home)
     assert [o for o in report["organs"] if o["capability"] == "daleobanks.verify"], report
     assert code == 3 and any("verified other content" in c for c in report["contradictions"])
+
+
+def test_a_live_claim_the_receipt_already_holds_as_a_contradiction_is_not_reported_twice(tmp_path, monkeypatch):
+    """The bridge keeps a live post the organ reported while disarmed as ``claimed_live`` under status
+    ``ORGAN_CONTRADICTION`` (E.G7). The organ's acknowledgment of it is that same claim, not a second, uncounted
+    post."""
+    _stub(monkeypatch, lambda ctx: chain(
+        ("publish_attempt", _attempt(ctx)),
+        ("publish_result", _attempt(ctx, dry_run=False, acknowledgment="provider_identifier"))),
+        results={"x": {"post_id": "123", "dry_run": False}}, armed=False)
+    code, report = _observer(_publish_mission(tmp_path, real=False))
+    [observed] = report["organs"]
+    assert observed["receipt_status"] == "ORGAN_CONTRADICTION"
+    assert not any("does not count" in c for c in report["contradictions"]), report["contradictions"]

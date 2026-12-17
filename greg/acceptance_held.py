@@ -27,7 +27,7 @@ from __future__ import annotations
 import base64
 import json
 import os
-import select
+import select as _select
 import subprocess
 import sys
 
@@ -357,7 +357,7 @@ class Channel:
             left = deadline - time.monotonic()
             if left <= 0:
                 self._lost("the child did not answer in time")
-            ready, _, _ = select.select([self.rfd], [], [], left)
+            ready, _, _ = _select.select([self.rfd], [], [], left)
             if not ready:
                 continue
             chunk = os.read(self.rfd, 1 << 16)

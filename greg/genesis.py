@@ -298,6 +298,16 @@ CONTROL_INPUTS = ("formalization_complete",)        # compiler-level flags carri
 MAX_INPUTS, SHOWN_NAME = 1000, 64
 
 
+def genomes_by_signature(genomes, inputs: dict) -> list:
+    """Genomes in ``genomes`` (a capabilities.genome.GenomeRegistry) whose required inputs are exactly ``inputs``'
+    keys (an optional input's type ends in ``?``), in registration order. A query of the library by interface,
+    never an instantiation. It lives here, not on GenomeRegistry, because capabilities/genome.py is frozen code of
+    the Cortex held-out evaluation (cortex/evaluation/run.py FROZEN_CODE, freeze-v0.2.3.json)."""
+    wanted = set(inputs)
+    return [g for g in genomes._genomes.values()
+            if {k for k, kind in g.interface.get("inputs", {}).items() if not str(kind).endswith("?")} == wanted]
+
+
 def is_cognition_deficit(function: str) -> bool:
     """A residual geometry the Competency Compiler reported (``cognition.<class>:<sub>``), as opposed to a
     capability's own function (``cognition.exact``) or a catalogued mechanism function."""
@@ -1748,7 +1758,7 @@ class Genesis:
         # capability that reads the same inputs is named with what it serves; only a certified answer qualifies
         required = {k for k, kind in spec.get("inputs", {"edges": "list", "source": "str"}).items()
                     if not str(kind).endswith("?")}
-        for genome in self.registry.genomes.by_signature(dict.fromkeys(required)):
+        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):
             manifest = self.registry.manifests.get(genome.name)
             if manifest is None or genome.name in noted or manifest.function == function:
                 continue
@@ -2052,7 +2062,7 @@ class Genesis:
                         "field; no composition can be tried on them", None)
             return False
         signature = {"path": "str"}
-        genomes = [g.name for g in self.registry.genomes.by_signature(signature)]
+        genomes = [g.name for g in genomes_by_signature(self.registry.genomes, signature)]
         rows = {row["capability_id"]: row for row in self.registry.inventory()}
         examined, readers = [], []
         for cid in genomes:

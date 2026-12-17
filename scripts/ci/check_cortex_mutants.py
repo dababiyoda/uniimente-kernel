@@ -1290,7 +1290,7 @@ COMPOSITION_MUTANTS = [
     ("a chain is selected on the public examples alone", "greg/genesis.py",
      "                if not answers(chain, held):\n", "                if False:\n"),
     ("a package function's existing rung replays the catalog without reading the registry", "greg/genesis.py",
-     "        for genome in self.registry.genomes.by_signature(dict.fromkeys(required)):\n",
+     "        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):\n",
      "        for genome in ():\n"),
 ]
 

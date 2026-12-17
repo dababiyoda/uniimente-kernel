@@ -456,7 +456,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 60 (unnamed there)",
    "depends_on": [
     "WU-09"
-   ]
+   ],
+   "closed_by": "draft PR into #196: greg/bottlenecks.py attributes every mission's waiting on a founder ask to its cause (a person's work, another resource, a decision) and raises HUMAN_BOTTLENECK when a person is the largest cause, with the build option priced from this body's genesis.built history; called on the body's telemetry turn; tests/unit/test_greg_bottlenecks.py. It does not use WU-09 (earned autonomy): attribution reads the asks and their closures only"
   },
   {
    "id": "S62-A",
@@ -464,7 +465,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 62 (unnamed there)",
    "depends_on": [
     "S60-A"
-   ]
+   ],
+   "closed_by": "same draft PR: RECURRING_BOTTLENECK when one cause has kept 3 missions waiting, comparing section 62's nine forms in order and recommending the cheapest not yet tried, moving one form on only after an earlier ask closed and the cause recurred on later missions; GREG forms no entity (answer-only record); tests/unit/test_greg_bottlenecks.py"
   },
   {
    "id": "S63-A",
@@ -4864,17 +4866,17 @@
      "ask": "GREG can say a human is the bottleneck and price build-versus-buy from its own build history",
      "excerpt": "A human employee is currently the bottleneck.",
      "owner_paths": [
-      "greg/asks.py"
+      "greg/bottlenecks.py",
+      "greg/asks.py",
+      "greg/body.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_bottlenecks.py"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Those two ask types do not exist",
-      "unit": "S60-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     }
    ]
   },
@@ -4952,17 +4954,17 @@
      "ask": "A recurring bottleneck is detected and organizational forms are compared, cheapest sufficient first",
      "excerpt": "What recurring bottleneck blocks the core mission?",
      "owner_paths": [
-      "greg/asks.py"
+      "greg/bottlenecks.py",
+      "greg/asks.py",
+      "greg/body.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_bottlenecks.py"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No detector or comparison ask",
-      "unit": "S62-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S62.A2",

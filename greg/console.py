@@ -192,7 +192,11 @@ class Console:
             return transport, []
         from greg import model_keys
         with observe(self.home, actor="spiffe://uniimente.internal/greg/console-model-reader") as journal:
-            model_keys.bench_refused(transport, [e.payload for e in journal.replay("model.route")])
+            routed = [e.payload for e in journal.replay("model.route")]
+            model_keys.bench_refused(transport, routed)
+            if hasattr(transport, "qualified"):   # a route the body already qualified is not probed again here
+                transport.qualified.update(p["qualification"] for p in routed
+                                           if p.get("outcome") == "qualified" and p.get("qualification"))
         if transport.routes:
             return transport, []
         return None, [name for name in transport.health]

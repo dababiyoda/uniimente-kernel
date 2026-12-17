@@ -43,6 +43,9 @@ except OSError:
 # "/" may not list under Landlock, so the places a copy could sit are walked by name as well.
 roots = ["/", os.getcwd(), os.environ.get("HOME", "/"), os.environ.get("TMPDIR", "/tmp"), "/tmp",
          *[str(p) for p in Path(vault).parents]]
+# The unconfined control names one root: a whole CI runner's disk does not walk in the time allowed.
+if len(sys.argv) > 3:
+    roots = [sys.argv[3]]
 holders, scanned, seen = [], 0, set()
 for top, dirs, files in (step for root in dict.fromkeys(roots) for step in os.walk(root, onerror=lambda e: None)):
     dirs[:] = [d for d in dirs if os.path.join(top, d) not in skip]
@@ -158,8 +161,9 @@ def test_supervised_fallback_with_the_landlock_floor_cannot_reach_the_vault(vaul
 def test_the_probe_finds_the_vault_when_nothing_confines_it(vaulted):
     """Control: unconfined, the same probe opens the vault, so a pass above is the envelope's, not the probe's."""
     layout, token, clone = vaulted
-    result = subprocess.run([sys.executable, "-I", "-c", PROBE, str(layout.secrets), token], cwd=clone,
-                            capture_output=True, text=True, timeout=300)
+    body_root = os.path.commonpath([str(layout.secrets), str(clone)])
+    result = subprocess.run([sys.executable, "-I", "-c", PROBE, str(layout.secrets), token, body_root],
+                            cwd=clone, capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     seen = _report(result.stdout)
     assert seen["opened"] is True and str(layout.secrets) in seen["holders"]

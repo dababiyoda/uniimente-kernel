@@ -19,10 +19,10 @@ import pytest
 pytest.importorskip("scipy")
 pytest.importorskip("ortools")
 
-from greg.body import Body  # noqa: E402
-from greg.cognition import compiler  # noqa: E402
-from greg.templates import plan_in_words  # noqa: E402
-from tests.greg_fixtures import Clock, drop, make_body, mission, signed  # noqa: E402
+from greg.body import Body
+from greg.cognition import compiler
+from greg.templates import plan_in_words
+from tests.greg_fixtures import Clock, drop, make_body, mission, signed
 
 PLAN = "Maximize 40 chairs + 30 tables. 2 chairs + 3 tables <= 120. 4 chairs + 2 tables at most 160."
 # max 2x + 1.25y  s.t.  1.5x + y <= 7.5,  x, y in [0, 10]: optimum x = 5, y = 0, value 10
@@ -85,7 +85,7 @@ def test_a_continuous_programme_the_integer_route_refuses_is_answered_by_the_att
 
 
 def test_an_integer_programme_still_runs_on_the_catalogued_route(tmp_path):
-    r, status, _ = _compile_on_body(tmp_path, INTEGER)
+    r, _status, _ = _compile_on_body(tmp_path, INTEGER)
     assert r["method_or_composition_selected"] == "cognition.optimization" and "routes_tried" not in r
 
 

@@ -258,3 +258,76 @@ def test_the_proof_is_a_pure_function_of_retained_facts(tmp_path):
     (root / "repo" / ".git" / "packed-refs").write_text(f"{'e' * 40} refs/heads/greg/{ORDER}\n")
     assert not retry.proof(**args)["predicates"]["no_review_branch"]
     assert not retry.proof(**{**args, "strategy": {k: v for k, v in s.items() if k != "retry"}})["holds"]
+
+
+
+# -- the separate appraiser settles a bounded retry's dispatch claim only as signed (H.G14 meets Decision 1) -------
+
+def _appraised(tmp_path, monkeypatch, *, tamper=None):
+    """One code_change mission in an in-process Body (test clock, per-test key): the first worker.commission dies
+    inside its dispatch, the retry runs the real worker against a codex stub that writes the change, and the separate
+    appraiser judges the closure. ``tamper`` rewrites the engine's retry reconciliation record before it is kept."""
+    from tests.greg_fixtures import host_worker_confinement
+    from tests.integration import test_greg_bounded_retry_body as live
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    live.write_stub(bin_dir / "codex", "report")
+    monkeypatch.setenv("PATH", f"{bin_dir}:{__import__('os').environ.get('PATH', '')}")
+    from greg import workers
+    codex = workers.PROVIDERS["codex"]                 # built at import: find the stub now that it is on PATH
+    monkeypatch.setitem(workers.PROVIDERS, "codex", workers.CliAgentWorker(
+        "codex", codex.template, stdin=codex.stdin, runner=codex.runner, reviewed=codex.reviewed))
+    data = tmp_path / "data"
+    data.mkdir()
+    repo = live.make_repo(data)
+    home, key, body_id, _ = make_body(tmp_path, read_roots=[data], worker_confinement=host_worker_confinement())
+    spec = templates.code_change(
+        repo=str(repo), objective="add sub()", order=live.ORDER, allowed_paths=["pkg/*", "tests/*"],
+        tests=[["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_calc.py"]], budget_usd=CAP,
+        provider="codex", timeout_seconds=60, workspace_root=Layout(home).workspace, retries=1)
+    drop(home, signed(key, body_id, "MISSION", spec))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        real, calls = body.registry.adapters["worker.commission"], []
+
+        def first_dies(params, ctx):
+            calls.append(ctx.grant_id)
+            if len(calls) == 1:
+                raise RuntimeError("power lost mid-effect")
+            return real(params, ctx)
+        body.registry.adapters["worker.commission"] = first_dies
+        if tamper is not None:
+            keep = body.engine.journal.record
+
+            def record(kind, payload, **kw):
+                if kind == "mission.action" and payload.get("route") == "retry_reconciliation":
+                    payload = tamper(dict(payload))
+                return keep(kind, payload, **kw)
+            monkeypatch.setattr(body.engine.journal, "record", record)
+        for _ in range(20):
+            body.tick()
+            clock.advance(60)
+            if list(body.journal.replay("mission.appraised")):
+                break
+        routes = [e.payload.get("route") for e in body.journal.replay("mission.action")]
+        verdicts = [e.payload for e in body.journal.replay("mission.appraised")]
+    return routes, calls, verdicts
+
+
+def test_a_bounded_retry_settles_its_interrupted_claim_and_the_closure_is_verified(tmp_path, monkeypatch):
+    routes, calls, verdicts = _appraised(tmp_path, monkeypatch)
+    assert "retry_reconciliation" in routes and len(calls) == 2 and calls[0] != calls[1]
+    [verdict] = verdicts
+    assert verdict["verdict"] == "VERIFIED", verdict["findings"]
+    assert verdict["checks"]["dispatch_claims_settled"] is True
+
+
+def test_a_retry_reconciliation_under_another_mandate_does_not_settle_the_claim(tmp_path, monkeypatch):
+    """Mutant: the engine settles the interrupted attempt as a bounded retry under a command the founder did not sign
+    for this mission. The claim stays unsettled and the closure is refuted."""
+    routes, _, verdicts = _appraised(tmp_path, monkeypatch, tamper=lambda p: {**p, "mandate": "sha256:" + "0" * 64})
+    assert "retry_reconciliation" in routes
+    [verdict] = verdicts
+    assert verdict["verdict"] == "REFUTED", verdict
+    assert verdict["checks"]["dispatch_claims_settled"] is False
+    assert any("bounded-retry reconciliation" in f for f in verdict["findings"]), verdict["findings"]

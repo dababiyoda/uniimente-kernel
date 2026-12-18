@@ -958,6 +958,67 @@ def daleobanks_post(*, daleobanks_root: str, source: str, brief: str, order: str
     }
 
 
+def venture_post(*, railscout_root: str, wmi_root: str, manifest: str, source_root: str, daleobanks_root: str,
+                 python: str | None = None, preauthorize_internal: bool = False, max_chars: int = 280,
+                 horizon_days: float = 2, economics=None) -> dict:
+    """Three organs in one signed mission: RailScout + WealthMachine assess a signal, DALEOBANKS checks and asks to post.
+
+    ``venture.assess`` (the venture template's delivery) runs the real RailScout and WealthMachine. A typed edge carries
+    only the binding verdict of that receipt (a short string, no other text) into ``fs.write``, which renders a fixed
+    sentence around it in this mission's workspace: nothing but the verdict the organs reached can enter the draft.
+    DALEOBANKS's own checks (``daleobanks.verify``) must pass on that draft before the publish request may run.
+    Publishing is external_contact and never in this cone, so it stops for a founder decision; once approved,
+    DALEOBANKS's LIVE kill switch, rate governor and its own grant still decide, and a dry-run is reported as a block.
+    Each consequential action (assess, write, publish) gets its own Gate grant on the Body ledger.
+
+    ``preauthorize_internal`` signs the assessment and the draft into the cone (internal_write); otherwise each stops
+    for its own founder decision too.
+    """
+    venture = venture_assessment(railscout_root=railscout_root, wmi_root=wmi_root, manifest=manifest,
+                                 source_root=source_root, preauthorize_delivery=preauthorize_internal,
+                                 horizon_days=horizon_days, economics=economics)
+    root = str(Path(daleobanks_root).expanduser().resolve())
+    signal = str(Path(manifest).expanduser().resolve())
+    draft = "venture-post.txt"
+    tool = {"daleobanks_root": root, "draft": draft, **({"python": python} if python else {})}
+    checks = venture["success_checks"] + [
+        {"check_id": "draft_verified", "description": "DALEOBANKS's checks pass on the draft rendered from the verdict",
+         "sensor": {"capability": "daleobanks.verify", "target": "daleobanks:verify",
+                    "params": {**tool, "source": signal, "max_chars": max_chars}},
+         "predicate": {"op": "equals", "field": "verdict", "value": "VERIFIED"}},
+        {"check_id": "publish_outcome_known", "description": "the publish request's outcome is receipted",
+         "sensor": {"capability": "daleobanks.outcome", "params": {}, "target": "daleobanks:outcome"},
+         "predicate": {"op": "equals", "field": "requested", "value": True}}]
+    write = {"action_id": "write-post", "capability": "fs.write", "target": f"workspace:{draft}",
+             "params": {"relative_path": draft},
+             "bind": [{"param": "content", "from": {"action_id": "assess-venture", "field": "verdict"},
+                       "type": "string", "max_bytes": 256,
+                       "template": "GREG reviewed a venture signal with RailScout and WealthMachine. "
+                                   "The binding verdict is {value}. Nothing is offered or sold here.\n"}],
+             "requires": ["assessed"], "advances": ["draft_verified"],
+             "rationale": "typed edge: only the organs' binding verdict reaches the draft"}
+    publish = {"action_id": "request-publish", "capability": "daleobanks.publish", "target": "daleobanks:publish",
+               "params": tool, "requires": ["draft_verified"], "advances": ["publish_outcome_known"],
+               "rationale": "publishing is external contact: founder decision, then DALEOBANKS's own LIVE gate"}
+    cone = venture["light_cone"]
+    capabilities = sorted(set(cone["capabilities"]) | {"daleobanks.verify", "daleobanks.outcome"}
+                          | ({"fs.write"} if preauthorize_internal else set()))
+    return {
+        "mission_id": "m:venture-post-" + venture["mission_id"].removeprefix("m:venture-"),
+        "founder_expression": "Find out whether this signal is a real business, and have DALEOBANKS say what the "
+                              "organs concluded. Do not let a post outrun the evidence; I decide on publishing.",
+        "intended_effect": "the organs' binding verdict on this signal becomes a DALEOBANKS-checked draft and one "
+                           "publish request whose truthful outcome (posted or blocked) returns to GREG",
+        "beneficiaries": venture["beneficiaries"],
+        "unacceptable_outcomes": venture["unacceptable_outcomes"][:2] + ["a post the founder did not approve",
+                                                                         "a go verdict on NEEDS_EVIDENCE"],
+        "priority": venture["priority"], "closure": {"kind": "bounded"},
+        "success_checks": checks, "strategies": venture["strategies"] + [write, publish],
+        "light_cone": {**cone, "capabilities": capabilities,
+                       "targets": cone["targets"] + [f"workspace:{draft}", "daleobanks:*"]},
+    }
+
+
 def daleobanks_paraphrase(*, daleobanks_root: str, source: str, draft: str, claims: list,
                           quality: str = "unverified", python: str | None = None, content_type: str = "reply",
                           max_chars: int = 600, horizon_days: float = 2, founder_expression: str | None = None) -> dict:

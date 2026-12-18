@@ -118,6 +118,11 @@
    "note": "The driver runs Body.run, the `greg run` loop, with one scripted worker provider registered in greg.workers.PROVIDERS on the real CliAgentWorker path; one test also wraps greg.workers.commission so the Body holds still after the WorkOrder's evidence is written and is killed there, before the Gate's receipt."
   },
   {
+   "file": "tests/integration/test_mission_a_persistent_goal.py",
+   "starts": "supervisord",
+   "note": "Starts supervisord with a configuration holding service.supervisord_program (which runs `greg run`) and SIGKILLs the Body three times."
+  },
+  {
    "file": "tests/integration/test_whole_machine_trace_process.py",
    "starts": "greg run"
   },
@@ -153,23 +158,25 @@
      "id": "R2",
      "obligation": "R2. GREG backcasts the registered goal: it derives a backward chain from the goal's desired state to the present, with plan nodes, gates and exit evidence.",
      "coverage": "partial",
-     "notes": "Goal-level backcasting exists only in egregore/gravity.py GoalGravityLoop with egregore/gps.py BackcastGPSAdapter. That engine runs in-process on its own EvidenceLedger, has declared-lineage authority and no GREG Body. It also positions the goal on PlanNodes the GoalSpec author supplied rather than deriving them. test_goal_gravity_acceptance asserts the GPS fix (active node N1, gate, SBM) and that it moves to N2 once exit evidence arrives (SANDBOX_VERIFIED). The GREG Body has no backcast for a registered mission: greg/missions.py MissionEngine does discrepancy feedback control on signed success_checks. The backcasts the Body does run cover GREG's own developmental path, not the founder's goal. One is greg/path.py, behind `greg path` and status.developmental_position. The chromebook rehearsal asserts N1->N2->N3 movement from body-ledger evidence (BODY_VERIFIED, but the wrong object). The other is greg/gravity.py, behind `greg gravity`: read-only, CLI-only, never run by Body.tick, and tested only with a FakeJournal or with no body (UNIT_VERIFIED). Nothing derives a backcast for a signed mission on the body ledger. 2026-10-15: Goal Gravity now runs inside Body.tick (76832db); a founder-signed GOAL bound to a mission is backcast on the Body ledger. SANDBOX tier (in-process Body), not a real process.",
+     "notes": "Goal-level backcasting exists only in egregore/gravity.py GoalGravityLoop with egregore/gps.py BackcastGPSAdapter. That engine runs in-process on its own EvidenceLedger, has declared-lineage authority and no GREG Body. It also positions the goal on PlanNodes the GoalSpec author supplied rather than deriving them. test_goal_gravity_acceptance asserts the GPS fix (active node N1, gate, SBM) and that it moves to N2 once exit evidence arrives (SANDBOX_VERIFIED). The GREG Body has no backcast for a registered mission: greg/missions.py MissionEngine does discrepancy feedback control on signed success_checks. The backcasts the Body does run cover GREG's own developmental path, not the founder's goal. One is greg/path.py, behind `greg path` and status.developmental_position. The chromebook rehearsal asserts N1->N2->N3 movement from body-ledger evidence (BODY_VERIFIED, but the wrong object). The other is greg/gravity.py, behind `greg gravity`: read-only, CLI-only, never run by Body.tick, and tested only with a FakeJournal or with no body (UNIT_VERIFIED). Nothing derives a backcast for a signed mission on the body ledger. 2026-10-15: Goal Gravity now runs inside Body.tick (76832db); a founder-signed GOAL bound to a mission is backcast on the Body ledger. That 2026-10-15 evidence was in-process (SANDBOX_VERIFIED). 2026-12-15 (A.G3 harness): BODY_VERIFIED. test_mission_a_persistent_goal runs one supervised `greg run` Body: the founder signs a GOAL derived from the registered mission (`greg gravity authorize --from-mission`), and `greg gravity goals` shows it admitted with an active node, an active gate and an unsatisfied SBM; the fix holds identically across a SIGSTOP, torn append and SIGKILL at the decision, and after the approved delivery and its appraisal the goal reads completed with no active node. Still partial: the real-process goal is a one-node chain (the brief's fresh-brief check), so deriving the order of a multi-node chain from the requires DAG (C<-B<-A) is shown only in-process (test_greg_goal_gravity) and on the egregore engine. Per-test founder key, not Alfonso's.",
      "tests": [
+      "tests/integration/test_mission_a_persistent_goal.py::test_mission_a_one_goal_through_the_whole_machine_with_three_failure_injections",
       "tests/integration/test_goal_gravity_acceptance.py::test_section_33_acceptance_chain",
       "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
       "tests/unit/test_greg_goal_gravity.py::test_mission_F_end_to_end",
       "tests/unit/test_greg_goal_gravity.py::test_one_backcast_greg_path_and_the_goal_agree",
       "tests/unit/test_greg_gravity.py::test_backcast_and_metrics_stay_on_the_one_path"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R3",
      "obligation": "R3. GREG identifies the active constraint: one named current bottleneck or gate for the goal, recomputed as evidence changes.",
      "coverage": "partial",
-     "notes": "On the egregore engine, test_goal_gravity_acceptance asserts the active gate, the Single Bottleneck Metric (satisfied=False) and the gate's movement after exit evidence (SANDBOX_VERIFIED). greg gravity's Lawful Leverage bottleneck and disposition are UNIT_VERIFIED only. On the Body, the engine records failing checks (mission.observed), a routing decision (mission.action.routing: chosen, expected_value, alternatives) and a blocker. The body-process tests assert only that the mission stops at the authority boundary: one decision.requested APPROVAL naming the capability it needs. That is a constraint the engine hits, not a named active constraint for the goal. No body-process test asserts the routing, failing-check or held-by-precondition records, and status() exposes no per-goal constraint. Its single_bottleneck_metric is the institution-wide VEPMC. 2026-10-15: the goal's active node (its bottleneck) is asserted before and after the decision. 2026-10-15: every active mission now names its active constraint in `greg status` (first pursued failing check, held strategies, blocker and what lifts it), derived from retained facts so a restart reads the same; goal-less missions included.",
+     "notes": "On the egregore engine, test_goal_gravity_acceptance asserts the active gate, the Single Bottleneck Metric (satisfied=False) and the gate's movement after exit evidence (SANDBOX_VERIFIED). greg gravity's Lawful Leverage bottleneck and disposition are UNIT_VERIFIED only. On the Body, the engine records failing checks (mission.observed), a routing decision (mission.action.routing: chosen, expected_value, alternatives) and a blocker. The body-process tests assert only that the mission stops at the authority boundary: one decision.requested APPROVAL naming the capability it needs. That is a constraint the engine hits, not a named active constraint for the goal. No body-process test asserts the routing, failing-check or held-by-precondition records, and status() exposes no per-goal constraint. Its single_bottleneck_metric is the institution-wide VEPMC. 2026-10-15: the goal's active node (its bottleneck) is asserted before and after the decision. 2026-10-15: every active mission now names its active constraint in `greg status` (first pursued failing check, held strategies, blocker and what lifts it), derived from retained facts so a restart reads the same; goal-less missions included. 2026-12-15 (A.G3 harness): BODY_VERIFIED. In test_mission_a_persistent_goal's supervised `greg run` Body, `greg status` names the mission's active constraint (the failing check fresh-brief, blocked on the one APPROVAL, lifted by authority), equal to the goal's active node; after a SIGSTOP, torn append and SIGKILL the restart recomputes it identically from retained facts with no new ask, and once the approved delivery is appraised VERIFIED it is cleared (None). Still partial: in the real process the constraint moves only from one check to none; a move from one failing check to the next as evidence changes is shown only in-process (test_greg_active_constraint, test_greg_goal_gravity) and on the egregore engine. Per-test founder key, not Alfonso's.",
      "tests": [
+      "tests/integration/test_mission_a_persistent_goal.py::test_mission_a_one_goal_through_the_whole_machine_with_three_failure_injections",
       "tests/integration/test_goal_gravity_acceptance.py::test_section_33_acceptance_chain",
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once",
@@ -181,7 +188,7 @@
       "tests/unit/test_greg_goal_gravity.py::test_mission_F_end_to_end",
       "tests/unit/test_greg_gravity.py::test_one_turn_reaches_a_founder_decision_with_a_screened_ask_and_gate_proposals"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
@@ -302,10 +309,11 @@
     {
      "id": "G3",
      "gap": "G3. No single whole-machine Mission A harness. Section 33 asks for one integrated run with realistic failure injection; today the nine obligations are proven across five separate tests, and none chains registration -> backcast -> constraint -> work -> UI close -> restart -> evidence -> decision on one body.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Write tests/integration/test_mission_a_persistent_goal.py, extending the product_path flow (console plain words -> signed MISSION -> console closed). Add the G1/G2 assertions, then inject failures at three points: (1) SIGKILL after mission.registered and before the first tick; (2) SIGKILL right after a mission.action is recorded, the cognition_process pattern via `observe()`; (3) SIGSTOP plus a torn append plus SIGKILL while waiting at the decision. Assert: one DONE per action_id; one decision.requested per boundary; separate-process appraisal VERIFIED with deliveries_bound_to_evidence; verify_chain ok; the VEPMC row missing only external confirmation; a signed acceptance recorded. Record the ledger and a summary under tests/evidence/mission-a/ when GREG_RECORD_EVIDENCE is set. Label the tier BODY_VERIFIED with a per-test key."
+     "next": "Write tests/integration/test_mission_a_persistent_goal.py, extending the product_path flow (console plain words -> signed MISSION -> console closed). Add the G1/G2 assertions, then inject failures at three points: (1) SIGKILL after mission.registered and before the first tick; (2) SIGKILL right after a mission.action is recorded, the cognition_process pattern via `observe()`; (3) SIGSTOP plus a torn append plus SIGKILL while waiting at the decision. Assert: one DONE per action_id; one decision.requested per boundary; separate-process appraisal VERIFIED with deliveries_bound_to_evidence; verify_chain ok; the VEPMC row missing only external confirmation; a signed acceptance recorded. Record the ledger and a summary under tests/evidence/mission-a/ when GREG_RECORD_EVIDENCE is set. Label the tier BODY_VERIFIED with a per-test key.",
+     "closed_by": "tests/integration/test_mission_a_persistent_goal.py::test_mission_a_one_goal_through_the_whole_machine_with_three_failure_injections (BODY_VERIFIED, per-test key; recorded run in tests/evidence/mission-a/). One supervised `greg run` Body and one ledger: console plain words, signed MISSION, console closed; kill 1 lands after mission.registered and before the mission's first tick (pinned by a signed BODY_PAUSE, because registration and the first tick share one turn and an unpinned poll killed after the first ask); a GOAL signed with `greg gravity authorize --from-mission` is backcast (active node, gate, SBM) and `greg status` names the same check as the mission's active constraint, blocked on the one APPROVAL the goal also lists; kill 3 is SIGSTOP, a torn append and SIGKILL at the decision (quarantined, constraint and node recomputed identically, no new ask); approve from a fresh CLI; kill 2 lands right after the approved mission.action. Then: one DONE per action_id, one decision.requested, one delivery, separate-process appraisal VERIFIED with deliveries_bound_to_evidence, the goal completed and the constraint cleared, chain verified, a signed acceptance in a new console, and the VEPMC row missing only founder_body. Ablations: forgetting asks on replay and dropping the constraint's check each fail it. No product defect was found; nothing in greg/ changed."
     },
     {
      "id": "G4",
@@ -454,7 +462,7 @@
      "id": "B6",
      "obligation": "B6. Compare the Mind against a competent simpler baseline",
      "coverage": "partial",
-     "notes": "The tests check the comparison instrument rather than its result. They cover the loss and verdict rules, the requirement that every declared baseline ran plus a margin, that withholding cannot win, that an unavailable model is recorded as NOT_RUN rather than simulated, freeze-hash matching, and that arms never see the gold answers. Live comparisons are limited to single dev instances: genome candidates against their simple baselines, which call genome.solve directly rather than the canonical reason path, and causal adjustment against a naive difference. Held-out comparisons exist only as recorded sandbox evidence, and no test recomputes them. (1) tests/evidence/greg-crossgeo-v0.3/results.json: GAIN_VERIFIED_AGAINST_RUN_BASELINES against static_router, n=1200, relative loss reduction 0.256; always_llm and tool_llm NOT_RUN. I recomputed crossgeo_loss.verdict from the recorded rows and it matches to float rounding. (2) docs/evidence/greg-composition-lift/2026-10-07: F1 composition beats optimize-at-point 13-0 (p=0.00012); F2 does not reach lift. (3) docs/evidence/greg-genome-admission/2026-10-13-v1: 31 genomes against a baseline and a competitor; 6 SUPERSEDED, 2 EXPERIMENTAL. The composition test named here asserts the composed answer is correct but does not run the point-estimate arm. The most relevant simpler baseline, semantic text prediction alone, is BLOCKED_WITH_REASON (gap 1). 2026-10-15: the recorded cross-geometry verdict and composition-lift summary are recomputed from their retained rows and must equal the record; an edited record is caught.",
+     "notes": "The tests check the comparison instrument rather than its result. They cover the loss and verdict rules, the requirement that every declared baseline ran plus a margin, that withholding cannot win, that an unavailable model is recorded as NOT_RUN rather than simulated, freeze-hash matching, and that arms never see the gold answers. Live comparisons are limited to single dev instances: genome candidates against their simple baselines, which call genome.solve directly rather than the canonical reason path, and causal adjustment against a naive difference. Held-out comparisons exist only as recorded sandbox evidence, and no test recomputes them. (1) tests/evidence/greg-crossgeo-v0.3/results.json: GAIN_VERIFIED_AGAINST_RUN_BASELINES against static_router, n=1200, relative loss reduction 0.256; always_llm and tool_llm NOT_RUN. I recomputed crossgeo_loss.verdict from the recorded rows and it matches to float rounding. (2) docs/evidence/greg-composition-lift/2026-10-07: F1 composition beats optimize-at-point 13-0 (p=0.00012); F2 does not reach lift. (3) docs/evidence/greg-genome-admission/2026-10-13-v1: 31 genomes against a baseline and a competitor; 6 SUPERSEDED, 2 EXPERIMENTAL. The composition test named here asserts the composed answer is correct but does not run the point-estimate arm. The most relevant simpler baseline, semantic text prediction alone, is BLOCKED_WITH_REASON (gap 1). 2026-10-15: the recorded cross-geometry verdict and composition-lift summary are recomputed from their retained rows and must equal the record; an edited record is caught. 2026-12-15 (B.G9): every recorded genome-admission status in the ten frozen genome runs is re-derived from its retained held-out rows, its run's recorded rule and its recorded canonical-path smoke, and must equal the record.",
      "tests": [
       "tests/integration/test_greg_cognitive_composition.py::test_estimate_then_optimize_covers_the_true_quantile_where_a_point_estimate_does_not",
       "tests/unit/test_cortex_crossgeo.py",
@@ -466,7 +474,8 @@
       "tests/unit/test_genomes_solvers_b.py::test_candidates_beat_their_baselines_on_a_dev_instance",
       "tests/unit/test_genomes_solvers_c.py::test_candidate_is_not_worse_than_the_baseline_on_a_dev_instance",
       "tests/unit/test_genomes_solvers_c.py::test_causal_answering_a_non_identified_instance_is_wrong_and_abstaining_is_not",
-      "tests/unit/test_mission_b_recorded_comparisons.py"
+      "tests/unit/test_mission_b_recorded_comparisons.py",
+      "tests/unit/test_genome_admission_recompute.py"
      ],
      "tier": "UNIT_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -544,10 +553,11 @@
     {
      "id": "G9",
      "gap": "Genome admission results (docs/evidence/greg-genome-admission) retain only aggregates, not the per-seed rows its decide() rule reads, so recorded statuses cannot be recomputed from the evidence.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "In the next admission run version (a new run id; never rewrite a frozen run), retain the per-seed rows beside results.json and add a recompute test like the crossgeo one."
+     "next": "In the next admission run version (a new run id; never rewrite a frozen run), retain the per-seed rows beside results.json and add a recompute test like the crossgeo one.",
+     "closed_by": "greg/cognition/genomes/admission.py (decision_inputs, decide_rows, smoke_gate, recompute_entry, recompute_run, --recompute) with tests/unit/test_genome_admission_recompute.py (UNIT): the premise was half wrong; runs v1-v10 already retain their 30 held-out rows per genome, but the status also depended on four unrecorded library parameters and on the smoke demotion in main(). All 109 recorded statuses and their decide() detail in the ten frozen genome runs now re-derive from their rows under each run's recorded rule (v1's lacks the non-deployable clause, which decides collective_market) and recorded smoke (which decides v8 convex_qp_dual); frozen runs predate recorded inputs and use today's library parameters, so a parameter changed since would show as a mismatch. New runs record decision_inputs and re-derive with no library. An edited status, detail, row or input is caught; no frozen file was rewritten. Not covered: the operation-family runs (2026-10-21-operations, 2026-10-22-joined-operations) and the 2026-10-14 #155-lineage aggregates."
     }
    ]
   },

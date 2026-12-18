@@ -280,7 +280,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 26 (unnamed there)",
    "depends_on": [
     "S26-A"
-   ]
+   ],
+   "closed_by": "claude/s26b-setup-journey-20261215 on #196 6cc647ac: `greg setup` reads the eleven section-26 steps from the body's own state (greg/setup_journey.py) and names the command for the next one; tests/unit/test_greg_setup_journey.py walks all eleven, the last two against a real `greg run` process"
   },
   {
    "id": "S27-A",
@@ -2198,7 +2199,7 @@
   {
    "n": 26,
    "heading": "INSTALLABLE PRODUCT EXPERIENCE",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S26.A1",
@@ -2228,21 +2229,21 @@
      "excerpt": "CONFIGURE AUTHORITY / BUDGETS ↓ ACTIVATE ↓ GREG RUNS",
      "owner_paths": [
       "greg/cli.py",
-      "greg/mission_control.py"
+      "greg/mission_control.py",
+      "greg/setup_journey.py"
      ],
      "evidence": [
       "tests/unit/test_greg_models.py",
-      "tests/unit/test_greg_mcp_tools.py"
+      "tests/unit/test_greg_mcp_tools.py",
+      "tests/unit/test_greg_setup_journey.py::test_each_step_turns_done_only_on_its_own_evidence_and_the_next_one_names_its_command",
+      "tests/unit/test_greg_setup_journey.py::test_a_heartbeat_alone_is_not_a_running_greg_and_an_unreadable_vault_is_not_an_account",
+      "tests/unit/test_greg_setup_journey.py::test_a_command_that_was_refused_does_not_count",
+      "tests/unit/test_greg_setup_journey.py::test_greg_setup_prints_the_checklist_and_writes_nothing"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Each step has its own command; no checklist joins them",
-      "unit": "S26-B"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S26.A3",

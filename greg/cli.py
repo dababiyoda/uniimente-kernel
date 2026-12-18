@@ -633,6 +633,9 @@ def main(argv=None) -> int:
                          "in that home (exit 0 shown down, 1 not shown down, 3 history does not verify)")
     bks.add_argument("--out", help="also write the notification for Alfonso here (outside the home; not sent)")
     sub.add_parser("status"); sub.add_parser("decisions"); sub.add_parser("vepmc"); sub.add_parser("routing")
+    sub.add_parser("setup", help="read-only: the eleven install-to-run steps, each from this body's state, and the "
+                                 "command for the next one; signs and grants nothing").add_argument("--json",
+                                                                                                  action="store_true")
     sub.add_parser("autonomy", help="read-only: the level each (capability, action class, target pattern, budget band) "
                                     "has earned from the ledger; it grants nothing")
     pp = sub.add_parser("path", help="where GREG stands on its developmental path: active node, gate, exit evidence, horizons")
@@ -1359,6 +1362,10 @@ def main(argv=None) -> int:
                 print(json.dumps(improvement.report(journal, journal.ledger), indent=1, default=str))
         elif args.cmd == "status":
             print(json.dumps(status(home), indent=1, default=str))
+        elif args.cmd == "setup":
+            from greg import setup_journey
+            result = setup_journey.journey(home)
+            print(json.dumps(result, indent=1, default=str) if args.json else setup_journey.render(result))
         elif args.cmd == "mcp" and args.mcp_cmd == "login":
             import asyncio
             import os

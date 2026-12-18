@@ -8,7 +8,7 @@ In-process Body with a test clock; the founder key is a per-test key, not Alfons
 """
 from __future__ import annotations
 
-from greg.body import APPRAISAL_ATTEMPTS, Body
+from greg.body import APPRAISAL_ATTEMPTS, APPRAISAL_RETRY_SECONDS, Body
 from tests.greg_fixtures import Clock, make_body
 
 
@@ -50,7 +50,7 @@ def test_the_third_unavailable_run_is_final_on_its_own_tick(tmp_path, monkeypatc
     with Body(home, clock=clock) as b:
         b.journal.record("mission.achieved", {"mission_id": "m:x", "at": "t"}, key=["m:x", "achieved"])
         for tick in range(APPRAISAL_ATTEMPTS + 2):        # two more ticks after the bound: nothing more runs
-            clock.advance(30)
+            clock.advance(APPRAISAL_RETRY_SECONDS * 2 ** APPRAISAL_ATTEMPTS)   # past any run's back-off
             b._close_out(clock())
             verdicts = [e.payload["verdict"] for e in b.journal.replay("mission.appraised")]
             assert verdicts == ([] if tick < APPRAISAL_ATTEMPTS - 1 else ["UNAVAILABLE"]), f"tick {tick}"

@@ -19,7 +19,8 @@
    "2026-10-15: B gap G2 closed by recomputing recorded comparisons; B.G9 opened for genome admission rows",
    "2026-10-15: A gap G2 closed: per-mission active constraint in status()",
    "2026-10-15 (review fixes): coverage 'gap' never attains and may not declare a tier (J1b); BODY_VERIFIED needs a cited node from a registered real Body process test (body_process_tests), so G.R1, R2, R5, R6 and R11 drop to SANDBOX_VERIFIED; L1 drops to SANDBOX_VERIFIED/partial and L3 to partial; C.R5 and I.I3 drop to partial (their own notes name an unmet clause); trace link tiers are computed from their proofs; J.G10 split into a buildable BODY gap and a founder gap (J.G11)",
-   "2026-10-15 (second review): coverage audit of every requirement declared covered; A.R1, A.R7, B.B3, B.B4, C.R1, C.R3, C.R8, F.R5, G.R3, G.R5, G.R6, H.H.5, I.I1, I.I2, I.I6, I.I7, I.I8, K.K1, K.K2, K.K3, K.K4, K.K6 drop to partial, each naming in its notes the clause its cited tests do not show at its declared tier; nothing raised"
+   "2026-10-15 (second review): coverage audit of every requirement declared covered; A.R1, A.R7, B.B3, B.B4, C.R1, C.R3, C.R8, F.R5, G.R3, G.R5, G.R6, H.H.5, I.I1, I.I2, I.I6, I.I7, I.I8, K.K1, K.K2, K.K3, K.K4, K.K6 drop to partial, each naming in its notes the clause its cited tests do not show at its declared tier; nothing raised",
+   "2026-12-15: A gap G4 and D gap G8 closed by a supervised Body driving a labelled `codex` test double on PATH (tests/integration/test_greg_codex_stub_supervised.py); D.R1b, D.R7 and D.R8 raised to BODY_VERIFIED, still partial"
   ]
  },
  "tier_reading": {
@@ -60,6 +61,11 @@
    "starts": "supervisord"
   },
   {
+   "file": "tests/integration/test_greg_codex_stub_supervised.py",
+   "starts": "supervisord",
+   "note": "`greg run` under supervisord with a labelled `codex` test double first on the supervised Body's PATH; greg.workers' stock CliAgentWorker('codex') resolves it."
+  },
+  {
    "file": "tests/integration/test_greg_cognition_process.py",
    "starts": "greg run"
   },
@@ -71,6 +77,11 @@
    "file": "tests/integration/test_greg_crash_loop_process.py",
    "starts": "Body.run driver",
    "note": "The driver runs Body.run, the `greg run` loop, with one test capability that kills its process."
+  },
+  {
+   "file": "tests/integration/test_greg_cross_organ_mission.py",
+   "starts": "supervisord",
+   "note": "Only test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch starts a process, and it skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name real organ checkouts (CI job 8 provides no RailScout, so CI skips it). The other tests in the file run in-process."
   },
   {
    "file": "tests/integration/test_greg_device_revocation_process.py",
@@ -88,6 +99,10 @@
   {
    "file": "tests/integration/test_greg_inbox_writer_kill_process.py",
    "starts": "greg run"
+  },
+  {
+   "file": "tests/integration/test_greg_package_route_supervised.py",
+   "starts": "supervisord"
   },
   {
    "file": "tests/integration/test_greg_phone_e2e.py",
@@ -268,10 +283,11 @@
      "id": "R9",
      "obligation": "R9. ...and the worker restarts: after the process executing the mission dies, a restarted one resumes without restating the goal, without a duplicate irreversible effect and without blind retry.",
      "coverage": "partial",
-     "notes": "Covered at BODY_VERIFIED where 'worker' means the GREG Body runtime process. supervisord restarts it after a real SIGKILL, and the cognition test replaces it with a new `greg run` process after a kill mid-capability. Each run resumes without the goal being restated, with exactly one DONE and at most one computation. Where 'worker' means a delegated WorkOrder worker from greg/workers.py (worker.commission): since 2026-10-16 a real Body process is SIGKILLed while its scripted worker runs (tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once); the worker dies with it, the restart reconciles and re-commissions exactly once, and the mission closes VERIFIED. Not covered: the accepted commit on greg/<order> with the source repo untouched, and a real provider (A.G4). The only test there is tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body: the child dies with its parent, with no mission or reconciliation involved. Uncertain dispatch leading to reconciliation is asserted only at capability level, in tests/unit/test_greg_capabilities.py.",
+     "notes": "Covered at BODY_VERIFIED where 'worker' means the GREG Body runtime process. supervisord restarts it after a real SIGKILL, and the cognition test replaces it with a new `greg run` process after a kill mid-capability. Each run resumes without the goal being restated, with exactly one DONE and at most one computation. Where 'worker' means a delegated WorkOrder worker from greg/workers.py (worker.commission): since 2026-10-16 a real Body process is SIGKILLed while its scripted worker runs (tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once); the worker dies with it, the restart reconciles and re-commissions exactly once, and the mission closes VERIFIED. Since 2026-12-15 the same holds for a delegated worker reached as `codex` on the PATH of a Body under supervisord, through templates.code_change(provider='codex') and the stock CliAgentWorker (a labelled test double, not a frontier CLI): SIGKILL while it runs, it dies with the Body, the supervisor restarts the Body, one RECONCILIATION, one re-commission after a signed `greg decide`, exactly one accepted commit on greg/<order> in the private clone, the source repo untouched, VERIFIED (A.G4). Not covered: a real provider (D.G9). The only test there is tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body: the child dies with its parent, with no mission or reconciliation involved. Uncertain dispatch leading to reconciliation is asserted only at capability level, in tests/unit/test_greg_capabilities.py.",
      "tests": [
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
+      "tests/integration/test_greg_codex_stub_supervised.py::test_a_codex_worker_killed_with_its_supervised_body_is_reconciled_and_lands_one_accepted_commit",
       "tests/integration/test_greg_cognition_process.py::test_cli_composition_survives_sigkill_without_duplicate_computation[cognition.receipt]",
       "tests/integration/test_greg_cognition_process.py::test_cli_composition_survives_sigkill_without_duplicate_computation[mission.action]",
       "tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once",
@@ -313,10 +329,11 @@
     {
      "id": "G4",
      "gap": "G4. Remaining from the original gap: one accepted commit landing on greg/<order> in the private clone with the source repo untouched after a restart, and the delegated worker reached as a `codex` stub on PATH through templates.code_change under a supervised Body. Parts (a), (b), (c) and (e) (the worker dies with its Body, UNCERTAIN with one RECONCILIATION, exactly one re-commission, ACCEPTED and VERIFIED) are shown in a real Body process by tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once (H.G4).",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "No credentials needed. Put a labelled test-double executable named `codex` on the supervised body's PATH; CliAgentWorker resolves it with shutil.which. The stub edits pkg/ and tests/ in the private clone, then sleeps. Build the mission with templates.code_change(provider='codex'). SIGKILL the body while the stub sleeps. Assert: (a) the stub dies with the body (pdeathsig); (b) the restarted body records the commission as UNCERTAIN and opens exactly one RECONCILIATION request, with no blind re-dispatch; (c) after a signed DECISION reconcile_not_executed it re-commissions exactly once; (d) exactly one accepted commit lands on greg/<order> in the private clone, and the source repo is untouched; (e) worker.appraise passes and mission.appraised is VERIFIED. If worker.commission turns out to be retry_safe, that is itself a finding to report."
+     "next": "No credentials needed. Put a labelled test-double executable named `codex` on the supervised body's PATH; CliAgentWorker resolves it with shutil.which. The stub edits pkg/ and tests/ in the private clone, then sleeps. Build the mission with templates.code_change(provider='codex'). SIGKILL the body while the stub sleeps. Assert: (a) the stub dies with the body (pdeathsig); (b) the restarted body records the commission as UNCERTAIN and opens exactly one RECONCILIATION request, with no blind re-dispatch; (c) after a signed DECISION reconcile_not_executed it re-commissions exactly once; (d) exactly one accepted commit lands on greg/<order> in the private clone, and the source repo is untouched; (e) worker.appraise passes and mission.appraised is VERIFIED. If worker.commission turns out to be retry_safe, that is itself a finding to report.",
+     "closed_by": "tests/integration/test_greg_codex_stub_supervised.py::test_a_codex_worker_killed_with_its_supervised_body_is_reconciled_and_lands_one_accepted_commit (2026-12-15). Supervised `greg run`; the `codex` binary is a labelled test double first on the Body's PATH, resolved by the stock greg.workers CliAgentWorker('codex') and run inside the host's worker confinement (Landlock under the founder's `supervised` setting here, bubblewrap where available). Asserts (a)-(e) from the ledger, the private clone and the source repository; worker.commission is asserted not retry_safe (internal_write cannot be). Caveat: a test double proves GREG's governance of a delegated CLI worker, not a frontier worker's capability (D.G9); per-test founder key."
     },
     {
      "id": "G5",
@@ -457,7 +474,7 @@
      "id": "B6",
      "obligation": "B6. Compare the Mind against a competent simpler baseline",
      "coverage": "partial",
-     "notes": "The tests check the comparison instrument rather than its result. They cover the loss and verdict rules, the requirement that every declared baseline ran plus a margin, that withholding cannot win, that an unavailable model is recorded as NOT_RUN rather than simulated, freeze-hash matching, and that arms never see the gold answers. Live comparisons are limited to single dev instances: genome candidates against their simple baselines, which call genome.solve directly rather than the canonical reason path, and causal adjustment against a naive difference. Held-out comparisons exist only as recorded sandbox evidence, and no test recomputes them. (1) tests/evidence/greg-crossgeo-v0.3/results.json: GAIN_VERIFIED_AGAINST_RUN_BASELINES against static_router, n=1200, relative loss reduction 0.256; always_llm and tool_llm NOT_RUN. I recomputed crossgeo_loss.verdict from the recorded rows and it matches to float rounding. (2) docs/evidence/greg-composition-lift/2026-10-07: F1 composition beats optimize-at-point 13-0 (p=0.00012); F2 does not reach lift. (3) docs/evidence/greg-genome-admission/2026-10-13-v1: 31 genomes against a baseline and a competitor; 6 SUPERSEDED, 2 EXPERIMENTAL. The composition test named here asserts the composed answer is correct but does not run the point-estimate arm. The most relevant simpler baseline, semantic text prediction alone, is BLOCKED_WITH_REASON (gap 1). 2026-10-15: the recorded cross-geometry verdict and composition-lift summary are recomputed from their retained rows and must equal the record; an edited record is caught.",
+     "notes": "The tests check the comparison instrument rather than its result. They cover the loss and verdict rules, the requirement that every declared baseline ran plus a margin, that withholding cannot win, that an unavailable model is recorded as NOT_RUN rather than simulated, freeze-hash matching, and that arms never see the gold answers. Live comparisons are limited to single dev instances: genome candidates against their simple baselines, which call genome.solve directly rather than the canonical reason path, and causal adjustment against a naive difference. Held-out comparisons exist only as recorded sandbox evidence, and no test recomputes them. (1) tests/evidence/greg-crossgeo-v0.3/results.json: GAIN_VERIFIED_AGAINST_RUN_BASELINES against static_router, n=1200, relative loss reduction 0.256; always_llm and tool_llm NOT_RUN. I recomputed crossgeo_loss.verdict from the recorded rows and it matches to float rounding. (2) docs/evidence/greg-composition-lift/2026-10-07: F1 composition beats optimize-at-point 13-0 (p=0.00012); F2 does not reach lift. (3) docs/evidence/greg-genome-admission/2026-10-13-v1: 31 genomes against a baseline and a competitor; 6 SUPERSEDED, 2 EXPERIMENTAL. The composition test named here asserts the composed answer is correct but does not run the point-estimate arm. The most relevant simpler baseline, semantic text prediction alone, is BLOCKED_WITH_REASON (gap 1). 2026-10-15: the recorded cross-geometry verdict and composition-lift summary are recomputed from their retained rows and must equal the record; an edited record is caught. 2026-12-15 (B.G9): every recorded genome-admission status in the ten frozen genome runs is re-derived from its retained held-out rows, its run's recorded rule and its recorded canonical-path smoke, and must equal the record.",
      "tests": [
       "tests/integration/test_greg_cognitive_composition.py::test_estimate_then_optimize_covers_the_true_quantile_where_a_point_estimate_does_not",
       "tests/unit/test_cortex_crossgeo.py",
@@ -469,7 +486,8 @@
       "tests/unit/test_genomes_solvers_b.py::test_candidates_beat_their_baselines_on_a_dev_instance",
       "tests/unit/test_genomes_solvers_c.py::test_candidate_is_not_worse_than_the_baseline_on_a_dev_instance",
       "tests/unit/test_genomes_solvers_c.py::test_causal_answering_a_non_identified_instance_is_wrong_and_abstaining_is_not",
-      "tests/unit/test_mission_b_recorded_comparisons.py"
+      "tests/unit/test_mission_b_recorded_comparisons.py",
+      "tests/unit/test_genome_admission_recompute.py"
      ],
      "tier": "UNIT_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -547,10 +565,11 @@
     {
      "id": "G9",
      "gap": "Genome admission results (docs/evidence/greg-genome-admission) retain only aggregates, not the per-seed rows its decide() rule reads, so recorded statuses cannot be recomputed from the evidence.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "In the next admission run version (a new run id; never rewrite a frozen run), retain the per-seed rows beside results.json and add a recompute test like the crossgeo one."
+     "next": "In the next admission run version (a new run id; never rewrite a frozen run), retain the per-seed rows beside results.json and add a recompute test like the crossgeo one.",
+     "closed_by": "greg/cognition/genomes/admission.py (decision_inputs, decide_rows, smoke_gate, recompute_entry, recompute_run, --recompute) with tests/unit/test_genome_admission_recompute.py (UNIT): the premise was half wrong; runs v1-v10 already retain their 30 held-out rows per genome, but the status also depended on four unrecorded library parameters and on the smoke demotion in main(). All 109 recorded statuses and their decide() detail in the ten frozen genome runs now re-derive from their rows under each run's recorded rule (v1's lacks the non-deployable clause, which decides collective_market) and recorded smoke (which decides v8 convex_qp_dual); frozen runs predate recorded inputs and use today's library parameters, so a parameter changed since would show as a mismatch. New runs record decision_inputs and re-derive with no library. An edited status, detail, row or input is caught; no frozen file was rewritten. Not covered: the operation-family runs (2026-10-21-operations, 2026-10-22-joined-operations) and the 2026-10-14 #155-lineage aggregates."
     }
    ]
   },
@@ -756,10 +775,11 @@
     {
      "id": "G4",
      "gap": "G4. The existing-source search does not query real UNIIMENTE capabilities. The existing_project route replays the hand-written CATALOG['project'] strings, and there is no composition or reconfiguration route (doctrine rung 2).",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add a route between verified_detached and installed_*. It would query the body registry inventory and capabilities.genome.GenomeRegistry by function signature, and try compositions of ATTACHED capabilities (for example fs.read feeding cognition.solve) against the same frozen oracle. Test: register a Genome entry or composable pair that satisfies a contract, then run a mission needing that function. Assert the genesis.route existing_project/composition result names the real registry entries it examined, the composed capability qualifies and attaches under auto_attach, and no installed_package or builder route runs."
+     "next": "Add a route between verified_detached and installed_*. It would query the body registry inventory and capabilities.genome.GenomeRegistry by function signature, and try compositions of ATTACHED capabilities (for example fs.read feeding cognition.solve) against the same frozen oracle. Test: register a Genome entry or composable pair that satisfies a contract, then run a mission needing that function. Assert the genesis.route existing_project/composition result names the real registry entries it examined, the composed capability qualifies and attaches under auto_attach, and no installed_package or builder route runs.",
+     "closed_by": "greg.genesis._composition_route with tests/unit/test_greg_genesis_composition.py (SANDBOX, per-test key): for a function with a founder-signed contract, a new composition rung between verified_detached and installed_software queries the registry inventory and its GenomeRegistry (greg.genesis.genomes_by_signature; capabilities/genome.py stays frozen Cortex evaluation code) for path readers, keeps the ATTACHED, usable, read-only, network-free ones the mission's signed cone admits, and tries each reader's output field, then two-reader chains (first step's text handed to the second as a workspace file) on the contract's public examples and held-out vectors. Two Genesis-built capabilities (text.drop_blank_lines, text.newline_count) compose to serve text.nonblank_line_count: the route names the chain and the registry entries examined, the composed capability qualifies 6/6 through its serving adapter, attaches under the signed read-only auto_attach, the original mission closes, it survives a restart, and no installed_* or builder route runs (builder.calls empty); fs.read alone is reconfigured to serve a digest contract. Negatives: readers outside the signed cone are examined and refused and the ladder proceeds to installed_software and builder as before; without auto_attach the composition waits for the founder; a step whose manifest changed is refused in service. The package existing_project rung now prints each catalogued note with the live registry state and names registered capabilities that read the same inputs. Four plus one mutants in scripts/ci/check_cortex_mutants.py (composition group) are caught. Caveats: chains are at most two path readers (max 16 in-cone readers); catalogued tool and package functions are not composed (their oracles require certified or catalog-shaped answers); a composition has no half-open recovery probe yet."
     },
     {
      "id": "G5",
@@ -768,7 +788,7 @@
      "buildable_now": true,
      "dependency": "none",
      "next": "Test in tests/unit/test_greg_genesis_builder.py: Body(builder=StaticBuilder(GOOD_HASH)) with a hash.sha256 mission that also carries a capability_specs contract for hash.sha256 and auto_attach. Assert builder.calls == [], the resolved capability_id is acquired.hash.sha256.*, and genesis.route order is [verified_detached:none, installed_software:acquired] with no builder route. Second case, an uncatalogued function: assert the route order is exactly [verified_detached:none, installed_software:'no catalogued installed tool or oracle for this function', builder:'built and verified'], matching deficit.opened.search_order.",
-     "closed_by": "tests/unit/test_greg_genesis_discovery.py (SANDBOX): a catalogued hash.sha256 mission with a contract and a willing builder routes exactly [verified_detached:none, installed_software:acquired] with builder.calls empty; an uncatalogued function nothing installed serves routes exactly [verified_detached, installed_software (behaviour search, nothing matched), builder:'built and verified'], matching deficit.opened.search_order. The installed_software text is the discovery result, no longer 'no catalogued installed tool or oracle for this function', since discovery now runs on that route"
+     "closed_by": "tests/unit/test_greg_genesis_discovery.py (SANDBOX): a catalogued hash.sha256 mission with a contract and a willing builder routes exactly [verified_detached:none, installed_software:acquired] with builder.calls empty; an uncatalogued function nothing installed serves routes exactly [verified_detached, composition (no composition of the attached readers), installed_software (behaviour search, nothing matched), builder:'built and verified'], matching deficit.opened.search_order (the composition rung was added by #451, C.G4). The installed_software text is the discovery result, no longer 'no catalogued installed tool or oracle for this function', since discovery now runs on that route"
     },
     {
      "id": "G6",
@@ -807,10 +827,11 @@
     {
      "id": "G10",
      "gap": "G10. BODY_VERIFIED reaches only the installed-binary route with auto_attach. The package route, the explicit founder CAPABILITY_ATTACH through the console, and route and provenance assertions have never run in a supervised body process.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach."
+     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach.",
+     "closed_by": "tests/integration/test_greg_package_route_supervised.py (BODY_VERIFIED, per-test key, VEPMC 0): `greg run` under supervisord; the founder asks the ROUTE in words through `greg console` (signed MISSION, no auto_attach); Genesis qualifies networkx and opens a CAPABILITY_ATTACH ask; the body is SIGKILLed while it waits and restarted by the supervisor; the founder signs CAPABILITY_ATTACH through the console /attach form; appraisal VERIFIED. The ledger, read from outside the process with ledger seq numbers, shows existing_project before installed_package 'acquired' (membership and relative order only, so it stays true with or without draft #451's composition route), no builder route, genesis.verified passed with a card of license BSD-3-Clause and a 64-hex package_digest, every ATTACHED capability.state by 'founder command', and every certified receipt (distance 7, Warehouse-Hub-Store, engine networkx) after the attach. Caught: a body.py mutant recording the attach by 'console', and a genesis.py mutant that auto-attaches without the mission's auto_attach scope (the ask never opens); seven record mutants in the same file. Caveat: a Linux container with networkx installed stands in for the founder's body; G13 (founder key, designated body) stays open."
     },
     {
      "id": "G11",
@@ -866,12 +887,13 @@
      "id": "R1b",
      "obligation": "R1b. Multi-worker: the dependent tasks of that one mission are executed by more than one governed worker (WorkOrders), each under its own lease and grant.",
      "coverage": "partial",
-     "notes": "Only one worker.commission runs, plus an fs.write handoff gated by `requires: [work_accepted]`. That handoff is a fixed literal and receives no typed output from the worker. No tree test has two or more WorkOrders in one mission. A scratch probe ran worker-a (repository mode) and worker-b (document mode) through the real Body. worker-b's context was bound with `bind` from worker-a.commit. Result: ACHIEVED; spent_usd 0.7 = 0.4 + 0.3 provider-reported; worker-b's bindings[0].from_receipt is worker-a's receipt; ledger chain verified. So the capability exists in-process but is untested (gap G1). The worker is a scripted double, so this proves GREG governance, not worker capability. 2026-10-15: two worker.commission WorkOrders run in one signed mission; worker b consumes worker a's receipted commit through a typed bind edge after a's independent appraisal ACCEPTED it (scripted worker double; SANDBOX).",
+     "notes": "Only one worker.commission runs, plus an fs.write handoff gated by `requires: [work_accepted]`. That handoff is a fixed literal and receives no typed output from the worker. No tree test has two or more WorkOrders in one mission. A scratch probe ran worker-a (repository mode) and worker-b (document mode) through the real Body. worker-b's context was bound with `bind` from worker-a.commit. Result: ACHIEVED; spent_usd 0.7 = 0.4 + 0.3 provider-reported; worker-b's bindings[0].from_receipt is worker-a's receipt; ledger chain verified. So the capability exists in-process but is untested (gap G1). The worker is a scripted double, so this proves GREG governance, not worker capability. 2026-10-15: two worker.commission WorkOrders run in one signed mission; worker b consumes worker a's receipted commit through a typed bind edge after a's independent appraisal ACCEPTED it (scripted worker double; SANDBOX). 2026-12-15: the same two-worker chain (bind from worker-a.commit, gated on worker-a's appraisal) runs on `greg run` under supervisord, submitted by `greg mission submit --key`, both workers reached as `codex` (a labelled test double on PATH); worker-b's bindings[0].from_receipt is worker-a's receipt and its note quotes worker-a's commit (D.G8).",
      "tests": [
+      "tests/integration/test_greg_codex_stub_supervised.py::test_a_two_worker_mission_on_a_supervised_body_survives_a_kill_mid_worker_and_an_abandon_holds",
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_accepted_producer_output_feeds_its_consumer",
       "tests/unit/test_greg_workers.py::test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_mission_continues"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
@@ -964,8 +986,9 @@
      "id": "R7",
      "obligation": "R7. Cancellation remains coherent: a founder stop or abandon admits no further dispatch of dependent tasks; prior approvals do not revive; an interrupted worker is reconciled, never blindly re-run; partial results are retained.",
      "coverage": "partial",
-     "notes": "Covered: STOP arriving mid-tick across two missions (fs.write); signed LIFECYCLE ABANDONED blocking a prior approved scope after restart (one cognition action); and UNCERTAIN on a dispatch claim with no receipt (AuthorityOffice with fs.write). None of these cancels a mission between or during dependent worker tasks. A probe confirmed LIFECYCLE ABANDONED after worker-a DONE stops worker-b from being dispatched (status ABANDONED, spent 0.4). Untested: that case (G6). The worker.commission interrupted -> RECONCILIATION path is now shown in-process and in a real Body process (H.G4, H.G11); the 'reused' early return in greg/workers.py commission() was removed on 2026-10-16 (01d8740), because it let unreceipted evidence stand in for a new grant's run.",
+     "notes": "Covered: STOP arriving mid-tick across two missions (fs.write); signed LIFECYCLE ABANDONED blocking a prior approved scope after restart (one cognition action); and UNCERTAIN on a dispatch claim with no receipt (AuthorityOffice with fs.write). None of these cancels a mission between or during dependent worker tasks. A probe confirmed LIFECYCLE ABANDONED after worker-a DONE stops worker-b from being dispatched (status ABANDONED, spent 0.4). Untested: that case (G6). The worker.commission interrupted -> RECONCILIATION path is now shown in-process and in a real Body process (H.G4, H.G11); the 'reused' early return in greg/workers.py commission() was removed on 2026-10-16 (01d8740), because it let unreceipted evidence stand in for a new grant's run. 2026-12-15, on a supervised Body from CLI messages: SIGKILL while worker-b runs gives UNCERTAIN, one RECONCILIATION and no blind re-dispatch (worker-a is not re-run); `greg lifecycle ... ABANDONED` while a consumer waits for approval keeps the producer's DONE result and never dispatches the consumer, even after a later `greg decide ... approve` (D.G8). The lease-time and timeout clauses remain open (G7).",
      "tests": [
+      "tests/integration/test_greg_codex_stub_supervised.py::test_a_two_worker_mission_on_a_supervised_body_survives_a_kill_mid_worker_and_an_abandon_holds",
       "tests/integration/test_greg_worker_midflight_kill.py::test_a_worker_killed_with_its_body_is_reconciled_then_recommissioned_exactly_once",
       "tests/unit/test_greg_capabilities.py::test_crash_after_dispatch_is_uncertain_and_receipts_are_reused",
       "tests/unit/test_greg_cognition_seed_path.py::test_missing_permission_then_signed_approval_and_revocation_survive_restart",
@@ -973,21 +996,22 @@
       "tests/unit/test_greg_mission_reconciliation.py::test_a_body_lost_after_the_work_order_evidence_but_before_its_receipt_is_recommissioned_not_closed",
       "tests/unit/test_greg_workers.py::test_a_worker_dies_with_its_body"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R8",
      "obligation": "R8. Results remain coherent: the mission closes only when every check is re-observed through the Gate; the final result is traceable to every contributing task's retained receipt and accepted output; separate appraisal verifies the closure.",
      "coverage": "partial",
-     "notes": "Closure on re-observed evidence and a separate mission appraisal (VERIFIED or REFUTED) are covered for two-task fs pipelines and for one worker. No test checks a multi-worker closure whose result traces to each worker's accepted receipt, and none runs in a real Body process (G1, G8). test_greg_body_supervised.py is the only real-process test with founder-signed CLI messages, and it runs a single-task mission, so it does not cover Mission D.",
+     "notes": "Closure on re-observed evidence and a separate mission appraisal (VERIFIED or REFUTED) are covered for two-task fs pipelines and for one worker. A multi-worker closure runs in a real Body process from founder-signed CLI messages since 2026-12-15 (test_greg_codex_stub_supervised.py, D.G8): ACHIEVED and VERIFIED from ledger replay, exactly one receipt per grant, verify_chain ok, the supervisor restart recorded (two body.booted, body.recovered). Its workers are a labelled `codex` test double, not frontier workers (G9), and the key is a per-test key, not Alfonso's (FOUNDER_ACCEPTED needs his own key and review).",
      "tests": [
+      "tests/integration/test_greg_codex_stub_supervised.py::test_a_two_worker_mission_on_a_supervised_body_survives_a_kill_mid_worker_and_an_abandon_holds",
       "tests/integration/test_greg_pipeline.py::test_handoff_survives_body_restart_and_is_appraised",
+      "tests/unit/test_greg_bindings.py::test_a_mistyped_input_holds_the_strategy_and_is_never_coerced",
       "tests/unit/test_greg_workers.py::test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_mission_continues",
-      "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission",
-      "tests/unit/test_greg_bindings.py::test_a_mistyped_input_holds_the_strategy_and_is_never_coerced"
+      "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     }
    ],
@@ -1057,10 +1081,11 @@
     {
      "id": "G8",
      "gap": "G8. No BODY_VERIFIED evidence: no real GREG Body process runs a multi-task or multi-worker mission from founder-signed CLI messages.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend the tests/integration/test_greg_body_supervised.py harness; supervisord is installed at /usr/local/bin/supervisord. Put a stub executable named `codex` on the body process's PATH. CliAgentWorker resolves the binary when greg.workers is imported, so 'codex' becomes an available provider with no credentials. The stub edits files deterministically by order name. Submit the G1 mission with `greg mission submit --key` (per-test key) and drive approval and abandon with `greg decide` / `greg lifecycle`. SIGKILL the body while worker-b runs. Assert from ledger replay only: ACHIEVED or RECONCILIATION as appropriate, exactly one receipt per grant, verify_chain ok, and the supervisor restart recorded. The result is BODY_VERIFIED with a test founder key. FOUNDER_ACCEPTED still requires Alfonso's own key and review."
+     "next": "Extend the tests/integration/test_greg_body_supervised.py harness; supervisord is installed at /usr/local/bin/supervisord. Put a stub executable named `codex` on the body process's PATH. CliAgentWorker resolves the binary when greg.workers is imported, so 'codex' becomes an available provider with no credentials. The stub edits files deterministically by order name. Submit the G1 mission with `greg mission submit --key` (per-test key) and drive approval and abandon with `greg decide` / `greg lifecycle`. SIGKILL the body while worker-b runs. Assert from ledger replay only: ACHIEVED or RECONCILIATION as appropriate, exactly one receipt per grant, verify_chain ok, and the supervisor restart recorded. The result is BODY_VERIFIED with a test founder key. FOUNDER_ACCEPTED still requires Alfonso's own key and review.",
+     "closed_by": "tests/integration/test_greg_codex_stub_supervised.py::test_a_two_worker_mission_on_a_supervised_body_survives_a_kill_mid_worker_and_an_abandon_holds (2026-12-15). `greg run` under supervisord; the mission is submitted with `greg mission submit --key` (per-test key), the reconciliation answered with `greg decide`, a second mission abandoned with `greg lifecycle`; SIGKILL while worker-b runs. From ledger replay: ACHIEVED with VERIFIED appraisal, RECONCILIATION as the only ask, exactly one receipt per grant, every grant dispatched once, verify_chain ok, the restart recorded. Tier BODY_VERIFIED with a test founder key; FOUNDER_ACCEPTED still requires Alfonso's own key and review; real frontier workers remain D.G9."
     },
     {
      "id": "G9",
@@ -1094,7 +1119,8 @@
       "tests/unit/test_greg_ventures.py::test_signed_mission_asks_first_delivers_one_memo_and_is_independently_verified",
       "tests/unit/test_greg_ventures.py::test_standing_mission_reassesses_when_evidence_changes_and_each_hold_is_appraised",
       "tests/unit/test_greg_ventures.py::test_standing_hold_is_refuted_when_its_new_delivery_was_altered",
-      "tests/unit/test_greg_bindings.py::test_research_post_is_one_mission_with_the_browser_to_worker_edge"
+      "tests/unit/test_greg_bindings.py::test_research_post_is_one_mission_with_the_browser_to_worker_edge",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_one_signed_mission_runs_three_real_organs_and_nothing_is_published"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1103,12 +1129,13 @@
      "id": "R2",
      "obligation": "R2. The mission combines at least two real operational organs: real organ code, not stand-ins, contributes to the one mission result.",
      "coverage": "partial",
-     "notes": "test_real_organs skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI are set. I set them to the probe checkouts and it passed. It runs real RailScout (from unmerged PR #9; RAILSCOUT main 017d9f3 has no railscout/ package) and real WMI OpportunityIntakeService, each in its own process. It asserts NEEDS_EVIDENCE, needs_more_evidence, an empty audience, budget_owner unresolved, execution_authority False, and that verify_delivery re-runs both organs and passes. It is a direct capability call, not a signed mission, so it does not show two real organs inside one authorized mission. The DALEOBANKS bridge tests run real DALEOBANKS code, but only one organ. In the tree they skip because no .venv sits at scratchpad/DALEOBANKS. They passed 3 of 3 against a probe copy of DALEOBANKS main a8341ba with a fresh venv (scratchpad/missione_probe/scripts/test_dbk_probe.py; only the path constant changed). No mission or test combines DALEOBANKS with WMI or RailScout. Under the directive section 20 taxonomy, internal Kernel subsystems (Mind/cortex, Foundry) are also called organs. Many Body tests combine those, but they are the Kernel's own components and were not counted as real operational organs here.",
+     "notes": "test_real_organs skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI are set. I set them to the probe checkouts and it passed. It runs real RailScout (from unmerged PR #9; RAILSCOUT main 017d9f3 has no railscout/ package) and real WMI OpportunityIntakeService, each in its own process. It asserts NEEDS_EVIDENCE, needs_more_evidence, an empty audience, budget_owner unresolved, execution_authority False, and that verify_delivery re-runs both organs and passes. It is a direct capability call, not a signed mission, so it does not show two real organs inside one authorized mission. The DALEOBANKS bridge tests run real DALEOBANKS code, but only one organ. In the tree they skip because no .venv sits at scratchpad/DALEOBANKS. They passed 3 of 3 against a probe copy of DALEOBANKS main a8341ba with a fresh venv (scratchpad/missione_probe/scripts/test_dbk_probe.py; only the path constant changed). No mission or test combines DALEOBANKS with WMI or RailScout. Under the directive section 20 taxonomy, internal Kernel subsystems (Mind/cortex, Foundry) are also called organs. Many Body tests combine those, but they are the Kernel's own components and were not counted as real operational organs here. Update 2026-12-17 (E.G3): an env-gated Body test runs one signed mission over real RailScout, WMI and DALEOBANKS (venture_post); it skips in CI without the organs.",
      "tests": [
       "tests/unit/test_greg_ventures.py::test_real_organs",
       "tests/unit/test_greg_daleobanks_bridge.py::test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks",
       "tests/unit/test_greg_daleobanks_bridge.py::test_figures_absent_from_the_source_are_rejected",
-      "tests/unit/test_greg_daleobanks_bridge.py::test_live_arming_is_never_forwarded_by_greg"
+      "tests/unit/test_greg_daleobanks_bridge.py::test_live_arming_is_never_forwarded_by_greg",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_one_signed_mission_runs_three_real_organs_and_nothing_is_published"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1139,14 +1166,16 @@
      "id": "R4",
      "obligation": "R4. Independently observed results: each organ's contribution and the mission result are observed and verified by a party other than the acting path. A tampered or substituted result is refuted.",
      "coverage": "partial",
-     "notes": "verify_delivery re-renders the memo from the receipt and re-runs both organs, comparing the STABLE_ASSESSMENT fields. It refutes memo, source, manifest, engine and receipt substitutions (with stubs), and passes with the real organs (test_real_organs). This is GREG's own appraiser re-running the same organ code on the same machine: a reproducibility check, not observation by an independent party. DALEOBANKS's own hash-chained decision ledger is read back (chain_ok True, outcome BLOCKED_DRY_RUN), but only in the skipped or probe run, and for one organ. WMI keeps no organ-side record in this path. No external observer, so EXTERNALLY_VERIFIED is not reached. The causal-episode ledger check is synthetic.",
+     "notes": "verify_delivery re-renders the memo from the receipt and re-runs both organs, comparing the STABLE_ASSESSMENT fields. It refutes memo, source, manifest, engine and receipt substitutions (with stubs), and passes with the real organs (test_real_organs). This is GREG's own appraiser re-running the same organ code on the same machine: a reproducibility check, not observation by an independent party. DALEOBANKS's own hash-chained decision ledger is read back (chain_ok True, outcome BLOCKED_DRY_RUN), but only in the skipped or probe run, and for one organ. WMI keeps no organ-side record in this path. No external observer, so EXTERNALLY_VERIFIED is not reached. The causal-episode ledger check is synthetic. Update 2026-12-17 (E.G5): a separate observer process reconciles DALEOBANKS's own ledger, read by DALEOBANKS's code, with the Body's read-only receipts and reports mismatches as contradictions (env-gated; same machine, not an external party).",
      "tests": [
       "tests/unit/test_greg_ventures.py::test_appraiser_refutes_every_substitution",
       "tests/unit/test_greg_ventures.py::test_signed_mission_asks_first_delivers_one_memo_and_is_independently_verified",
       "tests/unit/test_greg_ventures.py::test_standing_hold_is_refuted_when_its_new_delivery_was_altered",
       "tests/unit/test_greg_ventures.py::test_real_organs",
       "tests/unit/test_greg_daleobanks_bridge.py::test_verified_draft_and_publish_request_is_truthfully_blocked_by_daleobanks",
-      "tests/integration/test_phase_zero_connection.py::test_cross_organ_causal_episode"
+      "tests/integration/test_phase_zero_connection.py::test_cross_organ_causal_episode",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_a_separate_observer_finds_the_organ_record_and_the_receipts_tell_one_story",
+      "tests/integration/test_greg_daleobanks_venture_mission.py::test_a_rechained_forgery_still_contradicts_the_kernel_receipts"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1177,26 +1206,29 @@
     {
      "id": "G1",
      "gap": "No tree test runs one founder-signed mission over two real organs. The Body test uses stand-in stubs; the real-organ test is a direct capability call with no mission.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add an env-gated test, tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs (skip unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI are set). Steps: make_body(tmp, read_roots=[rs, wmi]); drop signed MISSION templates.venture_assessment(railscout_root=rs, wmi_root=wmi, manifest=rs/examples/project-source-packet/manifest.json, source_root=...); tick. Assert WAITING, open request capability == venture.assess, and no deliveries/ventures directory yet. Drop signed DECISION approve; tick. Assert ACTED then ACHIEVED. Assert mission.appraised verdict VERIFIED with deliveries_bound_to_evidence. Assert the memo contains 'Binding verdict: needs_more_evidence' and the capping text. Assert receipt inputs.canonical.assessment_execution_authority is False and packet_unresolved contains budget_owner. Assert body.ledger.verify_chain() is ok, and that grant_dispatch, receipt and outcome counts are equal and bound to this mission. Finally tamper with the memo and assert body.appraise gives REFUTED. Probe scratchpad/missione_probe/scripts/body_real_organs.py already shows this passing (VERIFIED, 61-record intact chain)."
+     "next": "None for the in-process run. The BODY_VERIFIED run is G2.",
+     "closed_by": "tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs (in-process Body, SANDBOX tier; env-gated on GREG_TEST_RAILSCOUT and GREG_TEST_WMI, so CI skips it; passed locally on RailScout PR #9 232f7242 and WealthMachineIntelligence 7a45d22). One signed venture_assessment mission waits for the founder with a venture.assess request, runs both real organs only after the signed approval, closes ACHIEVED with appraisal VERIFIED and deliveries_bound_to_evidence, binds the memo verdict needs_more_evidence capping the engine go, keeps assessment_execution_authority False and budget_owner unresolved, holds an intact chain with equal grant_dispatch, receipt and outcome counts all named by this mission, and a tampered memo is REFUTED."
     },
     {
      "id": "G2",
      "gap": "No BODY_VERIFIED evidence: the cross-organ mission never runs in a real, separately supervised GREG Body process with founder-signed CLI messages.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend the tests/integration/test_greg_body_supervised.py pattern (supervisord is installed at /usr/local/bin/supervisord). Start the Body under supervisord. Submit with the CLI: `python -m greg --home H mission new venture-assessment --railscout RS --wmi WMI --manifest M --source-root S`, then approve with the CLI decision command, using a per-test founder key. Observe only through a read_only EvidenceLedger/Journal opened from a separate observer process: assert ACHIEVED, appraisal VERIFIED, and one grant/receipt/outcome for venture.assess. SIGKILL the Body during the organ run and assert reconciliation_required or UNCERTAIN instead of a blind redispatch, then recovery."
+     "next": "Hold the kill inside an organ subprocess as well (needs a hold point in the organ run that changes no organ code), and run it in CI once a RailScout checkout with railscout/appraise.py is provided there.",
+     "closed_by": "tests/integration/test_greg_cross_organ_mission.py::test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch (BODY_VERIFIED with a per-test founder key: `greg run` under supervisord, `greg mission new venture-assessment` and `greg decide` CLI commands, observation through a read-only ledger from the test process). Env-gated on GREG_TEST_RAILSCOUT and GREG_TEST_WMI, so CI skips it; passed locally in 4 of 4 runs. The Body is SIGKILLed inside the Gate dispatch of venture.assess, held by a PATH git shim on the Body's read of the RailScout HEAD (after both organs returned, before the memo and the receipt), not during an organ subprocess. The restarted Body records UNCERTAIN, asks exactly one RECONCILIATION naming the interrupted grant and dispatches nothing more; after `greg decide ... reconcile_not_executed` it runs once, closes ACHIEVED with appraisal VERIFIED, one memo, two venture.assess grant claims and one receipt and outcome. Mutant: settling the uncertain dispatch without the founder (proof forced to hold) fails the test; making _recover_dispatch ignore an unreceipted claim does not, because the Gate office still finds the claim."
     },
     {
      "id": "G3",
      "gap": "DALEOBANKS takes part in no mission at all on a Body (daleobanks_post and research_post are only spec-validated), and in no two-organ composition.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add an env-gated Body test (DALEOBANKS .venv required). Steps: a signed mission whose strategies are venture.assess (real RailScout+WMI) -> fs.write with a typed bind from the assess-venture receipt (verdict/path) rendering a source-bound draft -> daleobanks.verify sensor -> daleobanks.publish (external_contact, outside the cone, so a founder DECISION) -> daleobanks.outcome. Assert three organs ran, one Gate grant per consequential action on the Body ledger, publish status BLOCKED_BY_DALEOBANKS with published == {} and kill_switch_armed False, DALEOBANKS ledger chain_ok, outcome BLOCKED_DRY_RUN, and that the DALEOBANKS ledger payload carries greg_mission and greg_grant equal to the Body's grant id."
+     "next": "Add an env-gated Body test (DALEOBANKS .venv required). Steps: a signed mission whose strategies are venture.assess (real RailScout+WMI) -> fs.write with a typed bind from the assess-venture receipt (verdict/path) rendering a source-bound draft -> daleobanks.verify sensor -> daleobanks.publish (external_contact, outside the cone, so a founder DECISION) -> daleobanks.outcome. Assert three organs ran, one Gate grant per consequential action on the Body ledger, publish status BLOCKED_BY_DALEOBANKS with published == {} and kill_switch_armed False, DALEOBANKS ledger chain_ok, outcome BLOCKED_DRY_RUN, and that the DALEOBANKS ledger payload carries greg_mission and greg_grant equal to the Body's grant id.",
+     "closed_by": "tests/integration/test_greg_daleobanks_venture_mission.py::test_one_signed_mission_runs_three_real_organs_and_nothing_is_published (and ::test_the_outcome_sensor_reports_the_dry_run_block), over the new greg.templates.venture_post: one founder-signed mission on a Body runs venture.assess (real RailScout and WMI) -> fs.write bound to the assess receipt's verdict only -> daleobanks.verify (real DALEOBANKS, VERIFIED) -> daleobanks.publish, which waited for a signed DECISION; DALEOBANKS was not asked before it. Asserted: three DONE actions, each on its own Gate grant from the Body ledger; publish BLOCKED_BY_DALEOBANKS, published == {}, kill_switch_armed False, every platform dry-run; DALEOBANKS chain_ok; outcome BLOCKED_DRY_RUN with organ_consistent; appraisal VERIFIED; Body chain verifies. The DALEOBANKS ledger entry carrying greg_mission and greg_grant (= the publish receipt's grant id) is new: DALEOBANKS main writes no GREG metadata in publish_attempt, so greg/daleobanks_bridge.py now records a greg_publish_request (mission, grant, draft sha256 and length) through DALEOBANKS's own DecisionLedger before its gate runs. Fail-before: with only that change reverted, the test fails 'assert [] == [{greg_mission ...}]'. Caveats: env-gated (GREG_TEST_RAILSCOUT, GREG_TEST_WMI, GREG_TEST_DALEOBANKS, GREG_TEST_DALEOBANKS_PYTHON), so CI skips it; passed locally against RailScout PR #9 232f7242, WMI 7a45d22 and DALEOBANKS 664ac98 with a disarmed DALEOBANKS and no credentials. The Body runs in the pytest process with a per-test founder key: SANDBOX, not BODY_VERIFIED. tests/unit/test_greg_bindings.py::test_venture_post_is_one_mission_over_three_organs_with_publish_outside_the_cone checks the mission's shape in CI."
     },
     {
      "id": "G4",
@@ -1210,18 +1242,20 @@
     {
      "id": "G5",
      "gap": "'Independently observed' is only GREG's own appraiser re-running the same organ code. No separate observer reconciles organ-side records with Kernel receipts.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Follow the tests/greg_proof_observer.py pattern: a separate observer process opens the Body ledger read_only and each organ's own record. For DALEOBANKS, assert DecisionLedger verify_chain plus a publish_attempt entry whose metadata greg_mission and greg_grant match the Body receipt. For WMI, use the events/bridge_state BridgeState history with owner='wealthmachine' once WMI writes it on this path. Assert the digests match the receipted inputs and that a mismatch is reported as a contradiction, not silently accepted."
+     "next": "Follow the tests/greg_proof_observer.py pattern: a separate observer process opens the Body ledger read_only and each organ's own record. For DALEOBANKS, assert DecisionLedger verify_chain plus a publish_attempt entry whose metadata greg_mission and greg_grant match the Body receipt. For WMI, use the events/bridge_state BridgeState history with owner='wealthmachine' once WMI writes it on this path. Assert the digests match the receipted inputs and that a mismatch is reported as a contradiction, not silently accepted.",
+     "closed_by": "tests/integration/test_greg_daleobanks_venture_mission.py::test_a_separate_observer_finds_the_organ_record_and_the_receipts_tell_one_story, ::test_a_tampered_organ_record_is_reported_as_a_contradiction and ::test_a_rechained_forgery_still_contradicts_the_kernel_receipts, with the observer tests/greg_daleobanks_observer.py run as a separate process. It opens the Body ledger read_only and reads DALEOBANKS's DecisionLedger with DALEOBANKS's own code in its own interpreter (verify_chain, replay). It requires one greg_publish_request for the mission whose greg_grant is the publish receipt's grant id, whose content_sha256 equals the fs.write receipt, the daleobanks.verify receipt and the draft on disk, publish_attempt character counts equal to the draft's, publish_result entries equal to what the receipt says DALEOBANKS returned, and every organ entry the receipt witnessed still present unchanged. A tampered entry (chain broken, grant changed) and a forgery re-chained with DALEOBANKS's own code (chain verifies; grant, digest, chars, a claimed live post) are each reported as named contradictions. Seven observer mutants (each comparison disabled, or the report forced consistent) are each caught by these tests. Caveats: env-gated like G3, so CI skips; the greg_publish_request entry is written by GREG's bridge through DALEOBANKS's ledger API, so DALEOBANKS's own gate code attests only the publish_attempt and publish_result that follow it; the observer is another process on the same machine, not an external party. WMI writes no BridgeState on the venture.assess path (it only calls OpportunityIntakeService.evaluate_packet), so there is no WMI-side record to reconcile."
     },
     {
      "id": "G6",
-     "gap": "No run-time proof that the cross-organ mission introduces no duplicate constitutional plane. (b) is done: test_guardrail_autonomy_is_not_authority now scans greg/ recursively and adapters/ for ConsequenceGate(, issue_single_action and imports of ConsequenceGate or GrantIssuer outside greg/authority.py, and a planted second Gate is caught (test_the_gate_scan_reaches_adapters_and_greg_subpackages_and_catches_a_planted_second_gate). Still open: (a) the run-time assertions inside the real-organ mission tests, and (c) the env-gated repo_guardian test over real checkouts.",
-     "state": "OPEN",
+     "gap": "No run-time proof that the cross-organ mission introduces no duplicate constitutional plane. All three parts are now built. (b), from #442: test_guardrail_autonomy_is_not_authority scans greg/ recursively and adapters/ for ConsequenceGate(, issue_single_action and imports of ConsequenceGate or GrantIssuer outside greg/authority.py, and a planted second Gate is caught (runs in CI). (a) and (c), from #489, are covered by tests/integration/test_greg_cross_organ_mission.py (env-gated, CI skips them): in both real-organ mission tests the Body ledger is the only EvidenceLedger with grant, receipt or outcome records, no ledger anchored to another constitution_hash exists under the Body, its data or the organ checkouts, the organ checkouts are unchanged (git status), and every organ output carries no truthy authority key, requires_human_approval True and an adapted execution_authority False (test_plane_audit_catches_each_violation, not gated, plants each violation); test_repo_guardian_over_real_checkouts runs the signed repo-guardian mission over the real Kernel, DALEOBANKS and WealthMachine origin/main and holds on organs-consistent (pin 4999acff, version 0.1.2; a wrong expected pin fails it). Remaining: part (b), the guardrail scan of adapters/ and the greg bridge modules, which draft PR #442 builds and which is not merged.",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "(a) In the real-organ mission tests above, assert the Body ledger is the only EvidenceLedger with grant/receipt records. Assert organ workspaces contain no ledger anchored to another constitution_hash, and that every organ output carries execution_authority False and requires_human_approval True. (b) done. (c) Add an env-gated repo_guardian test over real kernel, DALEOBANKS and WMI checkouts asserting organs-consistent; probe pin_audit_real.py already passes (both pin 4999acff)."
+     "next": "Merge RailScout #9 (founder decision) so the real-organ parts run in CI.",
+     "closed_by": "#442 (b, runs in CI) and #489 (a and c). Caveat: (a) and (c) run only with GREG_TEST_RAILSCOUT and GREG_TEST_WMI set, so CI skips them; they passed locally against RailScout draft PR #9 (232f7242, unmerged) and WealthMachineIntelligence 7a45d22. test_plane_audit_catches_each_violation is not gated and runs in CI."
     },
     {
      "id": "G7",
@@ -2332,7 +2366,7 @@
      "buildable_now": true,
      "dependency": "none",
      "next": "Make the planner or mission engine use a ratified SOP's step sequence for a matching later mission, skipping planning or model calls, and record the real model and planner call counts. Test: 3 verified weekly-note missions, then SOP_RATIFY, then 3 later related missions. Assert that actions, model calls and founder decisions per verified outcome fall for the later missions compared with the pre-SOP missions, and that an unratified or refuted SOP gives no reduction (ablation).",
-     "closed_by": "tests/unit/test_greg_sop_compounding.py::test_a_ratified_sop_cuts_model_calls_and_founder_decisions_per_verified_outcome (SANDBOX, crafted ledger, test key). The record was stale when written: greg/sop.py has run ratified SOPs since ddae4c56 (instantiate returns a signed-ready mission with model_calls 0; greg sop run; trend compares the taught runs with the runs from the SOP), and compounding_metrics computes model calls from planner provenance and Genesis builds, not a constant. The new test: 3 planner-drafted weekly-note runs (2 model calls, 1 founder decision each) teach the procedure; after SOP_RATIFY, 3 later runs from it are verified with 0 model calls and 0 decisions per outcome; actions per outcome stay 1.0 (the same work, honestly not less); the whole-ledger metric reads 1.0, not 0. Ablation: unratified, no run is attributed to the SOP and trend says 'not ratified'; refuted runs are the existing 'refuted' trend case. Hard-coding the metric to 0, or giving SOP runs model calls, fails the test. Founder-body runs remain N4's path predicate (test_a_ratified_procedure_runs_without_a_model_or_an_approval_stop_and_closes_n4)."
+     "closed_by": "tests/unit/test_greg_sop_from_words.py: on a real in-process Body through Mission Control's ask/sign path, three weekly entries asked for in words are drafted by a counted model transport (1 call each), signed, and each asks to approve its write; the body proposes the procedure and the founder signs SOP_RATIFY with the write pre-approved. Three later requests in the same words are drafted by the planner's new SOP route (greg/planner.py sop_route; greg/sop.py slots_from_words, runnable): the transport is never called, and per verified outcome model calls fall 1.0 -> 0.0, founder decisions 1.0 -> 0.0 and founder commands (sign, approve) 2.0 -> 1.0; the trend reports compounding. Ablations give no reduction: proposed but unratified; ratified, then a taught run rejected by a signed CRITIQUE; ratified, then a taught run re-appraised REFUTED (crafted row). Authority: each later run is registered only after the founder signs it, its cone equals the taught cone, every step has a Gate grant citing that run's own MISSION digest, none founder-approved, ledger_closure ok. compounding_metrics now counts actions, decisions, founder commands and model calls over the verified missions of a cohort only, and model calls are the planner's measured transport calls. Caveats: the engine's own actions per outcome do not fall (1.0 both: the same one write); words match a procedure only by an exact round trip through the founder's taught expression (no paraphrase); per-test key, UNIT tier, VEPMC 0. Also, from this branch (#410): tests/unit/test_greg_sop_compounding.py::test_a_ratified_sop_cuts_model_calls_and_founder_decisions_per_verified_outcome (SANDBOX, crafted ledger, test key). The record was stale when written: greg/sop.py has run ratified SOPs since ddae4c56 (instantiate returns a signed-ready mission with model_calls 0; greg sop run; trend compares the taught runs with the runs from the SOP), and compounding_metrics computes model calls from planner provenance and Genesis builds, not a constant. The new test: 3 planner-drafted weekly-note runs (2 model calls, 1 founder decision each) teach the procedure; after SOP_RATIFY, 3 later runs from it are verified with 0 model calls and 0 decisions per outcome; actions per outcome stay 1.0 (the same work, honestly not less); the whole-ledger metric reads 1.0, not 0. Ablation: unratified, no run is attributed to the SOP and trend says 'not ratified'; refuted runs are the existing 'refuted' trend case. Hard-coding the metric to 0, or giving SOP runs model calls, fails the test. Founder-body runs remain N4's path predicate (test_a_ratified_procedure_runs_without_a_model_or_an_approval_stop_and_closes_n4)."
     },
     {
      "id": "G7",

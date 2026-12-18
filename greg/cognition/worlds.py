@@ -72,6 +72,9 @@ GENOMES = {
     "collective_ecology_bidding": (SIMULATED, "seeded Bernoulli solver-run processes over a hidden species x context "
                                               "competence table, with seeded outcome tapes; truth is that hidden table "
                                               "and the exact static oracle value under it"),
+    "develop_membranes": (SIMULATED, "seeded resource-sharing compartment graphs with hidden supply-failure and "
+                                     "Allee-threshold contamination realisations drawn from the declared damage "
+                                     "model; truth is those hidden realisations"),
     "crowd_weighted_vote": (SIMULATED, "simulated crowds of seeded worker types; truth is the hidden item labels"),
     "develop_repair": (SIMULATED, "simulated TARGET_FORM_001 lattices with seeded damage and controller failures"),
     "develop_repair_hybrid": (SIMULATED, "develop_repair's simulated TARGET_FORM_001 lattices (same generator) with "
@@ -148,6 +151,9 @@ GENOMES = {
     "develop_differentiate": (MATHEMATICAL, "generated graphs (geometric, small-world, holed grids, random); exact "
                                             "pattern check, CP-SAT reference leader optimum and exact component "
                                             "radii"),
+    "formal_type_infer": (MATHEMATICAL, "generated lambda-calculus programs with let-polymorphism over declared "
+                                        "constants; truth is the principal type or ill typing decided by an "
+                                        "independent algorithm W"),
     "meta_global_workspace": (MATHEMATICAL, "generated block-partitioned spin glasses with a declared bus budget; "
                                             "exact minimum energy by enumerating all 2^n assignments"),
 }

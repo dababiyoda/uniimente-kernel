@@ -130,7 +130,8 @@ GENOMES = {
     "search_beam": (MATHEMATICAL, "generated flow-shop instances; quality is the makespan against Taillard's lower "
                                   "bound"),
     "search_ida_star": (MATHEMATICAL, "generated sliding-tile positions; exact shortest plan by exhaustive search"),
-    "search_mcts": (MATHEMATICAL, "Hex positions from seeded random play; exact winning moves by exhaustive solve"),
+    "search_mcts": (MATHEMATICAL, "Hex positions from seeded random play with exactly one winning move (1.1.0); "
+                                  "exact winning moves by exhaustive solve"),
     "synth_cegis": (MATHEMATICAL, "planted bounded synthesis tasks; exhaustive check"),
     "verify_liveness": (MATHEMATICAL, "declared transition systems; exhaustive check"),
     "verify_modelcheck": (MATHEMATICAL, "declared transition systems; exhaustive check"),

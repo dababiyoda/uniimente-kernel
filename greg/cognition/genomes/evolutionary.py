@@ -39,8 +39,9 @@ LINEAGE = ("INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION", "INTENT-2026100
 
 
 def _common(**kw):
+    kw.setdefault("lineage", LINEAGE)
     return dict(buildability="BUILDABLE_NOW", memory_model="stateless",
-                learning_rule="none (competence settles per geometry through GREG outcomes)", lineage=LINEAGE, **kw)
+                learning_rule="none (competence settles per geometry through GREG outcomes)", **kw)
 
 
 def _mapping(data):
@@ -128,7 +129,9 @@ class _Budget:
         return pop, total
 
 
-def ga_solve(data, budget):
+def ga_solve_v100(data, budget):
+    """evo_ga_factored 1.0.0's solve (the plain generational GA), kept as the regression reference of 1.1.0 and
+    measured EXPERIMENTAL in admission v7 (19-10-1 against hill climbing)."""
     import numpy as np
     n, factors, evals, seed = _factored(data)
     if n > GA_NATIVE_BITS:
@@ -171,6 +174,110 @@ def ga_solve(data, budget):
                              f"{GA_CROSSOVER.replace('_', '-')} crossover p={GA_CROSSOVER_RATE}, bit-flip 1/n, "
                              "one elite",
                    "evaluations_used": f.used, "evaluation_budget": evals, "generations": generations,
+                   "upper_bound": _upper_bound(factors), "global_optimality": "not claimed"})
+
+
+MEMETIC_POPULATION = 20
+
+
+def ga_solve(data, budget):
+    """1.1.0: genetic local search (a memetic GA; Merz and Freisleben's genetic local search on NK landscapes). Every
+    initial individual and every offspring is improved by first-improvement single-bit-flip hill climbing - the
+    baseline's own climber, with the same accounting (one evaluation per neighbour tried, one per full evaluation) -
+    and a steady-state population of local optima is recombined: binary tournament, two-point crossover, bit-flip
+    mutation 1/n, then the climb; the climbed child replaces the worst member when it is fitter and not a duplicate.
+    Stops exactly at the evaluation budget (mid-climb if need be); the best assignment seen is returned."""
+    n, factors, evals, seed = _factored(data)
+    if n > GA_NATIVE_BITS:
+        return answer(None, {"reason": f"more than {GA_NATIVE_BITS} bits"}, status="ABSTAIN",
+                      missing=[f"more than {GA_NATIVE_BITS} bits"])
+    rng = random.Random(f"memetic:{seed}")
+    touching = [[] for _ in range(n)]
+    for fi, (v, _) in enumerate(factors):
+        for i in v:
+            touching[i].append(fi)
+
+    def local(x, i):
+        total = 0
+        for fi in touching[i]:
+            v, t = factors[fi]
+            index = 0
+            for j in v:
+                index = (index << 1) | x[j]
+            total += t[index]
+        return total
+    state = {"used": 0, "best": None, "best_fit": -1, "climbs": 0, "offspring": 0, "replacements": 0}
+
+    def record(x, fit):
+        if fit > state["best_fit"]:
+            state["best"], state["best_fit"] = list(x), fit
+
+    def evaluate(x):
+        state["used"] += 1
+        fit = _fitness(factors, x)
+        record(x, fit)
+        return fit
+
+    def climb(x, fit):
+        state["climbs"] += 1
+        improved = True
+        while improved and state["used"] < evals:
+            improved = False
+            order = list(range(n))
+            rng.shuffle(order)
+            for i in order:
+                if state["used"] >= evals:
+                    break
+                before = local(x, i)
+                x[i] ^= 1
+                after = local(x, i)
+                state["used"] += 1
+                if after > before:
+                    fit += after - before
+                    improved = True
+                    record(x, fit)
+                else:
+                    x[i] ^= 1
+        return x, fit
+    pop, fits = [], []
+    while len(pop) < MEMETIC_POPULATION and state["used"] < evals:
+        x = [rng.randint(0, 1) for _ in range(n)]
+        x, fit = climb(x, evaluate(x))
+        pop.append(x)
+        fits.append(fit)
+    members = {tuple(x) for x in pop}
+
+    def pick():
+        a, b = rng.randrange(len(pop)), rng.randrange(len(pop))
+        return pop[a] if fits[a] >= fits[b] else pop[b]
+    while state["used"] < evals and len(pop) >= 2:
+        a, b = pick(), pick()
+        if rng.random() < GA_CROSSOVER_RATE:
+            lo, hi = sorted((rng.randint(0, n), rng.randint(0, n)))
+            child = a[:lo] + b[lo:hi] + a[hi:]
+        else:
+            child = list(a)
+        for i in range(n):
+            if rng.random() < 1.0 / n:
+                child[i] ^= 1
+        state["offspring"] += 1
+        if state["used"] >= evals:
+            break
+        child, fit = climb(child, evaluate(child))
+        worst = min(range(len(pop)), key=lambda k: fits[k])
+        key = tuple(child)
+        if fit > fits[worst] and key not in members:
+            members.discard(tuple(pop[worst]))
+            pop[worst], fits[worst] = child, fit
+            members.add(key)
+            state["replacements"] += 1
+    return answer({"bits": [int(x) for x in state["best"]], "fitness": state["best_fit"]},
+                  {"method": f"genetic local search (memetic GA): steady-state population {MEMETIC_POPULATION} of "
+                             "local optima, binary tournament, two-point crossover "
+                             f"p={GA_CROSSOVER_RATE}, bit-flip 1/n, every individual improved by first-improvement "
+                             "single-bit-flip hill climbing (one evaluation per neighbour tried)",
+                   "evaluations_used": state["used"], "evaluation_budget": evals, "climbs": state["climbs"],
+                   "offspring": state["offspring"], "replacements": state["replacements"],
                    "upper_bound": _upper_bound(factors), "global_optimality": "not claimed"})
 
 
@@ -335,6 +442,21 @@ def ga_cpsat(data):
         return None
     bits = [int(solver.Value(b)) for b in x]
     return {"bits": bits, "fitness": _fitness(factors, bits)}
+
+
+GA_V110_DECLARATION = (
+    "written before 1.1.0 was implemented or run on any seed. Frozen result (admission v7, seeds 1600-1629): "
+    "EXPERIMENTAL, 19-10-1 against random-restart hill climbing (p 0.068); by subregion tight_rugged 5-2, "
+    "loose_rugged 4-4, tight_deceptive 6-1-1, loose_deceptive 4-3; against CP-SAT rugged 15-0, deceptive 0-15. "
+    "Diagnosed cause: 1.0.0's only refinement is blind 1/n bit-flip mutation, so under a 300n evaluation budget most "
+    "evaluations go to offspring that are not even locally optimal; on rugged landscapes it barely out-refines a hill "
+    "climber (9-6) and its crossover rarely joins good blocks. One change: genetic local search (Merz and "
+    "Freisleben): every initial individual and every offspring is improved by the baseline's own first-improvement "
+    "bit-flip climb with the same accounting, and a steady-state population of local optima is recombined. "
+    "Predicted effect: significantly better than hill climbing (rugged: recombining local optima; tight traps: "
+    "two-point crossover joins all-ones blocks found by different climbs); loose deceptive traps stay hardest; "
+    "against CP-SAT the rugged wins and the deceptive losses both stay. Development seeds 0-9 are run once after "
+    "this declaration; the design is not changed after seeing them")
 
 
 # =================================================================== 2. MAP-Elites quality-diversity
@@ -566,22 +688,28 @@ def qd_single_objective(data):
 INTELLIGENCES = [
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="solver.evolutionary.genetic_algorithm", version="1.0.0", family="evo_ga_factored",
+            intelligence_id="solver.evolutionary.genetic_algorithm", version="1.1.0", family="evo_ga_factored",
             layer=3, operation="maximize_factored_binary", epistemic_class="optimization",
             subgeometry="maximise an additively decomposed pseudo-Boolean function (a sum of factor tables over "
                         "small sets of bits: NK landscapes, deceptive traps) under a hard evaluation budget",
             source_provenance="Holland (1975); Goldberg (1989) deceptive traps and building blocks; Kauffman (1993) "
-                              "NK landscapes; implemented on NumPy (no GA library is installed); OR-Tools CP-SAT "
+                              "NK landscapes; Merz and Freisleben (1998, 2000) genetic local search on NK "
+                              "landscapes; pure Python (no GA library is installed); OR-Tools CP-SAT "
                               "(Apache-2.0) as the competitor",
             native_representation="number of bits, factor list {vars: [bit index], table: [int]} (first var is "
                                   "the high bit of the table index), evaluation budget and seed",
             required_inputs=("num_bits", "factors", "evaluations", "seed"),
             output_contract={"bits": "[0|1 per bit]", "fitness": "int"},
-            algorithm_or_runtime=f"generational GA: population {GA_POPULATION}, binary tournament, two-point "
-                                 f"crossover p={GA_CROSSOVER_RATE}, bit-flip mutation 1/n, one re-evaluated elite; "
-                                 "stops exactly at the evaluation budget",
-            parameters={"population": GA_POPULATION, "tournament": GA_TOURNAMENT, "crossover": GA_CROSSOVER,
-                        "crossover_rate": GA_CROSSOVER_RATE, "mutation": "1/n", "native_bits": GA_NATIVE_BITS},
+            algorithm_or_runtime=f"genetic local search (memetic GA): steady-state population "
+                                 f"{MEMETIC_POPULATION} of local optima, binary tournament, two-point crossover "
+                                 f"p={GA_CROSSOVER_RATE}, bit-flip mutation 1/n, every individual improved by "
+                                 "first-improvement single-bit-flip hill climbing (the baseline's climber and "
+                                 "accounting); a fitter, distinct child replaces the worst member; stops exactly at "
+                                 "the evaluation budget. 1.0.0's generational GA is kept as ga_solve_v100",
+            parameters={"population": MEMETIC_POPULATION, "tournament": GA_TOURNAMENT, "crossover": GA_CROSSOVER,
+                        "crossover_rate": GA_CROSSOVER_RATE, "mutation": "1/n",
+                        "local_search": "first-improvement single-bit flip to a local optimum",
+                        "native_bits": GA_NATIVE_BITS},
             composition_inputs=("a decomposed binary objective",), composition_outputs=("best assignment", "fitness"),
             evidence_type="heuristic_trace",
             verification_method="the fitness recomputed from the factor tables by independent pure-Python code; the "
@@ -589,15 +717,18 @@ INTELLIGENCES = [
                                 "evaluations within the budget",
             confidence_semantics="the returned assignment has exactly the stated fitness; no claim of global "
                                  "optimality",
-            resource_profile="exactly the declared evaluation budget, vectorised in NumPy per generation",
+            resource_profile="exactly the declared evaluation budget (one per neighbour tried in a climb, one per "
+                             "full evaluation), incremental per-flip arithmetic in pure Python",
             latency_profile="tens of milliseconds at benchmark size",
             known_strengths=("two-point crossover recombines adjacent building blocks: it escapes deceptive traps "
                              "with tight linkage that trap bit-flip hill climbing",
+                             "recombines local optima rather than unrefined strings, so every evaluation after the "
+                             "first climbs is spent near good solutions (the big-valley structure of NK landscapes)",
                              "needs no model of the structure, only evaluations"),
             known_failure_modes=("loose linkage (building blocks spread across the string) defeats the crossover; "
-                                 "it then behaves like a noisy hill climber",
-                                 "without local search it refines slowly: hill climbing is as good or better on "
-                                 "random NK landscapes",
+                                 "the climb then pulls each block to the deceptive attractor",
+                                 "1.0.0 (no local search) refined slowly: 19-10-1 against hill climbing in admission "
+                                 "v7, not significant",
                                  "an exact solver wins wherever the structure is small enough to solve",
                                  "no global optimality guarantee"),
             counterindications=("small or low-epistasis models an exact solver proves quickly (use CP-SAT or MILP)",
@@ -611,12 +742,17 @@ INTELLIGENCES = [
                             "held-out seeds fixed by the admission freeze",
             baseline="random-restart first-improvement single-bit-flip hill climbing on the same evaluation budget",
             competitor=f"OR-Tools CP-SAT on the exact factor model (table constraints, one worker, deterministic "
-                       f"time {CP_DETERMINISTIC_TIME}), its best incumbent", dependency=None, **_common()),
+                       f"time {CP_DETERMINISTIC_TIME}), its best incumbent", dependency=None,
+            **_common(lineage=LINEAGE + ("evo_ga_factored 1.0.0 (ga_solve_v100, generational GA without local "
+                                         "search): EXPERIMENTAL in admission v7, 19-10-1 against hill climbing",
+                                         "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json"
+                                         "#genomes.evo_ga_factored"))),
         solve=ga_solve, verify=ga_verify, instance=ga_instance, score=ga_score, baseline=ga_hill_climb,
         competitor=ga_cpsat, subregion=ga_subregion, tolerance=1e-12,
         notes={"competitor_choice": "of three exact models compared on dev seeds 0-9 at the same budget (CP-SAT table "
                                     "constraints, CP-SAT element constraints, SciPy HiGHS marginal-polytope MILP) "
-                                    "the table model found the best incumbents most often"}),
+                                    "the table model found the best incumbents most often",
+               "version_1_1_0_declaration": GA_V110_DECLARATION}),
     Executable(
         genome=IntelligenceGenome(
             intelligence_id="solver.evolutionary.map_elites", version="1.0.0", family="evo_map_elites", layer=3,

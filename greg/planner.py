@@ -1,8 +1,12 @@
 """Founder intent -> mission proposal. A proposal is data; only a founder signature makes it a MISSION.
 
 This is how Alfonso talks to GREG in plain words instead of hand-writing mission JSON.
-Two routes behind one interface (governed pluralism, cheapest first):
+Three routes behind one interface (governed pluralism, cheapest first):
 
+0. **Ratified procedure route** (zero model calls; S40.A4): when the words restate a procedure Alfonso
+   ratified (``greg.sop``) with new inputs, the procedure answers them before any template or model. Its
+   inputs are read back from the words, and the run is rebuilt from the ratified workflow exactly as
+   ``greg sop run`` would build it; Alfonso still signs the run, and nothing is widened.
 1. **Template route** (deterministic, zero model calls, always available): recognizes
    the missions GREG already knows how to run and fills their parameters from what
    the body can see (Git repositories under its read roots, their GitHub remotes).
@@ -81,11 +85,36 @@ class PlannerContext:
     today: str = field(default_factory=lambda: datetime.now(timezone.utc).date().isoformat())
     repositories: dict | None = None               # name -> {"path", "github"}; discovered when None
     hosted: dict | None = None                     # name -> public record of a hosted MCP login or registered token
+    procedures: dict | None = None                 # procedure_id -> SOP_RATIFY record; read from the body when None
+    home: Path | None = None                       # the body whose ratified procedures answer first
+    procedures_unreadable: str | None = None       # why the body's procedures could not be read, if they could not
 
     def repos(self) -> dict:
         if self.repositories is None:
             self.repositories = discover(self.read_roots)
         return self.repositories
+
+    def ratified_procedures(self) -> dict:
+        """The body's ratified procedures (procedure_id -> record), read-only from its ledger.
+
+        The body is ``home`` or, when only ``workspace`` is given, the body that workspace belongs to (a body's
+        workspace is ``<home>/workspace``). Without a body there are none; an unreadable ledger answers none
+        and the words go on to the other routes, as they did before procedures existed."""
+        if self.procedures is None:
+            self.procedures = {}
+            home = self.home
+            if home is None and self.workspace is not None and Path(self.workspace).name == "workspace":
+                home = Path(self.workspace).parent
+            if home is not None and (Path(home) / "body.json").is_file():
+                from greg import sop
+                from greg.body import observe
+                try:
+                    with observe(home, actor="spiffe://uniimente.internal/greg/planner-sop-reader") as journal:
+                        self.procedures = {pid: entry["record"] for pid, entry in sop.ratified(journal).items()}
+                except Exception as exc:              # an unreadable ledger never stops planning
+                    self.procedures = {}
+                    self.procedures_unreadable = f"{type(exc).__name__}: {str(exc)[:200]}"
+        return self.procedures
 
 
 def _github_remote(repo: Path) -> str | None:
@@ -920,11 +949,55 @@ def model_route(text: str, ctx: PlannerContext, transport, *, repair_rounds: int
     return result
 
 
+def sop_route(text: str, ctx: PlannerContext) -> dict | None:
+    """A ratified procedure answers words that restate it, with zero model calls; None when none does (S40.A4)."""
+    from greg import sop
+    reader = getattr(ctx, "ratified_procedures", None)     # a bare context (no body) has no procedures to consult
+    hits = sop.answering(reader() if callable(reader) else {}, text)
+    if not hits:
+        return None
+    if len(hits) > 1:
+        return {"status": "NEEDS_INPUT", "origin": "sop", "model_calls": 0,
+                "procedures": [{"procedure_id": h["procedure_id"], "slots": h["slots"]} for h in hits],
+                "questions": ["These words restate more than one ratified procedure ("
+                              + ", ".join(h["procedure_id"] for h in hits) + "). Which one? (greg sop run "
+                              "<procedure_id> --set name=value)"]}
+    [hit] = hits
+    record, pid = hit["record"], hit["procedure_id"]
+    try:
+        spec = sop.instantiate(record, hit["slots"])
+    except (sop.SopError, MissionError) as exc:
+        return {"status": "REJECTED", "origin": sop.ORIGIN + pid, "model_calls": 0,
+                "why": f"ratified procedure {pid} cannot run with these inputs: {str(exc)[:300]}"}
+    pre = [s["action_id"] for s in spec.get("pre_approved_steps", [])]
+    notes = [f"ratified procedure {pid} answers these words: no template or model was consulted (0 model calls)",
+             "inputs read from your words: " + ", ".join(f"{k}={json.dumps(v)}" for k, v in sorted(hit["slots"].items())),
+             "this is one run of the procedure you ratified, rebuilt from its workflow; you still sign it, and its "
+             "light cone is the verified runs' own, never widened"]
+    if pre:
+        notes.append("steps you pre-approved at ratification, named in this run you sign: " + ", ".join(pre))
+    return {"status": "PROPOSED", "spec": spec, "origin": sop.ORIGIN + pid, "model_calls": 0, "notes": notes,
+            "questions": []}
+
+
 def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     """Cheapest sufficient route first. Returns a proposal; never signs or submits."""
     text = " ".join(str(text).split())
     if not text:
         return {"status": "NEEDS_INPUT", "origin": "planner", "questions": ["What should GREG achieve?"]}
+    proposal = sop_route(text, ctx)         # a ratified procedure first: never pay to rediscover it (S40.A4)
+    if proposal is not None:
+        return proposal
+    unreadable = getattr(ctx, "procedures_unreadable", None)
+    if unreadable:                          # never a silent fallback: say the procedures went unread (review of S40-A)
+        proposal = _routed(text, ctx, transport)
+        proposal.setdefault("notes", []).append(
+            f"your ratified procedures could not be read ({unreadable}), so none was consulted before this route")
+        return proposal
+    return _routed(text, ctx, transport)
+
+
+def _routed(text: str, ctx: PlannerContext, transport) -> dict:
     proposal = template_route(text, ctx)
     if proposal is not None:
         return proposal

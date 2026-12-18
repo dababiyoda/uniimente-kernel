@@ -3405,15 +3405,20 @@
       "greg/planner.py",
       "greg/sop.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_sop_first_planning.py::test_the_bodys_ratified_procedure_answers_the_founders_words_with_zero_model_calls",
+      "tests/unit/test_greg_sop_first_planning.py::test_typed_inputs_are_read_back_from_the_words_and_must_have_their_type",
+      "tests/unit/test_greg_sop_first_planning.py::test_words_that_do_not_restate_the_procedure_go_on_to_the_other_routes",
+      "tests/unit/test_greg_sop_first_planning.py::test_a_procedure_whose_words_cannot_carry_its_inputs_never_answers",
+      "tests/unit/test_greg_sop_first_planning.py::test_two_procedures_restated_by_the_same_words_ask_which_and_pay_no_model",
+      "tests/unit/test_greg_sop_first_planning.py::test_without_a_body_or_a_ratification_planning_is_unchanged",
+      "tests/unit/test_greg_sop_first_planning.py::test_the_answered_run_is_signed_admitted_by_the_gate_and_counted_as_a_run_of_the_procedure",
+      "tests/unit/test_greg_sop_first_planning.py::test_a_body_whose_procedures_cannot_be_read_says_so_instead_of_falling_back_silently"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Planning never consults ratified SOPs first",
-      "unit": "S40-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S40.A5",

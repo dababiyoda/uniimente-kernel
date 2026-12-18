@@ -1,0 +1,284 @@
+{
+ "decision_id": "W2-LEASE-GOVERNS-WORKER-20261215",
+ "title": "The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after expiry",
+ "problem": "After #423 a result that came back after its grant expired is rejected, but the worker itself was not governed by the lease: code_change's default timeout was 1200 s against a 900 s grant, a worker ran on to its own timeout past the lease, a setsid'd grandchild escaped killpg, the collector read only the wall clock, and a CLI worker stopped at its deadline was recorded FAILED although its remote run may continue.",
+ "founder_intent_refs": [
+  "DIRECTIVE-2026-12-15 section I, Decision 2 (the lease governs the worker)",
+  "DIRECTIVE-2026-12-15 sections VII, VIII and XVII",
+  "#96 comment 7745263681 (wave-2 lanes R and L)"
+ ],
+ "baseline": "PR #466 head 2d0f9a387dec963111c36574e0590bcfc1eb2a8c (on #423 8cd953bf): lease records and expired-result rejection, no pre-dispatch plan, wall-clock-only lease reading, process-group kill only, template default 1200 s",
+ "alternatives": [
+  {
+   "name": "Plan in worker.commission, clamp or abstain, tree sweep in supervised_run (selected)",
+   "description": "lease_plan() before rmtree/clone: within_lease, clamped (worker deadline = remaining - margin) or abstained (WorkerError before anything runs, a refusal that books nothing). LeaseClock reads one expiry by monotonic and wall clocks and takes the lesser. supervised_run marks children with a random lease token and kill_worker_tree freezes and kills descendants and token carriers. A CLI stopped by the lease is UNCERTAIN with remote_cancellation 'not guaranteed'; an inert worker's stop is LEASE_EXPIRED; both are quarantined. The template refuses a timeout that does not fit the grant.",
+   "advantages": [
+    "No grant is extended and no authority added",
+    "One owner: greg/workers.py, plus a template check",
+    "Composes with PR #466: an UNCERTAIN lease stop with no collected result is retry-eligible"
+   ],
+   "disadvantages": [
+    "Without a PID namespace or cgroup, a descendant that both leaves the tree and scrubs its environment escapes",
+    "A clamped worker may finish less work than its signed timeout allowed"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Extend grants globally (GRANT_TTL 30 min)",
+   "description": "Make the lease longer than any timeout.",
+   "advantages": [
+    "One line"
+   ],
+   "disadvantages": [
+    "Forbidden by Decision 2; widens every single-action grant"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Founder-authorized longer lease",
+   "description": "A signed per-mission lease longer than GRANT_TTL.",
+   "advantages": [
+    "Long work runs whole"
+   ],
+   "disadvantages": [
+    "Needs a Gate change and a founder authorization path; not built here"
+   ],
+   "revival_evidence": "A founder decision and a Gate design"
+  },
+  {
+   "name": "cgroup v2 per worker",
+   "description": "Kill the cgroup at expiry.",
+   "advantages": [
+    "Complete tree kill"
+   ],
+   "disadvantages": [
+    "cgroups are not writable on this host"
+   ],
+   "revival_evidence": "A host with delegated cgroups"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Workers outlive their authority, grandchildren survive, and the default template asks for more time than its grant gives.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Decision 2 unmet"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Each Decision 2 term has a test: plan before dispatch, clamp, abstain, no global extension, tree kill with a setsid grandchild, no commit after expiry, quarantine, wall clock both ways, remote uncertainty, template coherence.",
+   "material_concerns": [
+    "Option 2 (a founder-authorized longer lease) is a founder decision and is not built"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_lease_governs_worker.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The lease plan lives in the canonical adapter and the sweep in the one supervised runner, so every governed worker and the acceptance tests get it.",
+   "material_concerns": [
+    "#447 and #433 also edit workers.commission and run_tests: textual conflicts"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/workers.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a grandchild that setsid's and is orphaned, a wall clock jumping back during the run, a lease too short to start, a CLI killed at its deadline.",
+   "material_concerns": [
+    "Eight mutants added and #423's collector-reading mutant retargeted (the new pre-commit check made its old test redundant); the appraisal's quarantine finding is redundant with the status check and has no mutant of its own"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "scripts/ci/check_worker_appraisal_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "#423's two-second-grant tests now shrink the margin with the grant, since GREG abstains on such a lease by default; the template default is 600 s.",
+   "material_concerns": [
+    "A signed spec with timeout above 780 s is clamped at run time and says so in lease.json"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_mission_d_leases.py",
+    "greg/templates.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "A lease stop of a provider that cannot prove cancellation is UNCERTAIN, so its cap is reconciled rather than silently booked as a failure.",
+   "material_concerns": [
+    "Remote cancellation is never claimed"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_lease_governs_worker.py::test_at_the_lease_deadline_the_whole_tree_dies_and_nothing_is_committed"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "At the lease deadline the whole tree dies and nothing is committed",
+   "finding": "Clamped to <= 3 s from a signed 60 s, stopped in under 15 s, the setsid grandchild dead and its heartbeat stopped, no commit or greg/* branch, UNCERTAIN with remote_cancellation, quarantined, appraisal not ACCEPTED",
+   "reference": "tests/integration/test_greg_lease_governs_worker.py::test_at_the_lease_deadline_the_whole_tree_dies_and_nothing_is_committed",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "An orphaned grandchild carrying the lease token is killed",
+   "finding": "Fails on 2d0f9a38 (survives); passes",
+   "reference": "tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Wall clock jumps cannot extend the lease",
+   "finding": "Unit readings both ways; in the adapter a jump back of an hour does not let a worker that outlived a 2 s lease commit",
+   "reference": "tests/integration/test_greg_lease_governs_worker.py::test_a_wall_clock_jump_back_during_the_run_does_not_let_an_expired_worker_commit",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Fail before",
+   "finding": "All 9 tests of the first version fail on 2d0f9a38",
+   "reference": "PR body",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Every descendant dies",
+   "finding": "Only those reachable by parent link or carrying the token; a double-forked process that clears its environment escapes on hosts without bubblewrap's PID namespace",
+   "reference": "greg/workers.py _carrying docstring",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A worker never acts outside the authority it was dispatched under, and the founder sees why when the lease is too short.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Workers are stopped inside their grant",
+    "amplified_value": "No result arrives that must later be rejected"
+   },
+   {
+    "id": "A2",
+    "statement": "Orphaned descendants are reached on supervised hosts",
+    "amplified_value": "No hidden spend or writes after the run"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Tree kill is incomplete without a PID namespace or cgroup",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Stated limit; bubblewrap hosts already have the PID namespace"
+   },
+   {
+    "id": "D2",
+    "statement": "Clamping shortens signed work",
+    "severity": "low",
+    "response_type": "governance",
+    "redesigned_response": "Recorded in lease.json; the template refuses an incoherent timeout"
+   }
+  ],
+  "selected_design": "lease_plan + LeaseClock in worker.commission; kill_worker_tree in supervised_run; quarantine and remote uncertainty in the summary; template check",
+  "comparisons": {
+   "baseline": "Reject late results only",
+   "do_nothing": "Workers outlive the lease",
+   "simplest_viable_alternative": "Longer global grants",
+   "strongest_competing_architecture": "Per-worker cgroups",
+   "reversible_experiment": "Revert the commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Longer global grants",
+    "rejection_reason": "Forbidden by Decision 2",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "cgroups",
+    "rejection_reason": "Not writable here",
+    "revival_evidence": "Delegated cgroups"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for clock games, escaping descendants, silent extension and false cancellation claims.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A test run after the worker could consume the commit time",
+    "strengthening_response": "Acceptance tests are clamped to the lease less a commit reserve, and the lease is checked again right before the commit"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A wall clock set back could make the collector believe it is in time",
+    "strengthening_response": "The lesser of monotonic and wall readings governs; the appraisal still re-derives from the ledger"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A descendant that leaves the tree and scrubs its environment",
+    "mitigation": "Bubblewrap PID namespace where available; cgroups when delegated",
+    "owner": "lanes R and L",
+    "review_trigger": "A host with delegated cgroups"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "lanes R and L",
+    "rationale": "Strongest available without a namespace; stated",
+    "review_trigger": "Delegated cgroups"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Recorded and refused at the template",
+    "review_trigger": "A founder-authorized longer lease"
+   }
+  ],
+  "final_design": "Before dispatch GREG plans the worker inside its lease (run, clamp or abstain, never extend); at the deadline the whole process tree dies; the lease, read by monotonic and wall clocks, is checked again before the commit; late or lease-stopped results are quarantined, and a provider that cannot prove cancellation is UNCERTAIN.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None. Signed specs with timeouts above the lease are clamped at run time; new template calls with such a timeout are refused.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A commit made after the lease's monotonic or wall reading ended",
+  "A worker process alive after its run returned",
+  "A grant extended or created by the worker path",
+  "A lease stop of a non-inert provider recorded as certain"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "A founder decision on longer leases, #447/#433 landing, or delegated cgroups"
+}

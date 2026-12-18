@@ -297,3 +297,14 @@ def test_executable_symlink_chain_outside_the_read_roots_is_recreated_in_the_env
     assert argv.index("--symlink") > argv.index("--ro-bind") and "--unshare-net" in argv
     # A plain binary has no chain and the envelope gains no symlink.
     assert _executable_links(real, read_paths) == [] and "--symlink" not in _bubblewrap_argv("/usr/bin/bwrap", read_paths)
+
+
+def test_the_lease_token_stays_outside_the_bubblewrap_envelope():
+    """Decision 2's lease token marks a supervised child's processes for the sweep at the lease's end. Inside the
+    bubblewrap envelope the worker has its own PID namespace and dies with it, so the token is unset there: the
+    worker sees no GREG environment (job 8's leak check, tests/unit/test_greg_script_worker.py)."""
+    from greg.worker_isolation import LEASE_MARKER, _bubblewrap_argv
+    argv = _bubblewrap_argv("/usr/bin/bwrap", [])
+    assert "--unshare-pid" in argv and "--die-with-parent" in argv
+    at = argv.index("--unsetenv")
+    assert argv[at + 1] == LEASE_MARKER == "GREG_WORKER_LEASE"

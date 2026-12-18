@@ -183,8 +183,23 @@ def _no_strategy(m, b: dict, request: dict, state: str, held: bool) -> dict:
                          "mission or abandon it"}
 
 
+def _correction(m, b: dict, request: dict, state: str, held: bool) -> dict:
+    rid, step = b.get("request_id"), b.get("action_id")
+    return {"blocker": f"{step} would consume an output corrected after delivery (evidence correction "
+                       f"{b.get('cause_id')}, {b.get('class')})",
+            "why": _join(b.get("why"), state),
+            "reconsider_when": _join(b.get("reconsider"), "every tick while the mission re-observes at its cadence"),
+            "required_evidence": "a later reading of the same signed check that requalifies the output, or the "
+                                 f"input {step} consumes produced again (a later passing reading or run)",
+            "required_authority": (f"your approve of ask {rid} re-confirms the output ({_signer('DECISION')}); "
+                                   + asks.ANSWER_ONLY_RECORDS["EVIDENCE_CORRECTION"]) if rid else
+                                  _none("no ask is open for this correction; only evidence lifts it"),
+            "next_move": (f"answer {rid}: approve to let {step} consume the output, reject to keep it held"
+                          if rid else "GREG keeps re-observing; sign a new mission that re-reads the source")}
+
+
 TYPES = {"decision": _decision, "reconciliation": _reconciliation, "capability": _capability,
-         "human_work": _human_work, "outage": _outage, "no_strategy": _no_strategy}
+         "human_work": _human_work, "outage": _outage, "no_strategy": _no_strategy, "correction": _correction}
 
 
 def _unknown(m, b: dict, request: dict, state: str, held: bool) -> dict:

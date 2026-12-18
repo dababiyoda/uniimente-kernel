@@ -266,6 +266,16 @@ def _observation_appraisal(journal, settling: dict):
     return appraisal
 
 
+def _contained(journal):
+    """receipt -> the open evidence correction that impugns the measurement on it, or None (greg/corrections.py
+    ``contamination``: a failed replication on the same input, a refuted appraisal, a founder rejection, every
+    receipt that bound it, and a later reading of the same impugned content). Its settled outcomes are withheld from competence, and so from every routing,
+    calibration and disposition update that reads ``measured_outcomes``; a source that merely moved on is not
+    listed. Retained settlements are never edited: ``reconcile`` appends their invalidation, naming the cause."""
+    from greg.corrections import contamination
+    return contamination(journal)
+
+
 def measured_outcomes(journal):
     if journal is None:
         return []
@@ -281,11 +291,12 @@ def measured_outcomes(journal):
     witnesses = {r.payload["witness_id"]: r.payload for r in journal.ledger.by_type("witness")}
     observations = {}
     appraisal_of = _observation_appraisal(journal, _settling_appraisals(journal))
+    contained = _contained(journal)
     for event in journal.replay("mission.observed"):
         data = event.payload
         appraisal = appraisal_of(event)
-        if appraisal is None or not data.get("receipt"):
-            continue
+        if appraisal is None or not data.get("receipt") or contained(data["receipt"]):
+            continue    # a measurement an evidence correction impugns credits no competence until requalified
         record = journal.ledger.find(data["receipt"])
         if record is None or record.record_type != "receipt":
             continue
@@ -422,10 +433,16 @@ def reconcile(journal):
             journal.record("cognition.settled", {**outcome, "supersedes": prior.event_id if prior else None},
                            key=[identity, "revision", digest(outcome), prior.event_id if prior else None],
                            causal_parent=outcome["observation_event"])
+    contained = _contained(journal) if current else (lambda receipt: None)
     for identity, prior in current.items():
         if identity not in measured and identity not in succeeded and not prior.payload.get("invalidated"):
+            cause = contained(prior.payload.get("receipt"))
             revision = {**prior.payload, "invalidated": True, "supersedes": prior.event_id,
                         "reason": "current appraisal no longer supports competence; history retained"}
+            if cause is not None:       # contaminated: its cause chain contains a corrected measurement
+                revision.update(reason=f"evidence correction {cause['cause_id']} ({cause['cause']}) impugns the "
+                                       "measurement this outcome rests on; history retained",
+                                contaminated_by={k: cause.get(k) for k in ("cause_id", "cause", "event")})
             journal.record("cognition.settled", revision, key=[identity, "invalidate", prior.event_id], causal_parent=prior.event_id)
 
 

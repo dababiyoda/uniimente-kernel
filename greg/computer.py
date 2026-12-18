@@ -70,6 +70,121 @@ class BoundaryStop(Exception):
         self.kind, self.why = kind, why
 
 
+# Method-level consequence gate (S31.A3). browser.session never acts on the world: what it may do is read the signed
+# origins and give the disposable page local input (fill a field, pick an option, click a link). Every Playwright
+# method the action program can reach is classified here; the program reaches the page only through ``_Gated``, which
+# refuses a CONSEQUENTIAL method and any method not on the list (unknown is refused by default). A CONSEQUENTIAL method
+# runs only in a founder-approved browser.act (unit D31-C), never here. Local input can still try to send something
+# (a submit button, Enter in a form, a page script's fetch): the request gate in ``session`` refuses every request that
+# is not GET or HEAD, and every request carrying a credential the session typed, and stops at AUTHORITY_BOUNDARY.
+READ, INPUT, CONSEQUENTIAL = "read", "page_input", "consequential"
+PAGE_METHODS = {
+    "url": READ, "title": READ, "goto": READ, "inner_text": READ, "wait_for_selector": READ,
+    "wait_for_load_state": READ, "expect_download": READ, "locator": READ, "mouse": READ,
+    "fill": INPUT, "type": INPUT, "press": INPUT, "click": INPUT, "select_option": INPUT, "check": INPUT,
+    # never in browser.session: each uploads, runs code GREG did not sign, rewrites the network or re-sends a request
+    "set_input_files": CONSEQUENTIAL, "evaluate": CONSEQUENTIAL, "evaluate_handle": CONSEQUENTIAL,
+    "eval_on_selector": CONSEQUENTIAL, "eval_on_selector_all": CONSEQUENTIAL, "add_script_tag": CONSEQUENTIAL,
+    "add_init_script": CONSEQUENTIAL, "expose_function": CONSEQUENTIAL, "expose_binding": CONSEQUENTIAL,
+    "dispatch_event": CONSEQUENTIAL, "route": CONSEQUENTIAL, "unroute": CONSEQUENTIAL, "request": CONSEQUENTIAL,
+    "set_extra_http_headers": CONSEQUENTIAL, "set_content": CONSEQUENTIAL, "reload": CONSEQUENTIAL,
+    "go_back": CONSEQUENTIAL, "go_forward": CONSEQUENTIAL, "drag_and_drop": CONSEQUENTIAL, "tap": CONSEQUENTIAL,
+    "context": CONSEQUENTIAL, "keyboard": CONSEQUENTIAL, "frame_locator": CONSEQUENTIAL,
+}
+MOUSE_METHODS = {"wheel": READ, "click": INPUT, "dblclick": CONSEQUENTIAL, "down": CONSEQUENTIAL,
+                 "up": CONSEQUENTIAL, "move": CONSEQUENTIAL}
+LOCATOR_METHODS = {"all_inner_texts": READ, "set_input_files": CONSEQUENTIAL, "evaluate": CONSEQUENTIAL,
+                   "evaluate_all": CONSEQUENTIAL, "dispatch_event": CONSEQUENTIAL}
+# Every op of the action program and the page methods it may reach (``_run_step``); checked at validation.
+OP_METHODS = {
+    "goto": ("goto", "url"), "fill": ("fill",), "type": ("type",),
+    "press": ("press", "wait_for_load_state", "url"), "click": ("click", "wait_for_load_state", "url"),
+    "select": ("select_option",), "check": ("check",), "scroll": ("mouse.wheel",),
+    "wait_for": ("wait_for_selector",), "expect_text": ("inner_text",), "extract": ("inner_text",),
+    "extract_all": ("locator", "locator.all_inner_texts"), "screenshot": (), "download": ("expect_download", "click"),
+    "mouse": ("mouse.click", "wait_for_load_state"),
+}
+SAFE_METHODS = ("GET", "HEAD")
+
+
+# The action program is founder-signed (S34.A3). A typed handoff (greg/pipeline.py ``$from_action``, or a signed
+# ``bind`` edge) carries an earlier action's output, which is external content: it may fill only a declared data slot,
+# the ``value`` a fill, type, select or expect_text step types, picks or looks for, and only as a string or number.
+# The program itself (the step list, every op, selector, URL, key, coordinate, the consequential flag, the credential
+# handle, the hosts, the budget and the session name) stays a literal: substituted content can never add a step,
+# change a method, reach another host, raise the budget, pick a credential or unmark a consequence.
+PROGRAM_CAPABILITIES = ("browser.session", "computer.browser_session")
+DATA_SLOTS = {"fill": ("value",), "type": ("value",), "select": ("value",), "expect_text": ("value",)}
+SLOT_TYPES = ("string", "integer", "number")
+
+
+def _handoffs(value, path=()):
+    """(path, reference) of every inline ``$from_action`` in ``value``; a reference is data, never walked into."""
+    if isinstance(value, dict):
+        if "$from_action" in value:
+            yield path, value["$from_action"]
+            return
+        for key, item in value.items():
+            yield from _handoffs(item, path + (key,))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _handoffs(item, path + (index,))
+
+
+def program_refusals(strategy: dict) -> list[str]:
+    """Why each typed handoff into a browser.session strategy would write its action program; [] when every one fills a
+    declared data slot, or when the strategy is not a browser.session (by capability or by function)."""
+    if strategy.get("capability", strategy.get("function")) not in PROGRAM_CAPABILITIES:
+        return []
+    params = strategy.get("params") or {}
+    steps = params.get("steps") if isinstance(params, dict) else None
+    refusals = [f"bind onto {edge.get('param')!r}: a signed bind edge replaces part of browser.session's action "
+                "program; only an inline $from_action in a step's value is data" for edge in strategy.get("bind", [])]
+    for path, ref in _handoffs(params):
+        where = ".".join(str(part) for part in path) or "params"
+        step = steps[path[1]] if (len(path) == 3 and path[0] == "steps" and isinstance(steps, list)
+                                  and isinstance(path[1], int) and isinstance(steps[path[1]], dict)) else None
+        op = step.get("op") if step is not None else None
+        if not (isinstance(op, str) and path[2] in DATA_SLOTS.get(op, ())):
+            refusals.append(f"{where}: external content cannot change browser.session's action program (only the "
+                            "value of a fill, type, select or expect_text step is a data slot)")
+        elif not isinstance(ref, dict) or ref.get("type") not in SLOT_TYPES:
+            refusals.append(f"{where}: a data slot takes a string or number, never structure")
+    return refusals
+
+
+def method_class(name: str) -> str | None:
+    """READ, INPUT or CONSEQUENTIAL for a page method (``mouse.click``, ``locator.all_inner_texts`` for the nested
+    objects); None for a method the gate does not know, which it refuses."""
+    owner, _, method = name.rpartition(".")
+    table = {"": PAGE_METHODS, "mouse": MOUSE_METHODS, "locator": LOCATOR_METHODS}.get(owner)
+    return None if table is None else table.get(method)
+
+
+class _Gated:
+    """The page as the action program sees it: only allowlisted READ and INPUT methods; anything else stops the session
+    at AUTHORITY_BOUNDARY before Playwright is called. ``used`` records every method reached, for the step's evidence."""
+
+    def __init__(self, target, where: str = "", used: list | None = None):
+        self._target, self._where, self.used = target, where, [] if used is None else used
+
+    def __getattr__(self, name: str):
+        qualified = f"{self._where}.{name}" if self._where else name
+        kind = method_class(qualified)
+        if kind not in (READ, INPUT):
+            raise BoundaryStop("AUTHORITY_BOUNDARY",
+                               f"page method {qualified} is {kind or 'not on the browser.session allowlist'}: "
+                               "browser.session reads and gives local input only; acting on the world needs a "
+                               "founder-approved browser.act through the Consequence Gate")
+        self.used.append(qualified)
+        value = getattr(self._target, name)
+        if qualified == "mouse":
+            return _Gated(value, "mouse", self.used)
+        if qualified == "locator":
+            return lambda *a, **k: _Gated(value(*a, **k), "locator", self.used)
+        return value
+
+
 def chromium() -> str:
     """The Chromium ``browser.session`` launches: the founder's GREG_CHROMIUM when it names an executable (as for
     ``browser.render``), else the newest Playwright build in /opt/pw-browsers, else a system Chromium or Chrome.
@@ -131,6 +246,10 @@ def _validate(params: dict) -> tuple[str, list[dict], set[str], set[tuple[str, i
     for index, step in enumerate(steps):
         if not isinstance(step, dict) or step.get("op") not in OPS:
             raise CapabilityError(f"step {index}: op must be one of {OPS}")
+        refused = [m for m in OP_METHODS.get(step["op"], ("?",)) if method_class(m) not in (READ, INPUT)]
+        if refused:
+            raise CapabilityError(f"step {index}: op {step['op']} reaches page methods {refused} that browser.session "
+                                  "never runs")
     origins = {_origin(url)}
     for entry in params.get("also_hosts", []):
         name, _, port = str(entry).lower().rpartition(":") if ":" in str(entry) else (str(entry).lower(), "", "443")
@@ -162,17 +281,28 @@ def session(params: dict, ctx: InvocationContext) -> dict:
     trace_dir.mkdir(parents=True, exist_ok=True)
     on_challenge = params.get("on_challenge", "stop")
     trace, extracted, blocked, blocked_sockets = [], {}, {}, {}
+    writes, typed, current = [], [], {"step": 0, "op": "open"}     # the request gate's record, credentials typed
     status, boundary = "COMPLETED", None
     deadline = time.monotonic() + min(int(params.get("max_seconds", SESSION_SECONDS)), SESSION_SECONDS)
     # Chromium cannot sandbox itself as root on Linux, nor nest its own user namespace inside GREG's; reported below.
     sandboxed = not (sys.platform.startswith("linux") and os.geteuid() == 0) and not confined
 
     def allow(route):
-        if _origin(route.request.url) in origins:
-            return route.continue_()
-        target = (urllib.parse.urlsplit(route.request.url).hostname or "").lower()
-        blocked[target] = blocked.get(target, 0) + 1
-        return route.abort()
+        request = route.request
+        if _origin(request.url) not in origins:
+            target = (urllib.parse.urlsplit(request.url).hostname or "").lower()
+            blocked[target] = blocked.get(target, 0) + 1
+            return route.abort()
+        carried = _carries(request, typed)
+        if request.method not in SAFE_METHODS or carried:
+            # read-only by contract: nothing this session sends may write, and no credential it typed may leave
+            navigation = request.is_navigation_request()
+            writes.append({"step": current["step"], "op": current["op"], "method": request.method,
+                           "url": _origin_of(request.url) if carried else request.url[:300],
+                           "navigation": navigation, "carries_credential": carried,
+                           "stops": navigation or carried or current["op"] in INPUT_OPS})
+            return route.abort()
+        return route.continue_()
 
     def allow_socket(ws):
         # Not connecting is the refusal: an unconnected routed WebSocket is answered inside the browser and never
@@ -228,10 +358,22 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                                            f"step {index} ({op} {step.get('selector', '')}) is consequential: "
                                            f"{step.get('why', 'it would act on the world')}; it needs its own "
                                            "approved action through the Consequence Gate")
-                    value = _run_step(page, step, ctx, trace_dir, index, origins)
+                    current.update(step=index, op=op)
+                    gated = _Gated(page)
+                    try:
+                        value = _run_step(gated, step, ctx, trace_dir, index, origins, typed)
+                        if op in INPUT_OPS:
+                            page.wait_for_timeout(150)      # lets a request the input caused reach the gate
+                    except PlaywrightError:
+                        if _write_stop(writes, index):      # the aborted write is why the step failed
+                            raise BoundaryStop("AUTHORITY_BOUNDARY", _write_stop(writes, index)) from None
+                        raise
                     if op in ("extract", "extract_all", "download") and step.get("as"):
                         extracted[step["as"]] = value
                     trace.append(_evidence(page, trace_dir, index, step, "ok", value=value))
+                    trace[-1]["methods"] = sorted(set(gated.used))
+                    if _write_stop(writes, index):
+                        raise BoundaryStop("AUTHORITY_BOUNDARY", _write_stop(writes, index))
                     if _challenged(page):
                         trace[-1]["result"] = "challenge_detected"
                         if on_challenge != "skip":
@@ -250,6 +392,8 @@ def session(params: dict, ctx: InvocationContext) -> dict:
     result = {"session": name, "status": status, "boundary": boundary, "start_url": url,
               "final_url": trace[-1].get("url") if trace else None, "steps": trace, "extracted": extracted,
               "blocked_requests": blocked, "blocked_websockets": blocked_sockets, "allowed_hosts": sorted(hosts),
+              "refused_writes": [{k: v for k, v in w.items() if k != "stops"} for w in writes],
+              "consequence_gate": "page methods allowlisted (read, page input); only GET/HEAD leave the browser",
               "allowed_origins": sorted(f"{h}:{p}" for h, p in origins), "browser": "chromium via Playwright",
               "egress": ("relay: only the signed origins, every connection journaled" if confined
                          else "in-browser allowlist of the signed origins"),
@@ -268,7 +412,40 @@ def _challenged(page) -> bool:
     return any(marker in text for marker in CHALLENGE_MARKERS)
 
 
-def _run_step(page, step: dict, ctx: InvocationContext, trace_dir: Path, index: int, origins: set):
+INPUT_OPS = frozenset(op for op, methods in OP_METHODS.items() if any(method_class(m) == INPUT for m in methods))
+
+
+def _origin_of(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}/"
+
+
+def _carries(request, typed: list) -> bool:
+    """Whether a request carries a credential this session typed (in its URL, decoded or not, or its body)."""
+    if not typed:
+        return False
+    try:
+        body = request.post_data or ""
+    except Exception:                         # a binary body: its bytes are checked as text below
+        body = (request.post_data_buffer or b"").decode("latin-1")
+    seen = (request.url, urllib.parse.unquote_plus(request.url), body, urllib.parse.unquote_plus(body))
+    return any(secret in text for secret in typed for text in seen)
+
+
+def _write_stop(writes: list, index: int) -> str | None:
+    """Why the session stops after step ``index``: the first write it refused that a step's input caused, a write
+    navigation, or a credential leaving. None when nothing stops it."""
+    for write in writes:
+        if write["stops"] and write["step"] <= index:
+            what = "a typed credential" if write["carries_credential"] else f"a {write['method']} request"
+            return (f"step {write['step']} ({write['op']}) would send {what} to {write['url']}: browser.session is "
+                    "read-only; a submission, upload or login needs a founder-approved browser.act through the "
+                    "Consequence Gate (refused before it left the browser)")
+    return None
+
+
+def _run_step(page, step: dict, ctx: InvocationContext, trace_dir: Path, index: int, origins: set,
+              typed: list | None = None):
     op, selector = step["op"], step.get("selector")
     if op == "goto":
         target = urllib.parse.urljoin(page.url, str(step["url"]))
@@ -283,6 +460,8 @@ def _run_step(page, step: dict, ctx: InvocationContext, trace_dir: Path, index: 
             except CapabilityError as exc:
                 raise BoundaryStop("AUTHORITY_BOUNDARY", f"step {index} needs credential "
                                                          f"{step['secret']!r}: {exc}") from exc
+            if typed is not None and len(text) >= 4:      # never sent anywhere: the request gate refuses it
+                typed.append(text)
         else:
             text = str(step.get("value", ""))
         (page.fill if op == "fill" else page.type)(selector, text)

@@ -6,6 +6,7 @@
     greg founder public --key K               print the public half of your key (writes no body state)
     greg mission submit mission.json --key K  signed goal -> inbox; the body runs it
     greg status | greg decisions | greg morning
+    greg question "what is m:brief waiting on?"   read-only: answered from the ledger, every sentence cited
     greg intake --source feed://ops --channel ops < note.txt   untrusted data for the running body (never a command)
     greg decide REQUEST_ID approve|reject --key K
     greg critique EVENT_ID --verdict reject --evidence-type founder_judgment --text ... --key K
@@ -641,6 +642,10 @@ def main(argv=None) -> int:
     pq.add_argument("--build", action="store_true",
                     help="the build frontier beside the acceptance frontier: per node STRUCTURALLY_BUILT, BUILD_OPEN "
                          "or NO_PREDICATE; structural evidence moves only the build frontier, never the founder's path")
+    il = sub.add_parser("intents", help="read-only: every founder intent normalized to the ledger's fifteen fields, "
+                                         "what each record leaves unresolved, horizon gaps, and whether any intent or "
+                                         "horizon id vanished since a base commit")
+    il.add_argument("--base", help="git revision to compare with (default GREG_CONTINUITY_BASE, else HEAD)")
     tr = sub.add_parser("treasury", help="venture books: verified revenue through your waterfall (node N7); moves no money")
     trs = tr.add_subparsers(dest="treasury_cmd", required=True)
     trs.add_parser("books", help="per venture: verified revenue, obligations and reserves, reinvestable surplus, transfers")
@@ -737,6 +742,13 @@ def main(argv=None) -> int:
     fdr2.add_argument("--store", required=True, help="the seed store directory")
     fdr2.add_argument("--seed", required=True, help="the seed's sha256: address, as `greg foundry seed` printed it")
     sub.add_parser("learning", help="brief corrections per labelled brief, and every learned change kept, rejected or reverted")
+    cw = sub.add_parser("corrections", help="read-only: every delivered claim's freshness and correction state; "
+                                            "`watch` drafts an unsigned standing mission that re-reads their sources")
+    cws = cw.add_subparsers(dest="corrections_cmd")
+    cwd = cws.add_parser("watch", help="print a correction-watch MISSION draft (unsigned: sign it to run it)")
+    cwd.add_argument("--cadence", type=int, default=86400, help="seconds between re-reads (60 to 2592000)")
+    cwd.add_argument("--days", type=float, default=30.0, help="the draft's horizon in days")
+    cwd.add_argument("--mission-id", default="m:correction-watch")
     sub.add_parser("acceptance", help="read-only founder-device acceptance report from this body's own ledger")
     cd = sub.add_parser("cathedral", help="read-only: the constitution's cathedral kill condition over a window, git "
                                           "activity against founder-tier outcomes; asks, pauses and grants nothing")
@@ -750,6 +762,11 @@ def main(argv=None) -> int:
     bl = sub.add_parser("blockers", help="read-only: each open mission blocker, typed: why, when it is reconsidered, "
                                          "the evidence and authority it needs, and the next move")
     bl.add_argument("--mission", default=None, help="only this mission's blocker")
+    qu = sub.add_parser("question", help="read-only: ask GREG a question in plain words; it answers only from the "
+                                         "ledger, each sentence with the records it rests on, or says it does not "
+                                         "know (a question never becomes a mission, command or approval)")
+    qu.add_argument("words", nargs="+", help='e.g. "what is m:brief waiting on?"')
+    qu.add_argument("--json", action="store_true", help="the structured answer")
     rh = sub.add_parser("rehearse", help="credential-free rehearsal: a throwaway body and REHEARSAL key run the "
                                           "Founder's First Mission end to end, or --path for N3 then N4 then N7 "
                                           "on that one body")
@@ -1005,6 +1022,11 @@ def main(argv=None) -> int:
             else:
                 data = where(None)
             print(json.dumps(data, indent=1))
+        elif args.cmd == "intents":
+            from greg import intent_ledger
+            result = intent_ledger.check(base=args.base)
+            print(json.dumps(result, indent=1))
+            return 0 if result["ok"] else 1
         elif args.cmd == "treasury":
             from greg import venture_books
             if args.treasury_cmd == "books":
@@ -1188,6 +1210,10 @@ def main(argv=None) -> int:
             from greg import blockers
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 print(json.dumps(blockers.open_blockers(journal, home=home, mission_id=args.mission), indent=1))
+        elif args.cmd == "question":
+            from greg import questions
+            out = questions.ask(home, " ".join(args.words))
+            print(json.dumps(out, indent=1) if args.json else questions.render_text(out))
         elif args.cmd == "acceptance":
             from greg import acceptance
             return acceptance.main(home)
@@ -1353,6 +1379,18 @@ def main(argv=None) -> int:
             restart = ("launchctl kickstart gui/$(id -u)/" + service.LABEL if sys.platform == "darwin"
                        else "systemctl --user start greg-body.service")
             print(json.dumps({"cleared_stop": prior, "next": restart + "  (or start the supervisor unit)"}, indent=1))
+        elif args.cmd == "corrections":
+            from greg import corrections
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                now = corrections.now_utc()
+                if args.corrections_cmd == "watch":
+                    if not 60 <= args.cadence <= 2592000:
+                        raise SystemExit("--cadence must be between 60 and 2592000 seconds")
+                    out = corrections.watch_spec(journal, now, mission_id=args.mission_id,
+                                                 cadence_seconds=args.cadence, horizon_days=args.days)
+                else:
+                    out = {"claims": corrections.claims(journal, now)}
+                print(json.dumps(out, indent=1, default=str))
         elif args.cmd == "learning":
             from greg import improvement
             with observe(home, actor="spiffe://uniimente.internal/greg/cli") as journal:

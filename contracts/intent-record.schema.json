@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uniimente.internal/contracts/intent-record.schema.json",
+  "title": "Normalized Founder Intent Record",
+  "description": "One founder intention as greg/intent_ledger.py normalizes it from any declared record dialect (docs/intent JSON or Markdown, docs/FOUNDER_INTENT_LEDGER.md tables and field lists) to the fifteen fields of the ledger's Required Intent Record. A field the sources do not carry is listed in unresolved and never filled in. The record is lineage; it authenticates nobody and carries no authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intent_id", "fields", "provenance", "unresolved", "lifecycle_state", "forms"],
+  "$defs": {
+    "field": {
+      "enum": ["intent_id", "statement", "source_refs", "owner", "state", "binding_scope",
+               "constitutional_constraints", "success_evidence", "failure_evidence", "dependencies", "conflicts",
+               "next_review_trigger", "supersedes", "superseded_by", "implementation_refs"]
+    },
+    "value": {"type": ["string", "array", "object", "boolean", "number"]}
+  },
+  "properties": {
+    "intent_id": {"type": "string", "minLength": 1},
+    "fields": {
+      "type": "object",
+      "required": ["intent_id"],
+      "propertyNames": {"$ref": "#/$defs/field"},
+      "additionalProperties": {"$ref": "#/$defs/value"}
+    },
+    "provenance": {
+      "type": "object",
+      "description": "For each resolved field: the record path, the source key and the dialect adapter that supplied it.",
+      "propertyNames": {"$ref": "#/$defs/field"},
+      "additionalProperties": {"type": "string"}
+    },
+    "unresolved": {"type": "array", "items": {"$ref": "#/$defs/field"}, "uniqueItems": true},
+    "lifecycle_state": {
+      "description": "The ledger lifecycle state the record's state begins with, or null when it names none.",
+      "enum": ["active", "implemented", "deferred", "superseded", "prohibited", "exploratory", null]
+    },
+    "forms": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["where", "dialects"],
+        "properties": {
+          "where": {"type": "string"},
+          "dialects": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

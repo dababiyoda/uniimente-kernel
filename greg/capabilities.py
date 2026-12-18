@@ -1721,3 +1721,238 @@ for _cid, _handler, _consequence, _inputs in (
             for k in METHODS) if _handler == 'solve' else (),
         provenance={'source': 'greg/cognition/seed_path.py', 'intent': 'INTENT-2026-10-01-POLYINTELLIGENCE-SEED'}),
         _lazy('greg.cognition.seed_path', _handler))
+
+
+# -- governed capability contract and readiness ladder (directive sections 32 and 26.A3; work unit MU-B) ---------------
+#
+# Section 32: "Every connected capability should expose a governed capability contract" and "Distinguish: KNOWN
+# INSTALLED CREDENTIALLED GRANTED EXERCISED VERIFIED. Do not count raw number of tools as success." Both are
+# projections of what the body already keeps: the manifest, its availability on this host, the secret broker's handle
+# NAMES (never a value), the attachment state, the founder-signed mission light cones, the Gate receipts of missions
+# and the separate appraiser's verdicts. Nothing here records, attaches, grants or opens a secret: a rung is evidence
+# that exists, never a permission. Additive: the five Mission Control classes (classify_capability) are unchanged.
+
+READINESS = ("KNOWN", "INSTALLED", "CREDENTIALLED", "GRANTED", "EXERCISED", "VERIFIED")
+# What each rung needs, in the founder's words; shown beside the ladder so no rung reads as more than its evidence.
+READINESS_RULES = {
+    "KNOWN": "a validated manifest is in this body's capability catalog",
+    "INSTALLED": "its route runs on this host now (platform, exact binaries, call-time check): health is 'available'",
+    "CREDENTIALLED": "every credential handle it declares is held by this body's secret broker (names only; "
+                     "a capability that declares none needs none)",
+    "GRANTED": "it is ATTACHED on this body and a founder-signed mission light cone names it within its ceiling",
+    "EXERCISED": "a mission used it and the Gate retained a receipt (an executed action or a sensor reading)",
+    "VERIFIED": "a mission that used it closed and the separate appraiser recorded VERIFIED for that mission",
+}
+# Typed blocker per missing rung: kind, who must act, and the next move. It names an action; it grants none.
+READINESS_BLOCKERS = {
+    "INSTALLED": ("NOT_INSTALLED", "founder", "install what the health line names on this body, or run on a "
+                                              "platform the manifest supports"),
+    "CREDENTIALLED": ("MISSING_CREDENTIAL", "founder", "store each missing handle with `greg secret set <handle>`; "
+                                                      "the value never enters the ledger or this view"),
+    "GRANTED": ("NOT_GRANTED", "founder", "attach it (signed CAPABILITY_ATTACH) and sign a mission whose light cone "
+                                         "names it"),
+    "EXERCISED": ("NEVER_EXERCISED", "GREG", "a granted mission must use it; its Gate receipt is the evidence"),
+    "VERIFIED": ("UNVERIFIED", "GREG", "a mission that used it must close and be appraised VERIFIED by the separate "
+                                       "appraiser"),
+}
+# Section 32's field list, in its order, as the keys of one readable contract.
+CONTRACT_FIELDS = ("id", "version", "provider", "function", "permissions", "inputs", "outputs", "credentials",
+                   "targets", "network_access", "filesystem_access", "data_classes", "budget", "consequence_class",
+                   "health", "failure_state", "provenance", "tests", "limitations", "attach", "detach", "rollback",
+                   "authority_ceiling")
+SUCCESS_RUNG = "VERIFIED"
+
+
+def readiness_evidence(journal) -> dict:
+    """Fold the retained journal into the evidence the ladder reads. ``journal`` needs only ``replay(prefix)``.
+
+    cones: every founder-signed mission light cone (mission id, capability patterns, ceiling, horizon, and whether
+    a founder LIFECYCLE command ended its mission: an ended mission's cone is history, never a live grant);
+    exercised: capability id -> [(mission id, receipt hash)] from DONE actions and sensor readings with a receipt;
+    verified: mission id -> the appraisal event id of its latest VERIFIED appraisal;
+    failures: capability id -> the latest capability.state record while that state is QUARANTINED."""
+    ended = {}                                 # mission id -> ABANDONED / SUPERSEDED by a founder LIFECYCLE command
+    for e in journal.replay("mission.lifecycle"):
+        if e.payload.get("state") in ("ABANDONED", "SUPERSEDED") and e.payload.get("mission_id"):
+            ended[e.payload["mission_id"]] = e.payload["state"]
+    cones = []
+    for e in journal.replay("mission.registered"):
+        spec = e.payload.get("spec") or {}
+        cone = spec.get("light_cone") or {}
+        mid = e.payload.get("mission_id") or spec.get("mission_id")
+        cones.append({"mission_id": mid,
+                      "capabilities": [str(c) for c in cone.get("capabilities") or []],
+                      "ceiling": cone.get("max_consequence_class"), "horizon": cone.get("horizon"),
+                      "ended": ended.get(mid)})
+    exercised: dict = {}
+    for e in journal.replay("mission.action"):
+        p = e.payload
+        if p.get("status") == "DONE" and p.get("receipt") and p.get("capability"):
+            exercised.setdefault(p["capability"], []).append((p.get("mission_id"), p["receipt"]))
+    for e in journal.replay("mission.observed"):
+        p = e.payload
+        if p.get("receipt") and p.get("capability"):
+            exercised.setdefault(p["capability"], []).append((p.get("mission_id"), p["receipt"]))
+    verified = {}
+    for e in journal.replay("mission.appraised"):
+        if e.payload.get("verdict") == "VERIFIED" and e.payload.get("mission_id"):
+            verified[e.payload["mission_id"]] = e.event_id
+    latest = {}
+    for e in journal.replay("capability.state"):
+        latest[e.payload.get("capability_id")] = e.payload
+    failures = {cid: p for cid, p in latest.items() if p.get("state") == "QUARANTINED"}
+    return {"cones": cones, "exercised": exercised, "verified": verified, "failures": failures}
+
+
+def _within(consequence_class: str, ceiling) -> bool:
+    return (ceiling in CONSEQUENCE_CLASSES and consequence_class in CONSEQUENCE_CLASSES
+            and CONSEQUENCE_CLASSES.index(consequence_class) <= CONSEQUENCE_CLASSES.index(ceiling))
+
+
+def _health(manifest: CapabilityManifest, health) -> str:
+    if health is not None:
+        return str(health)
+    ok, why = manifest.available()
+    return "available" if ok else why
+
+
+def capability_readiness(manifest: CapabilityManifest, *, state: str, health: str | None = None,
+                         held_handles=(), evidence: dict | None = None) -> dict:
+    """The highest rung of READINESS this capability holds on evidence, every rung's own evidence, and a typed blocker
+    for the first rung it lacks. Rungs are cumulative: a rung counts only above every rung below it, so a capability
+    that ran once and is now detached reads CREDENTIALLED (with its EXERCISED evidence still listed, held False for
+    the ladder only because the grant beneath it lapsed). ``held_handles`` are secret NAMES; no value is read."""
+    from fnmatch import fnmatchcase
+    from greg.lightcone import _instant
+    evidence = evidence or {"cones": [], "exercised": {}, "verified": {}, "failures": {}}
+    cid = manifest.capability_id
+    health = _health(manifest, health)
+    held = set(held_handles)
+    missing = [h for h in manifest.credentials if h not in held]
+    cones = [c for c in evidence.get("cones", []) if any(fnmatchcase(cid, pat) for pat in c["capabilities"])
+             and _within(manifest.consequence_class, c["ceiling"])]
+    from provenance.digests import utc_now
+    live = []
+    for c in cones:
+        if c.get("ended"):                     # abandoned or superseded by the founder: the grant is withdrawn
+            continue
+        try:
+            if _instant(c["horizon"]) > utc_now():
+                live.append(c["mission_id"])
+        except Exception:                      # an unreadable horizon is not a live grant
+            pass
+    exercises = list(evidence.get("exercised", {}).get(cid, []))
+    used_in = sorted({m for m, _ in exercises if m})
+    verified_in = sorted(m for m in used_in if m in evidence.get("verified", {}))
+    raw = {
+        "KNOWN": (True, f"manifest {manifest.digest()[:23]} from {manifest.provider}"),
+        "INSTALLED": (health == "available", health),
+        "CREDENTIALLED": (not missing, ("no credential declared" if not manifest.credentials else
+                                        "handles held: " + ", ".join(manifest.credentials)) if not missing
+                          else "handles not held: " + ", ".join(missing)),
+        "GRANTED": (state == "ATTACHED" and bool(cones),
+                    (f"state {state}; " if state != "ATTACHED" else "ATTACHED; ")
+                    + (f"named by {len(cones)} signed light cone(s) ({', '.join(sorted({str(c['mission_id']) for c in cones})[:3])}), "
+                       f"{len(live)} live (unexpired, not ended)" if cones else "no signed light cone names it")),
+        "EXERCISED": (bool(exercises), f"{len(exercises)} receipt(s) in {len(used_in)} mission(s); latest "
+                                       f"{exercises[-1][1]}" if exercises else "no retained receipt"),
+        "VERIFIED": (bool(verified_in), "appraised VERIFIED: " + ", ".join(verified_in[:3]) if verified_in else
+                     ("no mission that used it was appraised VERIFIED" if used_in else "never used in a mission")),
+    }
+    level, rungs = None, []
+    for rung in READINESS:
+        ok, why = raw[rung]
+        counted = ok and (level == READINESS[READINESS.index(rung) - 1] if rung != "KNOWN" else True)
+        if counted:
+            level = rung
+        rungs.append({"rung": rung, "evidence_present": ok, "counted": counted, "evidence": why})
+    gap = next((r["rung"] for r in rungs if not r["counted"]), None)
+    blocker = None
+    if gap is not None:
+        kind, actor, move = READINESS_BLOCKERS[gap]
+        why = raw[gap][1]
+        if not raw[gap][0]:
+            if gap == "GRANTED" and state == "QUARANTINED":
+                failure = evidence.get("failures", {}).get(cid, {})
+                kind, move = "QUARANTINED", ("review the incident in Proof & Memory; re-attaching after recovery is "
+                                             "your signed CAPABILITY_ATTACH")
+                why = f"{why}{failure.get('why') or 'quarantined'} (incident {failure.get('incident') or 'unrecorded'})"
+        else:                                   # its own evidence exists, but a rung beneath it is missing
+            why = f"{why} (not counted while a rung below is missing)"
+        blocker = {"rung": gap, "kind": kind, "who_acts": actor, "why": why, "next_move": move}
+    return {"capability_id": cid, "readiness": level, "rungs": rungs, "blocker": blocker,
+            "grant_live_in": sorted(map(str, live)), "rule": "cumulative; each rung computed from retained evidence"}
+
+
+def readiness_summary(rows: list[dict]) -> dict:
+    """Counts per rung, never a raw tool count as success. ``success`` is how many capabilities reached VERIFIED;
+    registering more tools moves KNOWN only."""
+    at = {r: 0 for r in READINESS}
+    for row in rows:
+        at[row["readiness"]] += 1
+    at_least = {r: sum(at[x] for x in READINESS[i:]) for i, r in enumerate(READINESS)}
+    return {"at": at, "at_least": at_least, "success": at_least[SUCCESS_RUNG], "success_rung": SUCCESS_RUNG,
+            "rule": "success is capabilities VERIFIED on evidence; the number of tools known is not success"}
+
+
+def capability_limitations(manifest: CapabilityManifest, health: str) -> list[str]:
+    """What this capability cannot do or will not do, derived from its own declarations and this host. A manifest
+    that records its own limitations (provenance 'limitations') has them listed first, verbatim."""
+    own = manifest.provenance.get("limitations") if isinstance(manifest.provenance, dict) else None
+    out = [str(x) for x in (own if isinstance(own, (list, tuple)) else [own] if own else [])]
+    out.append(f"runs only on {'/'.join(manifest.platforms)}")
+    if health != "available":
+        out.append(f"unavailable on this body: {health}")
+    out.append("touches only targets starting " + repr(manifest.target_prefix))
+    out.append({"none": "no network access", "egress-allowlist": "network only to " + ", ".join(manifest.egress_allowlist),
+                "target-host-only": f"network only to the host named by '{manifest.target_from}'",
+                "signed-hosts": "network only to hosts a signed mission names"}.get(manifest.network, manifest.network))
+    out.append(f"filesystem: {manifest.filesystem}")
+    out.append(f"spends at most ${manifest.budget_ceiling_usd:g} per call" if manifest.budget_ceiling_usd
+               else "spends no money")
+    if not manifest.retry_safe:
+        out.append("not retry-safe: an unknown outcome is reconciled by the founder, never blindly retried")
+    if manifest.credentials:
+        out.append("needs credential handle(s): " + ", ".join(manifest.credentials))
+    out.append("fails as: " + ", ".join(manifest.genome().failure_modes))
+    return out
+
+
+def governed_contract(manifest: CapabilityManifest, *, state: str, health: str | None = None, held_handles=(),
+                      failure: dict | None = None) -> dict:
+    """Section 32's governed capability contract as one readable record, keyed by CONTRACT_FIELDS. Credential values
+    are never read: only the handle names the manifest declares and whether the broker holds each one."""
+    health = _health(manifest, health)
+    genome = manifest.genome()
+    held = set(held_handles)
+    if state == "QUARANTINED":
+        failure_state = {"state": "QUARANTINED", "why": (failure or {}).get("why") or "quarantined",
+                         "incident": (failure or {}).get("incident"), "since": (failure or {}).get("at")}
+    elif health != "available":
+        failure_state = {"state": "UNAVAILABLE", "why": health}
+    else:
+        failure_state = {"state": "NONE", "why": "no recorded failure; available on this body"}
+    contract = {
+        "id": manifest.capability_id, "version": manifest.version, "provider": manifest.provider,
+        "function": manifest.function,
+        "permissions": {"state": state, "filesystem": manifest.filesystem, "network": manifest.network,
+                        "target_prefix": manifest.target_prefix, "consequence_class": manifest.consequence_class,
+                        "requires_human": genome.authority.requires_human},
+        "inputs": manifest.inputs, "outputs": manifest.outputs,
+        "credentials": [{"handle": h, "held": h in held} for h in manifest.credentials],
+        "targets": manifest.target_prefix + "*",
+        "network_access": {"mode": manifest.network, "egress_allowlist": list(manifest.egress_allowlist),
+                           **({"target_from": manifest.target_from} if manifest.target_from else {})},
+        "filesystem_access": manifest.filesystem, "data_classes": list(manifest.data_classes),
+        "budget": {"ceiling_usd": manifest.budget_ceiling_usd}, "consequence_class": manifest.consequence_class,
+        "health": health, "failure_state": failure_state, "provenance": dict(manifest.provenance),
+        "tests": list(manifest.tests), "limitations": capability_limitations(manifest, health),
+        "attach": manifest.attach, "detach": manifest.detach, "rollback": manifest.rollback,
+        "authority_ceiling": {"max_consequence_class": genome.authority.max_consequence_class,
+                              "budget_ceiling_usd": genome.authority.budget_ceiling_usd,
+                              "requires_human": genome.authority.requires_human,
+                              "grants": "none: a contract describes; only a signed mission or decision authorizes"},
+    }
+    if tuple(contract) != CONTRACT_FIELDS:      # a defect in this projection, never a half contract
+        raise CapabilityError("governed contract fields drifted from CONTRACT_FIELDS")
+    return contract

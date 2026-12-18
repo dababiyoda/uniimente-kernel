@@ -75,6 +75,12 @@ GENOMES = {
     "develop_membranes": (SIMULATED, "seeded resource-sharing compartment graphs with hidden supply-failure and "
                                      "Allee-threshold contamination realisations drawn from the declared damage "
                                      "model; truth is those hidden realisations"),
+    "collective_ecology_dynamics": (SIMULATED, "seeded Bernoulli strategy-run streams over hidden niche competence "
+                                               "tables (succession, invasion, collapse, dead strategies), with seeded "
+                                               "niche sequences and outcome tapes; truth is those hidden tables and the "
+                                               "clairvoyant per-round optimum under them"),
+    "forecast_robust_median": (SIMULATED, "seeded positive series with log-space Student-t noise, spikes, level shifts "
+                                          "and trends; truth is the generator's realised continuation"),
     "crowd_weighted_vote": (SIMULATED, "simulated crowds of seeded worker types; truth is the hidden item labels"),
     "develop_repair": (SIMULATED, "simulated TARGET_FORM_001 lattices with seeded damage and controller failures"),
     "develop_repair_hybrid": (SIMULATED, "develop_repair's simulated TARGET_FORM_001 lattices (same generator) with "

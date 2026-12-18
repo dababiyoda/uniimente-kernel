@@ -2104,7 +2104,7 @@ class MissionEngine:
                                                                                              "worker.appraise")
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
-                                                                       "organ.", "foundry.")) else None,
+                                                                       "organ.", "foundry.", "market.")) else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
                                  # eligibility view for the Mind, and for the evaluator that asks it
                                  capability_registry=self.registry if manifest.capability_id.startswith("cognition.")
@@ -2951,7 +2951,16 @@ class MissionEngine:
 
     def _record_routing_outcomes(self, m: MissionState):
         """Close the routing loop: an executed strategy that did not change the world
-        lowers its capability's reliability for every future mission."""
+        lowers its capability's reliability for every future mission.
+
+        One outcome per receipted execution, corrected only by a material change. ``m.failed`` holds the latest
+        observation's wording, which moves while the blame stands (another step moves the same check part way):
+        re-recording it under the execution's fact identity raised EventError out of the tick and stopped a Body
+        (draft #435, G.G5). A new wording of the same blame is not recorded; a material change (``routing.material``:
+        the blame moves to another check, or the verdict, capability or receipt differs) is appended as a revision
+        that names the record it ``supersedes``, so a changed outcome or a later correction is never dropped."""
+        current = {(h.payload.get("mission_id"), h.payload.get("action_id"), h.payload.get("receipt")): h
+                   for h in routing.current_outcomes(self.journal) if h.payload.get("receipt")}
         for aid, reason in m.failed.items():
             if not blames_strategy(reason):
                 continue
@@ -2963,10 +2972,15 @@ class MissionEngine:
                 last = done[-1]
                 # A dispatch the founder reconciled as executed has no receipt: it is identified by its attempt.
                 which = last.get("receipt") or ["reconciled attempt", last["attempt"]]
-                self.journal.record("routing.outcome", {"mission_id": m.mission_id, "action_id": aid,
-                                                        "capability": last["capability"], "verdict": "ineffective",
-                                                        "receipt": last.get("receipt"), "reason": reason[:300]},
-                                    key=[m.mission_id, aid, which])
+                outcome = {"mission_id": m.mission_id, "action_id": aid, "capability": last["capability"],
+                           "verdict": "ineffective", "receipt": last.get("receipt"), "reason": reason[:300]}
+                prior = current.get((m.mission_id, aid, last.get("receipt")))
+                if prior is None:
+                    self.journal.record("routing.outcome", outcome, key=[m.mission_id, aid, which])
+                elif routing.material(prior.payload) != routing.material(outcome):
+                    self.journal.record(
+                        "routing.outcome", {**outcome, "supersedes": prior.event_id},
+                        key=[m.mission_id, aid, which, "revision", prior.event_id], causal_parent=prior.event_id)
 
     def _watch_while_blocked(self, m: MissionState, now: datetime) -> dict:
         """No strategy is not blindness: keep re-observing at cadence. If the world heals

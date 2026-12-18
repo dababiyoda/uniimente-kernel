@@ -129,7 +129,7 @@
   {
    "claim": "text.distinct_line_count served by sort -u | wc -l with no build",
    "tier": "sandbox_execution",
-   "reference": "tests/unit/test_greg_genesis_composition.py",
+   "reference": "tests/unit/test_greg_genesis_pipeline_composition.py",
    "finding": "ACHIEVED, builder.calls == [], ATTACHED after restart; all 6 original tests fail on 0fe656c6"
   },
   {

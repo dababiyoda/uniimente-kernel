@@ -1286,6 +1286,17 @@
    ],
    "justification": "the git calls of _git, private_clone and appraise, run as subprocess.run ran them but in their own process group registered while they run, so a closing Body's shutdown kills them (#273 re-review B), and always on PATH=/usr/bin:/bin, set here over whatever env the caller hands in (#273 re-review 2, E)",
    "pin": "39441b8798f5281f3f6ce537a7203c4d9698dc4c07dd79838551100210db34d6"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "notify_desktop",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.remote alerts --notify [--watch SECONDS]"
+   ],
+   "justification": "runs only the argv desktop_notifier builds (notify-send or osascript, found on PATH) with the alert's title, detail and action as arguments, no shell, a 15 s timeout and check=False; output is captured and only the return code is read; a person starts it with --notify",
+   "pin": "abb6b9f48a26bd65a0d7a94355c78deef1a634f655a09274396d67b94d56d110"
   }
  ],
  "known_unmediated": [
@@ -1633,6 +1644,22 @@
    "count": 1,
    "searches": "<computed>",
    "note": "the private clone with its origin removed; the env the caller builds is not read through _tracked_run, so the scan records <computed>; _tracked_run sets PATH=/usr/bin:/bin in its own pinned Popen call, so git is found only there whatever the caller passes"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "desktop_notifier",
+   "program": "notify-send",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the notify-send found first on the PATH of the person running `python -m greg.remote alerts --notify`, unconfined, as that person, with the inherited environment; it is handed the alert text as arguments"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "desktop_notifier",
+   "program": "osascript",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the osascript found first on the PATH of the person running `python -m greg.remote alerts --notify`, unconfined, as that person, with the inherited environment; it is handed the alert text as arguments"
   }
  ]
 }

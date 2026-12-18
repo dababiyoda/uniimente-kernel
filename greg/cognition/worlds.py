@@ -298,6 +298,10 @@ def reality(method: str | None, evidence: dict) -> dict | None:
             stale = bool(status in POSITIVE and measured and measured != current)
             w, why = GENOMES.get(family, (None, None))
             label, basis = admission_label(status, measured, current, stale, w, why)
+            if measured and measured != current and not stale and status not in POSITIVE:
+                # scripts/mind_status.py's rule: a negative or inconclusive verdict outlives a version bump
+                basis += (f"; measured at version {measured}, current {current}: negative or inconclusive evidence "
+                          f"persists until a re-admission replaces it")
             out = {"kind": "genome", "world": w}
         elif method in CORTEX_ENTRIES:
             record = (evidence.get("organs") or {}).get(method)

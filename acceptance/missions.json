@@ -119,6 +119,11 @@
    "note": "test_mid_execution_kill_resume also starts a Body.run driver: the greg run loop with the real fs.write or brief.engineering adapter held inside its Gate dispatch. test_the_harness_reads_the_scenarios_the_yaml_declares and test_recovery_scenario_not_run start no process."
   },
   {
+   "file": "tests/integration/test_greg_rehearse_path_process.py",
+   "starts": "Body.run driver",
+   "note": "The driver (python -m greg.rehearsal --body) runs Body.run, the greg run loop, on a body marked as a rehearsal body, with its wall and monotonic clocks moved forward by an offset the rehearsal sets; it refuses an unmarked body. The rehearsal reaches it only through signed inbox files and SIGKILLs and restarts it between N4 and N7. test_the_driver_refuses_a_body_that_is_not_a_rehearsal_body starts the driver and shows it exits before booting."
+  },
+  {
    "file": "tests/integration/test_greg_vepmc_path.py",
    "starts": "supervisord"
   },

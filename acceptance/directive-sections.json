@@ -2984,7 +2984,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I5 and C.R9 are partial: a worker can subvert the acceptance process at runtime and special-case visible frozen tests (I.G7, I.G8)"
+      "reason": "I.I5 and C.R9 are partial: provider workers' network is not confined and OS confinement needs kernel support (I.I5), and on the Genesis builder route the solution source sits in the test and the function-to-solution mapping is prewritten (C.R9). For worker orders, I.G8 is closed by founder-signed held-out cases the worker never sees (tests/unit/test_greg_held_out_acceptance.py); I.G7 is still partly open: an order judged only by frozen acceptance commands can be passed by a change that subverts the acceptance process at runtime"
      }
     },
     {
@@ -3042,7 +3042,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I3 is partial: the appraisal runs the worker's code inside the acceptance process and reads its exit code (I.G7)"
+      "reason": "I.I3 is partial: for an order judged only by frozen acceptance commands, the appraisal still runs the worker's code inside the acceptance process and reads its exit code (I.G7, partly open); an order with founder-signed held-out cases is judged by a parent that never runs the worker's code (tests/unit/test_greg_held_out_acceptance.py), which closed I.G8"
      }
     }
    ]

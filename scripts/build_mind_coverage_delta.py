@@ -1,0 +1,247 @@
+"""Build docs/collaboration/MIND-COVERAGE-2026-12-15.json and .md: the 2026-10-21 coverage record, carried forward.
+
+    python scripts/build_mind_coverage_delta.py
+
+The 2026-10-21 record (``MIND-COVERAGE-2026-10-21.json``) is frozen evidence and is not rewritten. Admissions v5 to
+v10 built genomes for the items it listed below ADMITTED, and each of those genomes says so in its own ``lineage``.
+This successor reads three things and nothing else:
+
+1. the frozen 2026-10-21 record (every item and its status then);
+2. ``GENOME_ITEMS`` below: which coverage item each later genome was built for, written by hand and checked
+   (the genome must exist in the library and its lineage must cite the 2026-10-21 record; the item must exist);
+3. ``docs/evidence/greg-mind-evidence-index.json``: each genome's current admission verdict, at its exact version.
+
+An item's new status is the higher of its 2026-10-21 status and what its mapped genomes now hold: ADMITTED when one
+is DEFAULT_FOR_GEOMETRY or NICHE_CAPABILITY at the genome's current version, BENCHMARKED when one has any frozen
+verdict. Nothing else moves: ATTACHED and EXERCISED are not re-audited here (no genome has been founder-attached; the
+record says so), and no Section 31 verdict is changed by this script. Condition 1's list of families with no
+executor is recomputed from the same map, so its remaining gap is a computed list, not a typed one.
+
+Read-only apart from the two record files. Deterministic: the same inputs give byte-identical output.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+PRIOR = ROOT / "docs" / "collaboration" / "MIND-COVERAGE-2026-10-21.json"
+INDEX = ROOT / "docs" / "evidence" / "greg-mind-evidence-index.json"
+OUT = ROOT / "docs" / "collaboration" / "MIND-COVERAGE-2026-12-15"
+DATE = "2026-12-15"
+STATUSES = ["ABSENT", "INVENTORIED", "IMPLEMENTED", "INTEGRATED", "BENCHMARKED", "ADMITTED", "ATTACHED", "EXERCISED"]
+RANK = {s: i for i, s in enumerate(STATUSES)}
+ADMITTED = ("DEFAULT_FOR_GEOMETRY", "NICHE_CAPABILITY")
+
+# genome -> (coverage items it was built for, facet note). Each genome's lineage cites the 2026-10-21 record; the
+# test checks that, and that every item id exists there.
+GENOME_ITEMS = {
+    "basal_cusum_detect": (["L1.local_sensing"], "change detection on a local signal"),
+    "basal_hamming_correct": (["L1.local_error_correction"], ""),
+    "basal_token_bucket": (["L1.rate_control"], ""),
+    "basal_nlms": (["L1.eval.small_local_learners"], "normalised LMS, one small local learner"),
+    "basal_hopfield": (["L1.eval.associative_networks", "L1.associative_microcircuits"], ""),
+    "collective_ecology_bidding": (["L2.ecological"], "PARTIAL: the bidding/niche-allocation facet only; "
+                                                      "diversity, succession and extinction have no executor"),
+    "collective_auction": (["L2.ecological"], "PARTIAL: the bidding facet; superseded"),
+    "maxsat_cpsat": (["L3.con.sat"], "MaxSAT (weighted); plain SAT is its zero-soft-clause case"),
+    "binpack_cpsat": (["L3.opt.packing"], "bin packing"),
+    "convex_qp_dual": (["L3.opt.convex"], "convex QP with a duality certificate"),
+    "reconcile_qp": (["L3.opt.convex"], "QP reconciliation"),
+    "community_louvain": (["L3.graph.community_topology"], "communities; other topology analysis not covered"),
+    "graph_betweenness_topk": (["L3.graph.centrality"], "exact top-k betweenness"),
+    "control_robust_tube": (["L3.ctl.robust"], "robust tube MPC"),
+    "search_beam": (["L3.search.beam"], ""),
+    "search_mcts": (["L3.search.mcts"], ""),
+    "search_ida_star": (["L3.search.iterative_deepening"], "IDA*"),
+    "evo_ga_factored": (["L3.evo.ga"], ""),
+    "evo_map_elites": (["L3.evo.quality_diversity"], "MAP-Elites"),
+    "evo_novelty_search": (["L3.evo.novelty"], ""),
+    "hyper_select_lowlevel": (["L3.evo.hyperheuristics"], ""),
+    "mdl_model_select": (["L3.info.mdl"], ""),
+    "game_repeated_sustain": (["L3.game.repeated"], ""),
+    "game_nash_bargaining": (["L3.game.bargaining"], ""),
+    "game_stackelberg_commit": (["L3.game.commitment"], "Stackelberg commitment"),
+    "prove_resolution": (["L3.formal.theorem_proving"], "propositional resolution proofs; no proof assistant"),
+    "formal_property_search": (["L3.formal.property_based"], ""),
+    "forecast_judgment_pool": (["L3.fc.judgmental"], ""),
+    "forecast_scenarios": (["L3.fc.scenario"], ""),
+    "develop_differentiate": (["L4.differentiation"], "role differentiation"),
+    "develop_ca_repair": (["L4.now.cellular_automata"], ""),
+    "develop_diffusion": (["L4.now.graph_diffusion"], ""),
+}
+# Section 31 condition 1's "families with no executor" (2026-10-21), each with the genomes built for it since.
+CONDITION_1_FAMILIES = {
+    "associative microcircuits/networks": ["basal_hopfield"],
+    "small local learners": ["basal_nlms"],
+    "rate control": ["basal_token_bucket"],
+    "beam/MCTS/iterative deepening": ["search_beam", "search_mcts", "search_ida_star"],
+    "GA/QD/novelty/hyperheuristics": ["evo_ga_factored", "evo_map_elites", "evo_novelty_search",
+                                      "hyper_select_lowlevel"],
+    "MDL": ["mdl_model_select"],
+    "repeated games/bargaining/commitment": ["game_repeated_sustain", "game_nash_bargaining",
+                                             "game_stackelberg_commit"],
+    "theorem proving": ["prove_resolution"],
+    "robust control": ["control_robust_tube"],
+    "centrality": ["graph_betweenness_topk"],
+    "community/topology analysis": ["community_louvain"],
+    "convex optimization": ["convex_qp_dual", "reconcile_qp"],
+    "judgmental and scenario forecasting": ["forecast_judgment_pool", "forecast_scenarios"],
+    "global workspace": ["meta_global_workspace"],
+    "active inference": ["meta_active_inference"],
+    "ecology bidding": ["collective_ecology_bidding"],
+    "differentiation": ["develop_differentiate"],
+    "cellular automata": ["develop_ca_repair"],
+    "graph diffusion": ["develop_diffusion"],
+}
+
+
+def load():
+    from greg.cognition.genomes import library
+    prior = json.loads(PRIOR.read_text(encoding="utf-8"))
+    index = json.loads(INDEX.read_text(encoding="utf-8"))["genomes"]
+    executables = library.executables()
+    return prior, index, executables
+
+
+def genome_state(name, index, executables):
+    """(rung, verdict, version, evidence) for one genome from the evidence index, or None when it has no row."""
+    row = index.get(name)
+    if row is None or name not in executables:
+        return None
+    current = executables[name].genome.version
+    verdict = row.get("status")
+    if verdict in ADMITTED and row.get("version") == current:
+        rung = "ADMITTED"
+    elif row.get("evidence"):
+        rung = "BENCHMARKED"
+    else:
+        return None
+    return {"genome": name, "rung": rung, "verdict": verdict, "version": row.get("version"),
+            "current_version": current, "evidence": row.get("evidence")}
+
+
+def build():
+    prior, index, executables = load()
+    by_item = {}
+    for name, (ids, facet) in GENOME_ITEMS.items():
+        state = genome_state(name, index, executables)
+        for item in ids:
+            by_item.setdefault(item, []).append({**(state or {"genome": name, "rung": None}), "facet": facet})
+    layers, changes = {}, []
+    for layer, L in prior["layers"].items():
+        rows = []
+        for i in L["items"]:
+            new = i["status"]
+            mapped = sorted(by_item.get(i["id"], []), key=lambda m: m["genome"])
+            for m in mapped:
+                if m["facet"].startswith("PARTIAL") or not m["rung"]:
+                    continue  # a genome that covers one facet of a broader item is recorded, never raises it
+                if RANK[m["rung"]] > RANK[new]:
+                    new = m["rung"]
+            row = {"id": i["id"], "requirement": i["requirement"], "status_2026_10_21": i["status"], "status": new}
+            if mapped:
+                row["mechanisms_since"] = mapped
+            if new != i["status"]:
+                changes.append(row)
+            rows.append(row)
+        counts = {s: sum(r["status"] == s for r in rows) for s in STATUSES}
+        layers[layer] = {"source_label": L["source_label"], "counts": {s: c for s, c in counts.items() if c},
+                         "items": rows}
+    families = []
+    for family, genomes in CONDITION_1_FAMILIES.items():
+        states = [genome_state(g, index, executables) or {"genome": g, "rung": None} for g in genomes]
+        families.append({"family": family, "executors": states,
+                         "has_executor": any(s["rung"] for s in states),
+                         "admitted": any(s["rung"] == "ADMITTED" for s in states)})
+    record = {
+        "schema": "mind-coverage-delta/1", "date": DATE, "supersedes_nothing": True,
+        "prior": "docs/collaboration/MIND-COVERAGE-2026-10-21.json",
+        "evidence_index": "docs/evidence/greg-mind-evidence-index.json",
+        "rules": [
+            "An item's status is the higher of its 2026-10-21 status and what the genomes built for it now hold.",
+            "ADMITTED only when the genome's admission verdict is DEFAULT_FOR_GEOMETRY or NICHE_CAPABILITY at its "
+            "current version; any other frozen verdict is BENCHMARKED (a refuted genome still counts as tried).",
+            "ATTACHED and EXERCISED are carried forward, not re-audited. No genome is founder-attached.",
+            "Section 31 verdicts are carried forward unchanged; condition 1's executor list is recomputed below.",
+            "A genome marked PARTIAL covers one facet of a broader item: it is recorded beside the item and never "
+            "raises its status (ecology: the bidding facet only).",
+        ],
+        "layers": layers, "changes": changes,
+        "condition_1_families": families,
+        "condition_1_still_without_executor": [f["family"] for f in families if not f["has_executor"]],
+        "condition_1_executor_not_admitted": [f["family"] for f in families
+                                              if f["has_executor"] and not f["admitted"]],
+        "section_31_carried": [{"n": c["n"], "verdict": c["verdict"]} for c in prior["section_31"]],
+    }
+    return record
+
+
+def markdown(record):
+    out = [f"# GREG Mind coverage, carried forward to {DATE}", "",
+           "Successor to [`MIND-COVERAGE-2026-10-21.md`](MIND-COVERAGE-2026-10-21.md), which is frozen and unchanged. "
+           "Built by `scripts/build_mind_coverage_delta.py` from that record, the genome library and "
+           "[the evidence index](../evidence/greg-mind-evidence-index.json); checked by "
+           "`tests/unit/test_mind_coverage_delta.py`. Machine-readable: "
+           f"[`MIND-COVERAGE-{DATE}.json`](MIND-COVERAGE-{DATE}.json).", "",
+           "This record changes no code, routing, rule or authority, and attaches nothing.", "", "## Rules", ""]
+    out += [f"- {r}" for r in record["rules"]]
+    out += ["", "## Counts by layer, then and now", "",
+            "| Layer | ABSENT | INVENTORIED | IMPLEMENTED | INTEGRATED | BENCHMARKED | ADMITTED | ATTACHED | EXERCISED |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    prior = json.loads(PRIOR.read_text(encoding="utf-8"))
+    for layer, L in record["layers"].items():
+        before = prior["layers"][layer]["counts"]
+        cells = []
+        for s in STATUSES:
+            a, b = before.get(s, 0), L["counts"].get(s, 0)
+            cells.append("" if not a and not b else (str(b) if a == b else f"{a} → {b}"))
+        out.append(f"| {layer}: {L['source_label']} | " + " | ".join(cells) + " |")
+    out += ["", f"## Items whose status moved ({len(record['changes'])})", "",
+            "| Item | Requirement | 2026-10-21 | Now | Genome (verdict, version) | Facet |", "|---|---|---|---|---|---|"]
+    for r in record["changes"]:
+        g = "; ".join(f"`{m['genome']}` ({m.get('verdict')}, {m.get('version')})" for m in r["mechanisms_since"]
+                      if m.get("rung"))
+        facet = "; ".join(m["facet"] for m in r["mechanisms_since"] if m["facet"])
+        out.append(f"| `{r['id']}` | {r['requirement'][:60]} | {r['status_2026_10_21']} | **{r['status']}** | {g} | "
+                   f"{facet} |")
+    partial = [(r, m) for L in record["layers"].values() for r in L["items"]
+               for m in r.get("mechanisms_since", []) if m["facet"].startswith("PARTIAL")]
+    out += ["", "## Recorded but not counted (one facet of a broader item)", "",
+            "| Item | Stays | Genome (verdict) | Facet |", "|---|---|---|---|"]
+    for r, m in partial:
+        out.append(f"| `{r['id']}` | {r['status']} | `{m['genome']}` ({m.get('verdict')}) | {m['facet']} |")
+    out += ["", "## Section 31, condition 1: the families that had no executor", "",
+            "| Family (2026-10-21 wording) | Executors now | Admitted |", "|---|---|---|"]
+    for f in record["condition_1_families"]:
+        ex = "; ".join(f"`{s['genome']}` {s.get('verdict') or 'no row'}" for s in f["executors"])
+        out.append(f"| {f['family']} | {ex} | {'yes' if f['admitted'] else 'no'} |")
+    still = record["condition_1_still_without_executor"]
+    out += ["", f"Still without an executor: {', '.join(still) if still else 'none of the listed families'}. "
+            f"Executed but not admitted: {', '.join(record['condition_1_executor_not_admitted']) or 'none'}.", "",
+            "## What did not move", "",
+            "- **ATTACHED: empty.** No genome is founder-attached; attaching is the founder's decision.",
+            "- **EXERCISED: carried forward, not re-audited.** No new genome is claimed to have run inside a recorded "
+            "mission.",
+            "- **Section 31 verdicts: unchanged** (" + ", ".join(f"{c['n']} {c['verdict']}"
+                                                          for c in record["section_31_carried"]) + "). Condition 1 "
+            "stays PARTLY_MET: its executor list is closed or narrowed as above, but most Layer 1, 2 and 4 "
+            "admissions are on simulated worlds, and ecology is covered only in its bidding facet.",
+            "- **Items still ABSENT or INVENTORIED** are listed in the JSON with their 2026-10-21 notes; nothing here "
+            "claims them.", ""]
+    return "\n".join(out)
+
+
+def main() -> int:
+    record = build()
+    OUT.with_suffix(".json").write_text(json.dumps(record, indent=1, sort_keys=False) + "\n", encoding="utf-8")
+    OUT.with_suffix(".md").write_text(markdown(record), encoding="utf-8")
+    print(f"{len(record['changes'])} items moved; still without executor: {record['condition_1_still_without_executor']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

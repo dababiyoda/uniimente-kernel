@@ -101,6 +101,11 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_learning_process.py",
+   "starts": "Body.run driver",
+   "note": "The driver runs Body(home).run(tick_seconds=0.1), the `greg run` loop, on the real clock, with only GitHub (greg.briefs.FETCH) replaced by the big_repo fixture; the test SIGKILLs it and starts a second driver process from the GREG home."
+  },
+  {
    "file": "tests/integration/test_greg_mission_d_body.py",
    "starts": "supervisord",
    "note": "`greg run` under supervisord with a stub executable named `codex` first on the Body's PATH, so the real CliAgentWorker codex provider runs a scripted program; every founder message is a `greg` CLI process signing with a per-test key."
@@ -136,6 +141,10 @@
    "file": "tests/integration/test_mission_a_persistent_goal.py",
    "starts": "supervisord",
    "note": "Starts supervisord with a configuration holding service.supervisord_program (which runs `greg run`) and SIGKILLs the Body three times."
+  },
+  {
+   "file": "tests/integration/test_mission_g_business_loop.py",
+   "starts": "greg run"
   },
   {
    "file": "tests/integration/test_whole_machine_trace_process.py",
@@ -826,10 +835,11 @@
     {
      "id": "G9",
      "gap": "G9. The independent appraiser does not audit the genesis chain or attach authority.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add a check 'formed_capabilities_authorized' to greg/appraisal.py. For every receipt served by a non-builtin capability, the ledger must show deficit.opened -> genesis.verified passed -> capability.registered -> capability.state ATTACHED, where the attach was either by an accepted founder command (command_digest of a verified signed CAPABILITY_ATTACH) or by a signed mission auto_attach with read_only inside the cone, all before the receipt. Test: forge an ATTACHED capability.state through registry.set_state plus a journal record with no command. Assert the separate-process appraisal verdict is REFUTED with this finding, and that the honest path stays VERIFIED."
+     "next": "Add a check 'formed_capabilities_authorized' to greg/appraisal.py. For every receipt served by a non-builtin capability, the ledger must show deficit.opened -> genesis.verified passed -> capability.registered -> capability.state ATTACHED, where the attach was either by an accepted founder command (command_digest of a verified signed CAPABILITY_ATTACH) or by a signed mission auto_attach with read_only inside the cone, all before the receipt. Test: forge an ATTACHED capability.state through registry.set_state plus a journal record with no command. Assert the separate-process appraisal verdict is REFUTED with this finding, and that the honest path stays VERIFIED.",
+     "closed_by": "greg/appraisal.py check 7 formed_capabilities_authorized, with tests/unit/test_greg_appraiser_formed_attach.py (SANDBOX): in the separate-process appraisal, honest auto-attach, founder-signed attach and cross-mission reuse stay VERIFIED; an attach journaled with a fake command, one with a forged command.accepted signed by an unenrolled key, one claimed under a real signed mission whose cone does not cover it, one with an unknown authority, and one set in memory with nothing journaled are each REFUTED with a named finding"
     },
     {
      "id": "G10",
@@ -843,18 +853,20 @@
     {
      "id": "G11",
      "gap": "G11. egregore Goal Gravity capability deficits are never routed into GREG Genesis, so a gravity goal that reaches a missing function stays DISCOVERED/goal_blocked_not_closed.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add an adapter that maps an egregore.capability_deficit record (goal_id, missing_capabilities, resume=original_goal) to a GREG mission check or strategy on the same ledger. The mission is drafted, never signed by GREG, and requires a founder signature. Test: GoalGravityLoop with missing_capabilities=('hash.sha256',). Assert the drafted mission needs founder signature. After a test-key signature, assert Genesis resolves the function, the gravity goal's deficit is marked resolved with a link to deficit.resolved, and the next gravity turn classifies the intervention instead of WAIT."
+     "next": "Add an adapter that maps an egregore.capability_deficit record (goal_id, missing_capabilities, resume=original_goal) to a GREG mission check or strategy on the same ledger. The mission is drafted, never signed by GREG, and requires a founder signature. Test: GoalGravityLoop with missing_capabilities=('hash.sha256',). Assert the drafted mission needs founder signature. After a test-key signature, assert Genesis resolves the function, the gravity goal's deficit is marked resolved with a link to deficit.resolved, and the next gravity turn classifies the intervention instead of WAIT.",
+     "closed_by": "greg/gravity_genesis.py with tests/unit/test_greg_gravity_genesis.py (SANDBOX, in-process Body, per-test key). An egregore GoalGravityLoop goal that needs hash.sha256@function WAITs and records an egregore.capability_deficit; draft_missions turns it into an unsigned, read-only, zero-budget GREG mission with no auto_attach whose signed provenance names the deficit (an unsigned copy in the inbox is not applied). After the founder signs, Genesis acquires the function and waits for the founder's CAPABILITY_ATTACH; settle does nothing before it. After the attach the egregore deficit is resolved_resume_original_goal with resolved_by linking GREG's deficit and capability: greg:deficit.resolved:<id>:<cid> when GREG wrote deficit.resolved (a draft the founder signed with auto_attach), greg:founder_attach:<id>:<cid>:<command digest> otherwise, because a founder CAPABILITY_ATTACH writes no deficit.resolved for the mission's deficit (greg/body.py, reported on #96). The next gravity turn classifies the move instead of WAIT. Ablation: without settle the goal still WAITs although GREG serves the function. Negative controls: a revoked or stopped goal, a detached capability, a check that does not sense the function, a function Genesis cannot form without a builder and a non-GREG capability are each refused; a partly formed deficit keeps its other need and settles once. Finding: hosting the unsigned egregore goal on the Body's own ledger is refused by the Body's admission check (stop_pushing, goal paused), so the egregore runtime keeps its own ledger and the adapter bridges it; the C.G11 wording 'on the same ledger' is met for GREG's side only."
     },
     {
      "id": "G12",
      "gap": "G12. Provenance for acquired binaries does not inspect the license.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "In Genesis._manifest_for, offline on Debian-like hosts, resolve the owning package (dpkg -S <binary>, dpkg-query -W version) and read /usr/share/doc/<pkg>/copyright. Record package, version, license and source; on other platforms record 'unresolved'. Test: acquired.hash.sha256.sha256sum provenance records package 'coreutils', a GPL-3 license and a version string. A binary outside any package records 'unresolved' and is still not refused."
+     "next": "In Genesis._manifest_for, offline on Debian-like hosts, resolve the owning package (dpkg -S <binary>, dpkg-query -W version) and read /usr/share/doc/<pkg>/copyright. Record package, version, license and source; on other platforms record 'unresolved'. Test: acquired.hash.sha256.sha256sum provenance records package 'coreutils', a GPL-3 license and a version string. A binary outside any package records 'unresolved' and is still not refused.",
+     "closed_by": "Genesis._binary_license (greg/genesis.py) records package, package_version and license_source beside the DEP-5 license for every acquired binary and pinned companion; the version comes from dpkg's status database as a file (greg/licensing.py installed_package_version), with no new spawn. Where no package manager answers each field is 'unresolved' and the binary is still acquired. tests/unit/test_greg_binary_package_provenance.py: sha256sum records the package dpkg itself names as its owner (coreutils on Debian, rust-coreutils on newer Ubuntu), that package's installed version and its DEP-5 license; a body without dpkg and a binary no package owns record 'unresolved'; missing, oversized, not-installed, malformed or ambiguous status data gives no version. Three metabolism mutants are caught."
     },
     {
      "id": "G13",
@@ -1461,92 +1473,99 @@
      "id": "R1",
      "obligation": "R1 Setting: the loop runs in a development-only setting, or in an expressly authorized real setting",
      "coverage": "covered",
-     "notes": "SANDBOX_VERIFIED (lowered from BODY_VERIFIED on 2026-10-15): every cited node runs the Body in-process with a test clock; no real Body process runs this loop (gap G1). 'Body' below means that in-process Body. Development-only side: a tmp GREG Body with a test founder key runs a mission with an internal_write ceiling against fixture-only offers. media_company.observed asserts operational_ratification, public_activation and authority_created are all False, and money_moved is False. The payments exercise refuses an sk_live_ key and never reads a key from the environment. The 'expressly authorized real setting' branch is not exercised; it needs a founder ruling and accounts (see gaps).",
+     "notes": "Lowered to SANDBOX_VERIFIED on 2026-10-15 because every node then cited ran the Body in-process (gap G1, closed 2026-12-15); 'Body' in the 2026-10-15 text below means that in-process Body. Development-only side: a tmp GREG Body with a test founder key runs a mission with an internal_write ceiling against fixture-only offers. media_company.observed asserts operational_ratification, public_activation and authority_created are all False, and money_moved is False. The payments exercise refuses an sk_live_ key and never reads a key from the environment. The 'expressly authorized real setting' branch is not exercised; it needs a founder ruling and accounts (see gaps). 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). The run is development-only: every party is enrolled synthetic, every match is synthetic, and the settled charge has money 'synthetic' and livemode False. The 'expressly authorized real setting' branch still needs a founder ruling and accounts (G7).",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page",
       "tests/unit/test_greg_owned_company.py::test_signed_peer_gets_actual_bytes_accepts_pinned_terms_and_feeds_memory_and_reputation",
       "tests/unit/test_foundry_systems.py::test_payments_trace_every_charge_to_delivery_and_grant_and_reconcile_to_the_cent"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R2",
      "obligation": "R2 Demand intake: a customer request or order is admitted into the loop",
      "coverage": "partial",
-     "notes": "SANDBOX_VERIFIED (lowered from BODY_VERIFIED on 2026-10-15): every cited node runs the Body in-process with a test clock; no real Body process runs this loop (gap G1). 'Body' below means that in-process Body. Body level: a peer-signed fixture order is admitted by #54 offers.fulfill through foundry.apply in a founder-signed mission. But the order is pre-signed and travels inside the founder's mission params, so no customer-initiated inbound channel reaches the Body. Independent signed buyer requests (#37 post_request) and 402 challenges (#54 agent_commerce) are tested only in the sandbox. Venture-level opportunity intake (venture.assess) is tested at Body level, but only against stand-in RailScout/WMI organs. test_real_organs was SKIPPED (no real RailScout code locally).",
+     "notes": "Lowered to SANDBOX_VERIFIED on 2026-10-15 because every node then cited ran the Body in-process (gap G1, closed 2026-12-15); 'Body' in the 2026-10-15 text below means that in-process Body. Body level: a peer-signed fixture order is admitted by #54 offers.fulfill through foundry.apply in a founder-signed mission. But the order is pre-signed and travels inside the founder's mission params, so no customer-initiated inbound channel reaches the Body. Independent signed buyer requests (#37 post_request) and 402 challenges (#54 agent_commerce) are tested only in the sandbox. Venture-level opportunity intake (venture.assess) is tested at Body level, but only against stand-in RailScout/WMI organs. test_real_organs was SKIPPED (no real RailScout code locally). 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). A buyer's signed #37 post_request is admitted by foundry.apply inside the Body (check r1a_posted, re-derived by the separate appraisal). Still partial: the signed request travels inside the founder's mission params, so no customer-initiated inbound channel reaches the Body, and intake through the real organs stays SKIPPED (G6).",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page",
       "tests/unit/test_foundry_systems.py::test_marketplace_matches_by_sealed_second_price_and_settles_only_through_verification",
       "tests/unit/test_foundry_systems.py::test_agent_commerce_sells_by_card_402_and_processor_verified_receipts",
       "tests/unit/test_greg_ventures.py::test_signed_mission_asks_first_delivers_one_memo_and_is_independently_verified",
       "tests/unit/test_greg_ventures.py::test_real_organs"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R3",
      "obligation": "R3 Eligibility: unqualified demand or suppliers are refused, with reasons",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): no eligibility refusal runs through the Body; unqualified bids, terms and payments are refused only by the components on their own (#37 award, #54 offers at UNIT_VERIFIED, CommercialLoop against a real Gate). #37 award excludes four kinds of bid: over-ceiling bids, unrevealed commitments, unrated newcomers above the newcomer ceiling, and suppliers whose standing lower bound is below the buyer's minimum. It also refuses self-dealing, unenrolled signers, forged signatures and untyped contracts. #54 offers refuses tampered signatures, divergent pinned terms, non-fixture orders and reused ids (unit). CommercialLoop refuses a payment when evidence is weak (real gate, unit). No eligibility refusal is exercised through the Body.",
+     "notes": "Partial (coverage audit 2026-10-15): through a real Body only two supplier refusals run (2026-12-15, below); unqualified demand, and the other bid, term and payment refusals, are refused only by the components on their own (#37 award, #54 offers at UNIT_VERIFIED, CommercialLoop against a real Gate). #37 award excludes four kinds of bid: over-ceiling bids, unrevealed commitments, unrated newcomers above the newcomer ceiling, and suppliers whose standing lower bound is below the buyer's minimum. It also refuses self-dealing, unenrolled signers, forged signatures and untyped contracts. #54 offers refuses tampered signatures, divergent pinned terms, non-fixture orders and reused ids (unit). CommercialLoop refuses a payment when evidence is weak (real gate, unit). 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). The #37 award refuses supplier x's bid over the buyer's ceiling ('over the buyer's ceiling'), and in cycle 2 refuses x as below the buyer's minimum standing ('below the buyer's minimum'), each reason kept in the award's Gate receipt.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_foundry_systems.py::test_marketplace_matches_by_sealed_second_price_and_settles_only_through_verification",
       "tests/unit/test_greg_owned_company.py::test_signed_terms_replay_foreign_acceptance_and_corrupt_receipt_are_refused",
       "tests/unit/test_business.py::test_weak_evidence_payment_does_not_happen",
       "tests/unit/test_business.py::test_invalid_genomes_fail_closed",
       "tests/unit/test_greg_ventures.py::test_assess_caps_the_engine_and_the_appraiser_reproduces_it"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R4",
      "obligation": "R4 Routing: admitted demand is routed to a fulfiller or offer by an explicit rule",
      "coverage": "partial",
-     "notes": "#37 routes each request to a supplier by sealed-bid Vickrey award (the cheapest eligible bid wins and is paid the second price). #50 and journeys route visitors by observed doors and freshness. No Body mission drives #37 award, although APPLY_OPS exposes it. The Body-verified owned-company loop has a single offer, so it has no routing step.",
+     "notes": "#37 routes each request to a supplier by sealed-bid Vickrey award (the cheapest eligible bid wins and is paid the second price). #50 and journeys route visitors by observed doors and freshness. Until 2026-12-15 no Body mission drove #37 award, although APPLY_OPS exposes it. The Body-verified owned-company loop has a single offer, so it has no routing step. 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). The #37 award routes r1a by sealed-bid Vickrey (commit, then reveal): y, the cheapest eligible bidder, wins and is paid 8500, asserted from the award's Gate receipt. Still partial: one market and three requests with at most two bidders; #50 and journeys routing stay sandbox-only.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_foundry_systems.py::test_marketplace_matches_by_sealed_second_price_and_settles_only_through_verification",
       "tests/unit/test_foundry_systems.py::test_rabbit_hole_routes_by_observed_doors_and_never_offers_weak_or_dark_nodes",
       "tests/unit/test_greg_community_journeys.py::test_future_or_stale_events_do_not_produce_conversion_or_routing"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R5",
      "obligation": "R5 Fulfillment: the routed fulfiller actually delivers the product",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): actual delivery is shown only on the #54 path through the in-process Body; in the cited #37 marketplace fulfillment is a signed hash with no deliverable, and CommercialLoop.deliver runs a stub executor. SANDBOX_VERIFIED (lowered from BODY_VERIFIED on 2026-10-15): every cited node runs the Body in-process with a test clock; no real Body process runs this loop (gap G1). 'Body' below means that in-process Body. Body: #54 fulfill copies the canon media assets into the deliveries store, and they are byte-identical to the #35 source. The mission check delivered==1 closes and the Body appraisal is VERIFIED. In the #37 marketplace, fulfillment is only a signed sha256 of an arbitrary string, with no deliverable. CommercialLoop.deliver crosses the gate, but its executor is a lambda stub.",
+     "notes": "Partial (coverage audit 2026-10-15): actual delivery is shown only on the #54 path (in-process Body before 2026-12-15, a real Body since, below), and the routed #37 supplier does not itself produce those bytes; in the cited #37 marketplace fulfillment is a signed hash with no deliverable, and CommercialLoop.deliver runs a stub executor. Lowered to SANDBOX_VERIFIED on 2026-10-15 because every node then cited ran the Body in-process (gap G1, closed 2026-12-15); 'Body' in the 2026-10-15 text below means that in-process Body. Body: #54 fulfill copies the canon media assets into the deliveries store, and they are byte-identical to the #35 source. The mission check delivered==1 closes and the Body appraisal is VERIFIED. In the #37 marketplace, fulfillment is only a signed sha256 of an arbitrary string, with no deliverable. CommercialLoop.deliver crosses the gate, but its executor is a lambda stub. 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). #49 assemble and #54 fulfill place the deliverable's bytes in the deliveries store (offers.inspect intact), and the routed supplier y's signed #37 delivery cites the #54 receipt hash that binds them. The bytes come from the mission's own #49/#54 steps, not from y, so the routed fulfiller only binds a delivery it did not make.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page",
       "tests/unit/test_greg_owned_company.py::test_signed_peer_gets_actual_bytes_accepts_pinned_terms_and_feeds_memory_and_reputation",
       "tests/unit/test_foundry_systems.py::test_agent_commerce_sells_by_card_402_and_processor_verified_receipts"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R6",
      "obligation": "R6 Proof: every delivery and acceptance is receipted and independently checkable; tampering is refuted",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): 'every acceptance is receipted' is not shown for the outcome bridge, which accepts a hand-built CustomerCase (UNIT_VERIFIED). SANDBOX_VERIFIED (lowered from BODY_VERIFIED on 2026-10-15): every cited node runs the Body in-process with a test clock; no real Body process runs this loop (gap G1). 'Body' below means that in-process Body. In the Body, editing 1200 to 999 in fixture-books/journal.jsonl turns the appraisal from VERIFIED to REFUTED. A re-hashed but fabricated posting makes observed() report intact False. #54 receipts are signed, and a forged receipt is rejected (sandbox). The outcome bridge requires canonical sha256 references, but it accepts a hand-built CustomerCase (unit). 2026-10-15: G1 regressions added (forged, foreign, altered, reused grants refused).",
+     "notes": "Partial (coverage audit 2026-10-15): 'every acceptance is receipted' is not shown for the outcome bridge, which accepts a hand-built CustomerCase (UNIT_VERIFIED). Lowered to SANDBOX_VERIFIED on 2026-10-15 because every node then cited ran the Body in-process (gap G1, closed 2026-12-15); 'Body' in the 2026-10-15 text below means that in-process Body. In the Body, editing 1200 to 999 in fixture-books/journal.jsonl turns the appraisal from VERIFIED to REFUTED. A re-hashed but fabricated posting makes observed() report intact False. #54 receipts are signed, and a forged receipt is rejected (sandbox). The outcome bridge requires canonical sha256 references, but it accepts a hand-built CustomerCase (unit). 2026-10-15: G1 regressions added (forged, foreign, altered, reused grants refused). 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). Every step is a Gate-executed capability with a receipt; the separate appraisal re-derives every check and returns VERIFIED; editing one line of the rail's books afterwards turns the re-appraisal REFUTED. The outcome-bridge clause is unchanged.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_foundry_systems.py::test_agent_commerce_sells_by_card_402_and_processor_verified_receipts",
       "tests/unit/test_greg_owned_company.py::test_company_revisions_require_expected_inputs_and_receipts_bind_even_hash_valid_books",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page",
       "tests/unit/test_mission_g_grants.py",
       "tests/unit/test_outcome_bridge_v1.py"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R7",
      "obligation": "R7 Quality control: an independent party (not the supplier) accepts or rejects the delivery; rejection blocks charging and is recorded",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): the rejection clause never runs through the Body; it is shown by the components on their own (#37, and #54 offers with media_company and journeys, no Body, ledger or Gate), the same standard that made G.R3 partial. #37 enforces four QC rules: the verifier must not be the supplier, the method must be one the buyer accepts, the verdict is VERIFIED or REFUTED, and a refuted match is never charged. In #54 the seller cannot confirm its own delivery, and an undeliverable order is refunded. Before 2026-10-15 the Body test exercised only the 'accept' path, and no test exercised offers.accept with verdict 'reject'. Since then, the rejection path: a signed buyer rejection is not accepted, books no revenue, records no purchase journey, lowers the offer's rating, and cannot be flipped by a later accept.",
+     "notes": "Partial (coverage audit 2026-10-15): since 2026-12-15 a rejection runs through a real Body (below), but no Body run shows a supplier's own verification refused; that, and the #54 seller self-confirmation refusal, are shown by the components on their own (#37, and #54 offers with media_company and journeys, no Body, ledger or Gate), the same standard that made G.R3 partial. #37 enforces four QC rules: the verifier must not be the supplier, the method must be one the buyer accepts, the verdict is VERIFIED or REFUTED, and a refuted match is never charged. In #54 the seller cannot confirm its own delivery, and an undeliverable order is refunded. Before 2026-10-15 the Body test exercised only the 'accept' path, and no test exercised offers.accept with verdict 'reject'. Since then, the rejection path: a signed buyer rejection is not accepted, books no revenue, records no purchase journey, lowers the offer's rating, and cannot be flipped by a later accept. 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). A verifier party other than the supplier records VERIFIED for match r1a and REFUTED for match r1b; the refuted match is never charged (the rail holds only match:r1a) and its verdict stays recorded (check r1b_refuted).",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_business.py::test_self_report_does_not_verify_customer_value",
       "tests/unit/test_foundry_systems.py::test_agent_commerce_sells_by_card_402_and_processor_verified_receipts",
       "tests/unit/test_foundry_systems.py::test_marketplace_matches_by_sealed_second_price_and_settles_only_through_verification",
@@ -1554,77 +1573,82 @@
       "tests/unit/test_greg_owned_company.py::test_reputation_deduplicates_peer_offer_not_order_ids_and_delivery_corruption_refutes",
       "tests/unit/test_greg_owned_company_rejection.py::test_a_rejected_delivery_is_never_accepted_booked_journeyed_or_rated_up"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R8",
      "obligation": "R8 Settlement state: each case moves through explicit settlement states that reconcile to the books and the processor",
      "coverage": "partial",
-     "notes": "Sandbox: match status runs awarded -> delivered -> verified/refuted -> settled. The rail records settled, declined and refunded charges, with a dispute reserve, idempotent retry and double-charge refusal, and the books reconcile to the emulator processor to the cent. Body: only a fixture consideration journal (paid False), with no state machine. settle() and business.charge cannot be reached from the Body. Probe: a forged grant dict settled a charge on the Rail, so settlement authority is checked by shape only, never against the gate's grant registry. 2026-10-15: settlement runs through the governing Gate (G1).",
+     "notes": "Sandbox: match status runs awarded -> delivered -> verified/refuted -> settled. The rail records settled, declined and refunded charges, with a dispute reserve, idempotent retry and double-charge refusal, and the books reconcile to the emulator processor to the cent. Body: only a fixture consideration journal (paid False), with no state machine. Before 2026-12-15 settle() and business.charge could not be reached from the Body. Probe: a forged grant dict settled a charge on the Rail, so settlement authority is checked by shape only, never against the gate's grant registry. 2026-10-15: settlement runs through the governing Gate (G1). 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). market.settle (financial) runs only after the founder's signed DECISION, from a separate `greg decide` process: no money moves while the ask is open, then exactly one charge of 8500 settles for the Gate's founder-approved grant, and the checks charges.match:r1a.status settled and reconciled True hold. Still partial: declined, refunded and disputed states, and settlement of more than one case, are shown only in the sandbox.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_foundry_systems.py::test_marketplace_matches_by_sealed_second_price_and_settles_only_through_verification",
       "tests/unit/test_foundry_systems.py::test_payments_trace_every_charge_to_delivery_and_grant_and_reconcile_to_the_cent",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page",
       "tests/unit/test_mission_g_grants.py"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R9",
      "obligation": "R9 Learning: outcomes change what the loop does next",
      "coverage": "partial",
-     "notes": "Real feedback in the sandbox: gamma's REFUTED day-1 job keeps it below the floor, so it is excluded from the later strict request; delta's unrevealed bid is recorded as FAILED. The #49 company loop reads its next plan from memory (continue -> revise -> kill after two hollow windows) and refuses to cycle after the kill. Accepted #54 deliveries feed reputation and the fixture journey memory (unit). The Body test asserts no learning, and #49 has no APPLY_OPS, so the Body cannot drive the company loop.",
+     "notes": "Real feedback in the sandbox: gamma's REFUTED day-1 job keeps it below the floor, so it is excluded from the later strict request; delta's unrevealed bid is recorded as FAILED. The #49 company loop reads its next plan from memory (continue -> revise -> kill after two hollow windows) and refuses to cycle after the kill. Accepted #54 deliveries feed reputation and the fixture journey memory (unit). The in-process owned-company Body test asserts no learning, and #49 has no APPLY_OPS, so the Body cannot drive the company loop. 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). Cycle 1's REFUTED verification lowers supplier x's standing, and cycle 2's strict request (min_reputation) is left unfilled with x excluded 'below the buyer's minimum', a reason kept in the award's Gate receipt. Still partial: the #49 company loop has no APPLY_OPS, so its plan_from_memory learning stays sandbox-only.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_foundry_systems.py::test_marketplace_matches_by_sealed_second_price_and_settles_only_through_verification",
       "tests/unit/test_foundry_systems.py::test_company_loop_runs_charter_to_kill_with_owned_distribution_products_finance_and_memory",
       "tests/unit/test_greg_owned_company.py::test_signed_peer_gets_actual_bytes_accepts_pinned_terms_and_feeds_memory_and_reputation",
       "tests/unit/test_business.py::test_kill_condition_blocks_new_work"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R10",
      "obligation": "R10 Synthetic customers are labelled synthetic",
      "coverage": "partial",
-     "notes": "In the owned-company lineage, orders, acceptances and receipts must carry mode 'fixture' (non-fixture orders are refused). The persona is 'Disclosed synthetic fixture' with synthetic_disclosure True. Journey events are tier 'fixture' and kept apart from 'observed' ones, and the synthetic company loop refuses observed evidence. The label word is 'fixture', not 'synthetic'. The Body run is fixture-only by construction, but no Body check reads a customer label. Unlabelled lineages: #37 parties (party:buyer and the rest), CommercialLoop's CustomerCase (buyer 'acme', no synthetic field), the #49 visitors, the #54 agent buyers, and the datamodel customers table. 2026-10-15: G2 regressions added.",
+     "notes": "In the owned-company lineage, orders, acceptances and receipts must carry mode 'fixture' (non-fixture orders are refused). The persona is 'Disclosed synthetic fixture' with synthetic_disclosure True. Journey events are tier 'fixture' and kept apart from 'observed' ones, and the synthetic company loop refuses observed evidence. The label word is 'fixture', not 'synthetic'. The Body run is fixture-only by construction, but before 2026-12-15 no Body check read a customer label. Unlabelled lineages: #37 parties (party:buyer and the rest), CommercialLoop's CustomerCase (buyer 'acme', no synthetic field), the #49 visitors, the #54 agent buyers, and the datamodel customers table. 2026-10-15: G2 regressions added. 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). Every #37 party, the buyer included, is enrolled with mode 'synthetic' and every match carries synthetic True. Still partial: the lineages named above stay unlabelled except where the G2 regressions now cover them.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_greg_community_journeys.py::test_journeys_measure_sequences_separate_tiers_and_refuse_duplicate_money",
       "tests/unit/test_greg_owned_company.py::test_company_community_counts_active_members_and_imported_fixture_behavior",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page",
       "tests/unit/test_greg_owned_company.py::test_signed_peer_gets_actual_bytes_accepts_pinned_terms_and_feeds_memory_and_reputation",
       "tests/unit/test_mission_g_synthetic_labels.py"
      ],
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R11",
      "obligation": "R11 Synthetic money is labelled synthetic",
      "coverage": "partial",
-     "notes": "SANDBOX_VERIFIED (lowered from BODY_VERIFIED on 2026-10-15): every cited node runs the Body in-process with a test clock; no real Body process runs this loop (gap G1). 'Body' below means that in-process Body. Body: the mission's finance check reads result.fixture_finance.totals.revenue from fixture-books, whose accounts are fixture_consideration and fixture_receipts, with consideration.kind 'fixture_only_no_payment' and money_moved False. Several places carry no label. The emulator rail's charges and books carry no synthetic, test-mode or livemode flag (probe: RAIL_RECORD_HAS_SYNTHETIC_FLAG False). Neither do the #37 settlement record, the #49 revenue_cents and treasury allocation, or the datamodel money and mission_ledger revenue. Probe: CommercialLoop with stub executors evaluates to CLOSED, and external_outcome_from_case then returns externally_verified=True. 2026-10-15: G2 regressions added.",
+     "notes": "Lowered to SANDBOX_VERIFIED on 2026-10-15 because every node then cited ran the Body in-process (gap G1, closed 2026-12-15); 'Body' in the 2026-10-15 text below means that in-process Body. Body: the mission's finance check reads result.fixture_finance.totals.revenue from fixture-books, whose accounts are fixture_consideration and fixture_receipts, with consideration.kind 'fixture_only_no_payment' and money_moved False. Several places carry no label. The emulator rail's charges and books carry no synthetic, test-mode or livemode flag (probe: RAIL_RECORD_HAS_SYNTHETIC_FLAG False). Neither do the #37 settlement record, the #49 revenue_cents and treasury allocation, or the datamodel money and mission_ledger revenue. Probe: CommercialLoop with stub executors evaluates to CLOSED, and external_outcome_from_case then returns externally_verified=True. 2026-10-15: G2 regressions added. 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). The settled charge carries money 'synthetic' and livemode False on the rail and in the settle receipt. Still partial: the other lineages named above.",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_foundry_systems.py::test_payments_trace_every_charge_to_delivery_and_grant_and_reconcile_to_the_cent",
       "tests/unit/test_greg_community_journeys.py::test_journeys_measure_sequences_separate_tiers_and_refuse_duplicate_money",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page",
       "tests/unit/test_greg_owned_company.py::test_signed_peer_gets_actual_bytes_accepts_pinned_terms_and_feeds_memory_and_reputation",
       "tests/unit/test_mission_g_synthetic_labels.py"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
      "id": "R12",
      "obligation": "R12 Demonstration: all eight stages in one continuous loop at one tier",
      "coverage": "partial",
-     "notes": "The closest single run is marketplace.exercise. It runs intake, eligibility, routing, hash-only fulfillment, verification, QC, settlement and learning, but it has no synthetic labels, no real deliverable, and no Body. The Body-verified owned-company run lacks routing, eligibility refusal, QC rejection, a settlement state machine and learning. No test spans all eight stages through the Body with labelled synthetic customers and money.",
+     "notes": "The closest single run is marketplace.exercise. It runs intake, eligibility, routing, hash-only fulfillment, verification, QC, settlement and learning, but it has no synthetic labels, no real deliverable, and no Body. The in-process owned-company Body run lacks routing, eligibility refusal, QC rejection, a settlement state machine and learning. Until 2026-12-15 no test spanned all eight stages through the Body with labelled synthetic customers and money. 2026-12-15 (G.G1, G.G5): BODY_VERIFIED on test_mission_g_business_loop, one founder-signed MISSION in a real `greg run` process (own OS process and ledger; per-test founder and party keys, not Alfonso's; loopback Stripe-shaped emulator with a test-mode key). This one run carries intake, eligibility, routing, fulfillment, proof, QC, settlement and learning in one continuous loop with synthetic customers and money, all at BODY_VERIFIED. Still partial: each stage keeps its own residual (R2 intake travels in the founder's mission, R5 bytes made by the mission rather than the routed supplier, R8 one settled case).",
      "tests": [
+      "tests/integration/test_mission_g_business_loop.py::test_mission_g_runs_intake_to_learning_through_a_real_body_with_founder_gated_settlement",
       "tests/unit/test_foundry_systems.py::test_marketplace_matches_by_sealed_second_price_and_settles_only_through_verification",
       "tests/unit/test_greg_owned_company.py::test_signed_body_completes_company_delivery_finance_loop_and_serves_receipted_page"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     }
    ],
@@ -1632,10 +1656,11 @@
     {
      "id": "G1",
      "gap": "No Mission G loop runs through a real Body: no founder-signed mission drives intake, eligibility, routing, fulfillment, proof, QC, settlement and learning end to end, and settlement (a financial consequence) cannot be reached from the Body",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add tests/integration/test_mission_g_business_loop.py. Start with make_body plus a founder-signed MISSION whose strategies call foundry.apply on #37 in this order: open_market, enroll (one buyer, three suppliers and one verifier, all with synthetic labels), post_request, commit_bid/reveal_bid, award, deliver, verify. deliver must carry delivery_receipt = sha256 of #54/#35 bytes actually placed in the deliveries store. For the settlement stage, add a gate-executed financial capability. It runs marketplace.settle against payments.start_emulator on loopback, and because consequence_class is financial it requires_human, so the test must drop a signed DECISION approve. Assert all of the following. (1) The Body appraisal is VERIFIED. (2) The journal holds decision.requested for the settlement action, and settlement ran only after the approval. (3) A REFUTED match produces no charge. (4) The refuted supplier is excluded from a second request in a later tick (learning). (5) Every party, match, charge and book line carries a synthetic label. (6) Editing the rail books makes the appraisal REFUTED."
+     "next": "Add tests/integration/test_mission_g_business_loop.py. Start with make_body plus a founder-signed MISSION whose strategies call foundry.apply on #37 in this order: open_market, enroll (one buyer, three suppliers and one verifier, all with synthetic labels), post_request, commit_bid/reveal_bid, award, deliver, verify. deliver must carry delivery_receipt = sha256 of #54/#35 bytes actually placed in the deliveries store. For the settlement stage, add a gate-executed financial capability. It runs marketplace.settle against payments.start_emulator on loopback, and because consequence_class is financial it requires_human, so the test must drop a signed DECISION approve. Assert all of the following. (1) The Body appraisal is VERIFIED. (2) The journal holds decision.requested for the settlement action, and settlement ran only after the approval. (3) A REFUTED match produces no charge. (4) The refuted supplier is excluded from a second request in a later tick (learning). (5) Every party, match, charge and book line carries a synthetic label. (6) Editing the rail books makes the appraisal REFUTED.",
+     "closed_by": "91eaf2d1 (G.G1): tests/integration/test_mission_g_business_loop.py runs a founder-signed mission in a real `greg run` process through #37 intake, eligibility (over-ceiling bid excluded), routing (Vickrey award), fulfillment (delivery_receipt is the #54 receipt of bytes in the deliveries store), independent verification (one VERIFIED, one REFUTED) and settlement by the financial market.settle capability, which asks the founder and charges the loopback emulator only for the Gate's founder-approved dispatch. Asserted: appraisal VERIFIED; decision.requested before any money, one charge after approve; the refuted match uncharged; the refuted supplier excluded later; synthetic labels and livemode False; editing the rail books makes the appraisal REFUTED. Emulator money and test keys only; real Stripe test mode and live money stay G7"
     },
     {
      "id": "G2",
@@ -1667,10 +1692,11 @@
     {
      "id": "G5",
      "gap": "Routing and learning are never exercised inside the Body, and #49 CompanyLoop has no APPLY_OPS, so the Body cannot run a cycle or consume next_plan",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Body standing-mission test. Cycle 1 drives a #37 award and verify that ends REFUTED for supplier X. On the next cadence tick, the mission reposts a request with min_reputation, and the test asserts that award excludes X with a 'below the buyer's minimum' reason recorded in the journal. Alternatively, expose a gate-executed #49 cycle and assert that the next mission's plan action equals company_loop.plan_from_memory's output."
+     "next": "Body standing-mission test. Cycle 1 drives a #37 award and verify that ends REFUTED for supplier X. On the next cadence tick, the mission reposts a request with min_reputation, and the test asserts that award excludes X with a 'below the buyer's minimum' reason recorded in the journal. Alternatively, expose a gate-executed #49 cycle and assert that the next mission's plan action equals company_loop.plan_from_memory's output.",
+     "closed_by": "91eaf2d1 (G.G5, first alternative): in the same Body run, cycle 1's REFUTED verification lowers supplier x's standing; a later request with min_reputation is awarded with x excluded 'below the buyer's minimum' in the award receipt, checked by the market.view sensor. Routing outcomes are recorded once per action inside the Body (missions.py fix, tests/unit/test_greg_routing_outcome_once.py). The #49 CompanyLoop alternative (APPLY_OPS) was not built; #49 learning stays sandbox-only (R9)"
     },
     {
      "id": "G6",
@@ -1838,7 +1864,9 @@
       "tests/unit/test_shared_durable_boundary.py::test_outbox_uncertain_dispatch_never_retried",
       "tests/unit/test_shared_durable_boundary.py::test_valid_preexisting_grant_and_uncertain_retry",
       "tests/unit/test_shared_durable_boundary.py::test_workflow_checkpoint_failure_cannot_repeat_effect",
-      "tests/unit/test_shared_durable_boundary.py::test_workflow_identity_cannot_restart_from_zero"
+      "tests/unit/test_shared_durable_boundary.py::test_workflow_identity_cannot_restart_from_zero",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_closure_over_an_unsettled_dispatch_claim_is_refuted",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_reconciliation_recorded_against_the_founders_signed_answer_is_refuted"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1872,7 +1900,9 @@
       "tests/unit/test_greg_workers.py::test_unknown_reported_zero_and_overcap_spend_remain_distinct",
       "tests/unit/test_shared_durable_boundary.py::test_interruption_is_reconciliation_not_redispatch",
       "tests/unit/test_shared_durable_boundary.py::test_unknown_append_ack_requires_reopen",
-      "tests/unit/test_shared_durable_boundary.py::test_valid_preexisting_grant_and_uncertain_retry"
+      "tests/unit/test_shared_durable_boundary.py::test_valid_preexisting_grant_and_uncertain_retry",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_metered_settlement_booked_at_zero_is_refuted",
+      "tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_claim_settled_by_the_founders_matching_answer_stays_verified"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1935,11 +1965,11 @@
     },
     {
      "id": "G7",
-     "gap": "G7 Runtime services other than the Body host: the appraiser, the console and remote channel and the Genesis builder are now interrupted in a real Body process (2026-10-16). Not done: the anchor (TSA) call, whose retry bound under interruption is not shown, and the supervisor itself. Appraiser residual fixed 2026-12-15 (claude/appraiser-backoff-20261215): one appraiser run that gives no verdict ends that tick's appraisals, and each retry waits a back-off doubling from 300 s, read from the ledger so a restart keeps it; a hung appraiser now holds the loop for at most one 120 s run per tick (tests/unit/test_greg_appraisal_loop_bound.py, tests/integration/test_greg_appraiser_kill_process.py). Residual: a builder that itself fails is settled at $0.",
+     "gap": "G7 Runtime services other than the Body host: the appraiser, the console and remote channel and the Genesis builder are now interrupted in a real Body process (2026-10-16). The anchor (TSA) call is interrupted in a real Body process too (2026-12-16, #455): the whole exchange is bounded by anchor.TIMEOUT_SECONDS of wall-clock time (it had been bounded per socket read only, so a dripping TSA held the loop); a dripping TSA, one SIGKILLed mid-response and the Body SIGKILLed mid-call each leave no proof.anchored without a verified token, a failure is recorded once, the next query waits interval_minutes and missions keep running (tests/unit/test_greg_anchor_deadline.py, tests/integration/test_greg_anchor_interrupt_process.py). Not done: the supervisor itself. Appraiser residual fixed 2026-12-15 (#379): one appraiser run that gives no verdict after holding the loop 10 s or more ends that tick's appraisals, and each retry waits a back-off doubling from 300 s, read from the ledger so a restart keeps it; a hung appraiser now holds the loop for at most one 120 s run per tick (tests/unit/test_greg_appraisal_loop_bound.py, tests/integration/test_greg_appraiser_kill_process.py). Residual: a builder that itself fails is settled at $0.",
      "state": "OPEN",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Anchor: interrupt anchor.anchor_once in a real Body process against a local test TSA configured by an ANCHOR_CONFIGURE signed with the test key (a TSA that hangs, one killed mid-response, the Body SIGKILLed mid-call); assert proof.anchor_failed is recorded, the next try waits interval_minutes, missions keep running, and no proof.anchored is recorded without a verified token."
+     "next": "Supervisor: interrupt the process that supervises the Body (launchd or systemd unit, or the founder installer's keep-alive) in a real run; assert the Body is restarted, its heartbeat and ledger head continue, and no in-flight action is repeated."
     },
     {
      "id": "G8",
@@ -1978,7 +2008,8 @@
     {
      "id": "G12",
      "gap": "G12 The separate appraiser re-derives spend from DONE actions only (greg/appraisal.py, approval_boundaries_honored): it does not count a metered RECONCILED_NOT_EXECUTED booking (an interrupted worker.commission's signed cap) or UNCERTAIN reservations, so it does not independently verify the booking of an interrupted paid run, re-admits later actions against less spend than the engine committed, and would not refute an engine that booked $0.00 for such a run.",
-     "state": "OPEN",
+     "state": "CLOSED",
+     "closed_by": "greg/appraisal.py: committed spend is re-derived from every mission.action in ledger order (an UNCERTAIN reserves its signed strategy cost until a record of the same dispatch settles it; an unreceipted settlement books that cap when reconciled executed, or when its capability is metered per greg.missions.METERED_SPEND judged from the manifest retained before it and no signed standing proof makes it inert; otherwise nothing); a differing booking or reservation fails the new required check spend_rederived, and every DONE is re-admitted to the cone against booked plus reserved spend. Tests: tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_metered_settlement_booked_at_zero_is_refuted (an engine mutant booking the metered settlement at $0.00: VERIFIED on 6cc647ac, REFUTED now) and ::test_the_honest_metered_booking_stays_verified_and_its_cap_counts_as_spend; the H.G4 run (tests/integration/test_greg_worker_midflight_kill.py) stays VERIFIED. Stated limit: a DONE with its receipt books the adapter's recorded figure; the appraiser does not re-read the provider's reported spend from the receipt output.",
      "buildable_now": true,
      "dependency": "none",
      "next": "In greg/appraisal.py re-derive committed spend from every mission.action in ledger order: an UNCERTAIN reserves the signed strategy cost until its settlement; a settlement of a metered capability (greg.missions.METERED_SPEND, judged from the manifest registered before it) books that cap; compare with each record's cost_usd and refute a closure whose booking differs. Test: a journal whose metered settlement records cost_usd 0.0 is REFUTED, and the H.G4 run stays VERIFIED."
@@ -1995,7 +2026,8 @@
     {
      "id": "G14",
      "gap": "G14 The separate appraiser does not check that every consequential dispatch claim in a closure's window is settled (a receipt, or a reconciliation answer naming its grant). Under two mutants of the recovery path it returned VERIFIED for closures that left a claim unsettled; only the recovery harness's own judge caught them.",
-     "state": "OPEN",
+     "state": "CLOSED",
+     "closed_by": "greg/appraisal.py: new required check dispatch_claims_settled. Every Gate dispatch claim in the closure window under a grant of this mission (authority_ref is its signed digest), other than a free read-only one, needs a receipt for its grant or a later action record naming its grant: a founder reconciliation recording exactly what the founder signed (reconcile_executed as DONE, reconcile_not_executed as RECONCILED_NOT_EXECUTED) for a RECONCILIATION request naming that grant, the DECISION re-verified; or a standing reconciliation carrying the signed mandate and a holding proof. Tests (engine mutants; the appraiser is the real separate process): tests/unit/test_greg_appraiser_spend_and_claims.py::test_a_closure_over_an_unsettled_dispatch_claim_is_refuted (MissionEngine._recover_dispatch disabled) and ::test_a_reconciliation_recorded_against_the_founders_signed_answer_is_refuted (reconcile_executed recorded as not executed), both VERIFIED on 6cc647ac and REFUTED now; control ::test_a_claim_settled_by_the_founders_matching_answer_stays_verified. The exact two mutants of the original refutation were not recorded; these are rebuilt from the harness judge's unsettled_claims and blind_retries conditions. Stated limit: a standing reconciliation's proof is read as recorded, not re-derived from the workspace.",
      "buildable_now": true,
      "dependency": "none",
      "next": "Refute such a closure in greg/appraisal.py (excluding free read-only claims), and require the recorded settlement to match the founder's signed answer (a reconcile_executed recorded as not executed must be refuted); pin it with unit tests built from those mutants."
@@ -2251,7 +2283,7 @@
      "id": "J1",
      "obligation": "J1 (sentence 1, first clause, 'improvement' branch): the earlier improvement is VERIFIED before any later task uses it, and it is retained as durable institutional state rather than process memory, so it survives process death.",
      "coverage": "covered",
-     "notes": "What runs end to end: a real Body with founder-signed MISSION, DECISION and CRITIQUE messages and real ledger replay. A candidate is retained only on strictly fewer errors over 3 distinct later briefs. Ties, losses, relabelled training briefs, two-brief evidence, founder claims not reproduced by independent observation, and gains bought with extra API calls are all rejected. Retained and reverted state is rebuilt from the ledger after a clean restart and after SIGKILL of a forked child Body. heldout-independence proves that fitting, retention and monitoring use disjoint brief sets. A mutation record exists at tests/evidence/greg-product/learning-heldout-independence-mutation.json. Limits: the founder key is a test key, GitHub is a fixture, and the founder labels are scripted by the test.",
+     "notes": "What runs end to end: a real Body with founder-signed MISSION, DECISION and CRITIQUE messages and real ledger replay. A candidate is retained only on strictly fewer errors over 3 distinct later briefs. Ties, losses, relabelled training briefs, two-brief evidence, founder claims not reproduced by independent observation, and gains bought with extra API calls are all rejected. Retained and reverted state is rebuilt from the ledger after a clean restart and after SIGKILL of a forked child Body. heldout-independence proves that fitting, retention and monitoring use disjoint brief sets. A mutation record exists at tests/evidence/greg-product/learning-heldout-independence-mutation.json. Limits: the founder key is a test key, GitHub is a fixture, and the founder labels are scripted by the test. BODY tier (2026-12-15, J.G10): tests/integration/test_greg_learning_process.py::test_learning_retained_in_a_killed_body_process_measurably_improves_a_later_brief drives the acquisition lever on a running Body.run driver process (the `greg run` loop, real clock): four founder-signed one-off brief missions, one signed failure CRITIQUE verified by the engine's own observation, retention on 3 held-out briefs inside the process, SIGKILL, then a second process rebuilt from the GREG home alone runs the retained policy on a fifth signed brief that the separate-process appraiser VERIFIED. GitHub is still the fixture.",
      "tests": [
       "tests/unit/test_greg_learning_gate.py::test_a_correction_becomes_a_change_that_is_kept_only_after_it_wins_on_later_briefs",
       "tests/unit/test_greg_learning_gate.py::test_a_change_that_does_not_win_on_later_briefs_is_rejected_and_the_rejection_is_kept",
@@ -2265,9 +2297,10 @@
       "tests/unit/test_greg_improvement_attacks.py::test_retained_learning_survives_death_and_reverted_learning_stays_reverted",
       "tests/unit/test_greg_improvement_attacks.py::test_learning_done_inside_a_killed_process_survives_and_a_revert_in_a_killed_process_stays",
       "tests/unit/test_greg_improvement_attacks.py",
-      "tests/unit/test_greg_learning_heldout_independence.py"
+      "tests/unit/test_greg_learning_heldout_independence.py",
+      "tests/integration/test_greg_learning_process.py::test_learning_retained_in_a_killed_body_process_measurably_improves_a_later_brief"
      ],
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
     },
     {
@@ -2287,13 +2320,14 @@
      "id": "J2",
      "obligation": "J2 (sentence 1, core obligation): a LATER, RELATED, distinct task is MEASURABLY improved by the earlier verified improvement, with a quantified metric against the unimproved baseline.",
      "coverage": "partial",
-     "notes": "Measured gains at sandbox level. (a) Attention lever: improvement.report gives 1.0 corrections per brief over 4 baseline briefs and 0.0 on the 1 post-retention brief, with no new approval request and verify_delivery passing. (b) Acquisition lever: on held-out briefs the current policy has 6 errors and the candidate 0. After process death, the later brief reaches the failing ready PR acme/big#99 that the baseline never read, at the identical ceiling of 11 API calls. (c) A NEW one-off brief mission runs in a Body rebuilt after SIGKILL, uses the learned policy, and is appraised VERIFIED. (d) Spider-Web routing: mission 2 routes around a capability that failed in mission 1, so the flaky adapter is called once in total and not again (calls == ['flaky']). Limits: (1) the 'later related task' is either a later run of the same daily mission or a one-off brief over the SAME repo and the same keys (DRAFT acme/kernel#5, acme/big#99), so generalization to new inputs is untested; (2) only 1 post-retention brief is scored in the report; (3) the one-off transfer brief is not scored with improvement.errors; (4) the attention metric is scored against labels the test itself supplies; only the acquisition lever has an independent ground truth (exhaustive fixture observation); (5) learned cognitive routing is UNIT_VERIFIED only: the reorder is driven by a hand-trained CompetenceLedger and shows no task gain (pigeonhole(5) is decided either way), and the Body-projected memory is only exercised in",
+     "notes": "Measured gains at sandbox level. (a) Attention lever: improvement.report gives 1.0 corrections per brief over 4 baseline briefs and 0.0 on the 1 post-retention brief, with no new approval request and verify_delivery passing. (b) Acquisition lever: on held-out briefs the current policy has 6 errors and the candidate 0. After process death, the later brief reaches the failing ready PR acme/big#99 that the baseline never read, at the identical ceiling of 11 API calls. (c) A NEW one-off brief mission runs in a Body rebuilt after SIGKILL, uses the learned policy, and is appraised VERIFIED. (d) Spider-Web routing: mission 2 routes around a capability that failed in mission 1, so the flaky adapter is called once in total and not again (calls == ['flaky']). Limits: (1) the 'later related task' is either a later run of the same daily mission or a one-off brief over the SAME repo and the same keys (DRAFT acme/kernel#5, acme/big#99), so generalization to new inputs is untested; (2) only 1 post-retention brief is scored in the report; (3) the one-off transfer brief is not scored with improvement.errors; (4) the attention metric is scored against labels the test itself supplies; only the acquisition lever has an independent ground truth (exhaustive fixture observation); (5) learned cognitive routing is UNIT_VERIFIED only: the reorder is driven by a hand-trained CompetenceLedger and shows no task gain (pigeonhole(5) is decided either way), and the Body-projected memory is only exercised in Body-process evidence (2026-12-15, J.G10, cited but J2's tier unchanged): on the fifth brief, in a process started after SIGKILL, the retained arm scores missed_failing_ready 0 / unknown_ready_checks 0 and the replaced-policy shadow recorded by the same action scores 1 / 1, both at 11 API calls.",
      "tests": [
       "tests/unit/test_greg_learning_gate.py::test_a_correction_becomes_a_change_that_is_kept_only_after_it_wins_on_later_briefs",
       "tests/unit/test_greg_improvement_attacks.py::test_a_verified_failure_claim_teaches_ready_first_checks_and_it_survives_process_death",
       "tests/unit/test_greg_improvement_attacks.py::test_learning_done_inside_a_killed_process_survives_and_a_revert_in_a_killed_process_stays",
       "tests/unit/test_greg_spiderweb.py::test_routing_learns_from_one_missions_failure_for_the_next_mission",
       "tests/integration/test_greg_learned_routing.py",
+      "tests/integration/test_greg_learning_process.py::test_learning_retained_in_a_killed_body_process_measurably_improves_a_later_brief",
       "tests/unit/test_greg_learning_gain_ablation.py::test_after_retention_every_later_brief_beats_the_replaced_acquisition_and_the_comparison_is_kept"
      ],
      "tier": "SANDBOX_VERIFIED",
@@ -2373,11 +2407,12 @@
     },
     {
      "id": "G5",
-     "gap": "G5: Goal Gravity retention compounding is a registry-name effect with a stub executor (egregore/retention.py; test_goal_gravity and test_goal_gravity_acceptance). The retained capability is never executed for the later goal.",
-     "state": "OPEN",
+     "gap": "G5 (narrowed 2026-12-15): the egregore loop now EXECUTES a retained capability for a later goal, but not on a GREG body mission. A body-hosted Goal Gravity loop takes no executor, so the retained procedure runs only through the egregore loop's own ConsequenceGate; no GREG mission (greg/goal_gravity.py) invokes a capability retained by egregore/retained_procedures.py, and in declared-move mode model calls and estimated cost are 0 in every arm, so they measure nothing. Built so far: tests/unit/test_goal_gravity_retention_dividend.py (SANDBOX, egregore loop + ConsequenceGate on one EvidenceLedger): retention now registers a capability only with an executable procedure whose acceptance cases run and pass (re-run on every hydration, so an edited record is never executed); the later goal's move runs that procedure on its own input through the Gate (receipt holds the brief rendered for 'drones', a topic no acceptance case contained). Same signals and ResourceGovernor: retained arm executes on turn 1 with 0 deficit records; genome withheld: no execution in 3 turns and 3 deficit records; registry row without a procedure: the move is attempted once and the retained executor refuses at dispatch (outcome unknown, 1 reconciliation ask). Founder asks 0/0/1; model calls and cost 0 in every arm.",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "On the M2c canonical path, where the egregore loop drives GREG missions on one ledger, make retention register a capability whose acceptance_tests actually run, and have the later goal's move invoke it through the Consequence Gate and the GREG mission path. Test the later goal with and without retention on two ledgers: same signals, same ResourceGovernor. Measure turns-to-first-executed-move, model calls, estimated cost and founder asks; assert the retention arm is strictly lower and that the gap disappears when the genome is withheld. Replace the 'missing_capabilities emptied' assertion with these task measures."
+     "next": "Have a GREG body mission consume an egregore-retained capability: register the accepted procedure (egregore/retained_procedures.py ProceduralRetention.accepted()) as a GREG capability under its retained envelope, let the later GOAL's mission step call it through the Body's Gate, and repeat tests/unit/test_goal_gravity_retention_dividend.py's three arms (retained, withheld, row-only) on two Body homes. With a standing cognition runtime attached, measure model calls and estimated cost as well.",
+     "closed_by": "tests/integration/test_greg_retained_capability_process.py (BODY_VERIFIED, Body.run driver, per-test key) with tests/unit/test_greg_goal_retention_registered.py (SANDBOX). On a GREG body, Goal Gravity retention (egregore/retained_procedures.py, beside the unchanged, freeze-hashed egregore/retention.py) now records a 'registered' implementation: a reference to the capability Genesis formed and qualified in GREG's one registry (capability id, manifest digest, source pin, the passing genesis.verified it qualified on), retained only after the goal's own mission is appraised VERIFIED by the separate appraiser, accepted only while that capability is attached, pinned and qualified; retention registers and runs nothing itself (no parallel registry). Process 1: mission A opens a deficit, Genesis builds twice (WRONG then GOOD), the frozen oracle qualifies it, auto_attach attaches it, A is appraised VERIFIED and the goal retains it under its read_only envelope; the goal is then revoked by a signed GOAL_CONTROL and the process is SIGKILLed. Process 2 (restart): the retention is still accepted, the revoked goal stays revoked, and a later goal's mission B on a different document is served by executing the retained implementation (receipt observed 3, appraised VERIFIED) with 0 deficits, 0 builder calls, $0 build spend, 0 qualification cases, 0 founder interventions. Ablations on the same scenario: withheld (fresh home, no build budget): not achieved, 1 deficit, escalated to the founder; row-only (retention row kept, implementation source changed): quarantined at restart, no longer accepted, escalated; construction (fresh home, budget 1.0): achieved with 2 builder calls, $0.10 and 12 qualification cases. Time to verified completion is about equal in every arm (~3 s) because the builder is a static stub; model calls are 0 in every arm for the same reason, so builder calls are the construction measure. The causal retained mechanism is the registry-held implementation; the retention record is accept-gated lineage, so deleting only that record while the capability stays attached would not remove the gain. Composes with draft #367: this scenario uses mission auto_attach, where Genesis itself records deficit.resolved; #367 covers the founder-attach variant."
     },
     {
      "id": "G6",
@@ -2400,10 +2435,11 @@
     {
      "id": "G8",
      "gap": "G8: the learned cognitive-routing gain is unproven. The reorder is tested with a hand-trained CompetenceLedger and shows no outcome difference.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Z3 and OR-Tools are installed; the tests ran. In a Body, run several signed cognition.solve missions with routing='shadow' on pigeonhole(10, 1.0), where Z3 times out and CP-SAT decides, so learned_routing.ledger(body.journal) settles real claims. Then submit a later related signed mission (a different pigeonhole size or bay problem) with routing='learned' and a static control with routing='static' under the same budget. Assert the learned mission's lead engine decides within budget (feasible False, appraised VERIFIED, lower latency or no lead-engine TIMEOUT) while the static lead returns TIMEOUT or INCONCLUSIVE. Assert also that the gain disappears when the memory is withheld."
+     "next": "Z3 and OR-Tools are installed; the tests ran. In a Body, run several signed cognition.solve missions with routing='shadow' on pigeonhole(10, 1.0), where Z3 times out and CP-SAT decides, so learned_routing.ledger(body.journal) settles real claims. Then submit a later related signed mission (a different pigeonhole size or bay problem) with routing='learned' and a static control with routing='static' under the same budget. Assert the learned mission's lead engine decides within budget (feasible False, appraised VERIFIED, lower latency or no lead-engine TIMEOUT) while the static lead returns TIMEOUT or INCONCLUSIVE. Assert also that the gain disappears when the memory is withheld.",
+     "closed_by": "tests/integration/test_greg_learned_routing_gain.py (SANDBOX, in-process Body, per-test founder key, real Z3 and CP-SAT in the bounded worker): the routing memory is settled only from founder-signed missions on the Body: 5 shadow cognition.solve missions, where the fixed Z3 lead returns TIMEOUT (5 observed_failure claims), and 5 missions pinning cognition.cortex.optimization.cpsat, appraised VERIFIED (5 verified_success claims). A later related mission (a constraint order and problem id no training mission asked, the same signed budget) then runs learned on that Body: CP-SAT leads, decides feasible False, ACHIEVED and appraised VERIFIED, with the routing summary naming the memory's estimates. The static control on the same Body and the same learned mission on a fresh Body with no settled claims both lead with Z3, whose own verdict is TIMEOUT on every attempt, and neither closes. The assertions read only the Body's records (lead engine, its verdict, mission state, appraisal), not latency. Host speed: before any mission the test calibrates the instance (8 to 10 crews in 7 bays) and the signed budget (6.0 s down to 0.43 s) from the engines' own pinned verdicts in GREG's worker: Z3 must return no decision on the later and every shadow question at 1.15x the budget, and CP-SAT must decide the later question on 2 of 2 probes at 1/1.25 of it; if no point separates them the test fails with every verdict tried. Measured: 8 crews at 1.49 s idle, 8 crews at 2.99 s with 3 busy loops on the 4 cores (a slower host). Caveats: the recipe's pigeonhole(10, 1.0) does not separate the engines (CP-SAT also returns TIMEOUT there); growing the crew count does not slow Z3 enough to help (Z3 decides 14 crews at 7.5 s), so the budget is what adapts; the family's separation is only about 2x, so the margins are modest and a heavily overloaded host (6 busy loops on 4 cores) finds no point and fails loudly; one family only. The frozen P4 held-out suites (docs/evidence/greg-learned-routing) are unchanged: no significant gain across families."
     },
     {
      "id": "G9",
@@ -2416,10 +2452,11 @@
     {
      "id": "G10",
      "gap": "G10: nothing for Mission J is established at BODY_VERIFIED. tests/evidence/ contains no improvement.retained, routing or retention event from a real Body process, and no cited J test drives one. This needs no founder act: BODY_VERIFIED uses a per-test key.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Drive the J1 learning path on a real `greg run` process (the test_whole_machine_trace_process pattern) with a per-test founder key: signed brief missions over the fixture repositories, signed CRITIQUE failure claims or attention labels through the inbox, retention on 3 held-out briefs, SIGKILL and restart, then a later brief on the restarted process that uses the retained policy and scores better than the replaced shadow (with G1's paired counterfactual)."
+     "next": "Drive the J1 learning path on a real `greg run` process (the test_whole_machine_trace_process pattern) with a per-test founder key: signed brief missions over the fixture repositories, signed CRITIQUE failure claims or attention labels through the inbox, retention on 3 held-out briefs, SIGKILL and restart, then a later brief on the restarted process that uses the retained policy and scores better than the replaced shadow (with G1's paired counterfactual).",
+     "closed_by": "tests/integration/test_greg_learning_process.py::test_learning_retained_in_a_killed_body_process_measurably_improves_a_later_brief (BODY_VERIFIED, Body.run driver): the J1 acquisition lever learns inside a running Body process (signed one-off brief missions, a signed failure CRITIQUE the engine verifies by exhaustive observation, retention errors {current: 6, candidate: 0} on 3 held-out briefs), survives SIGKILL, and a later signed brief in a fresh process runs ready_first, flags acme/big#99 and scores evidence_score 0 against 2 for the 'replaced:<candidate_id>' shadow the same action recorded, at an identical 11 API calls; appraised VERIFIED, delivery bound to evidence, no reversion and no re-proposal. Per-test key; GitHub fixture; the claim is scripted. J1 now declares BODY_VERIFIED."
     },
     {
      "id": "G11",

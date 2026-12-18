@@ -193,9 +193,13 @@ def test_a_failing_test_cited_only_by_a_gap_requirement_is_recorded_printed_and_
 
 
 def test_body_verified_needs_a_cited_node_that_drives_a_real_body_process(manifest):
-    # Mission G's owned-company loop runs an in-process Body with a test clock: SANDBOX at most.
+    # Mission G's owned-company loop runs an in-process Body with a test clock: SANDBOX at most. G.R5 also cites the
+    # real-process Mission G loop; without that node its owned-company nodes alone cannot claim BODY.
     claimed = copy.deepcopy(manifest)
     req = next(r for r in claimed["missions"][6]["requirements"] if r["id"] == "R5")
+    real = "tests/integration/test_mission_g_business_loop.py::"
+    assert any(t.startswith(real) for t in req["tests"])
+    req["tests"] = [t for t in req["tests"] if not t.startswith(real)]
     req["tier"] = "BODY_VERIFIED"
     assert any(p.startswith("G.R5: BODY_VERIFIED needs a cited node that drives a real Body process")
                for p in a.problems(claimed))

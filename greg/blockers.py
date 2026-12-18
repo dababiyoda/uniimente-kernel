@@ -140,6 +140,17 @@ def _capability(m, b: dict, request: dict, state: str, held: bool) -> dict:
 
 def _human_work(m, b: dict, request: dict, state: str, held: bool) -> dict:
     rid, function = b.get("request_id"), b.get("function")
+    if b.get("regulated"):                   # section 43: held before closure for a licensed professional
+        domains = ", ".join(b["regulated"])
+        return {"blocker": f"regulated deliverable held for a licensed professional: {domains} (ask {rid})",
+                "why": _join(b.get("why"), request.get("why_now")),
+                "reconsider_when": _join(b.get("reconsider"), "no observation lifts this hold"),
+                "required_evidence": _none("the checks already pass; the signed mission names no professional step "
+                                           f"for {domains}, and only a revision changes that"),
+                "required_authority": f"a new founder-signed MISSION (your key) with a {function} step or a "
+                                      f"closure.professional_review_waived naming {domains}, or your ABANDON. "
+                                      + asks.ANSWER_ONLY_RECORDS["HUMAN_WORK"],
+                "next_move": request.get("recommendation") or f"revise the mission with a {function} step"}
     checks = b.get("failing_checks") or []
     return {"blocker": f"work only a person may do: {function} (ask {rid})",
             "why": _join(b.get("why"), request.get("why_now")),

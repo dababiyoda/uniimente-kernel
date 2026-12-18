@@ -117,6 +117,9 @@ def classify(root: Path = ROOT, prs: list[dict] | None = None, line: str = LINE)
                           f"{line_ref}...{sha}", root=root).strip())
         cands = sorted(by_head.get(name, []), key=lambda p: p["number"], reverse=True)
         pr = next((p for p in cands if p["state"] == "open"), cands[0] if cands else None)
+        # Every open PR from this branch, not only the newest: two open routes for one head share all CI evidence
+        # and compete as integration routes (#137 and #380, 2026-12-15).
+        open_prs = [{"number": p["number"], "base": p["base"]["ref"]} for p in cands if p["state"] == "open"]
         if name in (line, "main"):
             status = "LINE"
         elif unique == 0:
@@ -137,6 +140,7 @@ def classify(root: Path = ROOT, prs: list[dict] | None = None, line: str = LINE)
             "branch": name, "status": status, "unique_commits": unique, "last_commit": date,
             "pr": pr["number"] if pr else None, "pr_state": (pr and ("merged" if pr.get("merged_at") else pr["state"])),
             "pr_base": pr["base"]["ref"] if pr else None, "title": pr["title"] if pr else "",
+            "open_prs": [o["number"] for o in open_prs], "open_pr_bases": open_prs,
         })
     rows.sort(key=lambda r: (ORDER.index(r["status"]), r["last_commit"]), reverse=False)
     # newest first within each status
@@ -146,9 +150,24 @@ def classify(root: Path = ROOT, prs: list[dict] | None = None, line: str = LINE)
     return out
 
 
-def markdown(rows: list[dict], line: str = LINE, repo: str | None = None) -> str:
+def route_findings(rows: list[dict]) -> dict:
+    """Integration routes an owner must decide, from git and PR metadata alone.
+
+    ``duplicate_routes``: one branch with more than one open PR. Each push runs CI once per PR on the same head, so
+    a failure on one route is reported on the other, and two routes compete to integrate one change.
+    ``absorbed_open_prs``: an open PR whose branch is wholly on the line (``INTEGRATED``). Nothing in it is lost if it
+    is closed (section 53's close check calls that CONTAINED), but while open it still presents as a live route.
+    Both are reported, never acted on: closing a PR is its owner's or the founder's decision."""
+    duplicates = [{"branch": r["branch"], "open_prs": r["open_pr_bases"]}
+                  for r in rows if len(r.get("open_prs") or []) > 1]
+    absorbed = [{"branch": r["branch"], "number": o["number"], "base": o["base"]}
+                for r in rows if r["status"] == "INTEGRATED" for o in r.get("open_pr_bases") or []]
+    return {"duplicate_routes": duplicates, "absorbed_open_prs": absorbed}
+
+
+def markdown(rows: list[dict], line: str = LINE, repo: str | None = None, root: Path = ROOT) -> str:
     counts = {s: sum(r["status"] == s for r in rows) for s in ORDER}
-    head = _git("rev-parse", "--short", f"origin/{line}").strip()
+    head = _git("rev-parse", "--short", f"origin/{line}", root=root).strip()
     lines = [
         "# Branch catalog",
         "",
@@ -160,6 +179,20 @@ def markdown(rows: list[dict], line: str = LINE, repo: str | None = None) -> str
     lines += [f"| `{s}` | {counts[s]} | {MEANING[s]} |" for s in ORDER]
     lines += [f"| **Total** | **{len(rows)}** | |", ""]
     url = f"https://github.com/{repo}/pull/" if repo else None
+    link = (lambda n: f"[#{n}]({url}{n})") if url else (lambda n: f"#{n}")
+    routes = route_findings(rows)
+    if routes["duplicate_routes"] or routes["absorbed_open_prs"]:
+        lines += ["## Routes that need an owner's decision", "",
+                  "Reported, not acted on: closing a PR is its owner's or the founder's call. Before closing, record "
+                  "section 53's nine items, or confirm the head is on the line (the close check's CONTAINED).", ""]
+        for d in routes["duplicate_routes"]:
+            lines.append(f"- **Duplicate route** `{d['branch']}`: "
+                         + ", ".join(f"{link(o['number'])} → `{o['base']}`" for o in d["open_prs"])
+                         + ". One head, several open PRs: CI on the head is reported on each. Keep one.")
+        if routes["absorbed_open_prs"]:
+            lines.append(f"- **Absorbed, still open** ({len(routes['absorbed_open_prs'])}): every commit is on the line: "
+                         + ", ".join(f"{link(a['number'])} → `{a['base']}`" for a in routes["absorbed_open_prs"]) + ".")
+        lines.append("")
     queue = intake_queue(rows, line)
     unfinished = [r for r in rows if r["conflicts"] is not None]
     lines += [

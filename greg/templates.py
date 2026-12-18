@@ -578,7 +578,7 @@ def asks_human_work(function) -> bool:
 def business_case(*, case: str, buyer: str, offer: str, price: str, currency: str, acceptance: str,
                   workspace_root: Path, statement: str = "statement.csv", columns: dict | None = None,
                   minor_units: bool = False, horizon_days: float = 45, venture: str | None = None,
-                  approve_writes: bool = False) -> dict:
+                  approve_writes: bool = False, payment_terms: str = "before_delivery") -> dict:
     """One customer case through the Kernel's commercial order, as a founder-signed mission (node N3).
 
     problem -> buyer -> offer -> payment -> delivery -> customer outcome (business/commercial_loop.py).
@@ -592,7 +592,15 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
     ``venture`` names the business the case serves (books and transfer are measured per venture).
     ``approve_writes`` keeps GREG's cone read-only, so drafting the offer and writing the settlement
     each stop for Alfonso's approval; a procedure he later ratifies may pre-approve them.
+
+    ``payment_terms`` is ``before_delivery`` (the Kernel loop's order, the default, unchanged byte for byte) or
+    ``after_delivery``: the buyer is invoiced once the work is delivered, so delivery requires only acceptance and
+    payment requires delivery. Either way payment counts only when reconciled to the cent, and nothing is settled
+    before payment, delivery and confirmation are all observed.
     """
+    if payment_terms not in ("before_delivery", "after_delivery"):
+        raise ValueError("payment_terms is before_delivery or after_delivery")
+    after = payment_terms == "after_delivery"
     amount = business_loop_amount(price)
     if venture is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", venture):
         raise ValueError("venture is a short lowercase name (letters, digits, hyphens)")
@@ -618,9 +626,12 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
                 "predicate": {"op": "contains", "field": "text", "value": ref}}
 
     offer_text = (f"# Offer {ref}\n\nFor: {buyer}\nOffer: {offer}\nPrice: {amount} {currency}\n"
-                  f"Accepted when: {acceptance}\nPay with the reference {ref} so the payment can be reconciled.\n")
+                  f"Accepted when: {acceptance}\n"
+                  + ("Payment is due after delivery, on an invoice carrying the reference.\n" if after else "")
+                  + f"Pay with the reference {ref} so the payment can be reconciled.\n")
     settlement = (f"{ref} settled: {amount} {currency} from {buyer}, reconciled against {statement}; "
-                  "delivered and confirmed by the buyer\n")
+                  "delivered and confirmed by the buyer"
+                  + ("; invoiced and paid after delivery" if after else "") + "\n")
     return {
         "mission_id": mission_id,
         "founder_expression": (f"Run case {ref}: offer {offer} to {buyer} at {amount} {currency}; "
@@ -650,10 +661,13 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
              "requires": ["offer_drafted"], "advances": ["buyer_accepted"],
              "rationale": f"you send offer.md to {buyer} and save their written acceptance as acceptance.txt"},
             {"action_id": "collect-payment", "function": "human.collect_payment",
-             "target": "person:human.collect_payment", "requires": ["buyer_accepted"], "advances": ["paid"],
-             "rationale": f"{buyer} pays with the reference {ref}; you export the statement as {statement}"},
+             "target": "person:human.collect_payment", "requires": ["delivered"] if after else ["buyer_accepted"],
+             "advances": ["paid"],
+             "rationale": (f"you invoice {buyer} after delivery; they pay with the reference {ref}; you export the "
+                           f"statement as {statement}") if after else
+                          f"{buyer} pays with the reference {ref}; you export the statement as {statement}"},
             {"action_id": "deliver", "function": "human.deliver", "target": "person:human.deliver",
-             "requires": ["paid"], "advances": ["delivered"],
+             "requires": ["buyer_accepted"] if after else ["paid"], "advances": ["delivered"],
              "rationale": f"deliver {offer} and save a delivery record carrying {ref} as delivery.txt"},
             {"action_id": "confirm-outcome", "function": "human.confirm_outcome",
              "target": "person:human.confirm_outcome", "requires": ["delivered"], "advances": ["outcome_confirmed"],
@@ -672,7 +686,8 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
         "provenance": {"origin": "template:business-case", "planner": "greg.templates/1",
                        "inputs": {"reference": ref, "buyer": " ".join(buyer.split()), "offer": " ".join(offer.split()),
                                   "price": str(amount), "currency": currency,
-                                  "acceptance": " ".join(acceptance.split())}},
+                                  "acceptance": " ".join(acceptance.split()),
+                                  **({"payment_terms": payment_terms} if after else {})}},
     }
 
 

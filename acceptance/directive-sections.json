@@ -343,7 +343,8 @@
    "id": "D36-A",
    "title": "Asymmetrically signed ledger checkpoints with a founder-device countersignature",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 36",
-   "depends_on": []
+   "depends_on": [],
+   "note": "Mechanism landed on claude/d36-a-20261215 (greg/anchor.py; tests/unit/test_greg_signed_checkpoints.py, SANDBOX_VERIFIED in-process). Residual: a signing cadence in the body loop and a countersignature intake channel (greg/body.py, greg/cli.py, greg/remote.py)"
   },
   {
    "id": "S38-A",
@@ -3100,13 +3101,16 @@
       "greg/journal.py",
       "greg/anchor.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_signed_checkpoints.py"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No signed checkpoints",
+      "reason": "Partial: the body signs its ledger head with its own Ed25519 device key and a founder-delegated device countersigns it, verified in-process against a real ledger with trust only from the verifier's keys (greg/anchor.py sign_checkpoint, countersign_checkpoint, verify_checkpoints). Not yet wired: the body loop signs no checkpoint on a cadence and no CLI or phone channel carries a countersignature in (greg/body.py, greg/cli.py, greg/remote.py)",
       "unit": "D36-A"
      }
     },

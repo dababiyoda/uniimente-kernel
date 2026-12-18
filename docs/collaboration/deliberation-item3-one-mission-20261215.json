@@ -1,0 +1,213 @@
+{
+  "decision_id": "DELIB-20261215-ITEM3-ONE-MISSION",
+  "title": "Mind item 3 on one mission: a composed candidate of #408, #434 and the overlooked audit, and the fix composing found",
+  "problem": "Item 3 asks that the layers be useful on the same mission. #408 (next route), #434 (per-number challenge) and the overlooked audit were each tested alone. Composed on one revision and run as one signed high-consequence mission on a real Body, an answer served by the attached engine was never challenged: the formed route skipped the sensitivity operator every other route runs.",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 3: \"Make those layers useful on the same mission... create or acquire a missing tool when existing ones fail. After testing the tool, return to the original goal.\"",
+    "INTENT-20261112-CONVERGENCE-USEFUL-PATH",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION"
+  ],
+  "baseline": "Each part tested alone; the formed route answered unchallenged.",
+  "alternatives": [
+    {
+      "name": "Land the parts separately and test later",
+      "description": "Wait for #408 and #434 to merge.",
+      "advantages": [
+        "Smaller PRs"
+      ],
+      "disadvantages": [
+        "The cross-layer gap stays hidden until after merge; the founder's 2026-11-12 instruction asks for the composed check first"
+      ],
+      "revival_evidence": "the parts merge before this candidate"
+    },
+    {
+      "name": "Challenge only on the catalogued route",
+      "description": "Leave formed answers unchallenged.",
+      "advantages": [
+        "No change"
+      ],
+      "disadvantages": [
+        "A high-stakes answer from a newly acquired tool goes unchallenged"
+      ],
+      "revival_evidence": "a formed engine whose re-runs are unaffordable"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "The layers work alone but not together on one mission.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "Item 3's 'same mission' clause unbuilt"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "The receipt now says which of its own requirements the answer does not meet.",
+      "material_concerns": [
+        "state unchanged"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_mind_item3_one_mission.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "One rule table read in finish; two receipt fields; no new path.",
+      "material_concerns": [
+        "rules keyed by requirement prefix"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_mind_item3_one_mission.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "Unknown requirements are unchecked, never met; authority is deferred, never decided by the compile.",
+      "material_concerns": [
+        "the tail rule matches key names"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_mind_item3_one_mission.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "262 neighbouring tests pass; one CI step with a mutation check.",
+      "material_concerns": [
+        "a new requirement wording needs a rule"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_mind_item3_one_mission.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "No new claim: an unmet requirement is surfaced, a met one names its field.",
+      "material_concerns": [
+        "none"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_mind_item3_one_mission.py"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "One signed mission acquires the LP engine, is refused by the integer route, is answered by the engine, closes ACHIEVED, names its hinge and what it overlooked",
+      "tier": "sandbox_execution",
+      "reference": "tests/integration/test_greg_mind_item3_one_mission.py",
+      "finding": "fails without the formed-route challenge (KeyError sensitivity), passes after"
+    },
+    {
+      "claim": "Two mutants of the fix are caught",
+      "tier": "unit_test",
+      "reference": "scripts/ci/check_item3_mission_mutants.py",
+      "finding": "2/2"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "'Remember what worked' is not shown for this mission",
+      "tier": "sandbox_execution",
+      "reference": "greg/cognition/settlement.py _compiled",
+      "finding": "settlement credits ANSWERED compilations only; a WORLD_UNVERIFIED answer is conditional and settles nothing"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "The parts compose on one mission and every route a high-consequence answer can take is challenged.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "A newly acquired tool's answer is challenged like any other",
+        "amplified_value": "The founder can trust the hinge report whichever route answered"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "Up to four extra engine runs on a formed answer",
+        "severity": "low",
+        "response_type": "evidence",
+        "redesigned_response": "same cap and thinking budget as every other route"
+      }
+    ],
+    "comparisons": {
+      "baseline": "unaudited",
+      "do_nothing": "the same",
+      "simplest_viable_alternative": "a rule table in finish (chosen)",
+      "strongest_competing_architecture": "state downgrade",
+      "reversible_experiment": "git revert"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Challenge only catalogued routes",
+        "rejection_reason": "leaves acquired tools unchallenged",
+        "revival_evidence": "unaffordable engine re-runs"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked uncertified re-runs and budget overrun on the formed route.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "dependency",
+        "statement": "The candidate depends on #408 and #434 landing first",
+        "strengthening_response": "labelled a composition candidate; it lands after its parts"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "accepted",
+        "rationale": "bounded by the operator's cap and the budget",
+        "owner": "GREG cognition maintainers",
+        "review_trigger": "a formed engine slower than the step ceiling"
+      }
+    ],
+    "final_design": "Composed branch; the formed route runs the per-number challenge; one integration test runs the whole item-3 chain on a real Body.",
+    "residual_risks": [
+      {
+        "risk": "settlement does not remember conditional answers",
+        "owner": "GREG cognition maintainers",
+        "mitigation": "recorded as the next gap",
+        "review_trigger": "a founder decision that conditional answers settle"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Additive. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A formed answer is challenged with an uncertified re-run",
+    "The composed candidate lands before its parts"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

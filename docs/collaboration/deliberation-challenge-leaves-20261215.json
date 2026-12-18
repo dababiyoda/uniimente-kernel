@@ -1,0 +1,232 @@
+{
+  "decision_id": "DELIB-20261215-CHALLENGE-LEAVES",
+  "title": "GREG challenges its best answer one number at a time, and names the number its decision hinges on",
+  "problem": "At 6cc647ac the sensitivity operator scaled a whole top-level input by +10%. On maxflow_instance(3) under a financial, stochastic geometry it scaled every capacity together; every number in the answer moved and the receipt said only fragile_inputs ['edges'] with max_relative_change null. A uniform scale is a change of units: it cannot name the capacity the cut rests on, and it cannot tell a changed decision from a changed value.",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 3: \"...recruit the right model or solver, challenge its best answer...\"",
+    "founder message 2026-12-15: \"Continue building item 3, skip the Tampa rehearsal for now\"",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION",
+    "INTENT-0030"
+  ],
+  "baseline": "6cc647ac: +10% on each numeric top-level input, at most four runs; answer_changed only.",
+  "alternatives": [
+    {
+      "name": "Exhaustive one-at-a-time perturbation",
+      "description": "Challenge every numeric leaf.",
+      "advantages": [
+        "Complete coverage"
+      ],
+      "disadvantages": [
+        "Unbounded runs on large inputs (60 edges = 60 solves); breaks the operator's declared cost of up to four extra runs"
+      ],
+      "revival_evidence": "a founder decision to raise the operator's run allotment, or a measured budget that affords it"
+    },
+    {
+      "name": "Dual values / ranging from the solver",
+      "description": "Read shadow prices from LP or max-flow certificates.",
+      "advantages": [
+        "One solve, exact ranges"
+      ],
+      "disadvantages": [
+        "Family-specific; most routes (constructions, compositions, CP-SAT) carry no duals"
+      ],
+      "revival_evidence": "a family whose certificate already carries duals and a consumer that needs exact ranges"
+    },
+    {
+      "name": "Find the flip threshold by bisection",
+      "description": "For the hinge, search how far it must move to change the decision.",
+      "advantages": [
+        "Says what would overturn the answer, quantitatively"
+      ],
+      "disadvantages": [
+        "Several more runs per hinge; built on top of this change, not instead of it"
+      ],
+      "revival_evidence": "the next slice: a hinge named here is the input to bisect"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "High-consequence answers keep a challenge that names no input and calls a units change fragility.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "Item 3's challenge clause stays decorative"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "The challenge now says which number the answer rests on, which is what a founder needs to judge it.",
+      "material_concerns": [
+        "The run allotment stays at four"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_challenge_leaves.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "One function rewritten (_perturbation_runs) plus three pure helpers; both callers (cortex re-run and construction re-run) unchanged.",
+      "material_concerns": [
+        "The receipt's sensitivity keys are now leaf paths; two tests asserted top-level keys and are updated"
+      ],
+      "evidence_refs": [
+        "greg/cognition/compiler.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "A rounded integer perturbation could be zero; integers move by at least 1. Untested leaves are reported as untested, budget stops and the run cap separately.",
+      "material_concerns": [
+        "Answer-first ordering uses value equality, a heuristic"
+      ],
+      "evidence_refs": [
+        "scripts/ci/check_challenge_leaves_mutants.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "No new claim of robustness: untested leaves stay untested, and the dissent separates decision from value.",
+      "material_concerns": [
+        "none"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_challenge_leaves.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "Same run cap and thinking budget; one CI step with a mutation check.",
+      "material_concerns": [
+        "two existing tests updated to leaf paths"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_cognition_thinking_budget.py",
+        "tests/unit/test_greg_constructed_route_rules.py"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The challenge names the capacity the cut rests on",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_challenge_leaves.py::test_the_challenge_names_the_capacity_the_cut_rests_on",
+      "finding": "fails at 6cc647ac, passes after"
+    },
+    {
+      "claim": "A value-only change is not called a decision change",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_challenge_leaves.py::test_a_number_that_moves_only_the_value_is_not_called_a_decision_change",
+      "finding": "fails at 6cc647ac, passes after"
+    },
+    {
+      "claim": "Seven mutants of the change are caught",
+      "tier": "unit_test",
+      "reference": "scripts/ci/check_challenge_leaves_mutants.py",
+      "finding": "7/7"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Answer-first ordering is a heuristic",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_challenge_leaves.py::test_numbers_in_the_answer_are_challenged_first_and_the_rest_are_untested_not_robust",
+      "finding": "a binding number whose value does not appear in the answer can fall beyond the four runs; it is then listed as untested"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "The challenge names the single input the decision hinges on.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "A founder sees which number to verify before acting",
+        "amplified_value": "The next slice can bisect that hinge for an overturn threshold"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "Four runs cover few leaves of a large input",
+        "severity": "medium",
+        "response_type": "evidence",
+        "redesigned_response": "untested leaves are counted and named as untested; answer-appearing leaves run first"
+      }
+    ],
+    "comparisons": {
+      "baseline": "whole-input scaling",
+      "do_nothing": "the same",
+      "simplest_viable_alternative": "one leaf at a time within the existing allotment (chosen)",
+      "strongest_competing_architecture": "solver duals, family-specific",
+      "reversible_experiment": "git revert of one function restores whole-input scaling"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Exhaustive perturbation",
+        "rejection_reason": "unbounded runs beyond the operator's declared cost",
+        "revival_evidence": "a raised allotment"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked zero-size integer perturbations, conflated budget stops, and a skeleton that hides decisions.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "comprehensibility",
+        "statement": "Receipt keys changed from input names to leaf paths",
+        "strengthening_response": "decision_hinges_on and numeric_inputs added; the dissent names the leaf"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "accepted",
+        "rationale": "the operator's declared cost is four runs; raising it is a founder decision",
+        "owner": "GREG cognition maintainers",
+        "review_trigger": "a founder decision on the allotment"
+      }
+    ],
+    "final_design": "One numeric leaf per run, answer-appearing leaves first, at most four runs; decision vs value separated by the answer's skeleton; untested leaves listed.",
+    "residual_risks": [
+      {
+        "risk": "A binding number whose value is absent from the answer can fall beyond the four runs",
+        "owner": "GREG cognition maintainers",
+        "mitigation": "it is listed as untested with the count, never as robust",
+        "review_trigger": "a founder decision on the operator's run allotment"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Additive. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A uniform scaling of a whole input returns",
+    "An untested leaf is reported as robust"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

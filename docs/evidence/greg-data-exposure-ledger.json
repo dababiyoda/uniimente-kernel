@@ -217,14 +217,14 @@
  "counts": {
   "by_lineage": {
    "#158": 401,
-   "#179": 115,
+   "#179": 131,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
-   "admission held-out": 150,
+   "admission held-out": 158,
    "canary": 1,
-   "dev": 307,
+   "dev": 315,
    "held-out": 70,
    "review-pilot": 14,
    "train": 9
@@ -233,10 +233,10 @@
    "P8 held-out / #158": 6,
    "P8 held-out / #179": 1,
    "admission held-out / #158": 106,
-   "admission held-out / #179": 44,
+   "admission held-out / #179": 52,
    "canary / #158": 1,
    "dev / #158": 255,
-   "dev / #179": 29,
+   "dev / #179": 37,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 38,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 558,
+  "exposures": 574,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -314,10 +314,10 @@
    },
    "#179": {
     "glob": "docs/evidence/.*/PREREGISTRATION\\.md",
-    "matched": 3,
+    "matched": 4,
     "missing": [],
     "no_declaration": [],
-    "parsed": 3
+    "parsed": 4
    }
   },
   "admission freezes (#158 form)": {
@@ -330,10 +330,10 @@
    },
    "#179": {
     "glob": "docs/evidence/greg-genome-admission/[^/]+/freeze\\.json",
-    "matched": 3,
+    "matched": 4,
     "missing": [],
     "no_declaration": [],
-    "parsed": 3
+    "parsed": 4
    }
   },
   "admission freezes (#179 operation form)": {
@@ -24558,6 +24558,694 @@
   },
   {
    "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "collective_ecology_dynamics",
+   "generator": {
+    "code_sha256": "sha256:d077f7978ed511e9436497becdf7f21e3efd00c82d9c92303e36f25d394661cb",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "ecology_dynamics_instance",
+    "key": "greg.cognition.genomes.ecology_dynamics:ecology_dynamics_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.ecology_dynamics",
+    "module_file_sha256": "sha256:2e41ff3a2071deed12b19e97bfba65fc9877a787593fef8aed5d4e788bce8729",
+    "prng": [
+     "Random(f'genome:collective_ecology_dynamics:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|collective_ecology_dynamics|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "control_robust_tube",
+   "generator": {
+    "code_sha256": "sha256:05d07e45088a321988fbd4190d845e6b05f84b88b61b1b678554717d707380a2",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "tube_instance",
+    "key": "greg.cognition.genomes.control_b:tube_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.control_b",
+    "module_file_sha256": "sha256:6ff2f177ea1299fa65e38f55eb1a884354b52fe163ab234003798563ebb48471",
+    "prng": [
+     "Random(f'genome:control_robust_tube:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|control_robust_tube|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "develop_membranes",
+   "generator": {
+    "code_sha256": "sha256:4d006fc96228bc49376d8005b039df6dc199ca07be918d9fedf6e9cf57feaa1a",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "membranes_instance",
+    "key": "greg.cognition.genomes.membranes:membranes_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.membranes",
+    "module_file_sha256": "sha256:f7aba1e64018538e2ff434853cf5dd9ea37e8b637accf148dc226381d6b12492",
+    "prng": [
+     "Random(f'genome:develop_membranes:{seed}')",
+     "Random(f'genome:develop_membranes:{seed}:hidden')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|develop_membranes|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "evo_ga_factored",
+   "generator": {
+    "code_sha256": "sha256:146c62096361f6c8cd0662b4fd55556ff32f5888c19e70f489400939aaaf5757",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "ga_instance",
+    "key": "greg.cognition.genomes.evolutionary:ga_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.evolutionary",
+    "module_file_sha256": "sha256:8286b1081996616f389d5a4a680a1fa0cbbe2b41ff91fc723b7c457a703f8e06",
+    "prng": [
+     "Random(f'genome:evo_ga_factored:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|evo_ga_factored|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "forecast_judgment_pool",
+   "generator": {
+    "code_sha256": "sha256:b28b699fe016a65d83e457b4eef37b78808126377ea31b7b9ccc22f0e08bea17",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "pool_instance",
+    "key": "greg.cognition.genomes.forecasting_b:pool_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_b",
+    "module_file_sha256": "sha256:61fc296e65b444c6f9d949ae08cc8cb115efdd19d4e2f438fa8bfe6b30fd55f5",
+    "prng": [
+     "Random(f'genome:forecast_judgment_pool:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|forecast_judgment_pool|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "forecast_robust_median",
+   "generator": {
+    "code_sha256": "sha256:f8a62f4d20e0af4b3e3c20914f1ad78e40616703a443d5d521f135209399a7f0",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.forecasting_robust:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_robust",
+    "module_file_sha256": "sha256:dc042c2ef17007eb3ced0b0097d5026868368ece5f3d9a53da4f80ad658d9dee",
+    "prng": [
+     "Random(f'genome:forecast_robust_median:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|forecast_robust_median|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "formal_type_infer",
+   "generator": {
+    "code_sha256": "sha256:8fb73833de30a9f63db283ecee1eb164d7517d8b214aa6cb5ea114d1eac0ec4d",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "formal_type_instance",
+    "key": "greg.cognition.genomes.formal_types:formal_type_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.formal_types",
+    "module_file_sha256": "sha256:4ac308bd5fb8dc3b0dc15a30f6eaf471672dc4c13902722d63d46bd215b29aca",
+    "prng": [
+     "Random(f'genome:formal_type_infer:{seed}')",
+     "Random(f'{r.random()}:{attempt}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|formal_type_infer|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "search_mcts",
+   "generator": {
+    "code_sha256": "sha256:6b0c554117606dfd4dc50e0d8384b99448353cfa03ee5e0679dbe35ccee257e1",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "mcts_instance",
+    "key": "greg.cognition.genomes.search:mcts_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.search",
+    "module_file_sha256": "sha256:20963962397b1b16216e779d30572f3c409eed9606919b7aa6eacd5a87a12367",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|admission held-out|search_mcts|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-18-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "collective_ecology_dynamics",
+   "generator": {
+    "code_sha256": "sha256:d077f7978ed511e9436497becdf7f21e3efd00c82d9c92303e36f25d394661cb",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "ecology_dynamics_instance",
+    "key": "greg.cognition.genomes.ecology_dynamics:ecology_dynamics_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.ecology_dynamics",
+    "module_file_sha256": "sha256:2e41ff3a2071deed12b19e97bfba65fc9877a787593fef8aed5d4e788bce8729",
+    "prng": [
+     "Random(f'genome:collective_ecology_dynamics:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|collective_ecology_dynamics|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "control_robust_tube",
+   "generator": {
+    "code_sha256": "sha256:05d07e45088a321988fbd4190d845e6b05f84b88b61b1b678554717d707380a2",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "tube_instance",
+    "key": "greg.cognition.genomes.control_b:tube_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.control_b",
+    "module_file_sha256": "sha256:6ff2f177ea1299fa65e38f55eb1a884354b52fe163ab234003798563ebb48471",
+    "prng": [
+     "Random(f'genome:control_robust_tube:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|control_robust_tube|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "develop_membranes",
+   "generator": {
+    "code_sha256": "sha256:4d006fc96228bc49376d8005b039df6dc199ca07be918d9fedf6e9cf57feaa1a",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "membranes_instance",
+    "key": "greg.cognition.genomes.membranes:membranes_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.membranes",
+    "module_file_sha256": "sha256:f7aba1e64018538e2ff434853cf5dd9ea37e8b637accf148dc226381d6b12492",
+    "prng": [
+     "Random(f'genome:develop_membranes:{seed}')",
+     "Random(f'genome:develop_membranes:{seed}:hidden')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|develop_membranes|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "evo_ga_factored",
+   "generator": {
+    "code_sha256": "sha256:146c62096361f6c8cd0662b4fd55556ff32f5888c19e70f489400939aaaf5757",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "ga_instance",
+    "key": "greg.cognition.genomes.evolutionary:ga_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.evolutionary",
+    "module_file_sha256": "sha256:8286b1081996616f389d5a4a680a1fa0cbbe2b41ff91fc723b7c457a703f8e06",
+    "prng": [
+     "Random(f'genome:evo_ga_factored:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|evo_ga_factored|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "forecast_judgment_pool",
+   "generator": {
+    "code_sha256": "sha256:b28b699fe016a65d83e457b4eef37b78808126377ea31b7b9ccc22f0e08bea17",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "pool_instance",
+    "key": "greg.cognition.genomes.forecasting_b:pool_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_b",
+    "module_file_sha256": "sha256:61fc296e65b444c6f9d949ae08cc8cb115efdd19d4e2f438fa8bfe6b30fd55f5",
+    "prng": [
+     "Random(f'genome:forecast_judgment_pool:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|forecast_judgment_pool|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "forecast_robust_median",
+   "generator": {
+    "code_sha256": "sha256:f8a62f4d20e0af4b3e3c20914f1ad78e40616703a443d5d521f135209399a7f0",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.forecasting_robust:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_robust",
+    "module_file_sha256": "sha256:dc042c2ef17007eb3ced0b0097d5026868368ece5f3d9a53da4f80ad658d9dee",
+    "prng": [
+     "Random(f'genome:forecast_robust_median:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|forecast_robust_median|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "formal_type_infer",
+   "generator": {
+    "code_sha256": "sha256:8fb73833de30a9f63db283ecee1eb164d7517d8b214aa6cb5ea114d1eac0ec4d",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "formal_type_instance",
+    "key": "greg.cognition.genomes.formal_types:formal_type_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.formal_types",
+    "module_file_sha256": "sha256:4ac308bd5fb8dc3b0dc15a30f6eaf471672dc4c13902722d63d46bd215b29aca",
+    "prng": [
+     "Random(f'genome:formal_type_infer:{seed}')",
+     "Random(f'{r.random()}:{attempt}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|formal_type_infer|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:2cc812c07a0436b2b7d4fa26fc3bc335e2ce7f5d09f6cefd7cd7a5d5ab8448b7"
+   },
+   "exposure_commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+   "family": "search_mcts",
+   "generator": {
+    "code_sha256": "sha256:6b0c554117606dfd4dc50e0d8384b99448353cfa03ee5e0679dbe35ccee257e1",
+    "commit": "fe42824b327206a7c2ff8985227e36d1c53b0700",
+    "delegates": [],
+    "function": "mcts_instance",
+    "key": "greg.cognition.genomes.search:mcts_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.search",
+    "module_file_sha256": "sha256:20963962397b1b16216e779d30572f3c409eed9606919b7aa6eacd5a87a12367",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-18-v11/freeze.json|dev|search_mcts|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
     "commit": "12c8eb1614d93826cfc6ad1896ca5395d6c9eb23",
     "path": "tests/evidence/antifragility-2026-10-15/workload.json",
     "sha256": "sha256:c1a6a1b64992b20795ef08abb0dbeb19263395248d1add6256b4bb335581c79e"
@@ -28325,6 +29013,28 @@
    "not_in_any_exposure": [],
    "path": "docs/evidence/greg-genome-admission/2026-11-05-v10/PREREGISTRATION.md",
    "sha256": "sha256:fb702a95a29fe615c5a3409cddada117db1bd8ac9a8b8e84db8ab4d99d00d25a"
+  },
+  {
+   "commit": "c846225a723ee7ebec6a54c2be5ddc830674484b",
+   "declared_ranges": [
+    [
+     2000,
+     2029
+    ],
+    [
+     2100,
+     2129
+    ]
+   ],
+   "lineage": "#179",
+   "not_in_any_exposure": [
+    [
+     2000,
+     2029
+    ]
+   ],
+   "path": "docs/evidence/greg-genome-admission/2026-12-18-v11/PREREGISTRATION.md",
+   "sha256": "sha256:88a0fb9d8df2ecb5e0182a1510c8c98a383a81f9f4b28846a983653f103d7952"
   }
  ],
  "reservations": {

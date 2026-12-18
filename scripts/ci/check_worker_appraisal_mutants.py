@@ -44,6 +44,32 @@ MUTANTS = [
      "    elif limit == 1:", "    elif False:",
      "tests/unit/test_greg_worker_evidence_strength.py::"
      "test_a_sample_budget_of_one_or_none_never_crashes_the_appraisal"),
+    # Acceptance D.G7: a worker's lease ends with its grant; a result after the expiry is never accepted.
+    ("lease expiry re-derived from the ledger", "greg/workers.py",
+     "if expiry is not None and stamped is not None and stamped >= expiry:", "if False:",
+     "tests/integration/test_greg_mission_d_leases.py::"
+     "test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector"),
+    ("collector's lease reading ignored", "greg/workers.py",
+     '"within_lease": expiry is None or finished_at < expiry}', '"within_lease": True}',
+     "tests/integration/test_greg_mission_d_leases.py::"
+     "test_a_worker_that_outlives_its_lease_is_never_committed_or_accepted"),
+    ("lease carries no grant expiry", "greg/workers.py",
+     "expires_at = ctx.grant_expires_at or None", "expires_at = None",
+     "tests/integration/test_greg_mission_d_leases.py::"
+     "test_each_worker_lease_names_its_own_grant_and_carries_that_grants_expiry"),
+    ("lease record not bound to the receipt", "greg/workers.py",
+     '"base_commit", "commit", "spend", "lease"):', '"base_commit", "commit", "spend"):',
+     "tests/integration/test_greg_mission_d_leases.py::"
+     "test_an_edited_lease_record_is_refused_against_the_canonical_receipt"),
+    ("grant expiry not passed to the capability", "greg/authority.py",
+     "grant_id=grant['grant_id'],\n                                                grant_expires_at=grant[\"expires_at\"],",
+     "grant_id=grant['grant_id'],",
+     "tests/integration/test_greg_mission_d_leases.py::"
+     "test_each_worker_lease_names_its_own_grant_and_carries_that_grants_expiry"),
+    ("grant expiry not on the ledger", "greg/authority.py",
+     '"authority_ref": command_digest, "expires_at": grant["expires_at"],', '"authority_ref": command_digest,',
+     "tests/integration/test_greg_mission_d_leases.py::"
+     "test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector"),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 

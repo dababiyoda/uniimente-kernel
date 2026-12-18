@@ -624,7 +624,8 @@
    "count": 2,
    "serves": [
     "capability:git.inspect",
-    "operator:greg acceptance"
+    "operator:greg acceptance",
+    "operator:greg intents / python -m greg.intent_ledger (git show, ls-tree, merge-base, rev-parse on the repository)"
    ],
    "justification": "hardened read-only git (fsmonitor off, hooks /dev/null, every filter driver blanked, no global or system config) for git.inspect and the acceptance report's code identity",
    "pin": "7271651e4b9f1899f8bad2224de19de04e3d6f4e98b2a0c7d543eda3744e31c6"

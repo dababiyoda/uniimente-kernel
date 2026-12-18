@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from functools import lru_cache
 import json
+import re
 from pathlib import Path
 import time
 
@@ -1968,6 +1969,12 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
         if result is None:
             receipt["host_stop"] = _host_stop(receipt, noted, budget)
         receipt["requirements"] = list(dict.fromkeys(plan["requirements"]))
+        receipt["requirements_audit"] = _audit_requirements(receipt) if result is not None else []
+        receipt["overlooked"] = [a["requirement"] for a in receipt["requirements_audit"] if a["status"] == "unmet"]
+        if receipt["overlooked"]:
+            receipt["dissent"].append("overlooked: this answer does not meet what its own plan required: "
+                                      + "; ".join(a["requirement"].split(":")[0] + f" ({a['why']})"
+                                                  for a in receipt["requirements_audit"] if a["status"] == "unmet"))
         receipt["dissent"] = list(dict.fromkeys(receipt["dissent"] + plan["dissent"]))
         receipt["latency_s"] = round(time.monotonic() - started, 4)
         receipt["receipt_id"] = digest({k: v for k, v in receipt.items() if k != "receipt_id"})
@@ -2561,3 +2568,52 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
                             "integers by at least 1)",
             "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
             "numeric_inputs": len(leaves), "not_run": not_run}
+
+
+def _keys(value) -> set:
+    """Every key anywhere in a nested answer, lower-cased."""
+    if isinstance(value, dict):
+        return {str(k).lower() for k in value} | {x for v in value.values() for x in _keys(v)}
+    if isinstance(value, list):
+        return {x for v in value for x in _keys(v)}
+    return set()
+
+
+_TAIL = re.compile(r"quantile|worst|tail|p9\d|percentile|ruin|var\b|cvar")
+
+
+def _audit_requirements(receipt) -> list[dict]:
+    """Check each requirement the plan set against what this answer delivered (Mind item 3, "notice what it
+    overlooked"). A requirement is ``met`` or ``unmet`` by a named receipt field, ``deferred`` when it belongs to the
+    Gate or the founder by design, or ``unchecked`` when no rule reads it; an unchecked one is never called met."""
+    result, sens = receipt.get("result"), receipt.get("sensitivity") or {}
+    method = receipt.get("method_or_composition_selected") or ""
+    rows = []
+    for req in receipt["requirements"]:
+        if req.startswith("independent verification"):
+            ok = "certif" in str(receipt.get("confidence_type") or "") or bool(receipt.get("proof_artifacts"))
+            row = ("met", "the answer stands on a certificate checked by separate verification code",
+                   "proof_artifacts") if ok else ("unmet", "no certificate or second check", "proof_artifacts")
+        elif req.startswith("fresh external evidence"):
+            ok = receipt.get("state") != "WORLD_UNVERIFIED" and bool(receipt.get("evidence_refs"))
+            row = ("met", "world assumptions carry evidence", "evidence_refs") if ok else \
+                ("unmet", "no fresh evidence for the world assumptions", "state")
+        elif req.startswith(("legitimate authority", "explicit founder decision")):
+            row = ("deferred", "decided by the Kernel Gate or the founder, never by the compile", "authority_state")
+        elif req.startswith("tail bound"):
+            ok = any(_TAIL.search(k) for k in _keys(result))
+            row = ("met", "the answer reports a tail or worst-case figure", "result") if ok else \
+                ("unmet", "no worst-case or high-quantile figure in the answer", "result")
+        elif req.startswith("inversion"):
+            hinges = sens.get("decision_hinges_on") or []
+            row = (("met", f"the decision changes when {', '.join(hinges)} moves by 10%", "sensitivity")
+                   if hinges else ("unmet", "no tested input changed the decision, so no condition is stated",
+                                   "sensitivity"))
+        elif req.startswith("reference class"):
+            ok = any(m in method for m in ("cognition.probabilistic", "cognition.bayes_interval"))
+            row = ("met", f"answered by {method}", "method_or_composition_selected") if ok else \
+                ("unmet", "no base-rate method answered", "method_or_composition_selected")
+        else:
+            row = ("unchecked", "no rule reads this requirement", None)
+        rows.append({"requirement": req, "status": row[0], "why": row[1], "field": row[2]})
+    return rows

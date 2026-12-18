@@ -90,6 +90,11 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_install_bundle_process.py",
+   "starts": "greg run",
+   "note": "Only test_a_downloaded_bundle_is_verified_installed_and_runs_a_real_body starts a process, from the release a verified bundle installed; the other tests in the file check bundle making, refusal and verification without one."
+  },
+  {
    "file": "tests/integration/test_greg_phone_e2e.py",
    "starts": "supervisord",
    "note": "Skips here: needs playwright and Chromium."

@@ -587,6 +587,14 @@ jobs:
           else
             echo "bubblewrap namespaces: NOT usable on this runner; the confined browser tests skip and say why"
           fi
+      # Acceptance D.G10: the research_post chain (a real page in Chromium -> recorded facts -> content worker ->
+      # DALEOBANKS verify -> one publish decision -> known outcome) runs on the Body; without a browser it would skip.
+      - name: Research-post chain on the Body (Mission D G10; a missing or unrunnable browser fails)
+        env:
+          GREG_REQUIRE_BROWSER: "1"
+        run: |
+          test -x "$GREG_CHROMIUM" || { echo "::error::GREG_CHROMIUM does not name the browser installed above: '$GREG_CHROMIUM'"; exit 1; }
+          python -m pytest -q -rs tests/integration/test_greg_research_post_chain.py
       - name: Browser tests (a missing or unrunnable browser fails; other skips are listed)
         env:
           GREG_REQUIRE_BROWSER: "1"

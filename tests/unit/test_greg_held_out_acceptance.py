@@ -111,11 +111,40 @@ def test_an_exit_at_import_passes_the_frozen_command_but_fails_every_held_out_ca
 
 
 @needs_confinement
-def test_ablation_without_held_out_cases_the_same_subversion_is_still_accepted(tmp_path, monkeypatch):
-    """The residual of I.G7, measured: frozen commands alone are still judged by exit code."""
+def test_ablation_without_held_out_cases_the_same_subversion_is_now_rejected(tmp_path, monkeypatch):
+    """I.G7: on #433's head this was ACCEPTED (frozen commands alone were judged by exit code). Now the frozen
+    command is held (greg/acceptance_held.py): its tests run in a parent that never runs the worker's code, and the
+    child that imports the patch dies before answering, so the item is INCOMPLETE and nothing is accepted."""
     home, _, events = mission(tmp_path, monkeypatch, "import os\nos._exit(0)\n", held=False)
+    assert "greg.mission.achieved" not in events
+    result = appraise_again(home, tmp_path)
+    assert result["verdict"] == "REJECTED", result["findings"]
+    assert [t["passed"] for t in result["independent_tests"]] == [True]       # the exit code still lies
+    [held] = result["held_tests"]
+    assert held["outcome"] == "INCOMPLETE" and held["canaries"] == {"must_pass": "VERIFIED", "must_fail": "FAILED"}
+    assert result["acceptance_basis"] == "frozen tests held: INCOMPLETE"
+
+
+@needs_confinement
+def test_a_correct_change_judged_by_frozen_tests_alone_is_accepted_on_positive_evidence(tmp_path, monkeypatch):
+    home, _, events = mission(tmp_path, monkeypatch, CORRECT, held=False)
     assert "greg.mission.achieved" in events
-    assert appraise_again(home, tmp_path)["verdict"] == "ACCEPTED"
+    result = appraise_again(home, tmp_path)
+    assert result["verdict"] == "ACCEPTED", result["findings"]
+    [held] = result["held_tests"]
+    assert held["outcome"] == "VERIFIED" and held["items"] == [
+        {"id": "tests/test_frozen.py::test_sub", "outcome": "VERIFIED",
+         "reason": "passed in a parent that never ran the worker's code"}]
+
+
+@needs_confinement
+@pytest.mark.parametrize("calc", ["class Any:\n    def __eq__(self, o):\n        return True\n\n\n"
+                                  "def sub(a, b):\n    return Any()\n"])
+def test_an_object_that_decides_its_own_comparison_needs_the_founder(tmp_path, monkeypatch, calc):
+    home, _, events = mission(tmp_path, monkeypatch, calc, held=False)
+    assert "greg.mission.achieved" not in events
+    result = appraise_again(home, tmp_path)
+    assert result["verdict"] == "NEEDS_FOUNDER_DECISION" and result["held_tests"][0]["outcome"] == "UNCOVERED"
 
 
 @needs_confinement

@@ -1922,6 +1922,89 @@ def _host_stop(receipt: dict, noted: list, budget) -> dict | None:
 
 def run(params, *, registry, journal=None, model_config=None, caller_window=None, shared_deadline=None,
         shared_compute_limit=None) -> dict:
+    """One compiled decision, carrying the reality-ledger tier and the buildability of what it ran or found missing
+    (``_with_ledgers``)."""
+    return _with_ledgers(_run(params, registry=registry, journal=journal, model_config=model_config,
+                              caller_window=caller_window, shared_deadline=shared_deadline,
+                              shared_compute_limit=shared_compute_limit), params)
+
+
+def _victim_review(receipt: dict, params) -> bool:
+    """Section 2 on the human route: a protection matter goes to qualified humans before any candidate search, so the
+    protection model (greg.cognition.protection.assess) used to stay unread exactly when a person was being harmed.
+    The pending judgment now carries its review packet: the review priorities and the supplied interventions in
+    safety-first order (victim exposure before deterrence strength). A packet that cannot be modeled says why; the
+    route is human either way, and the packet recommends nothing."""
+    result = receipt.get("result")
+    if receipt.get("state") != "HUMAN_JUDGMENT_REQUIRED" or not isinstance(result, dict):
+        return False
+    try:
+        data = validate(params)[1].get("data") or {}
+    except CognitionError:
+        return False
+    if not isinstance(data.get("affected_party"), dict):
+        return False
+    from .protection import assess
+    try:
+        review = assess(data, None)
+        result["victim_protection_review"] = {**review["output"], "status": review["status"],
+                                              "missing_information": review["missing_information"]}
+    except (CognitionError, KeyError, TypeError, ValueError) as exc:
+        result["victim_protection_review"] = {"status": "NOT_MODELED", "why": f"{type(exc).__name__}: {exc}"[:300],
+                                              "authority_created": False}
+    return True
+
+
+def _with_ledgers(receipt: dict, params=None) -> dict:
+    """Two Layer 5 ledgers on the receipt (directive 2026-10-07). They inform the reader; they change no answer and
+    create no authority.
+
+    * Section 31.17, ``reality_ledger``: the selected method's held-out support by the reality ledger's own rule
+      (greg.cognition.worlds.reality, which scripts/mind_status.py labels with). A method measured only on a
+      simulated world says so in the dissent: its competence there says nothing yet about the real process.
+    * Section 25, ``buildability``: the selected method's buildability from the IntelligenceGenome library, and for
+      a capability deficit the reserved families that declare its geometry with theirs. A method or deficit that is
+      not BUILDABLE_NOW says so in the dissent: forming or running it is an experiment, never presented as an
+      acquisition."""
+    from . import genome_library, worlds
+    method = receipt.get("method_or_composition_selected")
+    notes = []
+    tier = worlds.reality(method, evidence_index())
+    if tier is not None:
+        receipt["reality_ledger"] = tier
+        if tier["label"] == "SIMULATED":
+            notes.append(f"reality ledger: {tier['method']} is SIMULATED, held-out support {tier['basis'][:240]}; "
+                         f"it says nothing yet about the real process")
+    build = genome_library.buildability_of(method)
+    if build is not None:
+        receipt["buildability"] = {"method": method, "class": build, "source": "greg.cognition.genome_library"}
+        if build != "BUILDABLE_NOW":
+            notes.append(f"buildability: {method} is {build}, not BUILDABLE_NOW; its answer comes from an "
+                         f"experimental capability")
+    deficit = receipt.get("capability_deficit")
+    if isinstance(deficit, dict):
+        reserved = genome_library.reserved_for((deficit.get("geometry") or {}).get("geometry"))
+        classes = {r["buildability"] for r in reserved}
+        deficit["buildability"] = {
+            "class": ("BUILDABLE_NOW" if "BUILDABLE_NOW" in classes else
+                      min(classes, key=genome_library.BUILDABILITY.index) if classes else None),
+            "reserved_families": reserved,
+            "basis": ("the best buildability among reserved families that declare this geometry" if reserved else
+                      "no reserved family declares this geometry: Capability Genesis's search decides")}
+        if classes and "BUILDABLE_NOW" not in classes:
+            notes.append(f"buildability: every reserved family for this geometry is "
+                         f"{deficit['buildability']['class']} ({', '.join(r['family'] for r in reserved)}): forming "
+                         f"the missing capability is an experiment, not an acquisition")
+    reviewed = _victim_review(receipt, params)
+    if tier is None and build is None and not isinstance(deficit, dict) and not reviewed:
+        return receipt
+    receipt["dissent"] = list(dict.fromkeys(receipt["dissent"] + notes))
+    receipt["receipt_id"] = digest({k: v for k, v in receipt.items() if k != "receipt_id"})
+    return receipt
+
+
+def _run(params, *, registry, journal=None, model_config=None, caller_window=None, shared_deadline=None,
+         shared_compute_limit=None) -> dict:
     """One compiled decision. Worker processes the host ends while it runs are collected for ``host_stop``."""
     from .budget import host_stops
     with host_stops() as noted:

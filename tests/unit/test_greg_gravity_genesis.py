@@ -143,8 +143,9 @@ def test_a_gravity_deficit_becomes_an_unsigned_draft_genesis_forms_it_and_the_go
     missions, _ = run(h.home, h.clock, ticks=4)
     assert missions[spec["mission_id"]].status == "ACHIEVED"
     [opened] = [e for e in events(h.home, "deficit.opened") if e["mission_id"] == spec["mission_id"]]
-    # GREG records no deficit.resolved after a founder attach (greg/body.py); settle links the signed attach instead.
-    assert [e for e in events(h.home, "deficit.resolved") if e["mission_id"] == spec["mission_id"]] == []
+    # GREG records the deficit resolved by the founder's signed attach (G1); settle links that command's digest.
+    [res] = [e for e in events(h.home, "deficit.resolved") if e["mission_id"] == spec["mission_id"]]
+    assert res["by"] == "founder command" and res["command_digest"] == attach_digest
 
     with Body(h.home) as b:
         [row] = gg.settle(h.ledger, h.loop().registry, h.genomes, b, now=T2)

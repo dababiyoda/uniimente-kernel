@@ -168,17 +168,21 @@ def _genome(function: str, greg_deficit: str, capability_id: str) -> CapabilityG
 def _resolutions(body) -> list[dict]:
     """How GREG closed a Genesis deficit, from its journal, in journal order.
 
-    Two closures count. ``deficit.resolved`` (written when a signed mission's auto_attach attached the capability)
-    and a founder command that attached the capability Genesis verified for that deficit. The second is needed
-    because a founder ``CAPABILITY_ATTACH`` records ``capability.state`` ATTACHED but writes no ``deficit.resolved``
-    for the mission's deficit (greg/body.py); it is linked by the attach command's digest."""
+    Two closures count. ``deficit.resolved`` (written when a signed mission's auto_attach attached the capability,
+    or, since G1, when a founder attach cleared the deficit) and a founder command that attached the capability
+    Genesis verified for that deficit. A resolution GREG records for a founder attach names that command
+    (``by``, ``command_digest``) and is linked by its digest, exactly as the attach record is; the attach record
+    still closes a deficit on a journal written before G1, which recorded no ``deficit.resolved`` for it."""
     out, seen = [], set()
     for e in body.journal.replay("deficit.resolved"):
         p = e.payload
         seen.add(p["deficit_id"])
+        if p.get("by") == "founder command" and p.get("command_digest"):
+            link = f"greg:founder_attach:{p['deficit_id']}:{p['capability_id']}:{p['command_digest']}"
+        else:
+            link = f"greg:deficit.resolved:{p['deficit_id']}:{p['capability_id']}"
         out.append({"deficit_id": p["deficit_id"], "capability_id": p["capability_id"],
-                    "mission_id": p.get("mission_id"),
-                    "link": f"greg:deficit.resolved:{p['deficit_id']}:{p['capability_id']}"})
+                    "mission_id": p.get("mission_id"), "link": link})
     verified: dict[str, set] = {}
     for e in body.journal.replay("genesis.verified"):
         if e.payload.get("passed"):

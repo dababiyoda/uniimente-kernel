@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 209 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 211 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -186,7 +186,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (60)
+### Deliberation (five lenses, two passes) (62)
 
 | File | Date | Title |
 |---|---|---|
@@ -196,8 +196,10 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-overlooked-20261215.json`](collaboration/deliberation-overlooked-20261215.json) | 2026-12-15 | The compile audits the requirements its own plan set, and names the ones its answer overlooked |
 | [`collaboration/deliberation-next-route-20261215.json`](collaboration/deliberation-next-route-20261215.json) | 2026-12-15 | When the selected cognition route refuses the inputs, the founder-attached formed engine for that geometry answers |
 | [`collaboration/deliberation-item3-one-mission-20261215.json`](collaboration/deliberation-item3-one-mission-20261215.json) | 2026-12-15 | Mind item 3 on one mission: a composed candidate of #408, #434 and the overlooked audit, and the fix composing found |
+| [`collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json`](collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json) | 2026-12-15 | One whole-machine Mission A harness with three failure injections on one supervised Body |
 | [`collaboration/deliberation-g1-founder-attach-resolves-20261215.json`](collaboration/deliberation-g1-founder-attach-resolves-20261215.json) | 2026-12-15 | A founder attach that clears a deficit records deficit.resolved with the original-mission resume |
 | [`collaboration/deliberation-challenge-leaves-20261215.json`](collaboration/deliberation-challenge-leaves-20261215.json) | 2026-12-15 | GREG challenges its best answer one number at a time, and names the number its decision hinges on |
+| [`collaboration/deliberation-appraiser-backoff-20261215.json`](collaboration/deliberation-appraiser-backoff-20261215.json) | 2026-12-15 | A hung appraiser no longer holds the Body's main loop (acceptance H.G7 residual) |
 | [`collaboration/deliberation-worker-team-20261121.json`](collaboration/deliberation-worker-team-20261121.json) | 2026-11-21 | worker.team: one signed action fields a temporary worker team (Foundry #48) under one grant |
 | [`collaboration/deliberation-genesis-build-off-turn-20261121.json`](collaboration/deliberation-genesis-build-off-turn-20261121.json) | 2026-11-21 | Run a Genesis builder call off the Body's turn (S38-A follow-up) |
 | [`collaboration/deliberation-black-start-core-20261121.json`](collaboration/deliberation-black-start-core-20261121.json) | 2026-11-21 | A read-only black-start core over a copied body home (acceptance H.G13) |

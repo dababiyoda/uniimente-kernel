@@ -1,0 +1,300 @@
+{
+ "decision_id": "GAP-E-G5-G7-OBSERVER-PLANES-20261215",
+ "title": "A separate organ observer, a run-time single-plane census and organ governance that only narrows the Kernel grant",
+ "problem": "Mission E's results were 'independently observed' only by GREG's own appraiser re-running the same organ code (E.G5); nothing proved at run time that a cross-organ mission adds no second constitutional plane, and the static guardrail scanned greg/*.py only (E.G6); organ-local governance was surfaced by the linker but never proven to narrow the Kernel grant, and on 6cc647ac daleobanks.publish counted a live identifier as PUBLISHED even when DALEOBANKS reported its own kill switch disarmed, ran without a Kernel grant, and ignored an organ answer claiming authority (E.G7).",
+ "founder_intent_refs": [
+  "acceptance/missions.json Mission E gaps G5, G6, G7 (directive 2026-10-13 section 33, Mission E R4 and R5)",
+  "Claim #96 comment 7743252484, lane 7",
+  "INTENT-20261019-UPWARD-ASCENT section 7 (state which independence exists)"
+ ],
+ "baseline": "6cc647ac: no observer outside the appraiser; guardrail scan greg/*.py only; repo guardian tested on synthetic repos only; daleobanks.publish status from any non-dry-run result",
+ "alternatives": [
+  {
+   "name": "A separate read-only observer process plus narrowing in the bridge (selected)",
+   "description": "greg/organ_observer.py opens the Body ledger through greg.body.observe (read-only, no writer lock) and each organ's own record, re-derives the DALEOBANKS chain itself, reconciles it with the Gate receipts, censuses ledgers, and reports contradictions; greg/daleobanks_bridge.py publish() requires the Gate grant and organ arming for a post.",
+   "advantages": [
+    "Independent process and independent chain algorithm; reads only",
+    "Every mismatch is a named contradiction with exit status 3",
+    "The bridge fix is three guards in the canonical owner"
+   ],
+   "disadvantages": [
+    "Same machine and same operator: not an independent party",
+    "WealthMachine keeps no organ-side record on this path, so its leg is only an authority check"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Extend the appraiser (greg/appraisal.py) to read organ records",
+   "description": "Add the reconciliation to the existing separate-process appraiser.",
+   "advantages": [
+    "One fewer module"
+   ],
+   "disadvantages": [
+    "The appraiser is the acting path's own verifier; the gap is exactly that it is not separate",
+    "greg/appraisal.py is a hot file other lanes edit"
+   ],
+   "revival_evidence": "If the founder wants one verifier entry point"
+  },
+  {
+   "name": "Call DALEOBANKS's own verify_chain only",
+   "description": "Trust the organ's code to check its own record.",
+   "advantages": [
+    "No reimplementation"
+   ],
+   "disadvantages": [
+    "The organ checking itself is not separate observation; a re-sealed rewritten chain passes it (shown in the test)"
+   ],
+   "revival_evidence": "None; it is kept as an additional check in the real-organ test"
+  },
+  {
+   "name": "Patch the organs directly",
+   "description": "Make DALEOBANKS and WMI write correlation records now.",
+   "advantages": [
+    "Metadata correlation everywhere"
+   ],
+   "disadvantages": [
+    "Organ repositories are outside this lane's write scope"
+   ],
+   "revival_evidence": "The DALEOBANKS patch is retained under docs/evidence for the organ's maintainers"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "R4 stays self-verification; R5 stays static and narrow; an organ claiming a live post while disarmed is reported as PUBLISHED.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "A false PUBLISHED outcome is reachable from organ output alone",
+   "Second-plane drift would go unnoticed at run time"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Each gap's next field is followed; where the code showed it wrong (DALEOBANKS publish_attempt carries no greg_mission/greg_grant; WMI writes no organ record on venture.assess) the record says so and stays OPEN for that part.",
+   "material_concerns": [
+    "No independence claimed beyond process and algorithm"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json E.G5",
+    "docs/evidence/organ-observer-2026-12-15/DALEOBANKS-publish-attempt-correlation.patch"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No second ledger, gate or mission engine: the observer reads through greg.body.observe and writes nothing; the bridge stays the one DALEOBANKS owner.",
+   "material_concerns": [
+    "The census must not count organ-own records (DecisionLedger is not an EvidenceLedger) as planes"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/organ_observer.py",
+    "greg/daleobanks_bridge.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a rewritten organ entry re-sealed so DALEOBANKS's own check passes; an organ record naming another grant; an organ publish no receipt witnessed; a missing or broken organ file; a receipted post the organ never recorded; a planted ledger with another anchor and a receipt; an organ answer with execution_authority; a live claim while disarmed; a publish without a grant.",
+   "material_concerns": [
+    "Five mutants added to check_organ_verdict_mutants.py, all caught"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_organ_observer.py",
+    "tests/unit/test_greg_organ_authority_narrowing.py",
+    "docs/evidence/organ-observer-2026-12-15/mutants.log"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Real-organ nodes are env-gated (UNIIMENTE_DALEOBANKS_*, GREG_TEST_*) and skip in CI until E.G4; stand-in nodes run everywhere. RailScout needs its PR #9 branch (232f724); main has no railscout package.",
+   "material_concerns": [
+    "Two adversarial-machine tests and one media-case node failed only under -n 6 load and pass serially on both base and branch"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "docs/evidence/organ-observer-2026-12-15/pass-after.log"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Tiers stay at SANDBOX (in-process Body, separate observer process) and UNIT; per-test founder keys only; nothing posted (DALEOBANKS disarmed).",
+   "material_concerns": [
+    "Same machine and operator: not EXTERNALLY_VERIFIED"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json E.G6 closed_by"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The separate observer reconciles the real DALEOBANKS ledger with the Gate receipt and catches a re-sealed rewrite",
+   "finding": "CONSISTENT on the real organ; after a rewrite re-sealed so DALEOBANKS's own verify_chain would pass, CONTRADICTED with 'rewritten' and 'does not count'",
+   "reference": "tests/unit/test_greg_organ_observer.py::test_a_separate_observer_reconciles_the_real_daleobanks_ledger_with_the_kernel_receipt",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The real venture mission adds no plane and asserts no authority",
+   "finding": "Real RailScout 232f724 and WMI ec82b80 on one founder-approved mission: no other ledger, grant_dispatch = receipt = outcome",
+   "reference": "tests/unit/test_greg_organ_observer.py::test_the_real_venture_mission_adds_no_plane_and_its_organ_output_carries_no_authority",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Organ governance only narrows the grant",
+   "finding": "172 cases; 15 failed on 6cc647ac, all pass after",
+   "reference": "tests/unit/test_greg_organ_authority_narrowing.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The real organs share one Kernel pin",
+   "finding": "repo_guardian on a Body over the real checkouts: organs-consistent passed",
+   "reference": "tests/unit/test_greg_single_authority_plane.py::test_the_guardian_mission_finds_the_real_organs_on_one_kernel_pin",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "WealthMachine's contribution is independently observed",
+   "finding": "WMI writes no organ-side record on venture.assess; the observer says so and only checks the assessment asserts no authority",
+   "reference": "greg/organ_observer.py _venture",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "DALEOBANKS records which Kernel grant asked for a publish",
+   "finding": "Its main 667439f does not; correlation is by witnessed entry hash until the retained patch lands",
+   "reference": "docs/evidence/organ-observer-2026-12-15/DALEOBANKS-publish-attempt-correlation.patch",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Organ results are checked against the organs' own records by something other than the acting path, the Body ledger is shown at run time to be the only grant plane, and no organ answer can widen what the Kernel grant allowed.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "A false or rewritten organ result is named as a contradiction",
+    "amplified_value": "The same observer can take WMI's record once the organ writes it"
+   },
+   {
+    "id": "A2",
+    "statement": "A live post needs the Kernel grant and organ arming together",
+    "amplified_value": "Two independent authorities, both required, tested over every combination"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Observation independence is process and algorithm only",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Stated in the module docstring and the gap record; no EXTERNALLY_VERIFIED claim"
+   },
+   {
+    "id": "D2",
+    "statement": "Real-organ nodes skip in CI",
+    "severity": "medium",
+    "response_type": "modularity",
+    "redesigned_response": "Stand-in nodes cover every contradiction class in CI; E.G4 puts the organs there"
+   }
+  ],
+  "selected_design": "greg/organ_observer.py (python -m greg.organ_observer) plus three guards in greg/daleobanks_bridge.py publish()/_run() and the CONTRADICTED outcome in publish_status()",
+  "comparisons": {
+   "baseline": "Appraiser re-runs organ code; publish counted from any non-dry-run result",
+   "do_nothing": "Self-verification and a reachable false PUBLISHED",
+   "simplest_viable_alternative": "Call DALEOBANKS's own verify_chain",
+   "strongest_competing_architecture": "Organ-side correlation records reconciled by a third party",
+   "reversible_experiment": "Revert removes the observer and restores the old publish status"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Extend the appraiser",
+    "rejection_reason": "Not separate from the acting path",
+    "revival_evidence": "A founder preference for one verifier"
+   },
+   {
+    "name": "Organ verify_chain only",
+    "rejection_reason": "A re-sealed rewrite passes it",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for silent acceptance, false planes and authority creep.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A rewritten publish_result kept the witnessed copy's dry_run when compared by hash",
+    "strengthening_response": "Live results are read from the organ's own entries at the witnessed positions"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "An organ's DecisionLedger or a BridgeState file could be miscounted as a plane",
+    "strengthening_response": "Only EvidenceLedger files (genesis first line) count, and only another anchor or grant/receipt records make a duplicate"
+   },
+   {
+    "id": "W3",
+    "category": "other",
+    "statement": "Refusing CONTRADICTED as a post could hide a real post",
+    "strengthening_response": "The claimed identifiers are kept as contradicted_live_claims and the outcome is CONTRADICTED, not BLOCKED"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "WMI's contribution has no organ-side record to reconcile",
+    "mitigation": "E.G5 stays OPEN with the organ change named",
+    "owner": "WMI maintainers",
+    "review_trigger": "WMI recording BridgeState on evaluate_packet"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "Independence stated exactly",
+    "review_trigger": "A third-party observer"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "E.G4 owner",
+    "rationale": "Stand-in coverage in CI",
+    "review_trigger": "E.G4 landing"
+   }
+  ],
+  "final_design": "A read-only observer process reconciles each daleobanks.publish receipt with the organ's re-derived chain and censuses EvidenceLedgers; the bridge refuses a publish without a Gate grant and an organ answer claiming authority, and counts a post only with grant and arming.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a new read-only module; the bridge's new CONTRADICTED status is additive and no consumer matches the old labels.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The observer writes to the Body ledger or an organ record",
+  "A contradiction reported as CONSISTENT",
+  "PUBLISHED without both a Kernel grant and organ arming"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner of claude/greg-full-machine-completion-whgiee, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "WMI recording an organ-side assessment record, the DALEOBANKS patch landing, or E.G4 landing"
+}

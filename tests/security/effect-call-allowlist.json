@@ -649,7 +649,7 @@
     "confinement:greg.capabilities.run_isolated"
    ],
    "justification": "the two spawns: with the isolating preexec when isolate_network, confine or confine_to apply, otherwise with preexec=None; the callers that pass isolate_network other than True are listed as run_isolated sites",
-   "pin": "9c7c44e814c68f48ddef0d63a593a230d3058ab1ff34c7b9054fae5b73329e97"
+   "pin": "8f410eeda6333d509c10215712174b106464f133f459fa619ca03b9e75a60ac0"
   },
   {
    "module": "greg/cathedral.py",

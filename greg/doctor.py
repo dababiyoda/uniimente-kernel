@@ -6,6 +6,7 @@ or whether the person at the keyboard is Alfonso. It creates no body or key.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 from pathlib import Path
 import platform
@@ -30,6 +31,64 @@ def device_class(markers=CROSTINI_MARKERS) -> str:
     if system == "Linux":
         return "chromeos_linux" if is_crostini(markers) else "linux_other"
     return "other"
+
+
+# Where a Linux host keeps its install-unique id (systemd, then D-Bus). Read only to compare one boot with the
+# designation; only a salted digest is ever recorded, never the id itself.
+MACHINE_ID_PATHS = ("/etc/machine-id", "/var/lib/dbus/machine-id")
+EMBODIMENT_FIELDS = ("platform", "machine", "device_class", "host_digest")
+
+
+def _salted(raw: str) -> str:
+    return "sha256:" + hashlib.sha256(("greg-embodiment:" + raw).encode()).hexdigest()
+
+
+def _darwin_platform_uuid() -> str | None:
+    """macOS keeps no machine-id file; its per-machine IOPlatformUUID is read through ioreg (read only, bounded)."""
+    try:
+        out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True,
+                             timeout=5, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in out.splitlines():
+        if '"IOPlatformUUID"' in line and "=" in line:
+            value = line.split("=", 1)[1].strip().strip('"').strip()
+            return value or None
+    return None
+
+
+def _host_digest(paths=MACHINE_ID_PATHS) -> str | None:
+    for path in paths:
+        try:
+            raw = Path(path).read_text().strip()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if raw:
+            return _salted(raw)
+    if platform.system() == "Darwin":
+        raw = _darwin_platform_uuid()
+        return _salted(raw) if raw else None
+    return None
+
+
+def embodiment(paths=MACHINE_ID_PATHS) -> dict:
+    """What this process observes it is running on, read now and never cached: the operating system, the CPU
+    architecture, the device class and a digest of the host's install id (Linux machine-id; macOS IOPlatformUUID;
+    None where neither is readable). Compared with the designation at each boot (greg.body ``Body._notice_move``) so a body home that
+    now runs on other hardware is noticed instead of assumed. Informational and forgeable, like ``device_class``:
+    a copied machine-id or a patched interpreter changes it. Never an identity, ownership or VEPMC condition, and a
+    difference grants and revokes nothing: it only asks the founder."""
+    machine = platform.machine().lower()
+    return {"platform": platform.system(), "machine": {"arm64": "aarch64", "amd64": "x86_64"}.get(machine, machine),
+            "device_class": device_class(), "host_digest": _host_digest(paths)}
+
+
+def embodiment_changes(designated: dict, observed: dict) -> list[str]:
+    """The fields on which two embodiments differ. A field either side does not know (None or absent, as in a
+    designation recorded before the field existed) is not a difference: unknown is never read as moved or as same."""
+    return [f for f in EMBODIMENT_FIELDS
+            if (designated or {}).get(f) is not None and (observed or {}).get(f) is not None
+            and designated[f] != observed[f]]
 
 
 # Engines are not prerequisites for N1: a missing one makes its functions abstain and GREG asks.
@@ -147,6 +206,7 @@ def chromebook() -> dict:
             "ready_for_linux_service": not missing,
             "checks": checks, "missing": missing,
             "crostini_detected": is_crostini(),
+            "embodiment": embodiment(),
             "engines": engines(),
             "worker_isolation": worker_isolation(),
             "confined_egress": confined_egress(),

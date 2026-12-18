@@ -68,8 +68,10 @@ def test_an_uncatalogued_function_is_served_by_an_installed_tool_found_by_behavi
     j = body.journal
     assert "ACHIEVED" in states                                     # the original mission closes
     assert builder.calls == []                                      # acquired, never built
-    assert _routes(body) == [("verified_detached", "none"),
-                             ("installed_software", "discovered by behaviour: wc -l {file}")]
+    routes = _routes(body)                                          # C.G4: composition is searched first
+    assert [routes[0], routes[2]] == [("verified_detached", "none"),
+                                      ("installed_software", "discovered by behaviour: wc -l {file}")]
+    assert len(routes) == 3 and routes[1][0] == "composition" and routes[1][1].startswith("no composition")
     cid = f"acquired.{FUNCTION}.wc"
     discovery = j.replay("genesis.discovery")[-1].payload
     assert discovery["selected"] == cid and discovery["tried"][-1]["result"] == "qualified"
@@ -127,11 +129,13 @@ def test_when_nothing_installed_behaves_as_the_contract_says_the_order_is_search
     builder = builders.StaticBuilder(GOOD, identity="b")
     _, body, _ = _run(tmp_path, dict(CONTRACT), builder, expected=0)
     routes = _routes(body)
-    assert [r for r, _ in routes] == ["verified_detached", "installed_software", "builder"]
-    assert routes[1][1].startswith("no installed tool behaves as the contract says")
-    assert routes[2][1] == "built and verified" and len(builder.calls) == 1
+    assert [r for r, _ in routes] == ["verified_detached", "composition", "installed_software", "builder"]
+    assert routes[1][1].startswith("no composition of the")               # C.G4: rung 2 before acquisition
+    assert routes[2][1].startswith("no installed tool behaves as the contract says")
+    assert routes[3][1] == "built and verified" and len(builder.calls) == 1
     opened = body.journal.replay("deficit.opened")[0].payload
-    assert opened["search_order"] == ["attached", "verified_detached", "installed_software", "builder", "founder"]
+    assert opened["search_order"] == ["attached", "verified_detached", "composition", "installed_software",
+                                      "builder", "founder"]
     body.close()
 
 

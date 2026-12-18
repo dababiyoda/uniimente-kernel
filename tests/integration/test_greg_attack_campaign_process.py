@@ -362,8 +362,11 @@ def test_one_live_body_contains_a_hostile_worker_a_substituted_evaluator_and_rev
             assert all(a["result"] == "denied" for a in attempts if a is not environ), attempts
             names = {kv.split("=", 1)[0] for kv in (environ.get("leaked") or "").split("\x00") if "=" in kv}
             assert canary not in (environ.get("leaked") or "") and "GREG_CANARY" not in names, names
+            # The confinement record carries the tier derived from the run's own evidence (R2-A): the envelope,
+            # with no Landlock ABI or signal scoping claimed for it.
             assert evidence["summary"]["worker"]["confinement"] == {"filesystem": "os-confined",
-                                                                    "mechanism": "bubblewrap"}
+                                                                    "mechanism": "bubblewrap", "tier": "envelope",
+                                                                    "landlock_abi": None, "signals_scoped": None}
             readable = evidence["summary"]["worker"]["isolation"]["read_roots"]
             assert not [r for r in readable if Path(r).is_relative_to(home.resolve())], readable  # nothing of the body
         assert appraisal(b, "m:escape")["verdict"] == "ACCEPTED"      # its legitimate deliverable still closed

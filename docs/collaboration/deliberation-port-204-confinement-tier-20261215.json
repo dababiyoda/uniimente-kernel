@@ -1,0 +1,320 @@
+{
+ "decision_id": "PORT-204-CONFINEMENT-TIER-20261215",
+ "title": "Carry #204's graduated worker confinement tier onto the integration line, rebuilt on the line's own confinement records",
+ "problem": "On the line (via #384 d03900d4) a work-order receipt states confinement only in words and a filesystem record; nothing derives one tier from GREG's own isolation evidence, and worker.appraise accepts a receipt that claims the bubblewrap envelope over a supervised run, a Landlock ABI or signal scoping its evidence does not support, an unknown tier, or (on a body whose founder setting is required) any supervised fallback at all. All 68 ported tests fail on #384's head. #204 fixed this on #184's code, whose confinement records differ from the line's, so its commits conflict in greg/workers.py.",
+ "founder_intent_refs": [
+  "Founder, 2026-12-15: \"Build the remaining coverage gaps, all of them\" and the standing instruction to finish this chat's prompts",
+  "INTENT-20261019-UPWARD-ASCENT (#190 correction): capability dividends R2-A",
+  "OPUS MAXIMUS one-GREG founder directive, 2026-10-14: one canonical trunk, no parallel GREG"
+ ],
+ "baseline": "#384 head d03900d4 (the line 6cc647ac's content plus the worker signal-scope port): Landlock floor recorded under evidence['confinement'] (#178 I.G6), acceptance records carry 'confinement' (mode words) and 'filesystem'; no tier, no overclaim check.",
+ "alternatives": [
+  {
+   "name": "Proposed: rebuild #204 on the line's records, stacked on #384",
+   "description": "Port confinement_tier, tier_findings and the canonical bindings, reading the line's keys ('confinement' for the supervised floor, 'filesystem' on acceptance records); every acceptance record also keeps the isolation evidence its tier came from, as #204 did; #204's tests and 20 mutants ported to the same shapes.",
+   "advantages": [
+    "One tier derived from GREG's own evidence, never a provider's claim",
+    "Overclaims and a required body's supervised fallback are REJECTED, never a crash",
+    "#204's reviewed tests and mutants carried, not rewritten"
+   ],
+   "disadvantages": [
+    "Stacked on #384: must follow it when the line moves",
+    "Adaptation is judgement: a key mapping could diverge from #204's semantics"
+   ],
+   "revival_evidence": "Retained as the proposal."
+  },
+  {
+   "name": "Simplest viable: cherry-pick #204 as is",
+   "description": "Apply #204's three commits.",
+   "advantages": [
+    "No adaptation"
+   ],
+   "disadvantages": [
+    "All three commits conflict; #204's records name #184's keys ('landlock'), which the line never writes, so its checks would read nothing"
+   ],
+   "revival_evidence": "If the line adopts #184's confinement records."
+  },
+  {
+   "name": "Strongest competitor: adopt #184's confinement code on the line first",
+   "description": "Replace the line's Landlock-floor records with #184's, then take #204 unchanged.",
+   "advantages": [
+    "Byte-closer to #204"
+   ],
+   "disadvantages": [
+    "Overrides #178's line design, a choice for the integrator, not a port"
+   ],
+   "revival_evidence": "An integrator or founder ruling for #184's records."
+  },
+  {
+   "name": "Reversible experiment: tier derivation only, no refusal",
+   "description": "Record the tier on receipts without making the appraiser refuse overclaims.",
+   "advantages": [
+    "No new rejection paths"
+   ],
+   "disadvantages": [
+    "A forged receipt still passes appraisal"
+   ],
+   "revival_evidence": "If refusals reject honest receipts on some host."
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The line's appraiser keeps accepting receipts that overstate a worker's confinement, and a required body can accept work done under the supervised fallback.",
+  "advantages": [
+   "No review load"
+  ],
+  "disadvantages": [
+   "An authority-relevant overclaim stays invisible to the independent appraiser",
+   "#204's reviewed evidence decays"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "R2-A is #190's second capability dividend; carrying it to the one canonical trunk, adapted to the trunk's own records, serves the founder's directive without a parallel GREG and creates no authority: it only adds reasons to refuse.",
+   "material_concerns": [
+    "#200 (R1-A) remains unported; the founder decisions on #200's default and #204's strictness stand"
+   ],
+   "evidence_refs": [
+    "https://github.com/dababiyoda/uniimente-kernel/pull/204"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Read the line's keys rather than reintroduce #184's: the supervised floor is evidence['confinement'], an acceptance record's enforcement is 'filesystem', the envelope's record is {filesystem: os-confined, mechanism: bubblewrap}. The tier block sits beside _supervision; run_tests, commission and appraise each gain one hook.",
+   "material_concerns": [
+    "Stacked on #384 because the tier reads isolation.signals_record and signal_scope, which only #384 brings to the line"
+   ],
+   "evidence_refs": [
+    "greg/workers.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Twenty mutants each remove one tier rule and are caught by the named test; the whole appraisal gate is 32 of 32. One edit first split a cortex-gate anchor (a timed-out supervised run's mode refinement); the evidence line was moved above it so the anchor stays exact.",
+   "material_concerns": [
+    "A receipt forged consistently is caught only against the canonical commission receipt, so a standalone appraisal (no journal) cannot see it"
+   ],
+   "evidence_refs": [
+    "scripts/ci/check_worker_appraisal_mutants.py",
+    "scripts/ci/check_cortex_mutants.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "Receipts gain three fields and an isolation copy per acceptance run; old receipts without them derive their tier from what GREG wrote then and are never refused for absence.",
+   "material_concerns": [
+    "The required-body real run is skipped on hosts without bubblewrap, including this one; CI runners also lack it"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_confinement_tier.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "The claim is exactly what was run: 68 ported tests fail on #384's head and pass here; 318 worker-suite tests and 92 more across modules importing greg.workers pass. No live provider or paid service was called.",
+   "material_concerns": [
+    "On this host the supervised floor is Landlock; the envelope tier is exercised only by synthetic receipts here"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_confinement_tier.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Fail-before",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_greg_confinement_tier.py",
+   "finding": "68 failed, 1 skipped on #384 head d03900d4"
+  },
+  {
+   "claim": "Pass-after",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_greg_confinement_tier.py",
+   "finding": "68 passed, 1 skipped (the required real run; no bubblewrap here)"
+  },
+  {
+   "claim": "No regression in worker suites",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_greg_worker*.py and appraisal suites",
+   "finding": "318 passed, 16 skipped; 11 further modules importing greg.workers: 92 passed, 11 skipped"
+  },
+  {
+   "claim": "Each tier rule is load-bearing",
+   "tier": "unit_test",
+   "reference": "scripts/ci/check_worker_appraisal_mutants.py",
+   "finding": "32 of 32 caught (20 new tier mutants)"
+  },
+  {
+   "claim": "Gate anchors intact",
+   "tier": "deterministic_fixture",
+   "reference": "scripts/ci/check_cognition_residual_mutants.py, check_cortex_mutants.py",
+   "finding": "cognition/appraisal anchors 127 checked, 0 stale; cortex anchors equal to #384's baseline"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The envelope path is not exercised end to end here",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_confinement_tier.py",
+   "finding": "No bubblewrap on this host; the required-body real run skips"
+  },
+  {
+   "claim": "CI has not run this change",
+   "tier": "other",
+   "reference": "https://github.com/dababiyoda/uniimente-kernel/actions",
+   "finding": "The Actions queue held 222 runs at 14:34 UTC on 2026-12-15"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Every receipt and every acceptance run states one tier derived from GREG's own evidence, and the independent appraiser refuses any receipt claiming more than that evidence supports, or any supervised fallback on a required body.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Overclaimed confinement is refused",
+    "amplified_value": "A worker's or forger's claim never raises the trust GREG places in accepted work"
+   },
+   {
+    "id": "A2",
+    "statement": "One derivation, many readers",
+    "amplified_value": "Receipts, acceptance records and the appraiser agree by construction"
+   },
+   {
+    "id": "A3",
+    "statement": "Old receipts keep working",
+    "amplified_value": "No migration; tiers are derived from what GREG wrote then"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Key mapping from #184 to the line could miss a shape",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Every #204 test case ported to the line's shapes and passing; a real supervised run records the host's tier"
+   },
+   {
+    "id": "D2",
+    "statement": "New REJECTED paths could refuse honest receipts",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Honest envelope and supervised receipts are tested to pass under a supervised body; absence of tier fields is never refused"
+   },
+   {
+    "id": "D3",
+    "statement": "Stack dependency on #384",
+    "severity": "low",
+    "response_type": "modularity",
+    "redesigned_response": "Stacked explicitly; rebased by merge when #384 moves"
+   }
+  ],
+  "comparisons": {
+   "baseline": "#384 head: no tier, no overclaim check",
+   "do_nothing": "Overclaims stay invisible to the appraiser",
+   "simplest_viable_alternative": "Cherry-pick #204: conflicts and reads keys the line never writes",
+   "strongest_competing_architecture": "Adopt #184's records first: overrides #178's line design",
+   "reversible_experiment": "Record tiers without refusal: forged receipts still pass"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Cherry-pick #204 as is",
+    "rejection_reason": "Conflicts and would check keys the line never writes",
+    "revival_evidence": "The line adopting #184's records"
+   },
+   {
+    "name": "Adopt #184's confinement records",
+    "rejection_reason": "An integrator's design choice, not a port",
+    "revival_evidence": "A ruling for #184's records"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked the port for checks that read no data on the line, a gate weakened by a moved anchor, honest receipts refused, and a forged but consistent receipt.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A check reading #184's 'landlock' key would silently pass everything on the line",
+    "strengthening_response": "No read of a 'landlock' key remains in the tier code; the derivation and record tests use the line's keys and fail on #384's head"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A consistent rewrite of the receipt passes every claim check",
+    "strengthening_response": "Worker tier fields and greg_tests are bound to the canonical commission receipt; a test forges one and is refused"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "resolved",
+    "rationale": "68 ported cases pass; 68 fail before",
+    "owner": "GREG maintainers",
+    "review_trigger": "A receipt shape the tests do not cover"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "rationale": "Honest receipts pass; absence is derived, not refused",
+    "owner": "GREG maintainers",
+    "review_trigger": "An honest receipt refused on CI or a body"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "accepted",
+    "rationale": "The tier needs #384's signal-scope helpers",
+    "owner": "session_01TnTfFXr93jtNSzVD9SWeGx",
+    "review_trigger": "#384 merged, declined or moved"
+   }
+  ],
+  "final_design": "greg/workers.py: CONFINEMENT_TIERS, confinement_tier, _written_evidence, _acceptance_evidence, _claim_findings, tier_findings; tier fields on the worker block, its confinement record and every run_tests record (with its isolation evidence); appraise binds the tier fields and greg_tests to the canonical receipt, refuses overclaims and reports its own re-run's tiers. tests/unit/test_greg_confinement_tier.py; 20 mutants in check_worker_appraisal_mutants.py.",
+  "residual_risks": [
+   {
+    "risk": "The envelope tier is exercised end to end only on hosts with bubblewrap",
+    "mitigation": "Synthetic receipts cover it here; the real required run executes where bubblewrap exists",
+    "owner": "GREG maintainers",
+    "review_trigger": "A bubblewrap host's run"
+   },
+   {
+    "risk": "#204's strictness is an outstanding founder decision",
+    "mitigation": "The port keeps #204's rules; a ruling changes them in one place",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "A founder ruling on #204's strictness"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No role recommends other than EXPERIMENT; the founder decision on #204's strictness is recorded as a residual risk.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": "None for this draft; intake into the line by its integrator, and any merge, remain Alfonso's"
+ },
+ "migration_plan": "No migration. Receipts without tier fields derive their tier from their recorded evidence.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert this PR's commit; #384 below it is unaffected"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "An honest receipt refused on a real body",
+  "A tier mutant surviving on CI",
+  "A founder ruling against #204's strictness"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "GREG maintainers for development; the line's integrator for intake; Alfonso for #204's strictness and any merge",
+ "review_trigger": "CI on the PR head, #384 moving, an intake review finding, or a founder ruling on #204"
+}

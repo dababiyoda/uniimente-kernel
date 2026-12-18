@@ -21,7 +21,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
-| [`open-source`](#open-source-mechanism-harvest-records) | 24 | Open-source mechanism harvest records |
+| [`open-source`](#open-source-mechanism-harvest-records) | 25 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
@@ -843,10 +843,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Open-source mechanism harvest records
 
-### Deliberation (five lenses, two passes) (5)
+### Deliberation (five lenses, two passes) (6)
 
 | File | Date | Title |
 |---|---|---|
+| [`open-source/deliberation-gravity-genesis-route-2026-11-21.json`](open-source/deliberation-gravity-genesis-route-2026-11-21.json) | 2026-11-21 | Route egregore Goal Gravity capability deficits into GREG Capability Genesis (C.G11) |
 | [`open-source/deliberation-appraisal-formed-attach-2026-11-13.json`](open-source/deliberation-appraisal-formed-attach-2026-11-13.json) | 2026-11-13 | The independent appraiser audits the genesis chain and attach authority of formed capabilities (C.G9) |
 | [`open-source/deliberation-behaviour-discovery-2026-11-04.json`](open-source/deliberation-behaviour-discovery-2026-11-04.json) | 2026-11-04 | Capability Genesis finds an installed tool by its behaviour against a founder-signed contract before it builds |
 | [`open-source/deliberation-license-qualification-2026-10-22.json`](open-source/deliberation-license-qualification-2026-10-22.json) | 2026-10-22 | License qualification as a gate on Genesis's signed auto-attach of installed packages |

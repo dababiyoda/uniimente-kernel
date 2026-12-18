@@ -157,13 +157,58 @@ def test_guardrail_morphogenesis_does_not_require_cells_or_organizations():
         assert not _imports(path) & {"developmental", "morphogenesis", "omnimorph"}, path.name
 
 
+# The one place GREG may construct the Kernel's Gate or ask it for a grant. Acceptance E.G6(b): the scan covered
+# greg/*.py only, so an organ adapter (adapters/), or a module in a greg/ subpackage, could have built a second
+# Gate or minted grants (a duplicate consequence plane) without any test noticing.
+GATE_OWNER = GREG / "authority.py"
+GATE_SCAN_ROOTS = (GREG, ROOT / "adapters")
+
+
+def _gate_violations(roots, owner) -> list[str]:
+    """Every file under roots, other than owner, that constructs the Gate, issues a grant, or imports either."""
+    import ast
+    found = []
+    for root in roots:
+        for path in sorted(root.rglob("*.py")):
+            if path.resolve() == owner.resolve():
+                continue
+            text = path.read_text()
+            for marker in ("ConsequenceGate(", "issue_single_action"):
+                if marker in text:
+                    found.append(f"{path.relative_to(root.parent)}: {marker}")
+            for node in ast.walk(ast.parse(text)):
+                if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("consequence_gate"):
+                    for alias in node.names:
+                        if alias.name in ("ConsequenceGate", "GrantIssuer", "*"):
+                            found.append(f"{path.relative_to(root.parent)}: imports {alias.name}")
+    return found
+
+
 def test_guardrail_autonomy_is_not_authority():
-    source = (GREG / "authority.py").read_text()
+    source = GATE_OWNER.read_text()
     assert "ConsequenceGate" in source and "issue_single_action" in source
-    for path in GREG.glob("*.py"):
-        text = path.read_text()
-        if path.name != "authority.py":
-            assert "issue_single_action" not in text and "ConsequenceGate(" not in text, path.name
+    assert _gate_violations(GATE_SCAN_ROOTS, GATE_OWNER) == []
+
+
+def test_the_gate_scan_reaches_adapters_and_greg_subpackages_and_catches_a_planted_second_gate(tmp_path):
+    """The scan above would pass vacuously if it no longer reached the files it guards; plant each violation."""
+    scanned = {p.relative_to(ROOT).as_posix() for r in GATE_SCAN_ROOTS for p in r.rglob("*.py")}
+    for bridge in ("adapters/daleobanks_opportunity.py", "adapters/wealthmachine_assessment.py",
+                   "adapters/bridge_transport.py", "greg/organ_bridge.py", "greg/daleobanks_bridge.py",
+                   "greg/organ_exchange.py", "greg/organs.py", "greg/foundry_bridge.py", "greg/cognition/bridge.py"):
+        assert bridge in scanned, bridge
+    greg, adapters = tmp_path / "greg", tmp_path / "adapters"
+    (greg / "cognition").mkdir(parents=True)
+    adapters.mkdir()
+    owner = greg / "authority.py"
+    owner.write_text("gate = ConsequenceGate(); grants.issue_single_action()\n")
+    assert _gate_violations((greg, adapters), owner) == []          # the owner itself is allowed
+    for planted, text in ((adapters / "organ_x.py", "gate = ConsequenceGate(compiled=c)\n"),
+                          (greg / "cognition" / "deep.py", "g.grants.issue_single_action(proposal=p)\n"),
+                          (adapters / "alias.py", "from policy.consequence_gate import GrantIssuer as G\n")):
+        planted.write_text(text)
+        assert _gate_violations((greg, adapters), owner), planted.name
+        planted.unlink()
 
 
 def test_guardrail_growth_is_not_self_preservation():

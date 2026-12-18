@@ -191,11 +191,24 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
 
 
 def publish(params: dict, ctx: InvocationContext) -> dict:
-    """``daleobanks.publish``: one publish request through DALEOBANKS's own gate; truthful outcome."""
+    """``daleobanks.publish``: one publish request through DALEOBANKS's own gate; truthful outcome.
+
+    Narrowing only (acceptance E.G7): GREG asks DALEOBANKS only under a Kernel grant, and reports a post only when
+    that grant exists AND DALEOBANKS says it was armed. A live-looking result from a disarmed DALEOBANKS contradicts
+    the organ's own kill switch: it is kept as ``claimed_live`` evidence, never as ``published``."""
+    if not ctx.grant_id:
+        raise CapabilityError("daleobanks.publish runs only under a Kernel grant for this action; none was given, so "
+                              "DALEOBANKS was not asked")
     result = _run(params, ctx, "publish")
-    posted = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}
+    live = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}
+    armed = result.get("kill_switch_armed") is True
+    posted = live if armed else {}
     gated = [g for g in result.get("publish_gated", []) or [] if isinstance(g, dict)]
-    if posted:
+    if live and not armed:
+        status, why = "ORGAN_CONTRADICTION", ("DALEOBANKS reported live platform identifiers while its kill switch "
+                                              "was disarmed; the claim is kept as claimed_live for review and is "
+                                              "not reported as a post")
+    elif posted:
         status, why = "PUBLISHED", "DALEOBANKS reported live platform identifiers"
     elif not result.get("kill_switch_armed"):
         status, why = "BLOCKED_BY_DALEOBANKS", ("DALEOBANKS kill switch is disarmed (LIVE=false): the request "
@@ -211,7 +224,8 @@ def publish(params: dict, ctx: InvocationContext) -> dict:
     else:
         status, why = "BLOCKED_BY_DALEOBANKS", ("armed and no gate recorded a refusal, yet every platform stayed in "
                                                 "dry-run (no platform credentials or client): nothing was posted")
-    return {"status": status, "why": why, "published": posted, "dry_run": result.get("results", {}),
+    return {"status": status, "why": why, "published": posted, "claimed_live": live if live and not armed else {},
+            "dry_run": result.get("results", {}),
             "publish_gated": gated,
             "platforms": result.get("platforms", []), "kill_switch_armed": result.get("kill_switch_armed"),
             "daleobanks_ledger": result.get("ledger"), "checks": {k: result[k] for k in ("ethics", "critic")},
@@ -261,7 +275,9 @@ def publish_status(params: dict, ctx: InvocationContext) -> dict:
         witnessed |= {e["hash"] for e in organ.get("tail") or [] if isinstance(e, dict) and e.get("hash")}
     present = _organ_hashes(ctx)
     last = bound[-1][1]
-    return {"requested": True, "outcome": "PUBLISHED" if last.get("status") == "PUBLISHED" else "BLOCKED_DRY_RUN",
+    outcome = {"PUBLISHED": "PUBLISHED", "ORGAN_CONTRADICTION": "CONTRADICTED"}.get(last.get("status"),
+                                                                                    "BLOCKED_DRY_RUN")
+    return {"requested": True, "outcome": outcome,
             "statuses": [o.get("status") for _, o in bound], "bound_receipts": [h for h, _ in bound],
             "unwitnessed_actions": unwitnessed,
             "organ_consistent": chains_ok and present is not None and witnessed <= present,

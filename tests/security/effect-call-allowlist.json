@@ -619,6 +619,17 @@
   },
   {
    "module": "greg/capabilities.py",
+   "qualname": "linux_accessibility",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "capability:linux.accessibility"
+   ],
+   "justification": "this interpreter on a fixed -c script that only reads the AT-SPI tree (greg.capabilities._atspi_tree), with integer depth and node bounds and a 30-second timeout; a child so a silent or aborting accessibility bus cannot stall the body",
+   "pin": "52a58960ab0939152a1b3f8d00e7a1b14a5b7f5aeaf9c7aab0a164b06043fa68"
+  },
+  {
+   "module": "greg/capabilities.py",
    "qualname": "read_only_git",
    "callee": "subprocess.run",
    "count": 2,

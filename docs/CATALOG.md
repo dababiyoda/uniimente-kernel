@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 211 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 212 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -186,10 +186,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (62)
+### Deliberation (five lenses, two passes) (63)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-five-layers-one-mission-20261217.json`](collaboration/deliberation-five-layers-one-mission-20261217.json) | 2026-12-17 | Mind item 3: all five layers on one signed mission |
 | [`collaboration/deliberation-collective-feeds-plan-20261217.json`](collaboration/deliberation-collective-feeds-plan-20261217.json) | 2026-12-17 | Mind item 3: a collective's choice sets a plan number through a founder-signed case table |
 | [`collaboration/deliberation-remember-attached-20261216.json`](collaboration/deliberation-remember-attached-20261216.json) | 2026-12-16 | Mind item 3, remember what worked: an attached engine's conditional answer settles on its reported world outcome |
 | [`collaboration/deliberation-layers-one-mission-20261216.json`](collaboration/deliberation-layers-one-mission-20261216.json) | 2026-12-16 | Mind item 3, the layers on one mission: a chain's missing family is asked for, and the step resumes once the founder att |

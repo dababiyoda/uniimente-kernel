@@ -61,6 +61,23 @@ MISSIONS = tuple("ABCDEFGHIJKL")
 DEPENDENCIES = ("none", "founder", "credential", "external", "technical", "legal", "physical")
 TRACE_LINKS = ("Goal", "Mind", "Organs", "Body", "Action", "Evidence", "Outcome", "Learning", "Updated Goal")
 COVERAGE = ("covered", "partial", "gap")
+# Founder directive 2026-12-15, section XII: the eleven conditions a gap's components are told apart by. The first
+# three are engineering this repository can always do, so they never block a gap; the rest may.
+GAP_COMPONENT_CLASSES = ("missing_implementation", "missing_integration", "missing_test_infrastructure",
+                         "missing_dependency", "missing_independent_verification", "missing_real_world_evidence",
+                         "missing_credentials", "missing_founder_authority", "missing_founder_device_acceptance",
+                         "missing_specialist_expertise", "technological_limitation")
+ENGINEERING_CLASSES = GAP_COMPONENT_CLASSES[:3]
+# Which blocking component classes justify a gap's declared ``dependency``.
+DEPENDENCY_CLASSES = {
+    "founder": ("missing_founder_authority", "missing_founder_device_acceptance"),
+    "credential": ("missing_credentials",),
+    "external": ("missing_dependency", "missing_independent_verification", "missing_real_world_evidence",
+                 "missing_specialist_expertise"),
+    "technical": ("missing_dependency", "technological_limitation"),
+    "legal": ("missing_founder_authority", "missing_specialist_expertise"),
+    "physical": ("missing_dependency", "missing_real_world_evidence", "missing_founder_device_acceptance"),
+}
 # How a registered test starts a real Body process (missions.json ``body_process_tests``).
 PROCESS_KINDS = ("greg run", "supervisord", "Body.run driver")
 # A trace link whose proof falls short still names code that exists (checked statically): IMPLEMENTED.
@@ -685,6 +702,33 @@ def _schema_problems(document: dict, schema_name: str) -> list[str]:
             for e in validator.iter_errors(document)]
 
 
+def _dependency_analysis_problems(where: str, gap: dict) -> list[str]:
+    """Why a gap's buildable label is not backed by its components (directive 2026-12-15, section XII), or []."""
+    analysis = gap.get("dependency_analysis")
+    if analysis is None:
+        if gap["state"] == "OPEN" and not gap["buildable_now"]:
+            return [f"{where}: an open gap that cannot be built now carries its dependency analysis, component by "
+                    f"component, not a collective label"]
+        return []
+    out = []
+    components = analysis["components"]
+    blocking = [c for c in components if not c["buildable_now"]]
+    for c in blocking:
+        if c["class"] in ENGINEERING_CLASSES:
+            out.append(f"{where}: {c['class']} is engineering this repository can do, never a blocker "
+                       f"({c['component'][:80]})")
+    if gap["state"] != "OPEN":
+        return out
+    if not gap["buildable_now"] and not blocking:
+        out.append(f"{where}: labelled not buildable now, but its analysis has no component that cannot be built now")
+    if gap["buildable_now"] and blocking:
+        out.append(f"{where}: labelled buildable now, but {len(blocking)} component(s) cannot be built now")
+    if not gap["buildable_now"] and blocking and gap["dependency"] != "none" and not any(
+            c["class"] in DEPENDENCY_CLASSES[gap["dependency"]] for c in blocking):
+        out.append(f"{where}: its blocking components do not justify the declared dependency '{gap['dependency']}'")
+    return out
+
+
 def problems(manifest: dict, contract: dict | None = None, root: Path = ROOT) -> list[str]:
     """Everything that makes the manifest or contract unsound. Empty means sound (not verified)."""
     out = _schema_problems(manifest, "missions.schema.json")
@@ -745,6 +789,7 @@ def problems(manifest: dict, contract: dict | None = None, root: Path = ROOT) ->
                 out.append(f"{m['id']}.{g['id']}: a closed gap names what closed it")
             if g["state"] == "OPEN" and not g.get("buildable_now") and g["dependency"] == "none":
                 out.append(f"{m['id']}.{g['id']}: an open gap that cannot be built now names its dependency")
+            out.extend(_dependency_analysis_problems(f"{m['id']}.{g['id']}", g))
     trace = next((m for m in manifest["missions"] if m["id"] == "L"), {}).get("trace", [])
     if [link["link"] for link in trace] != list(TRACE_LINKS):
         out.append(f"L.trace must name the links {' -> '.join(TRACE_LINKS)} in order")

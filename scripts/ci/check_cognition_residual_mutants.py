@@ -29,7 +29,7 @@ CONSTRUCTION_SETTLED = 'tests/unit/test_greg_construction_settlement.py'
 CONSTRUCTION_DECISION = 'tests/unit/test_greg_construction_decision.py'
 MUTANTS = [
  ('a construction answer is never settled', 'greg/cognition/settlement.py',
-  'built = _constructed(receipt, constructed) if compiled is None else None', 'built = None',
+  'built = _objective_answer(receipt, constructed, formed)', 'built = None',
   'test_a_constructions_verified_answer_settles_once_and_reaches_the_compilers_counts', CONSTRUCTION_SETTLED),
  ('any compile receipt is credited as a construction', 'greg/cognition/settlement.py',
   '            or value.get("method_or_composition_selected") not in constructed\n', '',

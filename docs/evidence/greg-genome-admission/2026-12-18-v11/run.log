@@ -1,0 +1,20 @@
+start 2026-12-18T05:33:59Z load 0.16 0.85 1.61 commit fe42824b327206a7c2ff8985227e36d1c53b0700
+{"family": "collective_ecology_dynamics", "status": "DEFAULT_FOR_GEOMETRY", "vs_baseline": {"wins": 27, "losses": 3, "ties": 0, "p_better": 4e-06, "p_worse": 1.0}, "vs_competitor": {"wins": 28, "losses": 2, "ties": 0, "p_better": 0.0, "p_worse": 1.0}}
+{"family": "control_robust_tube", "status": "DEFAULT_FOR_GEOMETRY", "vs_baseline": {"wins": 20, "losses": 0, "ties": 10, "p_better": 1e-06, "p_worse": 1.0}, "vs_competitor": {"wins": 14, "losses": 0, "ties": 16, "p_better": 6.1e-05, "p_worse": 1.0}}
+{"family": "develop_membranes", "status": "DEFAULT_FOR_GEOMETRY", "vs_baseline": {"wins": 30, "losses": 0, "ties": 0, "p_better": 0.0, "p_worse": 1.0}, "vs_competitor": {"wins": 19, "losses": 1, "ties": 10, "p_better": 2e-05, "p_worse": 0.999999}}
+{"family": "evo_ga_factored", "status": "EXPERIMENTAL", "vs_baseline": {"wins": 16, "losses": 11, "ties": 3, "p_better": 0.221034, "p_worse": 0.876106}, "vs_competitor": {"wins": 13, "losses": 17, "ties": 0, "p_better": 0.819203, "p_worse": 0.292332}}
+{"family": "forecast_judgment_pool", "status": "EXPERIMENTAL", "vs_baseline": {"wins": 7, "losses": 6, "ties": 17, "p_better": 0.5, "p_worse": 0.709473}, "vs_competitor": {"wins": 17, "losses": 13, "ties": 0, "p_better": 0.292332, "p_worse": 0.819203}}
+{"family": "forecast_robust_median", "status": "DEFAULT_FOR_GEOMETRY", "vs_baseline": {"wins": 27, "losses": 3, "ties": 0, "p_better": 4e-06, "p_worse": 1.0}, "vs_competitor": {"wins": 15, "losses": 15, "ties": 0, "p_better": 0.572232, "p_worse": 0.572232}}
+{"family": "formal_type_infer", "status": "DEFAULT_FOR_GEOMETRY", "vs_baseline": {"wins": 18, "losses": 0, "ties": 12, "p_better": 4e-06, "p_worse": 1.0}, "vs_competitor": {"wins": 7, "losses": 0, "ties": 23, "p_better": 0.007812, "p_worse": 1.0}}
+{"family": "search_mcts", "status": "EXPERIMENTAL", "vs_baseline": {"wins": 2, "losses": 6, "ties": 22, "p_better": 0.964844, "p_worse": 0.144531}, "vs_competitor": {"wins": 15, "losses": 6, "ties": 9, "p_better": 0.039177, "p_worse": 0.986698}}
+{
+ "collective_ecology_dynamics": "DEFAULT_FOR_GEOMETRY",
+ "control_robust_tube": "DEFAULT_FOR_GEOMETRY",
+ "develop_membranes": "DEFAULT_FOR_GEOMETRY",
+ "evo_ga_factored": "EXPERIMENTAL",
+ "forecast_judgment_pool": "EXPERIMENTAL",
+ "forecast_robust_median": "DEFAULT_FOR_GEOMETRY",
+ "formal_type_infer": "DEFAULT_FOR_GEOMETRY",
+ "search_mcts": "EXPERIMENTAL"
+}
+exit 0 end 2026-12-18T06:13:35Z load 1.00 1.00 1.02

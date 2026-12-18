@@ -1,0 +1,233 @@
+{
+ "decision_id": "DELIB-20261217-PLAN-WORDS-CHALLENGED",
+ "title": "Mind item 3: a plan in words is challenged and audited for what it overlooked",
+ "problem": "On #494's head a plan in words closed on its duality certificate alone. The certificate proves the plan optimal for the numbers given; nothing asked which numbers the decision hinges on, or what the plan's stakes require that it does not report. The challenge and the overlooked audit ran only on the cognition compile route.",
+ "founder_intent_refs": [
+  "founder directive 2026-11-22, Mind item 3: \"Build cheap sensing and control, collective intelligence, specialist reasoning, capability formation and repair, and the intelligence that coordinates them all. Make those layers useful on the same mission.\"",
+  "founder directive 2026-11-22, item 1: \"Ask me when my judgment, authority, or information is actually needed. Ask one precise question, then continue the parts that can move independently.\"",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "INTENT-0030"
+ ],
+ "baseline": "A certified plan, unchallenged.",
+ "alternatives": [
+  {
+   "name": "Add sensitivity to the lp.optimize route",
+   "description": "Re-run the acquired engine with each number moved, inside Genesis's linear capability.",
+   "advantages": [
+    "One step"
+   ],
+   "disadvantages": [
+    "A second sensitivity mechanism beside the compile's, with its own rules to keep in step"
+   ],
+   "revival_evidence": "a plan the compile cannot express"
+  },
+  {
+   "name": "Always challenge every words plan",
+   "description": "No option; every plan in words gets the compile step.",
+   "advantages": [
+    "No flag"
+   ],
+   "disadvantages": [
+    "Every existing words mission would need a range for each quantity and change its checks"
+   ],
+   "revival_evidence": "founder chooses challenge by default"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Words plans are certified but never challenged.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Item 3's 'challenge its best answer' and 'notice what it overlooked' stay off the words route"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "A words plan can now be certified, challenged one number at a time and audited against its stakes on the same mission; the founder sees which number the decision hinges on and what the plan does not report.",
+   "material_concerns": [
+    "opt-in: challenge=True"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_challenged.py",
+    "greg/templates.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Reuses the existing compile route and its sensitivity and overlooked audit; the words template adds one read-only check and strategy; no new mechanism.",
+   "material_concerns": [
+    "the compile needs a stated range for every quantity"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_challenged.py",
+    "greg/templates.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Lower stakes are refused because the compile would not re-run them, so a check that always passes empty is never signed; quantities without a range are refused; a challenged plan has its own mission id.",
+   "material_concerns": [
+    "the compile's 10% perturbation misses interactions between numbers"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_challenged.py",
+    "greg/templates.py",
+    "scripts/ci/check_plan_words_challenged_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "One CI step; 6 of 6 mutants caught; the tests run in about 30 seconds.",
+   "material_concerns": [
+    "one more CI step"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_challenged.py",
+    "greg/templates.py",
+    "scripts/ci/check_plan_words_challenged_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "No authority created; the challenge is read-only; nothing is bought, sent or moved.",
+   "material_concerns": [
+    "synthetic plans"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_plan_words_challenged.py",
+    "greg/templates.py"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A words plan with live inputs is certified, challenged (a hinge named) and audited (a tail bound named as overlooked) on one mission",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_plan_words_challenged.py",
+   "finding": "4 of 4 tests fail on 945d9e38; all pass after"
+  },
+  {
+   "claim": "A plan of typed numbers at financial stakes is challenged, and both routes reach the same optimum (1800)",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_plan_words_challenged.py",
+   "finding": "passes"
+  },
+  {
+   "claim": "Six mutants are caught",
+   "tier": "unit_test",
+   "reference": "scripts/ci/check_plan_words_challenged_mutants.py",
+   "finding": "6/6"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Lower-stakes plans are not challenged",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_plan_words_challenged.py",
+   "finding": "refused before signing; the compile runs sensitivity only for external_contact, financial or irreversible plans"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "The words route challenges its best answer and names what it overlooked, on the same mission.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The certificate (optimal for these numbers) and the challenge (which numbers matter) arrive together",
+    "amplified_value": "the founder knows where the plan is fragile"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D-1",
+    "statement": "Each quantity needs a stated range",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "the refusal names the quantity and the sentence to add"
+   }
+  ],
+  "comparisons": {
+   "baseline": "certified only",
+   "do_nothing": "certified only",
+   "simplest_viable_alternative": "a compile check on the same bound plan (chosen)",
+   "strongest_competing_architecture": "sensitivity inside the LP capability",
+   "reversible_experiment": "git revert"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Sensitivity inside the LP capability",
+    "rejection_reason": "a second sensitivity mechanism",
+    "revival_evidence": "a plan the compile cannot express"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked a dropped challenge, inputs not treated as stochastic, typed numbers treated as certain, lower-stakes plans, unbounded quantities and a shared mission id.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "The challenge's pass condition is that a sensitivity record exists, not that a hinge was found",
+    "strengthening_response": "accepted: a plan with no hinge is a real result, and the audit names inversion as unmet"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D-1",
+    "outcome": "accepted",
+    "rationale": "the compile's independent checks reason over bounded quantities",
+    "owner": "GREG maintainers",
+    "review_trigger": "a founder plan without natural ranges"
+   }
+  ],
+  "final_design": "plan_in_words(challenge=True, stakes=...): one read-only cognition compile check and strategy on the same bound plan; high stakes only; each quantity needs a range; live inputs are stochastic, typed numbers are estimates.",
+  "residual_risks": [
+   {
+    "risk": "Challenge is opt-in",
+    "owner": "GREG maintainers",
+    "mitigation": "recorded",
+    "review_trigger": "founder decides the default"
+   },
+   {
+    "risk": "The challenge's overlooked items do not block the mission",
+    "owner": "GREG maintainers",
+    "mitigation": "they are reported in the receipt",
+    "review_trigger": "a founder rule that an unmet requirement holds the plan"
+   }
+  ],
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "Additive. Merging is the founder's decision.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "git revert the branch"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A producer value reaching a consumer that the founder's table did not state",
+  "A case table setting a protected key"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "Alfonso Lopez",
+ "review_trigger": "Founder review of the draft PR"
+}

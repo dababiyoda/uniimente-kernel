@@ -1205,6 +1205,8 @@ def signed_answer(signed: dict, request_id: str, answer: Any) -> dict | None:
 GATE_SCOPE_ASKS = ("APPROVAL", "SENSOR_SCOPE")
 RECONCILIATION_ASKS = ("RECONCILIATION",)
 NO_AUTHORITY_ASKS = ("NO_STRATEGY", "SENSOR_FAILURE", "COMPUTE", "BODY_AVAILABILITY")
+# REINVESTMENT (greg.reinvestment) is added on its own line so the revoked-device mutants' anchor above stays exact.
+NO_AUTHORITY_ASKS += ("REINVESTMENT",)
 
 
 def unused_authority(request: dict, answer: dict, *, consumed: bool, reconciled: bool) -> str | None:

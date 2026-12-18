@@ -424,7 +424,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 46 (unnamed there)",
    "depends_on": [
     "WU-07"
-   ]
+   ],
+   "closed_by": "claude/s46a-reinvestment-asks-20261215 on #196 d824ae52: greg/reinvestment.py raises one founder REINVESTMENT ask from a venture's signed-waterfall surplus with its effect declared before any answer (metric, baseline measured then, target, date), and evaluates RETAIN/REGRESS from the ledger only after a signed approve and the declared date; tests/unit/test_greg_reinvestment.py"
   },
   {
    "id": "S47-B",
@@ -3883,17 +3884,20 @@
      "ask": "Surplus funds capability investment only by founder decision, with a pre-declared effect measured afterwards",
      "excerpt": "AUTHORIZED CAPABILITY INVESTMENT ↓ STRONGER INSTITUTION",
      "owner_paths": [
-      "greg/asks.py"
+      "greg/asks.py",
+      "greg/reinvestment.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_reinvestment.py::test_an_approved_investment_is_kept_only_when_its_declared_effect_was_measured",
+      "tests/unit/test_greg_reinvestment.py::test_an_investment_that_missed_its_bar_regresses",
+      "tests/unit/test_greg_reinvestment.py::test_a_rejected_or_unsigned_answer_is_never_evaluated",
+      "tests/unit/test_greg_reinvestment.py::test_an_ask_the_books_cannot_support_is_refused_and_recorded",
+      "tests/unit/test_greg_reinvestment.py::test_no_surplus_while_an_obligation_is_unfunded"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No reinvestment ask",
-      "unit": "S46-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S46.A3",

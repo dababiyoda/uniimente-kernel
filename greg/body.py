@@ -49,10 +49,14 @@ from greg import revocation   # its own line: the D-LIC-1 draft patch is anchore
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
 from identity.machine_passport import PassportRegistry
 from provenance.commit_witness import WitnessSigner
-from provenance.ledger import EvidenceLedger, sha256_json
+from provenance.ledger import EvidenceLedger, WriterConflict, sha256_json
 
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
 BODY_VERSION = "greg-body/0.1.0"
+# How often `greg run` retries the ledger while another process holds its writer (H.G7, the supervisor): an orphan
+# left running by a killed supervisor, or a command that briefly opened the body. One retry costs one constitution
+# compile, about 15 ms.
+STANDBY_POLL_SECONDS = 1.0
 
 
 class BodyError(RuntimeError):
@@ -1368,6 +1372,35 @@ class Body:
         tmp.write_text(json.dumps(data, indent=1, default=str))
         tmp.replace(self.layout.heartbeat)
 
+    def _open_or_stand_by(self) -> bool:
+        """Open as the one writer, or stand by until the process holding the writer is gone.
+
+        A supervisor that is killed (SIGKILL, OOM) does not take its Body with it: the orphan keeps running and keeps
+        the ledger's writer lock. The supervisor started again then starts another `greg run` on the same home. That
+        process used to exit at once on WriterConflict, so supervisord backed off and, after startretries, left the
+        program FATAL (systemd and launchd loop on the same traceback); when the orphan later died nothing restarted
+        the Body. Standing by keeps one writer, writes nothing, and boots the moment the lock is free: the boot then
+        records body.recovered for the orphan's unfinished boot and reconciles its uncertain dispatches, never
+        blind-retrying them. A STOP file or SIGTERM ends the wait with exit 0 (nothing was opened, nothing recorded).
+        """
+        announced = False
+        while True:
+            try:
+                self.open()
+                return True
+            except WriterConflict:
+                pass
+            if self.stop_requested or self.layout.stop_file.exists():
+                return False
+            if not announced:
+                print(f"greg: another process holds the ledger writer of {self.layout.home}; standing by to take "
+                      f"over (retrying every {STANDBY_POLL_SECONDS:g} s; STOP or SIGTERM ends the wait)",
+                      file=sys.stderr, flush=True)
+                announced = True
+            deadline = time.monotonic() + STANDBY_POLL_SECONDS
+            while time.monotonic() < deadline and not self.stop_requested and not self.layout.stop_file.exists():
+                time.sleep(0.1)
+
     def run(self, *, tick_seconds: float = 30.0, max_ticks: int | None = None,
             telemetry_every: int = 20) -> int:
         """Main loop. Returns the process exit code for the supervisor."""
@@ -1377,7 +1410,8 @@ class Body:
             signal.signal(signal.SIGTERM, on_signal)
             signal.signal(signal.SIGINT, on_signal)
         reason = "unknown"
-        self.open()
+        if not self._open_or_stand_by():
+            return 0
         try:
             self.boot(main_loop=True)
             # The main loop runs a long adapter (a worker) off its turn: one worker no longer freezes every other

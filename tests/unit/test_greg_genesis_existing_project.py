@@ -55,7 +55,7 @@ def test_the_named_project_capability_is_reported_from_the_registry_with_its_rea
         assert "lacks output 'certified'" in graph["why"]            # derived from the manifest, not prose
         assert graph["catalog_note"].startswith("PR #140 op")      # the catalog's words, labelled
         routes = [e.payload for e in body.journal.replay("genesis.route") if e.payload["route"] == "existing_project"]
-        assert routes and routes[0]["result"].startswith(f"cognition.graph ({graph['state']}): function")
+        assert routes and routes[0]["result"] == f"cognition.graph ({graph['state']}): {graph['catalog_note']}"
         acquired = [e.payload for e in body.journal.replay("genesis.route")
                     if e.payload["route"] == "installed_package" and e.payload["result"] == "acquired"]
         assert acquired                                            # the package route still follows

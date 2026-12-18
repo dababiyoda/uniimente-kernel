@@ -73,6 +73,11 @@
    "note": "The driver runs Body.run, the `greg run` loop, with one test capability that kills its process."
   },
   {
+   "file": "tests/integration/test_greg_cross_organ_mission.py",
+   "starts": "supervisord",
+   "note": "Only test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch starts a process, and it skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name real organ checkouts (CI job 8 provides no RailScout, so CI skips it). The other tests in the file run in-process."
+  },
+  {
    "file": "tests/integration/test_greg_device_revocation_process.py",
    "starts": "greg run"
   },
@@ -93,6 +98,10 @@
    "file": "tests/integration/test_greg_learning_process.py",
    "starts": "Body.run driver",
    "note": "The driver runs Body(home).run(tick_seconds=0.1), the `greg run` loop, on the real clock, with only GitHub (greg.briefs.FETCH) replaced by the big_repo fixture; the test SIGKILLs it and starts a second driver process from the GREG home."
+  },
+  {
+   "file": "tests/integration/test_greg_package_route_supervised.py",
+   "starts": "supervisord"
   },
   {
    "file": "tests/integration/test_greg_phone_e2e.py",
@@ -462,7 +471,7 @@
      "id": "B6",
      "obligation": "B6. Compare the Mind against a competent simpler baseline",
      "coverage": "partial",
-     "notes": "The tests check the comparison instrument rather than its result. They cover the loss and verdict rules, the requirement that every declared baseline ran plus a margin, that withholding cannot win, that an unavailable model is recorded as NOT_RUN rather than simulated, freeze-hash matching, and that arms never see the gold answers. Live comparisons are limited to single dev instances: genome candidates against their simple baselines, which call genome.solve directly rather than the canonical reason path, and causal adjustment against a naive difference. Held-out comparisons exist only as recorded sandbox evidence, and no test recomputes them. (1) tests/evidence/greg-crossgeo-v0.3/results.json: GAIN_VERIFIED_AGAINST_RUN_BASELINES against static_router, n=1200, relative loss reduction 0.256; always_llm and tool_llm NOT_RUN. I recomputed crossgeo_loss.verdict from the recorded rows and it matches to float rounding. (2) docs/evidence/greg-composition-lift/2026-10-07: F1 composition beats optimize-at-point 13-0 (p=0.00012); F2 does not reach lift. (3) docs/evidence/greg-genome-admission/2026-10-13-v1: 31 genomes against a baseline and a competitor; 6 SUPERSEDED, 2 EXPERIMENTAL. The composition test named here asserts the composed answer is correct but does not run the point-estimate arm. The most relevant simpler baseline, semantic text prediction alone, is BLOCKED_WITH_REASON (gap 1). 2026-10-15: the recorded cross-geometry verdict and composition-lift summary are recomputed from their retained rows and must equal the record; an edited record is caught.",
+     "notes": "The tests check the comparison instrument rather than its result. They cover the loss and verdict rules, the requirement that every declared baseline ran plus a margin, that withholding cannot win, that an unavailable model is recorded as NOT_RUN rather than simulated, freeze-hash matching, and that arms never see the gold answers. Live comparisons are limited to single dev instances: genome candidates against their simple baselines, which call genome.solve directly rather than the canonical reason path, and causal adjustment against a naive difference. Held-out comparisons exist only as recorded sandbox evidence, and no test recomputes them. (1) tests/evidence/greg-crossgeo-v0.3/results.json: GAIN_VERIFIED_AGAINST_RUN_BASELINES against static_router, n=1200, relative loss reduction 0.256; always_llm and tool_llm NOT_RUN. I recomputed crossgeo_loss.verdict from the recorded rows and it matches to float rounding. (2) docs/evidence/greg-composition-lift/2026-10-07: F1 composition beats optimize-at-point 13-0 (p=0.00012); F2 does not reach lift. (3) docs/evidence/greg-genome-admission/2026-10-13-v1: 31 genomes against a baseline and a competitor; 6 SUPERSEDED, 2 EXPERIMENTAL. The composition test named here asserts the composed answer is correct but does not run the point-estimate arm. The most relevant simpler baseline, semantic text prediction alone, is BLOCKED_WITH_REASON (gap 1). 2026-10-15: the recorded cross-geometry verdict and composition-lift summary are recomputed from their retained rows and must equal the record; an edited record is caught. 2026-12-15 (B.G9): every recorded genome-admission status in the ten frozen genome runs is re-derived from its retained held-out rows, its run's recorded rule and its recorded canonical-path smoke, and must equal the record.",
      "tests": [
       "tests/integration/test_greg_cognitive_composition.py::test_estimate_then_optimize_covers_the_true_quantile_where_a_point_estimate_does_not",
       "tests/unit/test_cortex_crossgeo.py",
@@ -474,7 +483,8 @@
       "tests/unit/test_genomes_solvers_b.py::test_candidates_beat_their_baselines_on_a_dev_instance",
       "tests/unit/test_genomes_solvers_c.py::test_candidate_is_not_worse_than_the_baseline_on_a_dev_instance",
       "tests/unit/test_genomes_solvers_c.py::test_causal_answering_a_non_identified_instance_is_wrong_and_abstaining_is_not",
-      "tests/unit/test_mission_b_recorded_comparisons.py"
+      "tests/unit/test_mission_b_recorded_comparisons.py",
+      "tests/unit/test_genome_admission_recompute.py"
      ],
      "tier": "UNIT_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -552,10 +562,11 @@
     {
      "id": "G9",
      "gap": "Genome admission results (docs/evidence/greg-genome-admission) retain only aggregates, not the per-seed rows its decide() rule reads, so recorded statuses cannot be recomputed from the evidence.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "In the next admission run version (a new run id; never rewrite a frozen run), retain the per-seed rows beside results.json and add a recompute test like the crossgeo one."
+     "next": "In the next admission run version (a new run id; never rewrite a frozen run), retain the per-seed rows beside results.json and add a recompute test like the crossgeo one.",
+     "closed_by": "greg/cognition/genomes/admission.py (decision_inputs, decide_rows, smoke_gate, recompute_entry, recompute_run, --recompute) with tests/unit/test_genome_admission_recompute.py (UNIT): the premise was half wrong; runs v1-v10 already retain their 30 held-out rows per genome, but the status also depended on four unrecorded library parameters and on the smoke demotion in main(). All 109 recorded statuses and their decide() detail in the ten frozen genome runs now re-derive from their rows under each run's recorded rule (v1's lacks the non-deployable clause, which decides collective_market) and recorded smoke (which decides v8 convex_qp_dual); frozen runs predate recorded inputs and use today's library parameters, so a parameter changed since would show as a mismatch. New runs record decision_inputs and re-derive with no library. An edited status, detail, row or input is caught; no frozen file was rewritten. Not covered: the operation-family runs (2026-10-21-operations, 2026-10-22-joined-operations) and the 2026-10-14 #155-lineage aggregates."
     }
    ]
   },
@@ -812,10 +823,11 @@
     {
      "id": "G10",
      "gap": "G10. BODY_VERIFIED reaches only the installed-binary route with auto_attach. The package route, the explicit founder CAPABILITY_ATTACH through the console, and route and provenance assertions have never run in a supervised body process.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach."
+     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach.",
+     "closed_by": "tests/integration/test_greg_package_route_supervised.py (BODY_VERIFIED, per-test key, VEPMC 0): `greg run` under supervisord; the founder asks the ROUTE in words through `greg console` (signed MISSION, no auto_attach); Genesis qualifies networkx and opens a CAPABILITY_ATTACH ask; the body is SIGKILLed while it waits and restarted by the supervisor; the founder signs CAPABILITY_ATTACH through the console /attach form; appraisal VERIFIED. The ledger, read from outside the process with ledger seq numbers, shows existing_project before installed_package 'acquired' (membership and relative order only, so it stays true with or without draft #451's composition route), no builder route, genesis.verified passed with a card of license BSD-3-Clause and a 64-hex package_digest, every ATTACHED capability.state by 'founder command', and every certified receipt (distance 7, Warehouse-Hub-Store, engine networkx) after the attach. Caught: a body.py mutant recording the attach by 'console', and a genesis.py mutant that auto-attaches without the mission's auto_attach scope (the ask never opens); seven record mutants in the same file. Caveat: a Linux container with networkx installed stands in for the founder's body; G13 (founder key, designated body) stays open."
     },
     {
      "id": "G11",
@@ -1182,18 +1194,20 @@
     {
      "id": "G1",
      "gap": "No tree test runs one founder-signed mission over two real organs. The Body test uses stand-in stubs; the real-organ test is a direct capability call with no mission.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add an env-gated test, tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs (skip unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI are set). Steps: make_body(tmp, read_roots=[rs, wmi]); drop signed MISSION templates.venture_assessment(railscout_root=rs, wmi_root=wmi, manifest=rs/examples/project-source-packet/manifest.json, source_root=...); tick. Assert WAITING, open request capability == venture.assess, and no deliveries/ventures directory yet. Drop signed DECISION approve; tick. Assert ACTED then ACHIEVED. Assert mission.appraised verdict VERIFIED with deliveries_bound_to_evidence. Assert the memo contains 'Binding verdict: needs_more_evidence' and the capping text. Assert receipt inputs.canonical.assessment_execution_authority is False and packet_unresolved contains budget_owner. Assert body.ledger.verify_chain() is ok, and that grant_dispatch, receipt and outcome counts are equal and bound to this mission. Finally tamper with the memo and assert body.appraise gives REFUTED. Probe scratchpad/missione_probe/scripts/body_real_organs.py already shows this passing (VERIFIED, 61-record intact chain)."
+     "next": "None for the in-process run. The BODY_VERIFIED run is G2.",
+     "closed_by": "tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs (in-process Body, SANDBOX tier; env-gated on GREG_TEST_RAILSCOUT and GREG_TEST_WMI, so CI skips it; passed locally on RailScout PR #9 232f7242 and WealthMachineIntelligence 7a45d22). One signed venture_assessment mission waits for the founder with a venture.assess request, runs both real organs only after the signed approval, closes ACHIEVED with appraisal VERIFIED and deliveries_bound_to_evidence, binds the memo verdict needs_more_evidence capping the engine go, keeps assessment_execution_authority False and budget_owner unresolved, holds an intact chain with equal grant_dispatch, receipt and outcome counts all named by this mission, and a tampered memo is REFUTED."
     },
     {
      "id": "G2",
      "gap": "No BODY_VERIFIED evidence: the cross-organ mission never runs in a real, separately supervised GREG Body process with founder-signed CLI messages.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend the tests/integration/test_greg_body_supervised.py pattern (supervisord is installed at /usr/local/bin/supervisord). Start the Body under supervisord. Submit with the CLI: `python -m greg --home H mission new venture-assessment --railscout RS --wmi WMI --manifest M --source-root S`, then approve with the CLI decision command, using a per-test founder key. Observe only through a read_only EvidenceLedger/Journal opened from a separate observer process: assert ACHIEVED, appraisal VERIFIED, and one grant/receipt/outcome for venture.assess. SIGKILL the Body during the organ run and assert reconciliation_required or UNCERTAIN instead of a blind redispatch, then recovery."
+     "next": "Hold the kill inside an organ subprocess as well (needs a hold point in the organ run that changes no organ code), and run it in CI once a RailScout checkout with railscout/appraise.py is provided there.",
+     "closed_by": "tests/integration/test_greg_cross_organ_mission.py::test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch (BODY_VERIFIED with a per-test founder key: `greg run` under supervisord, `greg mission new venture-assessment` and `greg decide` CLI commands, observation through a read-only ledger from the test process). Env-gated on GREG_TEST_RAILSCOUT and GREG_TEST_WMI, so CI skips it; passed locally in 4 of 4 runs. The Body is SIGKILLed inside the Gate dispatch of venture.assess, held by a PATH git shim on the Body's read of the RailScout HEAD (after both organs returned, before the memo and the receipt), not during an organ subprocess. The restarted Body records UNCERTAIN, asks exactly one RECONCILIATION naming the interrupted grant and dispatches nothing more; after `greg decide ... reconcile_not_executed` it runs once, closes ACHIEVED with appraisal VERIFIED, one memo, two venture.assess grant claims and one receipt and outcome. Mutant: settling the uncertain dispatch without the founder (proof forced to hold) fails the test; making _recover_dispatch ignore an unreceipted claim does not, because the Gate office still finds the claim."
     },
     {
      "id": "G3",
@@ -1222,11 +1236,12 @@
     },
     {
      "id": "G6",
-     "gap": "No run-time proof that the cross-organ mission introduces no duplicate constitutional plane. (b) is done: test_guardrail_autonomy_is_not_authority now scans greg/ recursively and adapters/ for ConsequenceGate(, issue_single_action and imports of ConsequenceGate or GrantIssuer outside greg/authority.py, and a planted second Gate is caught (test_the_gate_scan_reaches_adapters_and_greg_subpackages_and_catches_a_planted_second_gate). Still open: (a) the run-time assertions inside the real-organ mission tests, and (c) the env-gated repo_guardian test over real checkouts.",
-     "state": "OPEN",
+     "gap": "No run-time proof that the cross-organ mission introduces no duplicate constitutional plane. All three parts are now built. (b), from #442: test_guardrail_autonomy_is_not_authority scans greg/ recursively and adapters/ for ConsequenceGate(, issue_single_action and imports of ConsequenceGate or GrantIssuer outside greg/authority.py, and a planted second Gate is caught (runs in CI). (a) and (c), from #489, are covered by tests/integration/test_greg_cross_organ_mission.py (env-gated, CI skips them): in both real-organ mission tests the Body ledger is the only EvidenceLedger with grant, receipt or outcome records, no ledger anchored to another constitution_hash exists under the Body, its data or the organ checkouts, the organ checkouts are unchanged (git status), and every organ output carries no truthy authority key, requires_human_approval True and an adapted execution_authority False (test_plane_audit_catches_each_violation, not gated, plants each violation); test_repo_guardian_over_real_checkouts runs the signed repo-guardian mission over the real Kernel, DALEOBANKS and WealthMachine origin/main and holds on organs-consistent (pin 4999acff, version 0.1.2; a wrong expected pin fails it). Remaining: part (b), the guardrail scan of adapters/ and the greg bridge modules, which draft PR #442 builds and which is not merged.",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "(a) In the real-organ mission tests above, assert the Body ledger is the only EvidenceLedger with grant/receipt records. Assert organ workspaces contain no ledger anchored to another constitution_hash, and that every organ output carries execution_authority False and requires_human_approval True. (b) done. (c) Add an env-gated repo_guardian test over real kernel, DALEOBANKS and WMI checkouts asserting organs-consistent; probe pin_audit_real.py already passes (both pin 4999acff)."
+     "next": "Merge RailScout #9 (founder decision) so the real-organ parts run in CI.",
+     "closed_by": "#442 (b, runs in CI) and #489 (a and c). Caveat: (a) and (c) run only with GREG_TEST_RAILSCOUT and GREG_TEST_WMI set, so CI skips them; they passed locally against RailScout draft PR #9 (232f7242, unmerged) and WealthMachineIntelligence 7a45d22. test_plane_audit_catches_each_violation is not gated and runs in CI."
     },
     {
      "id": "G7",

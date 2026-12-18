@@ -1,0 +1,295 @@
+{
+ "decision_id": "GAP-E-G1-G3-CROSS-ORGAN-BODY-20261215",
+ "title": "Mission E on a Body: one founder-signed mission over the real DALEOBANKS and WealthMachine organs, in-process, supervised and killed mid-organ, and composed with DALEOBANKS's own checks",
+ "problem": "Acceptance E.G1-E.G3 recorded that no tree test runs one founder-signed mission over two real organs, that the cross-organ mission never ran in a separately supervised Body process, and that DALEOBANKS takes part in no mission on a Body. The venture Body tests used stand-in organs and the real-organ tests were direct capability calls. The ten-step proof (step 6) did run the organ-exchange mission over the real organs under supervisord in CI job 8, but asserted neither the founder boundary, the Gate counts, a read-only observer nor a kill during the organ run, and the gap records did not cite it.",
+ "founder_intent_refs": [
+  "acceptance/missions.json Mission E (directive 2026-10-13 section 33)",
+  "Claim #96 comment 7743252484 (lane 6: E.G1, E.G2, E.G3)",
+  "INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS (Track A: developmental engineering in controlled conditions)"
+ ],
+ "baseline": "6cc647ac: E.G1-E.G3 OPEN; tests/integration/test_greg_cross_organ_body.py does not exist; no node asserts the founder DECISION gating the real organs, the one-grant-per-act Gate records, a separate read-only observer or a kill while an organ process runs.",
+ "alternatives": [
+  {
+   "name": "The canonical organ-exchange mission over DALEOBANKS and WealthMachine at CI job 8's pins (selected)",
+   "description": "One test file, three nodes: in-process Body (E.G1), supervisord `greg run` with the CLI and a SIGKILL during the WealthMachine organ process (E.G2), and the exchange composed by typed bind edges with daleobanks.verify (E.G3). Added to CI job 8, where the organs are checked out.",
+   "advantages": [
+    "Both organs are real code that CI already pins, so CI runs the nodes instead of skipping them",
+    "Uses only existing templates, capabilities and CLI commands: no product code changed"
+   ],
+   "disadvantages": [
+    "Deviates from the gap records' `next`, which named RailScout and WMI through venture_assessment"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "venture_assessment over RailScout and WMI, as `next` proposed",
+   "description": "The same three nodes on the RailScout+WMI venture mission.",
+   "advantages": [
+    "Follows the records' plan word for word"
+   ],
+   "disadvantages": [
+    "RailScout's organ package exists only on unmerged RAILSCOUT PR #9 and no CI job checks it out, so every node would skip in CI: evidence nobody re-runs"
+   ],
+   "revival_evidence": "RailScout's package merged and pinned in a CI job"
+  },
+  {
+   "name": "A new three-organ template with daleobanks.publish",
+   "description": "venture.assess -> fs.write draft -> daleobanks.verify -> daleobanks.publish -> daleobanks.outcome, as E.G3's `next` proposed.",
+   "advantages": [
+    "Shows the publish request blocked by DALEOBANKS inside a mission"
+   ],
+   "disadvantages": [
+    "The lane was told to keep DALEOBANKS consequence-inert (draft and verify only); a publish request, even disarmed, is outside that instruction",
+    "Needs RailScout (see above)"
+   ],
+   "revival_evidence": "An explicit instruction that a disarmed publish request is in scope"
+  },
+  {
+   "name": "Cite the ten-step proof and close the gaps by record only",
+   "description": "Point E.G1/E.G2 at test_one_machine_ten_steps.py step 6.",
+   "advantages": [
+    "No new test"
+   ],
+   "disadvantages": [
+    "Step 6 does not assert what the gaps ask (founder boundary, Gate counts, observer, kill and reconciliation)"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "E.G1-E.G3 stay OPEN and Mission E R1/R2 stay SANDBOX_VERIFIED with stand-in organs.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "The cross-organ mission's founder boundary and crash behaviour with real organs stay untested"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Mission E asks for one authorized mission combining two real organs under shared governance, independently observed. The nodes show exactly that with the organs CI pins, and say what they do not show (RailScout, the publish leg, an independent party).",
+   "material_concerns": [
+    "The deviation from `next` must be named in the record, not hidden"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json Mission E G1-G3 closed_by"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No new mission engine, ledger, template or capability: the canonical organ_exchange template, the bind edges of greg/missions.py and the daleobanks.verify sensor compose as they are.",
+   "material_concerns": [
+    "One line in CI job 8's test list is shared with other lanes"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/templates.py organ_exchange",
+    "greg/missions.py _bind",
+    ".github/workflows/canonical-ci.yml job 8"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: an appraiser that accepts any delivery (the REFUTED assertion fails), the organ run signed into the cone (the one-question assertion fails), a kill whose dispatch is redispatched blind (the UNCERTAIN/RECONCILIATION assertions), and sensor reads counted as organ dispatches (the observer counts only founder-approved grants).",
+   "material_concerns": [
+    "The kill point is found by polling /proc for the WealthMachine child; a much faster organ could finish first and the node would then fail, not pass"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_cross_organ_body.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "The nodes skip without the organs and fail under UNIIMENTE_REQUIRE_ORGANS=1, which job 8 sets; the three take about a minute together.",
+   "material_concerns": [
+    "Job 8's 30-minute limit"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    ".github/workflows/canonical-ci.yml job 8"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Every key is a per-test key; nothing is contacted, posted or published; the supervised node's highest tier is BODY_VERIFIED and the appraiser is GREG's own, on the same machine, not an independent party.",
+   "material_concerns": [
+    "R4 stays partial: no external observer"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json Mission E R4 notes"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "One founder-signed mission over the real organs closes only after the founder's decision and is appraised VERIFIED, then REFUTED when altered",
+   "finding": "Passes with DALEOBANKS 664ac98c and WealthMachine 0e80582d; one grant dispatched, receipted and outcome-recorded once",
+   "reference": "tests/integration/test_greg_cross_organ_body.py::test_signed_exchange_mission_over_real_organs",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "In a supervised Body process, a kill during the organ run is reconciled, never redispatched blind",
+   "finding": "UNCERTAIN, one RECONCILIATION ask, no new dispatch while it waits; after reconcile_not_executed one new founder-approved dispatch, one receipt, one memo, VERIFIED; passed 5 of 5 runs",
+   "reference": "tests/integration/test_greg_cross_organ_body.py::test_supervised_body_runs_the_signed_exchange_and_reconciles_a_kill_during_the_organ_run",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "DALEOBANKS takes part in a two-organ mission and checks a draft rendered from its receipt",
+   "finding": "Three Gate grants; both bind edges cite the exchange receipt; DALEOBANKS verify VERIFIED, authority_created False; its decision ledger records nothing for the verify path",
+   "reference": "tests/integration/test_greg_cross_organ_body.py::test_daleobanks_takes_part_in_a_two_organ_mission_and_checks_the_draft_its_result_became",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The gap records were accurate that no supervised Body had run the cross-organ mission",
+   "finding": "test_one_machine_ten_steps.py step 6 already ran organ_exchange over the real organs under supervisord in CI job 8; the records missed it. Recorded in E.G2's closed_by.",
+   "reference": "tests/integration/test_one_machine_ten_steps.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "WealthMachine's own engine agrees with the memo's verdict",
+   "finding": "The engine said go (0.754); GREG's evidence rule capped the binding verdict at needs_more_evidence. The cap, not the engine, decides what the memo says.",
+   "reference": "greg/organ_exchange.py binding_verdict",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A tree test, run by CI, shows one founder-signed mission over two real organs on a Body, in a supervised Body process with a crash during an organ run, and with DALEOBANKS composed in.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Real organs in CI, not stand-ins",
+    "amplified_value": "A change to either organ's pinned code or to the exchange path breaks a node job 8 runs"
+   },
+   {
+    "id": "A2",
+    "statement": "The crash path is shown with real organ processes",
+    "amplified_value": "The no-blind-retry rule holds where the effect spans three processes"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "RailScout is not covered",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Named in the records with the reason and the revival trigger"
+   },
+   {
+    "id": "D2",
+    "statement": "The publish leg of E.G3's `next` is not in a mission",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Left out by instruction; still shown at bridge level; named in E.G3's closed_by"
+   }
+  ],
+  "selected_design": "One env-gated test file with three nodes on the organ-exchange mission, registered in body_process_tests and run by CI job 8",
+  "comparisons": {
+   "baseline": "Stand-in organs on a Body; real organs only by direct call",
+   "do_nothing": "Gaps stay open",
+   "simplest_viable_alternative": "Cite the ten-step proof",
+   "strongest_competing_architecture": "A three-organ template with RailScout and a disarmed publish",
+   "reversible_experiment": "Reverting the PR removes the file, the CI entry and the record changes"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "venture_assessment with RailScout",
+    "rejection_reason": "No CI job has RailScout; the nodes would only skip",
+    "revival_evidence": "RailScout pinned in a CI job"
+   },
+   {
+    "name": "Record-only closure",
+    "rejection_reason": "The ten-step proof does not assert what the gaps ask",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for nodes that pass while proving nothing: miscounted grants, an observer reading through the Body, a kill that lands after the organs finished, and a composition whose draft does not come from the organ result.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "Counting every grant_dispatch counted in-cone sensor reads as organ runs (the first run found 6, not 2)",
+    "strengthening_response": "The observer counts only grants whose grant_issued record carries founder_approved_scope; the organ run is the mission's one act outside its cone"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A kill landing after the organs finished would test nothing",
+    "strengthening_response": "The node asserts the killed grant was dispatched and never receipted, and that DALEOBANKS's ledger holds a signed packet with no answer for it"
+   },
+   {
+    "id": "W3",
+    "category": "gaming",
+    "statement": "A draft written by the test, not from the organ result, would make the composition decorative",
+    "strengthening_response": "Both fs.write steps take their content only through bind edges, and the node asserts each edge cites the exchange's receipt hash"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The kill window depends on the WealthMachine organ taking longer than the /proc poll interval",
+    "mitigation": "5 ms polling; a missed window fails the node rather than passing it",
+    "owner": "this lane",
+    "review_trigger": "A job 8 failure at the 'never receipted' assertion"
+   },
+   {
+    "risk": "Another lane edits the same line of CI job 8's test list",
+    "mitigation": "A one-token append; a textual conflict is trivial to merge",
+    "owner": "the integration owner",
+    "review_trigger": "Merge conflict on canonical-ci.yml"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "RailScout organ owners",
+    "rationale": "Mission E needs at least two real organs; RailScout's package is not on its main",
+    "review_trigger": "RAILSCOUT PR #9 merged and pinned"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the lead of claim 7743252484",
+    "rationale": "Instruction: DALEOBANKS steps stay consequence-inert, draft and verify only",
+    "review_trigger": "An instruction that a disarmed publish request is in scope"
+   }
+  ],
+  "final_design": "tests/integration/test_greg_cross_organ_body.py: three env-gated nodes over the real DALEOBANKS and WealthMachine checkouts (in-process; supervisord with CLI, read-only observer process and a SIGKILL during the WealthMachine organ; composed with daleobanks.verify through receipt-bound edges). Registered in body_process_tests; run by CI job 8; Mission E R1 and R2 declared BODY_VERIFIED on the supervised node, coverage still partial.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: tests, a CI test-list entry and acceptance records only; no product code changed.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commit: the test file, its CI entry, its body_process_tests entry and the Mission E record changes go together"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A node that passes without the real organs having run",
+  "A Mission E tier above BODY_VERIFIED",
+  "Any publish, post or external contact reached from these nodes"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner of claude/greg-full-machine-completion-whgiee, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "RailScout pinned in CI, or the publish leg brought into scope"
+}

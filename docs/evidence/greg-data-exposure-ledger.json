@@ -365,9 +365,11 @@
    },
    "#179": {
     "glob": "cortex/evaluation/(?!genome_admission/).*(freeze|prereg)[^/]*\\.json",
-    "matched": 22,
+    "matched": 24,
     "missing": [],
     "no_declaration": [
+     "cortex/evaluation/composition_lift/freeze-v7.json",
+     "cortex/evaluation/composition_lift/prereg-v7.json",
      "cortex/evaluation/pr155_f8_fallback_diagnostic/prereg-draft.json"
     ],
     "parsed": 21
@@ -27800,6 +27802,20 @@
    "lineage": "#158",
    "path": "cortex/evaluation/composition_lift/prereg-v5.json",
    "read_at": "21ae7f5a37af4e7aac7a98eb13895080510ebfeb",
+   "why": "no seed, partition or suite declaration found in its inputs"
+  },
+  {
+   "commit": "ea0b222f1e243cc478f80cd1b7f698b611fbb07c",
+   "lineage": "#179",
+   "path": "cortex/evaluation/composition_lift/freeze-v7.json",
+   "read_at": "HEAD",
+   "why": "no seed, partition or suite declaration found in its inputs"
+  },
+  {
+   "commit": "d863b7016f459be85f921aab68e43586049c44d0",
+   "lineage": "#179",
+   "path": "cortex/evaluation/composition_lift/prereg-v7.json",
+   "read_at": "HEAD",
    "why": "no seed, partition or suite declaration found in its inputs"
   },
   {

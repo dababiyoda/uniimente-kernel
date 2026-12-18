@@ -1,4 +1,4 @@
-"""The 2026-12-15 coverage record is rebuilt, not typed, and cannot claim more than the evidence index holds."""
+"""The 2026-12-18 coverage record is rebuilt, not typed, and cannot claim more than the evidence index holds."""
 from __future__ import annotations
 
 import copy
@@ -64,7 +64,10 @@ def test_no_status_falls_and_nothing_reaches_attached(mod, record):
 def test_every_raised_item_cites_an_admission_row_at_the_current_version(mod, record):
     index = json.loads(mod.INDEX.read_text(encoding="utf-8"))["genomes"]
     for r in record["changes"]:
-        backing = [m for m in r["mechanisms_since"]
+        if r["status"] == "INTEGRATED":
+            assert r.get("integrated_by"), r["id"]
+            continue
+        backing = [m for m in r.get("mechanisms_since", [])
                    if m.get("rung") == r["status"] and not m["facet"].startswith("PARTIAL")]
         assert backing, r["id"]
         for m in backing:
@@ -74,10 +77,53 @@ def test_every_raised_item_cites_an_admission_row_at_the_current_version(mod, re
                 assert m["verdict"] in mod.ADMITTED and row["version"] == m["current_version"]
 
 
-def test_a_partial_facet_never_raises_its_item(record):
-    eco = next(r for r in record["layers"]["2"]["items"] if r["id"] == "L2.ecological")
+def test_a_partial_facet_never_raises_its_item(mod, monkeypatch):
+    items = {k: v for k, v in mod.GENOME_ITEMS.items() if k != "collective_ecology_dynamics"}
+    monkeypatch.setattr(mod, "GENOME_ITEMS", items)
+    eco = next(r for r in mod.build()["layers"]["2"]["items"] if r["id"] == "L2.ecological")
     assert eco["status"] == eco["status_2026_10_21"] == "INTEGRATED"
     assert {m["genome"] for m in eco["mechanisms_since"]} == {"collective_ecology_bidding", "collective_auction"}
+
+
+def test_ecology_is_raised_by_the_dynamics_genome_alone(record):
+    eco = next(r for r in record["layers"]["2"]["items"] if r["id"] == "L2.ecological")
+    raising = [m["genome"] for m in eco["mechanisms_since"] if m.get("rung") == eco["status"]
+               and not m["facet"].startswith("PARTIAL")]
+    assert eco["status"] == "ADMITTED" and raising == ["collective_ecology_dynamics"]
+
+
+def test_every_consumer_is_defined_and_exercised(mod):
+    prior = json.loads(mod.PRIOR.read_text(encoding="utf-8"))
+    ids = {i["id"] for L in prior["layers"].values() for i in L["items"]}
+    for item, (path, symbol, test, change) in mod.CONSUMERS.items():
+        assert item in ids and change, item
+        assert symbol in (ROOT / path).read_text(encoding="utf-8"), (item, path, symbol)
+        name = symbol.removeprefix("def ").rstrip("(")
+        assert name in (ROOT / test).read_text(encoding="utf-8"), (item, test, name)
+
+
+def test_a_mental_model_is_integrated_only_when_its_operator_runs(mod, record):
+    from greg.cognition import compiler
+    present = {o.operator_id for o in compiler.OPERATORS}
+    rows = [r for L in record["layers"].values() for r in L["items"] if r["id"].startswith("MM.")]
+    assert rows
+    for r in rows:
+        op = r["id"].removeprefix("MM.")
+        if r["status_2026_10_21"] == "IMPLEMENTED":
+            assert (r["status"] == "INTEGRATED") == (op in present), r["id"]
+    monkeypatch_free = mod.operator_items()
+    assert all(v in present for v in monkeypatch_free.values())
+
+
+def test_nothing_is_left_below_integrated(record):
+    low = [r["id"] for L in record["layers"].values() for r in L["items"]
+           if mod_rank(r["status"]) < mod_rank("INTEGRATED")]
+    assert low == []
+
+
+def mod_rank(status):
+    return ["ABSENT", "INVENTORIED", "IMPLEMENTED", "INTEGRATED", "BENCHMARKED", "ADMITTED", "ATTACHED",
+            "EXERCISED"].index(status)
 
 
 def test_a_stale_admission_counts_only_as_benchmarked(mod, monkeypatch):

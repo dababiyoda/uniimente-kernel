@@ -1,0 +1,222 @@
+{
+ "decision_id": "DELIB-20261217-COLLECTIVE-FEEDS-PLAN",
+ "title": "Mind item 3: a collective's choice sets a plan number through a founder-signed case table",
+ "problem": "On #486's head a quorum's choice (a string) could gate a mission but never set a number the plan reads: a $from_action handoff carries the producer's value unchanged, and any other key beside it was refused.",
+ "founder_intent_refs": [
+  "founder directive 2026-11-22, Mind item 3: \"Build cheap sensing and control, collective intelligence, specialist reasoning, capability formation and repair, and the intelligence that coordinates them all. Make those layers useful on the same mission.\"",
+  "founder directive 2026-11-22, item 1: \"Ask me when my judgment, authority, or information is actually needed. Ask one precise question, then continue the parts that can move independently.\"",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "INTENT-0030"
+ ],
+ "baseline": "The collective answers; the plan cannot use the answer.",
+ "alternatives": [
+  {
+   "name": "Let the collective vote on numbers",
+   "description": "Observers vote numeric choices that bind directly.",
+   "advantages": [
+    "No table"
+   ],
+   "disadvantages": [
+    "The producer writes the plan's number; a vote outside a sane range binds as is"
+   ],
+   "revival_evidence": "a numeric quorum genome with declared bounds"
+  },
+  {
+   "name": "A translation stage in a chain recipe",
+   "description": "A new recipe maps the choice to the parameter.",
+   "advantages": [
+    "Inside cognition"
+   ],
+   "disadvantages": [
+    "New recipe code to measure; the mapping is still the founder's statement"
+   ],
+   "revival_evidence": "a recurring translation that needs computation, not a lookup"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The collective only gates missions.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Item 3's layers stay side by side, not joined"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "The team's choice now decides the plan's day capacity on the same mission; the founder's table says what each choice means.",
+   "material_concerns": [
+    "the table is per mission, written by the founder"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_collective_feeds_plan.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "One additive key beside $from_action in greg/pipeline.py; provenance records the case taken; protected keys untouched.",
+   "material_concerns": [
+    "greg/pipeline.py is shared by every handoff"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_collective_feeds_plan.py",
+    "greg/pipeline.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "The producer picks an entry and never writes the value; an unnamed or missing choice binds nothing; tables hold plain values only and never set a protected key.",
+   "material_concerns": [
+    "a table with many entries is a large signed surface"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_collective_feeds_plan.py",
+    "scripts/ci/check_collective_feeds_plan_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "One CI step; 6 mutants caught.",
+   "material_concerns": [
+    "tables are capped at 32 entries"
+   ],
+   "evidence_refs": [
+    "scripts/ci/check_collective_feeds_plan_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "No authority created; every value that reaches the plan was signed by the founder in the mission.",
+   "material_concerns": [
+    "synthetic votes in tests"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_collective_feeds_plan.py"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "An open vote sets day capacity 5 and a closed vote 0, on one signed mission",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_mind_collective_feeds_plan.py",
+   "finding": "fails before ($cases refused); passes after"
+  },
+  {
+   "claim": "A 2-2 vote binds nothing and no plan is answered",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_mind_collective_feeds_plan.py",
+   "finding": "passes before and after (guard)"
+  },
+  {
+   "claim": "Six mutants are caught",
+   "tier": "unit_test",
+   "reference": "scripts/ci/check_collective_feeds_plan_mutants.py",
+   "finding": "6/6"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The mapping is a lookup, not learned",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_mind_collective_feeds_plan.py",
+   "finding": "the founder states each entry; nothing infers a value for an unnamed choice"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A collective decision changes the specialist plan on the same mission, through values the founder signed.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The collective layer feeds the specialist layer instead of sitting beside it",
+    "amplified_value": "a team's agreement changes what GREG plans, not only whether it proceeds"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D-1",
+    "statement": "The founder must write the table",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "an unnamed choice holds the plan visibly instead of guessing"
+   }
+  ],
+  "comparisons": {
+   "baseline": "gate only",
+   "do_nothing": "gate only",
+   "simplest_viable_alternative": "a signed lookup beside the handoff (chosen)",
+   "strongest_competing_architecture": "a translation recipe",
+   "reversible_experiment": "git revert"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Numeric votes bind directly",
+    "rejection_reason": "the producer would write the plan's number",
+    "revival_evidence": "bounded numeric quorum"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked raw-value pass-through, defaults for unnamed choices, empty and nested tables, and tables under protected keys.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "Observers who coordinate can pick any entry the founder signed",
+    "strengthening_response": "accepted: the quorum's independence groups and threshold apply; every entry is a value the founder already approved"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D-1",
+    "outcome": "accepted",
+    "rationale": "what a choice means for a plan is the founder's statement",
+    "owner": "GREG maintainers",
+    "review_trigger": "tables repeated across missions"
+   }
+  ],
+  "final_design": "$cases beside $from_action: a founder-signed table of plain values keyed by the producer's string value; the producer picks the entry; an unnamed value binds nothing; never under a protected key; provenance records the case.",
+  "residual_risks": [
+   {
+    "risk": "Only string producer values select a case",
+    "owner": "GREG maintainers",
+    "mitigation": "recorded",
+    "review_trigger": "a numeric producer needing bands"
+   }
+  ],
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "Additive. Merging is the founder's decision.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "git revert the branch"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A producer value reaching a consumer that the founder's table did not state",
+  "A case table setting a protected key"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "Alfonso Lopez",
+ "review_trigger": "Founder review of the draft PR"
+}

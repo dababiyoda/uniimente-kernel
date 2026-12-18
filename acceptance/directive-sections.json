@@ -1635,7 +1635,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R3 and C.R6 are partial: the package route is not BODY_VERIFIED (C.G10), and missions.json still lists C.G12 (binary licenses not inspected) open, though #201 (bd7e3f9e) now records an installed binary's DEP-5 license where the body has dpkg"
+      "reason": "C.R3 and C.R6 are partial: the no-network clause is UNIT-level only (C.R3), and missions.json still lists C.G12 (binary licenses not inspected) open, though #201 (bd7e3f9e) now records an installed binary's DEP-5 license where the body has dpkg"
      }
     },
     {
@@ -1928,7 +1928,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (oracle order C.G7, appraiser audit C.G9, package and console attach C.G10)"
+      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (oracle order C.G7, appraiser audit C.G9; package and console attach closed by C.G10)"
      }
     },
     {

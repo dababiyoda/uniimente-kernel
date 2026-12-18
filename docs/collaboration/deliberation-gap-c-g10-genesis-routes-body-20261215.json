@@ -1,0 +1,262 @@
+{
+ "decision_id": "GAP-C-G10-GENESIS-ROUTES-BODY-20261215",
+ "title": "The installed-package route and the founder's console attach run in a supervised `greg run` body",
+ "problem": "Acceptance C.G10: BODY_VERIFIED reached only the installed-binary route with auto_attach (the supervised Chromebook rehearsal). The installed-package route, the founder's explicit CAPABILITY_ATTACH through the console, and route and provenance assertions had never run in a real body process; on 6cc647ac no body_process_tests file runs the installed_package route or a founder attach.",
+ "founder_intent_refs": [
+  "acceptance/missions.json C.G10 (gap and next fields)",
+  "Claim #96 comment 7743252484, lane 4"
+ ],
+ "baseline": "6cc647ac: installed-package acquisition and the founder attach are SANDBOX_VERIFIED (tests/unit/test_greg_open_source_genesis.py, in-process Body with a deterministic clock)",
+ "alternatives": [
+  {
+   "name": "A supervised sibling test reusing the product-path harness (selected)",
+   "description": "tests/integration/test_greg_genesis_attach_process.py: greg init, a per-test key, supervisord running service.supervisord_program, the founder console as a separate process; ask in words, SIGKILL while the attach ask waits, attach via the console /attach form, then read the ledger.",
+   "advantages": [
+    "About 9 seconds; independent of the installer and of the Chromebook rehearsal's N1/N2 sequence",
+    "One failure points at one route"
+   ],
+   "disadvantages": [
+    "A new body_process_tests entry"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Extend tests/integration/test_greg_chromebook_rehearsal.py",
+   "description": "Append the route question to the rehearsal after N2.",
+   "advantages": [
+    "Same installed body as the runbook"
+   ],
+   "disadvantages": [
+    "The rehearsal already runs several minutes and asserts N1/N2/N3 path counts that a fourth genesis closure would move"
+   ],
+   "revival_evidence": "A runbook step that names the package route"
+  },
+  {
+   "name": "A Body.run driver subprocess",
+   "description": "Drive Body.run directly and sign the attach from the test.",
+   "advantages": [
+    "No supervisord dependency"
+   ],
+   "disadvantages": [
+    "Does not exercise the console's /attach form, which the gap names"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "C.R3 and C.R6 stay partial at their tiers for the package route; LOOP-GENESIS keeps C.G10 as a reason.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "A route the planner offers by default for route questions is never shown working in a real body"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The gap's `next` field is the acceptance: every listed assertion is in the test, plus the mission achieved once after the attach.",
+   "material_concerns": [
+    "A per-test key: BODY_VERIFIED at most, never founder-accepted"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_genesis_attach_process.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No product module changes; the test reads the canonical ledger through history(home) and starts only `greg run` and `greg console`.",
+   "material_concerns": [
+    "Shares helpers with test_greg_product_path and test_greg_body_supervised; a change there reaches this test"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_product_path.py",
+    "tests/integration/test_greg_body_supervised.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Sabotage check: with the auto_attach requirement removed from Genesis's attach decision the package attaches itself and the test fails (no CAPABILITY_ATTACH ask). The test also fails if any certified receipt precedes the founder attach, if the attach is recorded by anyone but 'founder command', or if it lands before the restart.",
+   "material_concerns": [
+    "The order is checked by ledger seq, not wall time"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_genesis_attach_process.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Registered under body_process_tests with starts=supervisord; python -m acceptance check stays sound.",
+   "material_concerns": [
+    "Skips without supervisord unless GREG_REQUIRE_SUPERVISOR=1"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Requirement tiers are not raised here; C.R3 and C.R6 notes are left for the record owner to refresh with this evidence.",
+   "material_concerns": [
+    "directive-sections.json reasons still name C.G10"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/directive-sections.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The package route and the founder console attach run in a supervised body",
+   "finding": "1 passed in about 9 s on 6cc647ac plus this test; also passes with draft #367 merged in",
+   "reference": "tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The obligation was unproven on the base",
+   "finding": "No body_process_tests file on 6cc647ac runs installed_package or a founder attach; the only one naming CAPABILITY_ATTACH asks for a builder attach and never attaches",
+   "reference": "acceptance/missions.json body_process_tests at 6cc647ac",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "This shows the founder's own machine running the route",
+   "finding": "No: a container, supervisord in place of systemd, a per-test key without a passphrase",
+   "reference": "acceptance/missions.json tier_reading.beyond_tests",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A route question asked in words is answered only after the founder attaches an installed, qualified open-source engine, in a real body that survives a kill while it waits.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The package route and the console attach reach BODY_VERIFIED evidence",
+    "amplified_value": "C.R3 and C.R6 can cite a real body process for the package route"
+   },
+   {
+    "id": "A2",
+    "statement": "Provenance is asserted on the body's own ledger",
+    "amplified_value": "License, digest and attach authority are read from the record, not assumed"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Needs networkx and supervisord on the test host",
+    "severity": "low",
+    "response_type": "protective",
+    "redesigned_response": "importorskip for networkx; require_supervisord for supervisord"
+   },
+   {
+    "id": "D2",
+    "statement": "Requirement records are not re-tiered in this PR",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Named in the closed_by and the PR for the record owner"
+   }
+  ],
+  "selected_design": "A supervised sibling test reusing the product-path harness",
+  "comparisons": {
+   "baseline": "In-process Body (SANDBOX_VERIFIED)",
+   "do_nothing": "Package route never shown in a real body",
+   "simplest_viable_alternative": "Body.run driver subprocess",
+   "strongest_competing_architecture": "Extend the Chromebook rehearsal",
+   "reversible_experiment": "Revert removes one test file and one manifest entry"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Extend the Chromebook rehearsal",
+    "rejection_reason": "Moves its path counts and lengthens a long test",
+    "revival_evidence": "A runbook step for the package route"
+   },
+   {
+    "name": "Body.run driver",
+    "rejection_reason": "Skips the console /attach form",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for a test that passes without the founder, an answer before the attach, and an attach that never crossed a restart.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A mission proposed with auto_attach would pass without the founder",
+    "strengthening_response": "The test asserts the signed mission carries no auto_attach and that the attach is by 'founder command'"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "An attach recorded before the SIGKILL would not show the ask survived the restart",
+    "strengthening_response": "The attach's ledger seq must follow the first body.recovered"
+   },
+   {
+    "id": "W3",
+    "category": "dependency",
+    "statement": "#367 adds deficit.resolved on founder attach",
+    "strengthening_response": "The test asserts nothing about deficit.resolved; it passes with #367 merged in"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "C.R3/C.R6 notes and directive-sections reasons still say the package route is not BODY_VERIFIED",
+    "mitigation": "Reported to the lead for the record owner",
+    "owner": "the #196 integrator",
+    "review_trigger": "Next acceptance record refresh"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Skips are explicit and fail under GREG_REQUIRE_SUPERVISOR=1",
+    "review_trigger": "CI host change"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Lane scope is the gap record only",
+    "review_trigger": "Integrator review"
+   }
+  ],
+  "final_design": "tests/integration/test_greg_genesis_attach_process.py under supervisord, registered in body_process_tests; C.G10 CLOSED with closed_by citing it.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a test file and a manifest entry.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The test passes with the package attached by anyone but the founder",
+  "A certified answer before the attach goes undetected"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "C.R3/C.R6 record refresh, or a change to the console attach form"
+}

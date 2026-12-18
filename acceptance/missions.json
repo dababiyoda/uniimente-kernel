@@ -82,6 +82,11 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_genesis_attach_process.py",
+   "starts": "supervisord",
+   "note": "The `greg run` program supervisord runs (service.supervisord_program), with the founder console as a second process; the founder key is a per-test key."
+  },
+  {
    "file": "tests/integration/test_greg_genesis_kill_process.py",
    "starts": "Body.run driver",
    "note": "The driver runs Body.run with a stand-in paid builder bounded per call by max_budget_usd, stopped at one point of the build for the test to SIGKILL."
@@ -608,7 +613,7 @@
      "id": "R3",
      "obligation": "R3. GREG acquires a bounded solution: an installed binary or installed open-source package that is pinned and runs read-only, with read-scoped files, no network, a timeout and competence limits. GREG installs nothing.",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): only the installed-binary route is BODY_VERIFIED; installed-package acquisition is SANDBOX_VERIFIED, and the no-network clause is shown only by a UNIT-level socket probe. BODY_VERIFIED covers only the installed-binary route (sha256sum, wc) in the supervised rehearsal, with a test key. Package acquisition (networkx, scipy, ortools: Mechanism Card, re-pinning on every call, isolated runner) is SANDBOX_VERIFIED. The seccomp no-network isolation used by run_isolated, the package runner and the built-code runner is checked only by a UNIT-level socket probe.",
+     "notes": "Partial (coverage audit 2026-10-15): the no-network clause is shown only by a UNIT-level socket probe. Both acquisition routes now run in a supervised Body process with a test key (installed binary in the rehearsal; installed package, through to the founder's console attach, in tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill, closing C.G10). BODY_VERIFIED covers only the installed-binary route (sha256sum, wc) in the supervised rehearsal, with a test key. Package acquisition (networkx, scipy, ortools: Mechanism Card, re-pinning on every call, isolated runner) is SANDBOX_VERIFIED. The seccomp no-network isolation used by run_isolated, the package runner and the built-code runner is checked only by a UNIT-level socket probe.",
      "tests": [
       "tests/unit/test_greg_missions.py::test_capability_genesis_acquires_installed_tool_and_resumes_mission",
       "tests/unit/test_greg_open_source_genesis.py::test_the_card_pins_version_license_upstream_and_files_from_installed_metadata",
@@ -619,7 +624,8 @@
       "tests/unit/test_greg_open_source_genesis.py::test_with_no_engine_installed_greg_asks_and_installs_nothing",
       "tests/unit/test_greg_linear_genesis.py::test_a_plan_mission_closes_on_a_certified_optimum_from_a_formed_capability",
       "tests/unit/test_greg_capabilities.py::test_cli_runs_only_declared_binaries_without_network",
-      "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model"
+      "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
+      "tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -669,7 +675,7 @@
      "id": "R6",
      "obligation": "R6. GREG records provenance. The capability manifest and ledger events record origin (binary path and sha256 with version; package Mechanism Card with version, license, upstream and file digest; or builder identity, prompt_sha256, source_sha256 and cost), plus deficit_id and the qualification report. Provenance is re-checked on restart, and a tampered capability is quarantined.",
      "coverage": "partial",
-     "notes": "Provenance lands on the canonical journal (EventSpine over the EvidenceLedger). Gaps: installed binaries record license='system package; license not inspected by GREG' (gap G12). The body-process rehearsal asserts no provenance fields. The independent appraiser (greg/appraisal.py) does not audit provenance or the genesis chain (gap G9).",
+     "notes": "Provenance lands on the canonical journal (EventSpine over the EvidenceLedger). Gaps: installed binaries record license='system package; license not inspected by GREG' (gap G12). The package route's Mechanism Card (license, package_digest, 'already installed on this body') is asserted in a Body process by tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill. The independent appraiser (greg/appraisal.py) does not audit provenance or the genesis chain (gap G9).",
      "tests": [
       "tests/unit/test_greg_missions.py::test_capability_genesis_acquires_installed_tool_and_resumes_mission",
       "tests/unit/test_greg_missions.py::test_tampered_acquired_binary_is_quarantined_on_restart",
@@ -677,7 +683,8 @@
       "tests/unit/test_greg_genesis_builder.py::test_built_source_tampered_after_verification_is_quarantined",
       "tests/unit/test_greg_open_source_genesis.py::test_the_card_pins_version_license_upstream_and_files_from_installed_metadata",
       "tests/unit/test_greg_open_source_genesis.py::test_genesis_qualifies_an_installed_package_and_the_founder_attaches_it_before_any_answer",
-      "tests/unit/test_greg_open_source_genesis.py::test_a_qualified_package_survives_restart_and_is_quarantined_when_its_files_change"
+      "tests/unit/test_greg_open_source_genesis.py::test_a_qualified_package_survives_restart_and_is_quarantined_when_its_files_change",
+      "tests/integration/test_greg_genesis_attach_process.py::test_a_package_is_acquired_and_attached_by_the_founder_in_a_supervised_body_after_a_kill"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -821,8 +828,8 @@
      "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach.",
-     "closed_by": "tests/integration/test_greg_package_route_supervised.py (BODY_VERIFIED, per-test key, VEPMC 0): `greg run` under supervisord; the founder asks the ROUTE in words through `greg console` (signed MISSION, no auto_attach); Genesis qualifies networkx and opens a CAPABILITY_ATTACH ask; the body is SIGKILLed while it waits and restarted by the supervisor; the founder signs CAPABILITY_ATTACH through the console /attach form; appraisal VERIFIED. The ledger, read from outside the process with ledger seq numbers, shows existing_project before installed_package 'acquired' (membership and relative order only, so it stays true with or without draft #451's composition route), no builder route, genesis.verified passed with a card of license BSD-3-Clause and a 64-hex package_digest, every ATTACHED capability.state by 'founder command', and every certified receipt (distance 7, Warehouse-Hub-Store, engine networkx) after the attach. Caught: a body.py mutant recording the attach by 'console', and a genesis.py mutant that auto-attaches without the mission's auto_attach scope (the ask never opens); seven record mutants in the same file. Caveat: a Linux container with networkx installed stands in for the founder's body; G13 (founder key, designated body) stays open."
+     "closed_by": "tests/integration/test_greg_package_route_supervised.py (BODY_VERIFIED, per-test key, VEPMC 0): `greg run` under supervisord; the founder asks the ROUTE in words through `greg console` (signed MISSION, no auto_attach); Genesis qualifies networkx and opens a CAPABILITY_ATTACH ask; the body is SIGKILLed while it waits and restarted by the supervisor; the founder signs CAPABILITY_ATTACH through the console /attach form; appraisal VERIFIED. The ledger, read from outside the process with ledger seq numbers, shows existing_project before installed_package 'acquired' (membership and relative order only, so it stays true with or without draft #451's composition route), no builder route, genesis.verified passed with a card of license BSD-3-Clause and a 64-hex package_digest, every ATTACHED capability.state by 'founder command', and every certified receipt (distance 7, Warehouse-Hub-Store, engine networkx) after the attach. Caught: a body.py mutant recording the attach by 'console', and a genesis.py mutant that auto-attaches without the mission's auto_attach scope (the ask never opens); seven record mutants in the same file. Caveat: a Linux container with networkx installed stands in for the founder's body; G13 (founder key, designated body) stays open. Also, from this branch (#411): tests/integration/test_greg_genesis_attach_process.py (BODY_VERIFIED, per-test key: `greg run` under supervisord): a route question asked in the founder console becomes a mission without auto_attach; genesis.route records existing_project and installed_package acquired; genesis.verified passed with a Mechanism Card (NetworkX, BSD-3-Clause, package_digest, already installed); the CAPABILITY_ATTACH ask survives a SIGKILL and supervisord restart; the founder attaches through the console /attach form; capability.state ATTACHED is recorded once, by 'founder command', after the restart; every certified receipt follows the attach and the answer is distance 7 via Hub on networkx; the mission is achieved once and the separate-process appraisal is VERIFIED. Requirement records C.R3 and C.R6 are not re-tiered here.",
+     "next": "Extend tests/integration/test_greg_chromebook_rehearsal.py, or add a supervised sibling that reuses its supervisord harness. Through the console, ask 'Warehouse to Hub: 4 miles. Hub to Store: 3. Warehouse to Store: 9. Shortest route from Warehouse to Store.' (network_in_words, no auto_attach). Wait for the CAPABILITY_ATTACH ask, kill -9 the body, attach acquired.graph.shortest_path.networkx through the console /attach form, then wait for appraisal VERIFIED. Then read the ledger with history(home) and assert: genesis.route contains existing_project and installed_package acquired; genesis.verified passed; the Mechanism Card has license BSD-3-Clause and a package_digest; capability.state ATTACHED by 'founder command'; the receipt has distance 7; and no receipt exists before the attach."
     },
     {
      "id": "G11",

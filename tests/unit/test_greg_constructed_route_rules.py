@@ -98,7 +98,9 @@ def test_the_sensitivity_operator_re_runs_the_construction():
         "data": {**DATA, "formalization_complete": True}}}, registry=WithConstruction(staffing(calls)))
     assert any(t["operator_id"] == "sensitivity_analysis" for t in r["transformations"])
     assert r["state"] == "WORLD_UNVERIFIED"
-    assert set(r["sensitivity"]["inputs"]) | set(r["sensitivity"]["not_run"]) == {"orders", "workers"}
+    sens = r["sensitivity"]           # one number at a time: Ana's and Bo's capacity and the order's demand
+    assert set(sens["inputs"]) | set(sens["not_run"]) == {"orders[0].demand", "workers[0].capacity",
+                                                          "workers[1].capacity"}
     assert len(calls) == 1 + len(r["sensitivity"]["inputs"]) >= 2
 
 

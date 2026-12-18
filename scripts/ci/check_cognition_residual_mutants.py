@@ -131,7 +131,7 @@ MUTANTS = [
   'remaining, cost = self.remaining(now), self.cost_range()', 'remaining, cost = self.remaining(), self.cost_range()',
   'test_planning_time_before_the_first_step_never_reaches_its_limit', BUDGET),
  ('an optional re-run is treated as required', 'greg/cognition/compiler.py',
-  'limit = budget.allot(f"sensitivity:{key}", required=False)', 'limit = budget.allot(f"sensitivity:{key}", required=True)',
+  'limit = budget.allot(f"sensitivity:{path}", required=False)', 'limit = budget.allot(f"sensitivity:{path}", required=True)',
   'test_one_budget_covers_the_whole_compiled_decision', BUDGET),
  ('every re-run gets the whole budget again', 'greg/cognition/compiler.py',
   '                      "geometry": {**hint, "latency_limit": limit}, **extra}, registry=registry, journal=journal,',

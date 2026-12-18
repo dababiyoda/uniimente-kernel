@@ -2443,7 +2443,7 @@ def _scaled(value, factor):
 
 def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, model_config, receipt, extra,
                       budget) -> dict:
-    """Perturb each numeric top-level input by +10% (at most four) and re-run the same method on the one path.
+    """Perturb one numeric input at a time by +10% (at most four runs) and re-run the same method on the one path.
 
     Each re-run is optional cognition: the thinking budget starts it only when the slowest measured run fits in
     what remains. An input it cannot afford is reported as untested, never as robust."""
@@ -2459,36 +2459,105 @@ def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, m
     return _perturbation_runs(data, baseline, budget, receipt, rerun)
 
 
+SENSITIVITY_RUNS = 4             # the operator's declared cost: up to four extra isolated runs
+
+
+def _leaves(value, path=""):
+    """Every numeric leaf of an input as ``(path, value)``, in a stable order; booleans are not numbers."""
+    if isinstance(value, bool):
+        return []
+    if isinstance(value, (int, float)):
+        return [(path, value)]
+    if isinstance(value, dict):
+        return [x for k in sorted(value) for x in _leaves(value[k], f"{path}.{k}" if path else str(k))]
+    if isinstance(value, list):
+        return [x for i, v in enumerate(value) for x in _leaves(v, f"{path}[{i}]")]
+    return []
+
+
+def _with_leaf(value, path, new, prefix=""):
+    """``value`` with the one numeric leaf at ``path`` replaced by ``new``; every other leaf unchanged."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return new if prefix == path else value
+    if isinstance(value, dict):
+        return {k: _with_leaf(v, path, new, f"{prefix}.{k}" if prefix else str(k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_with_leaf(v, path, new, f"{prefix}[{i}]") for i, v in enumerate(value)]
+    return value
+
+
+def _skeleton(value):
+    """What the answer decided, not how much: identities and order are kept, and every number is reduced to whether
+    it is zero (a product left out of the plan, a route carrying no flow). Two answers with different skeletons are
+    different decisions; a number that only grows or shrinks changes the value."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, dict, list)):
+        return value
+    if isinstance(value, (int, float)):
+        return abs(value) > 1e-9
+    if isinstance(value, dict):
+        return {k: _skeleton(v) for k, v in value.items()}
+    return [_skeleton(v) for v in value]
+
+
 def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
     """The sensitivity operator's measurement, shared by every route that answers: ``rerun(key, varied, limit)``
-    re-answers the request with one input perturbed and returns a receipt-shaped dict."""
+    re-answers the request with one input perturbed and returns a receipt-shaped dict.
+
+    It challenges the answer one number at a time (Mind item 3, "challenge its best answer"). Scaling a whole
+    input moved every capacity, cost and bound together: a change of units, which cannot say which number the
+    answer rests on. Each run here moves a single numeric leaf by +10% (an integer by at least 1). Leaves whose
+    value appears in the answer are challenged first, as the likeliest to bind; the rest are listed as untested,
+    never as robust. A run whose answer has another skeleton (other edges cut, other items chosen) changed the
+    decision; one whose numbers alone moved changed only the value."""
     from .cortex import _cpu_delta, _cpu_seconds
-    keys = [k for k in sorted(data) if _numbers(data[k])][:4]
-    base = _numbers(baseline)
+    leaves = _leaves({k: data[k] for k in sorted(data) if _numbers(data[k])})
+    in_answer = set(_numbers(baseline))
+    order = sorted(leaves, key=lambda leaf: float(leaf[1]) not in in_answer)
+    base, base_shape = _numbers(baseline), canonical(_skeleton(baseline))
     rows, not_run = {}, {}
-    for key in keys:
-        limit = budget.allot(f"sensitivity:{key}", required=False)
-        if limit is None:
-            not_run[key] = budget.stops()[-1]["reason"]
+    for n, (path, value) in enumerate(order):
+        if n >= SENSITIVITY_RUNS:
+            not_run[path] = f"beyond the operator's {SENSITIVITY_RUNS} runs"
             continue
-        varied = {**data, key: _scaled(data[key], 1.1)}
+        limit = budget.allot(f"sensitivity:{path}", required=False)
+        if limit is None:
+            not_run[path] = budget.stops()[-1]["reason"]
+            continue
+        moved_to = (value + max(1, round(abs(value) * 0.1))) if isinstance(value, int) else value * 1.1
+        varied = _with_leaf(data, path, moved_to)
         cpu_started = _cpu_seconds()
-        out = rerun(key, varied, limit)
-        budget.done(f"sensitivity:{key}", cpu_seconds=_cpu_delta(cpu_started))
+        out = rerun(path, varied, limit)
+        budget.done(f"sensitivity:{path}", cpu_seconds=_cpu_delta(cpu_started))
         if not _has_answer(out):
-            rows[key] = {"state": out["abstention_state"]}
+            rows[path] = {"from": value, "to": moved_to, "state": out["abstention_state"]}
             continue
         now = _numbers(out["output"])
-        moved = canonical(out["output"]) != canonical(baseline)
         change = (max((abs(a - b) / max(1e-9, abs(b)) for a, b in zip(now, base)), default=0.0)
                   if len(now) == len(base) else None)
-        rows[key] = {"state": "ANSWERED", "answer_changed": moved, "max_relative_change": change}
+        rows[path] = {"from": value, "to": moved_to, "state": "ANSWERED",
+                      "answer_changed": canonical(out["output"]) != canonical(baseline),
+                      "decision_changed": canonical(_skeleton(out["output"])) != base_shape or len(now) != len(base),
+                      "max_relative_change": change}
     fragile = [k for k, v in rows.items() if v.get("answer_changed")]
-    if fragile:
-        receipt["dissent"].append(f"sensitivity: the answer moves when {', '.join(fragile)} change by 10%")
-    if not_run:
-        receipt["dissent"].append(f"sensitivity: {', '.join(not_run)} not tested within the thinking budget; "
+    hinges = [k for k, v in rows.items() if v.get("decision_changed")]
+    value_only = [k for k in fragile if k not in hinges]
+    if hinges:
+        receipt["dissent"].append(f"challenge: the decision changes when {', '.join(hinges)} alone moves by 10%")
+    if value_only:
+        receipt["dissent"].append(f"sensitivity: the value, not the decision, moves when {', '.join(value_only)} "
+                                  "moves by 10%")
+    stopped = [k for k, why in not_run.items() if not why.startswith("beyond")]
+    if stopped:
+        receipt["dissent"].append(f"sensitivity: {', '.join(stopped)} not tested within the thinking budget; "
+                                  "the answer's robustness to them is unknown")
+    if len(not_run) > len(stopped):
+        receipt["dissent"].append(f"sensitivity: {len(not_run) - len(stopped)} of {len(leaves)} numeric inputs "
+                                  f"are beyond the operator's {SENSITIVITY_RUNS} runs and were not challenged; "
                                   "the answer's robustness to them is unknown")
     receipt["resource_use"]["stages"] += len(rows)
-    return {"perturbation": "+10% on each numeric top-level input (at most four)", "inputs": rows,
-            "fragile_inputs": fragile, "not_run": not_run}
+    return {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
+                            "integers by at least 1)",
+            "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
+            "numeric_inputs": len(leaves), "not_run": not_run}

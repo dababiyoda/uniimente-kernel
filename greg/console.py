@@ -131,7 +131,15 @@ class Console:
         config = json.loads(self.layout.config.read_text())
         return planner.PlannerContext(read_roots=tuple(Path(r) for r in config["read_roots"]),
                                       capabilities=status(self.home)["capabilities"],
-                                      workspace=self.layout.workspace, hosted=self._hosted())
+                                      workspace=self.layout.workspace, hosted=self._hosted(),
+                                      procedures=self._procedures())
+
+    def _procedures(self) -> dict:
+        """The procedures the founder ratified whose evidence still stands (greg/sop.py runnable): the founder's
+        words that fit one are drafted from it, with no model call. Read only; a ratification grants nothing."""
+        from greg import sop
+        with observe(self.home, actor="spiffe://uniimente.internal/greg/console-sop-reader") as journal:
+            return {pid: r["record"] for pid, r in sop.runnable(journal).items() if r["withheld"] is None}
 
     def _hosted(self) -> dict:
         """The hosted MCP servers GREG holds a login or token for, as the founder's words may name them: public

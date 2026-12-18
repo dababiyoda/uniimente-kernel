@@ -1,0 +1,329 @@
+{
+ "decision_id": "S65A-DECISION-RECORD-HONESTY-20261215",
+ "title": "Detect a material decision with no deliberation record and consensus the record manufactures, beside the founder's unchanged validator",
+ "problem": "Directive ask S65.A1 (section 65, exactly two constitutional strengthening passes) is partial at line 6cc647ac. Its recorded blocker names three gaps: three earlier records the validator refuses are listed, not fixed; a material decision with no record at all is not detected (ADR-GOAL-GRAVITY-002, deliberation level Constitutional, cites none); and the vendored validator sees manufactured consensus only as declared dissent whose entries were erased. It accepts an approved RETAIN in which a role argued KILL and dissent is empty (shown by test_the_validator_alone_does_not_see_a_silently_overruled_role).",
+ "founder_intent_refs": [
+  "Founder, 2026-12-15: \"Build the remaining coverage gaps, all of them\"",
+  "OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28 section 65 (ask S65.A1)",
+  "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN",
+  "Recursive Collaboration Protocol: dissent is preserved, consensus is not manufactured"
+ ],
+ "baseline": "tests/unit/test_deliberation_records.py runs the founder's vendored validator over 60 records; KEPT_INVALID lists three it refuses. Nothing reads docs/decisions/, and nothing checks role recommendations against the decision.",
+ "alternatives": [
+  {
+   "name": "Proposed: a separate audit module beside the pinned validator, with shrink-only lists for author-owned gaps",
+   "description": "tools/deliberation_audit.py checks every ADR under docs/decisions/ cites a deliberation record found in the tree, and refuses an overruled role with no dissent entry (except NEEDS_FOUNDER_DECISION, where recommendations are forwarded), copied role positions, and roles with no concern beside a high or critical downside. ADR-GOAL-GRAVITY-002 is listed in KEPT_UNRECORDED, not given a record.",
+   "advantages": [
+    "The founder's validator stays byte-identical",
+    "No author's record is rewritten and no deliberation is invented",
+    "Zero false positives on the 60 records in the tree"
+   ],
+   "disadvantages": [
+    "A second checker to maintain beside the vendored one",
+    "The checks see form, not whether a position was sincerely held"
+   ],
+   "revival_evidence": "Retained as the proposal."
+  },
+  {
+   "name": "Simplest viable: extend the vendored validator",
+   "description": "Add the checks to tools/collaboration_protocol/scripts/validate_deliberation.py.",
+   "advantages": [
+    "One checker"
+   ],
+   "disadvantages": [
+    "Breaks the founder-pinned bytes (test_the_vendored_validator_is_the_founders_bytes); changing the founder's skill is his decision"
+   ],
+   "revival_evidence": "A founder update of the skill that adopts these checks."
+  },
+  {
+   "name": "Strongest competitor: write the missing record for ADR-GOAL-GRAVITY-002 and fix the three refused records",
+   "description": "Close S65.A1 entirely by authoring the missing deliberations.",
+   "advantages": [
+    "The ask would read covered"
+   ],
+   "disadvantages": [
+    "Manufactures deliberations for decisions this session did not hold, the exact defect S65 forbids"
+   ],
+   "revival_evidence": "Each record's author, or Alfonso, supplying the deliberation that was held."
+  },
+  {
+   "name": "Reversible experiment: report findings only, without failing tests",
+   "description": "Print audit findings in CI without asserting.",
+   "advantages": [
+    "No risk of blocking another session's PR"
+   ],
+   "disadvantages": [
+    "A new silent override or unrecorded ADR lands unnoticed"
+   ],
+   "revival_evidence": "If the checks produce false positives on new records."
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "S65.A1 stays partial with the same three gaps; a constitutional ADR may land with no record and a record may silently overrule a role.",
+  "advantages": [
+   "No review load"
+  ],
+  "disadvantages": [
+   "Manufactured consensus stays invisible to every check",
+   "Unrecorded material decisions keep accumulating"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Section 65 asks that dissent be preserved and consensus never manufactured; refusing a silent overrule serves that directly, and leaving others' records to their authors keeps founder lineage true.",
+   "material_concerns": [
+    "ADR-GOAL-GRAVITY-002 stays unrecorded until its author or Alfonso supplies the deliberation that was held"
+   ],
+   "evidence_refs": [
+    "docs/decisions/ADR-GOAL-GRAVITY-002-greg-binding.md"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Keep one validator of record shape (the founder's) and add a narrow audit beside it, loaded the same way, with no import of protocol internals; shrink-only lists mirror KEPT_INVALID.",
+   "material_concerns": [
+    "Two checkers over one test file; their mutant gates must stay separate (one target each)"
+   ],
+   "evidence_refs": [
+    "scripts/ci/check_deliberation_record_mutants.py",
+    "scripts/ci/check_deliberation_audit_mutants.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Eleven mutants, each removing one rule, are caught by the named tests; the first run left one survivor (a decision that cites nothing still reported, under the wrong reason), now pinned by asserting the reason.",
+   "material_concerns": [
+    "A record can still agree sincerely-looking text that was never argued; form checks cannot see sincerity",
+    "An ADR can cite a record about a different decision"
+   ],
+   "evidence_refs": [
+    "scripts/ci/check_deliberation_audit_mutants.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "The audit reads files only, runs in under a second, and adds one CI step beside the existing deliberation gate; a new ADR author learns the rule from one failing test with its reason.",
+   "material_concerns": [
+    "scripts/README.md per-job gate counts were already stale before this change and are not corrected here"
+   ],
+   "evidence_refs": [
+    "scripts/README.md",
+    ".github/workflows/canonical-ci.yml"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "The claim made is exactly what the tests show: four author-owned items remain, so S65.A1 stays partial and its blocker reason is restated, not upgraded.",
+   "material_concerns": [
+    "A NEEDS_FOUNDER_DECISION record is exempt from the overrule rule; a record could misuse it to hide disagreement"
+   ],
+   "evidence_refs": [
+    "acceptance/directive-sections.json"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Fail-before",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_deliberation_records.py",
+   "finding": "Without tools/deliberation_audit.py: 15 failed, 13 passed"
+  },
+  {
+   "claim": "Pass-after",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_deliberation_records.py",
+   "finding": "28 passed; related directive, packaging and capability-delta suites 118 passed"
+  },
+  {
+   "claim": "The validator alone accepts a silently overruled role",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_deliberation_records.py::test_the_validator_alone_does_not_see_a_silently_overruled_role",
+   "finding": "validate_record returns [] for an approved RETAIN with a KILL role and empty dissent; the audit refuses it"
+  },
+  {
+   "claim": "Each audit rule is load-bearing",
+   "tier": "unit_test",
+   "reference": "scripts/ci/check_deliberation_audit_mutants.py",
+   "finding": "11 mutants, 0 survived or stale"
+  },
+  {
+   "claim": "No false positive in the tree",
+   "tier": "deterministic_fixture",
+   "reference": "tests/unit/test_deliberation_records.py::test_no_record_in_the_tree_manufactures_consensus",
+   "finding": "0 findings over 60 records; 17 records with roles recommending RETAIN under NEEDS_FOUNDER_DECISION are forwarded, not overruled"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Form is not sincerity",
+   "tier": "other",
+   "reference": "tools/deliberation_audit.py",
+   "finding": "Five distinct positions that all agree pass, whether or not anyone argued"
+  },
+  {
+   "claim": "CI has not run this change",
+   "tier": "other",
+   "reference": "https://github.com/dababiyoda/uniimente-kernel/actions",
+   "finding": "The repository's Actions queue held 222 runs at 14:34 UTC on 2026-12-15"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Every material decision under docs/decisions/ either cites a deliberation record in the tree or is listed shrink-only, and no record can overrule a role, copy a position or drop every concern beside a severe downside without a failing test.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Silent overrule becomes visible",
+    "amplified_value": "Every future record inherits the check; a reviewer sees disagreement recorded or the test fails"
+   },
+   {
+    "id": "A2",
+    "statement": "Unrecorded material decisions are counted",
+    "amplified_value": "The shrink-only list makes the debt visible and only able to fall"
+   },
+   {
+    "id": "A3",
+    "statement": "Founder's bytes untouched",
+    "amplified_value": "The vendored skill stays the founder's; adoption into it remains his choice"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "False positives could block an honest record",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Measured on all 60 records first; the NEEDS_FOUNDER_DECISION exception came from that measurement"
+   },
+   {
+    "id": "D2",
+    "statement": "Exemption for NEEDS_FOUNDER_DECISION can be gamed",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "The validator already requires pass_2's recommendation to equal the decision, so the exemption cannot be claimed while the record recommends otherwise"
+   },
+   {
+    "id": "D3",
+    "statement": "ADR reference parsing is heuristic",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Relative, root and bare forms each have a test and a mutant; an ADR citing an unrelated record is named as a residual"
+   }
+  ],
+  "comparisons": {
+   "baseline": "Line 6cc647ac: 60 records validated, no ADR or consensus check",
+   "do_nothing": "S65.A1 stays partial; silent overrules and unrecorded ADRs stay invisible",
+   "simplest_viable_alternative": "Extend the vendored validator: breaks founder-pinned bytes",
+   "strongest_competing_architecture": "Author the missing records: manufactures deliberation",
+   "reversible_experiment": "Report findings without failing tests: regressions land unnoticed"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Author the missing records",
+    "rejection_reason": "Manufactures deliberations for decisions this session did not hold",
+    "revival_evidence": "The record's author or Alfonso supplies the held deliberation"
+   },
+   {
+    "name": "Extend the vendored validator",
+    "rejection_reason": "Changes the founder-pinned skill bytes",
+    "revival_evidence": "A founder update of the skill"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked the audit for false positives on new honest records, an exemption that hides disagreement, a parser that a reference style evades, and a gate that a stale anchor weakens.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A record could cite a deliberation for an unrelated decision and pass the ADR check",
+    "strengthening_response": "Named as a residual in the blocker reason's scope; matching decision ids is left to review, as ids are not uniform across records"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A renamed role (case or spacing) in dissent could be read as missing",
+    "strengthening_response": "Roles and positions are compared case- and space-insensitively; a mutant removes the normalisation and is caught"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "resolved",
+    "rationale": "0 findings on 60 records",
+    "owner": "GREG maintainers",
+    "review_trigger": "A new record refused by the audit that its author disputes"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "rationale": "The validator binds pass_2's recommendation to the decision",
+    "owner": "GREG maintainers",
+    "review_trigger": "A NEEDS_FOUNDER_DECISION record with a role arguing KILL"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "accepted",
+    "rationale": "Three reference forms are covered; others fail closed as 'cites no record'",
+    "owner": "GREG maintainers",
+    "review_trigger": "An ADR whose valid reference is not recognised"
+   }
+  ],
+  "final_design": "tools/deliberation_audit.py (decisions_without_record, consensus_findings); tests in tests/unit/test_deliberation_records.py with KEPT_UNRECORDED shrink-only; scripts/ci/check_deliberation_audit_mutants.py in Canonical CI job mutation_gates; S65.A1 evidence and restated blocker in acceptance/directive-sections.json.",
+  "residual_risks": [
+   {
+    "risk": "Sincerity of agreement is not observable by any form check",
+    "mitigation": "Review reads positions; the audit refuses only form-visible manufacture",
+    "owner": "GREG maintainers",
+    "review_trigger": "A record found in review to agree without argument"
+   },
+   {
+    "risk": "An ADR may cite a record of a different decision",
+    "mitigation": "Named here; decision ids are not uniform enough to match mechanically",
+    "owner": "GREG maintainers",
+    "review_trigger": "An ADR whose cited record is about another decision"
+   },
+   {
+    "risk": "Four author-owned items remain listed",
+    "mitigation": "Shrink-only lists; S65.A1 stays partial with the reason restated",
+    "owner": "Each record's author; Alfonso for ADR-GOAL-GRAVITY-002",
+    "review_trigger": "Any of the four records supplied or retired"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No role recommends other than EXPERIMENT; the concerns above are recorded as residual risks, not dissent.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": "None for this draft; intake into the line by its integrator, and any merge, remain Alfonso's"
+ },
+ "migration_plan": "No migration. New ADRs must cite a deliberation record in the tree; existing gaps are listed shrink-only.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's single commit; the vendored validator and every record are untouched"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "An honest record refused by the audit that cannot be fixed without changing what was decided",
+  "A mutant of the audit surviving on CI",
+  "The founder ruling that ADRs need not cite a record"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "GREG maintainers for development; the line's integrator for intake; Alfonso for any merge",
+ "review_trigger": "CI on the PR head, an intake review finding, or a disputed refusal"
+}

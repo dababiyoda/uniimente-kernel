@@ -1,0 +1,10 @@
+CAUGHT the engine's verdict is stated uncapped
+CAUGHT unreadable wire messages leave every field evidenced
+INVALID (the test does not pass unmutated) the receipt states the engine's verdict s                                                                        [100%]
+1 skipped in 88.56s (0:01:28)
+
+CAUGHT a live claim DALEOBANKS makes while disarmed counts as a post
+CAUGHT daleobanks.publish runs without a Kernel grant
+CAUGHT an organ answer claiming authority is accepted
+CAUGHT the observer accepts an organ record naming another grant
+CAUGHT the observer accepts a receipted post the organ never recorded live

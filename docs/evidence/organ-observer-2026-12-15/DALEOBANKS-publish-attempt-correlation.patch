@@ -1,0 +1,49 @@
+From 3178daf5dd1dc2cbd83687224063e2c00e40fcf9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 17:33:24 +0000
+Subject: [PATCH] Record the Kernel mission and grant on publish_attempt, for
+ correlation only
+
+---
+ services/social_base.py | 25 +++++++++++++++----------
+ 1 file changed, 15 insertions(+), 10 deletions(-)
+
+diff --git a/services/social_base.py b/services/social_base.py
+index 6bc9a09..debfc58 100644
+--- a/services/social_base.py
++++ b/services/social_base.py
+@@ -63,16 +63,21 @@ class BaseSocialClient:
+         rate governor, then delegate to the platform's ``_publish_impl``."""
+ 
+         ledger = get_ledger()
+-        ledger.record(
+-            "publish_attempt",
+-            {
+-                "platform": self.platform,
+-                "kind": kind,
+-                "intensity": intensity,
+-                "live": self.live,
+-                "chars": len(content),
+-            },
+-        )
++        attempt = {
++            "platform": self.platform,
++            "kind": kind,
++            "intensity": intensity,
++            "live": self.live,
++            "chars": len(content),
++        }
++        # Correlation only: the Kernel mission and Gate grant that asked for this
++        # publish, so a separate observer can match this entry to the Kernel
++        # receipt. They are recorded, never trusted: they authorize nothing here.
++        for key in ("greg_mission", "greg_grant"):
++            value = (metadata or {}).get(key)
++            if isinstance(value, str) and 0 < len(value) <= 256:
++                attempt[key] = value
++        ledger.record("publish_attempt", attempt)
+ 
+         if not get_kill_switch().armed:
+             # Fail-safe to silence: nothing goes live while disarmed, even if
+-- 
+2.43.0
+

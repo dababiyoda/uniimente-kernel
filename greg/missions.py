@@ -1126,7 +1126,7 @@ def rank_key(s: dict, index: int, failing: set, manifest, record: dict | None, v
 
 
 def first_choice(spec: dict, failing: set, *, manifest_for, records: dict, failed=(), excluded=(),
-                 held=()) -> str | None:
+                 held=(), demotions: dict | None = None) -> str | None:
     """The strategy the mission's own selection ranks first for these failing checks, or None.
 
     The candidates are ``_pursue``'s: strategies advancing a failing check, not failed, not excluded, whose
@@ -1141,8 +1141,9 @@ def first_choice(spec: dict, failing: set, *, manifest_for, records: dict, faile
             continue
         manifest = manifest_for(s)
         key = rank_key(s, index, failing, manifest, records.get(manifest.capability_id) if manifest else None, value)
-        ranked.append((*key[:3], s["action_id"]))
-    return min(ranked)[3] if ranked else None
+        demoted = improvement.demotion_rank(spec, s, demotions) if demotions else 0
+        ranked.append((demoted, *key[:3], s["action_id"]))
+    return min(ranked)[4] if ranked else None
 
 
 def strategy_scope(m: "MissionState | None", manifests: dict, action_id: str, *, now: datetime) -> dict:
@@ -1942,7 +1943,7 @@ class MissionEngine:
         held = {s["action_id"] for s in m.spec["strategies"] if set(s["advances"]) & checks and self._held(m, s)}
         first = first_choice(m.spec, checks, manifest_for=self._manifest_for,
                              records=routing.track_record(self.journal), failed=m.failed, excluded=m.excluded,
-                             held=held)
+                             held=held, demotions=improvement.strategy_demotions(self.journal))
         if first != action_id:
             raise MissionError(f"for {', '.join(sorted(checks))} the mission's own selection runs {first} first, not "
                                f"{action_id}: it would ask for (or run) {first}, so an approve of {action_id} could "
@@ -3984,12 +3985,17 @@ class MissionEngine:
             self._block(m, {"type": "decision", "request_id": rid, "why": "no admissible strategy",
                             "failing_checks": sorted(failing), "reconsider": "founder revises mission"})
             return {"state": "BLOCKED", "blocker": m.blocker}
-        candidates.sort(key=lambda c: c[:3])
+        # A retained cross-mission demotion (greg/improvement.py) reorders admitted strategies; it removes none.
+        demotions = improvement.strategy_demotions(self.journal)
+        demoted = {c[3]["action_id"] for c in candidates if improvement.demotion_rank(m.spec, c[3], demotions)}
+        candidates.sort(key=lambda c: (c[3]["action_id"] in demoted, *c[:3]))
         s = candidates[0][3]
         routing_decision = {"chosen": s["action_id"], "expected_value": round(-candidates[0][0], 4),
                             "reliability": round(candidates[0][4], 4),
                             "alternatives": [{"action_id": c[3]["action_id"], "expected_value": round(-c[0], 4),
                                               "reliability": round(c[4], 4)} for c in candidates[1:6]]}
+        if demoted:
+            routing_decision["demoted"] = sorted(demoted)
         manifest, adapter, _ = self._resolve(s)
         if manifest is None and prepare_for is not None:
             return {"state": "NOTHING_TO_PREPARE"}

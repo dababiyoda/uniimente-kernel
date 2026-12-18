@@ -3603,7 +3603,8 @@
      ],
      "evidence": [
       "contract:LOOP-BUSINESS",
-      "tests/unit/test_greg_business_case.py"
+      "tests/unit/test_greg_business_case.py",
+      "tests/unit/test_greg_business_whole_loop.py::test_the_whole_loop_closes_on_a_second_iteration_that_met_a_higher_bar"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
@@ -3611,7 +3612,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-BUSINESS rests on G requirements below their tiers; no Body run of the whole loop (G.G1)",
+      "reason": "A whole-loop customer case now runs end to end on the Body in tests (two iterations, people doing every outward act, GREG's actions only internal writes), but in-process: no test starts a Body.run process for it, and LOOP-BUSINESS rests on G requirements below their tiers (G.G1)",
       "unit": "WU-08"
      }
     },
@@ -4686,17 +4687,17 @@
       "greg/business_loop.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_business_case.py"
+      "tests/unit/test_greg_business_case.py",
+      "tests/unit/test_greg_business_whole_loop.py::test_the_whole_loop_closes_on_a_second_iteration_that_met_a_higher_bar",
+      "tests/unit/test_greg_business_whole_loop.py::test_a_second_iteration_without_a_higher_target_is_no_improvement",
+      "tests/unit/test_greg_business_whole_loop.py::test_a_second_iteration_signed_before_the_first_was_interpreted_is_no_improvement",
+      "tests/unit/test_greg_business_whole_loop.py::test_stages_observed_out_of_order_do_not_close_an_iteration"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "N3 is a customer case without research, analytics, interpretation or an improved second iteration",
-      "unit": "WU-08"
-     }
+     "coverage": "covered",
+     "note": "greg.path.business_whole_loop is the one ledger predicate: two whole-loop iterations, each closed as N3 closes a case with research, QA, reconciled payment, confirmation, outcome records counted against a pre-signed target and GREG's interpretation observed in that order; the second names the first, was signed after its interpretation and met a strictly higher target. Improvement is a higher pre-committed bar met, not a causally identified effect. N3 in greg/path.json still names business_loop_closed (the shared path-predicate mutant gate guards that wiring)."
     },
     {
      "id": "S58.A2",

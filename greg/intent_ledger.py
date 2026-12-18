@@ -169,9 +169,18 @@ def _fs(root: Path) -> tuple[Reader, Lister]:
     return read, listdir
 
 
+def _read_only_git(root: Path, *args) -> subprocess.CompletedProcess:
+    """git through greg.capabilities.read_only_git: no hook, fsmonitor or filter driver the repository's config names
+    runs, no global or system config is read, and git is found on /usr/bin:/bin, not the ambient PATH."""
+    import tempfile
+    from greg.capabilities import read_only_git
+    with tempfile.TemporaryDirectory(prefix="greg-intents-") as home:
+        return read_only_git(root, *args, home=Path(home), timeout=60)
+
+
 def _git(root: Path, rev: str) -> tuple[Reader, Lister]:
     def run(*args):
-        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+        return _read_only_git(root, *args)
 
     def read(rel: str):
         r = run("show", f"{rev}:{rel}")
@@ -406,7 +415,7 @@ def resolve_base(root: Path, base: str | None = None, *, ci: bool = False) -> st
     base = base or os.environ.get("GREG_CONTINUITY_BASE") or None
 
     def git(*args):
-        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+        return _read_only_git(root, *args)
     if base is None and ci:
         target = os.environ.get("GITHUB_BASE_REF")
         if target:

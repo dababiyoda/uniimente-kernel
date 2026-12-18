@@ -354,9 +354,21 @@ def bounded_read(path: Path, refusal: str) -> bytes:
     return data
 
 
+def _looked_at(path: Path, probe) -> bool:
+    """``probe(path)`` (Path.exists, Path.is_dir), or the capability's refusal when GREG cannot look at the path.
+    Python 3.13 answers False only for ENOENT, ENOTDIR, EBADF and ELOOP and raises otherwise: a name longer than the
+    system allows (errno 36) or a directory the body may not search raised an untyped OSError past the authority
+    adapter (review of #322). Such a path is not known to be absent, so it is refused, never reported missing."""
+    try:
+        return probe(path)
+    except OSError as exc:
+        raise CapabilityError(f"{str(path)[:120]} cannot be looked at: "
+                              f"{os.strerror(exc.errno) if exc.errno else exc}") from None
+
+
 def fs_read(params, ctx: InvocationContext) -> dict:
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
-    if not path.exists():   # absence is a measurement of the world; a directory or FIFO there is a failed read
+    if not _looked_at(path, Path.exists):   # absence is a measurement of the world; a directory or FIFO is a failed read
         return {"path": str(path), "exists": False}
     data = bounded_read(path, "file exceeds read ceiling")
     return with_text({"path": str(path), "exists": True, "bytes": len(data),
@@ -365,7 +377,7 @@ def fs_read(params, ctx: InvocationContext) -> dict:
 
 def fs_list(params, ctx: InvocationContext) -> dict:
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
-    if not path.is_dir():
+    if not _looked_at(path, Path.is_dir):
         return {"path": str(path), "exists": False, "entries": []}
     entries = sorted(p.name + ("/" if p.is_dir() else "") for p in path.iterdir())[:1000]
     return {"path": str(path), "entries": entries}
@@ -703,7 +715,10 @@ NO_BROWSER = "no Chrome or Chromium is installed on this body"
 
 
 def _executable(path: str) -> bool:
-    return bool(path) and Path(path).is_file() and os.access(path, os.X_OK)
+    # os.path.isfile answers False on any OSError: a path GREG cannot look at (a name longer than the system allows,
+    # a directory the body cannot search) is not an installed browser. Path.is_file raises on those (Python 3.13
+    # ignores only ENOENT, ENOTDIR, EBADF and ELOOP), and the OSError left a body's tick (review of #311, M1).
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
 
 
 def playwright_builds(pattern: str) -> list[str]:
@@ -981,9 +996,12 @@ def browser_render(params, ctx: InvocationContext) -> dict:
         except subprocess.TimeoutExpired as exc:
             # What was remembered of this binary is the file the candidate path names, which may be a wrapper script
             # around the real browser. A render that never returned is evidence against a remembered success, so
-            # the next call judges the binary again (and passes over it if it no longer renders).
+            # the next call judges the binary again (and passes over it if it no longer renders). The limit is the
+            # host's, not a reading of the page: typed transient, so a mission's check that renders waits for a
+            # re-observation rather than recording a measured failure (review of #311, M2).
             _render_judged.pop(binary, None)
-            raise CapabilityError(f"browser did not finish rendering within {RENDER_SECONDS} seconds") from exc
+            raise CapabilityError(f"browser did not finish rendering within {RENDER_SECONDS} seconds",
+                                  failure_class="transient") from exc
     if proc.returncode or not proc.stdout.strip():
         raise CapabilityError("browser could not render the page: " + proc.stderr.decode("utf-8", "replace")[-300:])
     dom_cut = len(proc.stdout) > MAX_READ_BYTES * 4
@@ -1013,7 +1031,9 @@ def _render_behind_relay(argv, relay, host: str, port: int, loopback: bool, prof
     try:
         _backend(require_bubblewrap=True)
     except WorkerIsolationError as exc:
-        raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}") from None
+        # Isolation this host cannot provide is the host's (as run_isolated types it), not a failed render.
+        raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}",
+                              failure_class="transient") from None
     scoped = Relay({"browser.render": {"allow": [[host, port]], "external": not loopback}}, relay.journal,
                    connect=relay.connect, proxy=relay.proxy)
     with Door(scoped, "browser.render") as door:

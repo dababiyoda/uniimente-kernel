@@ -929,7 +929,7 @@ def sop_route(text: str, ctx: PlannerContext) -> dict | None:
     proposal like any other: nothing runs until he signs this run, and each step still gets its own grant."""
     from greg import sop
     matches = []
-    for pid, record in sorted((ctx.procedures or {}).items()):
+    for pid, record in sorted((getattr(ctx, "procedures", None) or {}).items()):
         try:
             slots = sop.slots_from_words(record, text)
         except sop.SopError as exc:

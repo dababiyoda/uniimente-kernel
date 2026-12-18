@@ -183,8 +183,9 @@ def after_failure(journal) -> dict:
                                                                                     payload.get("action_id"))
                         and (payload.get("mission_id"), payload.get("action_id")) in failed_actions)
             return payload.get("capability") == cap or _lever_capability(payload.get("lever")) == cap
-        learning = bool(failures) and any(t >= seq[failures[0]][0] and attributable(kind, payload)
-                                          for t, kind, payload in learned)
+        learned_at = min((t for t, kind, payload in learned if failures and t >= seq[failures[0]][0]
+                          and attributable(kind, payload)), default=None)
+        learning = learned_at is not None
         if len(failures) < MIN_FAILURES or pre is None or post is None:
             verdict = "INSUFFICIENT_EVIDENCE"
         elif post >= pre + MATERIAL and learning:
@@ -196,7 +197,10 @@ def after_failure(journal) -> dict:
         else:
             verdict = "ROBUST"
         out[cap] = {"failures": len(failures), "completion_before": pre, "completion_after": post,
-                    "learning_artifact_after_failure": learning, "verdict": verdict}
+                    "learning_artifact_after_failure": learning, "verdict": verdict,
+                    # the failures the attributable learning artifact came after: what routing may stop holding
+                    # against the capability, and only under ANTIFRAGILE_EVIDENCE (greg.routing.track_record)
+                    "failures_before_learning": sum(1 for i in failures if seq[i][0] <= learned_at) if learning else 0}
     return out
 
 

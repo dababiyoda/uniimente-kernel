@@ -73,7 +73,8 @@ def test_genomes_validate_with_declared_identity():
         g = x.genome
         assert isinstance(g, IntelligenceGenome) and g.validate() is g
         assert (g.layer, g.operation, g.epistemic_class, g.evidence_type, g.dependency) == SPEC[family]
-        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision and g.version == "1.0.0"
+        assert g.buildability == "BUILDABLE_NOW" and g.standalone_decision
+        assert g.version == ("1.1.0" if family == "forecast_judgment_pool" else "1.0.0")
         assert g.authority_ceiling == g.consequence_limit == "read_only"
         assert "INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION" in g.lineage
         assert g.known_failure_modes and g.counterindications and g.abstention_conditions
@@ -191,6 +192,9 @@ def _pool_corruptions(o, cert):
         "extremization_out_of_bounds": ({**o, "extremization": 5.0}, cert),
         "nan_probability": ({**o, "probabilities": [float("nan")] + p[1:]}, cert),
         "unpooled_mean_claimed": ({**o, "probabilities": [0.5] * len(p)}, cert),
+        "pool_choice_flipped": ({**o, "pool": "linear_mean" if o["pool"] == "log_odds" else "log_odds"}, cert),
+        "pool_choice_unknown": ({**o, "pool": "median"}, cert),
+        "pool_choice_missing": ({k: v for k, v in o.items() if k != "pool"}, cert),
     }
 
 
@@ -201,6 +205,40 @@ def test_pool_verifier_rejects_every_corruption(seed):
     assert _all("forecast_judgment_pool", data, o, cert)
     for name, (bad, c) in _pool_corruptions(o, cert).items():
         assert not _all("forecast_judgment_pool", data, bad, c), name
+
+
+def test_pool_1_1_0_selects_by_leave_one_out_and_keeps_1_0_0_reachable():
+    g = ITEMS["forecast_judgment_pool"].genome
+    assert g.version == "1.1.0"
+    assert "version_1_1_0_declaration" in ITEMS["forecast_judgment_pool"].notes
+    assert any("1.0.0" in str(x) for x in g.lineage)
+    chose = set()
+    for seed in range(4):
+        data, _ = dev("forecast_judgment_pool", seed)
+        out = fb.pool_solve(data, BUDGET)
+        o, cert = out["output"], out["certificate"]
+        lp, lm = cert["loo_brier_log_odds"], cert["loo_brier_linear_mean"]
+        assert o["pool"] == ("log_odds" if lp < lm else "linear_mean")
+        chose.add(o["pool"])
+        old = fb.pool_solve_v100(data, BUDGET)["output"]
+        assert set(old) == {"probabilities", "weights", "extremization"}
+        assert all(fb.pool_verify_v100(data, old, {}).values())
+        if o["pool"] == "log_odds":
+            assert o["probabilities"] == pytest.approx(old["probabilities"], abs=1e-12)
+        else:
+            m = [sum(r) / len(r) for r in data["forecasts"]]
+            assert o["probabilities"] == pytest.approx(m, abs=1e-12)
+        assert all(fb.pool_verify(data, o, cert).values())
+
+
+def test_pool_1_1_0_verifier_refutes_a_mean_answer_dressed_as_log_odds():
+    for seed in range(10):
+        data, _ = dev("forecast_judgment_pool", seed)
+        out = fb.pool_solve(data, BUDGET)
+        o, cert = out["output"], out["certificate"]
+        m = [sum(r) / len(r) for r in data["forecasts"]]
+        forged = {**o, "probabilities": m, "pool": "log_odds"}
+        assert not all(fb.pool_verify(data, forged, cert).values())
 
 
 def test_pool_alpha_is_the_history_maximum_likelihood():

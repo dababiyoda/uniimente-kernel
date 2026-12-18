@@ -852,3 +852,163 @@ def validate_placements(record: dict, path: dict | None = None) -> None:
             raise PathError(f"{pid}: say what adapts, ports or reroutes")
         if cls != "HISTORICAL_EVIDENCE" and not (p.get("activation_evidence") or p.get("inheritance_test")):
             raise PathError(f"{pid}: say what evidence would activate the next step")
+
+
+# -- directive section 5: one disposition index ------------------------------------------------
+# "Every material artifact must be accounted for." The repository metabolism record and the inheritance
+# placements each speak their own vocabulary (RETAIN_CANONICAL, LAB, BENCHMARK, ...; class names; archives).
+# The index in the metabolism record translates them into the section-5 vocabulary, one current disposition
+# per material path. This only reads records and the tree: it grants, attaches, activates and deletes nothing.
+
+SECTION5 = ("PRODUCTIZE", "EXTRACT", "RECOMBINE", "ADAPT", "RETAIN_AS_ALTERNATIVE", "EVIDENCE", "ARCHIVE",
+            "KILL_ACTIVE_COMPLEXITY")
+SECTION5_TREE = "uniimente-kernel"     # the repository whose every tracked file must resolve to one row
+# Leading words of the metabolism vocabulary whose section-5 meaning is fixed. Any other wording is a judgement
+# the index row must explain in its `reason`.
+SECTION5_TRANSLATION = {"RETAIN_CANONICAL": "PRODUCTIZE", "PRODUCTIZE": "PRODUCTIZE", "EXTRACTED": "EXTRACT",
+                        "EXTRACT_NEXT": "EXTRACT", "MECHANISM_EXTRACTED_INTO": "EXTRACT", "RECOMBINE": "RECOMBINE",
+                        "ADAPT": "ADAPT", "BENCHMARK": "RETAIN_AS_ALTERNATIVE", "COMPARE": "RETAIN_AS_ALTERNATIVE",
+                        "LAB": "EVIDENCE", "RETAIN_LABORATORY": "EVIDENCE", "HISTORICAL": "EVIDENCE",
+                        "RETAIN_HISTORICAL": "EVIDENCE", "SUPERSEDED": "ARCHIVE"}
+SECTION5_RULE = ("each material path has exactly one current section-5 disposition: a tracked file of the kernel takes "
+                 "the row naming it, else the one glob row matching it, else the row of its longest directory prefix; "
+                 "a path the metabolism names takes its last naming entry's disposition, translated; a path an "
+                 "inheritance placement archived is ARCHIVE (it left the tree; its lineage did not); every other row "
+                 "says why. No blanket row covers the whole tree.")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+METABOLISM_FILE = _REPO_ROOT / "docs" / "collaboration" / "REPOSITORY-METABOLISM-2026-09-25.json"
+INHERITANCE_FILE = _REPO_ROOT / "docs" / "collaboration" / "DEVELOPMENTAL-INHERITANCE-2026-09-30.json"
+
+
+def metabolism_paths(entry: dict) -> list[str]:
+    """The paths one metabolism entry names ('a/ + b/', 'x.py, y.py', 'p.py symbol', '(repository)' -> '.')."""
+    out = []
+    for part in re.sub(r"\(.*?\)", "", entry["path"]).replace(" + ", ",").split(","):
+        out.append(part.strip().split(" ")[0] or ".")
+    return list(dict.fromkeys(out))
+
+
+def section5_translation(text: str) -> str | None:
+    """The fixed section-5 meaning of a metabolism disposition, or None when its wording needs a stated reason."""
+    match = re.match(r"[A-Z_]+", str(text).strip())
+    return SECTION5_TRANSLATION.get(match.group(0).rstrip("_")) if match else None
+
+
+def tracked_files(root: Path = _REPO_ROOT) -> list[str]:
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise PathError(f"the disposition index needs the tracked file list (git ls-files): {exc}") from None
+    return [p for p in out.decode().split("\0") if p]
+
+
+def _governing_row(rows: dict, file: str) -> tuple[str | None, list[str]]:
+    """The row that governs one tracked file, and any rival rows that would make it ambiguous."""
+    import fnmatch
+    if file in rows:
+        return file, []
+    globs = [p for p in rows if any(c in p for c in "*?[") and fnmatch.fnmatchcase(file, p)]
+    prefixes = [p for p in rows if p.endswith("/") and file.startswith(p)]
+    if globs:
+        # A glob may not silently override a directory row narrower than the glob's own literal directory:
+        # '*.py' would otherwise replace every directory's disposition, translated ones included.
+        literal = re.split(r"[*?\[]", globs[0], maxsplit=1)[0]
+        literal = literal[:literal.rfind("/") + 1]
+        return globs[0], globs[1:] + [p for p in prefixes if len(p) > len(literal)]
+    return (max(prefixes, key=len), []) if prefixes else (None, [])
+
+
+def disposition_index(record: dict | None = None, placements: dict | None = None,
+                      tracked: list[str] | None = None) -> dict:
+    """Check the section-5 index and resolve every material path to its one current disposition.
+
+    Returns {"vocabulary", "rows", "tree": {file: disposition}, "named": {"repo:path": disposition}}.
+    Raises PathError naming every problem: a path without a disposition, two rows for one path, a row whose
+    disposition is stale against its source, a wrong fixed translation, an archive that is not ARCHIVE, a
+    row for a path that does not exist, or a blanket row over the whole tree.
+    """
+    record = record if record is not None else json.loads(METABOLISM_FILE.read_text())
+    placements = placements if placements is not None else json.loads(INHERITANCE_FILE.read_text())
+    tracked = tracked if tracked is not None else tracked_files()
+    index = record.get("section5_index") or {}
+    problems: list[str] = []
+    if tuple(index.get("vocabulary") or ()) != SECTION5:
+        problems.append(f"section5_index.vocabulary must be exactly {list(SECTION5)} (directive section 5)")
+    current: dict[tuple, str] = {}                       # (repo, path) -> disposition text of its last naming entry
+    for entry in record.get("entries") or []:
+        for path in metabolism_paths(entry):
+            current[(entry["repo"], path)] = entry["disposition"]
+    archived: dict[tuple, tuple] = {}                    # (repo, path) -> (placement id, classification)
+    for p in placements.get("placements") or []:
+        for path in (p.get("archived") or {}).get("paths") or []:
+            archived[(SECTION5_TREE, path)] = (p["id"], p["classification"])
+    rows: dict[tuple, dict] = {}
+    for row in index.get("rows") or []:
+        key = (row.get("repo"), row.get("path"))
+        where = f"{key[0]}:{key[1]}"
+        if not key[0] or not key[1]:
+            problems.append(f"row {row!r}: repo and path are required")
+            continue
+        if key in rows:
+            problems.append(f"{where}: two rows, so two current dispositions")
+            continue
+        rows[key] = row
+        disposition, source = row.get("disposition"), row.get("source")
+        if disposition not in SECTION5:
+            problems.append(f"{where}: {disposition!r} is not a section-5 disposition")
+        if key[0] == SECTION5_TREE and key[1] in (".", "/", "*", "**"):
+            problems.append(f"{where}: no blanket row may cover the whole tree")
+        if key in archived:
+            pid, cls = archived[key]
+            if source != f"placement:{pid}" or disposition != "ARCHIVE" or row.get("from") != cls:
+                problems.append(f"{where}: archived by placement {pid}; its row is ARCHIVE from placement:{pid} "
+                                f"({cls})")
+            continue
+        if key[0] == SECTION5_TREE and disposition == "ARCHIVE":
+            problems.append(f"{where}: ARCHIVE in the tree needs an inheritance placement that archived it")
+        if source == "metabolism":
+            if key not in current:
+                problems.append(f"{where}: no metabolism entry names this path")
+            elif row.get("from") != current[key]:
+                problems.append(f"{where}: stale; its current metabolism disposition is {current[key]!r}")
+            else:
+                fixed = section5_translation(current[key])
+                if fixed and disposition != fixed:
+                    problems.append(f"{where}: {current[key]!r} translates to {fixed}, not {disposition}")
+                if not fixed and not str(row.get("reason", "")).strip():
+                    problems.append(f"{where}: {current[key]!r} has no fixed translation; give the reason")
+        elif source == "index":
+            if key in current:
+                problems.append(f"{where}: the metabolism names this path; its row derives from it")
+            if not str(row.get("reason", "")).strip():
+                problems.append(f"{where}: an index-only row says why")
+        else:
+            problems.append(f"{where}: source must be 'metabolism', 'index' or the archiving placement")
+    for key in sorted(set(current) | set(archived)):
+        if key not in rows:
+            problems.append(f"{key[0]}:{key[1]}: named by a record but has no section-5 disposition")
+    tree_rows = {path: row for (repo, path), row in rows.items() if repo == SECTION5_TREE}
+    resolved: dict[str, str] = {}
+    used: set[str] = set()
+    for file in tracked:
+        path, rivals = _governing_row(tree_rows, file)
+        if path is None:
+            problems.append(f"{SECTION5_TREE}:{file}: material path without a section-5 disposition")
+            continue
+        if rivals:
+            problems.append(f"{SECTION5_TREE}:{file}: matched by several rows {[path, *rivals]}; a glob may "
+                            "not override another glob or a narrower directory row")
+        used.add(path)
+        resolved[file] = tree_rows[path]["disposition"]
+    tracked_set = set(tracked)
+    for path in tree_rows:
+        if path not in used and (SECTION5_TREE, path) not in archived:
+            problems.append(f"{SECTION5_TREE}:{path}: governs no tracked file (gone without an archive, or "
+                            "shadowed by narrower rows)")
+        if (SECTION5_TREE, path) in archived and path in tracked_set:
+            problems.append(f"{SECTION5_TREE}:{path}: archived by a placement but still tracked")
+    if problems:
+        raise PathError("section-5 disposition index:\n  " + "\n  ".join(sorted(set(problems))))
+    return {"vocabulary": list(SECTION5), "rows": len(rows), "tree": resolved,
+            "named": {f"{r}:{p}": row["disposition"] for (r, p), row in rows.items()}}

@@ -19,7 +19,28 @@ import pytest
 from acceptance import directive as d
 from acceptance import rank
 
-ATTACKED = ("S1.A2", "S3.A1", "S5.A1")          # the asks the #249 review closed by editing their coverage
+HISTORIC_ATTACKED = ("S1.A2", "S3.A1", "S5.A1")  # the asks the #249 review closed by editing their coverage
+
+
+def _still_open(aids):
+    """The attacked asks that real evidence has not closed since: an attack needs an open ask to aim at.
+
+    An ask that later closes through new evidence (S5.A1, by the S5-A disposition index) has left the attack
+    surface; the attacks keep running against the ones still open, and fail a test once none remain.
+    """
+    doc, manifest, extra = d.defaults()
+    rep = d.directive_report(doc, manifest, extra)
+    closed = {a["id"] for s in rep["sections"] for a in s["asks"] if a["met"]}
+    return tuple(a for a in aids if a not in closed)
+
+
+ATTACKED = _still_open(HISTORIC_ATTACKED)
+SUBJECT = ATTACKED[-1] if ATTACKED else None     # the one open ask each single-ask attack below aims at
+
+
+def test_an_attacked_ask_is_still_open_to_aim_at():
+    """Checked as a test, not at import: a checker that met every attacked ask must fail here, not abort collection."""
+    assert ATTACKED, "every historically attacked ask is now met; name a new open ask for the ratchet attacks"
 PIN_PATH = d.PIN.relative_to(d.ROOT).as_posix()
 
 
@@ -129,30 +150,30 @@ def test_declaring_coverage_in_a_mission_requirement_closes_nothing(world):
 
 
 def test_an_ask_closes_when_the_test_function_it_cites_changed(world):
-    head = declared_covered(world, ("S5.A1",))
-    assert ratchet(head, world, change_cited_function(ask(world[0], "S5.A1"), world)) == []
+    head = declared_covered(world, (SUBJECT,))
+    assert ratchet(head, world, change_cited_function(ask(world[0], SUBJECT), world)) == []
 
 
 def test_a_comment_elsewhere_in_a_cited_file_does_not_close_an_ask(world):
     """Review 3, N-a: a change to a file credits only the nodes whose own source changed."""
-    head = declared_covered(world, ("S5.A1",))
-    node = next(n for n in d.evidence_nodes(ask(world[0], "S5.A1"), world[1], world[2]) if "::" in n)
-    assert ids(ratchet(head, world, edited(node.split("::")[0], lambda t: t + "\n# touched\n"))) == ["S5.A1"]
+    head = declared_covered(world, (SUBJECT,))
+    node = next(n for n in d.evidence_nodes(ask(world[0], SUBJECT), world[1], world[2]) if "::" in n)
+    assert ids(ratchet(head, world, edited(node.split("::")[0], lambda t: t + "\n# touched\n"))) == [SUBJECT]
 
 
 def test_an_ask_closes_when_it_cites_a_test_that_is_new_in_this_change(world):
-    head = declared_covered(world, ("S5.A1",))
-    ask(head, "S5.A1")["evidence"].append("tests/unit/test_brand_new_evidence.py::test_it")
+    head = declared_covered(world, (SUBJECT,))
+    ask(head, SUBJECT)["evidence"].append("tests/unit/test_brand_new_evidence.py::test_it")
     tree = d.read_tree()
     assert ratchet(head, world, lambda p: "def test_it():\n    pass\n" if p.endswith("brand_new_evidence.py")
                    else tree(p)) == []
 
 
 def test_citing_old_unchanged_evidence_does_not_close_an_ask(world):
-    head = declared_covered(world, ("S5.A1",))
+    head = declared_covered(world, (SUBJECT,))
     already = sorted(met(world[0], world))[0]
-    ask(head, "S5.A1")["evidence"] += ask(world[0], already)["evidence"]
-    assert ids(ratchet(head, world)) == ["S5.A1"]
+    ask(head, SUBJECT)["evidence"] += ask(world[0], already)["evidence"]
+    assert ids(ratchet(head, world)) == [SUBJECT]
 
 
 def test_an_ask_that_cites_only_a_mission_requirement_closes_on_that_requirements_tests(world):
@@ -226,17 +247,17 @@ def test_re_pointing_or_reinstating_a_retirement_is_refused_and_an_unchanged_one
     assert ids(ratchet(repointed, world, base=based)) == ["S1.A2"]
     assert ratchet(copy.deepcopy(base), world, base=based) == []
     withdrawn = copy.deepcopy(world[0])
-    ask(withdrawn, "S5.A1")["retired"] = {"record": "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json#x"}
-    assert ids(ratchet(declared_covered(world, ("S5.A1",)), world, base=(withdrawn, world[1], world[2]))) == ["S5.A1"]
+    ask(withdrawn, SUBJECT)["retired"] = {"record": "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json#x"}
+    assert ids(ratchet(declared_covered(world, (SUBJECT,)), world, base=(withdrawn, world[1], world[2]))) == [SUBJECT]
 
 
 def test_retiring_many_asks_into_one_successor_then_closing_it_closes_none_of_them(world):
     """Review 2, N1: 150 asks retired into one successor and closed by one touched file (met 77 to 228)."""
-    head = declared_covered(world, ("S5.A1",))
-    targets = [a for a in open_buildable(world) if a != "S5.A1"][:20]
+    head = declared_covered(world, (SUBJECT,))
+    targets = [a for a in open_buildable(world) if a != SUBJECT][:20]
     for aid in targets:
-        ask(head, aid)["retired"] = {"superseded_by": "S5.A1"}
-    found = ids(ratchet(head, world, change_cited_function(ask(world[0], "S5.A1"), world)))
+        ask(head, aid)["retired"] = {"superseded_by": SUBJECT}
+    found = ids(ratchet(head, world, change_cited_function(ask(world[0], SUBJECT), world)))
     assert sorted(found) == sorted(targets)                                   # the successor's own closure stands
 
 
@@ -407,11 +428,11 @@ def test_parametrize_cases_count_and_the_last_definition_is_the_one_read():
 
 def test_a_comment_in_a_whole_file_the_map_cites_closes_nothing(world):
     """Review 4, F1, end to end: the ask cites a whole file and only a comment in it changed."""
-    head = declared_covered(world, ("S5.A1",))
+    head = declared_covered(world, (SUBJECT,))
     whole = next(n for s in world[0]["sections"] for a in s["asks"] for n in a.get("evidence", [])
                  if n.startswith("tests/") and "::" not in n)
-    ask(head, "S5.A1")["evidence"] = [whole]
-    assert ids(ratchet(head, world, edited(whole, lambda t: t + "\n# reviewed\n"))) == ["S5.A1"]
+    ask(head, SUBJECT)["evidence"] = [whole]
+    assert ids(ratchet(head, world, edited(whole, lambda t: t + "\n# reviewed\n"))) == [SUBJECT]
     assert ratchet(head, world, edited(whole, lambda t: t + "\n\ndef test_reviewed():\n    assert 2\n")) == []
 
 
@@ -437,9 +458,9 @@ def test_one_change_closes_at_most_the_budget_of_asks(world):
 
 def test_an_ask_that_closes_may_not_take_on_new_lines_and_lines_are_budgeted(world):
     lines = _unanswered(world[0])
-    head = declared_covered(world, ("S5.A1",))
-    ask(head, "S5.A1").setdefault("lines", []).append(lines[5][0] if lines[5] else lines[1][0])
-    found = ratchet(head, world, change_cited_function(ask(world[0], "S5.A1"), world))
+    head = declared_covered(world, (SUBJECT,))
+    ask(head, SUBJECT).setdefault("lines", []).append(lines[5][0] if lines[5] else lines[1][0])
+    found = ratchet(head, world, change_cited_function(ask(world[0], SUBJECT), world))
     assert any("closes in this change and also takes on" in p for p in found)
     rep = d.directive_report(world[0], world[1], world[2])
     rows = {a["id"]: a for s in rep["sections"] for a in s["asks"]}
@@ -485,9 +506,9 @@ def test_the_cli_refuses_what_the_evidence_ratchet_refuses(world, monkeypatch, c
     pin = d.load_map(d.PIN)
     monkeypatch.setattr(d, "pin_at", lambda ref: (pin, None))
     monkeypatch.setattr(d, "map_at", lambda ref: world)
-    monkeypatch.setattr(d, "evidence_ratchet_problems", lambda *a, **k: ["ratchet: S5.A1 was open at the base"])
+    monkeypatch.setattr(d, "evidence_ratchet_problems", lambda *a, **k: [f"ratchet: {SUBJECT} was open at the base"])
     assert cli.main(["directive", "--against", "base"]) == 2
-    assert "ratchet: S5.A1 was open at the base" in capsys.readouterr().out
+    assert f"ratchet: {SUBJECT} was open at the base" in capsys.readouterr().out
     monkeypatch.setattr(d, "evidence_ratchet_problems", lambda *a, **k: [])
     assert cli.main(["directive", "--against", "base"]) == 0
     assert "every ask closed since cites new or changed evidence" in capsys.readouterr().out

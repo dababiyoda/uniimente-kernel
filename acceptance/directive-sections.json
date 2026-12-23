@@ -5142,6 +5142,7 @@
      "owner_paths": [
       "docs/collaboration",
       "tools/collaboration_protocol",
+      "tools/deliberation_audit.py",
       "tests/unit/test_deliberation_records.py"
      ],
      "evidence": [
@@ -5149,14 +5150,20 @@
       "tests/unit/test_deliberation_records.py::test_the_kept_list_only_shrinks",
       "tests/unit/test_deliberation_records.py::test_every_record_is_found",
       "tests/unit/test_deliberation_records.py::test_the_vendored_validator_is_the_founders_bytes",
-      "tests/unit/test_deliberation_records.py::test_each_named_defect_is_refused"
+      "tests/unit/test_deliberation_records.py::test_each_named_defect_is_refused",
+      "tests/unit/test_deliberation_records.py::test_every_material_decision_cites_a_record_in_the_tree",
+      "tests/unit/test_deliberation_records.py::test_the_unrecorded_list_only_shrinks",
+      "tests/unit/test_deliberation_records.py::test_no_record_in_the_tree_manufactures_consensus",
+      "tests/unit/test_deliberation_records.py::test_each_manufactured_consensus_is_refused",
+      "tests/unit/test_deliberation_records.py::test_the_validator_alone_does_not_see_a_silently_overruled_role",
+      "tests/unit/test_deliberation_records.py::test_a_recorded_dissent_and_a_forwarded_decision_are_not_manufactured"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Every deliberation record in the tree is now checked by the founder's two-pass validator, but three earlier records it refuses are listed rather than fixed (their authors' records), a material decision that has no record at all is not detected, and the validator sees manufactured consensus only as declared dissent with its entries erased",
+      "reason": "Every deliberation record in the tree passes the founder's two-pass validator, every ADR in docs/decisions/ must cite a deliberation record in the tree, and tools/deliberation_audit.py refuses consensus manufactured by an overruled role with no dissent entry, copied role positions, or roles naming no concern beside a high or critical downside. Four items remain, each its author's to fix and listed shrink-only rather than rewritten: three earlier records the validator refuses (KEPT_INVALID) and ADR-GOAL-GRAVITY-002, a constitutional decision with no record (KEPT_UNRECORDED)",
       "unit": "S65-A"
      },
      "tests_tier": "UNIT_VERIFIED"

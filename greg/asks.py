@@ -318,6 +318,10 @@ ANSWER_ONLY_RECORDS = {
     "DEVICE_INTEGRITY_REVIEW": "Your answer is only recorded, and only your own key gives it. GREG undoes, re-runs and "
                                "revokes nothing: each listed effect keeps its receipt, and what the revocation voided "
                                "stays void whatever you answer.",
+    "HUMAN_BOTTLENECK": "Your answer is only recorded; GREG hires, pays, buys and builds nothing on it. Any hire, "
+                        "purchase or build is its own decision of yours.",
+    "RECURRING_BOTTLENECK": "Your answer is only recorded; GREG forms no company, nonprofit or institution, signs "
+                            "no agreement and spends nothing on it. Each form is your own act.",
 }
 
 

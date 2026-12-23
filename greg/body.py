@@ -46,6 +46,7 @@ from greg.genesis import Genesis
 from greg.journal import Journal, iso, utcnow
 from greg.missions import MissionEngine, MissionError
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
+from greg import bottlenecks  # its own line, for the same reason
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
 from identity.machine_passport import PassportRegistry
 from provenance.commit_witness import WitnessSigner
@@ -1458,6 +1459,7 @@ class Body:
                         with self._turn:
                             compute.record_telemetry(self.journal, self.layout.home)
                             compute.recommend(self.journal)
+                            bottlenecks.recommend(self.journal, now=self.clock())
                             presence.recommend(self.journal, now=self.clock(),
                                                platform_hint="chromeos" if doctor.is_crostini() else None)
                 with self._turn:

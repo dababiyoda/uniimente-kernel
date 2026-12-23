@@ -1,0 +1,290 @@
+{
+ "decision_id": "BOTTLENECK-ATTRIBUTION-S60A-S62A-20261215",
+ "title": "GREG attributes mission waiting to its causes and asks about a human or recurring bottleneck",
+ "problem": "Directive section 60 lets mature GREG say 'A human employee is currently the bottleneck' and 'Building this adapter costs approximately X'; section 62 asks which recurring bottleneck blocks the core mission and compares nine organizational forms. On #196 6cc647ac nothing measured where missions wait, and neither ask existed (S60.A2, S62.A1).",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md sections 60 and 62, asks S60.A2 and S62.A1",
+  "acceptance/directive-sections.json gap-map units S60-A and S62-A",
+  "INTENT-2026-09-30-MASTER-BUILD-DIRECTIVE (section 60 ask contract)",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION"
+ ],
+ "baseline": "#196 6cc647ac: founder asks are recorded with created_at and closed by answers, withdrawals or mission end, but nothing aggregates the waiting, and no ask names a person or a recurring cause as the bottleneck",
+ "alternatives": [
+  {
+   "name": "Ledger attribution of ask waiting, two answer-only asks (selected)",
+   "description": "greg/bottlenecks.py measures each mission's wait on each founder ask from created_at to its close, groups by cause, and raises HUMAN_BOTTLENECK and RECURRING_BOTTLENECK through greg/asks.py on the body's telemetry turn.",
+   "advantages": [
+    "Uses records every mission already writes",
+    "The asks pass the existing section 60 contract and wording screen"
+   ],
+   "disadvantages": [
+    "Measures waiting on asks only, not time a step spends running",
+    "Thresholds are declared, not learned"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Critical-path attribution over every mission step",
+   "description": "Trace each mission's step timings and attribute elapsed time along its critical path.",
+   "advantages": [
+    "Covers slow workers and builds as well as asks"
+   ],
+   "disadvantages": [
+    "Needs per-step timing every action path does not yet record",
+    "Much larger change to greg/missions.py, which several open PRs touch"
+   ],
+   "revival_evidence": "Step timing recorded on every action receipt"
+  },
+  {
+   "name": "Founder-maintained bottleneck register",
+   "description": "The founder records bottlenecks by hand and GREG only displays them.",
+   "advantages": [
+    "No inference"
+   ],
+   "disadvantages": [
+    "GREG says nothing it measured; section 60 asks GREG to say it"
+   ],
+   "revival_evidence": "Measured attribution shown to mislead the founder"
+  },
+  {
+   "name": "Organizational-design engine that proposes and sets up the form",
+   "description": "GREG drafts the process, contract or entity for the chosen form.",
+   "advantages": [
+    "Closes the loop to a structure"
+   ],
+   "disadvantages": [
+    "Forming entities or signing agreements is the founder's legal act; outside the authority envelope"
+   ],
+   "revival_evidence": "A founder grant for drafting (never forming) a specific form"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Missions keep waiting on the same person or cause without GREG saying so; S60.A2 and S62.A1 stay open.",
+  "advantages": [
+   "No new ask on the founder's list"
+  ],
+  "disadvantages": [
+   "The founder has to notice a recurring wait themselves"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The asks say what section 60 lists, in its words, and section 62's forms in its order; cheapest first.",
+   "material_concerns": [
+    "The asks must never imply GREG hires or forms anything"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/bottlenecks.py FORMS",
+    "tests/unit/test_greg_bottlenecks.py::test_a_cause_blocking_three_missions_starts_with_the_cheapest_form_and_never_forms_an_entity"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "One read-only module over existing records, called beside compute.recommend; asks go through the one asks contract; no new record type.",
+   "material_concerns": [
+    "The body import stays on its own line so the D-LIC-1 draft patch still applies"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/body.py",
+    "greg/asks.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked for self-counting, asks without missions, repeated asks, escalation without recurrence and the wording screen.",
+   "material_concerns": [
+    "Its own asks must never feed the attribution"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_bottlenecks.py::test_its_own_asks_are_never_counted_as_a_cause",
+    "tests/unit/test_greg_bottlenecks.py::test_the_next_form_is_recommended_only_after_the_last_ask_closed_and_the_cause_recurred"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Runs on the telemetry turn under the body lock; costs one replay of decision and mission records.",
+   "material_concerns": [
+    "Replay cost grows with the ledger, as compute.recommend's does"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_bottlenecks.py::test_the_body_loop_raises_the_ask_on_a_telemetry_turn"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Every figure in an ask is measured or marked unpriced; uncertainty says what the wait does not show.",
+   "material_concerns": [
+    "Waiting time is not proof the person could have avoided it"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_bottlenecks.py::test_the_build_option_is_priced_from_this_bodys_own_build_history"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Waiting is attributed from ask to close, by cause",
+   "finding": "2 missions x 3 h on a person and 1 h on a decision ended with its mission",
+   "reference": "tests/unit/test_greg_bottlenecks.py::test_waiting_is_attributed_to_its_cause_from_ask_to_close",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The build option is priced from this body's own builds",
+   "finding": "Two builds of $2 and $4 over 2 h and 4 h give approximately $3.00 and 3.0 h median",
+   "reference": "tests/unit/test_greg_bottlenecks.py::test_the_build_option_is_priced_from_this_bodys_own_build_history",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The body raises the ask on its own loop",
+   "finding": "A real Body's telemetry turn records HUMAN_BOTTLENECK",
+   "reference": "tests/unit/test_greg_bottlenecks.py::test_the_body_loop_raises_the_ask_on_a_telemetry_turn",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The largest wait is the real bottleneck",
+   "finding": "Attribution covers waiting on founder asks only; a slow worker or build that never asks is not counted",
+   "reference": "greg/bottlenecks.py waits",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "GREG tells the founder, with measured evidence, when a person or one recurring cause keeps missions waiting, and compares the remedies cheapest first without acting on any.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The founder sees a recurring wait before noticing it",
+    "amplified_value": "A recurring wait is answered once instead of mission by mission"
+   },
+   {
+    "id": "A2",
+    "statement": "Build-versus-buy is priced from GREG's own history",
+    "amplified_value": "The price improves as builds accumulate"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Only ask waits are measured",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Stated in each ask's uncertainty and in the counterevidence"
+   },
+   {
+    "id": "D2",
+    "statement": "Declared thresholds may ask too often or too rarely",
+    "severity": "low",
+    "response_type": "governance",
+    "redesigned_response": "One open ask per cause and re-asking only after closure and recurrence"
+   }
+  ],
+  "selected_design": "greg/bottlenecks.py waits, attribute, build_history, recommend; HUMAN_BOTTLENECK and RECURRING_BOTTLENECK answer-only records in greg/asks.py; called in Body.run beside compute.recommend",
+  "comparisons": {
+   "baseline": "No measurement and no ask",
+   "do_nothing": "The founder notices waits unaided",
+   "simplest_viable_alternative": "Founder-maintained register",
+   "strongest_competing_architecture": "Critical-path attribution over every step",
+   "reversible_experiment": "Revert the commit; recorded asks stay as history"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Critical-path attribution",
+    "rejection_reason": "Needs step timing not yet recorded everywhere",
+    "revival_evidence": "Step timing on every action receipt"
+   },
+   {
+    "name": "Founder-maintained register",
+    "rejection_reason": "GREG would say nothing it measured",
+    "revival_evidence": "Measured attribution shown to mislead"
+   },
+   {
+    "name": "Organizational-design engine",
+    "rejection_reason": "Forming or contracting is the founder's legal act",
+    "revival_evidence": "A founder drafting grant"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for self-reinforcing asks, nagging, escalation without evidence, manipulative wording and authority creep.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "The module's own asks could count as waiting and feed themselves",
+    "strengthening_response": "Asks without a mission and its own kinds are excluded; tested"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "Re-asking could pressure the founder toward a costlier form",
+    "strengthening_response": "One form further only after an ask closed and the cause recurred on missions recorded after it"
+   },
+   {
+    "id": "W3",
+    "category": "other",
+    "statement": "An approve could be read as hiring or forming",
+    "strengthening_response": "Both kinds are answer-only records with explicit effect text on every surface"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A cause that blocks missions without asking stays invisible",
+    "mitigation": "Recorded limitation; critical-path attribution is the revival path",
+    "owner": "the #196 integrator",
+    "review_trigger": "Step timing recorded on every receipt"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Ask waits are the waits the founder can act on",
+    "review_trigger": "Step timing on every receipt"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Declared and visible in each ask's evidence",
+    "review_trigger": "A founder ruling on thresholds"
+   }
+  ],
+  "final_design": "greg/bottlenecks.py; greg/asks.py ANSWER_ONLY_RECORDS gains HUMAN_BOTTLENECK and RECURRING_BOTTLENECK; greg/body.py calls bottlenecks.recommend on the telemetry turn",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: the asks appear on bodies whose ledgers already show the waits; nothing earlier changes.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; recorded asks remain as answer-only history"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "An answer to either ask leads to a hire, purchase, build, agreement or entity without a separate founder decision",
+  "Either ask is raised from waits that include its own asks"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The first HUMAN_BOTTLENECK or RECURRING_BOTTLENECK on a founder body, or a founder ruling on thresholds"
+}

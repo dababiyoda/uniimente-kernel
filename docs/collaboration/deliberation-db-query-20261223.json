@@ -1,0 +1,314 @@
+{
+  "decision_id": "DB-QUERY-L3-20261223",
+  "title": "db.query: a signed read-only SELECT over a snapshot of a founder-named SQLite file",
+  "problem": "The founder's directive of 2026-10-28 lists databases among what GREG reaches (section 2, line 33). No capability read one: fs.read returns a database's bytes as unreadable text, and sqlite3 appeared only inside Foundry's own data model.",
+  "founder_intent_refs": [
+    "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 2, 'databases;'",
+    "docs/intent/INTENT-0030-effect-not-metaphor.md"
+  ],
+  "baseline": "4227a8ac: BUILTINS holds no database capability; a signed check on a row could not be written.",
+  "alternatives": [
+    {
+      "name": "The sqlite3 command-line tool through run_cli",
+      "description": "Add the installed sqlite3 binary as a CLI capability with -readonly and -safe.",
+      "advantages": [
+        "Runs in its own process"
+      ],
+      "disadvantages": [
+        "Not installed everywhere; output is text, not typed values",
+        "Opens the founder's file itself, with its -shm and locks"
+      ],
+      "revival_evidence": "A need for the tool's own safe mode; the child process already keeps SQLite out of the body"
+    },
+    {
+      "name": "Open the founder's file with mode=ro, or with immutable=1",
+      "description": "No copy: sqlite3 opens the named path.",
+      "advantages": [
+        "No copy, so no size ceiling"
+      ],
+      "disadvantages": [
+        "mode=ro on a write-ahead-log database can create a -shm file beside it",
+        "immutable=1 silently ignores rows in the log",
+        "The digest is not provably of the bytes that answered"
+      ],
+      "revival_evidence": "Databases over the copy ceiling that a founder needs to ask"
+    },
+    {
+      "name": "A private copy of the file and its log, queried by Python's sqlite3 in a child process (selected)",
+      "description": "greg/dbquery.py digests while it copies and refuses a file that changed or has an unfinished transaction; greg/dbquery_worker.py runs one SELECT under an authorizer and limits, in a child process without network that is killed when it outlasts its time.",
+      "advantages": [
+        "Nothing is created or locked beside the founder's file",
+        "The digests are of the bytes that answered",
+        "Standard library only",
+        "A crash or a call that does not end costs a child, not the body"
+      ],
+      "disadvantages": [
+        "256 MiB ceiling, log included",
+        "One process start per question"
+      ],
+      "revival_evidence": "Selected"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "A founder exports a table to CSV by hand before GREG can check it.",
+    "advantages": [
+      "No new code"
+    ],
+    "disadvantages": [
+      "The directive's line stays unbuilt"
+    ]
+  },
+  "roles": [
+    {
+      "role": "founder-intent steward",
+      "position": "The effect is a signed check that closes on a row in a database the founder already has. Two mission tests show it closing and staying open.",
+      "material_concerns": [
+        "Only SQLite files are reached; a database server is not"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_greg_db_query.py::test_a_signed_mission_closes_on_a_row_and_the_appraiser_reads_it_again"
+      ]
+    },
+    {
+      "role": "systems architect",
+      "position": "One adapter behind the existing registry, office, receipt, judge and appraiser. It reuses _inside, the receipt's non-finite marker and the judge's complete/decided contract.",
+      "material_concerns": [
+        "corrections.source_of had to learn that a change can live in the log alone, without letting an instrument that never looked at the log contradict one that did"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "greg/dbquery.py",
+        "greg/corrections.py"
+      ]
+    },
+    {
+      "role": "adversarial reviewer",
+      "position": "Review of the first commit found three defects: each further SQL comment doubled the time a refusal took; a view in the queried file could hold one function call far past the time limit (over 100 s on a 2 s limit); and fs.read of a database with a log read as a changed source. Each is fixed and held by a test and a mutant. Writes, ATTACH, PRAGMA, extensions, links, FIFOs, files outside the roots and foreign files stayed refused.",
+      "material_concerns": [
+        "The child has no network but no filesystem confinement, so code execution through a flaw in SQLite would have the body user's files"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "scripts/ci/check_db_query_mutants.py",
+        "tests/unit/test_greg_db_query.py::test_a_view_whose_one_function_call_would_not_end_is_killed_at_the_time_limit"
+      ]
+    },
+    {
+      "role": "operator and maintainer",
+      "position": "No dependency, service or stored state. A busy database gives a transient refusal and is read again at the next observation.",
+      "material_concerns": [
+        "A copy needs up to 256 MiB of temporary disk for as long as the query runs"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_greg_db_query.py::test_a_file_that_changes_while_it_is_copied_is_refused"
+      ]
+    },
+    {
+      "role": "evidence and welfare guardian",
+      "position": "Rows may hold other people's data. The mission names the exact file and SQL and is signed; a receipt keeps the rows it returned, so a check should select only what it needs.",
+      "material_concerns": [
+        "Returned rows stay in the ledger as other sensor outputs do"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "greg/README.md"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "A signed mission closes on a row, and the separate appraiser reads the database again",
+      "finding": "ACHIEVED and VERIFIED with status 'paid'; after the row changed the appraiser reported the world no longer matches",
+      "reference": "tests/unit/test_greg_db_query.py::test_a_signed_mission_closes_on_a_row_and_the_appraiser_reads_it_again",
+      "tier": "unit_test"
+    },
+    {
+      "claim": "Rows only in the write-ahead log are read, and uncommitted ones are not",
+      "finding": "With a writer still open, committed rows are returned, the uncommitted update is not, and no file appears beside the database",
+      "reference": "tests/unit/test_greg_db_query.py::test_rows_committed_only_to_the_write_ahead_log_are_read_and_the_snapshot_says_so",
+      "tier": "unit_test"
+    },
+    {
+      "claim": "Each safeguard is held by a test",
+      "finding": "55 of 55 mutants caught by scripts/ci/check_db_query_mutants.py",
+      "reference": "scripts/ci/check_db_query_mutants.py",
+      "tier": "unit_test"
+    },
+    {
+      "claim": "The time limit holds inside one function call, also one the file supplies",
+      "finding": "A view with a quadratic instr is killed and answers complete false with no rows",
+      "reference": "tests/unit/test_greg_db_query.py::test_a_view_whose_one_function_call_would_not_end_is_killed_at_the_time_limit",
+      "tier": "unit_test"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "The memory limit is exact",
+      "finding": "It is not: it watches growth of the child's peak memory between steps, so one call can pass it before the next look",
+      "reference": "greg/dbquery_worker.py _peak_memory",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "The first commit's stated residual: a call outlasts the limit only if the signed SQL takes a hostile pattern from the data",
+      "finding": "False: a view in the file supplied the call, and the body would have waited for it. Corrected in the second commit",
+      "reference": "greg/dbquery_worker.py",
+      "tier": "sandbox_execution"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "A founder's signed check can be about a row in a SQLite file, decided on a stated, digested state of that file, with no way to change it.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "Typed rows with column names",
+        "amplified_value": "Existing predicates address them directly, such as rows.0.status"
+      },
+      {
+        "id": "A2",
+        "statement": "The digest is of the bytes that answered",
+        "amplified_value": "Evidence corrections see when the source later changes"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "A database over 256 MiB, log included, is refused",
+        "severity": "medium",
+        "response_type": "protective",
+        "redesigned_response": "Refused by name and never answered from part of the file"
+      },
+      {
+        "id": "D2",
+        "statement": "A busy database can refuse several times",
+        "severity": "low",
+        "response_type": "evidence",
+        "redesigned_response": "Typed transient, so it is not evidence against the capability and is asked again"
+      }
+    ],
+    "selected_design": "greg/dbquery.py db_query over a private copy, read by greg/dbquery_worker.py in a child process, registered as the read_only builtin db.query",
+    "comparisons": {
+      "baseline": "No database is readable",
+      "do_nothing": "The founder exports by hand",
+      "simplest_viable_alternative": "sqlite3.connect with mode=ro on the named path",
+      "strongest_competing_architecture": "A child process running the sqlite3 tool in safe mode",
+      "reversible_experiment": "Only a signed mission that names db.query uses it; a founder can detach it"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "mode=ro or immutable=1 on the original",
+        "rejection_reason": "It can write beside the file or silently miss the log",
+        "revival_evidence": "A need above the copy ceiling"
+      },
+      {
+        "name": "The sqlite3 command-line tool",
+        "rejection_reason": "Another binary to provision, and untyped output",
+        "revival_evidence": "A need for the tool's own safe mode"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Re-attacked for stale or torn snapshots, silent truncation, answers that JSON changes, and resource exhaustion.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "gaming",
+        "statement": "A cut answer could close a not_contains check",
+        "strengthening_response": "It declares complete: false, so the judge accepts only what more rows could not undo; tested"
+      },
+      {
+        "id": "W2",
+        "category": "fragility",
+        "statement": "A change committed only to the log leaves the file's digest the same, so corrections would miss it",
+        "strengthening_response": "source_of names the log beside the file's digest, and two readings are compared on the log only when both looked at it; tested"
+      },
+      {
+        "id": "W3",
+        "category": "fragility",
+        "statement": "An in-memory sort of an endless query could take the host's memory",
+        "strengthening_response": "The child's progress handler also watches its peak memory"
+      },
+      {
+        "id": "W4",
+        "category": "fragility",
+        "statement": "One function call supplied by a view in the file runs past every limit SQLite looks at between steps",
+        "strengthening_response": "The query runs in a child that is killed two seconds after its limit; tested"
+      },
+      {
+        "id": "W5",
+        "category": "fragility",
+        "statement": "Repeated comments made the check that the SQL is a SELECT take exponential time",
+        "strengthening_response": "A comment can be read one way only; tested with 4000"
+      }
+    ],
+    "residual_risks": [
+      {
+        "risk": "The child is cut off from the network, not from the body user's files",
+        "mitigation": "The authorizer refuses ATTACH, PRAGMA and extensions; harm needs a flaw in SQLite itself, reached by a file the founder named",
+        "owner": "greg maintainers",
+        "review_trigger": "A SQLite advisory for reading an untrusted file, or a reader that ends on a signal"
+      },
+      {
+        "risk": "On a kernel with coarse file times, a write in the same clock tick as the copy could go unseen",
+        "mitigation": "Size, inode, mtime and ctime of the file, log and journal are compared, and a live journal is refused",
+        "owner": "greg maintainers",
+        "review_trigger": "A malformed or inconsistent answer from a busy database"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "accepted",
+        "owner": "greg maintainers",
+        "rationale": "Bounded disk and time; the refusal names the ceiling",
+        "review_trigger": "A founder database above the ceiling"
+      },
+      {
+        "disadvantage_id": "D2",
+        "outcome": "accepted",
+        "owner": "greg maintainers",
+        "rationale": "Refusing is better than answering from a torn copy",
+        "review_trigger": "A mission that never gets a reading because its database is always busy"
+      }
+    ],
+    "final_design": "db.query: private copy with digests; one SELECT with bound arguments in a child process that is killed at its limit; authorizer; row, byte, time, memory and value limits; stated truncation; repeated by the appraiser.",
+    "recommendation": "EXPERIMENT"
+  },
+  "dissent": {
+    "present": true,
+    "handling": "One session wrote all five positions. Another agent of the same workflow, which had not written the change, then reviewed the first commit by running it; its objections and fixes are in the second commit. That is not a review from outside the workflow.",
+    "entries": [
+      {
+        "role": "adversarial reviewer",
+        "position": "Do not read this as a sandbox for a hostile database.",
+        "rationale": "The child process bounds time and has no network; it can still read what the body's user can.",
+        "evidence_threshold": "The child confined to its copy where the host offers Landlock",
+        "owner": "greg maintainers",
+        "review_trigger": "A SQLite advisory for reading an untrusted file"
+      }
+    ]
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "None: a new read_only builtin.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Revert the commit, or sign CAPABILITY_DETACH for db.query"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "Any byte or file changed beside a queried database",
+    "A cut answer that closed a check more rows would have refuted"
+  ],
+  "decision": "EXPERIMENT",
+  "decision_owner": "the integrator of this line; merge remains the founder's",
+  "review_trigger": "The first founder-signed mission on a real database, or a request for a database server"
+}

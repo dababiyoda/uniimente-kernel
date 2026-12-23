@@ -562,6 +562,8 @@
     "greg/corrections.py",
     "greg/daleobanks_bridge.py",
     "greg/dataplane.py",
+    "greg/dbquery.py",
+    "greg/dbquery_worker.py",
     "greg/discover.py",
     "greg/disposition.py",
     "greg/doctor.py",

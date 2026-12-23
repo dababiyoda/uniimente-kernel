@@ -6,8 +6,11 @@ greg/cognition/evolution.py's registered splits, and a byte-identical rebuild fr
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 
@@ -187,11 +190,12 @@ def _aliasing_with(monkeypatch, tmp_path, code, digests):
     live.mkdir()
 
     def generator(seed):
-        (live / str(seed)).touch()                       # sampled in a worker process
+        (live / str(seed)).touch()
         return {"seed": seed}
     monkeypatch.setattr(L, "SAMPLES", path)
     monkeypatch.setattr(L, "_generator_code", lambda key: "sha256:now")
     monkeypatch.setattr(L, "current_generators", lambda: {FAKE: generator})
+    monkeypatch.setattr(L, "_pool", ThreadPoolExecutor)      # a fresh process would not see these replacements
     return L.aliasing([5, 6, 7]), sorted(int(p.name) for p in live.iterdir())
 
 
@@ -219,3 +223,29 @@ def test_the_committed_samples_cover_every_sample_seed_of_the_current_code():
     rebuild with ``python scripts/data_exposure_ledger.py --record-samples``."""
     assert set(L.RECORDED) <= set(L.current_generators())
     assert set(L.recorded_samples()) == {(key, s) for key in L.RECORDED for s in L.SAMPLE_SEEDS}
+
+
+HIGHS_THEN_SAMPLE = """
+import sys
+sys.path[:0] = [{root!r}, {scripts!r}]
+import data_exposure_ledger as L
+KEY = "greg.cognition.genomes.basal_b:token_bucket_instance"
+if __name__ == "__main__":
+    here = L.instance_digest(L.current_generators()[KEY], 1)     # HiGHS now runs its threads in this process
+    with L._pool() as pool:
+        assert list(pool.map(L._sample_digest, [(KEY, 1)])) == [here]
+"""
+
+
+def test_sampling_does_not_hang_after_the_calling_process_has_used_highs(tmp_path):
+    """In the full suite an earlier test solves with HiGHS in this process; forked samplers then never returned."""
+    script = tmp_path / "sample.py"
+    script.write_text(HIGHS_THEN_SAMPLE.format(root=str(ROOT), scripts=str(ROOT / "scripts")))
+    child = subprocess.Popen([sys.executable, str(script)], cwd=ROOT, start_new_session=True)
+    try:
+        assert child.wait(timeout=120) == 0
+    finally:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)                 # a hung sampler ignores a polite stop
+        except ProcessLookupError:
+            pass

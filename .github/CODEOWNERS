@@ -6,3 +6,7 @@
 /.github/                     @dababiyoda
 /AGENTS.md                    @dababiyoda
 /CLAUDE.md                    @dababiyoda
+# The script the daily job runs with a write token, the one the founder runs with owner rights, and the rules themselves.
+/scripts/github_alignment_engine.py              @dababiyoda
+/scripts/setup_github_pro_controls.sh            @dababiyoda
+/docs/collaboration/GITHUB_DEV_TEAM_SOP.md       @dababiyoda

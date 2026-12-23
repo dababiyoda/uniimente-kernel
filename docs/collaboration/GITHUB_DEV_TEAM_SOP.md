@@ -1,15 +1,17 @@
 # Dev-team SOP
 
-For every person and coding agent working in `uniimente-kernel`, `DALEOBANKS`, `WealthMachineIntelligence` and `RAILSCOUT`. Set by the founder on 2026-12-23. It applies until `main` is drained. A later instruction from the founder outranks it.
+For every person and coding agent working in `uniimente-kernel`, `DALEOBANKS`, `WealthMachineIntelligence` and `RAILSCOUT`. Set by the founder on 2026-12-23. It applies until #196 is on `main` or the founder ends it. A later instruction from the founder outranks it.
 
 **The aim:** BODY + ORGANS + MIND = GREG / UNIIMENTE, doing real work for the founder. The number of branches, pull requests or tests is not progress.
 
 ## Before your first edit
 
-1. Read the [Control Board](https://github.com/dababiyoda/uniimente-kernel/issues/554). It holds the one queue and its order.
+1. Read the [Control Board](https://github.com/dababiyoda/uniimente-kernel/issues/554). It holds the one queue and its order. The session named at the top of the board keeps the order by hand; a daily job refreshes only the counts and lists below it. So read the pull request's current commit and state before you start: someone may have finished it.
 2. Take work from the queue: repair a red pull request, resolve a conflict, or combine two that overlap. Do not open a new feature branch.
 3. Say what you are taking, and your session, in a comment on [#96](https://github.com/dababiyoda/uniimente-kernel/issues/96). If another session has it, choose something else.
-4. Push to the pull request's own branch if it is yours. If another session owns it, post the fix on that pull request or on #96. Do not push to it.
+4. Deliver the repair in one of two ways:
+   - **The pull request is yours, or its author agrees on #96:** push normal commits to its branch. Never force-push.
+   - **Anything else** (no answer, or no author named): open one branch, `repair/<number>`, as a draft pull request *into that pull request's branch*. The author, or the integrator, takes it from there. This is the one kind of new branch allowed.
 5. Check the locked paths below. A pull request that touches one waits for the founder.
 
 ## Where a pull request goes
@@ -22,7 +24,7 @@ For every person and coding agent working in `uniimente-kernel`, `DALEOBANKS`, `
 ## Draining without losing anything
 
 - When two pull requests overlap, do not write a third. Move the strongest parts into one of them, and name in its description each pull request and commit a part came from.
-- Leave the other one open until its content is in the merged one. Only the founder closes it.
+- Leave the other one open until its content is in the merged one. Then its author may close it, naming where the content went. The branch stays. Anyone else asks the founder.
 - Never delete a branch, force-push someone else's branch, or drop a failed result.
 - Never skip or weaken a test to make a check pass.
 
@@ -32,18 +34,29 @@ A daily job sets these from the real checks and real merges. Do not set them by 
 
 | Label | Meaning | What to do |
 |---|---|---|
-| `alignment:green-ready` | Checks pass, based on `main`, no locked path | The founder can review and merge it |
-| `alignment:ci-fix-needed` | A check fails, or it conflicts with `main` | Repair it before starting anything else |
-| `alignment:stack-blocked` | A draft, stacked on another branch, or contains another pull request | Land what it stands on first |
+| `alignment:green-ready` | Not a draft, based on `main` or the integration line, its tests ran and passed on this commit, no conflict, no locked path | Ready for merge review. Compare the commit on the board with the pull request before merging |
+| `alignment:ci-fix-needed` | A check failed, or it conflicts with `main` or with its own base | Repair it before starting anything else |
+| `alignment:stack-blocked` | A draft | Finish it, or mark it ready once its checks pass |
+| | Based on another pull request's branch, or contains another open one | Land that one first |
 | `alignment:founder-gate` | Touches a locked path. Can stand beside another label | Wait for the founder |
+
+No state label means its checks have not finished, or none have run. Wait; there is nothing to repair yet.
+
+In the other three repositories the daily job can write labels only after the founder saves a token for it. Until then their labels are from 2026-12-23. The board is computed for all four either way.
+
+## Who merges
+
+- **Into `main`:** the founder.
+- **Into the integration line:** the integrator named on [#196](https://github.com/dababiyoda/uniimente-kernel/pull/196), after a clean merge, passing tests, and a review by someone who did not write the change. A change to a locked path waits for the founder here too.
+- **After the founder merges something into `main`,** the integrator merges `main` into the line, so both carry the same rules.
 
 ## Only the founder
 
-Merging. Ratifying `constitution/constitution.ucl`. Changing `policy/consequence_gate.py`. Setting `LIVE=true`. Spending money. Credentials. Contacting anyone outside. Closing a pull request or deleting a branch.
+Merging into `main`. Approving a change to a locked path. Ratifying `constitution/constitution.ucl`. Changing `policy/consequence_gate.py`. Setting `LIVE=true`. Spending money. Credentials. Contacting anyone outside. Closing someone else's pull request. Deleting a branch.
 
-Locked paths (`.github/CODEOWNERS`): `constitution/`, `authority/`, `policy/consequence_gate.py`, `.github/`, `AGENTS.md`, `CLAUDE.md`.
+Locked paths (`.github/CODEOWNERS`): `constitution/`, `authority/`, `policy/consequence_gate.py`, `.github/`, `AGENTS.md`, `CLAUDE.md`, this SOP, `scripts/github_alignment_engine.py` and `scripts/setup_github_pro_controls.sh`.
 
-These rules rely on everyone keeping them. All agents share the founder's one GitHub account, so GitHub cannot tell an agent from the founder, and CODEOWNERS only asks for a review.
+These rules rely on everyone keeping them. Almost every pull request comes from the founder's own GitHub account, so GitHub cannot tell an agent from the founder there. CODEOWNERS only asks for a review; it does not require one.
 
 ## What each repository is for
 

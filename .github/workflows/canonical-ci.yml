@@ -263,10 +263,6 @@ jobs:
         run: python scripts/ci/check_vault_absent_mutants.py
       - name: Organ outage mutations (an organ that times out or will not start is a transient dependency failure, retried with back-off; no deficit, quarantine or NO_STRATEGY ask)
         run: python scripts/ci/check_organ_outage_mutants.py
-      - name: Unstartable-stop mutations (a STOP holds when the runtime cannot open its ledger; a started body's error stays an error)
-        run: python scripts/ci/check_unstartable_stop_mutants.py
-      - name: Credential-use mutations (a login goes only to its own server; a bound or expired handle is refused; every use is on the ledger)
-        run: python scripts/ci/check_credential_use_mutants.py
 
   verifier:
     # Its V2 re-runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the

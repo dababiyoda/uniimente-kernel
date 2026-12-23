@@ -503,20 +503,7 @@
     "capability:browser.session",
     "model-route:anthropic, openai"
    ],
-   "justification": "macOS only: a read-only Keychain lookup (`/usr/bin/security find-generic-password -w`) for one credential name, never for one the founder removed (inspect() and usable() check that first; remove() asks only whether a copy exists). A value released for use passes resolve() first, which refuses a handle the caller did not declare (InvocationContext.secret passes manifest.credentials); GREG's own views (mcp_login.record, model_keys.summary) read a value in place to show its server or compare a fingerprint, and send it nowhere",
-   "pin": "548f42820059c3bfff5b898687813d900d184822f6661d54397a948938fd4b5b"
-  },
-  {
-   "module": "greg/capabilities.py",
-   "qualname": "SecretBroker.inspect",
-   "callee": "subprocess.run",
-   "count": 1,
-   "serves": [
-    "capability:github.pulls",
-    "capability:browser.session",
-    "model-route:anthropic, openai"
-   ],
-   "justification": "a read-only lookup of one credential name in this host's own credential store, argv from host_store_lookup(): the macOS Keychain (`/usr/bin/security find-generic-password -w`) or the Linux Secret Service (`/usr/bin/secret-tool lookup`); HOST_STORE_SECONDS, stdin closed, and a failure is the credential being unavailable. A value released for use passes resolve() first, which refuses a handle the caller did not declare (InvocationContext.secret passes manifest.credentials), an expired one, and one bound to hosts the use does not stay inside; GREG's own views (mcp_login.record, model_keys.summary) read a value in place to show its server or compare a fingerprint, and send it nowhere",
+   "justification": "a read-only lookup of one credential name in this host's own credential store, argv from host_store_lookup(): the macOS Keychain (`/usr/bin/security find-generic-password -w`) or the Linux Secret Service (`/usr/bin/secret-tool lookup`); HOST_STORE_SECONDS, stdin closed, and a failure is the credential being unavailable. A value released for use passes resolve() first, which refuses a handle the caller did not declare (InvocationContext.secret passes manifest.credentials), an expired one, and one bound to hosts the use does not stay inside; a withdrawn handle never reaches the lookup in inspect(), and remove() asks only whether a copy exists. GREG's own views and usable() read or digest a value in place and send it nowhere",
    "pin": "3db617f4c75108138eef3bb72b55f1d21189f790d6c33abe517597717ed09834"
   },
   {

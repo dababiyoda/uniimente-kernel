@@ -1,11 +1,12 @@
 name: RailScout consumer
 
 # GREG's venture capability (greg/ventures.py) consumes the receipt of RailScout's appraiser. Until this workflow no CI
-# job checked RailScout out (Canonical CI job 8 checks out DALEOBANKS and WealthMachineIntelligence only), so the
+# job checked RailScout out (Canonical CI job 8 has since 2026-12-23, for the DALEOBANKS venture mission), so the
 # real-organ tests in tests/unit/test_greg_ventures.py skipped and the consumer contract was never run against the real
 # producer (gaps G.G6 and L.G2). This workflow runs, beside Canonical CI, the contract's mutation gate and the
 # real-organ tests against RAILSCOUT PR #9's head (an open draft; pinned by commit, so a change to it cannot change
-# this run) and WealthMachineIntelligence at the commit job 8 pins. canonical-ci.yml is not edited (open PRs edit it).
+# this run) and WealthMachineIntelligence at the commit job 8 pins; the two workflows' pins are held equal by
+# tests/unit/test_organ_requirement.py.
 #
 # GREG_REQUIRE_RAILSCOUT=1 turns a missing checkout into a failure instead of a skip. The confined (no-network)
 # variant needs bubblewrap namespaces; it is provisioned as in Canonical CI job 1, and where the runner cannot use them

@@ -16,6 +16,10 @@ UNNAMED = f"{TESTS}::test_bounds_that_do_not_name_what_is_missing_compute_nothin
 CARRIED = f"{TESTS}::test_malformed_bounds_are_refused[bounds0]"
 ORDER = f"{TESTS}::test_malformed_bounds_are_refused[bounds1]"
 BUDGET = f"{TESTS}::test_an_exhausted_budget_is_reported_and_never_read_as_coverage"
+WHOLE_BOUNDS = f"{TESTS}::test_whole_number_bounds_on_a_continuous_input_are_not_an_integer_range"
+WRITTEN = f"{TESTS}::test_a_whole_number_input_is_computed_at_whole_numbers_however_its_bounds_are_written"
+DIAGNOSTIC = f"{TESTS}::test_a_diagnostic_that_moves_with_the_input_is_not_a_change_of_answer"
+NO_ANSWER = f"{TESTS}::test_a_range_with_no_answer_in_it_is_not_called_the_same_answer"
 C = "greg/cognition/compiler.py"
 MUTANTS = [
     ("bounds are accepted and ignored: the request only abstains (the behaviour before this change)", C,
@@ -38,6 +42,16 @@ MUTANTS = [
      '            not_run = budget.stops()[-1]["reason"]\n            return\n', "            return\n", BUDGET),
     ("a stopped run still reports exhaustive coverage", C,
      '"exhaustive": exhaustive and not_run is None,', '"exhaustive": exhaustive,', BUDGET),
+    ("whole-number bounds make the input a whole number (#402 before this fix)", C,
+     "    integer = whole_only\n", "    integer = isinstance(low, int) and isinstance(high, int)\n", WHOLE_BOUNDS),
+    ("the method's refusal of a fraction is not read", C,
+     'if step == "domain" and _whole_only(out, name):', "if False:", WRITTEN),
+    ("a diagnostic counts as a change of answer", C,
+     'aside = DIAGNOSTIC_OUTPUTS.get(p["method"], ())', "aside = ()", DIAGNOSTIC),
+    ("the diagnostics' movement is not said", C,
+     '(f" ({varies})" if varies else "")', '""', DIAGNOSTIC),
+    ("a range that answers nowhere reads as one answer", C,
+     '    elif not any(points[v]["state"] in ANSWER_STATES for v in done):', "    elif False:", NO_ANSWER),
 ]
 
 

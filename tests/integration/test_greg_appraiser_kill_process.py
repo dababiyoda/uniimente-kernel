@@ -24,7 +24,7 @@ case kills the Body itself while its appraiser runs: the restarted Body appraise
 the one real verdict. "Nothing more happens" is checked over a counted number of further ticks (heartbeats),
 not over a stretch of wall-clock time.
 
-The driver's clock is the real clock plus an offset that only the two-closure case moves forward (its wall clock
+The driver's clock is the real clock plus an offset the test moves forward past each retry's back-off (its wall clock
 and its monotonic clock move together, so no host sleep is inferred). The founder key is a per-test Ed25519 key,
 not Alfonso's; the stand-in appraiser is a test double that runs the real ``greg.appraisal.appraise`` whenever it
 is not interrupted.
@@ -41,7 +41,7 @@ import time
 
 import pytest
 
-from greg.body import APPRAISAL_ATTEMPTS, observe
+from greg.body import APPRAISAL_ATTEMPTS, APPRAISAL_RETRY_SECONDS, observe
 from tests.greg_fixtures import drop, make_body, mission, note_check, signed, workspace, write_strategy
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -202,6 +202,19 @@ def move_clock(control: Path, seconds: float) -> None:
     tmp.replace(control / "clock")
 
 
+def advance_clock(control: Path, seconds: float) -> None:
+    """Move the Body's clock ``seconds`` further forward from where it is."""
+    clock = control / "clock"
+    move_clock(control, (float(clock.read_text()) if clock.exists() else 0.0) + seconds)
+
+
+def wait_out_retry(home: Path, control: Path, recorded: int, attempt: int | None = None) -> None:
+    """A run gave no verdict: once ``recorded`` unavailable runs are on the ledger, move the clock past the back-off
+    of that closure's ``attempt`` (default: the same number) so the closure's next run comes."""
+    wait_for(lambda: len(events(home, "mission.appraisal_unavailable")) >= recorded, what=f"attempt {recorded} recorded")
+    advance_clock(control, APPRAISAL_RETRY_SECONDS * 2 ** ((attempt or recorded) - 1))
+
+
 def setup(tmp_path: Path, plan: list[str], closure=None):
     home, key, body_id, _ = make_body(tmp_path)
     control = tmp_path / "appraiser"
@@ -241,8 +254,8 @@ def test_an_interrupted_appraisal_is_retried_within_a_bound_and_never_fabricates
     try:
         for n in range(1, (1 if recovers else APPRAISAL_ATTEMPTS) + 1):
             interrupt(control, n, mode)
-            if n < APPRAISAL_ATTEMPTS and not recovers:
-                wait_for(lambda: len(events(home, "mission.appraisal_unavailable")) >= n, what=f"attempt {n} recorded")
+            if recovers or n < APPRAISAL_ATTEMPTS:
+                wait_out_retry(home, control, n)    # the next run comes only after the failed run's back-off
         [appraisal] = wait_for(lambda: events(home, "mission.appraised"), what="the closure's appraisal")
         more_ticks(home)                                 # nothing more is appraised
         assert body.poll() is None, "an interrupted appraiser does not take the Body down"
@@ -281,12 +294,13 @@ def test_attempts_are_counted_per_closure_not_pooled_across_a_mission_s_closures
     try:
         for n in (1, 2):
             interrupt(control, n, "hang")
-            wait_for(lambda: len(events(home, "mission.appraisal_unavailable")) >= n, what=f"attempt {n} recorded")
+            wait_out_retry(home, control, n)
         wait_for(lambda: events(home, "mission.appraised"), what="the first closure's appraisal")
         (workspace(home, MISSION) / "n.txt").write_text("drifted")   # the world leaves the setpoint ...
-        move_clock(control, 120)                                      # ... and the next observation is due
+        advance_clock(control, 120)                                   # ... and the next observation is due
         wait_for(lambda: len(events(home, "mission.held")) == 2, what="the mission's second closure")
         interrupt(control, 4, "hang")
+        wait_out_retry(home, control, 3, attempt=1)  # the second closure's attempt 1 is the third record
         wait_for(lambda: len(events(home, "mission.appraised")) == 2, what="the second closure's appraisal")
         more_ticks(home)                                 # nothing more is appraised
         assert body.poll() is None

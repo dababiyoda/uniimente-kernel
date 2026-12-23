@@ -1839,12 +1839,30 @@ class MissionEngine:
         mid, state = body.get("mission_id"), body.get("state")
         if mid not in self.book.missions or state not in LIFECYCLE_STATES:
             raise MissionError("unknown mission or lifecycle state")
-        if self.book.missions[mid].status in TERMINAL:
-            raise MissionError("terminal mission cannot change lifecycle")
-        self.journal.record("mission.lifecycle", {"mission_id": mid, "state": state,
-                                                  "reason": body.get("reason", ""),
-                                                  "command_digest": command_digest}, key=command_digest)
-        self.book.rebuild()
+        mission = self.book.missions[mid]
+        if mission.status in TERMINAL:
+            # Only this same signed end, re-applied after a body died between its record and its withdrawals below,
+            # passes: it finishes them. Any other command on an ended mission is refused.
+            if mission.ended_command != command_digest:
+                raise MissionError("terminal mission cannot change lifecycle")
+            ended = self.journal.retained("mission.lifecycle", command_digest)
+        else:
+            ended = self.journal.record("mission.lifecycle", {"mission_id": mid, "state": state,
+                                                              "reason": body.get("reason", ""),
+                                                              "command_digest": command_digest}, key=command_digest)
+            self.book.rebuild()
+        if state in ("ABANDONED", "SUPERSEDED"):
+            # The founder ended the mission: its own attach asks no longer ask for anything. Only those: an ended
+            # mission's compensations still wait for approvals of their own, and a body-level attach ask (no
+            # mission_id) may stand for other missions. Dated by the end itself, so a replay records the same fact.
+            for request in self.book.open_requests():
+                if request.get("kind") == "CAPABILITY_ATTACH" and request.get("mission_id") == mid:
+                    rid = request["request_id"]
+                    self.journal.record("decision.withdrawn", {
+                        "request_id": rid, "mission_id": mid, "at": ended.occurred_at,
+                        "why": f"the founder ended the mission ({state}); this attach was asked only for it",
+                        "evidence": {"command_digest": command_digest}}, key=[rid, "withdrawn", "mission-ended"])
+            self.book.rebuild()
 
     def answer(self, body: dict, command_digest: str, *, signer: str = "founder"):
         rid, answer = body.get("request_id"), body.get("answer")
@@ -2135,7 +2153,7 @@ class MissionEngine:
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome",
                                                                                  "consequence.propagate")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
-                                                                       "organ.", "foundry.")) else None,
+                                                                       "organ.", "foundry.", "market.")) else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
                                  # eligibility view for the Mind, and for the evaluator that asks it
                                  capability_registry=self.registry if manifest.capability_id.startswith("cognition.")
@@ -2998,7 +3016,16 @@ class MissionEngine:
 
     def _record_routing_outcomes(self, m: MissionState):
         """Close the routing loop: an executed strategy that did not change the world
-        lowers its capability's reliability for every future mission."""
+        lowers its capability's reliability for every future mission.
+
+        One outcome per receipted execution, corrected only by a material change. ``m.failed`` holds the latest
+        observation's wording, which moves while the blame stands (another step moves the same check part way):
+        re-recording it under the execution's fact identity raised EventError out of the tick and stopped a Body
+        (draft #435, G.G5). A new wording of the same blame is not recorded; a material change (``routing.material``:
+        the blame moves to another check, or the verdict, capability or receipt differs) is appended as a revision
+        that names the record it ``supersedes``, so a changed outcome or a later correction is never dropped."""
+        current = {(h.payload.get("mission_id"), h.payload.get("action_id"), h.payload.get("receipt")): h
+                   for h in routing.current_outcomes(self.journal) if h.payload.get("receipt")}
         for aid, reason in m.failed.items():
             if not blames_strategy(reason):
                 continue
@@ -3010,10 +3037,15 @@ class MissionEngine:
                 last = done[-1]
                 # A dispatch the founder reconciled as executed has no receipt: it is identified by its attempt.
                 which = last.get("receipt") or ["reconciled attempt", last["attempt"]]
-                self.journal.record("routing.outcome", {"mission_id": m.mission_id, "action_id": aid,
-                                                        "capability": last["capability"], "verdict": "ineffective",
-                                                        "receipt": last.get("receipt"), "reason": reason[:300]},
-                                    key=[m.mission_id, aid, which])
+                outcome = {"mission_id": m.mission_id, "action_id": aid, "capability": last["capability"],
+                           "verdict": "ineffective", "receipt": last.get("receipt"), "reason": reason[:300]}
+                prior = current.get((m.mission_id, aid, last.get("receipt")))
+                if prior is None:
+                    self.journal.record("routing.outcome", outcome, key=[m.mission_id, aid, which])
+                elif routing.material(prior.payload) != routing.material(outcome):
+                    self.journal.record(
+                        "routing.outcome", {**outcome, "supersedes": prior.event_id},
+                        key=[m.mission_id, aid, which, "revision", prior.event_id], causal_parent=prior.event_id)
 
     def _watch_while_blocked(self, m: MissionState, now: datetime) -> dict:
         """No strategy is not blindness: keep re-observing at cadence. If the world heals

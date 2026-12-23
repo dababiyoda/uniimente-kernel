@@ -94,7 +94,8 @@ WORKER_CONFINEMENT = ("required", "supervised")
 
 # What supervision does and does not do, recorded on every worker report that ran under it (from #178).
 SUPERVISION = {"mode": "supervised",
-               "process": "own session; parent-death SIGKILL (Linux); process group killed on stop/timeout",
+               "process": "own session; killed when the body dies (Linux: parent-death signal; elsewhere: a watcher "
+                          "kills its process group); process group killed on stop/timeout",
                "cancellation": "founder STOP / SIGTERM stops the worker mid-run",
                "output": f"stdout/stderr file-backed and capped at {MAX_PROCESS_OUTPUT} bytes",
                "environment": "scrubbed: no ambient keys, home, proxies or SDK configuration",
@@ -173,6 +174,42 @@ def kill_live_workers(threads=None) -> list[int]:
     return groups
 
 
+# Linux kills a worker with its Body (``_die_with_body``). macOS has no such signal, so a watcher does it there.
+PARENT_DEATH_SIGNAL = sys.platform.startswith("linux")
+# First line: the worker's process group. Second line: the worker has ended. The pipe's only writer is the Body, so
+# an end of file before the second line means the Body died and the worker did not.
+_WATCHER = 'read -r group || exit 0; read -r done && exit 0; kill -s KILL -- "-$group"'
+
+
+@contextlib.contextmanager
+def _killed_with_body():
+    """Yields ``watch(pid)``. Where the OS has no parent-death signal, a worker given to it is killed, with its
+    process group, when this process dies. The watcher starts before the worker, so if it cannot start, neither
+    does the worker. It has its own session: launchd kills an agent's process group when the Body dies."""
+    if PARENT_DEATH_SIGNAL:
+        yield lambda pid: None
+        return
+    watcher = subprocess.Popen(["/bin/sh", "-c", _WATCHER], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"}, start_new_session=True)
+
+    def tell(line: str) -> None:
+        try:
+            watcher.stdin.write(f"{line}\n".encode())
+            watcher.stdin.flush()
+        except BrokenPipeError:     # the watcher was killed; STOP, timeout and the Body's own cleanup still apply
+            pass
+
+    try:
+        yield tell
+    finally:
+        tell("done")                # supervised_run has ended the worker by now, whatever happened
+        try:
+            watcher.stdin.close()
+        except BrokenPipeError:
+            pass
+        watcher.wait()
+
+
 def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout, cwd, env,
                    preexec_fn=None, close_fds=True, stop_check=None, pass_fds=()):
     """Cancellable child supervision with file-backed, bounded stdout/stderr (extracted from #157).
@@ -182,7 +219,8 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
     """
     if stop_check is not None and stop_check():
         raise WorkerIsolationError("stop requested before worker invocation; no provider process started")
-    with tempfile.TemporaryFile() as incoming, tempfile.TemporaryFile() as outgoing, tempfile.TemporaryFile() as errors:
+    with tempfile.TemporaryFile() as incoming, tempfile.TemporaryFile() as outgoing, \
+            tempfile.TemporaryFile() as errors, _killed_with_body() as watch:
         if input is not None:
             incoming.write(input.encode() if isinstance(input, str) else input)
         incoming.seek(0)
@@ -190,6 +228,7 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
                                 preexec_fn=preexec_fn, close_fds=close_fds, pass_fds=tuple(pass_fds),
                                 start_new_session=True)
         _live(proc.pid)
+        watch(proc.pid)
         deadline = time.monotonic() + timeout
         try:
             while proc.poll() is None:
@@ -501,8 +540,8 @@ def _die_with_body():
     """Linux: the worker receives SIGKILL if the GREG body dies, so no orphan keeps working or spending.
 
     Found by the interruption proof: a SIGKILLed body left its Claude Code worker running under init.
-    macOS has no parent-death signal; there the stale lease plus reconciliation still prevent reuse of an
-    unfinished run, but an orphan can continue until its own budget or timeout ends (stated limit).
+    macOS has no parent-death signal; there ``supervised_run`` starts a watcher that kills the worker's process
+    group when the Body dies (``_killed_with_body``).
     """
     try:
         os.setsid()

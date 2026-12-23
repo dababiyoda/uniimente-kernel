@@ -85,12 +85,13 @@
    "role": "Adversarial Reviewer",
    "position": "Attacked with a killed supervisor while a non-retry-safe worker runs, a restarted supervisor, the orphan killed later, a STOP file and SIGTERM during the wait, and three mutants (give up at once, ignore the STOP file, announce on every retry); all three caught.",
    "material_concerns": [
-    "The launchd tests have not run; by code reading, a macOS worker has no parent-death signal and can outlive a killed Body"
+    "The launchd tests have not run. A macOS worker could outlive a killed Body; a watcher now kills its process group, shown on Linux with the parent-death signal turned off"
    ],
    "evidence_refs": [
     "tests/unit/test_greg_run_standby.py",
     "tests/integration/test_greg_supervisor_kill_process.py",
-    "tests/integration/test_greg_user_supervisor_process.py"
+    "tests/integration/test_greg_user_supervisor_process.py",
+    "tests/unit/test_greg_workers.py"
    ],
    "recommendation": "EXPERIMENT"
   },
@@ -135,6 +136,12 @@
    "tier": "sandbox_execution",
    "reference": "tests/integration/test_greg_user_supervisor_process.py",
    "finding": "3 passed on an isolated systemd 255 host; on 4227a8ac's body.py systemd restarts the unit instead of keeping a standby. The other two cases (manager killed, body killed) pin recovery that already worked. The launchd tests are written and have not run"
+  },
+  {
+   "claim": "Where the OS has no parent-death signal, a killed Body's worker and its children are killed",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_workers.py",
+   "finding": "run on Linux with the signal turned off; not yet run on macOS"
   }
  ],
  "counterevidence": [

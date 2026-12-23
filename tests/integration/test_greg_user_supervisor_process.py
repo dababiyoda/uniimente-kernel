@@ -294,6 +294,7 @@ def test_an_unloaded_launchd_agent_recovers_when_it_is_loaded_again(launchd):
     grant = launchd.submit_and_hang(body)
     launchd.supervisor.bootout()
     wait_for(lambda: not running(body), what="the unloaded Body's exit")
+    wait_for(lambda: not stubs(launchd.sv), what="the end of the unloaded Body's worker")
     again = loaded(launchd)
     assert again != body
     launchd.assert_recovered_not_repeated(again, grant)
@@ -304,6 +305,7 @@ def test_launchd_restarts_a_killed_body_and_leaves_a_stopped_one_down(launchd):
     body = loaded(launchd)
     grant = launchd.submit_and_hang(body)
     os.kill(body, signal.SIGKILL)
+    wait_for(lambda: not stubs(launchd.sv), what="the end of the killed Body's worker")
     again = wait_for(lambda: launchd.supervisor.pid() not in (0, body) and launchd.supervisor.pid(),
                      what="launchd's restart")
     launchd.assert_recovered_not_repeated(again, grant)

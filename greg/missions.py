@@ -1646,6 +1646,8 @@ class MissionBook:
         elif kind == "mission.unblocked":
             if (m.blocker or {}).get("capabilities"):    # a chain that ran without its methods has not failed: it
                 m.pending_effect.pop(m.blocker.get("action_id"), None)    # runs again now that every one can run
+                if m.blocker.get("action_id") not in m.failed:    # unless the founder declined those methods
+                    m.rerun.add(m.blocker.get("action_id"))
             m.blocker = None
             m.pull = None
         elif kind == "mission.retry_attached":
@@ -2555,6 +2557,8 @@ class MissionEngine:
             answer = self.book.answers.get(b["request_id"])
             return (answer is not None, f"founder answered {answer['answer']}" if answer else "awaiting founder")
         if b["type"] == "capability" and b.get("capabilities"):     # a chain's withheld methods: every one must run
+            if (self.book.answers.get(b.get("request_id")) or {}).get("answer") == "reject":
+                return True, "the founder declined these methods; the mission tries its other strategies"
             unusable = [c for c in b["capabilities"] if not self.registry.usable(c)[0]]
             return (not unusable, f"every method the chain needs is attached" if not unusable
                     else f"still withheld: {', '.join(unusable)}")
@@ -2866,8 +2870,15 @@ class MissionEngine:
         errors = set(failing) if not pursuable or failing <= set(self.sensor_errors) - self.mind_faults else set()
         # A check that reads a step's own retained answer reads the old, empty one until the released step runs again:
         # that is not a sensor to repair, and waiting for it to read would keep the step from ever running.
-        if any(set(s["advances"]) & errors for s in m.spec["strategies"] if s["action_id"] in m.rerun):
-            errors = set()
+        # Only the released steps run on this account. Any other check that cannot be read stays unread: a finished
+        # act that advances one (a contact approved once) must never run again because another step was released.
+        released = {s["action_id"] for s in m.spec["strategies"]
+                    if s["action_id"] in m.rerun and set(s["advances"]) & errors}
+        if released:
+            advanced = {c for s in m.spec["strategies"] if s["action_id"] in released for c in s["advances"]}
+            step = self._pursue(m, now, errors & advanced, evidence, only=released)
+            if step["state"] != "NOTHING_TO_RERUN":
+                return step
         if errors and errors == failing:
             # The world was not measured; that is not a failed goal. Back off and
             # re-observe; escalate once after repeated measurement failure.
@@ -3393,7 +3404,8 @@ class MissionEngine:
         founder answer) and the mission resumes; otherwise it keeps waiting, silently."""
         if m.next_observe_at and now < datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")) \
                 and not self._deliverable_arrived(m) \
-                and not (m.blocker.get("type") == "decision" and self._attached_since(m)):
+                and not (m.blocker.get("type") == "decision"
+                         and (self._unfinished_release(m) or self._attached_since(m))):
             return {"state": "WAITING", "blocker": m.blocker, "until": m.next_observe_at}
         failing, evidence = self._observe(m, now)
         if failing is None:
@@ -3467,6 +3479,9 @@ class MissionEngine:
 
     def _release_attached(self, m: MissionState, now: datetime) -> list:
         """Record that each step ``_attached_since`` names may run again; the caller rebuilds the book."""
+        unfinished = self._unfinished_release(m)
+        if unfinished:
+            return unfinished
         attached = self._attached_since(m)
         for aid, rid, caps in attached:
             self.journal.record("mission.retry_attached", {
@@ -3474,6 +3489,21 @@ class MissionEngine:
                 "why": "the founder attached what this step's cognition ask named", "at": iso(now)},
                 key=[m.mission_id, aid, rid, "retry_attached"])
         return attached
+
+    def _unfinished_release(self, m: MissionState) -> list:
+        """Releases recorded after the block that still holds the mission: the body stopped between recording the
+        release and lifting the block, so the block is lifted now. A release from before the block is not one."""
+        if m.blocker is None or not m.rerun:
+            return []
+        out = []
+        for e in self.journal.replay("mission."):
+            if e.payload.get("mission_id") != m.mission_id:
+                continue
+            if e.type == "greg.mission.blocked":
+                out = []
+            elif e.type == "greg.mission.retry_attached" and e.payload["action_id"] in m.rerun:
+                out.append((e.payload["action_id"], e.payload["request_id"], e.payload["capabilities"]))
+        return out
 
     def _attached_since(self, m: MissionState) -> list:
         """Strategies that ran, abstained for want of built-but-unattached families, were asked about once
@@ -3484,6 +3514,9 @@ class MissionEngine:
         out = []
         used = {e.payload.get("request_id") for e in self.journal.replay("mission.retry_attached")
                 if e.payload.get("mission_id") == m.mission_id}       # each ask releases one retry, once
+        # a chain waited on its ask and ran again when that block lifted: that was its retry
+        used |= {e.payload["blocker"].get("request_id") for e in self.journal.replay("mission.blocked")
+                 if e.payload.get("mission_id") == m.mission_id and e.payload["blocker"].get("capabilities")}
         for e in self.journal.replay("decision.requested"):
             ask = e.payload
             if ask.get("request_id") in used:
@@ -4502,8 +4535,10 @@ class MissionEngine:
                                                                                  "no other strategy") + " or asks again"}]}
 
     def _pursue(self, m: MissionState, now: datetime, failing: set, evidence: list, *,
-                prepare_for: str | None = None) -> dict:
+                prepare_for: str | None = None, only: set | None = None) -> dict:
         """Choose and run the highest-leverage strategy for the failing checks.
+
+        ``only`` restricts the turn to those strategies; when none of them can run, nothing is asked here.
 
         ``prepare_for`` (the strategy whose APPROVAL the founder has not answered yet) restricts the turn
         to static strategies whose exact scope lies inside the cone: nothing is asked, nothing blocks,
@@ -4527,6 +4562,8 @@ class MissionEngine:
         for index, s in enumerate(m.spec["strategies"]):
             gain = len(set(s["advances"]) & failing)
             if not gain or s["action_id"] in m.failed or s["action_id"] in m.excluded:
+                continue
+            if only is not None and s["action_id"] not in only:
                 continue
             if not retry.may_dispatch(s, m.attempts.get(s["action_id"], 0), now)[0]:
                 continue           # a signed retry allowance spent or past its deadline: the founder decides
@@ -4567,6 +4604,8 @@ class MissionEngine:
             # the question below is asked as before.
             self._schedule(m, now, 30)
             return {"state": "SENSOR_RETRY", "checks": sorted(waits_on)}
+        if not candidates and only is not None:
+            return {"state": "NOTHING_TO_RERUN"}
         if not candidates:
             key = sha256_json({"failing": sorted(failing), "failed": sorted(m.failed), "excluded": sorted(m.excluded)})
             split = {c: v for c, v in sorted(getattr(self, "disagreements", {}).items()) if c in failing}

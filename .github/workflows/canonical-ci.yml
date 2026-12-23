@@ -407,7 +407,7 @@ jobs:
           python scripts/ci/check_remember_attached_mutants.py
       - name: Mind item 3, the layers on one mission (a chain's missing tracker is asked for and the step resumes once attached) and its mutation check
         run: |
-          python -m pytest -q tests/integration/test_greg_mind_layers_one_mission.py
+          python -m pytest -q tests/integration/test_greg_mind_layers_one_mission.py tests/integration/test_greg_released_step_only.py
           python scripts/ci/check_layers_one_mission_mutants.py
       - name: Mind item 3, a collective's choice sets a plan number through the founder's signed table, and its mutation check
         run: |

@@ -6,7 +6,7 @@ A broken case always stays listed, with its cause and its price. What it does to
 material (``standing``):
 
 - **IMPAIRED**, not material: the money of every broken case still counted as revenue comes off the surplus, because it
-  may have to be paid back. One failure among sound cases does not end an otherwise sound venture's claim.
+  may have to be paid back. What was already refunded or charged back is out of the revenue, and is not taken twice. One failure among sound cases does not end an otherwise sound venture's claim.
 - **BROKEN**, material: no surplus is claimed and node N7 (``greg.path.venture_compounding``) does not close on the
   venture, whatever it earned. Material means Alfonso marked the rejection a breach of trust, law or safety
   (``critique`` with ``breach``), or broken cases are at least as many as sound ones. That second rule is a default,
@@ -24,11 +24,11 @@ Two floors, both read from facts the body already records. Nothing here writes, 
 - **paid_is_delivered**: money taken is followed by the outcome it paid for. Broken by a case whose payment was
   reconciled and whose mission ended, or ran past its signed horizon, without being achieved, or by a
   case that closed on a confirmation GREG wrote itself: that is not the buyer's word. One payment reference in
-  one venture is one obligation: the latest case signed for it carries it, and an achieved case for it settles it. A
-  paid case still inside its horizon is ``owed``, not broken.
+  one venture is one obligation: the latest case signed for it carries it, and an achieved case for it, or the whole
+  price returned in the statement Alfonso exports (``greg.business_loop.after_life``), settles it. A paid case still inside its horizon is ``owed``, not broken.
 
 What the ledger cannot see is listed in ``not_measured`` on every vector, so a held floor is never read as proof that
-customers are content. A refund is not read here yet: until it is, a case refunded instead of delivered stays broken.
+customers are content. A refund returns the money of an undelivered case; it does not lift a rejection.
 """
 from __future__ import annotations
 
@@ -38,7 +38,8 @@ from greg.journal import Journal
 
 HELD, IMPAIRED, BROKEN, NOTHING_PAID = "HELD", "IMPAIRED", "BROKEN", "NOTHING_PAID"
 IMPUGNING = ("REPLICATION_FAILED", "APPRAISAL_REFUTED")
-NOT_MEASURED = ("complaints made outside GREG", "refunds and chargebacks", "attention or engagement cost to people",
+NOT_MEASURED = ("complaints made outside GREG", "refunds and chargebacks missing from the exported statement",
+                "attention or engagement cost to people",
                 "whether a buyer would buy again")
 
 
@@ -66,6 +67,13 @@ def _served(journal: Journal, mid: str, spec: dict) -> bool:
     own = {c for s in spec.get("strategies", []) if not human_work(s.get("function") or s.get("capability"))
            for c in s.get("advances", [])}
     return "outcome_confirmed" not in own and not _greg_wrote_human_evidence(journal, mid, spec)
+
+
+def _returned(spec: dict) -> bool:
+    """True when the exported statement shows the whole price went back to the buyer."""
+    from greg.business_loop import TERMINATED, after_life
+    [paid] = [c for c in spec["success_checks"] if c["sensor"].get("capability") == "business.reconcile"][:1]
+    return after_life(paid["sensor"]["params"])["state"] == TERMINATED
 
 
 def _claim_breaks(journal: Journal, cases: dict) -> dict:
@@ -113,6 +121,8 @@ def floors(journal: Journal, now: datetime | None = None) -> dict:
             continue
         last = carried[-1]                      # a superseded or renewed case is carried by the latest one signed for it
         m, floor = missions[last], out[key[0]]["paid_is_delivered"]
+        if _returned(m.spec):
+            continue
         if m.status == "ACHIEVED":
             why = f"paid under {key[1]}, then closed on a confirmation GREG wrote itself, not the buyer's"
         elif m.status in TERMINAL:
@@ -151,7 +161,7 @@ def standing(row: dict | None, sound: set) -> tuple[str, list[str]]:
 
 def hold(rows: list[dict], by_venture: dict, closed: dict) -> list[dict]:
     """Books rows with each venture's floors applied. ``closed``: mission_id -> (venture, currency, amount) as counted
-    in revenue. The figure the waterfall reached is kept beside the one left, so what trust cost is visible."""
+    in revenue at its signed price; what a row's ``after_life`` says was kept of it is what is still at risk. The figure the waterfall reached is kept beside the one left, so what trust cost is visible."""
     from decimal import Decimal
     for row in rows:
         floors_, venture = by_venture.get(row["venture"]), row["venture"]
@@ -160,7 +170,9 @@ def hold(rows: list[dict], by_venture: dict, closed: dict) -> list[dict]:
         if not why:
             continue
         failed = {b["mission_id"] for floor in floors_.values() for b in floor["broken_by"]}
-        at_risk = sum((c[2] for mid, c in closed.items() if mid in failed and c[1] == row["currency"]), Decimal(0))
+        kept = {mid: life["net"] for mid, life in row.get("after_life", {}).items() if life.get("net") is not None}
+        at_risk = sum((Decimal(kept.get(mid, c[2])) for mid, c in closed.items()
+                       if mid in failed and c[1] == row["currency"]), Decimal(0))
         surplus = row.get("surplus_for_reinvestment")
         row.update(broken_cases=why, revenue_at_risk=str(at_risk), surplus_before_trust_floors=surplus)
         if state == BROKEN:

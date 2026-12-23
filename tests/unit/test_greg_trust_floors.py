@@ -76,7 +76,7 @@ def test_a_venture_whose_outcomes_stand_keeps_its_surplus_and_its_claim(venture)
     before = row(venture)
     assert before["trust_floors"] == "HELD" and venture_books.reinvestable(before)
     assert vector(venture)["compounding_claim"] == "SUPPORTED"
-    assert "refunds and chargebacks" in vector(venture)["not_measured"]      # a held floor is not proof of contentment
+    assert any("missing from the exported statement" in x for x in vector(venture)["not_measured"])      # a held floor is not proof of contentment
 
 
 @pytest.mark.parametrize("kind", ["mission.achieved", "mission.appraised"])
@@ -155,6 +155,39 @@ def test_one_failure_among_sound_cases_is_shown_and_priced_and_only_a_material_o
     assert row(venture)["surplus_for_reinvestment"] == "735.00"
     verdict(venture, mids[1], "reject"), verdict(venture, mids[2], "reject")                # two broken, one sound
     assert row(venture)["trust_floors"] == "BROKEN" and "2 broken case(s) against 1 sound" in row(venture)["why"]
+
+
+def money_back(v, mid, amount):
+    """The buyer's money goes back: a negative posting under the case's reference in the statement."""
+    params = v.body.engine.book.missions[mid].spec["success_checks"][2]["sensor"]["params"]
+    with open(params["path"], "a") as statement:
+        statement.write(f"2026-10-09,Refund {params['reference']},-{amount or params['amount']},USD\n")
+
+
+def test_a_broken_case_already_refunded_is_not_taken_off_the_surplus_twice(venture):
+    mids = [venture.mid, *more_cases(venture, 1, 2)]                    # 200 + 250 + 300, 15 signed away
+    verdict(venture, mids[1], "reject")
+    assert row(venture)["surplus_for_reinvestment"] == "485.00"
+    money_back(venture, mids[1], "100.00")                              # part of it: 150 is still at risk
+    part = row(venture)
+    assert (part["surplus_before_trust_floors"], part["revenue_at_risk"], part["surplus_for_reinvestment"]) == \
+        ("635.00", "150.00", "485.00")
+    money_back(venture, mids[1], "150.00")                              # all of it: nothing is
+    whole = row(venture)
+    assert (Decimal(whole["revenue_at_risk"]), whole["surplus_for_reinvestment"]) == (0, "485.00")
+    assert whole["trust_floors"] == "IMPAIRED" and mids[1] in whole["broken_cases"][0]     # the rejection stands
+
+
+def test_a_buyer_refunded_in_full_is_no_longer_owed_and_one_refunded_in_part_is(venture):
+    spec = paid_and_undelivered(venture)
+    late = venture.clock.now + timedelta(days=60)
+    money_back(venture, spec["mission_id"], "1.00")
+    assert vector(venture, late)["trust"]["paid_is_delivered"]["state"] == "BROKEN"
+    price = Decimal(spec["success_checks"][2]["sensor"]["params"]["amount"])
+    money_back(venture, spec["mission_id"], str(price - 1))
+    settled = vector(venture, late)
+    assert settled["trust"]["paid_is_delivered"]["state"] == "HELD" and settled["compounding_claim"] == "SUPPORTED"
+    assert vector(venture, venture.clock.now)["trust"]["paid_is_delivered"]["owed"] == []
 
 
 def test_money_at_risk_takes_the_whole_surplus_but_never_below_zero_and_never_another_currency():

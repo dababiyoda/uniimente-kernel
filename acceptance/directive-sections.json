@@ -416,8 +416,7 @@
    "depends_on": [
     "WU-07",
     "S45-A"
-   ],
-   "closed_by": "greg/trust_floors.py: claims_stand and paid_is_delivered under every venture's books and node N7; tests/unit/test_greg_trust_floors.py. Refunds (WU-07, #418) and engagement cost are listed as not measured"
+   ]
   },
   {
    "id": "S46-A",
@@ -3723,20 +3722,21 @@
      "excerpt": "Engagement that destroys trust is failure.",
      "owner_paths": [
       "greg/resilience.py",
-      "greg/trust_floors.py",
       "greg/venture_books.py"
      ],
      "evidence": [
       "tests/integration/test_greg_adversarial_machine.py",
-      "tests/unit/test_greg_resilience.py",
-      "tests/unit/test_greg_trust_floors.py::test_an_acceptance_does_not_outlive_the_founders_later_rejection",
-      "tests/unit/test_greg_trust_floors.py::test_abandoning_a_paid_case_breaks_the_floor_until_a_case_for_that_payment_delivers",
-      "tests/unit/test_greg_trust_floors.py::test_a_refuted_or_unreproducible_outcome_breaks_the_floor_and_a_source_that_moved_on_does_not"
+      "tests/unit/test_greg_resilience.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Local-gain-versus-whole is caught per strategy; ventures have no trust-floored objective vector",
+      "unit": "S44-A"
+     }
     },
     {
      "id": "S44.A3",

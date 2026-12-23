@@ -1,0 +1,62 @@
+name: User supervisor
+
+# The founder's bodies run under a systemd user unit (Chromebook) or a launchd agent (Mac), not under supervisord,
+# which stands in for them elsewhere in CI. This workflow loads the service files `greg service install` writes into
+# those real supervisors on disposable runners and interrupts them while the Body runs a delegated worker
+# (tests/integration/test_greg_user_supervisor_process.py, gap H.G7). GREG_TEST_USER_SUPERVISOR=1 makes a missing
+# supervisor fail instead of skip. A runner is not the founder's Chromebook or Mac, and the key is a per-test key.
+# canonical-ci.yml is not edited (open PRs edit it).
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: user-supervisor-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  systemd_user:
+    name: "systemd user unit: manager killed, body killed, hand-started body (never skipped)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - name: Start the runner user's systemd manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user show-environment > /dev/null
+      - name: Interrupt the unit's manager and its body
+        env:
+          GREG_TEST_USER_SUPERVISOR: "1"
+        run: python -m pytest -q -rs -k systemd tests/integration/test_greg_user_supervisor_process.py
+      - name: The unit's log, on failure
+        if: failure()
+        run: sudo journalctl --no-pager -n 200 _SYSTEMD_USER_UNIT=greg-body.service || true
+
+  launchd_agent:
+    name: "launchd agent: agent unloaded, body killed (never skipped)"
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - name: Interrupt the agent and its body
+        env:
+          GREG_TEST_USER_SUPERVISOR: "1"
+        run: python -m pytest -q -rs -k launchd tests/integration/test_greg_user_supervisor_process.py

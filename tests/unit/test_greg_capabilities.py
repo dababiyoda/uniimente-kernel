@@ -33,6 +33,23 @@ def test_filesystem_reads_stay_inside_permitted_roots(tmp_path):
         fs_read({"path": str(tmp_path / "data" / "link.txt")}, ctx)  # symlink escape refused
 
 
+def test_a_path_greg_cannot_look_at_is_a_refusal_never_an_oserror_and_never_called_absent(tmp_path):
+    """Review of #322 (low, present before): fs.read and fs.list probed a signed path with Path.exists and
+    Path.is_dir, which in Python 3.13 raise on anything but ENOENT, ENOTDIR, EBADF and ELOOP. A name longer than the
+    system allows raised an untyped OSError (errno 36) past the authority adapter. It is now the capability's refusal,
+    naming the path's error, and is never reported as absent: a path GREG cannot look at is not known to be missing."""
+    from greg.capabilities import fs_list
+    (tmp_path / "data").mkdir()
+    ctx = _ctx(tmp_path)
+    too_long = str(tmp_path / "data" / ("x" * 300))
+    for probe in (fs_read, fs_list):
+        with pytest.raises(CapabilityError, match="cannot be looked at"):
+            probe({"path": too_long}, ctx)
+    assert fs_read({"path": str(tmp_path / "data" / "missing.txt")}, ctx) == {
+        "path": str(tmp_path / "data" / "missing.txt"), "exists": False}
+    assert fs_list({"path": str(tmp_path / "data" / "missing")}, ctx)["exists"] is False
+
+
 def test_writes_land_only_in_the_mission_workspace(tmp_path):
     ctx = replace(_ctx(tmp_path, "fs.write"), target="workspace:notes/a.txt")   # the Gate sets the signed target
     out = fs_write({"relative_path": "notes/a.txt", "content": "x"}, ctx)

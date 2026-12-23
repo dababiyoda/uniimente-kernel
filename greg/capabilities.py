@@ -18,8 +18,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta, timezone
+import contextlib
 import codecs
 import errno
+import fcntl
 import glob
 import hashlib
 from html.parser import HTMLParser
@@ -245,56 +247,143 @@ class SecretBroker:
         return json.loads(self.path.read_text())
 
     def _write(self, data: dict) -> None:
-        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh)
+        """Replace the file whole: a running body reads it while ``greg secret`` writes, and never sees half of it."""
+        fd, staged = tempfile.mkstemp(prefix=".secrets-", dir=self.path.parent)          # created 0600
+        try:
+            with os.fdopen(fd, "w") as fh:
+                json.dump(data, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(staged, self.path)
+        except BaseException:
+            os.unlink(staged)
+            raise
 
-    def put(self, name: str, value: str, *, hosts=None, expires_at: str | None = None) -> None:
+    @contextlib.contextmanager
+    def _writing(self):
+        """One writer at a time, across processes: a login the body refreshes while the founder removes another handle
+        would otherwise write back what it read before, and the removed credential with it."""
+        fd = os.open(self.path.with_name(self.path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    def put(self, name: str, value: str, *, hosts=None, expires_at: str | None = None, expected: str | None = None) -> bool:
         """Store a value. ``hosts`` None keeps the hosts the handle is already bound to (a new key for the same
-        service stays bound), an empty list unbinds it. The expiry is the new value's own: none given, none kept."""
+        service stays bound), an empty list unbinds it. The expiry is the new value's own: none given, none kept.
+        ``expected``: store only if this is still the value held (a renewal of a login the founder removed or replaced
+        meanwhile is dropped); returns whether it was stored."""
         if name == self.BOUNDS:
             raise CapabilityError(f"{name!r} is reserved")
         if expires_at is not None:
             _expiry(expires_at)                         # an unreadable expiry is refused here, not at the first use
-        data = self._file()
-        bounds = data.pop(self.BOUNDS, {})
-        prior = bounds.pop(name, {})                    # what was bound before never outlives this call by accident
-        kept = prior.get("hosts") if hosts is None else sorted({str(h).lower() for h in hosts})
-        bound = {**({"hosts": kept} if kept else {}), **({"expires_at": expires_at} if expires_at else {})}
-        if bound:
-            bounds[name] = bound
-        self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
+        with self._writing():
+            data = self._file()
+            if expected is not None and data.get(name) != expected:
+                return False
+            prior = self._bound(data, name) if hosts is None else {}      # limits that cannot be read are not dropped
+            bounds = {n: b for n, b in self._entries(data).items() if n.lower() != name.lower()}
+            kept = prior.get("hosts") if hosts is None else sorted({str(h).lower() for h in hosts})
+            bound = {**({"hosts": kept} if kept else {}), **({"expires_at": expires_at} if expires_at else {})}
+            if bound:
+                bounds[name] = bound
+            self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
+            return True
 
-    def remove(self, name: str) -> bool:
-        data = self._file()
-        if name not in data or name == self.BOUNDS:
-            return False
-        del data[name]
+    def _entries(self, data: dict) -> dict:
+        """Take the bounds out of ``data`` for a write. Entries that cannot be read stay as they are, still refused."""
         bounds = data.pop(self.BOUNDS, {})
-        bounds.pop(name, None)
-        self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
-        return True
+        if not isinstance(bounds, dict):
+            raise CapabilityError("the limits in the credential file cannot be read; nothing was changed. Repair or "
+                                  f"delete the {self.BOUNDS!r} entry in {self.path}, then store the credentials again")
+        return bounds
+
+    def remove(self, name: str, *, use_host_copy: bool = False) -> bool:
+        """Withdraw a handle. The host's own store may hold an older copy, which the lookup would fall through to with
+        the handle's bounds gone, so the withdrawal is kept until a value is stored again. ``use_host_copy``: the
+        founder means that copy to be used from now on."""
+        if name == self.BOUNDS:
+            return False
+        with self._writing():
+            data = self._file()
+            bounds = self._entries(data)
+            stored, prior = data.pop(name, None) is not None, bounds.pop(name, None) or {}
+            if use_host_copy:
+                changed = stored or "withdrawn" in prior
+            else:
+                changed = stored or ("withdrawn" not in prior and self._host_copy(name) is not None)
+                if changed or "withdrawn" in prior:
+                    bounds[name] = {"withdrawn": prior.get("withdrawn") or datetime.now(timezone.utc).isoformat()}
+            if changed:
+                self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
+            return changed
+
+    def withdrawn(self) -> list[str]:
+        """Handles the founder removed and has not stored again: refused even where the host's store has a copy."""
+        return sorted(n for n, b in self._file().get(self.BOUNDS, {}).items() if "withdrawn" in b)
 
     def names(self) -> list[str]:
         return sorted(set(self._file()) - {self.BOUNDS})
 
     def bounds(self, name: str) -> dict:
-        """The hosts a handle is bound to and when it expires, as the founder stored them; empty when unbounded."""
-        return dict(self._file().get(self.BOUNDS, {}).get(name, {}))
+        """The hosts a handle is bound to and when it expires, as the founder stored them; empty when unbounded.
 
-    def usable(self, name: str) -> str | None:
+        ``greg secret`` writes these, so an entry in any other form is damage or a hand edit. What it meant to say is
+        not known, and reading it as "no bounds" would release the value anywhere: it is refused."""
+        return self._bound(self._file(), name)
+
+    def _bound(self, data: dict, name: str) -> dict:
+        every = data.get(self.BOUNDS, {})
+        near = [n for n in every if isinstance(n, str) and n.lower() == name.lower()] if isinstance(every, dict) else []
+        if isinstance(every, dict) and not near:
+            return {}
+        bound = every.get(name) if isinstance(every, dict) else None
+        hosts = bound.get("hosts", ["any"]) if isinstance(bound, dict) else None
+        if not (near == [name] and bound and not set(bound) - {"hosts", "expires_at", "withdrawn"}
+                and isinstance(hosts, list) and hosts and all(isinstance(h, str) and h for h in hosts)):
+            raise CapabilityError(f"the limits stored for credential {name!r} cannot be read; it is not used until you "
+                                  f"store it again with greg secret set {name} --host <host> (--host any: no limit)")
+        if "expires_at" in bound:
+            _expiry(bound["expires_at"])
+        return dict(bound)
+
+    def usable(self, name: str, *, host_store: bool = False) -> str | None:
         """A digest of the stored value while it may be used, None once it is removed or has expired. A process that
-        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only: a
-        Keychain item is not watched."""
-        value, expires = self._file().get(name), self.bounds(name).get("expires_at")
-        if value is None or name == self.BOUNDS or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
+        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only,
+        unless ``host_store``: that also asks the host's own store, a process each time."""
+        data = self._file()
+        value, bound = data.get(name), self._bound(data, name)
+        expires = bound.get("expires_at")
+        if name == self.BOUNDS or "withdrawn" in bound or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
             return None
-        return hashlib.sha256(value.encode()).hexdigest()
+        if value is None and host_store:
+            try:
+                value = self.inspect(name)
+            except Exception:              # missing, locked or silent: not to be used, and never the store's own words
+                return None
+        return None if value is None else hashlib.sha256(value.encode()).hexdigest()
+
+    def holds(self, name: str, value: str) -> bool:
+        """Whether the founder's store still offers exactly this value: asked before each use of a value kept since an
+        earlier release. A store that cannot be read says no."""
+        try:
+            return self.usable(name, host_store=True) == hashlib.sha256(value.encode()).hexdigest()
+        except Exception:
+            return False
 
     def inspect(self, name: str) -> str:
         data = self._file()
         if name in data and name != self.BOUNDS:
             return data[name]
+        value = None if "withdrawn" in self._bound(data, name) else self._host_copy(name)
+        if value is None:
+            raise CapabilityError(f"credential {name!r} unavailable")
+        return value
+
+    def _host_copy(self, name: str) -> str | None:
+        """The value in the host's own store (host_store_lookup: Keychain or Secret Service), or None."""
         lookup = host_store_lookup(self.keychain_service, name)
         if lookup is not None:
             try:
@@ -304,7 +393,7 @@ class SecretBroker:
                 proc = None       # never the exception itself: it can carry what the store had printed
             if proc is not None and proc.returncode == 0 and proc.stdout.rstrip("\n"):
                 return proc.stdout.rstrip("\n")
-        raise CapabilityError(f"credential {name!r} unavailable")
+        return None
 
     def _record(self, outcome: str, name: str, hosts, use: dict | None, why: str | None = None) -> None:
         if self.audit is not None:
@@ -321,8 +410,14 @@ class SecretBroker:
         say, which a host-bound handle refuses. ``use``: who asks (capability, mission_id, target), for the record."""
         if name not in declared:
             self.refuse(name, f"credential {name!r} not declared by this capability", hosts=hosts, use=use)
+        try:
+            bound = self.bounds(name)
+        except CapabilityError as exc:
+            self.refuse(name, str(exc), hosts=hosts, use=use)
+        if "withdrawn" in bound:
+            self.refuse(name, f"credential {name!r} was removed at {bound['withdrawn']}; store a new one with "
+                              f"greg secret set {name}", hosts=hosts, use=use)
         value = self.inspect(name)                      # nothing stored: nothing was used, so nothing is recorded
-        bound = self.bounds(name)
         if bound.get("expires_at") and _expiry(bound["expires_at"]) <= datetime.now(timezone.utc):
             self.refuse(name, f"credential {name!r} expired at {bound['expires_at']}; store a new one with "
                               f"greg secret set {name}", hosts=hosts, use=use)
@@ -339,11 +434,12 @@ def _expiry(value: str) -> datetime:
     """An ISO date or time as an instant in UTC. A date alone lasts to the end of that day."""
     try:
         when = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except (ValueError, AttributeError):
-        raise CapabilityError(f"{value!r} is not an ISO date or time (2027-03-31, 2027-03-31T12:00:00Z)") from None
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-        when += timedelta(days=1)
-    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            when += timedelta(days=1)
+        return when.astimezone(timezone.utc) if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    except (ValueError, AttributeError, OverflowError):       # overflow: the calendar ends on 9999-12-31
+        raise CapabilityError(f"{value!r} is not an ISO date or time GREG can use (2027-03-31, 2027-03-31T12:00:00Z)"
+                              ) from None
 
 
 # -- invocation context and adapters ---------------------------------------------

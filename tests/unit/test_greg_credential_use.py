@@ -175,4 +175,4 @@ def test_a_running_body_stops_using_a_model_key_that_is_removed_replaced_or_expi
         body.tick()
         assert body.builder is None and held == ["K1", "K2", "K3"]
         uses = [e.payload["outcome"] for e in body.journal.replay("credential.used")]
-    assert uses == ["released", "released", "refused", "released"]               # a removed key: nothing was used
+    assert uses == ["released", "released", "refused", "released", "refused"]    # expired, then removed

@@ -59,6 +59,7 @@ BODY_VERSION = "greg-body/0.1.0"
 # left running by a killed supervisor, or a command that briefly opened the body. One retry costs one constitution
 # compile, about 15 ms.
 STANDBY_POLL_SECONDS = 1.0
+HOST_KEYS_SECONDS = 60.0       # how often a running body asks the host's own store whether a model key changed
 
 
 class BodyError(RuntimeError):
@@ -670,8 +671,26 @@ class Body:
                         "one to keep, remove heartbeat.json on this machine")
 
     def _usable_model_keys(self) -> dict:
+        """The keys a route could be built with now. The file is read each turn. The host's own store costs a process,
+        and can hang while locked, so it is asked once a minute at most, less often the longer it takes, and only for
+        a provider the founder selected. A route checks its own key before each call, so this decides only how soon a
+        new key is taken up, never how long a withdrawn one is used."""
         from greg.model_keys import KEY_HANDLES
-        return {handle: self.secrets.usable(handle) for handle in KEY_HANDLES.values()}
+
+        def usable(handle: str, **where):       # a store that cannot be read offers no key; it never ends the body
+            try:
+                return self.secrets.usable(handle, **where)
+            except Exception:
+                return None
+        keys = {handle: usable(handle) for handle in KEY_HANDLES.values()}
+        if self.monotonic() >= self._host_keys_due:
+            began = self.monotonic()
+            order = models.effective_route_config(self.config.get("models"), self.journal).get("order", ())
+            self._host_keys = {handle: usable(handle, host_store=True)
+                               for provider, handle in KEY_HANDLES.items() if provider in order and keys[handle] is None}
+            now = self.monotonic()
+            self._host_keys_due = now + max(HOST_KEYS_SECONDS, 60 * (now - began))
+        return {handle: key or self._host_keys.get(handle) for handle, key in keys.items()}
 
     def _drop_withdrawn_model_keys(self) -> None:
         """A model route keeps the key it was built with, so a key the founder removed or replaced, or that expired,
@@ -681,6 +700,7 @@ class Body:
 
     def _refresh_builder(self):
         """Replace the model adapter, never the mission engine, ledger or authority office."""
+        self._host_keys_due = 0.0
         self._model_keys = self._usable_model_keys()
         if self._builder_factory is not None:
             try:

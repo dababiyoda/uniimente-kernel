@@ -170,6 +170,14 @@ def _secret_value(name: str) -> str:
     return value
 
 
+def _shown_bounds(broker, name: str) -> dict:
+    from greg.capabilities import CapabilityError
+    try:
+        return broker.bounds(name)
+    except CapabilityError as exc:
+        return {"refused": str(exc)}
+
+
 def _secret_bounds(args) -> dict:
     """The hosts and expiry given with ``greg secret set``, checked before the value is asked for."""
     from greg.capabilities import CapabilityError, _expiry
@@ -759,7 +767,11 @@ def main(argv=None) -> int:
     sset.add_argument("--host", action="append", help="bind an mcp: credential to this exact host (repeatable): GREG "
                       "refuses any use that can reach another. Kept when you store a new value; 'any' unbinds it")
     sset.add_argument("--expires", help="ISO date or time after which GREG refuses to use this value")
-    ses.add_parser("remove").add_argument("name")
+    srm = ses.add_parser("remove", help="withdraw a credential; refused until you store one again, even if this "
+                                        "computer's own keychain or keyring still holds a copy")
+    srm.add_argument("name")
+    srm.add_argument("--use-host-copy", action="store_true",
+                     help="use the copy in this computer's own keychain or keyring from now on")
     ses.add_parser("uses", help="read-only: every use and refusal of a credential this body recorded; never a value")
     ses.add_parser("list", help="handle names only; values are never printed")
     it = sub.add_parser("intake", help="hand the body one untrusted observation (stdin or --file); it reads it on "
@@ -1527,7 +1539,8 @@ def main(argv=None) -> int:
             broker, known = SecretBroker(Layout(home).secrets), _known_handles()
             if args.secret_cmd == "list":
                 print(json.dumps({"stored": broker.names(), "known_handles": sorted(known),
-                                  "bounds": {n: b for n in broker.names() if (b := broker.bounds(n))}}, indent=1))
+                                  "withdrawn": broker.withdrawn(),
+                                  "bounds": {n: b for n in broker.names() if (b := _shown_bounds(broker, n))}}, indent=1))
             elif args.secret_cmd == "uses":
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli") as journal:
                     print(json.dumps([e.payload for e in journal.replay("credential.used")], indent=1))
@@ -1549,7 +1562,8 @@ def main(argv=None) -> int:
                 print(json.dumps({"stored": args.name, "bounds": broker.bounds(args.name), "where": "this body's secret broker (mode 0600); "
                                   "never the ledger", "read_by": "only capabilities that declare this handle"}, indent=1))
             else:
-                print(json.dumps({"removed": args.name if broker.remove(args.name) else None}, indent=1))
+                print(json.dumps({"removed": args.name if broker.remove(args.name, use_host_copy=args.use_host_copy)
+                                  else None}, indent=1))
         elif args.cmd == "intake":
             from greg.body import drop_intake
             content = Path(args.file).read_text() if args.file else sys.stdin.read()

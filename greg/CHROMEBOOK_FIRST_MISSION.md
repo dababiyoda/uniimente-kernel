@@ -499,7 +499,7 @@ and the credential handles it receives (`greg secret set mcp:<name>`, or `--from
 reads a key file, such as a service-account JSON); approve exactly that, or reject. To bind a credential to the
 hosts it is for, add `--host api.example.com`, and `--expires 2027-03-31` to stop its use after that day: GREG then
 refuses any use that can reach another host, whatever a request says. `greg secret uses` lists every use and refusal
-on this body, never a value. Everything
+this body made, never a value (a draft you ask for in the console calls its model without a line there). Everything
 else stays read-only. For a change to a file, say it with the text in quotes, for example *Use the notes server to
 append "call the broker" to ~/src/notes/plan.md*: GREG proposes the mission, asks before it runs, and closes it
 only when it reads the file itself and finds the text. Words do not grant hosts or credentials; those missions are

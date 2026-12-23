@@ -693,6 +693,11 @@ def main(argv=None) -> int:
             q.add_argument("--local", action="store_true")
         if name in ("attach", "detach"):
             q.add_argument("capability_id")
+            q.add_argument("--configuration", metavar="SHA256",
+                           help="attach: adopt this configuration that protected evolution retained (with --record); "
+                                "detach: roll it back to the incumbent. The capability's own state does not change")
+            if name == "attach":
+                q.add_argument("--record", help="its cycle record, relative to docs/evidence/greg-protected-evolution")
         if name == "lifecycle":
             q.add_argument("mission_id"); q.add_argument("state"); q.add_argument("--reason", default="")
         if name == "realize":
@@ -1360,7 +1365,15 @@ def main(argv=None) -> int:
             else:
                 print(_drop(home, "BODY_STOP", {}, args))
         elif args.cmd in ("attach", "detach"):
-            print(_drop(home, "CAPABILITY_" + args.cmd.upper(), {"capability_id": args.capability_id}, args))
+            body = {"capability_id": args.capability_id}
+            if args.configuration:
+                body["configuration"] = args.configuration
+            if getattr(args, "record", None):
+                from greg.cognition import adoption
+                body.update(record=args.record, record_sha256=adoption._read(args.record)[1])
+            if ("record" in body) != (args.cmd == "attach" and "configuration" in body):
+                raise BodyError("adopting takes --configuration and --record together")
+            print(_drop(home, "CAPABILITY_" + args.cmd.upper(), body, args))
         elif args.cmd == "grant":
             print(_grant(home, args))
         elif args.cmd == "grant-suggest":

@@ -1,0 +1,295 @@
+{
+ "decision_id": "JG9-CONFIGURATION-ADOPTION-20261223",
+ "title": "A configuration protected evolution retained is used only on the founder's signature of its digest, watched by a canary that can only return to the incumbent",
+ "problem": "Mission J gap G9: greg/cognition/evolution.py retains configurations on held-out data and applies none. Cycle 6's result (develop_constraint_release, p_restart 0.807) has been a proposal since 2026-10-21, with no command that adopts it, nothing that compares it afterwards and nothing that takes it back.",
+ "founder_intent_refs": [
+  "acceptance/missions.json J.G9",
+  "INTENT-20261021-MIND-MAXIMUM-CONTINUATION: adoption of cycle 6 is kept for the founder"
+ ],
+ "baseline": "4227a8ac: P8 RETAIN writes a proposal; the only route to use is a source change of the constant, the genome version and the pin, then re-admission",
+ "alternatives": [
+  {
+   "name": "CAPABILITY_ATTACH with a configuration, applied in the isolated worker (selected)",
+   "description": "The existing founder-key command carries the configuration digest, the record and the record's digest. State is a ledger projection; cognition.solve and cognition.compose hand the configuration in force to the worker, which names its digest in the proof.",
+   "advantages": [
+    "No new command kind, key rule or registry",
+    "No shipped constant, genome version, admission binding or frozen closure changes",
+    "Survives a restart as ledger facts"
+   ],
+   "disadvantages": [
+    "Two meanings of one command kind, told apart by one field",
+    "Competence history does not separate configurations"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "A reviewed source change per adoption",
+   "description": "Edit CR_DEFAULT_CONFIG, bump the version and the pin, re-admit on fresh seeds.",
+   "advantages": [
+    "Admission evidence is measured on what runs"
+   ],
+   "disadvantages": [
+    "No signature, no canary, no automatic rollback; spends admission seeds per attempt"
+   ],
+   "revival_evidence": "After a kept canary: it is how an adoption becomes the shipped default"
+  },
+  {
+   "name": "A new CONFIGURATION_ADOPT command kind",
+   "description": "A separate kind and handler.",
+   "advantages": [
+    "One meaning per kind"
+   ],
+   "disadvantages": [
+    "Widens the signed vocabulary and every surface that lists it for the same authority"
+   ],
+   "revival_evidence": "A second use that does not concern a capability"
+  },
+  {
+   "name": "Adopt automatically on RETAIN, canary decides",
+   "description": "The body applies what P8 retains.",
+   "advantages": [
+    "No waiting"
+   ],
+   "disadvantages": [
+    "A component promotes itself: prohibited"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "J.G9 stays open and P8 results stay proposals.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "The mind keeps no improvement it found"
+  ]
+ },
+ "roles": [
+  {
+   "role": "systems architect",
+   "position": "One module, a three-line worker seam and a branch in the existing handler.",
+   "material_concerns": [
+    "reason() is hashed into every measured recipe lift, so the seam sits in _numeric, solve and compose"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/cognition/adoption.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: device key, forged signature, wrong digest, edited record, REJECT record, record of another genome, path outside the evidence, stacked adoptions, a cycle item or a repeated case counted as evidence.",
+   "material_concerns": [
+    "Whoever can write both the record and the code before the founder signs is not stopped by a digest"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_configuration_adoption.py",
+    "scripts/ci/check_configuration_adoption_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "At most two pairs are measured per tick; an unmeasurable case is recorded and shown, never counted.",
+   "material_concerns": [
+    "A canary with too few eligible missions stays open; status shows pairs and unmeasured cases"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/cognition/adoption.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Every receipt names the configuration that answered, so a person affected can see which one it was.",
+   "material_concerns": [
+    "A canary runs on real mission cases with the adopted configuration already answering them"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_configuration_adoption.py"
+   ]
+  },
+  {
+   "role": "founder-intent steward",
+   "position": "Only the founder key adopts. The automatic step returns to the incumbent and never the reverse. No Gate, grant or authority file changes.",
+   "material_concerns": [
+    "Cycle 6 is not adopted here; that signature is Alfonso's"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/founder.py",
+    "tests/unit/test_greg_configuration_adoption.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Adopt, use, canary, keep, founder rollback across restarts",
+   "finding": "Passes on a real Body with a per-test key and real workers; both missions appraised VERIFIED by the separate appraiser",
+   "reference": "tests/unit/test_greg_configuration_adoption.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "A failed canary rolls back by itself and asks once",
+   "finding": "Passes",
+   "reference": "tests/unit/test_greg_configuration_adoption.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Cycle 6's record would pass the check",
+   "finding": "Its record, freeze and numbers are consistent; checked, not adopted",
+   "reference": "tests/unit/test_greg_configuration_adoption.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The adopted configuration is the best available",
+   "finding": "Random restart is at least as good as cycle 6's candidate on every measurement so far (80-89 and 79-95)",
+   "reference": "docs/evidence/greg-protected-evolution/2026-10-16-cr-6/canary/README.md",
+   "tier": "historical_artifact"
+  },
+  {
+   "claim": "A kept canary proves a gain",
+   "finding": "It does not: 12 pairs detect harm, and a truly better configuration can fail the mean rule by chance",
+   "reference": "greg/cognition/adoption.py",
+   "tier": "other"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "The founder can put a retained configuration to use with one signature, see which configuration answered, and get the incumbent back automatically if later cases go against it.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The rule is written into the adoption fact",
+    "amplified_value": "A later code change cannot move the rule of a running canary"
+   },
+   {
+    "id": "A2",
+    "statement": "Part of each real case is withheld from both configurations",
+    "amplified_value": "An out-of-sample loss on the body's own work, with no reserved seed spent"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Admission and competence were measured on the incumbent",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Stated in the module and the report; the receipt's digest lets a later settlement separate them"
+   },
+   {
+    "id": "D2",
+    "statement": "Only constraint release has a withheld-part rule",
+    "severity": "low",
+    "response_type": "protective",
+    "redesigned_response": "A target without one is refused, so nothing is adopted unwatched"
+   }
+  ],
+  "selected_design": "greg/cognition/adoption.py: check, adopt, configured, run_configured, settle, roll_back; facts configuration.adopted, canary_pair, kept, rolled_back",
+  "comparisons": {
+   "baseline": "No path to use",
+   "do_nothing": "J.G9 open",
+   "simplest_viable_alternative": "Source change per adoption",
+   "strongest_competing_architecture": "A new command kind",
+   "reversible_experiment": "Reverting the commit leaves the facts on the ledger and the shipped configuration answering"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Automatic adoption",
+    "rejection_reason": "Self-promotion",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "A new command kind",
+    "rejection_reason": "Same authority, wider vocabulary",
+    "revival_evidence": "A use that is not about a capability"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for evidence gaming, stale adoptions and silent divergence between the named and the run configuration.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "Repeating one favourable case under new search seeds could fill the canary",
+    "strengthening_response": "A case is its jobs; the seed and budget do not make a new one"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "The genome changes under a standing adoption",
+    "strengthening_response": "The adoption lapses when the version or pinned incumbent differs, and the summary says LAPSED"
+   },
+   {
+    "id": "W3",
+    "category": "other",
+    "statement": "A receipt could name one configuration while another ran",
+    "strengthening_response": "The worker digests the configuration it runs, refuses a mismatch and writes the name itself"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A closure not yet appraised when a rollback lands is re-observed under the incumbent",
+    "mitigation": "The canary settles after the tick's appraisals; a deferred appraisal can still meet it",
+    "owner": "Mission J owner",
+    "review_trigger": "An appraisal that differs after a rollback"
+   },
+   {
+    "risk": "Data passed from an earlier action's output is not in the signed mission and is never a canary case",
+    "mitigation": "Stated; the canary then needs other missions",
+    "owner": "Mission J owner",
+    "review_trigger": "A canary that stays open for lack of cases"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "Mission J owner",
+    "rationale": "Settlement is outside this change",
+    "review_trigger": "The first real adoption"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "Mission J owner",
+    "rationale": "The only retained configuration is for this target",
+    "review_trigger": "A RETAIN on another target"
+   }
+  ],
+  "final_design": "One founder signature adopts one exact retained configuration; every receipt names what answered; twelve later cases under a rule fixed at adoption keep it or return the incumbent; the founder can roll it back at any time.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded: one builder wrote all five positions; no independent review has run.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a body with no adoption behaves as before.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; adoption facts stay on the ledger and are ignored"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A configuration in use without a founder-signed command naming it",
+  "A receipt naming a configuration that did not run",
+  "An automatic step that adopts"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner for the code; Alfonso alone for any real adoption",
+ "review_trigger": "Alfonso's decision on cycle 6"
+}

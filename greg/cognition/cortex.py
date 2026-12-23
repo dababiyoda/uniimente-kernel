@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 
+from .adoption import current, with_configurations
 from .catalog import FAMILIES, NATIVE_QUALIFIED
 from .contracts import (CognitionError, CognitiveCapabilityProfile, CognitiveReceipt, ConsequenceVector,
                         ProblemGeometry, canonical, digest, outcome_state_for, strict_data, retained_data)
@@ -136,7 +137,9 @@ def candidates(params, geometry, registry, journal=None):
 
 def _numeric(family, data, geometry):
     from greg.capabilities import CapabilityError, run_isolated
-    request = canonical({"data": data, "geometry": asdict(geometry)})
+    configuration = current(family)      # a configuration the founder adopted, or its incumbent after a rollback
+    request = canonical({"data": data, "geometry": asdict(geometry),
+                         **({"configuration": configuration} if configuration else {})})
     try:
         proc = run_isolated([sys.executable, "-I", str(Path(__file__).with_name("worker.py")), family],
                             cwd=ROOT, timeout=geometry.latency_limit, input_bytes=request.encode(),
@@ -351,6 +354,7 @@ def reason(params, *, registry, journal=None, model_config=None, forced_family=N
     return receipt.to_dict()
 
 
+@with_configurations
 def solve(params, ctx):
     from greg.capabilities import CapabilityError
     if not ctx.manifest.capability_id.startswith("cognition.") or not ctx.target.startswith("cognition:"):
@@ -371,6 +375,7 @@ def solve(params, ctx):
         raise CapabilityError(f"invalid cognitive request: {exc}") from exc
 
 
+@with_configurations
 def compose(params, ctx):
     from greg.capabilities import CapabilityError
     if ctx.manifest.capability_id != "cognition.compose" or not ctx.target.startswith("cognition:"):

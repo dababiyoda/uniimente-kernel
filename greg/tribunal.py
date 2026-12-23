@@ -151,6 +151,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     report["routing_knowledge"] = routing.routing_knowledge(journal)
     from greg import improvement
     report["learning"] = improvement.report(journal, journal.ledger)   # kept, rejected, reverted, expired
+    from greg.cognition import adoption    # evolved configurations you adopted: canary, kept, rolled back and why
+    report["configuration_adoptions"] = adoption.summary(journal)
     from greg import goal_gravity          # persistent goals: what woke, what was asked, what is stopped
     report["goal_gravity"] = goal_gravity.morning_section(journal)
     from greg import blockers               # section 29: each open blocker, typed (what lifts it, who must act)

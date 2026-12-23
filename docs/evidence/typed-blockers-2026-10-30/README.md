@@ -237,6 +237,10 @@ reviewers' probes in this worktree. Each fix has a regression test that fails on
 
 ## Limitations and negatives
 
+- **Update, 2026-12-23: the next limitation is closed; its text is kept as written.** The engine never looked at the
+  blocker's cause, so an unobservable mission recorded a block and an unblock at every tick (21 and 20 rows in 21
+  ticks, measured on `4227a8ac`). `MissionEngine._unobservable` now re-checks the cause: the block stays one retained
+  fact, is listed, and lifts once every check's sensor is read-only.
 - **An unpaused no_strategy blocker is never listed.** The engine's rule treats it as resolved at every tick. The
   next tick lifts it and re-observes, and blocks again while the sensor is still not read-only. The scope requires
   reusing that rule, so the projection does not list it, although such a mission is in effect stuck. Under a pause

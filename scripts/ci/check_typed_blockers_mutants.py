@@ -15,7 +15,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/unit/test_greg_blockers.py"
 B = "greg/blockers.py"
+M = "greg/missions.py"
 MUTANTS = [
+    ("an unobservable mission's block is lifted at every tick and raised again",
+     [(M, "            return (False, sensor) if sensor else", "            return (True, sensor) if sensor else")]),
+    ("an unobservable mission's block never lifts",
+     [(M, 'else (True, "every check\'s sensor is read-only now")', 'else (False, "every check\'s sensor is read-only now")')]),
     ("a blocker the engine's rule resolves is still listed",
      [(B, "        lifted = state if resolved else", "        lifted = None if resolved else")]),
     ("an abandoned mission's blocker is listed",

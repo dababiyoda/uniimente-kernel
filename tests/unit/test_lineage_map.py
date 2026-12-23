@@ -315,3 +315,32 @@ def test_place_follows_a_stack_through_a_base_the_canonical_head_already_carries
     record2 = {"placements": [{"number": 5, "head_sha": "e" * 40, "disposition": "RESTACK", "basis": "restack it"}]}
     kid = {p["pr"]: p for p in lineage_map.place(live2, CANON, verdicts, {}, record2)["placements"]}[6]
     assert (kid["disposition"], kid["source"]) == (None, "unplaced")
+
+
+def test_a_squash_merged_parent_is_not_a_route_its_child_waits_for_a_judgment():
+    # Review of #330, finding 1: BEHAVIOUR_CONTAINED means the parent's change reached the canonical head by
+    # squash or port, not by its commits. The child is still built on those commits and may need a restack.
+    live = _live((1, "a" * 40, CANON, "main"), (2, "b" * 40, "child", "squashed-parent"))
+    live += [{"number": "branch:squashed-parent", "sha": "2" * 40, "ref": "squashed-parent", "base": None}]
+    verdicts = {"branch:squashed-parent": "BEHAVIOUR_CONTAINED", 2: "UNPORTED_DELTA"}
+    rows = {p["pr"]: p for p in lineage_map.place(live, CANON, verdicts, {}, {})["placements"]}
+    assert rows["branch:squashed-parent"]["disposition"] == "EVIDENCE ONLY"
+    assert (rows[2]["disposition"], rows[2]["source"]) == (None, "unplaced")
+
+
+def test_a_record_that_agrees_with_the_derived_placement_does_not_hold_the_child_back():
+    # Review of #330, finding 2: parent #5 is derived EVIDENCE ONLY from live facts and also has an agreeing
+    # record. Its final row is derived, not a judgment, so its child is placed through it.
+    live = _live((1, "a" * 40, CANON, "main"), (5, "e" * 40, "parent", "merged-parent"), (6, "f" * 40, "kid", "parent"))
+    live += [{"number": "branch:merged-parent", "sha": "2" * 40, "ref": "merged-parent", "base": None}]
+    verdicts = {"branch:merged-parent": "CONTAINED_BY_ANCESTRY", 5: "CONTAINED_BY_ANCESTRY", 6: "UNPORTED_DELTA"}
+    record = {"placements": [{"number": 5, "head_sha": "e" * 40, "disposition": "EVIDENCE ONLY", "basis": "merged"}]}
+    rows = {p["pr"]: p for p in lineage_map.place(live, CANON, verdicts, {}, record)["placements"]}
+    assert (rows[5]["disposition"], rows[5]["source"]) == ("EVIDENCE ONLY", "derived")
+    assert (rows[6]["disposition"], rows[6]["source"]) == ("STACKED NEXT", "derived")
+    assert rows[6]["basis"] == f"based on parent, whose head {CANON} already carries"
+    # a record that is the final placement still ends the walk (#277 on #245 stays unplaced)
+    restack = {"placements": [{"number": 5, "head_sha": "e" * 40, "disposition": "RESTACK", "basis": "restack"}]}
+    verdicts[5] = "UNPORTED_DELTA"
+    rows = {p["pr"]: p for p in lineage_map.place(live, CANON, verdicts, {}, restack)["placements"]}
+    assert (rows[5]["source"], rows[6]["source"]) == ("recorded", "unplaced")

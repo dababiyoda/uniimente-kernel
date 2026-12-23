@@ -650,8 +650,10 @@ def test_the_contract_declares_the_machine_incomplete_and_claims_nothing_beyond_
         assert fn["implementation"] not in a.BEYOND_TESTS
 
 
+# Mission K's five (K1, K2, K3, K4, K6) left this list on 2026-12-23: the clauses the audit named are now shown at their
+# tier by tests/integration/test_greg_function_detach_process.py and test_greg_withdrawal_process.py.
 AUDITED_PARTIAL = ("A.R1", "A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "C.R8", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
-                   "I.I1", "I.I2", "I.I6", "I.I7", "I.I8", "K.K1", "K.K2", "K.K3", "K.K4", "K.K6")
+                   "I.I1", "I.I2", "I.I6", "I.I7", "I.I8")
 
 
 def test_requirements_whose_own_notes_show_a_clause_below_their_tier_are_partial_and_name_it(manifest):

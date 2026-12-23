@@ -635,9 +635,10 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
             "GLOP), qualifies it, and asks you to attach it, showing its version and license",
             "the plan counts only if GREG's own duality certificate proves no plan does better; if no plan meets "
             "every limit, GREG proves that and names the limits in conflict"] + ([
-            (f"you asked for a challenge: GREG also moves each number one at a time to find the ones the plan "
-             f"hinges on, and audits it against what a {stakes.replace('_', ' ')} plan requires, naming what it "
-             "overlooked; the mission closes only with both")] if stakes else []) + _plan_input_notes(spec))
+            (f"you asked for a challenge: GREG also moves up to four of the plan's numbers, one at a time, to find "
+             f"one the plan hinges on, and audits it against what a {stakes.replace('_', ' ')} plan requires; its "
+             "receipt names every number it did not try and what the plan overlooked; the mission closes only with "
+             "the certificate and at least one completed re-run")] if stakes else []) + _plan_input_notes(spec))
     if getattr(ctx, "hosted", None) and (proposal := _hosted_route(text, ctx)) is not None:
         return proposal                     # a tool on a hosted MCP server the founder logged in to or registered
     if MCP_WORDS.search(text) and (proposal := _mcp_route(text, ctx)) is not None:

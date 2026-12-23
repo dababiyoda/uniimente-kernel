@@ -1,7 +1,7 @@
 """Mind item 3, "challenge its best answer" and "notice what it overlooked" (2026-11-22), for a plan in words.
 
 ``plan_in_words(challenge=True)`` adds a read-only second look at the same plan through the cognition compile, which
-moves each number to find what the decision hinges on and audits the plan against its stakes. Each mutant removes one
+moves a few numbers, one at a time, to find what the decision hinges on and audits the plan against its stakes. Each mutant removes one
 part of that in a scratch copy of the tree; the named test must then fail. Bytecode is never written and every
 __pycache__ is purged before each run.
 """
@@ -32,6 +32,10 @@ MUTANTS = [
     ("a lower-stakes plan is accepted though the compile will not challenge it", T,
      "        if stakes not in PLAN_CHALLENGED_STAKES:\n", "        if False:\n", RULES),
     ("a quantity without a range is accepted", T, "    if unbounded:\n", "    if False:\n", RULES),
+    ("a challenge that re-ran nothing still closes the mission", T,
+     '"predicate": {"op": "gte", "field": "sensitivity.answered", "value": 1}})',
+     '"predicate": {"op": "exists", "field": "sensitivity.decision_hinges_on"}})',
+     f"{TESTS}::test_a_challenge_that_re_ran_nothing_does_not_close_the_mission"),
     ("a challenged plan shares the plain plan's mission id", T,
      "+ ([stakes] if challenge else [])", "+ []", SAME),
 ]

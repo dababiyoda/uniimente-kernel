@@ -97,7 +97,7 @@ def test_the_words_say_the_same_as_the_declared_inputs_and_can_be_challenged():
     (GOAL + MEASURED + VOTE.replace("ben (camera)", "ana (camera)") + RULE + MEANS, "ana"),
     (GOAL + MEASURED + MEASURED + VOTE + RULE + MEANS, "once"),
     (GOAL + MEASURED + VOTE + RULE + MEANS + "spare is measured at 1, 2, 3 with noise 1. ", "no limit names"),
-    (GOAL + MEASURED + RULE + MEANS, "site"),
+    (GOAL + MEASURED + RULE + MEANS, "not how it was voted"),
 ])
 def test_what_the_words_leave_out_is_asked_never_assumed(text, asks):
     assert asks in _question(text)

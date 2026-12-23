@@ -5220,14 +5220,15 @@
       "greg/body.py"
      ],
      "evidence": [
-      "contract:BODY-SHUTDOWN"
+      "contract:BODY-SHUTDOWN",
+      "tests/integration/test_greg_function_detach_process.py::test_one_function_is_withdrawn_from_a_running_body_and_only_the_founder_returns_it"
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-SHUTDOWN rests on K requirements partial at BODY tier; no per-function pause and detach route"
+      "reason": "The per-function route exists and holds on a real Body: a founder-signed CAPABILITY_DETACH withdraws one function while the others run, across a restart, until the founder's CAPABILITY_ATTACH (2026-12-23). Still open: BODY-SHUTDOWN rests on Mission K requirements partial at BODY tier (K1 a stop arriving mid-tick, K2 a revoked grant or goal, K3 a stop ending running workers, K6 another worker)"
      }
     },
     {

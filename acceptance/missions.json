@@ -88,6 +88,10 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_function_detach_process.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_greg_genesis_kill_process.py",
    "starts": "Body.run driver",
    "note": "The driver runs Body.run with a stand-in paid builder bounded per call by max_budget_usd, stopped at one point of the build for the test to SIGKILL."
@@ -3259,6 +3263,7 @@
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_function_detach_process.py::test_one_function_is_withdrawn_from_a_running_body_and_only_the_founder_returns_it",
       "tests/integration/test_greg_device_revocation_process.py::test_a_revoked_device_stays_revoked_across_a_kill_and_no_other_device_can_restore_it",
       "tests/integration/test_greg_recovery_scenarios_process.py::test_old_token_reactivation",
       "tests/unit/test_consequence_gate.py::test_revoked_grant_fails_at_commit",
@@ -3267,7 +3272,7 @@
       "tests/unit/test_greg_recombine.py::test_detaching_the_engine_stops_every_construction_built_on_it",
       "tests/unit/test_greg_remote.py::test_expired_and_revoked_delegations_stop_working"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED a revoked device delegation acts on nothing; a revoked grant, goal or capability is refused only at UNIT_VERIFIED or SANDBOX_VERIFIED. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
+     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED a revoked device delegation acts on nothing; a revoked grant or goal is refused only at UNIT_VERIFIED or SANDBOX_VERIFIED. 2026-12-23: on a real `greg run` process a detached capability dispatches nothing while another capability's mission closes, across a forged attach and a SIGKILL restart, until the founder's own attach. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
     },
     {
      "id": "K3",
@@ -3276,21 +3281,23 @@
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_function_detach_process.py::test_an_os_signal_is_not_a_founder_stop_and_a_signed_stop_outlasts_every_restart",
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/unit/test_greg_remote.py::test_a_founder_stop_survives_restart_until_a_human_clears_it",
       "tests/unit/test_greg_remote.py::test_an_os_shutdown_signal_is_not_a_persisted_founder_stop",
       "tests/unit/test_greg_platform.py::test_supervisor_configs_restart_crashes_but_respect_stop",
       "tests/unit/test_greg_cognition_seed_path.py::test_midworker_shutdown_kills_process"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED a signed stop ends the supervised Body and supervisord does not restart it; the stop ending the Body's workers, the stop surviving a restart, and an OS shutdown signal not being taken for a founder stop are shown only at UNIT_VERIFIED or SANDBOX_VERIFIED."
+     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED a signed stop ends the supervised Body and supervisord does not restart it; the stop ending the Body's workers is shown only at UNIT_VERIFIED or SANDBOX_VERIFIED. 2026-12-23: on a real `greg run` process a signed stop outlasts two restarts until a human clears it, and SIGTERM leaves no founder stop."
     },
     {
      "id": "K4",
      "obligation": "Recovery and replay after shutdown do not re-execute, replay a spent command, or bring back revoked intent.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
+      "tests/integration/test_greg_function_detach_process.py::test_one_function_is_withdrawn_from_a_running_body_and_only_the_founder_returns_it",
       "tests/integration/test_greg_cortex_rehearsal.py::test_kill_restart_approve_settle_once_then_revocation_survives_restart",
       "tests/integration/test_greg_recovery_scenarios_process.py::test_corrupted_ledger_head",
       "tests/integration/test_greg_recovery_scenarios_process.py::test_old_token_reactivation",
@@ -3300,7 +3307,7 @@
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_goal_signed_before_a_revoke_cannot_bring_the_intent_back",
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_rejected_goal_file_cannot_be_replayed_after_a_revoke"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart; replaying a spent command is refused only at UNIT_VERIFIED or SANDBOX_VERIFIED, and no cited real-process test replays one."
+     "notes": "At BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart. 2026-12-23: on a real `greg run` process a spent CAPABILITY_ATTACH dropped a second time under another file name, after a later detach, changes nothing (coverage audit 2026-10-15 had this only at UNIT_VERIFIED)."
     },
     {
      "id": "K5",

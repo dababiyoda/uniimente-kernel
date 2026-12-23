@@ -25,6 +25,7 @@ import csv
 from decimal import Decimal, InvalidOperation
 import hashlib
 import io
+import re
 from pathlib import Path
 
 from greg.capabilities import CapabilityError, InvocationContext, _inside, bounded_read, faithful_text
@@ -103,3 +104,108 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     return {**result, "matched": False, "near_misses": near[:5],
             "detail": ("rows carry the reference but differ in amount or currency" if near
                        else "no posting carries the case reference")}
+
+
+# -- case after-life: what happened to the money after the case closed -----------------------------------
+#
+# A closed case counted its signed price once, reconciled to the cent. Money can still go back: the buyer is
+# refunded (in part or whole), or disputes the charge with their bank (a chargeback), which the merchant may
+# later win back. Payment processors carry the original charge's reference on those postings, so they land in
+# the statement Alfonso exports, under the same reference. ``after_life`` re-reads that statement, the path and
+# columns Alfonso signed in the mission, and nets every later posting against the price:
+#
+# Postings are matched on the reference as a whole token, so one case never nets another case's reversals
+# whose reference merely begins with its own (CASE-X-1 and CASE-X-10).
+#
+# * the payment: still exactly one posting of the signed amount and currency carrying the reference;
+# * a refund: a negative posting in the signed currency carrying the reference;
+# * a chargeback: a negative posting marked as a chargeback or dispute (in the reference text, or in a signed
+#   ``kind`` column); a positive posting so marked is a chargeback reversed in the merchant's favour and
+#   restores at most what was charged back;
+# * any other positive posting carrying the reference is not revenue (only the signed price is): it is
+#   reported as unreconciled and not counted.
+#
+# Retention or termination is read from the money: a case whose reversals leave nothing is TERMINATED (the
+# buyer was made whole); one with something left is RETAINED, wholly or in part. A relationship that ended
+# without money going back keeps its revenue: the work was paid for and delivered.
+#
+# The net is undecided, never guessed, when the statement is gone or unreadable, the payment no longer matches
+# exactly once, or a posting carrying the reference is in another currency (nothing nets across currencies).
+# Nothing here moves money or contacts anyone; it is a reading of a file Alfonso exports.
+
+DISPUTE = re.compile(r"charge\s*-?\s*back|dispute", re.IGNORECASE)
+RETAINED, PARTIALLY_RETAINED, TERMINATED, UNDECIDED = "RETAINED", "PARTIALLY_RETAINED", "TERMINATED", "UNDECIDED"
+
+
+def _undecided(path: Path, why: str, **extra) -> dict:
+    return {"path": str(path), "state": UNDECIDED, "net": None, "why": why, **extra}
+
+
+def after_life(params: dict) -> dict:
+    """The case's revenue after refunds and chargebacks, from the statement the mission's ``paid`` check signed.
+
+    ``params`` are the signed ``business.reconcile`` params (path, amount, currency, reference, optional columns
+    and minor_units; ``columns`` may also name a ``kind`` column). Returns the price, each reversal row, the
+    net kept, and the state RETAINED, PARTIALLY_RETAINED, TERMINATED or UNDECIDED (with ``why``).
+    """
+    path = Path(params["path"])
+    price = parse_amount(str(params["amount"]))
+    currency = str(params["currency"]).strip().upper()
+    reference = str(params["reference"]).strip()
+    if price is None or price <= 0 or len(reference) < 6:
+        return _undecided(path, "the signed price or reference cannot be read")
+    columns = {**DEFAULT_COLUMNS, **(params.get("columns") or {})}
+    try:
+        if not path.is_file():
+            return _undecided(path, "the statement is no longer there; re-export it to the same file")
+        data = bounded_read(path, "statement exceeds read ceiling")
+    except (CapabilityError, OSError) as exc:
+        return _undecided(path, f"the statement cannot be read: {exc}")
+    digest = hashlib.sha256(data).hexdigest()
+    text, how = faithful_text(data)
+    if text is None:
+        return _undecided(path, f"statement is not readable text ({how})", sha256=digest)
+    rows = list(csv.DictReader(io.StringIO(text)))
+    needed = [columns[c] for c in ("amount", "currency", "reference")] + ([columns["kind"]] if "kind" in columns else [])
+    missing = [c for c in needed if rows and c not in rows[0]]
+    if missing:
+        return _undecided(path, f"statement lacks the signed columns {missing}", sha256=digest)
+    minor = bool(params.get("minor_units"))
+    # the reference as a whole token: CASE-X-1 must not net the refunds of CASE-X-10 (a substring would)
+    wanted = re.compile(r"(?<!\w)" + re.escape(canon(reference)) + r"(?!\w)")
+    payments, refunds, chargebacks, reversed_, unreconciled, foreign = [], [], [], [], [], []
+    for index, row in enumerate(rows):
+        described = canon(row.get(columns["reference"]) or "")
+        if not wanted.search(described):
+            continue
+        amount = parse_amount(row.get(columns["amount"]), minor_units=minor)
+        line = {"row": index + 2, "amount": str(amount), "text": described[:120]}
+        if (row.get(columns["currency"]) or "").strip().upper() != currency or amount is None:
+            foreign.append({**line, "currency": row.get(columns["currency"])})
+            continue
+        disputed = bool(DISPUTE.search(described)) or (
+            "kind" in columns and bool(DISPUTE.search(row.get(columns["kind"]) or "")))
+        if amount < 0:
+            (chargebacks if disputed else refunds).append(line)
+        elif disputed:
+            reversed_.append(line)
+        elif amount == price:
+            payments.append(line)
+        else:
+            unreconciled.append(line)
+    seen = {"sha256": digest, "rows_read": len(rows), "refunds": refunds, "chargebacks": chargebacks,
+            "chargebacks_reversed": reversed_, "unreconciled": unreconciled}
+    if foreign:
+        return _undecided(path, f"{len(foreign)} posting(s) carrying {reference} are not in {currency} or have no "
+                                "amount; nothing nets across currencies", foreign=foreign, **seen)
+    if len(payments) != 1:
+        return _undecided(path, f"{len(payments)} postings of {price} {currency} carry {reference}; the payment must "
+                                "still match exactly once", payments=payments, **seen)
+    refunded = -sum((Decimal(r["amount"]) for r in refunds), Decimal(0))
+    charged = -sum((Decimal(r["amount"]) for r in chargebacks), Decimal(0))
+    restored = min(sum((Decimal(r["amount"]) for r in reversed_), Decimal(0)), charged)
+    net = price - refunded - charged + restored
+    state = RETAINED if net == price else TERMINATED if net <= 0 else PARTIALLY_RETAINED
+    return {"path": str(path), "state": state, "price": str(price), "currency": currency,
+            "refunded": str(refunded), "charged_back": str(charged - restored), "net": str(net),
+            "payment_row": payments[0]["row"], **seen}

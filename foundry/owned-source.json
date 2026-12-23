@@ -69,6 +69,7 @@
     "contracts/__init__.py",
     "contracts/capability-deficit.schema.json",
     "contracts/capability-grant.schema.json",
+    "contracts/collaboration-receipt.schema.json",
     "contracts/context-packet.schema.json",
     "contracts/cortex-intelligence-genome.schema.json",
     "contracts/cortex-problem-geometry.schema.json",

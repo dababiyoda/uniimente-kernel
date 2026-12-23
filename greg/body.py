@@ -334,12 +334,17 @@ class Layout:
         self.intake = self.home / "intake"
         self.intake_done = self.intake / "ingested"
         self.intake_refused = self.intake / "refused"
+        self.tribunal = self.home / "tribunal"   # issued morning reports and requests for one; made when needed
         self.workspace = self.home / "workspace"
         self.artifacts = self.home / "artifacts"
         self.secrets = self.home / "secrets.json"
         self.heartbeat = self.home / "heartbeat.json"
         self.stop_file = self.home / "STOP"
         self.pause_file = self.home / "PAUSE"
+
+
+REPORT_REQUEST = ".request"   # `greg morning --issue` drops tribunal/<32 hex>.request; it carries no content
+REPORT_REQUESTS_PER_TURN = 32
 
 
 def _private_write(path: Path, data: bytes):
@@ -752,6 +757,8 @@ class Body:
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
             return record
+        if kind == "TRIBUNAL_REVIEWED":          # founder key only (DEVICE_KINDS excludes it)
+            return tribunal.review(self.journal, body, digest, signer=principal, now=now)
         if kind in ("CAPABILITY_ATTACH", "CAPABILITY_DETACH"):
             cid = body.get("capability_id")
             if cid not in self.registry.manifests:
@@ -925,8 +932,10 @@ class Body:
         return results
 
     def _dropped(self) -> set:
-        """Signed commands and untrusted intake items waiting: a new one wakes the run loop before its tick."""
-        return set(self.layout.inbox.glob("*.json")) | set(self.layout.intake.glob("*.json"))
+        """Signed commands, untrusted intake items and report requests waiting: a new one wakes the run
+        loop before its tick."""
+        return set(self.layout.inbox.glob("*.json")) | set(self.layout.intake.glob("*.json")) \
+            | set(self.layout.tribunal.glob("*" + REPORT_REQUEST))
 
     def ingest_intake(self) -> list[dict]:
         """Read up to INTAKE_PER_TICK untrusted items dropped into intake/ into the data plane, oldest name first.
@@ -1107,6 +1116,7 @@ class Body:
         self.engine.interrupt_withdrawn(now)   # a cancel or detach that arrived while a worker ran stops it, paused too
         if self.stop_requested:
             return {"commands": commands, "stopped": True}
+        self._issue_report(now)                   # paused or not: a report is a record of what happened, not an action
         # The trail of a device revocation (what it voided, the review a suspected compromise opens), finished here
         # if the body stopped between the revocation and its trail. Paused or not: it is a record, not an action.
         revocation.settle(self.journal, self.engine.book)
@@ -1133,6 +1143,7 @@ class Body:
         from greg.cognition.settlement import reconcile as settle_cognition
         settle_cognition(self.journal)
         improvement.learn(self.journal, self.ledger, now)   # held-out evidence from this tick's briefs
+        improvement.settle_check_regressions(self.journal, self.layout.artifacts, now)   # a critique's named check
         sop.propose(self.journal)
         disposition.propose(self.journal, now)    # proposals and asks only; the registry changes by founder command
         transport = (anchor.relay_transport(self.egress, self.layout.workspace / ".anchor")
@@ -1142,6 +1153,35 @@ class Body:
         if gravity is not None:
             result["gravity"] = gravity
         return result
+
+    def _issue_report(self, now):
+        """Answer the report requests waiting in ``tribunal/`` (``greg morning --issue``) with one issued report.
+
+        A request is no command: it holds no content, and all it causes is a report and its ledger record. The report
+        reads its own mission book, so a dispatch in flight keeps its state."""
+        waiting = [p for p in sorted(self.layout.tribunal.glob("*" + REPORT_REQUEST)) if not p.is_dir()]
+        waiting = waiting[:REPORT_REQUESTS_PER_TURN]
+        if not waiting:
+            return None
+        from types import SimpleNamespace
+        from greg.missions import MissionBook
+        try:
+            heartbeat = json.loads(self.layout.heartbeat.read_text())
+        except (OSError, ValueError):
+            heartbeat = None
+
+        def write(name, report):
+            draft = self.layout.tribunal / f"{name}.{secrets.token_hex(8)}.tmp"
+            _private_write(draft, json.dumps(report, indent=1, default=str).encode())
+            draft.replace(self.layout.tribunal / name)
+        names = [p.name.removesuffix(REPORT_REQUEST) for p in waiting]
+        record = tribunal.issue(
+            self.journal, SimpleNamespace(book=MissionBook(self.journal)), write=write, now=now, heartbeat=heartbeat,
+            requests=[n for n in names if len(n) == 32 and set(n) <= set("0123456789abcdef")],
+            pending=inbox_digests(self.layout))
+        for path in waiting:
+            path.unlink(missing_ok=True)
+        return record
 
     def _close_out(self, now):
         """Record where each closure happened and have it appraised by a separate process.
@@ -1538,6 +1578,30 @@ def send_signed(home: str | Path, key, kind: str, body: dict, *, ttl: timedelta 
     temporary.write_text(json.dumps(envelope, indent=1))
     temporary.replace(target)
     return target
+
+
+def request_report(home: str | Path) -> str:
+    """Ask the running body to issue a morning report; returns the request id its record will name."""
+    folder = Layout(home).tribunal
+    folder.mkdir(mode=0o700, exist_ok=True)
+    request = secrets.token_hex(16)
+    (folder / (request + REPORT_REQUEST)).touch(mode=0o600)
+    return request
+
+
+def issued_report(home: str | Path, request: str, *, wait_seconds: float) -> dict:
+    """The report the body issued for ``request``; withdraws the request when none came in time."""
+    layout, deadline = Layout(home), time.monotonic() + wait_seconds
+    while True:
+        with observe(home, actor="spiffe://uniimente.internal/greg/morning-reader") as journal:
+            issued = [e.payload for e in journal.replay("tribunal.issued") if request in e.payload["requests"]]
+        if issued:
+            return json.loads((layout.tribunal / issued[-1]["file"]).read_text())
+        if time.monotonic() >= deadline:
+            (layout.tribunal / (request + REPORT_REQUEST)).unlink(missing_ok=True)
+            raise BodyError("no report was issued: the body is not running, or its current turn is long; "
+                            "`greg morning` still reads the history")
+        time.sleep(0.2)
 
 
 def inbox_digests(layout: "Layout") -> set[str]:

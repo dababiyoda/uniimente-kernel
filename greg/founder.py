@@ -39,6 +39,7 @@ COMMAND_KINDS = (
     "DECISION",           # answer one pending decision request, bound to its exact scope
     "LIFECYCLE",          # pause / resume / supersede / abandon one mission
     "CRITIQUE",           # morning-tribunal critique of retained evidence
+    "TRIBUNAL_REVIEWED",  # close the review cycle on one exact issued report; grants nothing; founder key only
     "CAPABILITY_ATTACH",  # attach a verified capability under a stated ceiling
     "CAPABILITY_DETACH",
     "BODY_PAUSE", "BODY_RESUME", "BODY_STOP",

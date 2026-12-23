@@ -701,6 +701,182 @@ def claim_close_condition() -> str:
             f"fewer failing checks than the replaced one on {HELD_OUT_MIN} later independently observed briefs")
 
 
+# A critique's executable check (S30.A2) is one the machine already runs: a success check of the criticized mission,
+# read by its own signed sensor through the Gate. The critique may tighten only the predicate (the mission contract's
+# predicate form) judged over the same receipts. Nothing in a critique is run, no sensor is added and no scope grows.
+CHECK_CONDITION = "mission_check_fail_before_pass_after"
+
+
+def check_close_condition(journal: Journal, target, check) -> dict:
+    """The close condition of a critique that names a check: which signed check, judged by which predicate."""
+    from jsonschema import Draft202012Validator
+    from greg.missions import MISSION_SCHEMA
+    if not isinstance(check, dict) or not {"check_id"} <= set(check) <= {"check_id", "predicate"}:
+        raise ImprovementError("a regression check takes check_id and, optionally, predicate")
+    mid = target.payload.get("mission_id")
+    spec = next((e.payload["spec"] for e in reversed(journal.replay("mission.registered"))
+                 if e.payload["mission_id"] == mid), None)
+    signed = next((c for c in (spec or {}).get("success_checks", []) if c["check_id"] == check["check_id"]), None)
+    if signed is None:
+        raise ImprovementError("a regression check must be a success check of the criticized event's own mission")
+    if not (target.type == "greg.mission.action" and target.payload.get("status") == "DONE"
+            or target.type == "greg.mission.observed" and target.payload.get("check_id") == check["check_id"]
+            or target.payload.get("evidence")):
+        raise ImprovementError("a regression check needs a criticized result it can read: a completed action, its own "
+                               "observation, or a closure that cites evidence")
+    predicate = check.get("predicate", signed["predicate"])
+    schema = MISSION_SCHEMA["properties"]["success_checks"]["items"]["properties"]["predicate"]
+    if next(Draft202012Validator(schema).iter_errors(predicate), None) is not None:
+        raise ImprovementError("a regression check's predicate must be one the mission contract accepts")
+    return {"kind": CHECK_CONDITION, "mission_id": mid, "check_id": check["check_id"], "sensor": signed["sensor"],
+            "predicate": predicate, "predicate_from": "critique" if "predicate" in check else "signed mission",
+            "rule": "this check is recorded failing on the criticized result, then passing on a later reading made "
+                    "after the critique; a later failing reading reopens it"}
+
+
+def _check_verdict(journal: Journal, condition: dict, reading: dict, artifact_root) -> tuple[bool | None, str]:
+    """What one retained reading proves about the check, from its receipt's bytes. None: it proves nothing."""
+    from greg.missions import INSUFFICIENT, TRUE, judge_receipt, measured, unanswered
+    if not measured(reading):
+        return None, "the reading measured nothing"
+    record = journal.ledger.find(reading["receipt"]) if reading.get("receipt") else None
+    if record is None or record.record_type != "receipt":
+        return None, "no retained receipt"
+    result = record.payload.get("result") or {}
+    if unanswered(result.get("output")):
+        return None, "the receipt abstained"
+    verdict, detail = judge_receipt(condition["predicate"], result, artifact_root)
+    if verdict == INSUFFICIENT:
+        return None, detail
+    if condition["predicate_from"] == "signed mission" and (verdict == TRUE) != bool(reading.get("passed")):
+        return None, "the recorded verdict disagrees with its receipt"
+    return verdict == TRUE, detail
+
+
+def _check_history(journal: Journal, condition: dict) -> list:
+    """The mission's effects and this check's readings, in ledger order."""
+    kinds = ("greg.mission.action", "greg.mission.observed")
+    return [e for e in journal.replay("mission.") if e.type in kinds
+            and e.payload.get("mission_id") == condition["mission_id"]
+            and (e.type == "greg.mission.action" or e.payload.get("check_id") == condition["check_id"])]
+
+
+def _check_baseline(journal: Journal, condition: dict, target, history: list, artifact_root) -> dict | None:
+    """What the check read on the criticized result itself; None while it has not been read yet.
+
+    An observation is its own reading and a closure is the readings it cites. An action's result is what the check
+    read after it and before anything else the mission did: a later action's result is not the criticized one."""
+    if target.type == "greg.mission.observed":
+        candidates, final = [target], True
+    elif target.type == "greg.mission.action":
+        candidates, final = [], False
+        ids = [e.event_id for e in history]
+        for e in history[ids.index(target.event_id) + 1:]:
+            if e.type == "greg.mission.action":
+                if e.payload.get("status") in ("DONE", "UNCERTAIN"):
+                    final = True
+                    break
+                continue
+            candidates.append(e)
+    else:
+        cited = target.payload.get("evidence") or []
+        candidates = [e for e in history if e.type == "greg.mission.observed" and e.payload.get("receipt") in cited]
+        final = True
+    why = "the check was not read on the criticized result"
+    for e in candidates:
+        passed, detail = _check_verdict(journal, condition, e.payload, artifact_root)
+        if passed is not None:
+            return {"failed": not passed, "event_id": e.event_id, "receipt": e.payload["receipt"],
+                    "detail": detail[:300]}
+        why = detail
+    return {"failed": False, "event_id": None, "receipt": None, "detail": why[:300]} if final else None
+
+
+def _check_regressions(journal: Journal) -> list[dict]:
+    return [d for d in _payloads(journal, "critique.recorded")
+            if isinstance((d.get("regression") or {}).get("close_condition"), dict)
+            and d["regression"]["close_condition"].get("kind") == CHECK_CONDITION]
+
+
+def _check_state(journal: Journal, regression_id: str) -> tuple[dict | None, dict | None]:
+    """(what the check read on the criticized result, the last closing or reopening record) as retained."""
+    baseline = journal.retained("critique.regression_baseline", [regression_id, "baseline"])
+    last = [{"closed": e.type == "greg.critique.regression_closed", **e.payload}
+            for e in journal.replay("critique.regression_")
+            if e.type in ("greg.critique.regression_closed", "greg.critique.regression_reopened")
+            and e.payload["regression_id"] == regression_id]
+    return (baseline.payload if baseline else None), (last[-1] if last else None)
+
+
+def settle_check_regressions(journal: Journal, artifact_root, now) -> list[dict]:
+    """Settle every critique that names a check, from readings the missions made anyway. Idempotent.
+
+    The reading of the criticized result is recorded first, once, and never changed. A check that did not fail
+    there proves no fix, so its regression never closes through it. After a failing one, the check's latest
+    measured reading made after the critique decides: a pass closes, a failure reopens. The criticized event is only
+    read."""
+    written, open_checks = [], _check_regressions(journal)
+    order = {e.event_id: i for i, e in enumerate(journal.replay())} if open_checks else {}
+    for critique in open_checks:
+        rid, condition = critique["regression"]["regression_id"], critique["regression"]["close_condition"]
+        history = _check_history(journal, condition)
+        baseline, last = _check_state(journal, rid)
+        if baseline is None:
+            target = next(e for e in journal.replay() if e.event_id == critique["target_event_id"])
+            found = _check_baseline(journal, condition, target, history, artifact_root)
+            if found is None:
+                continue
+            baseline = {"regression_id": rid, "critique_id": critique["critique_id"],
+                        "target_event_id": critique["target_event_id"], **found, "at": iso(now)}
+            written.append(journal.record("critique.regression_baseline", baseline, key=[rid, "baseline"]).payload)
+        if not baseline["failed"]:
+            continue
+        recorded = next(order[e.event_id] for e in journal.replay("critique.recorded")
+                        if e.payload["critique_id"] == critique["critique_id"])
+        after = max(order[baseline["event_id"]], recorded)
+        for e in reversed(history):
+            if e.type != "greg.mission.observed":
+                continue
+            if order[e.event_id] <= after:
+                break
+            passed, detail = _check_verdict(journal, condition, e.payload, artifact_root)
+            if passed is None:
+                continue
+            reading = {"event_id": e.event_id, "receipt": e.payload["receipt"], "detail": detail[:300]}
+            closed = bool(last and last["closed"])
+            if passed and not closed:
+                written.append(journal.record("critique.regression_closed", {
+                    "regression_id": rid, "critique_id": critique["critique_id"], "candidate_id": None,
+                    "decision": "CHECK_PASSED", "close_condition": condition,
+                    "proof": {"failed_before": {k: baseline[k] for k in ("event_id", "receipt", "detail")},
+                              "passed_after": reading}, "at": iso(now), "authority_changed": False},
+                    key=[rid, e.event_id, "closed"]).payload)
+            elif closed and not passed:
+                written.append(journal.record("critique.regression_reopened", {
+                    "regression_id": rid, "candidate_id": None, "why": "the check fails again", "reading": reading,
+                    "at": iso(now)}, key=[rid, e.event_id, "reopened"]).payload)
+            break
+    return written
+
+
+def check_regressions(journal: Journal) -> list[dict]:
+    """Every critique check and where it stands, for the morning report."""
+    rows = []
+    for critique in _check_regressions(journal):
+        condition, rid = critique["regression"]["close_condition"], critique["regression"]["regression_id"]
+        baseline, last = _check_state(journal, rid)
+        state = ("AWAITING_READING_OF_CRITICIZED_RESULT" if baseline is None else
+                 "DID_NOT_FAIL_ON_CRITICIZED_RESULT" if not baseline["failed"] else
+                 "FAILED_BEFORE" if last is None else "PASSED_AFTER" if last["closed"] else "FAILS_AGAIN")
+        rows.append({"regression_id": rid, "critique_id": critique["critique_id"],
+                     **{k: condition[k] for k in ("mission_id", "check_id", "predicate", "predicate_from")},
+                     "state": state, "open": state != "PASSED_AFTER",
+                     **({"baseline": baseline["detail"]} if baseline else {}),
+                     **({"next": "this check cannot show the fix; sign a new critique with one that fails on the "
+                                 "criticized result"} if state.startswith("DID_NOT") else {})})
+    return rows
+
+
 def report(journal: Journal, ledger) -> dict:
     """Founder corrections per labelled brief by the policy that produced it, and every decision."""
     cases = labelled_cases(journal, ledger)

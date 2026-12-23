@@ -481,7 +481,7 @@ def main(argv=None) -> int:
     cm.add_argument("--print-only", action="store_true")
 
     for name in ("mission", "decide", "critique", "pause", "resume", "stop", "attach", "detach", "lifecycle",
-                 "accept", "realize"):
+                 "accept", "realize", "review"):
         q = sub.add_parser(name)
         q.add_argument("--key")
         q.add_argument("--no-passphrase", action="store_true")
@@ -533,12 +533,18 @@ def main(argv=None) -> int:
             q.add_argument("--problem", help="cognition: bounded problem JSON to review and sign")
         if name == "accept":
             q.add_argument("event_id"); q.add_argument("--text", default="accepted after morning review")
+        if name == "review":
+            q.add_argument("report_digest", help="the report_digest of the issued report you read")
         if name == "decide":
             q.add_argument("request_id"); q.add_argument("answer"); q.add_argument("--reason", default="")
         if name == "critique":
             q.add_argument("event_id"); q.add_argument("--verdict", required=True)
             q.add_argument("--evidence-type", required=True); q.add_argument("--text", required=True)
             q.add_argument("--exclude-strategy", action="store_true"); q.add_argument("--regression")
+            q.add_argument("--check", help="regression: the criticized mission's success check that must fail on "
+                                           "this result and pass later")
+            q.add_argument("--check-predicate", help="regression: a JSON predicate to judge that check's readings by, "
+                                                     "when the signed one is too weak")
             q.add_argument("--missed", action="append", default=None,
                            help="brief label: a key the brief should have flagged (owner/repo#N or local:NAME)")
             q.add_argument("--noise", action="append", default=None,
@@ -763,6 +769,9 @@ def main(argv=None) -> int:
     c.add_argument("--no-passphrase", action="store_true"); c.add_argument("--port", type=int, default=8766)
     c.add_argument("--no-model", action="store_true", help="plan with templates only (no model calls)")
     m = sub.add_parser("morning"); m.add_argument("--mark-reviewed", action="store_true")
+    m.add_argument("--issue", action="store_true",
+                   help="have the running body issue the report, so `greg review DIGEST` can close the cycle on it")
+    m.add_argument("--wait-seconds", type=float, default=120.0, help="--issue: how long to wait for the body")
     r = sub.add_parser("run"); r.add_argument("--tick-seconds", type=float, default=30.0)
     r.add_argument("--max-ticks", type=int)
     r.add_argument("--builder", choices=["none", "claude-code", "models"], default="none",
@@ -871,6 +880,8 @@ def main(argv=None) -> int:
                 print(json.dumps(spec, indent=1))
             else:
                 print(_drop(home, "MISSION", spec, args))
+        elif args.cmd == "review":
+            print(_drop(home, "TRIBUNAL_REVIEWED", {"report_digest": args.report_digest}, args))
         elif args.cmd == "accept":
             print(_drop(home, "CRITIQUE", {"target_event_id": args.event_id, "verdict": "accept",
                                            "evidence_type": "founder_judgment", "text": args.text}, args))
@@ -1150,6 +1161,17 @@ def main(argv=None) -> int:
                 body["exclude_strategy"] = True
             if args.regression:
                 body["regression"] = args.regression
+            if args.check:
+                if not args.regression:
+                    raise BodyError("--check needs --regression with a description of what went wrong")
+                body["regression"] = {"description": args.regression, "check": {"check_id": args.check}}
+                if args.check_predicate:
+                    try:
+                        body["regression"]["check"]["predicate"] = json.loads(args.check_predicate)
+                    except ValueError as exc:
+                        raise BodyError(f"--check-predicate is not JSON: {exc}") from None
+            elif args.check_predicate:
+                raise BodyError("--check-predicate needs --check")
             if args.missed is not None or args.noise is not None:
                 body["attention"] = {"missed": args.missed or [], "noise": args.noise or []}
             if args.claim_failing:
@@ -1418,7 +1440,13 @@ def main(argv=None) -> int:
         elif args.cmd == "decisions":
             print(json.dumps(status(home)["decisions_required"], indent=1))
         elif args.cmd == "morning":
-            if args.mark_reviewed:  # advancing the review window writes history: the body must be stopped
+            if args.issue and args.mark_reviewed:
+                raise BodyError("--issue and --mark-reviewed exclude each other: an issued report is reviewed with a "
+                                "signed `greg review`")
+            if args.issue:
+                from greg.body import issued_report, request_report
+                report = issued_report(home, request_report(home), wait_seconds=args.wait_seconds)
+            elif args.mark_reviewed:  # advancing the review window writes history: the body must be stopped
                 try:
                     with Body(home) as body:
                         report = morning_report(body.journal, body.engine)

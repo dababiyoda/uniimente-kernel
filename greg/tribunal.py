@@ -11,6 +11,13 @@ edits the reviewed record. It becomes, explicitly and traceably:
 * a regression obligation that stays open in every report until closed, and/or
 * a preference note for future planning.
 
+A regression may name a check (one of the criticized mission's own signed success checks): it then closes only
+when that check was recorded failing on the criticized result and passes on a later reading (greg/improvement.py).
+
+The cycle closes with a founder-signed TRIBUNAL_REVIEWED. The running Body issues the report (``issue``), keeps
+its digest on the ledger, and accepts one review of exactly that digest (``review``). A review moves the report
+window and nothing else: it grants, approves and accepts nothing.
+
 "Alfonso disliked this" (founder_judgment) and "evidence shows this failed"
 (objective_failure) are different evidence types and are kept distinct.
 """
@@ -26,6 +33,10 @@ VERDICTS = ("reject", "accept", "note")
 
 class CritiqueError(ValueError):
     pass
+
+
+class ReviewError(ValueError):
+    """A signed review that names no report this body issued, or one that cannot close the cycle any more."""
 
 
 def _window(journal: Journal):
@@ -155,6 +166,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     report["goal_gravity"] = goal_gravity.morning_section(journal)
     from greg import blockers               # section 29: each open blocker, typed (what lifts it, who must act)
     report["blockers"] = blockers.section(journal, engine=engine)
+    report["regression_checks"] = improvement.check_regressions(journal)   # a critique's check, before and after
+    report["review_cycle"] = review_cycle(journal)
     report["report_digest"] = sha256_json(report)
     return report
 
@@ -164,6 +177,67 @@ def mark_reviewed(journal: Journal, report: dict) -> None:
     through = events[-1].event_id if events else None
     journal.record("tribunal.reported", {"through_event": through, "report_digest": report["report_digest"],
                                          "at": iso(utcnow())}, key=report["report_digest"])
+
+
+def _positions(journal: Journal) -> dict:
+    return {e.event_id: i for i, e in enumerate(journal.replay())}
+
+
+def _reviewed_through(journal: Journal) -> str | None:
+    last = journal.replay("tribunal.reported")
+    return last[-1].payload["through_event"] if last else None
+
+
+def review_cycle(journal: Journal) -> dict:
+    """The last review, whether the founder signed it, and the issued reports that a review could still close."""
+    at, through = _positions(journal), _reviewed_through(journal)
+    reviews = journal.replay("tribunal.reported")
+    last = reviews[-1].payload if reviews else None
+    return {"last_review": None if last is None else {
+                "report_digest": last["report_digest"], "signed": "command_digest" in last,
+                "reviewed_at": last.get("reviewed_at", last.get("at"))},
+            "awaiting_review": [e.payload["report_digest"] for e in journal.replay("tribunal.issued")
+                                if at.get(e.payload["through_event"], -1) > at.get(through, -1)]}
+
+
+def issue(journal: Journal, engine=None, *, requests, write, now, heartbeat: dict | None = None,
+          pending=()) -> dict:
+    """Issue one morning report for ``requests``: ``write(name, report)`` it, then retain its digest and last event.
+
+    It is written before it is recorded, so a crash between the two leaves a file with an unknown digest (no review
+    can name it) and the request, which the next turn answers with a new report."""
+    last = journal.replay()[-1].event_id
+    report = morning_report(journal, engine, now=now, heartbeat=heartbeat, pending=pending)
+    name = report["report_digest"].removeprefix("sha256:") + ".json"
+    write(name, report)
+    record = {"report_digest": report["report_digest"], "through_event": last,
+              "after_event": report["window"]["after_event"], "file": name, "requests": list(requests), "at": iso(now)}
+    journal.record("tribunal.issued", record, key=report["report_digest"])
+    return record
+
+
+def review(journal: Journal, body: dict, command_digest: str, *, signer: str, now) -> dict:
+    """Close the review cycle on one issued report. Only the window moves; no authority, answer or acceptance."""
+    if set(body) != {"report_digest"} or not isinstance(body["report_digest"], str):
+        raise ReviewError("a review names exactly the report_digest it reviewed")
+    digest = body["report_digest"]
+    done = journal.retained("tribunal.reported", digest)
+    if done is not None:
+        if done.payload.get("command_digest") == command_digest:
+            return done.payload      # power loss after the review and before command.accepted: finish the acceptance
+        raise ReviewError("this report is already reviewed")
+    issued = journal.retained("tribunal.issued", digest)
+    if issued is None:
+        raise ReviewError("this body issued no report with that digest; run `greg morning --issue` and review that one")
+    at = _positions(journal)
+    if at[issued.payload["through_event"]] <= at.get(_reviewed_through(journal), -1):
+        raise ReviewError("a later report is already reviewed; reviewing this one would move the window back")
+    record = {"through_event": issued.payload["through_event"], "report_digest": digest,
+              "at": issued.payload["at"],     # what the report covers ends when it was issued, not when it was read
+              "reviewed_at": iso(now), "command_digest": command_digest, "signer": signer,
+              "authority_changed": False}
+    journal.record("tribunal.reported", record, key=digest)
+    return record
 
 
 def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
@@ -203,7 +277,21 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
             raise CritiqueError("the reconciled brief has no retained inputs to label: its delivery was "
                                 "reconciled by the founder without a receipt")
         record["epistemic"] = {**epistemic, "is_truth": False}
-    if body.get("regression"):
+    if isinstance(body.get("regression"), dict):      # an executable check: fail before, pass after
+        named = body["regression"]
+        if set(named) != {"description", "check"} or not isinstance(named["description"], str) \
+                or not named["description"].strip():
+            raise CritiqueError("a regression with a check takes exactly description and check")
+        if epistemic:
+            raise CritiqueError("brief labels and failure claims close by their own held-out condition, not a check")
+        try:
+            condition = improvement.check_close_condition(journal, target, named["check"])
+        except improvement.ImprovementError as exc:
+            raise CritiqueError(str(exc)) from exc
+        record["regression"] = {"regression_id": "reg-" + command_digest[7:23],
+                                "description": named["description"][:1000], "state": "OPEN",
+                                "close_condition": condition}
+    elif body.get("regression"):
         condition = ("a test or check that fails on the criticized behavior" if not epistemic else
                      improvement.claim_close_condition() if "failure_claim" in epistemic
                      else improvement.attention_close_condition(record["attention"])

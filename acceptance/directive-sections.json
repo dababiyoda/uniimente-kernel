@@ -140,7 +140,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), program rank 12",
    "depends_on": [
     "MW-C"
-   ]
+   ],
+   "closed_by": "claude/wu-12-w4-20261223 on #196 4227a8ac: a critique may name a signed success check of the criticized mission, and its regression closes only when that check is recorded failing on the criticized result and passing on a later reading (greg/improvement.py settle_check_regressions); the running body issues the morning report and one founder-signed TRIBUNAL_REVIEWED of its exact digest closes the cycle (greg/tribunal.py issue, review); tests/unit/test_greg_critique_checks.py, tests/unit/test_greg_tribunal_review.py, tests/integration/test_greg_night_shift_process.py (a real `greg run` process, SIGKILLed between report and review)"
   },
   {
    "id": "WU-13",
@@ -2606,17 +2607,13 @@
      ],
      "evidence": [
       "tests/unit/test_greg_missions.py::test_founder_critique_excludes_strategy_without_rewriting_history",
-      "tests/unit/test_greg_learning_heldout_independence.py"
+      "tests/unit/test_greg_learning_heldout_independence.py",
+      "tests/unit/test_greg_critique_checks.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "History is kept and strategies excluded; critiques carry no executable regression check",
-      "unit": "WU-12"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S30.A3",
@@ -2626,15 +2623,14 @@
       "greg/tribunal.py",
       "greg/body.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/integration/test_greg_night_shift_process.py",
+      "tests/unit/test_greg_tribunal_review.py"
+     ],
+     "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No signed TRIBUNAL_REVIEWED closes the cycle on a running body",
-      "unit": "WU-12"
-     }
+     "tier": "BODY_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S30.A4",

@@ -106,6 +106,10 @@
    "note": "The driver runs Body(home).run(tick_seconds=0.1), the `greg run` loop, on the real clock, with only GitHub (greg.briefs.FETCH) replaced by the big_repo fixture; the test SIGKILLs it and starts a second driver process from the GREG home."
   },
   {
+   "file": "tests/integration/test_greg_night_shift_process.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_greg_package_route_supervised.py",
    "starts": "supervisord"
   },

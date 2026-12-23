@@ -256,6 +256,80 @@ def _op_summary(name: str, receipt: dict) -> dict:
             "latency_s": round(receipt["latency"], 4), "counterargument": receipt.get("strongest_counterargument")}
 
 
+# The forecaster both forecast recipes bind (solver.forecast.damped_trend_quantiles) declares "strong seasonality" a
+# counterindication and "seasonality is not modelled" a known failure mode; nothing checked either at runtime, so a
+# history with an exact weekly pattern answered with an order labelled "proven" (delegated rehearsal 2026-11-22, task B,
+# #358 RESULTS.md). The screen is classical additive decomposition: a centred moving average of length m removes the
+# trend, the mean detrended value at each phase is the seasonal index, and the strength of a period m is
+# F_S = 1 - Var(remainder) / Var(seasonal + remainder) (Wang, Smith & Hyndman 2006), adjusted for the m - 1 phase
+# means fitted, as R^2 is adjusted, so a period with few cycles per phase does not read as seasonal by chance. It is
+# computed for every period that fits three full cycles in the forecaster's fit window; the strongest is kept.
+# Calibration on the forecaster's own M4 Weekly admission series (241; the 118 reserved Micro/Industry series are
+# excluded; 13-week test horizon): at F_S >= 0.9 the forecaster's point forecast was worse than repeating the last
+# cycle on 12 of 16 series, against 51 of 225 below the limit. The limit is not confirmed out of sample: the
+# development exploration also read the reserved series' outcomes, and only 2 of them cross the limit (1 worse).
+# Evidence: tests/unit/test_greg_chain_counterindication.py.
+SEASONAL_LIMIT = 0.9
+SEASONAL_WINDOW = 260               # the forecaster's fit window: the screen reads what the forecaster would fit
+SEASONAL_MAX_PERIOD = 52
+
+
+def _variance(xs: list) -> float:
+    mu = fmean(xs)
+    return fmean([(x - mu) ** 2 for x in xs])
+
+
+def _seasonal_strength_at(y: list, m: int) -> float:
+    n, half = len(y), m // 2
+    detrended = []
+    for i in range(half, n - half):
+        window = y[i - half:i + half + 1]
+        trend = fmean(window) if m % 2 else (0.5 * window[0] + sum(window[1:-1]) + 0.5 * window[-1]) / m
+        detrended.append((i, y[i] - trend))
+    phases: dict = {}
+    for i, v in detrended:
+        phases.setdefault(i % m, []).append(v)
+    index = {p: fmean(v) for p, v in phases.items()}
+    centre = fmean(index.values())
+    seasonal_plus_remainder = [v for _, v in detrended]
+    remainder = [v - (index[i % m] - centre) for i, v in detrended]
+    total, k = _variance(seasonal_plus_remainder), len(detrended)
+    if total <= 0 or k <= m:
+        return 0.0
+    # adjusted for the m - 1 phase means fitted: with few cycles per phase, noise alone explains about (m - 1) / k
+    return max(0.0, 1.0 - (_variance(remainder) / total) * (k - 1) / (k - m))
+
+
+def seasonality(history) -> tuple[int, float] | None:
+    """The strongest seasonal period of ``history`` and its strength F_S, or None when the history is not a list of
+    finite numbers or too short for one period of three cycles (the forecaster then judges the input itself)."""
+    if not isinstance(history, list) or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                and math.isfinite(v) for v in history):
+        return None
+    y = [float(v) for v in history[-SEASONAL_WINDOW:]]
+    periods = range(2, min(SEASONAL_MAX_PERIOD, len(y) // 3) + 1)
+    if not periods:
+        return None
+    return max(((m, _seasonal_strength_at(y, m)) for m in periods), key=lambda t: (t[1], -t[0]))
+
+
+def _counterindicated(name: str, history, receipt: dict) -> str | None:
+    """Screen one history against the forecaster's declared counterindication; record the screen in the receipt's
+    ``screens`` (not ``stages``: a screen runs no cortex request and has no receipt) and return the abstention reason
+    when it applies."""
+    found = seasonality(history)
+    if found is None:
+        return None
+    period, strength = found
+    receipt.setdefault("screens", []).append({"input": name, "check": "strong seasonality (forecaster counterindication)",
+                              "period": period, "strength": round(strength, 4), "limit": SEASONAL_LIMIT,
+                              "counterindicated": strength >= SEASONAL_LIMIT})
+    if strength >= SEASONAL_LIMIT:
+        return (f"forecast {name}: COUNTERINDICATED strong seasonality (period {period}, strength {strength:.2f} >= "
+                f"{SEASONAL_LIMIT}); the forecaster does not model seasonality")
+    return None
+
+
 def _answered(receipt: dict) -> bool:
     return receipt["abstention_state"] == "NONE" and isinstance(receipt.get("output"), dict)
 
@@ -360,6 +434,8 @@ def _forecast_then_allocate(payload, pid, kw, receipt, finish):
     levels = [round((j + 0.5) / count, 6) for j in range(count)]
     paths = []
     for p in products:
+        if (why := _counterindicated(str(p.get("name")), p.get("history"), receipt)) is not None:
+            return finish("STAGE_ABSTAINED", why)
         f = _operation(reason, f"{pid}/forecast-{p['name']}", "forecast_distribution",
                        {"history": p["history"], "horizon": weeks, "levels": levels}, **kw)
         receipt["stages"].append(_op_summary(f"forecast:{p['name']}", f))
@@ -443,6 +519,8 @@ def _forecast_then_staff(payload, pid, kw, receipt, finish):
     receipt["bindings"].append({"slot": "staffing costs -> critical fractile", "bound": level})
     agents = []
     for b in blocks:
+        if (why := _counterindicated(str(b["block"]), b["history"], receipt)) is not None:
+            return finish("STAGE_ABSTAINED", why)
         f = _operation(reason, f"{pid}/forecast-{b['block']}", "forecast_distribution",
                        {"history": b["history"], "horizon": 1, "levels": [level]}, **kw)
         receipt["stages"].append(_op_summary(f"forecast:{b['block']}", f))

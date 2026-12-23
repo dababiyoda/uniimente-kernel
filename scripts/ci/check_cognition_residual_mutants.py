@@ -28,6 +28,7 @@ FAILURES = 'tests/unit/test_greg_failure_closure.py'
 CONSTRUCTION_SETTLED = 'tests/unit/test_greg_construction_settlement.py'
 CONSTRUCTION_DECISION = 'tests/unit/test_greg_construction_decision.py'
 REDELEGATION = 'tests/unit/test_greg_device_redelegation.py'
+COUNTERINDICATION = 'tests/unit/test_greg_chain_counterindication.py'
 MUTANTS = [
  ('a construction answer is never settled', 'greg/cognition/settlement.py',
   'built = _constructed(receipt, constructed) if compiled is None else None', 'built = None',
@@ -205,6 +206,15 @@ MUTANTS = [
   'kw = dict(registry=registry, journal=journal, model_config=model_config, **inner)',
   'kw = dict(registry=registry, journal=journal, model_config=model_config)',
   'test_the_chain_route_carries_the_window_into_every_stage', WINDOW),
+ # 2026-12-15: a forecast chain stops on a history its forecaster declares out of scope (strong seasonality).
+ ('a counterindicated history still reaches the forecaster', 'greg/cognition/composition.py',
+  '    if strength >= SEASONAL_LIMIT:\n        return (f"forecast {name}: COUNTERINDICATED',
+  '    if False:\n        return (f"forecast {name}: COUNTERINDICATED',
+  'test_a_weekly_patterned_history_is_refused_before_the_forecaster_runs', COUNTERINDICATION),
+ ('the strength is not adjusted for the phase means fitted', 'greg/cognition/composition.py',
+  'return max(0.0, 1.0 - (_variance(remainder) / total) * (k - 1) / (k - m))',
+  'return max(0.0, 1.0 - _variance(remainder) / total)',
+  'test_the_strength_measure', COUNTERINDICATION),
  # Section 16 venture case (carried from #143): a revenue figure may not outrun its causal support.
  ('a revenue conclusion drawn from any causal receipt', 'greg/ventures.py',
   '    identified = bool(causal and causal.get("abstention_state") == "NONE"',

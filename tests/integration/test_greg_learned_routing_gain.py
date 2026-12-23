@@ -17,7 +17,8 @@ appraisal. No assertion reads a latency.
 The question: put every crew in one of three bays so that each bay carries exactly its load (a three-way partition
 with weights up to two million; feasible by construction). It replaces 8 crews into 7 distinct bays, where Z3 needs
 only about twice CP-SAT's time, so a busy host cost CP-SAT its verdicts (review of #449, reproduced 2026-12-23). Here
-CP-SAT answers in about 1 s, start of the worker included, and Z3 in no budget tried (up to 12 s).
+measured on all eleven questions this file asks: with 16 crews CP-SAT answers in about 1.2 s, start of the worker
+included, and Z3 answers none within its own 5 s limit per solve. More crews cost CP-SAT, not Z3: 24 took it 6 to 10 s.
 
 Host speed. Engine verdicts under a latency budget are time-based (board packets WC1/WC2/WC4), so nothing
 about this host is assumed: before any mission, ``calibrate`` picks the instance and the signed budget from
@@ -50,7 +51,7 @@ BAYS = 3
 # Signed latency budgets tried: 5.0 s down to 0.41 s. Not above 5 s, Z3's own limit per solve: a longer budget would
 # leave the static arm time to fall back to CP-SAT.
 BUDGETS = tuple(round(5.0 * 0.87 ** k, 2) for k in range(19))
-MIN_CREWS, MAX_CREWS = 24, 26
+MIN_CREWS, MAX_CREWS = 16, 18
 Z3_MARGIN = 1.15                # Z3 must fail even with 15% more time than the missions get
 CPSAT_PROBES = 3                # and CP-SAT must decide within it on one of these
 PINNED_BUDGET_S = 10.0          # CP-SAT's training missions: a claim settles on its first attempt, so a slow start must

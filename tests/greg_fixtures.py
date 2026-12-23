@@ -141,6 +141,8 @@ def signed(key, body_id: str, kind: str, body: dict, **kw) -> dict:
 
 
 def drop(home: Path, envelope: dict, name: str | None = None) -> Path:
+    """As GREG's own writers do: written beside, then renamed, so a running body never reads half a command."""
     path = Path(home) / "inbox" / (name or f"{envelope['nonce']}.json")
-    path.write_text(json.dumps(envelope))
-    return path
+    part = path.with_name(path.name + ".tmp")
+    part.write_text(json.dumps(envelope))
+    return part.replace(path)

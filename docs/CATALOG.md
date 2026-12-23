@@ -14,17 +14,18 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 260 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 268 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 532 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 541 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
+| [`incidents`](#incidents) | 1 |  |
 | Elsewhere (`*.md`) | 87 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
@@ -87,10 +88,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (39)
+### Intent record (40)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json`](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json) | 2026-12-23 | Operational embodiment, institutional resilience and the realization of the artificial egregore |
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
 | [`intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json`](intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json) | 2026-11-11 | Revoking a device voids its unused authority; completed effects and history stay; a suspected compromise opens a review |
@@ -131,10 +133,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (52)
+### Verbatim founder source (53)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md`](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md) | 2026-12-23 | Operational embodiment and institutional resilience: founder directive, 2026-12-23 |
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |
@@ -190,7 +193,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (94)
+### Deliberation (five lenses, two passes) (97)
 
 | File | Date | Title |
 |---|---|---|
@@ -199,7 +202,10 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-r3-evidence-body-20261223.json`](collaboration/deliberation-r3-evidence-body-20261223.json) | 2026-12-23 | Show five evidence claims on a real Body process: resume, cost, learning contrast, epistemic limits, tamper detection |
 | [`collaboration/deliberation-r2-authority-body-20261223.json`](collaboration/deliberation-r2-authority-body-20261223.json) | 2026-12-23 | A founder STOP ends a mission's running step, and forged, spent, expired, rotated-out and revoked authority is refused i |
 | [`collaboration/deliberation-r1-railscout-ci-20261223.json`](collaboration/deliberation-r1-railscout-ci-20261223.json) | 2026-12-23 | The signed missions over the real organs run in CI, and WealthMachine's assessment gets a consumer contract |
+| [`collaboration/deliberation-priced-compute-options-20261223.json`](collaboration/deliberation-priced-compute-options-20261223.json) | 2026-12-23 | A COMPUTE ask tests the optimization first, then compares priced options at measured use |
 | [`collaboration/deliberation-major-status-claims-name-a-level-20261223.json`](collaboration/deliberation-major-status-claims-name-a-level-20261223.json) | 2026-12-23 | A major status claim that names no evidence level fails the claim guard |
+| [`collaboration/deliberation-experiment-containment-20261223.json`](collaboration/deliberation-experiment-containment-20261223.json) | 2026-12-23 | Run destructive experiments only behind a containment that is probed first, and keep unfinished work as git objects |
+| [`collaboration/deliberation-dpkg-owner-without-a-program-20261223.json`](collaboration/deliberation-dpkg-owner-without-a-program-20261223.json) | 2026-12-23 | Read which package owns a file from dpkg's lists instead of running dpkg-query from PATH |
 | [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
@@ -351,10 +357,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/LINEAGE-AUDIT-20260930.json`](collaboration/LINEAGE-AUDIT-20260930.json) | 2026-09-30 |  |
 | [`collaboration/VALIDATION.md`](collaboration/VALIDATION.md) |  | Collaboration rollout validation |
 
-### Requirements and coverage (7)
+### Requirements and coverage (11)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/MIND-COVERAGE-2026-12-23.md`](collaboration/MIND-COVERAGE-2026-12-23.md) | 2026-12-23 | GREG Mind coverage, carried forward to 2026-12-23 |
+| [`collaboration/MIND-COVERAGE-2026-12-23.json`](collaboration/MIND-COVERAGE-2026-12-23.json) | 2026-12-23 |  |
+| [`collaboration/MIND-COVERAGE-2026-12-18.md`](collaboration/MIND-COVERAGE-2026-12-18.md) | 2026-12-18 | GREG Mind coverage, carried forward to 2026-12-18 |
+| [`collaboration/MIND-COVERAGE-2026-12-18.json`](collaboration/MIND-COVERAGE-2026-12-18.json) | 2026-12-18 |  |
 | [`collaboration/MIND-COVERAGE-2026-12-15.md`](collaboration/MIND-COVERAGE-2026-12-15.md) | 2026-12-15 | GREG Mind coverage, carried forward to 2026-12-15 |
 | [`collaboration/MIND-COVERAGE-2026-12-15.json`](collaboration/MIND-COVERAGE-2026-12-15.json) | 2026-12-15 |  |
 | [`collaboration/MIND-COVERAGE-2026-10-21.md`](collaboration/MIND-COVERAGE-2026-10-21.md) | 2026-10-21 | GREG Mind coverage against the founder's specification, 2026-10-21 |
@@ -444,11 +454,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (61)
+### Other (62)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/MIND-LINEAGE-RESIDUALS-2026-12-23.md`](collaboration/MIND-LINEAGE-RESIDUALS-2026-12-23.md) | 2026-12-23 | What #143, #145 and #154 still hold that the full-machine line does not (2026-12-23) |
+| [`collaboration/FOUNDER-PACKAGE-2026-12-23.md`](collaboration/FOUNDER-PACKAGE-2026-12-23.md) | 2026-12-23 | Founder package, 2026-12-23 |
 | [`collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md`](collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md) | 2026-11-12 | Dispositions and review-found defect classes, 2026-11-12 |
 | [`collaboration/CONTEXT-ROUTE-2026-11-12.md`](collaboration/CONTEXT-ROUTE-2026-11-12.md) | 2026-11-12 | Context route, source access and propagation receipt |
 | [`collaboration/ACCESS-BOUNDARY-2026-11-12.md`](collaboration/ACCESS-BOUNDARY-2026-11-12.md) | 2026-11-12 | Access boundary of this session, as inspected on 2026-11-12 (16:20-16:30 UTC) |
@@ -540,6 +551,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-mind-exercise/2026-12-23`](evidence/greg-mind-exercise/2026-12-23/README.md) | 3 | 2026-12-23 | The Mind exercised on GREG's own CI bottleneck, 2026-12-23 |
+| [`evidence/greg-genome-admission/2026-12-18-v11`](evidence/greg-genome-admission/2026-12-18-v11/README.md) | 5 | 2026-12-18 | Genome admission v11: the coverage-gap wave (2026-12-18) |
 | [`evidence/organ-observer-2026-12-15/pass-after.log`](evidence/organ-observer-2026-12-15/pass-after.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-observer-2026-12-15/mutants.log`](evidence/organ-observer-2026-12-15/mutants.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log`](evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log) | 1 | 2026-12-15 |  |
@@ -759,6 +772,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`evidence/oss-metabolism-201-fixes/LICENSE_EXPRESSIONS.md`](evidence/oss-metabolism-201-fixes/LICENSE_EXPRESSIONS.md) | 1 |  | License expression semantics: fixes to #201 (SPDX-1 to SPDX-7) |
 | [`evidence/oss-metabolism-201-fixes/BINARY_LICENSE_POLICY.md`](evidence/oss-metabolism-201-fixes/BINARY_LICENSE_POLICY.md) | 1 |  | Binary license policy: four options measured for founder decision D-LIC-2 |
 | [`evidence/greg-mind-evidence-index.json`](evidence/greg-mind-evidence-index.json) | 1 |  |  |
+| [`evidence/greg-data-exposure-samples.json`](evidence/greg-data-exposure-samples.json) | 1 |  |  |
 | [`evidence/greg-data-exposure-ledger.json`](evidence/greg-data-exposure-ledger.json) | 1 |  |  |
 | [`evidence/acceptance/README.md`](evidence/acceptance/README.md) | 1 |  | Acceptance runs |
 
@@ -1023,6 +1037,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | File | Date | Title |
 |---|---|---|
 | [`developmental/TARGET_FORM_002_SPEC.md`](developmental/TARGET_FORM_002_SPEC.md) |  | TARGET_FORM_002 — Specification (NOT IMPLEMENTED) |
+
+## incidents
+
+### Other (1)
+
+| File | Date | Title |
+|---|---|---|
+| [`incidents/2026-12-23-shared-tmp-wipe.md`](incidents/2026-12-23-shared-tmp-wipe.md) | 2026-12-23 | Incident 2026-12-23: a systemd experiment wiped the container's real `/tmp` |
 
 ## Elsewhere in the tree
 

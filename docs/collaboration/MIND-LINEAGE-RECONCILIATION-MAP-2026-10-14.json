@@ -2144,8 +2144,8 @@
    "path": "greg/cognition/genomes/control_b.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); extended by the v11 coverage-gap wave, PR #496: control_robust_tube 1.1.0 (affine disturbance feedback)"
   },
   {
    "path": "greg/cognition/genomes/crowd.py",
@@ -2193,8 +2193,8 @@
    "path": "greg/cognition/genomes/evolutionary.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes); extended by the v11 coverage-gap wave, PR #496: evo_ga_factored 1.1.0"
   },
   {
    "path": "greg/cognition/genomes/flow.py",
@@ -2214,8 +2214,8 @@
    "path": "greg/cognition/genomes/forecasting_b.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); extended by the v11 coverage-gap wave, PR #496: forecast_judgment_pool 1.1.0"
   },
   {
    "path": "greg/cognition/genomes/formal.py",
@@ -2256,8 +2256,8 @@
    "path": "greg/cognition/genomes/search.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes); extended by the v11 coverage-gap wave, PR #496: search_mcts 1.1.0"
   },
   {
    "path": "greg/cognition/genomes/search_b.py",
@@ -2634,8 +2634,8 @@
    "path": "tests/unit/test_data_exposure_ledger.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at fa0d92a0 (natural-ops family, L3 batch D and crowd genomes, node cut, immune-8, exposure ledger, founder decision packet)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); extended by #496 (parallel, memory-bounded sampling with the same digests); merged at fa0d92a0 (natural-ops family, L3 batch D and crowd genomes, node cut, immune-8, exposure ledger, founder decision packet)"
   },
   {
    "path": "tests/unit/test_frontier_backcasts.py",
@@ -2690,8 +2690,8 @@
    "path": "tests/unit/test_genomes_control_b.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); extended by the v11 coverage-gap wave, PR #496: tests of control_robust_tube 1.1.0"
   },
   {
    "path": "tests/unit/test_genomes_developmental.py",
@@ -2711,8 +2711,8 @@
    "path": "tests/unit/test_genomes_evo_centrality.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes); extended by the v11 coverage-gap wave, PR #496: tests of evo_ga_factored 1.1.0"
   },
   {
    "path": "tests/unit/test_genomes_flow_mcf.py",
@@ -2725,8 +2725,8 @@
    "path": "tests/unit/test_genomes_forecasting_b.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); extended by the v11 coverage-gap wave, PR #496: tests of forecast_judgment_pool 1.1.0"
   },
   {
    "path": "tests/unit/test_genomes_formal_b.py",
@@ -2760,8 +2760,8 @@
    "path": "tests/unit/test_genomes_search.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158); merged at 98a2ab0c (admission v5-v7, develop_repair target and hybrid, formal/evo/search lanes); extended by the v11 coverage-gap wave, PR #496: tests of search_mcts 1.1.0"
   },
   {
    "path": "tests/unit/test_genomes_search_b.py",

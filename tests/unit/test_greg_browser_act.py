@@ -229,6 +229,16 @@ def test_a_redirect_can_neither_resend_the_body_nor_leave_the_signed_origin(tmp_
     assert site.other.seen == []                       # the other origin received nothing at all
 
 
+def test_browser_session_does_not_follow_a_redirect_off_the_signed_origin(tmp_path, site):
+    """Before: the session read the unsigned site and reported COMPLETED."""
+    read = [{"op": "extract", "selector": "body", "as": "text"}]
+    out = computer.session({"url": site.base + "/away", "session": "away", "steps": read}, ctx(tmp_path))
+    assert out["status"] != "COMPLETED" and out["extracted"] == {} and site.other.seen == []
+    assert out["blocked_requests"] == {"127.0.0.1": 1}
+    out = computer.session({"url": site.base + "/see-other", "session": "same", "steps": read}, ctx(tmp_path))
+    assert out["status"] == "COMPLETED" and ("GET", "/thanks", "") in site.seen      # its own redirect is followed
+
+
 # ---- credentials ------------------------------------------------------------------------------------------------------
 
 def test_a_login_sends_the_password_once_and_records_it_nowhere(tmp_path, site):

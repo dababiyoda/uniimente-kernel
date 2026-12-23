@@ -316,6 +316,12 @@ def run_program(params: dict, ctx: InvocationContext, *, act=None) -> dict:
             return route.abort()
         return route.continue_()
 
+    def redirected(method, url):
+        host = _origin(url)[0]
+        blocked[host] = blocked.get(host, 0) + 1
+        if act is not None:
+            act.redirect_refused(method, url)
+
     def allow_socket(ws):
         # Not connecting is the refusal: an unconnected routed WebSocket is answered inside the browser and never
         # opens a connection. (A synchronous close() here never returns: this handler runs on Playwright's loop.)
@@ -349,8 +355,10 @@ def run_program(params: dict, ctx: InvocationContext, *, act=None) -> dict:
             context.route_web_socket(re.compile(".*"), allow_socket)
             page = context.new_page()
             page.set_default_timeout(STEP_TIMEOUT_MS)
+            _guard_redirects(context, page, origins, redirected)
+            context.on("page", lambda popup: _guard_redirects(context, popup, origins, redirected))
             if act is not None:
-                act.watch(page, context, origins)
+                act.watch(page)
             hidden = [] if act is None else [page.locator(s["selector"]) for s in steps if "secret" in s]
             evidence = functools.partial(_evidence, mask=hidden)      # a typed credential never shows in a screenshot
             skipping = False
@@ -457,6 +465,29 @@ def _carries(request, typed: list) -> bool:
         body = (request.post_data_buffer or b"").decode("latin-1")
     seen = (request.url, urllib.parse.unquote_plus(request.url), body, urllib.parse.unquote_plus(body))
     return any(secret in text for secret in typed for text in seen)
+
+
+def _guard_redirects(context, page, origins: set, refused) -> None:
+    """Refuse a redirect that leaves the signed origins or re-sends a body. Playwright continues a redirect without
+    asking its route (measured 2026-12-23: a 303 took a session to an unsigned port and its text was extracted; a 307
+    carried a form, password included, to another port), so this reads the browser's own network layer. A popup's
+    first redirect can outrun its guard; on a confined body the relay still refuses the connection."""
+    network = context.new_cdp_session(page)
+
+    def paused(event):
+        request = event["request"]
+        stop = bool(event.get("redirectedRequestId")) and (
+            request["method"] not in SAFE_METHODS or _origin(request["url"]) not in origins)
+        if stop:
+            refused(request["method"], request["url"])
+        try:
+            network.send("Fetch.failRequest" if stop else "Fetch.continueRequest",
+                         {"requestId": event["requestId"], **({"errorReason": "BlockedByClient"} if stop else {})})
+        except Exception:                 # the page went away with its request: nothing is left to continue
+            pass
+
+    network.on("Fetch.requestPaused", paused)
+    network.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
 
 
 def _write_stop(writes: list, index: int) -> str | None:

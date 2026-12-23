@@ -16,7 +16,7 @@ frame, while that step runs, whose body carries exactly ``fields`` with those va
 ``page_fields`` names it (a CSRF token), and its name is reported. The page is untrusted: if it changed a price, added
 a field or posts elsewhere, the request is refused inside the browser and nothing is sent. Every other write is
 refused as in browser.session. A server's redirect may not re-send the body anywhere, and may not lead to an unsigned
-origin (Playwright's own route never sees a redirect, so a second gate reads the browser's network layer).
+origin (greg/computer.py ``_guard_redirects``).
 
 A credential is a handle bound to its site by name, ``web:<host>/<name>`` (``greg secret set``). It is released only
 when the approved act names it, only for that host, only inside the approved request's body, never in a URL, and its
@@ -205,12 +205,11 @@ class ActGate:
         self.sent, self.request = True, request
         return True
 
-    def watch(self, page, context, origins: set) -> None:
-        """Record the approved request's answer, and refuse a redirect that would re-send the body or leave the signed
-        origins: Playwright continues a redirect without asking its route (measured 2026-12-23: a 307 carried a form,
-        password included, to another port)."""
-        from greg.computer import SAFE_METHODS, _origin
+    def redirect_refused(self, method: str, url: str) -> None:
+        self.redirects_refused.append(f"{method} {self.clean(url)[:200]}")
 
+    def watch(self, page) -> None:
+        """Record the approved request's answer."""
         def answered(response):
             if response.request == self.request:
                 self.answer = response.status
@@ -221,22 +220,6 @@ class ActGate:
 
         page.on("response", answered)
         page.on("requestfailed", failed)
-        network = context.new_cdp_session(page)
-
-        def paused(event):
-            request = event["request"]
-            refuse = bool(event.get("redirectedRequestId")) and (
-                request["method"] not in SAFE_METHODS or _origin(request["url"]) not in origins)
-            if refuse:
-                self.redirects_refused.append(f"{request['method']} {self.clean(request['url'])[:200]}")
-            try:
-                network.send("Fetch.failRequest" if refuse else "Fetch.continueRequest",
-                             {"requestId": event["requestId"], **({"errorReason": "BlockedByClient"} if refuse else {})})
-            except Exception:                 # the page went away with its request: nothing is left to continue
-                pass
-
-        network.on("Fetch.requestPaused", paused)
-        network.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
 
     def settle(self, page, timeout_ms: int) -> None:
         """Wait for the approved request to leave and be answered, at most ``timeout_ms``."""

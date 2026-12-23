@@ -496,7 +496,6 @@ MUTANTS = [
  ('the ask tells the founder a metered "not executed" books nothing', 'greg/missions.py',
   'return recommendation, {answer: booking["cost_usd"] for answer, booking in books.items()}',
   'return recommendation, {answer: booking["cost_usd"] * (answer == "reconcile_executed") for answer, booking in books.items()}',
-  'return recommendation, {**{a: b["cost_usd"] for a, b in books.items()}, "reconcile_not_executed": 0.0}',
   'test_an_interrupted_paid_worker_reconciled_not_executed_books_its_cap_and_the_budget_bounds_a_rerun',
   RECONCILIATION),
  ('a not-executed booking is not folded into spend', 'greg/missions.py',
@@ -620,6 +619,10 @@ MUTANTS = [
 
 def main():
     bad = 0
+    malformed = [m[0] for m in MUTANTS if len(m) not in (5, 6) or not m[4].startswith('test_')]   # two merged entries, say
+    if malformed:
+        print('MALFORMED', malformed)
+        return 1
     with tempfile.TemporaryDirectory(prefix='greg-residual-mutants-') as temp:
         repo = Path(temp) / 'repo'
         shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns('.git', '__pycache__', '.pytest_cache'))

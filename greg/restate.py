@@ -1381,7 +1381,10 @@ def route(text: str, ctx, complete, read) -> dict | None:
         except (MissionError, ValueError, TypeError, KeyError, IndexError, RecursionError):
             break
         if proposal is not None and proposal["status"] == "PROPOSED" and proposal["origin"] == KINDS[kind]:
-            return ask("GREG read your request.", sentences, kind)       # never a mission yet: no check without a model can tell that nothing he said is missing
+            asked = ask("GREG read your request.", sentences, kind)      # never a mission yet: no check without a model can tell that nothing he said is missing
+            if "reading" not in asked:
+                asked["questions"] = [f"GREG read your request as: {' '.join(sentences)} It cannot take exactly that. Ask again in other words."]
+            return asked
         if proposal is not None and proposal["status"] == "NEEDS_INPUT" and proposal["origin"] == KINDS[kind] and kind in (
                 "check_file", "word_limit", "file_search", "repositories"):
             return proposal                             # the sentence was read; what is missing is on this computer

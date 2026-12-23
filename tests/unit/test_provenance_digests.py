@@ -669,9 +669,9 @@ def test_the_default_rule_scan_reads_the_expression_not_the_name():
         "m.py::<module>": 1}
     assert _default_rule_sites_in(OTHER_RULES, "m.py") == {}
     # not vacuous on the tree: the 17 sites of 2026-12-01 (16 before cortex/evaluation/ was read), one sha256 object
-    # each, two of them already in KEPT by name
+    # each, two of them already in KEPT by name; plus #404's two, in a tree a completed measurement pins
     assert dict(_default_rule_sites()) == {site: n for site, (n, _) in DEFAULT_RULE_KEPT.items()}
-    assert len(DEFAULT_RULE_KEPT) == 17 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
+    assert len(DEFAULT_RULE_KEPT) == 19 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
     assert {"greg/cognition/genomes/search.py::_digest", "greg/cognition/genomes/solvers_d.py::_digest"} <= set(KEPT)
 
 

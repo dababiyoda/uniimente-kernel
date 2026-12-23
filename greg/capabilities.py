@@ -287,6 +287,7 @@ class InvocationContext:
     mission_id: str = ""
     authority_ref: str = ""
     grant_id: str = ""
+    grant_expires_at: str = ""            # the single-action grant's expiry: the end of a worker's lease
     policy_version: str = ""
     stop_check: object | None = None
     capability_registry: object | None = None  # read-only view for consequence-inert solver eligibility

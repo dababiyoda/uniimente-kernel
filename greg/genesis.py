@@ -1967,7 +1967,7 @@ class Genesis:
                                                    "required (the founder may re-attach it)", manifest.capability_id)
             return False
         prior = self._recorded_qualification(deficit_id, manifest.capability_id)
-        if prior is not None:
+        if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):
             refusal = None if prior["passed"] else recombine.integration_refusal(prior.get("report"), earlier=True)
             verdict = "qualified" if prior["passed"] else "failed qualification"
             self._route(deficit_id, "constructed", refusal or f"{verdict} earlier on this deficit (recorded; not re-run)",
@@ -1981,14 +1981,24 @@ class Genesis:
                 self._route(deficit_id, "constructed", f"not evaluated: host outage ({str(exc)[:200]})",
                             manifest.capability_id)
             raise
+        # Qualified on this deficit but never registered (the body stopped between the two journal writes): the
+        # record does not name the engine it ran through, so the construction is qualified again through the engine
+        # attached now, and that run is kept as its own evidence beside the first.
+        requalified = prior is not None
+        runs = sum(1 for e in self.journal.replay("genesis.verified")
+                   if e.payload["deficit_id"] == deficit_id and e.payload["capability_id"] == manifest.capability_id)
         self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
                                                  "passed": passed, "report": report,
                                                  "mechanism": [r.card | {"reduction_id": r.reduction_id}
                                                                for r in path],
                                                  "verifier": "frozen brute-force oracle of the constructed function "
                                                              "and GREG's problem-level certificate, independent of "
-                                                             "the engine"},
-                            key=[deficit_id, manifest.capability_id, manifest.provenance["chain_digest"]])
+                                                             "the engine",
+                                                 **({"requalified": "qualified earlier on this deficit, never "
+                                                                    "registered; run again through engine "
+                                                                    + engine.digest()} if requalified else {})},
+                            key=[deficit_id, manifest.capability_id, manifest.provenance["chain_digest"],
+                                 *(["requalified", runs] if requalified else [])])
         if not passed:
             self._route(deficit_id, "constructed", "failed qualification"
                         if (refusal := recombine.integration_refusal(report)) is None else refusal,

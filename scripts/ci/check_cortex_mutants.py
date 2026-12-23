@@ -286,6 +286,22 @@ RECOVERY_MUTANTS = [
      '            if False:\n                self._route(deficit_id, "installed_package"'),
 ]
 
+# 2026-12-15 (review of #381): a kill inside the Genesis search a compile action's receipt started is resumed on
+# restart, not escalated to the founder as NO_STRATEGY; an unregistered construction is qualified again and kept.
+POST_ACTION_RESUME_TESTS = ["tests/unit/test_greg_post_action_genesis_resume.py"]
+POST_ACTION_RESUME_MUTANTS = [
+    ("an action's interrupted Genesis search is not resumed on restart", "greg/missions.py",
+     "resumed = self._resume_interrupted_deficit(m, now)", "resumed = None"),
+    ("an engine's resolved deficit counts as the function's own", "greg/missions.py",
+     'opened.get(p.get("deficit_id")) == function):', "True):"),
+    ("a construction qualified before a kill is skipped on restart, never registered", "greg/genesis.py",
+     'if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):\n'
+     '            refusal = None',
+     'if prior is not None:\n            refusal = None'),
+    ("a re-qualification reuses the first run's identity", "greg/genesis.py",
+     '*(["requalified", runs] if requalified else [])])', '])'),
+]
+
 # 2026-10-14 installed-body merge: appends verify only new history (e2440a6); a Gate commit verifies all of it.
 COMMIT_CHAIN_TESTS = ["tests/unit/test_consequence_gate.py", "tests/unit/test_ledger_incremental_verification.py"]
 COMMIT_CHAIN_MUTANTS = [
@@ -1359,6 +1375,7 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("open-source metabolism", METABOLISM_TESTS, METABOLISM_MUTANTS), ("recombine", RECOMBINE_TESTS, RECOMBINE_MUTANTS),
           ("mind construction", MIND_CONSTRUCTION_TESTS, MIND_CONSTRUCTION_MUTANTS),
           ("recovery", RECOVERY_TESTS, RECOVERY_MUTANTS),
+          ("post-action genesis resume", POST_ACTION_RESUME_TESTS, POST_ACTION_RESUME_MUTANTS),
           ("evidence chain at commit", COMMIT_CHAIN_TESTS, COMMIT_CHAIN_MUTANTS),
           ("dropped-payload ledger", DROPPED_PAYLOAD_TESTS, DROPPED_PAYLOAD_MUTANTS),
           ("capability dividend", DIVIDEND_TESTS, DIVIDEND_MUTANTS),

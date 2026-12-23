@@ -531,3 +531,75 @@ def test_a_dependent_that_already_acted_is_never_silently_cancelled():
     doc = pilots.consequences(decision, name, "CONDITIONAL", deps)
     assert [r["disposition"] for r in doc["dependents"]] == ["reconcile_required", "reconcile_required", "suspended"]
     assert doc["treasury"]["acted_outside_greg_cents"] == 50000 and doc["treasury"]["committed_cents"] == 0
+
+
+# -- transfer to business exports the rule was not written for (greg/pilot_domains.py) --------------------------------
+
+def _export(domain, rows, **extra):
+    return {"kind": "domain.records", "event_id": "export", "domain": domain, "as_of": "2026-06-30", "rows": rows,
+            "fee_cents": 30000, "delivery_cost_cents": 12000, **extra}
+
+
+def _invoice(i, billed):
+    return {"invoice_line": f"I{i}", "ordered_price_cents": 1000, "billed_price_cents": billed, "received": 10,
+            "billed_quantity": 10}
+
+
+NOTHING_SOLVED = {"kind": "incumbent.reconciliation", "event_id": "buyer", "resolved_case_ids": []}
+
+
+def test_an_export_is_proposed_only_once_the_buyer_confirms_the_deciding_cases(tmp_path):
+    """On GREG's mission path: the export alone is a lead, the decision names the two largest cases, one is wrong."""
+    home, key, body_id, data = make_body(tmp_path)
+    packets = data / "invoices"
+    packets.mkdir()
+    rows = [_invoice(1, 1000), _invoice(2, 3000), _invoice(3, 2900), _invoice(4, 2800)]
+    (packets / "01.json").write_text(json.dumps(_export("invoice_discrepancies", rows)))
+    (packets / "02.json").write_text(json.dumps(NOTHING_SOLVED))
+    drop(home, signed(key, body_id, "MISSION", pilot_decision(packets_dir=str(packets), standing=True,
+                                                              preauthorize_delivery=True, cadence_seconds=60)))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        _tick(body, clock, 2)
+        first = json.loads(_decisions(home)[-1].read_text())["decision"]
+        assert first["verdict"] == "CONDITIONAL" and first["economics"]["confirm_next"] == ["I2", "I3"]
+        (packets / "03.json").write_text(json.dumps({"kind": "case.confirmation", "event_id": "clerk-1",
+                                                     "confirmed_case_ids": ["I2"], "refuted_case_ids": ["I3"]}))
+        _tick(body, clock, 2, seconds=90)
+        second = json.loads(_decisions(home)[-1].read_text())["decision"]
+        assert second["verdict"] == "CONDITIONAL" and second["economics"]["confirm_next"] == ["I4"]
+        (packets / "04.json").write_text(json.dumps({"kind": "case.confirmation", "event_id": "clerk-2",
+                                                     "confirmed_case_ids": ["I4"], "refuted_case_ids": []}))
+        _tick(body, clock, 2, seconds=90)
+        last = json.loads(_decisions(home)[-1].read_text())["decision"]
+        assert last["verdict"] == "PROPOSE" and last["economics"]["buyer_net_cents"] == 38000 - 30000
+        assert {e.payload["verdict"] for e in body.journal.replay("mission.appraised")} == {"VERIFIED"}
+
+
+def test_a_gap_without_a_stated_value_is_an_abstention_not_an_estimate():
+    gaps = [{"work_order": f"M{i}", "signed_off": i > 6} for i in range(1, 20)]
+    decision = underwrite([_export("maintenance_documents", gaps), NOTHING_SOLVED])
+    assert decision["verdict"] == "ABSTAIN" and len(decision["economics"]["cases_without_a_value"]) == 6
+    assert decision["economics"]["buyer_benefit_cents"] == 0
+    # with the contract's own penalties in the export it decides, after confirmation like any export
+    priced = [{**g, "contract_penalty_cents": 9000} for g in gaps]
+    assert underwrite([_export("maintenance_documents", priced), NOTHING_SOLVED])["economics"]["confirm_next"] \
+        == ["M1", "M2", "M3", "M4"]
+    # and a fee below our own cost is a walk-away whatever the gaps are worth
+    assert underwrite([_export("maintenance_documents", gaps, fee_cents=9000), NOTHING_SOLVED])["verdict"] == "WALK_AWAY"
+
+
+def test_a_malformed_export_or_a_contradicting_confirmation_is_refused():
+    from greg.pilot_underwriting import UnderwritingError
+    good = _export("invoice_discrepancies", [_invoice(1, 9000)])
+
+    def said(event, yes, no):
+        return {"kind": "case.confirmation", "event_id": event, "confirmed_case_ids": yes, "refuted_case_ids": no}
+
+    for packets in ([{**good, "domain": "horoscopes"}], [{**good, "rows": [{"invoice_line": "I1"}]}],
+                    [{**good, "rows": [{**_invoice(1, 9000), "received": -1}]}],
+                    [good, said("a", ["I9"], [])], [good, said("a", ["I1"], ["I1"])],
+                    [good, said("a", ["I1"], []), said("b", [], ["I1"])]):
+        with pytest.raises(UnderwritingError):
+            underwrite(packets)

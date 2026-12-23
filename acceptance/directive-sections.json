@@ -432,8 +432,7 @@
    "id": "S47-B",
    "title": "Black-start recovery core: read-only obligation inventory and safe shutdown when GREG's runtime cannot start",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 47 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "#335 (greg/black_start.py: integrity, shutdown, credentials to revoke) and the obligation inventory added here; tests/unit/test_greg_black_start.py, tests/integration/test_greg_recovery_scenarios_process.py::test_black_start_environment"
+   "depends_on": []
   },
   {
    "id": "S50-A",
@@ -4003,8 +4002,13 @@
      ],
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "coverage": "partial",
+     "tests_tier": "SANDBOX_VERIFIED",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "The inventory is built (greg/black_start.py). The safe shutdown is not: with a ledger that does not verify, `greg run` exits 1 even when a STOP file is present, so a supervisor restarts it for ever (review of #507; a separate PR fixes it)",
+      "unit": "S47-B"
+     }
     },
     {
      "id": "S47.A5",

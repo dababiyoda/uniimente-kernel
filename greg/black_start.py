@@ -13,8 +13,9 @@ writes nothing inside that home. Over a copy, it:
   as the founder-signed command that would end it (``greg device revoke ... --suspected-compromise``,
   ``greg node revoke``). It holds no key and signs nothing. Founder keys are listed; only the founder rotates them.
 - **Inventories what is still owed.** From verified history only: every mission that has not ended (what it waits on
-  and when its mandate runs out), every action whose outcome is unknown (recorded UNCERTAIN, or begun with no outcome
-  recorded), and every question put to Alfonso or a person that nobody answered. An action with an unknown outcome is
+  and when its mandate runs out), every action whose outcome is unknown (recorded UNCERTAIN, or dispatched by the
+  Gate with no receipt; a free read, or an intent the Gate never dispatched, changed nothing and is not listed), every
+  receipt whose action the mission never recorded, every command file never read, and every question put to Alfonso or a person that nobody answered. An action with an unknown outcome is
   named first, because repeating it blindly on a new machine is the one mistake that cannot be undone. It decides,
   settles and retries nothing.
 - **Notifies Alfonso, by file only.** It writes the notification it would send to ``--out``, which must be outside
@@ -127,7 +128,16 @@ def _credentials(journal: Journal, now: datetime) -> dict:
             "founder_keys_note": "not revoked here: only the founder rotates a founder key (greg founder rotate)"}
 
 
-def _obligations(journal: Journal, now: datetime) -> dict:
+def _free_read(journal: Journal, mission, action_id: str, capability: str) -> bool:
+    """A free read cannot have changed the world or the budget. Anything not shown to be one is listed."""
+    from greg.appraisal import _manifest_before
+    step = next((s for s in (mission.spec["strategies"] if mission else []) if s["action_id"] == action_id), None)
+    manifest = _manifest_before(journal, {}, capability, (1 << 60) + 1)      # as last registered
+    return (step is not None and manifest is not None and manifest.consequence_class == "read_only"
+            and float(step.get("cost_usd", 0.0)) <= 0)
+
+
+def _obligations(journal: Journal, layout: Layout, now: datetime) -> dict:
     """What the body owed when it stopped, read from its own records; nothing here is settled or decided."""
     from greg.missions import TERMINAL, MissionBook
 
@@ -138,10 +148,22 @@ def _obligations(journal: Journal, now: datetime) -> dict:
     unknown = [{"mission_id": mid, "action_id": aid, "capability": row.get("capability"), "why": "recorded UNCERTAIN: "
                 + "; ".join(map(str, row.get("reasons") or ["no reason recorded"]))[:300]}
                for mid, m in sorted(book.missions.items()) for aid, row in sorted(m.uncertain.items())]
-    unknown += [{"mission_id": p["mission_id"], "action_id": p["action_id"], "capability": p.get("capability"),
-                 "why": "begun, and the body recorded no outcome before it stopped"}
-                for p in (e.payload for e in journal.replay("mission.dispatching"))
-                if (p["mission_id"], p["action_id"], p["attempt"]) not in recorded]
+    unrecorded = []
+    for p in (e.payload for e in journal.replay("mission.dispatching")):
+        mid, aid = p["mission_id"], p["action_id"]
+        if (mid, aid, p["attempt"]) in recorded:
+            continue
+        # The engine's own rule on restart (MissionEngine._recover_dispatch), from the Gate's own record.
+        claims = journal.ledger.select("grant_dispatch", proposal_id=p["proposal_id"])
+        if not claims:
+            continue                 # the Gate never dispatched it: nothing happened
+        row = {"mission_id": mid, "action_id": aid, "capability": p.get("capability")}
+        receipts = journal.ledger.select("receipt", grant_id=claims[-1].payload.get("grant_id"))
+        if receipts:
+            unrecorded.append({**row, "receipt": receipts[-1].hash,
+                               "result": (receipts[-1].payload.get("result") or {}).get("result_class")})
+        elif not _free_read(journal, book.missions.get(mid), aid, p.get("capability")):
+            unknown.append({**row, "why": "the Gate dispatched it, and the body stopped before any outcome was recorded"})
 
     def waits_on(blocker: dict):       # the question's own kind where the mission waits on one, else the blocker's
         return (book.requests.get(blocker.get("request_id")) or {}).get("kind") or blocker.get("type")
@@ -150,9 +172,10 @@ def _obligations(journal: Journal, now: datetime) -> dict:
                  "horizon": m.cone.horizon,
                  "mandate_expired": datetime.fromisoformat(m.cone.horizon.replace("Z", "+00:00")) <= now}
                 for mid, m in sorted(book.missions.items()) if m.status not in TERMINAL]
-    return {"unknown_outcomes": unknown, "missions": missions,
+    return {"unknown_outcomes": unknown, "receipts_not_recorded": unrecorded, "missions": missions,
             "questions": [{"request_id": r["request_id"], "mission_id": r.get("mission_id"), "kind": r.get("kind"),
                            "asks": r.get("recommendation"), "created_at": r.get("created_at")} for r in open_asks],
+            "commands_not_read": sorted(p.name for p in layout.inbox.glob("*.json")),    # signatures not checked here
             "settled": False,
             "why": "read from the body's own history; GREG settles these when it runs again from a tested restore. "
                    "Check each unknown outcome in the world before anything repeats it"}
@@ -182,7 +205,10 @@ def assess(home: str | Path, *, now: datetime | None = None) -> dict:
         journal = Journal(EventSpine(ledger), actor="spiffe://uniimente.internal/greg/black-start")
         report["shutdown"] = _shutdown(journal, layout, heartbeat)
         report["credentials"] = _credentials(journal, now)
-        report["obligations"] = _obligations(journal, now)
+        try:
+            report["obligations"] = _obligations(journal, layout, now)
+        except Exception as exc:       # one record it cannot fold must not cost the shutdown state or the revocations
+            report["obligations"] = {"unavailable": f"{type(exc).__name__}: {exc}"[:300]}
     finally:
         ledger.close()
     report["outcome"] = (ESCALATE if not verified
@@ -208,13 +234,18 @@ def notification(report: dict) -> dict:
         lines.append(f"Credentials still standing: {n_dev} device delegation(s) and {n_node} node enrollment(s). "
                      "Each is listed with the command you would sign to revoke it; nothing was revoked.")
     owed = report.get("obligations")
-    if owed is not None:
+    if owed is not None and "unavailable" in owed:
+        lines.append(f"What it still owed could NOT be read ({owed['unavailable']}). Treat every action it had under "
+                     "way as possibly done, and read the ledger before anything runs again.")
+    elif owed is not None:
         unknown = owed["unknown_outcomes"]
         lines.append(f"Still owed: {len(owed['missions'])} unfinished mission(s) and {len(owed['questions'])} unanswered "
                      f"question(s)." + (f" {len(unknown)} action(s) may or may not have happened; check them before "
                                         "anything repeats them: " + ", ".join(f"{u['mission_id']} {u['action_id']}"
                                                                               for u in unknown[:10]) + "."
-                                        if unknown else " No action has an unknown outcome."))
+                                        if unknown else " No action has an unknown outcome.")
+                     + (f" {len(owed['commands_not_read'])} command file(s) in its inbox were never read."
+                        if owed["commands_not_read"] else ""))
     return {"to": "Alfonso (founder)", "subject": f"GREG black start: {report['outcome']}",
             "text": " ".join(lines), "report": report, "reality_status": NOT_SENT}
 

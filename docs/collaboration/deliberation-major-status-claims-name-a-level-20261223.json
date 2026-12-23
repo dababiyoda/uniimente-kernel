@@ -1,0 +1,234 @@
+{
+ "decision_id": "MAJOR-STATUS-CLAIMS-NAME-A-LEVEL-WU13-20261223",
+ "title": "A major status claim that names no evidence level fails the claim guard",
+ "problem": "Directive section 56: every major status claim must identify its strongest truthful evidence level. On #196 4227a8ac acceptance/claims.py refuses a claim above its evidence, but says nothing about a claim with no level: 37 of 51 COMPLETE Foundry systems named none, two path horizons named none, and the path's evidence_status vocabulary was not on the ladder (S1.A2, S56.A1).",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md sections 1 and 56, asks S1.A2 and S56.A1",
+  "acceptance/directive-sections.json gap-map unit WU-13"
+ ],
+ "baseline": "acceptance/claims.py checks inflation only; foundry/completion.py checks evidence_tier only when a row has one",
+ "alternatives": [
+  {
+   "name": "Require a level in the two status registers (selected)",
+   "description": "claims.py adds an unlevelled rule for foundry/completion.yaml and greg/path.json and puts evidence_status on the crosswalk.",
+   "advantages": [
+    "One guard and one ladder for every vocabulary"
+   ],
+   "disadvantages": [
+    "Two registers are named; a new register must be added by hand"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Require it in foundry/completion.py",
+   "description": "The Foundry audit refuses a COMPLETE row without a tier.",
+   "advantages": [
+    "Closest to the data"
+   ],
+   "disadvantages": [
+    "A second owner of the ladder rule, and the path stays unread"
+   ],
+   "revival_evidence": "The two registers move apart"
+  },
+  {
+   "name": "Require a level on every status field in the repository",
+   "description": "Any status string must name a level.",
+   "advantages": [
+    "Widest"
+   ],
+   "disadvantages": [
+    "Most status fields are workflow states, not evidence claims; thousands of false failures"
+   ],
+   "revival_evidence": "A typed evidence-claim field across records"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A reader can take COMPLETE for more than it shows.",
+  "advantages": [
+   "No data edits"
+  ],
+  "disadvantages": [
+   "Section 56 stays unmet for 39 claims"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "COMPLETE now always says complete at what level.",
+   "material_concerns": [
+    "The label must not read as whole-machine completion"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "foundry/completion.yaml"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The rule lives with the crosswalk it reads.",
+   "material_concerns": [
+    "Vocabularies stay read from their owners, never retyped"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/claims.py PATH_CROSSWALK"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked with a wrong tier, a COMPLETE alternate, an unknown status and an empty reality.",
+   "material_concerns": [
+    "A denied level must still count as naming one"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_reality_claims.py::test_a_major_status_claim_that_names_no_level_fails"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "37 one-line additions, no other field changed.",
+   "material_concerns": [
+    "Open PRs that edit those rows may conflict on one line"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "foundry/completion.yaml"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Every added level is the lowest its evidence shows.",
+   "material_concerns": [
+    "UNIT_VERIFIED may understate rows whose tests reach further"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_reality_claims.py::test_the_repository_claims_stay_within_their_evidence"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The rule finds the real gaps",
+   "finding": "37 COMPLETE rows and 2 horizons on 4227a8ac; 0 after",
+   "reference": "tests/unit/test_reality_claims.py::test_the_repository_claims_stay_within_their_evidence",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "A named level is a true level",
+   "finding": "The guard checks that a level is named and under its ceiling, not that the evidence proves it",
+   "reference": "acceptance/claims.py",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Every Foundry completion and path status says at what evidence level it holds.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "COMPLETE cannot be read as more than unit evidence by default",
+    "amplified_value": "Reports built on these registers inherit the level"
+   },
+   {
+    "id": "A2",
+    "statement": "One ladder now covers the path's statuses",
+    "amplified_value": "A new status word fails until it is placed"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "UNIT_VERIFIED may understate some rows",
+    "severity": "low",
+    "response_type": "governance",
+    "redesigned_response": "The file's header says a row whose tests reach further raises it and cites them"
+   }
+  ],
+  "selected_design": "acceptance/claims.py unlevelled and PATH_CROSSWALK; evidence_tier on 37 rows of foundry/completion.yaml; two horizon texts in greg/path.json",
+  "comparisons": {
+   "baseline": "Inflation only",
+   "do_nothing": "39 unlabelled claims",
+   "simplest_viable_alternative": "Require it in foundry/completion.py",
+   "strongest_competing_architecture": "Require a level on every status field",
+   "reversible_experiment": "Revert the commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Require it in foundry/completion.py",
+    "rejection_reason": "A second owner of the ladder rule, and the path stays unread",
+    "revival_evidence": "The two registers move apart"
+   },
+   {
+    "name": "Require a level on every status field in the repository",
+    "rejection_reason": "Most status fields are workflow states, not evidence claims; thousands of false failures",
+    "revival_evidence": "A typed evidence-claim field across records"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for a level that is named but false, rows hidden in alternates, and over-reach into workflow states.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A row could name any level to pass",
+    "strengthening_response": "The existing ceiling rule still refuses one above what tests establish"
+   },
+   {
+    "id": "W2",
+    "category": "bureaucracy",
+    "statement": "Every status field could start needing a label",
+    "strengthening_response": "Only the two registers of major status claims are read"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A named level may be wrong within the test ceiling",
+    "mitigation": "A reviewer reads the cited tests",
+    "owner": "the #196 integrator",
+    "review_trigger": "A row found to claim above its tests"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "The file's header says a row whose tests reach further raises it and cites them",
+    "review_trigger": "A third status register is added"
+   }
+  ],
+  "final_design": "acceptance/claims.py unlevelled and PATH_CROSSWALK; evidence_tier on 37 rows of foundry/completion.yaml; two horizon texts in greg/path.json",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None beyond the 39 labels in this commit.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; the labels are inert data"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The rule fails a file that is not one of the two registers",
+  "A level is raised without a cited test"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "A third status register is added"
+}

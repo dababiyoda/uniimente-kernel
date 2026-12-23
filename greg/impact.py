@@ -9,12 +9,14 @@ causal authority). Diffusion over the dependency graph would give every descenda
 its distance from the change; the graph-diffusion genome was REJECTED at admission v5. Every edge here already carries
 its exact value, so the change is followed exactly instead:
 
-1. the corrected reading replaces the one the claim rested on;
+1. the corrected reading replaces the one the claim rested on. It must have asked the same question (same tool, same
+   signed parameters) of the source as it is now. All open causes are applied together, because two changes can flip
+   a claim that neither flips alone;
 2. a dependent action's inputs are rebuilt from the signed mission spec and the values its record bound. The rebuild
    counts only if it reproduces the digest recorded for every bound value; otherwise the action is UNSIZED;
 3. if no input changes, neither does the action, and the chain stops there. If one does, a pure computation
-   (``cognition.solve``) runs twice through the same entry, on the old inputs and on the new, so a difference comes from
-   the premise and not from a method that has changed since;
+   (``cognition.solve``) runs twice through the same entry, on the old inputs and on the new. The old run must give the
+   retained answer again: otherwise the method has changed since, and the action is UNSIZED;
 4. its new output feeds the next action, and every signed check is judged again on the new output.
 
 A result this cannot recompute (an action on the world, a model call, a withdrawn source, a value the receipt did not
@@ -40,6 +42,14 @@ MAX_RUNS = 32                              # solver runs for one cause; what is 
 MAX_CHANGES = 20                           # changed values listed for one action (the largest change is always kept)
 VOLATILE = ("latency", "compute_cost", "problem_id", "input_digest")      # differ between two runs of one question
 ORDER = {"FLIPPED": 0, "UNSIZED": 1, "MOVED": 2, "UNCHANGED": 3}
+
+
+def _references(value) -> list[dict]:
+    """Every ``$from_action`` reference in signed parameters."""
+    if isinstance(value, dict) and set(value) == {"$from_action"}:
+        return [value["$from_action"]]
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return [r for v in items for r in _references(v)]
 
 
 class Unsized(ValueError):
@@ -89,8 +99,9 @@ def _answer(output):
 
 
 class Assessment:
-    def __init__(self, journal, cause: dict, solve):
-        self.journal, self.ledger, self.cause, self.solve = journal, journal.ledger, cause, solve
+    def __init__(self, journal, causes: list[dict], all_open: list[dict], solve):
+        self.journal, self.ledger, self.solve = journal, journal.ledger, solve
+        self.causes, self.all_open = causes, all_open
         self.index = corrections.Index(journal)
         self.new = {}                                  # receipt -> its output with the corrected premise
         self.unsized = {}                              # receipt -> why nothing can be said about its new output
@@ -172,9 +183,9 @@ class Assessment:
             raise Unsized("the recomputed answer failed its own verification")
         return out
 
-    def action(self, payload: dict) -> dict:
+    def action(self, payload: dict, seq: int) -> dict:
         node = {"action_id": payload["action_id"], "mission_id": payload["mission_id"], "receipt": payload["receipt"],
-                "capability": payload.get("capability")}
+                "capability": payload.get("capability"), "seq": seq}
         try:
             strategy = self._strategy(payload["mission_id"], payload["action_id"])
             capability = payload.get("capability") or strategy.get("capability")
@@ -186,38 +197,39 @@ class Assessment:
                 return {**node, "effect": "UNCHANGED", "why": "the corrected premise does not change its inputs"}
             if capability not in RECOMPUTABLE:
                 raise Unsized(f"{capability} acts on or reads the world; it is not run again here")
-            old, new = self._run(before), self._run(after)
+            old = self._run(before)
+            retained = self._output(payload["receipt"])
+            if not isinstance(retained, dict) or difference(retained.get("output"), old.get("output"))["changed"]:
+                raise Unsized("the method no longer gives the retained answer on the old inputs, so it cannot say what "
+                              "the premise changes")
+            new = self._run(after)
         except Unsized as exc:
             self.unsized[payload["receipt"]] = str(exc)[:300]
             return {**node, "effect": "UNSIZED", "why": str(exc)[:300]}
         self.new[payload["receipt"]] = new
         change = difference(_answer(old).get("output"), _answer(new).get("output"))
-        retained = self._output(payload["receipt"])
         return {**node, "effect": "MOVED" if change["changed"] else "UNCHANGED", "answer": change,
-                "method": {"before": old.get("method"), "after": new.get("method")},
-                # False: the method answers the old question differently today; the change above is still like for like
-                "retained_answer_reproduced": isinstance(retained, dict)
-                and not difference(retained.get("output"), old.get("output"))["changed"]}
+                "method": {"before": old.get("method"), "after": new.get("method")}}
 
     # -- a check that reads a recomputed action -------------------------------------------------------------------
     def _reread(self, reading: dict, sensor: dict, acted: list[dict]):
         """The check's output with the corrected premise, or None when it does not depend on one. Raises Unsized."""
         capability, params = sensor.get("capability"), sensor.get("params") or {}
-        refs = [params] if capability == "pipeline.inspect" else []
-
-        def collect(value):
-            if isinstance(value, dict) and set(value) == {"$from_action"}:
-                refs.append(value["$from_action"])
-            elif isinstance(value, (dict, list)):
-                for v in value.values() if isinstance(value, dict) else value:
-                    collect(v)
-        collect(params)
-        moved = {a["action_id"]: a for a in acted if a["effect"] != "UNCHANGED"}
+        refs = [params] if capability == "pipeline.inspect" else _references(params)
+        before = [a for a in acted if a["seq"] < reading["seq"]]         # a later one changed nothing it read
+        # by inputs, not by answer: a check may read a part of the receipt that moves while the answer does not
+        touched = {a["action_id"] for a in before if a["effect"] == "UNSIZED" or a["inputs"]["changed"]}
+        used = {r["action_id"] for r in refs} & touched
         if capability not in RECOMPUTABLE + ("pipeline.inspect",):
-            if not moved:
-                return None
-            raise Unsized(f"{capability} read the world after {sorted(moved)[0]} acted on the old premise")
-        if not {r["action_id"] for r in refs} & set(moved):
+            if used:
+                raise Unsized(f"what {capability} was asked depends on {sorted(used)[0]}, whose result changes")
+            # a pure computation does not touch the world, so only the other actions can have changed what it read
+            world = sorted(a["action_id"] for a in before
+                           if a["effect"] == "UNSIZED" and a["capability"] not in RECOMPUTABLE)
+            if world:
+                raise Unsized(f"{capability} read the world after {world[0]} acted on the old premise")
+            return None
+        if not used:
             return None
         latest = {}
         for e, seq in self.index.actions:
@@ -268,50 +280,80 @@ class Assessment:
             effect = "MOVED" if any(r["reading"]["changed"] for r in rows) else "UNCHANGED"
         return {**claim, "effect": effect, "checks": rows, **({"unsized": unsized} if unsized else {})}
 
-    def report(self) -> dict:
-        c = self.cause
-        root, trigger = c["root"]["receipt"], c["trigger"]
-        try:
-            if trigger.get("kind") != "reading":
-                raise Unsized(f"{c['class']} says the reading no longer counts, not what the right value is")
-            first = self.index.by_receipt[trigger["receipt"]]
-            source = (first["source"] or {}).get("key")           # the source may have moved again since the cause
-            later = [r for r in self.index.readings if source and (r["source"] or {}).get("key") == source
-                     and r["capability"] == c["root"]["capability"] and r["seq"] >= first["seq"]
-                     and not r["inconclusive"] and not r["source"]["server_error"]] or [first]
-            later = later[-1]
-            if (later["source"] or {}).get("absent"):
-                raise Unsized("the source is gone; there is no corrected value")
-            if later["inconclusive"]:
-                raise Unsized("the later reading decided nothing")
-            corrected = self._output(later["receipt"])
-            self.new.update({r: corrected for r in self.index.same_reading(root)})
-        except Unsized as exc:
-            self.unsized.update({r: str(exc) for r in self.index.same_reading(root)})
-        affected = self.index.descendants(c)
-        events = {e.event_id: e.payload for e, _ in sorted(self.index.actions, key=lambda x: x[1])}
-        rows = {a["event_id"] for a in affected["actions"]}
-        actions = [self.action(p) for i, p in events.items() if i in rows]      # ledger order: inputs first
-        claims = [self.claim(x, [a for a in actions if a["mission_id"] == x["mission_id"]])
-                  for x in affected["claims"]]
+    def _corrected(self, cause: dict, impugned: set) -> str:
+        """The latest reading that asked the claim's question of the source as it is now. Raises Unsized."""
+        root, trigger = self.index.by_receipt[cause["root"]["receipt"]], cause["trigger"]
+        if trigger.get("kind") != "reading":
+            raise Unsized(f"{cause['class']} says the reading no longer counts, not what the right value is")
+        first = self.index.by_receipt[trigger["receipt"]]
+        key = (first["source"] or {}).get("key")
+        later = [r for r in self.index.readings if key and (r["source"] or {}).get("key") == key
+                 and r["seq"] >= first["seq"] and not r["inconclusive"] and not r["source"]["server_error"]] or [first]
+        now = later[-1]
+        if (now["source"] or {}).get("absent"):
+            raise Unsized("the source is gone; there is no corrected value")
+        if now["inconclusive"]:
+            raise Unsized("the later reading decided nothing")
+        # Another tool, or the same tool asked something else (a different phrase), does not answer this question.
+        # Neither does a reading from before the source moved again.
+        question = self._question(root)
+        same = [r for r in later if question is not None and self._question(r) == question
+                and r["source"]["digest"] == now["source"]["digest"] and r["receipt"] not in impugned]
+        if not same:
+            raise Unsized("no later reading asked the same question of the source as it is now")
+        return same[-1]["receipt"]
 
-        def key(row):
+    def _question(self, reading: dict):
+        """(capability, signed sensor parameters), or None when the parameters came from another action's output."""
+        checks = [c for c in (self.index.specs.get(reading["mission_id"]) or {}).get("success_checks", [])
+                  if c["check_id"] == reading["check_id"]]
+        params = (checks[0].get("sensor") or {}).get("params") or {} if len(checks) == 1 else None
+        return None if params is None or _references(params) else (reading["capability"], sha256_json(params))
+
+    def report(self) -> dict:
+        impugned = {r for c in self.all_open if c["trigger"].get("kind") != "reading"
+                    for r in self.index.same_reading(c["root"]["receipt"])}
+        premises, affected = [], [self.index.descendants(c) for c in self.causes]
+        for c in self.causes:
+            root = c["root"]["receipt"]
+            row = {"cause_id": c["cause_id"], "class": c["class"], "why": c["why"]}
+            try:
+                corrected = self._output(self._corrected(c, impugned))
+                self.new.update({r: corrected for r in self.index.same_reading(root)})
+                premises.append({**row, "premise": difference(self._output(root), corrected)})
+            except Unsized as exc:
+                self.unsized.update({r: str(exc) for r in self.index.same_reading(root)})
+                premises.append({**row, "no_corrected_value": str(exc)})
+
+        def union(kind, key):
+            return list({x[key]: x for a in affected for x in a[kind]}.values())
+        touched = {a["event_id"]: a for a in union("actions", "event_id")}
+        actions = [self.action(e.payload, seq) for e, seq in sorted(self.index.actions, key=lambda x: x[1])
+                   if e.event_id in touched]                                     # ledger order: inputs first
+        claims = [self.claim(x, [a for a in actions if a["mission_id"] == x["mission_id"]])
+                  for x in union("claims", "claim")]
+
+        def order(row):
             moved = [row.get("answer") or {}] + [r["reading"] for r in row.get("checks", [])]
             size = [d.get("largest_relative") or 0.0 for d in moved]
             return ORDER[row["effect"]], -max(size), row.get("claim") or row["receipt"]
-        claims.sort(key=key)
+        claims.sort(key=order)
         effect_of = {a["receipt"]: a["effect"] for a in actions}
-        scope = {a["scope_digest"]: a["receipt"] for a in affected["actions"] if a.get("scope_digest")}
+        scope = {a["scope_digest"]: a["receipt"] for a in touched.values() if a.get("scope_digest")}
         approved = {e.payload["request_id"]: e.payload.get("scope_digest")
                     for e in self.journal.replay("decision.requested")}
         decisions = [{**d, "approved_action_effect": effect_of.get(scope.get(approved.get(d["request_id"])))}
-                     for d in affected["decisions"]]
-        return {"cause_id": c["cause_id"], "class": c["class"], "why": c["why"], "corrected_value_known": root in self.new,
-                **({"no_corrected_value": self.unsized[root]} if root in self.unsized else
-                   {"premise": difference(self._output(root), self.new[root])}),
-                "claims": claims, "actions": sorted(actions, key=key), "decisions": decisions,
+                     for d in union("decisions", "request_id")]
+        mine = {c["cause_id"] for c in self.causes}
+        others = [c["cause_id"] for c in self.all_open if c["cause_id"] not in mine
+                  and {x["claim"] for x in self.index.descendants(c)["claims"]} & {x["claim"] for x in claims}]
+        return {"causes": premises, "claims": claims, "actions": sorted(actions, key=order), "decisions": decisions,
                 "counts": {k: sum(x["effect"] == k for x in claims) for k in ORDER}, "recomputations": self.runs,
-                "unaffected_claims": affected["unaffected_claims"], "recorded": False, "authority_created": False}
+                # set only when one cause was asked for: these open causes touch the same claims and are left out, so
+                # an effect here may differ from the effect of everything that is open
+                **({"left_out_causes_on_these_claims": others} if others else {}),
+                "unaffected_claims": len(self.index.claims) - len(claims), "recorded": False,
+                "authority_created": False}
 
 
 def _solver(journal):
@@ -321,13 +363,17 @@ def _solver(journal):
     return lambda params: reason(copy.deepcopy(params), registry=registry, journal=journal, trusted_clock=True)
 
 
-def assess(journal, *, cause_id: str | None = None, solve=None) -> list[dict]:
-    """One report per open cause (or the one named), the ones that flip a claim first."""
-    requalified = {e.payload["cause_id"]: e.payload for e in journal.replay("evidence.requalified")}
+class UnknownCause(LookupError):
+    """No evidence correction has this id."""
+
+
+def assess(journal, *, cause_id: str | None = None, solve=None) -> dict:
+    """What every open cause does to the results that rest on it, all applied together: two changes can flip a claim
+    that neither flips alone. ``cause_id`` asks about one cause (open or requalified) by itself."""
+    requalified = {e.payload["cause_id"] for e in journal.replay("evidence.requalified")}
     recorded = [e.payload for e in journal.replay("evidence.invalidated")]
-    chosen = [c for c in recorded if (c["cause_id"] == cause_id if cause_id else c["cause_id"] not in requalified)]
+    still_open = [c for c in recorded if c["cause_id"] not in requalified]
+    chosen = [c for c in recorded if c["cause_id"] == cause_id] if cause_id else still_open
     if cause_id and not chosen:
-        raise KeyError(cause_id)
-    solve = solve or _solver(journal)
-    reports = [{**Assessment(journal, c, solve).report(), "requalified": c["cause_id"] in requalified} for c in chosen]
-    return sorted(reports, key=lambda r: (min((ORDER[x["effect"]] for x in r["claims"]), default=9), r["cause_id"]))
+        raise UnknownCause(cause_id)
+    return Assessment(journal, chosen, still_open, solve or _solver(journal)).report()

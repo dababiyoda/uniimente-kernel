@@ -336,10 +336,12 @@ BANDIT = {"arm_priors": [[1.0, 1.0], [1.0, 2.0]], "horizon": 10}
 
 def _evidence(wins, losses, *, version="1.0.0", status="DEFAULT_FOR_GEOMETRY"):
     evidence = copy.deepcopy(compiler.evidence_index())
-    base = {"status": "DEFAULT_FOR_GEOMETRY", "evidence": "test", "history": [], "code": None}
+    base = {"status": "DEFAULT_FOR_GEOMETRY", "evidence": "test", "history": [], "code": None,
+            "competitor": ITEMS[DP].genome.competitor}
     evidence["genomes"][DP] = {**base, "status": status, "version": version, "median_seconds": 0.5,
                                "subregions_vs_competitor": {"two_arms": {"n": 30, "wins": wins, "losses": losses,
-                                                                         "ties": 30 - wins - losses, "p_better": sign_test(wins, losses),
+                                                                         "ties": 30 - wins - losses,
+                                                                         "p_better": sign_test(wins, losses),
                                                                          "p_worse": sign_test(losses, wins)}}}
     evidence["genomes"][ail.FAMILY] = {**base, "version": "1.0.1", "median_seconds": 0.01}
     return evidence
@@ -364,6 +366,16 @@ def test_without_a_significant_current_win_latency_still_decides(evidence):
     order, rows = _order(_evidence(**evidence))
     assert not any(r.get("outranked_by") for r in rows)
     assert order[0] == ail.FAMILY
+
+
+def test_a_run_against_another_competitor_or_a_loss_in_this_subregion_ranks_nothing():
+    other = _evidence(30, 0)
+    other["genomes"][DP]["competitor"] = "something else"
+    lost_here = _evidence(0, 15)                                   # two arms, as this request; it wins elsewhere
+    lost_here["genomes"][DP]["subregions_vs_competitor"]["three_arms"] = {
+        "n": 40, "wins": 40, "losses": 0, "ties": 0, "p_better": 0.0, "p_worse": 1.0}
+    for evidence in (other, lost_here):
+        assert not any(r.get("outranked_by") for r in _order(evidence)[1])
 
 
 def test_the_beaten_genome_at_another_version_was_not_measured(monkeypatch):

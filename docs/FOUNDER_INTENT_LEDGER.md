@@ -28,12 +28,12 @@
   - `meta_active_inference_probe` 1.0.0: the next action when options share a hidden cause, 21-9 against
     information-directed sampling and 27-3 against itself without the information term.
   - `meta_active_inference_learning` 1.0.1: re-admitted, 28-1-1.
-  - **Negatives:** the probe rule loses to knowledge gradient with few pulls left (2-7); a confident wrong prior costs
+  - **Negatives:** the probe rule trails knowledge gradient with few pulls left (2-7, not significant); a confident wrong prior costs
     the index all ten problems against Bayes-UCB; the router between methods is NO_LIFT (29-25, 240 problems).
   - 68 of 90 genomes are admitted. None is attached.
 - Premise change ([`greg/impact.py`](../greg/impact.py), `greg cognition impact`): when a later record contradicts a
-  reading, GREG redoes the dependent computations with the corrected value and says which signed claims flip. A result
-  it cannot recompute is UNSIZED, never zero. It uses no diffusion score: that genome was REJECTED at v5. Read-only.
+  reading, GREG redoes the dependent computations with the corrected value and says which signed claims flip. All open
+  changes are applied together. A result it cannot recompute is UNSIZED, never zero. It uses no diffusion score: that genome was REJECTED at v5. Read-only.
 
 **Changed axis:** interpretation and reporting. **State:** active. **Authority delta:** none. **VEPMC:** 0.
 

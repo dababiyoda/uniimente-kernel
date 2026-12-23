@@ -859,7 +859,8 @@ def _mark_beaten(rows: list[dict], evidence: dict) -> None:
     """A genome whose frozen held-out run beat another library genome head to head is ranked before it (``_rank``).
     It needs the run at the winner's current version, a DEFAULT verdict, a significant paired win over all native
     subregions (one-sided exact sign test), and the beaten genome still at the version that was measured. A winner
-    that cannot answer this request outranks nothing."""
+    that cannot answer this request, or that lost to its competitor in this request's native subregion, outranks
+    nothing."""
     from .genomes import library
     from .genomes.admission import ALPHA, sign_test
     by_method = {r["method"]: r for r in rows}
@@ -870,7 +871,9 @@ def _mark_beaten(rows: list[dict], evidence: dict) -> None:
         beaten, _, version = item.competitor_family.partition("@")
         loser, record = by_method.get(f"cognition.{beaten}"), evidence["genomes"].get(family, {})
         if (loser is None or library.executables()[beaten].genome.version != version
-                or winner["status"] != "DEFAULT_FOR_GEOMETRY" or record.get("version") != item.genome.version):
+                or winner["status"] != "DEFAULT_FOR_GEOMETRY" or record.get("version") != item.genome.version
+                or record.get("competitor") != item.genome.competitor         # the run measured someone else
+                or (winner.get("subregion") or {}).get("verdict") == "DOMINATED"):
             continue
         regions = (record.get("subregions_vs_competitor") or {}).values()
         wins, losses = sum(r["wins"] for r in regions), sum(r["losses"] for r in regions)
@@ -1441,7 +1444,8 @@ def _rank(row: dict, prefer: list, competence: dict) -> tuple:
     region = SUBREGION_RANK.get((row.get("subregion") or {}).get("verdict"), 1)
     latency = row.get("median_seconds")
     # Frozen negative evidence outranks an operator's preference: evidence over heuristics. Within one status, a
-    # genome beaten head to head by a fitting one (_mark_beaten) comes after it; then the measured subregion verdict orders fits before settled competence, then measured held-out latency
+    # genome beaten head to head by a fitting one (_mark_beaten) comes after it; then the measured subregion verdict
+    # orders fits before settled competence, then measured held-out latency
     # (unmeasured last), then operations before compositions and organs. Both measurements count only at the
     # version they were measured at (_family_rows reports another version's under stale_measurements).
     return (1 if row.get("demoted") else 0, preferred, status, 1 if row.get("outranked_by") else 0, region, settled,

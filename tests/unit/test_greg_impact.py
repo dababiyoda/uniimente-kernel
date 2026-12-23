@@ -41,9 +41,9 @@ class Chain(World):
     """m:plan's check reads a capacity, an action computes a total from it, a second action optimises within that total,
     and a last check reads the total."""
 
-    def __init__(self, floor=100, capacity=50, expression=LINEAR):
+    def __init__(self, floor=100, capacity=50, expression=LINEAR, field="output.numerator"):
         super().__init__()
-        ref = {"action_id": "pack", "field": "output.numerator", "type": "integer"}
+        ref = {"action_id": "pack", "field": field, "type": "integer"}
 
         def check(cid, cap, params, pred):
             return {"check_id": cid, "sensor": {"capability": cap, "params": params}, "predicate": pred}
@@ -66,7 +66,9 @@ class Chain(World):
         self.pack = self.act("pack", self.packed, bindings=[
             {"param": "data.variables.cap", "from_check": "cap", "from_receipt": self.cap, "field": "capacity",
              "value_sha256": sha256_json({"v": capacity})}])
-        self.ref, self.total = ref, self.packed["output"]["numerator"]
+        self.ref, self.total = ref, self.packed
+        for part in field.split("."):
+            self.total = self.total[part]
 
     def act(self, action_id, output, **links):
         self.n += 1
@@ -90,7 +92,7 @@ class Chain(World):
 
     def assess(self):
         before = len(self.ledger.records)
-        [report] = impact.assess(self.journal, solve=solve)
+        report = impact.assess(self.journal, solve=solve)
         assert len(self.ledger.records) == before and report["recorded"] is False      # nothing is written
         assert report["authority_created"] is False
         return report
@@ -102,17 +104,19 @@ def test_a_chain_is_followed_exactly_and_the_deciding_check_is_judged_again():
     w.finish()
     w.change(30)
     r = w.assess()
-    assert r["corrected_value_known"] and {v["field"] for v in r["premise"]["values"]} == {"capacity", "sha256"}
+    [cause] = r["causes"]
+    assert {v["field"] for v in cause["premise"]["values"]} == {"capacity", "sha256"}
     acts = {a["action_id"]: a for a in r["actions"]}
     [value] = [v for v in acts["pack"]["answer"]["values"] if v["field"] == "numerator"]
     assert (value["before"], value["after"]) == (220, 140)
-    assert value["relative"] == pytest.approx(80 / 220) and acts["pack"]["retained_answer_reproduced"]
+    assert value["relative"] == pytest.approx(80 / 220)
     assert acts["repack"]["inputs"]["values"] == [{"field": "data.constraints[0].rhs", "before": 220, "after": 140,
                                                    "change": -80, "relative": pytest.approx(80 / 220)}]
     assert acts["repack"]["effect"] == "UNCHANGED"                 # both totals allow 10: the change stops here
     [claim] = r["claims"]
     assert claim["effect"] == "FLIPPED" and r["counts"]["FLIPPED"] == 1
-    assert {c["check_id"]: c["with_the_corrected_premise"] for c in claim["checks"]} == {"cap": "TRUE", "total": "FALSE"}
+    assert {c["check_id"]: c["with_the_corrected_premise"] for c in claim["checks"]} == {"cap": "TRUE",
+                                                                                              "total": "FALSE"}
 
 
 def test_a_change_that_does_not_reach_the_answer_is_unchanged_and_the_mark_stays():
@@ -131,8 +135,8 @@ def test_the_latest_corrected_reading_is_used_when_the_source_moves_twice():
     w.finish()
     w.change(30)
     w.change(10)
-    r = [r for r in impact.assess(w.journal, solve=solve)][0]
-    [cap] = [v for v in r["premise"]["values"] if v["field"] == "capacity"]
+    r = w.assess()
+    [cap] = [v for v in r["causes"][0]["premise"]["values"] if v["field"] == "capacity"]
     assert cap["after"] == 10
 
 
@@ -149,13 +153,23 @@ def test_an_action_on_the_world_is_unsized_never_zero_and_so_is_what_rests_on_it
     assert r["claims"][0]["effect"] == "UNSIZED" and r["claims"][0]["unsized"]
 
 
+def test_a_reading_taken_before_an_action_on_the_world_is_not_blamed_on_it():
+    w = Chain()
+    w.mission("m:x")
+    earlier = w.read("m:plan", "cap", stock("/other", 1), capability="table.read")
+    w.act("note", {"written": True}, input_bindings=w.link())
+    w.finish(earlier)
+    w.change(30)
+    assert w.assess()["claims"][0]["effect"] == "MOVED"
+
+
 def test_a_withdrawn_source_has_no_corrected_value_and_everything_on_it_is_unsized():
     w = Chain()
     w.finish()
     w.read("m:w", "w", {"path": "/cap", "exists": False}, capability="table.read")
     w.tick()
     r = w.assess()
-    assert r["class"] == "SOURCE_RETRACTED" and r["corrected_value_known"] is False
+    assert r["causes"][0]["class"] == "SOURCE_RETRACTED" and "gone" in r["causes"][0]["no_corrected_value"]
     assert {x["effect"] for x in r["actions"] + r["claims"]} == {"UNSIZED"} and r["recomputations"] == 0
 
 
@@ -165,11 +179,10 @@ def test_a_rejection_names_no_right_value():
     [achieved] = w.journal.replay("mission.achieved")
     w.record("critique.recorded", {"target_event_id": achieved.event_id, "verdict": "reject", "text": "no"}, key=["c"])
     w.tick()
-    reports = impact.assess(w.journal, solve=solve)
-    assert reports
-    for r in reports:
-        assert r["class"] == "FOUNDER_REJECTED" and "not what the right value is" in r["no_corrected_value"]
-        assert {c["effect"] for c in r["claims"]} == {"UNSIZED"}
+    r = w.assess()
+    assert {c["class"] for c in r["causes"]} == {"FOUNDER_REJECTED"}
+    assert all("not what the right value is" in c["no_corrected_value"] for c in r["causes"])
+    assert {c["effect"] for c in r["claims"]} == {"UNSIZED"}
 
 
 def test_a_binding_that_cannot_be_reproduced_is_unsized():
@@ -199,7 +212,7 @@ def test_a_refuted_or_missing_recomputation_is_unsized():
     w.change(30)
     for broken in (lambda p: {"output": None, "abstention_state": "ABSTAIN"},
                    lambda p: {"output": {"numerator": 1}, "evaluator_result": {"verdict": "REFUTED"}}):
-        [r] = impact.assess(w.journal, solve=broken)
+        r = impact.assess(w.journal, solve=broken)
         assert r["actions"][0]["effect"] == "UNSIZED" and r["claims"][0]["effect"] == "UNSIZED"
 
 
@@ -234,8 +247,109 @@ def test_a_text_edit_that_leaves_the_checked_phrase_is_told_from_one_that_remove
         w.achieve("m:a", w.read("m:a", "a", file_read("/a", "alpha v1")))
         w.read("m:w", "w", file_read("/a", text))
         w.tick()
-        [r] = impact.assess(w.journal, solve=solve)
+        r = impact.assess(w.journal, solve=solve)
         assert r["claims"][0]["effect"] == effect
+
+
+# -- defects an adversarial review reproduced on 3b20b3d1 --------------------------------------------------------
+
+def _asked(before, after, capability="fs.search", **params):
+    """m:a's claim rests on finding alpha in a file; a watcher then reads the changed file, asking ``params``."""
+    w = World()
+    found = {"op": "equals", "field": "found", "value": True}
+    w.mission("m:a", ("a", "fs.search", {"path": "/a", "phrase": "alpha"}, found))
+    w.mission("m:w", ("w", capability, {"path": "/a", **params}, found))
+    w.achieve("m:a", w.read("m:a", "a", {"path": "/a", "sha256": sha(before), "found": True}, capability="fs.search"))
+    w.read("m:w", "w", {"path": "/a", "sha256": sha(after), "found": True}, capability=capability)
+    w.tick()
+    return impact.assess(w.journal, solve=solve)
+
+
+@pytest.mark.parametrize("capability,phrase", (("fs.search", "omega"), ("fs.read", "alpha")))
+def test_a_reading_that_asked_something_else_is_not_the_corrected_value(capability, phrase):
+    r = _asked("alpha", "omega", capability, phrase=phrase)
+    assert r["claims"][0]["effect"] == "UNSIZED" and "same question" in r["causes"][0]["no_corrected_value"]
+    assert _asked("alpha", "alpha and more", phrase="alpha")["claims"][0]["effect"] == "MOVED"
+
+
+def test_a_reading_from_before_the_source_moved_again_is_not_the_corrected_value():
+    w = Chain()
+    w.finish()
+    w.change(30)
+    w.mission("m:v", ("v", "table.read", {"path": "/cap", "sheet": 2}, {"op": "exists", "field": "capacity"}))
+    w.read("m:v", "v", stock("/cap", 7), capability="table.read")
+    r = w.assess()
+    assert "same question" in r["causes"][0]["no_corrected_value"] and r["claims"][0]["effect"] == "UNSIZED"
+
+
+class Two(World):
+    """An action multiplies two shortfalls: either source may move alone without changing the result."""
+
+    def __init__(self):
+        super().__init__()
+        some = {"op": "exists", "field": "capacity"}
+        params = {"problem_id": "m", "operation": "calculate", "data": {
+            "expression": "10 - (10 - p) * (10 - c)", "variables": {}}}
+        spec = {"mission_id": "m:two", "success_checks": [
+            {"check_id": n, "sensor": {"capability": "table.read", "params": {"path": f"/{n}"}}, "predicate": some}
+            for n in "pc"] + [{"check_id": "total", "sensor": {"capability": "pipeline.inspect", "params": {
+                "action_id": "m", "field": "output.numerator", "type": "integer"}},
+                "predicate": {"op": "gte", "field": "value", "value": 5}}],
+            "strategies": [{"action_id": "m", "capability": "cognition.solve", "params": params, "bind": [
+                {"param": f"data.variables.{n}", "from": {"check_id": n, "field": "capacity"}, "type": "integer"}
+                for n in "pc"]}]}
+        self.journal.record("mission.registered", {"mission_id": "m:two", "spec": spec, "command_digest": "sha256:x"},
+                            key="m:two")
+        self.mission("m:w", *[(n, "table.read", {"path": f"/{n}"}, some) for n in "pc"])
+        reads = {n: self.read("m:two", n, stock(f"/{n}", 10), capability="table.read") for n in "pc"}
+        params["data"]["variables"] = {"p": 10, "c": 10}
+        out = solve(params)
+        receipt = self.ledger.append("receipt", {"action_id": "m", "result": {"output": out}}).hash
+        self.record("mission.action", {
+            "mission_id": "m:two", "action_id": "m", "receipt": receipt, "status": "DONE", "bindings": [
+                {"param": f"data.variables.{n}", "from_check": n, "from_receipt": reads[n], "field": "capacity",
+                 "value_sha256": sha256_json({"v": 10})} for n in "pc"]}, key=["m:two", "m"])
+        self.achieve("m:two", *reads.values(), self.read("m:two", "total", {"available": True, "value": 10},
+                                                         capability="pipeline.inspect"))
+
+    def change(self, *names):
+        for n in names:
+            self.read("m:w", n, stock(f"/{n}", 3), capability="table.read")
+        self.tick()
+        return impact.assess(self.journal, solve=solve)
+
+
+def test_two_changes_that_flip_a_claim_only_together_are_applied_together():
+    w = Two()
+    r = w.change("p", "c")
+    assert len(r["causes"]) == 2 and r["counts"] == {"FLIPPED": 1, "UNSIZED": 0, "MOVED": 0, "UNCHANGED": 0}
+    [value] = [v for v in r["actions"][0]["answer"]["values"] if v["field"] == "numerator"]
+    assert (value["before"], value["after"]) == (10, -39)
+    first, second = w.causes()
+    alone = impact.assess(w.journal, cause_id=first, solve=solve)          # asked by itself, it says what it leaves out
+    assert alone["claims"][0]["effect"] == "MOVED" and alone["left_out_causes_on_these_claims"] == [second]
+
+
+def test_a_reading_taken_before_the_action_is_not_blamed_on_it():
+    r = Two().change("p")                                          # c was read before m ran, and m touches no world
+    assert r["claims"][0]["effect"] == "MOVED" and "unsized" not in r["claims"][0]
+
+
+def test_a_method_that_no_longer_gives_the_retained_answer_sizes_nothing():
+    w = Chain(floor=200)
+    w.finish()
+    w.change(30)
+    r = impact.assess(w.journal, solve=lambda p: {"output": {"numerator": 999}, "abstention_state": "NONE"})
+    assert r["actions"][0]["effect"] == r["claims"][0]["effect"] == "UNSIZED"
+    assert "no longer gives the retained answer" in r["actions"][0]["why"]
+
+
+def test_a_check_on_a_part_of_the_receipt_that_moves_while_the_answer_does_not():
+    w = Chain(expression=FLAT, field="proof_artifact.variables.cap", floor=40)
+    w.finish()
+    w.change(30)
+    r = w.assess()
+    assert r["actions"][0]["effect"] == "UNCHANGED" and r["claims"][0]["effect"] == "FLIPPED"        # 30 < 40
 
 
 def test_approvals_are_listed_with_the_effect_on_what_they_approved_and_never_judged():
@@ -262,12 +376,12 @@ def test_an_unknown_cause_is_refused_and_a_requalified_one_is_shown_only_by_name
     w.finish()
     w.change(30)
     [cid] = w.causes()
-    with pytest.raises(KeyError):
+    with pytest.raises(impact.UnknownCause):
         impact.assess(w.journal, cause_id="cause-none", solve=solve)
     w.record("evidence.requalified", {"cause_id": cid, "root": w.cap, "by": {"receipt": w.cap}},
              key=[cid, "requalified"])
-    assert impact.assess(w.journal, solve=solve) == []
-    assert impact.assess(w.journal, cause_id=cid, solve=solve)[0]["requalified"] is True
+    assert impact.assess(w.journal, solve=solve)["claims"] == []
+    assert impact.assess(w.journal, cause_id=cid, solve=solve)["claims"][0]["mission_id"] == "m:plan"
 
 
 def test_on_a_real_body_a_signed_chain_is_recomputed_and_the_cli_reports_it(tmp_path, capsys):
@@ -308,7 +422,7 @@ def test_on_a_real_body_a_signed_chain_is_recomputed_and_the_cli_reports_it(tmp_
         a.write_text("x" * 30)
         drop(home, signed(key, body_id, "MISSION", spec("m:watch", 2)))
         run(body, clock, ["m:watch"], n=12)
-        [report] = impact.assess(body.journal)
+        report = impact.assess(body.journal)
     [value] = [v for v in report["actions"][0]["answer"]["values"] if v["field"] == "numerator"]
     assert (value["before"], value["after"]) == (220, 140)
     assert report["claims"][0]["mission_id"] == "m:plan" and report["claims"][0]["effect"] == "FLIPPED"
@@ -316,4 +430,4 @@ def test_on_a_real_body_a_signed_chain_is_recomputed_and_the_cli_reports_it(tmp_
     assert cli.main(["--home", str(home), "cognition", "impact"]) == 0
     import json
     shown = json.loads(capsys.readouterr().out)
-    assert shown["reports"][0]["claims"][0]["effect"] == "FLIPPED" and shown["authority_created"] is False
+    assert shown["claims"][0]["effect"] == "FLIPPED" and shown["authority_created"] is False

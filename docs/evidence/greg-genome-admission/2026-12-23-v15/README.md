@@ -5,7 +5,8 @@ the founder's decision.
 
 **Weaknesses found (diagnostics, not rule inputs):**
 
-- With few pulls left the probe rule is no better than greedy (4-4), and knowledge gradient beats it 7-2.
+- With few pulls left the probe rule is no better than greedy (4-4), and knowledge gradient is ahead 7-2 (p = 0.09, not
+  significant on ten problems).
 - When the true cause is none of the declared hypotheses, the probe rule has no measured edge over greedy (5-5).
 - Under a confident, backwards prior the index loses to Bayes-UCB on all ten problems.
 - The router test is **NO_LIFT**: choosing between methods by a rule was no better than the best single one.
@@ -22,7 +23,8 @@ the founder's decision.
 
 ## Rule run (`results.json`)
 
-Quality is minus the mean regret per pull. Every one of the 360 answers (three arms, four families) was verified.
+Quality is minus the mean regret per pull. All 120 candidate answers passed their verifier. The 240 baseline and
+competitor answers were scored by the same benchmark, not verified.
 
 | Family | Candidate regret | Competitor regret | Vs baseline | Vs competitor | Candidate / competitor median s |
 |---|---|---|---|---|---|
@@ -37,7 +39,8 @@ information term.
 **How strong each result is:**
 
 - `bandit_exact_dp` is a computed optimum, so 30-0 is what a correct implementation must show. It matters for routing:
-  GREG now chooses the plan that is both better and faster.
+  GREG now chooses the better plan. With two arms it was also faster on all 20 problems; with three arms it was slower on
+  7 of 10.
 - The gains over the strongest competitor are small: 2.3% less regret for the index and 3.2% for the probe rule.
 - The index's gain is clear above six options (13-2) and not significant at six or fewer (9-6). It costs 8 times the
   competitor's latency.
@@ -91,5 +94,14 @@ The last exception is a finding, not code: the compiler does not read the pulls 
 
 ## Limits
 
+- **The benchmark of both next-action genomes was replaced after a development look, and the new one favours them.** The
+  figures from both are in `exploration/README.md`. The replacement was made before the freeze.
+- `bandit_exact_dp` accepts two-arm problems that it cannot deliver. From about 32 pulls its answer exceeds GREG's 256 KiB
+  limit, and GREG abstains (reproduced at 38 pulls). Its declared bound is therefore too wide.
+- Its verifier accepts a policy key written with non-ASCII digits. The solver never writes one.
+- An integer too large for a float raises an error instead of a refusal. `calculate` does the same, so this is a defect
+  of the cognition entry and not only of these genomes.
+- The last three were found by a review after the run. Fixing them changes the admitted code, so they wait for 1.0.1 and
+  its own admission.
 - Synthetic problems only, with rates and causes drawn from the declared priors. No natural workload was measured.
 - The author of these genomes also designed the benchmark and ran it. No independent party has reproduced it.

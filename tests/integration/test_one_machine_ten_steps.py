@@ -55,14 +55,14 @@ from greg import service, templates, workers                                    
 from greg import worker_isolation as isolation                                           # noqa: E402
 from greg.templates import compiled_question, engineering_brief, organ_exchange          # noqa: E402
 from tests.browser_requirement import browser_required, chromium_path, no_browser, playwright_api  # noqa: E402
-from tests.greg_fixtures import signed as sign_envelope                                  # noqa: E402
+from tests.greg_fixtures import accepted_on_founder_evidence, founder_test, signed as sign_envelope  # noqa: E402
 from tests.integration.test_greg_body_supervised import (ROOT, SUPERVISORD, events, greg, heartbeat, history,  # noqa: E402
                                                          supervisor_endpoint, wait_for)
 from tests.integration.test_greg_cortex_mission import cortex_mission, cortex_params     # noqa: E402
 from tests.integration.test_greg_mind_constructs_capability import STAFFING              # noqa: E402
 from tests.integration.test_greg_product_path import console, free_port, http            # noqa: E402
 from tests.unit.test_greg_organ_exchange import SIGNAL, _write                          # noqa: E402
-from tests.unit.test_greg_script_worker import SCRIPT                                    # noqa: E402
+from tests.unit.test_greg_script_worker import SCRIPT, SCRIPT_TEST                       # noqa: E402
 from tests.unit.test_greg_workers import make_repo                                       # noqa: E402
 
 pytestmark = pytest.mark.skipif(SUPERVISORD is None, reason="supervisord (requirements-dev) not installed")
@@ -228,6 +228,7 @@ def test_one_machine_ten_steps_on_one_body_with_real_processes(tmp_path):
     _git(kernel, "commit", "-q", "-m", "first")
     (kernel / "dirty.txt").write_text("uncommitted")
     proj = make_repo(ep.data)
+    founders = founder_test(proj, SCRIPT_TEST)      # the independent evidence every work order below is accepted on
     signal_file = _write(ep.data / "signals" / "pod.json", json.dumps(SIGNAL))
     daleobanks_root, wmi_root = _organ_roots(ep)
     read_roots = [ep.data] + ([daleobanks_root, wmi_root] if "real" in ep.trace["organs"] else [])
@@ -364,7 +365,7 @@ def test_one_machine_ten_steps_on_one_body_with_real_processes(tmp_path):
         # ---- 4. the Hands: a confined worker changes a repository and GREG re-runs the tests ------------------
         work_id = ep.submit(templates.code_change(repo=str(proj), objective="add sub() with a founder-signed script",
                                                   order="one-sub", provider="script", allowed_paths=["pkg/*", "tests/*"],
-                                                  budget_usd=0.01, script=SCRIPT, workspace_root=ep.home / "workspace"),
+                                                  budget_usd=0.01, script=SCRIPT, tests=founders, workspace_root=ep.home / "workspace"),
                             "work")
         appraisal = ep.run_to_closure(work_id, timeout=240)
         assert appraisal["verdict"] == "VERIFIED", appraisal["findings"]
@@ -384,7 +385,7 @@ def test_one_machine_ten_steps_on_one_body_with_real_processes(tmp_path):
         # ---- 7b. SIGKILL while a confined worker is in flight: the outcome is UNCERTAIN, never blindly re-run ----
         slow_id = ep.submit(templates.code_change(repo=str(proj), objective="add sub() after a pause", order="slow-sub",
                                                   provider="script", allowed_paths=["pkg/*", "tests/*"], budget_usd=0.01,
-                                                  script=SLOW_SCRIPT, workspace_root=ep.home / "workspace"), "slow")
+                                                  script=SLOW_SCRIPT, tests=founders, workspace_root=ep.home / "workspace"), "slow")
         slow_root = ep.home / "workspace" / slow_id.replace(":", "_") / "work-orders" / "slow-sub"
         wait_for(lambda: (slow_root / "repo" / "tests" / "started.txt").exists(), timeout=90, what="worker in flight")
         killed = heartbeat(ep.home)["pid"]
@@ -416,7 +417,7 @@ def test_one_machine_ten_steps_on_one_body_with_real_processes(tmp_path):
         # ---- 7c. The same interruption under the founder's standing mandate: settled with its proof, run once ----
         standing = templates.code_change(repo=str(proj), objective="add sub() after a pause, standing mandate",
                                          order="slow-standing", provider="script", allowed_paths=["pkg/*", "tests/*"],
-                                         budget_usd=0.01, script=SLOW_SCRIPT, workspace_root=ep.home / "workspace")
+                                         budget_usd=0.01, script=SLOW_SCRIPT, tests=founders, workspace_root=ep.home / "workspace")
         standing["standing_reconciliation"] = {"consequence_inert": True}      # signed by the founder with the mission
         standing_id = ep.submit(standing, "slow-standing")
         standing_root = ep.home / "workspace" / standing_id.replace(":", "_") / "work-orders" / "slow-standing"
@@ -445,6 +446,9 @@ def test_one_machine_ten_steps_on_one_body_with_real_processes(tmp_path):
                            "duplicate_consequences": statuses.count("DONE") - 1
                            + [a["status"] for a in standing_acts].count("DONE") - 1},
             "appraisal": appraisal["verdict"]}
+
+        assert accepted_on_founder_evidence(ep.receipt_outputs(lambda o: "verdict" in o)) == [
+            "one-sub", "slow-standing", "slow-sub"]
 
         # ---- 6. two organ processes exchange authenticated messages through a Kernel-led trace -----------------
         organs_id = ep.submit(organ_exchange(daleobanks_root=str(daleobanks_root), wmi_root=str(wmi_root),

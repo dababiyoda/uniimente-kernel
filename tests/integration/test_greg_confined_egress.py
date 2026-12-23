@@ -15,7 +15,7 @@ import pytest
 from greg.body import Body, init_body
 from greg.capabilities import BUILTINS
 from tests.browser_requirement import no_browser, playwright_api
-from tests.greg_fixtures import drop, mission, signed
+from tests.greg_fixtures import drop, founder_test, mission, signed
 
 pytest.importorskip("cryptography")
 
@@ -601,6 +601,7 @@ def test_a_coding_worker_reaches_its_provider_only_through_the_relay(tmp_path, m
     monkeypatch.setitem(workers.PROVIDERS, "local-relay-test", provider)
     spec = templates.code_change(repo=str(repo), objective="add sub()", order="relay-worker",
                                  provider="local-relay-test", allowed_paths=["pkg/*", "tests/*"], budget_usd=1.0,
+                                 tests=founder_test(repo),
                                  workspace_root=Layout(home).workspace)
     drop(home, signed(key, body_id, "MISSION", spec))
     try:

@@ -27,9 +27,9 @@ import time
 
 import pytest
 
-from greg import service
+from greg import service, templates
 from greg.missions import MissionBook
-from tests.greg_fixtures import horizon, host_worker_confinement
+from tests.greg_fixtures import founder_test, horizon, host_worker_confinement
 from tests.integration.test_greg_body_supervised import greg, heartbeat, history, supervisor_endpoint, wait_for
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -78,13 +78,15 @@ def _repo(data: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+    founder_test(repo)
     return repo
 
 
 def _spec(repo: Path) -> dict:
     a = {"action_id": "worker-a", "capability": "worker.commission", "target": "work:a", "cost_usd": CAP,
          "params": {"order": "a", "mode": "repository", "repo": str(repo), "objective": "add sub()",
-                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4},
+                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4,
+                                   "tests": [templates.frozen_pytest("tests/test_founder.py")]},
                     "allowed_paths": ["pkg/*", "tests/*"], "provider": "codex", "max_budget_usd": CAP,
                     "timeout_seconds": 60}, "advances": ["a_accepted"], "rationale": "worker a adds sub()"}
     b = {"action_id": "worker-b", "capability": "worker.commission", "target": "work:b", "cost_usd": CAP,

@@ -20,7 +20,8 @@ import pytest
 from greg import foundry_bridge, workers
 from greg.body import Body, Layout, observe
 from greg.capabilities import CapabilityError
-from tests.greg_fixtures import drop, horizon, make_body, signed
+from greg.templates import frozen_pytest
+from tests.greg_fixtures import drop, founder_test, horizon, make_body, signed
 from tests.unit.test_greg_workers import GOOD, ScriptedWorker, acceptance_envelope, make_repo  # noqa: F401
 
 WAIT = 30
@@ -51,16 +52,26 @@ class UnmeteredWorker(ScriptedWorker):
     """A paid CLI double that reports no spend GREG can book (like codex or aider)."""
 
 
-def member(role, order, repo, provider, cap, objective):
+MUL_TEST = "from pkg.ops import mul\n\n\ndef test_the_founders_case():\n    assert mul(4, 5) == 20\n"
+SUB_NAMED, MUL_NAMED = [frozen_pytest("tests/test_founder.py")], [frozen_pytest("tests/test_founder_ops.py")]
+
+
+def founder_tests(repo):
+    """The founder's own test of each member's work, committed before the team is ordered."""
+    assert founder_test(repo) == SUB_NAMED and founder_test(repo, MUL_TEST, "tests/test_founder_ops.py") == MUL_NAMED
+
+
+def member(role, order, repo, provider, cap, objective, tests=None):
     return {"role": role, "order": {"order": order, "mode": "repository", "repo": str(repo), "objective": objective,
-                                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4},
+                                    "acceptance": {"run_changed_tests": True, "max_changed_files": 4,
+                                                   **({"tests": tests} if tests else {})},
                                     "allowed_paths": ["pkg/*", "tests/*"], "provider": provider,
                                     "max_budget_usd": cap, "timeout_seconds": 120}}
 
 
 def team_mission(repo, *, mission_id="m:team", team="calc-team", cap=1.0, members=None, priority=50):
-    members = members or [member("adder", "add-sub", repo, "team-a", 0.4, "add sub()"),
-                          member("multiplier", "add-mul", repo, "team-b", 0.4, "add mul()")]
+    members = members or [member("adder", "add-sub", repo, "team-a", 0.4, "add sub()", SUB_NAMED),
+                          member("multiplier", "add-mul", repo, "team-b", 0.4, "add mul()", MUL_NAMED)]
     checks = [{"check_id": f"{m['role']}_accepted", "description": f"worker.appraise ACCEPTED {m['order']['order']}",
                "sensor": {"capability": "worker.appraise", "params": {"order": m["order"]["order"]},
                           "target": f"work:{m['order']['order']}"},
@@ -109,6 +120,7 @@ def team_ready(tmp_path, monkeypatch, **kw):
     data = tmp_path / "data"
     data.mkdir()
     repo = make_repo(data)
+    founder_tests(repo)
     home, key, body_id, _ = make_body(tmp_path, read_roots=[data])
     barrier, release, entered = threading.Barrier(2), threading.Event(), []
     a = MeteredHoldingWorker(GOOD, cost=0.15, barrier=barrier, release=release, entered=entered)
@@ -354,7 +366,9 @@ def test_no_member_output_is_consumed_while_another_member_is_rejected(tmp_path,
         time.sleep(1.5)                                    # many turns in which the consumer could have run
     finally:
         stop(body, loop)
-    observed = {p["check_id"]: p["passed"] for p in payloads(home, "mission.observed")}
+    # The last measured reading of each: one the stop above interrupted is recorded as unmeasured.
+    observed = {p["check_id"]: p["passed"] for p in payloads(home, "mission.observed")
+                if "sensor inconclusive" not in p["detail"]}
     assert observed["adder_accepted"] is True and observed["multiplier_accepted"] is False
     assert not [p for p in actions(home, "fs.write") if p.get("action_id") == "note-patch" and p["status"] == "DONE"]
     assert not note.exists()

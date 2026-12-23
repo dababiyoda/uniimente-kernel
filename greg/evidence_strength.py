@@ -5,6 +5,8 @@ worker itself added pass in an independent clone. Rehearsed on #168: a worker th
 ``sub()`` (it adds) together with ``assert True``, or with ``assert sub(0, 0) == 0``, was ACCEPTED,
 the mission closed and the review handoff was written. The appraiser re-ran the worker's evidence
 faithfully; nothing asked whether that evidence could tell a right change from a wrong one.
+Passing this measure is necessary and, since acceptance I.G10, never sufficient: a change no founder-frozen test or
+held-out case judged waits for the founder's own judgment (``greg/workers.py`` ``appraise``).
 
 Recombined from three mechanisms already on the GREG path (INTENT-20261019-UPWARD-ASCENT), each
 changed in role:

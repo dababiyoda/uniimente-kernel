@@ -145,6 +145,7 @@ def test_an_object_that_decides_its_own_comparison_needs_the_founder(tmp_path, m
     assert "greg.mission.achieved" not in events
     result = appraise_again(home, tmp_path)
     assert result["verdict"] == "NEEDS_FOUNDER_DECISION" and result["held_tests"][0]["outcome"] == "UNCOVERED"
+    assert "founder_question" not in result        # what the evaluator could not hold is not offered as a judgment
 
 
 @needs_confinement
@@ -353,5 +354,6 @@ def test_the_appraisal_verdict_follows_the_oracle_outcome_on_any_host(tmp_path, 
     home, held_path, _ = mission(tmp_path, monkeypatch, CORRECT, tests=False)
     result = appraise_again(home, tmp_path)
     assert result["verdict"] == verdict and result["held_out"]["outcome"] == outcome
+    assert "founder_question" not in result        # an evaluator's own doubt is never offered as a judgment (I.G10)
     assert seen["spec"] == _spec(held_path) and seen["clone"] == CORRECT
     assert seen["run"].__name__ == "confined_tests"

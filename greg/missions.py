@@ -1058,7 +1058,7 @@ class MissionState:
 # What lifts each kind of founder ask, for the active constraint (acceptance A.G2).
 CONSTRAINT_LIFTED_BY = {"APPROVAL": "authority", "SCOPE_RENEWAL": "authority", "CAPABILITY_ATTACH": "capability",
                         "HUMAN_WORK": "a person's work", "RECONCILIATION": "evidence of what happened",
-                        "NO_STRATEGY": "a strategy"}
+                        "NO_STRATEGY": "a strategy", "WORK_ACCEPTANCE": "your judgment of this exact change"}
 
 
 MISSION_RESUME_LIFTS = ("a signed LIFECYCLE ACTIVE for this mission: the founder key, or a device key the founder "
@@ -1600,6 +1600,15 @@ class MissionBook:
         elif kind == "decision.answered":
             self._answered(data)
 
+    def founder_answer(self, kind: str, scope_digest: str) -> dict | None:
+        """The counted answer to the founder ask of this kind and exact scope, unless the ask was withdrawn."""
+        for rid, request in self.requests.items():
+            answer = (self.answers.get(rid) or {}).get("answer")
+            if (request.get("kind"), request.get("scope_digest")) == (kind, scope_digest) \
+                    and rid not in self.withdrawn and answer in ("approve", "reject"):
+                return {"request_id": rid, "answer": answer}
+        return None
+
     def _requested(self, data: dict, event_id: str | None) -> None:
         """A founder ask. ``greg.asks.record`` is its one writer and keys it on its request id, so on a verifying
         book a row under any other identity (another key under the same id) is kept as data: it cannot replace the
@@ -2110,6 +2119,13 @@ class MissionEngine:
         from greg.ventures import LedgerReader
         return LedgerReader(self.journal) if self.journal is not None else None
 
+    def _appraisal_reader(self):
+        """The same reader for worker.appraise, which also reads the founder's answer about one exact change."""
+        reader = self._ledger_reader()
+        if reader is not None:
+            reader.founder_answer = self.book.founder_answer
+        return reader
+
     def _context(self, m: MissionState, manifest) -> InvocationContext:
         # worker.appraise reads the ledger to bind a retained WorkOrder to its canonical commission receipt, as the
         # separate appraiser does: evidence a stopped body wrote before its receipt is never accepted (H.G11).
@@ -2121,8 +2137,8 @@ class MissionEngine:
                                  # DALEOBANKS restatement) and the evaluator that binds a retained WorkOrder to its
                                  # commission receipt get a reader that cannot write
                                  journal=self._ledger_reader() if manifest.capability_id in ("venture.assess",
-                                                                                             "daleobanks.verify",
-                                                                                             "worker.appraise")
+                                                                                             "daleobanks.verify")
+                                 else self._appraisal_reader() if manifest.capability_id == "worker.appraise"
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
                                                                        "organ.", "foundry.", "market.")) else None,
@@ -2860,6 +2876,7 @@ class MissionEngine:
         self.mind_faults = set()        # checks whose fault the Mind's answer named (the sensor call itself was DONE)
         self.awaiting_repair = set()    # faulted checks at their first strike: self-repair acts on the second
         self.disagreements = {}
+        self.unjudged = {}              # check -> (appraisal, receipt) only the founder's judgment can decide (I.G10)
         for check in m.current_checks():
             sensor = check["sensor"]
             failure_class = None          # typed where a capability failure was raised, when one was
@@ -2992,6 +3009,14 @@ class MissionEngine:
                         # question counts, as it did when it was recorded as a measured failure. A cortex receipt
                         # cannot say, and its abstentions count as before.
                         declined = why
+                if not passed and manifest.capability_id == "worker.appraise" \
+                        and isinstance(outcome.output, dict) and outcome.output.get("founder_question"):
+                    # Everything GREG can check passed and only the worker's own tests judged the change. As with a
+                    # question the Mind leaves to a person, nobody is blamed and no failure is certified for it.
+                    declined = "only the founder can judge this change"
+                    detail = f"sensor inconclusive ({declined}): {detail}"
+                    unread.add(check["check_id"])
+                    self.unjudged[check["check_id"]] = (outcome.output, outcome.receipt_hash)
             data = {"mission_id": m.mission_id, "check_id": check["check_id"], "passed": passed,
                     "detail": detail[:300], "receipt": outcome.receipt_hash, "rung": m.rung, "at": iso(now),
                     "capability": manifest.capability_id}     # the sensor as resolved (a spec may name a function)
@@ -3092,7 +3117,9 @@ class MissionEngine:
                (f"world re-observed: the precondition that held {', '.join(unheld)} now passes, so it may run; GREG "
                 "took no action for that precondition") if unheld else
                "world re-observed: every failing check now passes without any GREG action")
-        if not m.blocker.get("shared_ask"):      # an ask this mission only shares stays open for its other uses
+        # an ask this mission only shares stays open for its other uses, and so does the question about a change that
+        # another strategy need not wait for
+        if not m.blocker.get("shared_ask") and not (unheld and m.blocker.get("held_by_precondition")):
             self.journal.record("decision.withdrawn", {"request_id": rid, "mission_id": m.mission_id, "why": why,
                                                        "evidence": evidence, "at": iso(now)}, key=[rid, "withdrawn"])
         self._unblock(m, why)
@@ -3111,7 +3138,8 @@ class MissionEngine:
         rid = m.blocker.get("request_id")
         ask = next((e.payload for e in self.journal.replay("decision.requested")
                     if e.payload.get("request_id") == rid and e.payload.get("kind") == "NO_STRATEGY"), None)
-        held = ((ask or {}).get("evidence") or {}).get("held_by_precondition") or {}
+        held = m.blocker.get("held_by_precondition") or \
+            ((ask or {}).get("evidence") or {}).get("held_by_precondition") or {}
         checks = {c["check_id"] for c in m.spec["success_checks"]}
         return sorted(a for a, needs in held.items()
                       if isinstance(needs, list) and needs and set(needs) <= checks and not set(needs) & failing
@@ -3934,6 +3962,29 @@ class MissionEngine:
                      "expected_effect": "no money is spent; the mission tries " + (", ".join(others) or
                                                                                  "no other strategy") + " or asks again"}]}
 
+    def _ask_work_judgment(self, m: MissionState, check: str, seen: dict, receipt: str, now: datetime) -> str:
+        """The founder's one question about a worker's change nothing independent judged (acceptance I.G10).
+
+        Bound to the exact patch by the appraisal's own scope digest. The answer is a signed DECISION the next
+        appraisal reads (``greg.workers.appraise``); this only asks, once per patch."""
+        order = seen["order"]
+        return self._request(
+            m, kind="WORK_ACCEPTANCE", scope_digest=seen["founder_question"]["scope_digest"], action_id=None,
+            why=f"the change of work order {order} passed every check GREG can make, but the only tests that judged "
+                "it are the worker's own; no test you named and no held-out case did",
+            recommendation="read the patch; approve it only if you judge it correct yourself",
+            alternatives=["reject it: the change is never used and the mission asks for another strategy",
+                          "sign a new mission that names a test already committed in the repository, or held-out "
+                          "cases, so that acceptance needs no judgment of yours"],
+            requested={"judgment": "accept this exact change", "order": order, "patch_sha256": seen["patch_sha256"],
+                       "spend": "none"}, now=now,
+            evidence={"check": check, "appraisal": receipt, "acceptance_basis": seen["acceptance_basis"],
+                      "changed_files": seen["changed_files"], "commit": seen["commit"],
+                      "patch": str(self.workspace_root / m.mission_id.replace(":", "_") / "work-orders" / order
+                                   / "change.patch")},
+            quoted=tuple(seen["changed_files"]),
+            consequence="the change stays unaccepted and nothing that needs it runs; other missions continue")
+
     def _pursue(self, m: MissionState, now: datetime, failing: set, evidence: list, *,
                 prepare_for: str | None = None) -> dict:
         """Choose and run the highest-leverage strategy for the failing checks.
@@ -3945,6 +3996,8 @@ class MissionEngine:
         if self._unsettled(m) is not None:     # never dispatch past an unsettled interruption, whatever the path
             resumed = self._resume_unsettled(m, now, displace=True)
             return resumed if resumed is not None else {"state": "BLOCKED", "blocker": m.blocker}
+        seen = {} if prepare_for is not None else getattr(self, "unjudged", {})
+        unjudged = {c: self._ask_work_judgment(m, c, *seen[c], now) for c in sorted(failing & set(seen))}
         candidates = []
         records = routing.track_record(self.journal)
         value = float(m.spec.get("value_per_check_usd", 1.0))
@@ -3989,6 +4042,15 @@ class MissionEngine:
             # the question below is asked as before.
             self._schedule(m, now, 30)
             return {"state": "SENSOR_RETRY", "checks": sorted(waits_on)}
+        if not candidates and unjudged:
+            # Asked before a new strategy: whatever else fails is decided once the founder's judgment is in. The
+            # mission re-reads the world meanwhile only when that could free a held strategy.
+            check, rid = next(iter(unjudged.items()))
+            waits = {a: needs for a, needs in held.items() if not set(needs) & set(unjudged)}
+            self._block(m, {"type": "decision", "request_id": rid, "why": f"{check} needs the founder's judgment",
+                            "reconsider": "your answer; the change is then appraised again",
+                            **({"failing_checks": sorted(failing), "held_by_precondition": waits} if waits else {})})
+            return {"state": "BLOCKED", "blocker": m.blocker}
         if not candidates:
             key = sha256_json({"failing": sorted(failing), "failed": sorted(m.failed), "excluded": sorted(m.excluded)})
             split = {c: v for c, v in sorted(getattr(self, "disagreements", {}).items()) if c in failing}

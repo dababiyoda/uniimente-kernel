@@ -91,6 +91,13 @@ jobs:
           # real-isolation test skipped (tests/unit/test_ci_require_gates.py)
           GREG_REQUIRE_WORKER_ISOLATION: "1"
         run: python -m pytest -q -rs tests/unit/test_greg_worker_isolation.py tests/unit/test_greg_workers.py
+      - name: Credentials in a real Linux keyring (GNOME Keyring on a private D-Bus session)
+        run: |
+          sudo apt-get install -y -q --no-install-recommends dbus gnome-keyring libsecret-tools
+          python -m pytest -q -rs tests/unit/test_greg_host_credential_store.py
+          python scripts/ci/check_host_credential_store_mutants.py
+          python scripts/ci/check_host_services_mutants.py
+          python scripts/ci/check_supervised_sockets_mutants.py
       - name: Release exclusions (uncleared third-party data never ships)
         run: python scripts/check_release_exclusions.py
       - name: Release exclusions on a tag's source archive

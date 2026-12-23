@@ -188,6 +188,13 @@ class CapabilityManifest:
         return asked_now() if asked_now is not None else (True, "available")
 
 
+# The interpreter as built-in manifests record it. sys.executable keeps a ".." when Python is started through a
+# relative path (``../venv/bin/python``), and the separate-process appraiser, started by that path, sees it
+# normalized; a manifest naming it raw then digests differently in the two processes, and an approved delivery
+# was REFUTED for "lacking its Gate receipt". Normalized, an already-normalized path is unchanged.
+INTERPRETER = os.path.abspath(sys.executable)
+
+
 # -- secret broker ------------------------------------------------------------------
 
 class SecretBroker:
@@ -278,6 +285,7 @@ class InvocationContext:
     mission_id: str = ""
     authority_ref: str = ""
     grant_id: str = ""
+    grant_expires_at: str = ""            # the single-action grant's expiry: the end of a worker's lease
     policy_version: str = ""
     stop_check: object | None = None
     capability_registry: object | None = None  # read-only view for consequence-inert solver eligibility
@@ -1302,7 +1310,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                  "source_root": "path", "cognition": "dict?"},
                                 {"path": "str", "sha256": "str", "verdict": "str", "railscout_status": "str",
                                  "engine_verdict": "str", "inputs": "dict", "inputs_digest": "str"},
-                                filesystem="deliver-write", binaries=(sys.executable,),
+                                filesystem="deliver-write", binaries=(INTERPRETER,),
                                 data_classes=("project_sources",),
                                 provenance={"source": "uniimente-kernel/greg/ventures.py",
                                             "mechanism_from": "RailScout railscout/appraise.py; WMI "
@@ -1379,7 +1387,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                   "legal_principal": "str?"},
                                  {"path": "str", "sha256": "str", "verdict": "str", "engine_verdict": "str",
                                   "packet_id": "str", "inputs": "dict", "inputs_digest": "str", "legs_verified": "dict"},
-                                 filesystem="deliver-write", binaries=(sys.executable,),
+                                 filesystem="deliver-write", binaries=(INTERPRETER,),
                                  data_classes=("project_sources",),
                                  provenance={"source": "uniimente-kernel/greg/organ_exchange.py",
                                              "mechanism_from": "DALEOBANKS services/context_packet + venture_protocol + "
@@ -1516,7 +1524,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                                    "python": "path?", "max_chars": "int?", "cognition": "dict?",
                                                    "content_type": "str?"},
                                    {"verdict": "str", "findings": "list", "draft_sha256": "str"},
-                                   filesystem="read-scoped", binaries=(sys.executable,), retry_safe=True,
+                                   filesystem="read-scoped", binaries=(INTERPRETER,), retry_safe=True,
                                    data_classes=("project_sources",), tests=("tests/unit/test_greg_daleobanks_bridge.py",),
                                    provenance={"source": "uniimente-kernel/greg/daleobanks_bridge.py",
                                                "mechanism_from": "DALEOBANKS services/ethics_guard.py, critic.py, "
@@ -1530,7 +1538,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                      "daleobanks_grant": "str?", "draft_id": "str?"},
                                     {"status": "str", "why": "str", "published": "dict", "daleobanks_ledger": "dict",
                                      "publish_gated": "list"},
-                                    filesystem="workspace-write", binaries=(sys.executable,),
+                                    filesystem="workspace-write", binaries=(INTERPRETER,),
                                     # DALEOBANKS's X client (tweepy): the API and media-upload hosts. A confined
                                     # body's relay allows exactly these; nothing is reachable unless LIVE is armed.
                                     network="egress-allowlist", egress_allowlist=("api.twitter.com",

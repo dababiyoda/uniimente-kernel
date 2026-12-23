@@ -1299,6 +1299,19 @@
    "pin": "39441b8798f5281f3f6ce537a7203c4d9698dc4c07dd79838551100210db34d6"
   },
   {
+},
+{
+   "module": "greg/path.py",
+   "qualname": "tracked_files",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m pytest tests/unit/test_section5_disposition_index.py (the S5.A1 disposition-index check; disposition_index is its only caller and takes an explicit tracked list)"
+   ],
+   "justification": "read-only `git -C <root> ls-files -z` over the kernel checkout (root defaults to the repository this module sits in), with no shell, check=True and its output only split into paths; plain git, so the repository's own config applies; no process outside the test or a person-run caller reaches it",
+   "pin": "e2ee39ff9e104a21ecf8667c521ff82c37d7883c56a51ce4a9d880eeadb5be5b"
+   },
+   {
    "module": "greg/acceptance_held.py",
    "qualname": "Channel._start",
    "callee": "subprocess.Popen",
@@ -1331,6 +1344,8 @@
    ],
    "justification": "read-only `git -C <root> ls-files -z` over the kernel checkout (root defaults to the repository this module sits in), with no shell, check=True and its output only split into paths; plain git, so the repository's own config applies; no process outside the test or a person-run caller reaches it",
    "pin": "e2ee39ff9e104a21ecf8667c521ff82c37d7883c56a51ce4a9d880eeadb5be5b"
+ },
+ {
   }
  ],
  "known_unmediated": [

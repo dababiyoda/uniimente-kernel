@@ -283,14 +283,13 @@ def suggest(registry, requests: list, data_classes=()) -> dict:
     the directive asks the grant to be "specific about which tools"). The compiler runs in-process with no journal,
     on a view in which every grantable method counts as attached; nothing is recorded, attached or granted. A sample
     the compiler would still not answer is listed with why."""
-    from greg.cognition.contracts import CognitionError
-    from greg.cognition.cortex import reason
+    from greg.cognition.cortex import BAD_REQUEST, reason
     preview = _Preview(registry, list(data_classes))
     rows, methods = [], set()
     for request in requests:
         try:
             out = reason(request, registry=preview, journal=None)
-        except (CognitionError, KeyError, TypeError, ValueError) as exc:   # a malformed sample is reported
+        except BAD_REQUEST as exc:                     # a malformed sample is reported
             rows.append({"problem_id": (request or {}).get("problem_id") if isinstance(request, dict) else None,
                          "would_use": [], "state": "REFUSED", "why": str(exc)[:300]})
             continue

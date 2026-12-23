@@ -290,7 +290,7 @@ def _real(value):
     makes ``math.isfinite`` and subtraction raise."""
     try:
         return finite(value)
-    except GenomeError:
+    except (GenomeError, OverflowError):
         return None
 
 

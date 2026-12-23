@@ -184,15 +184,20 @@ class Assessment:
 
     # -- one action -----------------------------------------------------------------------------------------------
     def _run(self, params: dict):
+        from greg.cognition.cortex import BAD_REQUEST
         if self.runs >= MAX_RUNS:
             raise Unsized(f"the limit of {MAX_RUNS} recomputations was reached")
         self.runs += 1
-        out = self.solve(params)
-        if isinstance(out, dict) and "operation" in params and out.get("abstention_state") == "UNKNOWN" \
-                and out.get("missing_information") == ["TIMEOUT"]:
-            # The mission's limit fits a mission; a busy machine must not turn a review into "unknown". One more try
-            # with the most time a request may declare. It changes how long the method may run, not what it is asked.
-            out = self.solve({**params, "geometry": {**(params.get("geometry") or {}), "latency_limit": LONGEST_RUN_S}})
+        try:
+            out = self.solve(params)
+            if isinstance(out, dict) and "operation" in params and out.get("abstention_state") == "UNKNOWN" \
+                    and out.get("missing_information") == ["TIMEOUT"]:
+                # The mission's limit fits a mission; a busy machine must not turn a review into "unknown". One more
+                # try with the most time a request may declare: how long the method may run, not what it is asked.
+                out = self.solve({**params,
+                                  "geometry": {**(params.get("geometry") or {}), "latency_limit": LONGEST_RUN_S}})
+        except BAD_REQUEST as exc:
+            raise Unsized(f"the method cannot take these inputs: {str(exc)[:200]}") from exc
         if not isinstance(out, dict) or out.get("output") is None:
             raise Unsized("the method gave no answer on these inputs: "
                           + str((out or {}).get("abstention_state", "no receipt"))[:80])

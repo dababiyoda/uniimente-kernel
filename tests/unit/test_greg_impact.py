@@ -224,6 +224,17 @@ def test_a_refuted_or_missing_recomputation_is_unsized():
         assert r["actions"][0]["effect"] == "UNSIZED" and r["claims"][0]["effect"] == "UNSIZED"
 
 
+@pytest.mark.parametrize("capacity", (10 ** 13, 10 ** 400))
+def test_a_corrected_value_the_method_cannot_take_is_unsized(capacity):
+    """The method refuses the request itself: a report on every other change must not end there."""
+    w = Chain()
+    w.finish()
+    w.change(capacity)
+    r = w.assess()
+    assert {x["effect"] for x in r["actions"] + r["claims"]} == {"UNSIZED"}
+    assert "cannot take these inputs" in r["actions"][0]["why"]
+
+
 def test_the_recomputation_limit_leaves_the_rest_unsized(monkeypatch):
     monkeypatch.setattr(impact, "MAX_RUNS", 1)
     w = Chain()

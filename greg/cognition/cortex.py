@@ -21,6 +21,9 @@ from greg.models import Refusal
 
 OPERATIONS = {op: (family, classes[0]) for family, (_, ops, classes, _, _) in FAMILIES.items() for op in ops}
 ROOT = Path(__file__).resolve().parents[2]
+# What a request that cannot be used raises. The checks ask ``math.isfinite`` of every number, which raises OverflowError
+# on an integer too large for a double: that request is refused in words too, never recorded as an unknown outcome.
+BAD_REQUEST = (CognitionError, TypeError, ValueError, KeyError, OverflowError)
 
 
 def registry_view(journal=None):
@@ -367,7 +370,7 @@ def solve(params, ctx):
             return reason(params, registry=ctx.capability_registry or registry_view(ctx.journal),
                           journal=ctx.journal, model_config=ctx.cognition_model, forced_family=forced,
                           caller_window=ctx.cognition_budget)
-    except (CognitionError, TypeError, ValueError, KeyError) as exc:
+    except BAD_REQUEST as exc:
         raise CapabilityError(f"invalid cognitive request: {exc}") from exc
 
 
@@ -395,7 +398,7 @@ def compose(params, ctx):
             receipts.append(child)
             if child.get("compute_cost", {}).get("budget_plan", {}).get("seed_attempted"):
                 remaining_compute -= allocated  # reserve ceiling; actual operations remain unknown
-    except (CognitionError, ValueError, TypeError, KeyError) as exc:
+    except BAD_REQUEST as exc:
         raise CapabilityError(f"invalid composition: {exc}") from exc
     return {"receipts": receipts, "metaconsensus": metaconsensus(receipts), "authority_created": False,
             "unallocated_compute_ceiling": remaining_compute,

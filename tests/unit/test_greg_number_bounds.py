@@ -1,55 +1,39 @@
 """A number too large to use is refused in words, once: it is neither an outcome nobody knows nor a stopped body.
 
-``math.isfinite`` and ``float`` raise on an integer too large for a double. The entry check of every reasoning request
-called the first, so such a request ended in an OverflowError that no caller expected: the action was recorded
-UNCERTAIN, tried three times, and the founder was then asked for another strategy. Selection called the second on a
-strategy's signed cost, on every turn: one such mission stopped all of them (the light cone's budget had the same
-defect and is tested in ``test_greg_node_revoke.py``).
+``math.isfinite`` and ``float`` raise on an integer too large for a double. The checks behind every reasoning request
+call the first, so such a request ended in an OverflowError that no caller expected: the action was recorded UNCERTAIN,
+tried three times, and the founder was then asked for another strategy. Selection called the second on a strategy's
+signed cost, on every turn: one such mission stopped all of them (the light cone's budget had the same defect and is
+tested in ``test_greg_node_revoke.py``).
+
+The guard is where a body turns a bad request into a refusal, not in the check itself: that check, and the Mind's entry,
+are part of the code measured verdicts are bound to, and changing them withdraws the standing of what they measured
+(``test_greg_mind_convergence.py`` fails when that happens).
 """
 from __future__ import annotations
 
 import pytest
 
-from greg.cognition.contracts import CognitionError, number, strict_data
-from greg.cognition.cortex import reason, registry_view
-from greg.cognition.genomes.contract import GenomeError, finite
-
 HUGE = 10 ** 400
 CALCULATE = {"problem_id": "p", "operation": "calculate", "data": {"expression": "cap * 4", "variables": {"cap": 3}}}
+TOO_LARGE = {**CALCULATE, "data": {"expression": "cap * 4", "variables": {"cap": HUGE}}}
+ROUTES = {
+    "an operation": ("cognition.solve", TOO_LARGE),
+    "its geometry": ("cognition.solve", {**CALCULATE, "geometry": {"latency_limit": HUGE}}),
+    "an admitted method": ("cognition.solve", {"problem_id": "p", "operation": "bandit_plan_exact",
+                                               "data": {"arm_priors": [[HUGE, 1], [1, 1]], "horizon": 4}}),
+    "the compiler": ("cognition.solve", {"compile": {"geometry": {}, "data": TOO_LARGE["data"]}}),
+    "a chain": ("cognition.solve", {"chain": {"problem_id": "p", "stages": [TOO_LARGE]}}),
+    "a cortex problem": ("cognition.solve", {"problem": {"problem_id": "p", "n": HUGE}}),
+    "a composition": ("cognition.compose", {"requests": [CALCULATE, TOO_LARGE]}),
+}
 
 
-@pytest.mark.parametrize("value", (HUGE, -HUGE, float("inf"), float("-inf"), float("nan"), 1e13, -10 ** 13, True, "3", None))
-def test_an_unusable_number_is_refused_in_words(value):
-    with pytest.raises(CognitionError):
-        number(value)
-    with pytest.raises(GenomeError):
-        finite(value)
-
-
-@pytest.mark.parametrize("value", (0, -5, 3, 2.5, 1e12, -10 ** 12, 1e-300))
-def test_a_usable_number_passes_unchanged(value):
-    assert number(value) == value and type(number(value)) is type(value)
-    assert finite(value) == value and type(finite(value)) is float
-
-
-@pytest.mark.parametrize("change", (
-    {"data": {"expression": "cap * 4", "variables": {"cap": HUGE}}},
-    {"geometry": {"latency_limit": HUGE}},
-    {"operation": "optimize", "data": {
-        "variables": {"x": [0, 5]}, "constraints": [{"coefficients": {"x": 1}, "op": "<=", "rhs": HUGE}],
-        "objective": {"coefficients": {"x": 1}, "sense": "max"}}},
-    {"operation": "bandit_plan_exact", "data": {"arm_priors": [[HUGE, 1], [1, 1]], "horizon": 4}},
-))
-def test_a_request_that_holds_one_is_refused_before_any_solver_runs(change):
-    with pytest.raises(CognitionError, match="finite number"):
-        reason({**CALCULATE, **change}, registry=registry_view(), trusted_clock=True)
-    with pytest.raises(CognitionError):
-        strict_data({"deep": [{"n": HUGE}]})
-
-
-def test_on_a_real_body_the_action_is_refused_once_and_the_other_mission_goes_on(tmp_path):
+@pytest.mark.parametrize("route", ROUTES)
+def test_on_a_real_body_the_action_is_refused_once_and_the_other_mission_goes_on(tmp_path, route):
     from greg.body import Body
     from tests.greg_fixtures import Clock, drop, make_body, mission, signed
+    capability, params = ROUTES[route]
     docs = tmp_path / "docs"
     docs.mkdir()
     a = docs / "a.txt"
@@ -63,11 +47,10 @@ def test_on_a_real_body_the_action_is_refused_once_and_the_other_mission_goes_on
             "predicate": {"op": "gte", "field": "bytes", "value": least}}
     clock = Clock()
     drop(home, signed(key, body_id, "MISSION", mission(
-        "m:huge", checks=[size("bigger", 60)], ceiling="read_only", capabilities=["fs.read", "cognition.solve"],
+        "m:huge", checks=[size("bigger", 60)], ceiling="read_only", capabilities=["fs.read", capability],
         targets=("fs:*", "cognition:pack"), strategies=[{
-            "action_id": "pack", "capability": "cognition.solve", "target": "cognition:pack", "advances": ["bigger"],
-            "rationale": "a number no method can use",
-            "params": {**CALCULATE, "data": {"expression": "cap * 4", "variables": {"cap": HUGE}}}}])))
+            "action_id": "pack", "capability": capability, "target": "cognition:pack", "advances": ["bigger"],
+            "rationale": "a number no method can use", "params": params}])))
     drop(home, signed(key, body_id, "MISSION", mission(
         "m:other", checks=[size("there", 1)], ceiling="read_only", capabilities=["fs.read"], targets=("fs:*",),
         strategies=[])))
@@ -79,6 +62,13 @@ def test_on_a_real_body_the_action_is_refused_once_and_the_other_mission_goes_on
         actions = [e.payload for e in body.journal.replay("mission.action") if e.payload["mission_id"] == "m:huge"]
         assert [a["status"] for a in actions] == ["REFUSED"]
         assert body.engine.book.missions["m:other"].status == "ACHIEVED"
+
+
+def test_a_sample_request_that_holds_one_is_reported_when_a_grant_is_drafted():
+    from greg.cognition.cortex import registry_view
+    from greg.method_grant import suggest
+    [row] = suggest(registry_view(), [TOO_LARGE])["requests"]
+    assert row["state"] == "REFUSED" and row["why"] and row["would_use"] == []
 
 
 @pytest.mark.parametrize("cost", (HUGE, float("inf")))

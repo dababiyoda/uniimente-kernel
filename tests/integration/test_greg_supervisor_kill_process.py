@@ -43,9 +43,10 @@ from tests.integration.test_greg_body_supervised import supervisor_endpoint
 ROOT = Path(__file__).resolve().parents[2]
 SUPERVISORD = shutil.which("supervisord")
 SUPERVISORCTL = shutil.which("supervisorctl")
-pytestmark = pytest.mark.skipif(SUPERVISORD is None or SUPERVISORCTL is None or not sys.platform.startswith("linux"),
+pytestmark = [pytest.mark.usefixtures("signed_checkout"),
+              pytest.mark.skipif(SUPERVISORD is None or SUPERVISORCTL is None or not sys.platform.startswith("linux"),
                                 reason="needs supervisord and supervisorctl (requirements-dev) and the Linux "
-                                       "parent-death signal; no substitute supervisor is used")
+                                       "parent-death signal; no substitute supervisor is used")]
 
 
 def supervise(sv: Supervised) -> subprocess.Popen:

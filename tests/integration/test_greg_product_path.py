@@ -25,7 +25,8 @@ from greg import service
 from tests.integration.test_greg_body_supervised import (ROOT, SUPERVISORD, events, greg, heartbeat,
                                                          supervisor_endpoint, wait_for)
 
-pytestmark = pytest.mark.skipif(SUPERVISORD is None, reason="supervisord (requirements-dev) not installed")
+pytestmark = [pytest.mark.usefixtures("signed_checkout"),
+              pytest.mark.skipif(SUPERVISORD is None, reason="supervisord (requirements-dev) not installed")]
 
 
 def free_port() -> int:

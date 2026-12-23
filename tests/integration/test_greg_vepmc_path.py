@@ -27,6 +27,8 @@ from tests.integration.test_greg_body_supervised import (ROOT, events, greg, hea
 from greg import metrics, service
 from tests.supervisor_requirement import require_supervisord
 
+pytestmark = pytest.mark.usefixtures("signed_checkout")
+
 FIXTURE_PASSPHRASE = "fixture passphrase, not Alfonso's"
 
 

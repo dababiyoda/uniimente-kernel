@@ -45,8 +45,9 @@ from tests.integration.test_greg_body_supervised import greg, supervisor_endpoin
 
 ROOT = Path(__file__).resolve().parents[2]
 SUPERVISORD = shutil.which("supervisord")
-pytestmark = pytest.mark.skipif(SUPERVISORD is None or not sys.platform.startswith("linux"),
-                                reason="needs supervisord (requirements-dev) and the Linux parent-death signal")
+pytestmark = [pytest.mark.usefixtures("signed_checkout"),
+              pytest.mark.skipif(SUPERVISORD is None or not sys.platform.startswith("linux"),
+                                reason="needs supervisord (requirements-dev) and the Linux parent-death signal")]
 # Cert-bundle variables a host may point outside the system roots: the worker envelope refuses those by design.
 CERT_ENV = ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS")
 MARK = "codex-test-double-bin"           # the stub's directory: it appears in the worker's /proc cmdline

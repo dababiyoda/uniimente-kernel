@@ -33,6 +33,8 @@ from tests.integration.test_greg_body_supervised import events, heartbeat, histo
 from tests.integration.test_greg_product_path import enter_console, free_port, http
 from tests.supervisor_requirement import require_supervisord
 
+pytestmark = pytest.mark.usefixtures("signed_checkout")
+
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "greg/chromebook/install.sh"
 

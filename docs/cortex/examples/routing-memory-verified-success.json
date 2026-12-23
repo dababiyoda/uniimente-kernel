@@ -33,8 +33,8 @@
   "outcome_status": "verified_success",
   "policy_version": "cortex-route-policy/0.2.2",
   "problem_id": "H-F01",
-  "receipt_id": "sha256:9cf0fa1bf96498d696e5d1fba4553330a8e54dec4ae91bfe1a19248f4fb7fb10",
+  "receipt_id": "sha256:1873f08ff0006ebf1036c0a6b88735dbd0dea27a58b8e653c1307b059f1c5a2c",
   "recommendation": "recommend",
-  "record_id": "sha256:d50f6b6195914f7f8308cb7386f08255d96a639e628e5f71b963c3bb5a939968",
+  "record_id": "sha256:e561ef9eb5e0f51d18ece11a695779f0b845303ce81053f9158471c6e2a83f31",
   "rollback_ref": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 }

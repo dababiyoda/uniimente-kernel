@@ -65,6 +65,15 @@ def attach(proposal, *, effects: list, parties: list, systems: list, controls: d
     return proposal
 
 
+def attach_declared(proposal, declared):
+    """``declared`` is what the host that runs the capability says it causes: ``attach``'s keywords, by capability id.
+    A goal or a model never writes it. A capability the host did not declare stays undeclared."""
+    entry = (declared or {}).get(proposal.requested_capability)
+    if entry is not None and proposal.consequence_class in EXTERNAL_CLASSES:
+        return attach(proposal, **entry)
+    return attach_undeclared(proposal)
+
+
 def attach_undeclared(proposal):
     """For a proposal whose author cannot vouch for what it causes (a model's candidate move): an external action is
     disclosed as permanent, so it reaches a human instead of passing as harmless."""

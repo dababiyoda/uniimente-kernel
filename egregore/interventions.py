@@ -21,8 +21,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping, Sequence
 
-from policy.disclosure import attach_undeclared
-from policy.engine import Proposal, Verdict, evaluate
+from policy.disclosure import attach_declared
+from policy.engine import ALWAYS_HUMAN_CLASSES, Proposal, Verdict, evaluate
 
 from .contract_check import validate_record
 from .contracts import canonical_copy, digest, require_text
@@ -70,7 +70,9 @@ class InterventionClassifier:
     DEFICIT_RECORD = "egregore.capability_deficit"
 
     def __init__(self, *, ledger: Any, registry: GoalRegistry, compiled: Any, passports: Any, actor: str,
-                 legal_principal: str, source: str = "spiffe://uniimente.internal/egregore/goal-gravity"):
+                 legal_principal: str, source: str = "spiffe://uniimente.internal/egregore/goal-gravity",
+                 consequences: Mapping[str, Mapping[str, Any]] | None = None):
+        self.consequences = dict(consequences or {})    # host-declared, by capability (policy.disclosure)
         self.ledger = ledger
         self.registry = registry
         self.compiled = compiled
@@ -98,7 +100,7 @@ class InterventionClassifier:
     def proposal_for(self, spec: GoalSpec, intervention: InterventionSpec, *, evidence_refs: Sequence[str],
                      evidence_confidence: float, context: Mapping[str, Any] | None = None, attempt: int = 0) -> Proposal:
         """Bind a move to real accountability for policy review (same shape as gate_adapter)."""
-        return attach_undeclared(Proposal(
+        return attach_declared(Proposal(
             actor=self.actor, legal_principal=self.legal_principal, action_class=intervention.action_class,
             objective=f"{spec.goal_id}:{intervention.intervention_id}", payload=canonical_copy(intervention.payload),
             target=intervention.target, consequence_class=intervention.consequence_class,
@@ -108,7 +110,8 @@ class InterventionClassifier:
             context={**canonical_copy(dict(context or {})), "goal_id": spec.goal_id,
                      "egregore_route_hash": intervention.route_hash, "egregore_attempt": attempt,
                      "egregore_execution_authority": "none"},
-            proposal_id=self.proposal_id_for(spec.goal_id, intervention.route_hash, attempt=attempt)))
+            proposal_id=self.proposal_id_for(spec.goal_id, intervention.route_hash, attempt=attempt)),
+            self.consequences)
 
     def classify(self, spec: GoalSpec, state: GoalState, intervention: InterventionSpec, *, fix: GPSFix | None,
                  grant: Mapping[str, Any] | None, evidence_refs: Sequence[str], evidence_confidence: float,
@@ -179,8 +182,14 @@ class InterventionClassifier:
                         decision, reasons = "ABSTAIN", list(policy.reasons)
                     else:
                         decision, reasons = "PREPARE_FOR_FOUNDER", list(policy.reasons) + ["prepared; not executed"]
-                elif policy.verdict is Verdict.REQUIRE_HUMAN:
+                elif policy.verdict is Verdict.REQUIRE_HUMAN and (
+                        intervention.consequence_class in ALWAYS_HUMAN_CLASSES
+                        or intervention.action_class in self.compiled.reserved_matters):
                     decision, reasons = "ESCALATE", list(policy.reasons)
+                elif policy.verdict is Verdict.REQUIRE_HUMAN:
+                    # Only its possibly permanent consequences need a person. That waits for the founder like any other
+                    # prepared move; it is no reason to interrupt quiet hours.
+                    decision, reasons = "PREPARE_FOR_FOUNDER", list(policy.reasons) + ["prepared; not executed"]
                 else:
                     ceiling = spec.authority["max_consequence_class"]
                     if self.registry.ask_before(spec.goal_id, intervention.consequence_class, intervention.action_class):

@@ -137,7 +137,7 @@
   "execution_authority": "none",
   "expenditure": {
     "model_calls": 0,
-    "seconds": 0.057401,
+    "seconds": 0.043511,
     "solver_calls": 0,
     "usd": 0.0
   },
@@ -295,7 +295,7 @@
         ],
         "expenditure": {
           "model_calls": 0,
-          "seconds": 0.053204,
+          "seconds": 0.040805,
           "solver_calls": 0,
           "usd": 0.0
         },
@@ -460,7 +460,7 @@
   ],
   "protection": null,
   "ranking": null,
-  "receipt_id": "sha256:d3ca65c4b874978bbbc1f9884290f9871ad312413030607e4d511217ef8d1bb2",
+  "receipt_id": "sha256:eed673c939189e26f1ad33fcbae256879db838e2dfc6ffdde83857c322a5fcd6",
   "route": {
     "attempts": [],
     "composition": false,
@@ -509,7 +509,7 @@
     "verifier": "cortex.verifier.adversarial@0.1.0"
   },
   "versions": {
-    "cortex": "0.2.4",
+    "cortex": "0.2.5",
     "policy": "cortex-route-policy/0.2.2",
     "routes": {
       "cortex.deterrence.accountability@0.1.0": "0.1.0"

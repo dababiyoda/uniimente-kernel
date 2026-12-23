@@ -366,9 +366,46 @@ def test_quiet_hours_batch_everything_but_emergencies_and_low_value_is_suppresse
     assert all("below attention value threshold" in why for _, why in quiet.routing["suppressed"])
 
 
+OUTREACH_DECLARED = {"outreach.contact": dict(
+    effects=[{"effect": "A test introduction is sent to a synthetic reader.", "reversibility": "partial",
+              "correction": "send a correction"}], parties=["synthetic engineers"], systems=["this test"],
+    controls={"limits": "one run", "observed_by": "the receipt", "stopped_by": "revoking the grant"})}
+
+
+def test_a_granted_external_move_runs_only_when_its_host_declared_its_consequences(stack):
+    compiled, passports, ledger, gate, actor = stack
+    sent = []
+
+    def send(p):
+        sent.append(p.target)
+        return GOOD(p)
+
+    def turn(loop, tag):
+        spec = simple_goal(tag=tag, ceiling="external_contact", move=outreach_move())
+        loop.registry.authorize(spec, now=T0)
+        return loop.turn(trigger_id=tag, now=T1, resources=governor(), gate=gate, executor=send, evidence_confidence=0.9,
+                         grants={"outreach.contact": grant_for(loop, gate, spec, outreach_move())},
+                         signals=[signal(tag, tags=[tag], observations=[obs("g", "metric", 0)])])
+    waits = turn(make_loop(stack), "undeclared").processed[0]["decisions"][0]
+    assert waits["decision"] == "PREPARE_FOR_FOUNDER" and sent == []
+    assert any("permanent consequences" in r for r in waits["reasons"])
+    turn(make_loop(stack, consequences=OUTREACH_DECLARED), "declared")
+    assert sent == ["mailto:engineers"]
+
+
+def test_a_reserved_external_move_still_escalates(stack):
+    loop = make_loop(stack)
+    reserved = next(iter(loop.classifier.compiled.reserved_matters))
+    spec = simple_goal(tag="res", ceiling="external_contact", move=outreach_move(action_class=reserved))
+    loop.registry.authorize(spec, now=T0)
+    done = loop.turn(trigger_id="res", now=T1, resources=governor(), evidence_confidence=0.9,
+                     signals=[signal("res", tags=["res"], observations=[obs("g", "metric", 0)])])
+    assert done.processed[0]["decisions"][0]["decision"] == "ESCALATE"
+
+
 def test_outcome_unknown_on_an_external_move_is_an_emergency_information_item(stack):
     compiled, passports, ledger, gate, actor = stack
-    loop = make_loop(stack)
+    loop = make_loop(stack, consequences=OUTREACH_DECLARED)
     spec = simple_goal(tag="ext", ceiling="external_contact", move=outreach_move())
     goal_id = loop.registry.authorize(spec, now=T0)
 

@@ -14,3 +14,7 @@ is kept unchanged and stays valid for the 0.2.3 code; a new version has its own.
 No new capability, admission, attachment or authority.
 
 Rollback: revert the commit.
+
+Correction, same day: this freeze was incomplete. The policy engine now imports four modules it did not hash
+(`policy/disclosure.py`, `provenance/__init__.py`, `provenance/digests.py`, `provenance/ledger.py`), and the results
+file here says so itself under `unfrozen_code_loaded`. The full suite caught it. 0.2.5 hashes them; use 0.2.5.

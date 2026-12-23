@@ -50,7 +50,8 @@ FROZEN_SUPPORT = [
     "egregore/intersections.py", "egregore/interventions.py", "egregore/leverage.py", "egregore/local_model.py",
     "egregore/relevance.py", "egregore/resources.py", "egregore/retention.py", "egregore/runtime.py",
     "memory/__init__.py", "memory/causal.py", "morphogenesis/__init__.py", "morphogenesis/contracts.py",
-    "morphogenesis/engine.py", "policy/__init__.py", "policy/engine.py",
+    "morphogenesis/engine.py", "policy/__init__.py", "policy/disclosure.py", "policy/engine.py",
+    "provenance/__init__.py", "provenance/digests.py", "provenance/ledger.py",
 ]
 FROZEN_CODE = FROZEN_CODE + [p for p in FROZEN_SUPPORT if p not in FROZEN_CODE]
 

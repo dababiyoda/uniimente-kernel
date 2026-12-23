@@ -155,7 +155,7 @@ MUTANTS = [
     ("a declined case asks no one", "greg/templates.py",
      'person("decline", "human.decline", ["eligible"], ["packet_current", *first],',
      'person("decline", "human.decline", ["eligible"], ["packet_current", *first, "accepted"],'),
-    ("no acceptance on file is printed as a refusal", "greg/cases.py", '    if files:', '    if False:'),
+    ("no acceptance on file is printed as a refusal", "greg/cases.py", '    if files and not used:', '    if False:'),
     ("an optional document not on file is not recorded as absent", "greg/cases.py",
      'shown_absent = {"absent": absent} if absent else {}', 'shown_absent = {}'),
     ("a conflict no rule reads is dropped", "greg/cases.py",

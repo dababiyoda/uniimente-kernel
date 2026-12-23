@@ -796,3 +796,115 @@ def test_a_posting_set_aside_is_not_reported_as_absent(tmp_path):
     seen = reconcile({"path": str(statement), "amount": "11.00", "currency": "USD", "reference": "ORDER-0001",
                       "not_before": "2026-02-01"}, context(tmp_path, "business.reconcile"))
     assert seen["matches"] == 0 and "dated before this case's work" in seen["detail"]
+
+
+# -- the re-check of those fixes, 2026-12-23 ------------------------------------------------------------------------------
+
+def test_a_sum_cut_short_by_the_step_budget_is_never_an_answer(tmp_path, monkeypatch):
+    from greg import case_language
+    fold = "sum_known(i.n for i in item if any(j.n > i.n + 5 for j in item) or i.n >= 0)"      # 3
+    values = [{"name": "known_sum", "value": fold}]
+    rules = [{"id": "A", "condition": f"2 >= {fold}"}, {"id": "B", "condition": "2 >= known_sum"}]
+    assert [r["state"] for r in judged(tmp_path, "", rules=rules, values=values)["rules"]] == [NOT, NOT]
+    for steps in range(6, 300, 7):
+        monkeypatch.setattr(case_language, "MAX_STEPS", steps)
+        a = judged(tmp_path, "", rules=rules, values=values)
+        assert {r["state"] for r in a["rules"]} <= {NOT, UNKNOWN}, steps
+        assert all(v["state"] == "unknown" or v["value"] == "3" for v in a["values"]), steps
+
+
+def test_contests_over_one_fact_are_pooled_whichever_printed_key_names_it(tmp_path):
+    more = {**LISTED, "facts": {**LISTED["facts"], "grand": {"type": "amount", "from": {"order": "total", "prices": "grand total"}}}}
+    note = "contests: C1, C2\n" + contest("total", "5.00", "11.00") + contest("grand total", "11.00", "11.00", "C2")
+    a = judged(tmp_path, "grand == 11", note=note, prices=PRICES + "grand total: 11.00\n", **more)
+    assert a["rules"][0]["state"] == "disputed"
+
+
+def test_a_third_contest_does_not_settle_what_two_left_open(tmp_path):
+    note = "contests: C1, C2, C3\n" + contest("total", "12.00", "11.00") + contest("total", "11.00", "12.00", "C2") \
+        + contest("total", "11.00", "11.00", "C3")
+    a = judged(tmp_path, "total > 10", note=note, **LISTED)
+    assert a["route"]["state"] == "eligible" and a["payment"]["state"] == "unknown" and not a["payment"]["decided"]
+
+
+def test_a_contested_list_is_not_read_as_if_nobody_contested_it(tmp_path):
+    more = {**LISTED, "facts": {**LISTED["facts"], "paid": {"type": "amount", "many": True, "from": {"order": "paid"}}}}
+    a = judged(tmp_path, "sum(paid) == 4", order=ORDER + "paid: 4\n", note="contests: C1\n" + contest("paid", "2", "4"), **more)
+    assert a["rules"][0]["state"] == UNKNOWN and "contested" in a["rules"][0]["reason"]
+
+
+def test_an_item_is_contested_however_its_number_is_printed(tmp_path):
+    tables = {**json.loads(json.dumps(LISTED.get("tables") or book()["tables"])),
+              "draw": {"document": "order", "id": "\\d+", "id_type": "number", "prefix": "draw",
+                       "columns": {"amt": {"key": "amount", "type": "amount"}}}}
+    for printed, named in (("03", "03"), ("03", "3"), ("3", "03")):
+        a = judged(tmp_path, "draw[3].amt == 11", order=ORDER + f"draw {printed} amount: 11\n",
+                   note="contests: C1\n" + contest(f"draw {named} amount", "5", "11"), **{**LISTED, "tables": tables})
+        assert a["rules"][0]["state"] == "disputed", (printed, named)
+
+
+def test_the_work_a_long_document_makes_is_charged(tmp_path):
+    """Membership in a long list, and the missing facts of a long table merged again for each item, took minutes."""
+    import time
+    order = ORDER[:ORDER.index("I-1")]
+    codes = {**book()["facts"], "codes": {"type": "list", "from": {"note": "codes"}}}
+    ids = [f"I-{n}" for n in range(6000)]
+    long = order + "".join(f"{i} quantity: 1\n" for i in ids)
+    unread = order + "".join(f"{i} quantity: x\n" for i in ids)
+    for condition, text, more in (("all(i.id in codes for i in item)", long, {"facts": codes, "note": f"codes: {', '.join(ids)}\n"}),
+                                  ("all(i.n <= gross for i in item)", unread,
+                                   {"values": [{"name": "gross", "value": "sum(i.n for i in item)"}]})):
+        started = time.process_time()
+        seen = rule(tmp_path, condition, order=text, **more)
+        assert seen["state"] == UNKNOWN and "too large" in seen["reason"] and time.process_time() - started < 12
+
+
+def test_a_claim_never_takes_the_posting_another_claims_date_names(tmp_path):
+    statement = tmp_path / "s.csv"
+    row = "ORDER-0001,{},11.00,USD\n"
+    claim = {"row_sha256": "of an earlier export", "amount": "11.00", "currency": "USD"}
+
+    def third(*dates, claims):
+        statement.write_text("description,date,amount,currency\n" + "".join(row.format(d) for d in dates))
+        return reconcile({"path": str(statement), "amount": "11.00", "currency": "USD", "reference": "ORDER-0001", "alone": True,
+                          "claimed_rows": [{**claim, "date": d} for d in claims]}, context(tmp_path, "business.reconcile"))
+    for claims in (("2026-11-03", "2026-11-05"), ("2026-11-05", "2026-11-03"), (None, "2026-11-03"), ("2026-11-03", None)):
+        assert third("11/05/2026", "2026-11-03", claims=claims)["matches"] == 0, claims
+    assert third("2026-11-05", "2026-11-03", claims=(None, "2026-11-05"))["matches"] == 0
+
+
+def test_a_cell_that_swallowed_a_row_makes_the_statement_unreadable(tmp_path):
+    (tmp_path / "case").mkdir()
+    (tmp_path / "case" / "statement.csv").write_text(
+        'amount,currency,description\n11.00,USD,"ORDER-0001\n11.00,USD,ORDER-0001\n3.00,USD,other"\n')
+    a = judged(tmp_path, "total == 11")
+    assert a["payment"]["state"] == "unknown" and "payment_observed" not in a["decided"]
+
+
+def test_which_other_cases_still_claim_their_posting(tmp_path):
+    from types import SimpleNamespace as N
+    from greg.cases import _claimed_postings
+    paid = {"actual": {"row_sha256": "r", "amount": "11", "currency": "USD"}, "decided": True}
+
+    def claims(*states, seen=(paid,)):
+        spec = {"success_checks": [{"sensor": {"capability": "case.assess", "params": {"reference": REF}}}]}
+        events = [N(type="greg.mission.registered", payload={"mission_id": "m1", "spec": spec})]
+        events += [N(type="greg.mission.achieved", payload={"mission_id": "m1"}) if s == "ACHIEVED" else
+                   N(type="greg.mission.lifecycle", payload={"mission_id": "m1", "state": s}) for s in states]
+        events += [N(type="greg.mission.observed", payload={"mission_id": "m1", "capability": "case.assess", "receipt": n + 1})
+                   for n in range(len(seen))]
+        journal = N(replay=lambda prefix: [e for e in events if e.type.startswith("greg." + prefix)],
+                    find=lambda n: N(record_type="receipt", payload={"result": {"output": {"payment": seen[n - 1]}}}))
+        return len(_claimed_postings(journal, REF, "draw 5", "m2"))
+    assert claims() == claims("ACHIEVED") == claims("ACHIEVED", "ABANDONED") == 1
+    assert claims("ABANDONED") == claims("SUPERSEDED") == 0
+    assert claims(seen=(paid, {"state": "unknown", "decided": False})) == 1        # the statement cannot be read just now
+    assert claims(seen=(paid, {"state": "unknown", "decided": True})) == 0         # it was read, and the posting is not there
+
+
+def test_a_packet_greg_could_not_read_back_is_not_delivered(tmp_path, monkeypatch):
+    from greg import cases
+    monkeypatch.setattr(cases, "PACKET_CEILING", 1000)
+    with pytest.raises(CapabilityError, match="could not read back"):
+        packet(params(CASES / "01-alder"), context(tmp_path, "case.packet"))
+    assert not list((tmp_path / "out").rglob("packet.json"))

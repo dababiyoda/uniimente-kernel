@@ -83,7 +83,7 @@ def _row_digest(row: dict) -> str:
 
 def _claimed_indexes(rows, columns, claims, reference, minor) -> set[int]:
     """The rows other cases already settled: each claim takes one row, the same row where the export still holds it, or
-    else one of the same amount and currency whose date does not say otherwise."""
+    else one of the same amount and currency on the same date, or else one whose date does not say otherwise."""
     taken: set[int] = set()
     carrying = [i for i, row in enumerate(rows) if claims and carries_reference(row.get(columns["reference"]) or "", reference)]
     later = []
@@ -91,16 +91,20 @@ def _claimed_indexes(rows, columns, claims, reference, minor) -> set[int]:
         same = next((i for i in carrying if i not in taken and _row_digest(rows[i]) == claim.get("row_sha256")), None)
         later += [claim] if same is None else []
         taken |= {same} - {None}
-    for claim in later:
-        when = _row_date(claim.get("date"))
+    def take(claim, dates) -> bool:
         for i in carrying:
             row = rows[i]
-            held = _row_date(row.get(columns.get("date", "date")))
             if i not in taken and parse_amount(row.get(columns["amount"]), minor_units=minor) == parse_amount(claim.get("amount")) \
                     and (row.get(columns["currency"]) or "").strip().upper() == str(claim.get("currency") or "").strip().upper() \
-                    and (when is None or held is None or when == held):
+                    and dates(_row_date(claim.get("date")), _row_date(row.get(columns.get("date", "date")))):
                 taken.add(i)
-                break
+                return True
+        return False
+
+    # Surest first, so that a claim whose date decides nothing never takes the row another claim's date names.
+    later = [c for c in later if not take(c, lambda when, held: when is not None and when == held)]
+    for claim in sorted(later, key=lambda c: _row_date(c.get("date")) is None):
+        take(claim, lambda when, held: when is None or held is None)
     return taken
 
 
@@ -150,6 +154,11 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     except csv.Error as exc:
         return {"path": str(path), "exists": True, "sha256": hashlib.sha256(data).hexdigest(), "text_unreadable": str(exc),
                 "detail": f"statement is not a readable table ({exc})", "complete": False,
+                "decided": ["exists", "path", "sha256", "text_unreadable"]}
+    if alone and any("\n" in str(cell) or "\r" in str(cell) for row in rows for cell in row.values()):
+        why = "a cell runs over a line end, so a stray quote may be hiding rows"
+        return {"path": str(path), "exists": True, "sha256": hashlib.sha256(data).hexdigest(), "text_unreadable": why,
+                "detail": f"statement is not a readable table ({why})", "complete": False,
                 "decided": ["exists", "path", "sha256", "text_unreadable"]}
     header = rows[0] if rows else (reader.fieldnames or []) if alone else columns.values()
     missing = [c for c in columns.values() if c not in header]

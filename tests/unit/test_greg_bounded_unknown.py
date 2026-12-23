@@ -135,3 +135,57 @@ def test_an_exhausted_budget_is_reported_and_never_read_as_coverage(registry, mo
     assert [p["value"] for p in found["evaluated"]] == [4, 5]
     assert found["not_run"] == "BUDGET_EXHAUSTED: test" and found["exhaustive"] is False
     assert found["coverage"] == "computed at capacity = [4, 5] only; no other value was computed"
+
+
+# -- the domain of the unknown is the method's, never the notation of its bounds (review of #402, 7744479596) ----------
+
+def test_whole_number_bounds_on_a_continuous_input_are_not_an_integer_range(registry):
+    """[0, 2] seconds of target wait holds a band of about 0.007 to 0.05 where five agents answer. Three integers
+    miss it, and the finding called them every value there is."""
+    found = compile_(registry, "prediction", {"arrival_rate": 30, "mean_service_time": 0.1,
+                                              "max_wait_probability": 0.2}, {"target_wait": [0, 2]})["bounded_answer"]
+    assert found["domain"] == "continuous" and found["exhaustive"] is False
+    assert "no other value was computed" in found["coverage"] and not any(c["exact"] for c in found["change_points"])
+    assert 5 in {p["result"]["agents"] for p in found["evaluated"]}          # the band the integers miss
+    assert [(c["below"]["agents"], c["above"]["agents"]) for c in found["change_points"]] == [(6, 5), (5, 4)]
+
+
+def test_bounds_the_method_refuses_do_not_hide_the_answers_between_them(registry):
+    found = compile_(registry, "prediction", QUEUE, {"max_wait_probability": [0, 1]})["bounded_answer"]
+    assert found["domain"] == "continuous" and found["exhaustive"] is False
+    assert {4, 5} <= {p["result"]["agents"] for p in found["evaluated"] if p["result"]}
+    assert "the answer is the same" not in found["conditional_recommendation"]
+
+
+@pytest.mark.parametrize("bounds", [[4.0, 10.0], [3.5, 10.5]])
+def test_a_whole_number_input_is_computed_at_whole_numbers_however_its_bounds_are_written(registry, bounds):
+    found = compile_(registry, "optimization", ITEMS, {"capacity": bounds})["bounded_answer"]
+    assert found["domain"] == "integer" and found["exhaustive"] is True
+    assert [p["value"] for p in found["evaluated"]] == list(range(4, 11))
+    assert all(isinstance(p["value"], int) and p["state"] == "ANSWERED" for p in found["evaluated"])
+
+
+def test_a_diagnostic_that_moves_with_the_input_is_not_a_change_of_answer(registry):
+    """p_wait_exceeds_target moves with every target wait; the staffing answer is the number of agents."""
+    found = compile_(registry, "prediction", {"arrival_rate": 30, "mean_service_time": 0.1,
+                                              "max_wait_probability": 0.2}, {"target_wait": [0.1, 0.9]})["bounded_answer"]
+    assert {p["result"]["agents"] for p in found["evaluated"]} == {4}
+    assert found["change_points"] == [] and found["decisive_fact"] is None
+    low, high = found["diagnostics"]["p_wait_exceeds_target"]
+    assert low < high and "p_wait_exceeds_target" in found["conditional_recommendation"]     # said, never hidden
+
+
+def test_the_diagnostics_are_outputs_their_method_declares():
+    from greg.cognition.compiler import DIAGNOSTIC_OUTPUTS
+    from greg.cognition.genomes import library
+    genomes = library.executables()
+    for method, fields in DIAGNOSTIC_OUTPUTS.items():
+        assert fields < set(genomes[method.removeprefix("cognition.")].genome.output_contract)   # a decision is left
+
+
+def test_a_range_with_no_answer_in_it_is_not_called_the_same_answer(registry):
+    found = compile_(registry, "prediction", QUEUE, {"max_wait_probability": [1.5, 1.9]})["bounded_answer"]
+    assert all(p["result"] is None for p in found["evaluated"])
+    assert found["decisive_fact"] == "max_wait_probability"
+    assert "no value computed" in found["conditional_recommendation"]
+    assert "the answer is the same" not in found["conditional_recommendation"]

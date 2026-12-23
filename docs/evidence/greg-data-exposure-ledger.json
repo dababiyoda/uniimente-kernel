@@ -217,14 +217,14 @@
  "counts": {
   "by_lineage": {
    "#158": 401,
-   "#179": 131,
+   "#179": 132,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 158,
    "canary": 1,
-   "dev": 315,
+   "dev": 316,
    "held-out": 70,
    "review-pilot": 14,
    "train": 9
@@ -236,7 +236,7 @@
    "admission held-out / #179": 52,
    "canary / #158": 1,
    "dev / #158": 255,
-   "dev / #179": 37,
+   "dev / #179": 38,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 38,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 574,
+  "exposures": 575,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -25518,6 +25518,50 @@
     [
      6100,
      6219
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "7fd9c1938fea3ca964d894ea4ea26a45e8432578",
+    "line_commits": [
+     "7fd9c1938fea3ca964d894ea4ea26a45e8432578"
+    ],
+    "lines": [
+     24
+    ],
+    "path": "tests/integration/test_greg_compiler_answers_on_body.py",
+    "sha256": "sha256:8271335d0d409164d74cc6352f6a8c1e85f61ab4540645968ddd45bb5e08669f"
+   },
+   "exposure_commit": "7fd9c1938fea3ca964d894ea4ea26a45e8432578",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:15f9eb46d7b2681d258d433411e665e91d9222cbae4a4bbd0c0b85129968b37c",
+    "commit": "7fd9c1938fea3ca964d894ea4ea26a45e8432578",
+    "delegates": [],
+    "function": "maxflow_instance",
+    "key": "greg.cognition.genomes.flow:maxflow_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.flow",
+    "module_file_sha256": "sha256:c4c30d7925a3ef63da2e537571dfefe7a7ec961dc1957fd3f329ab35d8800007",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/integration/test_greg_compiler_answers_on_body.py|dev|-|greg.cognition.genomes.flow:maxflow_instance:24",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.flow:maxflow_instance:24",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     3,
+     3
     ]
    ]
   },

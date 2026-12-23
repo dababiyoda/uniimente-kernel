@@ -162,6 +162,9 @@ ALLOWED_DYNAMIC = {
         "imports each name of the module-level tuple MODULES, every one a greg.cognition.genomes module",
     ("greg/cognition/evolution_sandbox.py", "main"):
         "imports the modules a TARGETS row names (greg.cognition.genomes modules and numpy), unpacked from a tuple",
+    ("greg/acceptance_held.py", "_child.resolve"):
+        "runs only in the Landlock-confined child after iso.restrict, never in GREG's process; it imports the module "
+        "a frozen acceptance test names, from the patched clone the child may read and nowhere else",
 }
 FIX = ("If it re-implements that function, add an alternate or shim record for it (status ALTERNATE, HISTORICAL, "
        "RESEARCH or RETIRED, with its retirement or revival condition) to {record} in "

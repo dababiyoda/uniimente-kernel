@@ -867,6 +867,8 @@ class Critic:
 from types import SimpleNamespace
 class DecisionLedger:
     path = "stand-in"
+    def record(self, event, payload=None):
+        return {"event": event, "payload": payload or {}}
     def verify_chain(self):
         return True
     def replay(self):

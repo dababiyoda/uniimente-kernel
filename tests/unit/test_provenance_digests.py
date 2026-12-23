@@ -148,6 +148,7 @@ KEPT = {
     "greg/cognition/evolution.py::_sha": PINNED,
     "greg/cognition/evolution_room.py::_sha": PINNED,
     "greg/cognition/genomes/admission.py::_sha": PINNED,
+    "greg/cognition/genomes/membranes.py::_digest": PINNED,
     "greg/cognition/genomes/search.py::_digest": PINNED,
     "greg/cognition/genomes/solvers_d.py::_digest": PINNED,
     "greg/workers.py::_sha": "protected surface: changes need founder or authorized review",

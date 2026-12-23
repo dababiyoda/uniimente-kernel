@@ -197,7 +197,7 @@ def test_a_removed_handle_stays_removed_even_where_the_host_store_holds_an_older
 
 
 DAMAGED = [[], "", {}, {"hosts": []}, {"hosts": None}, {"hosts": ""}, {"hosts": ["service.test", 1]},
-           {"host": ["service.test"]}, {"expires_at": ""}, {"expires_at": 0}, {"expires_at": "soon"},
+           {"host": ["service.test"]}, {"expires_at": ""}, {"expires_at": 0}, {"expires_at": "soon"}, {"expires_at": "9999-12-31"},
            {"expires": "2020-01-01"}, None]
 
 
@@ -314,3 +314,11 @@ def test_a_vendors_masked_quote_of_the_key_is_not_recorded():
     refused.status_code = 401
     failure = models._route_failure(refused)
     assert failure.kind == models.AUTH and "sk-ab" not in str(failure) and "wxyz" not in str(failure)
+
+
+@pytest.mark.parametrize("when", ["9999-12-31", "0001-01-01T00:00:00+14:00"])
+def test_an_expiry_past_the_calendar_is_refused_in_words(tmp_path, when):
+    broker = SecretBroker(tmp_path / "secrets.json")
+    with pytest.raises(CapabilityError, match="not an ISO date"):
+        broker.put("mcp:x", "v", expires_at=when)
+    assert broker.names() == []

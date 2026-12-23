@@ -412,11 +412,12 @@ def _expiry(value: str) -> datetime:
     """An ISO date or time as an instant in UTC. A date alone lasts to the end of that day."""
     try:
         when = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except (ValueError, AttributeError):
-        raise CapabilityError(f"{value!r} is not an ISO date or time (2027-03-31, 2027-03-31T12:00:00Z)") from None
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-        when += timedelta(days=1)
-    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            when += timedelta(days=1)
+        return when.astimezone(timezone.utc) if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    except (ValueError, AttributeError, OverflowError):       # overflow: the calendar ends on 9999-12-31
+        raise CapabilityError(f"{value!r} is not an ISO date or time GREG can use (2027-03-31, 2027-03-31T12:00:00Z)"
+                              ) from None
 
 
 # -- invocation context and adapters ---------------------------------------------

@@ -15,7 +15,9 @@ UNIT = "tests/unit/test_greg_credential_use.py"
 MISSION = "tests/integration/test_greg_credential_use_mission.py"
 MUTANTS = [      # judged by the Body half: a real mission, a real confined client, a service that records its headers
     (TOOLS, "a login is sent to whatever host the approved call names",
-     '    if login and remote_url(login["server"]) != host:', "    if False:"),
+     '    if login and _endpoint(login["server"]) != _endpoint(params["url"]):', "    if False:"),
+    (TOOLS, "a login goes to any server on its host",
+     '_endpoint(login["server"]) != _endpoint(params["url"])', 'remote_url(login["server"]) != host'),
     (TOOLS, "a login's release is not recorded",
      "    if bearer:        # the release", "    if bearer and not login:        # the release"),
     (BODY, "the running body does not record uses", ", audit=self._credential_used)", ")"),

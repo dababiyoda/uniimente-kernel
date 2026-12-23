@@ -65,6 +65,16 @@ def test_a_login_for_one_server_is_never_sent_to_another_even_in_an_approved_cal
 
 
 @needs_namespaces
+def test_a_login_for_one_path_is_not_sent_to_another_server_on_the_same_host(tmp_path, remote):  # noqa: F811
+    """Two tenants, or two services, can share a host."""
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    SecretBroker(home / "secrets.json").put("mcp:notes-token", stored("https://service.test/tenant-a/mcp"))
+    out, uses = approve_and_run(home, key, body_id, "m:wrong-path")
+    assert f"Bearer {TOKEN}" not in remote["seen"] and out["state"] != "ACHIEVED"
+    assert uses and {u["outcome"] for u in uses} == {"refused"} and "tenant-a" in uses[0]["why"]
+
+
+@needs_namespaces
 def test_an_approved_use_at_its_own_server_is_recorded_without_the_value(tmp_path, remote):  # noqa: F811
     home, key, body_id = body_with_confined_egress(tmp_path)
     SecretBroker(home / "secrets.json").put("mcp:notes-token", stored("https://service.test/mcp"))

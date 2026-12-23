@@ -376,6 +376,13 @@ def remote_url(url) -> str:
     return host
 
 
+def _endpoint(url) -> tuple:
+    """A server's address for comparing two: exact host, path (a closing slash aside) and query."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(str(url))
+    return remote_url(url), parts.path.rstrip("/"), parts.query
+
+
 def _remote_act(params: dict, ctx: InvocationContext) -> dict:
     """``mcp.act`` against a remote server: one tool call from GREG's confined client, through the relay."""
     import os
@@ -401,8 +408,10 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
         raise CapabilityError("bearer names an mcp:<name> credential handle")
     from greg import mcp_login
     login = mcp_login.record(ctx.secrets, str(bearer)) if bearer else None     # reading the broker contacts nobody
-    if login and remote_url(login["server"]) != host:      # before anything runs: its token belongs to its own server
-        ctx.secrets.refuse(str(bearer), f"{bearer} is a login for {login['server']}; it is never sent to {host}",
+    # Before anything runs: a login's token belongs to its own server. That is the whole address, not the host alone:
+    # tenants and services share hosts.
+    if login and _endpoint(login["server"]) != _endpoint(params["url"]):
+        ctx.secrets.refuse(str(bearer), f"{bearer} is a login for {login['server']}; it is never sent to {params['url']}",
                            hosts=[host], use=ctx.credential_use())
     renew_at = mcp_login.public(login)["renews_at"] if login else None
     if host not in named or any(h not in (host, renew_at) for h in named):

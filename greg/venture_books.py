@@ -102,11 +102,13 @@ def _after_life(journal: Journal, mission_ids) -> dict:
     """mission_id -> the case's after-life, read from the statement its signed ``paid`` check names."""
     from greg.business_loop import UNDECIDED, after_life
     specs = {e.payload["mission_id"]: e.payload["spec"] for e in journal.replay("mission.registered")}
+    references = [str(c["sensor"]["params"]["reference"]).strip() for s in specs.values()
+                  for c in s.get("success_checks", []) if c.get("sensor", {}).get("capability") == "business.reconcile"]
     out = {}
     for mid in mission_ids:
         paid = [c for c in (specs.get(mid) or {}).get("success_checks", [])
                 if c.get("sensor", {}).get("capability") == "business.reconcile"]
-        out[mid] = (after_life(paid[0]["sensor"]["params"]) if len(paid) == 1 else
+        out[mid] = (after_life(paid[0]["sensor"]["params"], references) if len(paid) == 1 else
                     {"state": UNDECIDED, "net": None, "why": "no single signed reconciliation for this case"})
     return out
 

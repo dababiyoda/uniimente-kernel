@@ -25,7 +25,7 @@ from pathlib import Path
 import re
 
 from business.market import MarketError, assess_market, cents, day, inert
-from greg.business_loop import DEFAULT_COLUMNS, parse_amount
+from greg.business_loop import DEFAULT_COLUMNS, DISPUTE, carries, parse_amount
 from greg.capabilities import CapabilityError, InvocationContext, _inside, bounded_read, faithful_text
 from greg.journal import Journal
 from greg.textform import canon
@@ -109,12 +109,11 @@ def _postings(params: dict, others: list[str]) -> list[dict]:
     if text is None:
         raise CapabilityError(f"statement is not readable text ({how})")
     columns = {**DEFAULT_COLUMNS, "date": "date", **(params.get("columns") or {})}
-    wanted = canon(str(params["reference"]).strip())
-    longer = [o for o in others if o != wanted and wanted in o]
+    mine = carries(str(params["reference"]).strip(), others)
     out = []
     for number, row in enumerate(csv.DictReader(io.StringIO(text)), 2):
         carried = canon(row.get(columns["reference"]) or "")
-        if wanted not in carried or any(o in carried for o in longer):
+        if not mine(carried):
             continue
         try:
             on = day((row.get(columns["date"]) or "").strip()[:10], "date")
@@ -122,7 +121,9 @@ def _postings(params: dict, others: list[str]) -> list[dict]:
             on = None
         out.append({"row": number, "amount": parse_amount(row.get(columns["amount"]),
                                                             minor_units=bool(params.get("minor_units"))),
-                    "currency": (row.get(columns["currency"]) or "").strip().upper(), "date": on})
+                    "currency": (row.get(columns["currency"]) or "").strip().upper(), "date": on,
+                    "disputed": bool(DISPUTE.search(carried) or ("kind" in columns and
+                                                                 DISPUTE.search(row.get(columns["kind"]) or "")))})
     return out
 
 
@@ -175,7 +176,8 @@ def purchases(journal: Journal, venture: str, *, today: date) -> dict:
             problem(f"the statement cannot be read now, so a later refund would not be seen: {exc}")
             paid.append(row)
             continue
-        matched = [p for p in postings if p["amount"] == amount and p["currency"] == currency]
+        matched = [p for p in postings if p["amount"] == amount and p["currency"] == currency
+                   and not p["disputed"]]
         if len(matched) != 1:
             problem(f"the statement now shows {len(matched)} postings of the reconciled payment; it is not counted")
             continue
@@ -189,6 +191,9 @@ def purchases(journal: Journal, venture: str, *, today: date) -> dict:
         counted.update(dict.fromkeys(same, mid))
         if matched[0]["date"] is not None and matched[0]["date"] <= today:
             row.update(date=matched[0]["date"], dated_by="statement")
+        # A won dispute gives back at most what was charged back (greg/business_loop.after_life).
+        charged = -sum((p["amount"] for p in postings if p["disputed"] and p["currency"] == currency
+                        and p["amount"] is not None and p["amount"] < 0), Decimal(0))
         for p in postings:
             if p["amount"] is None or p["currency"] == "":
                 problem(f"statement row {p['row']} carries the reference and no readable amount and currency")
@@ -198,6 +203,13 @@ def purchases(journal: Journal, venture: str, *, today: date) -> dict:
             elif p["amount"] < 0:
                 row["refunds"].append({"amount": -p["amount"], "currency": p["currency"], "date": p["date"],
                                        "row": p["row"]})
+            elif p["disputed"] and p["currency"] == currency:
+                back = min(p["amount"], charged)
+                charged -= back
+                if back and (p["date"] is None or p["date"] > today):
+                    problem(f"statement row {p['row']} is a chargeback won back with no usable date")
+                elif back:
+                    row["refunds"].append({"amount": -back, "currency": currency, "date": p["date"], "row": p["row"]})
             elif p is not matched[0]:
                 problem(f"statement row {p['row']} is another posting with the reference; it is not counted", False)
         paid.append(row)
@@ -312,7 +324,7 @@ def cohorts(journal: Journal, venture: str, *, period: str = "month", today: dat
         def add(on, field, currency, amount):
             row = since.setdefault(_period(on, period) - start, {"purchases": 0, "refunds": 0, "paid": {},
                                                                  "refunded": {}})
-            row["purchases" if field == "paid" else "refunds"] += 1
+            row["purchases" if field == "paid" else "refunds"] += amount > 0      # money won back is no second refund
             row[field][currency] = row[field].get(currency, Decimal(0)) + amount
         for bought in members:
             for p in bought:

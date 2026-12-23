@@ -195,7 +195,7 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
     out: list[dict] = []
     beat = full.get("heartbeat") or full.get("background")
     if full.get("state") == "NEVER_STARTED" or not layout.ledger.exists():
-        return [_alert("never_started", full.get("body_id"), "notice", "GREG has never started",
+        return [_alert("never_started", full.get("body_id"), "notice", f"{NAME} has never started",
                        "The body has no history yet.", "start it on the body's computer (greg start)", "home")]
     security = full["security"]
     if not security["chain_verified"]:
@@ -203,11 +203,11 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
                           f"The ledger's hash chain failed verification: {security.get('chain')}",
                           "stop using this body's record until it is restored from a verified copy", "ledger")])
     if security.get("crash_loop_hold"):
-        out.extend([_alert("crash_loop_hold", security["crash_loop_hold"], "critical", "GREG is held after repeated "
+        out.extend([_alert("crash_loop_hold", security["crash_loop_hold"], "critical", f"{NAME} is held after repeated "
                           "crashes", str(security["crash_loop_hold"]),
                           "read the body's error log, fix the cause, then sign BODY_RESUME", "ledger")])
     if security.get("stop_file_present"):
-        out.extend([_alert("body_stopped", "STOP", "high", "GREG is stopped",
+        out.extend([_alert("body_stopped", "STOP", "high", f"{NAME} is stopped",
                           "A founder stop is in force; the supervisor does not restart the body.",
                           "on the body's computer, clear it with greg start", "home")])
     with observe(home, actor="spiffe://uniimente.internal/greg/alert-reader") as journal:
@@ -216,7 +216,7 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
     for pause in pauses:
         if pause.get("by") == BREAKER and security.get("crash_loop_hold"):
             continue   # already the critical hold alert above
-        out.extend([_alert("body_paused", pause.get("by"), "notice", "GREG is paused",
+        out.extend([_alert("body_paused", pause.get("by"), "notice", f"{NAME} is paused",
                           f"{pause.get('by')}" + (f": {pause['why']}" if pause.get("why") else ""),
                           pause.get("lifted_by", "a signed BODY_RESUME"), "ledger")])
     for ask in asks.for_signer(full.get("decisions_required", []), principal):
@@ -256,7 +256,7 @@ def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "f
         except (KeyError, TypeError, ValueError, FounderAuthError):
             age = None
         if age is not None and age > SILENT_AFTER:
-            out.extend([_alert("body_silent", beat.get("at"), "high", "GREG has gone silent",
+            out.extend([_alert("body_silent", beat.get("at"), "high", f"{NAME} has gone silent",
                               f"Last heartbeat {beat.get('at')} ({int(age.total_seconds() // 60)} minutes ago), "
                               f"state {beat.get('state')}.",
                               "check the body's computer is on and its supervisor is running", "heartbeat")])

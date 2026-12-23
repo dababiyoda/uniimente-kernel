@@ -6,6 +6,7 @@ body, a founder-signed declaration and the CLI. No test pays, contacts or publis
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
@@ -432,3 +433,41 @@ def test_the_cli_signs_a_declaration_and_reads_the_figures(tmp_path):
     market_evidence(data)
     view = cli(home, "treasury", "market", "--file", str(data / "market.json"), "--source-root", str(data))
     assert json.loads(view.stdout)["gaps"] == []
+
+
+# -- the books and the figures read one statement by one rule --------------------------------------------------
+
+@pytest.mark.parametrize("rows,net,lowest", [
+    (paid("CASE-ALPHA chargeback", "2026-05-20", "-250.00") + paid("CASE-ALPHA chargeback won", "2026-05-25", "250.00"),
+     "250.00", {"amount": "10.00", "date": "2026-05-01"}),
+    (paid("CASE-ALPHA chargeback", "2026-05-20", "-100.00") + paid("CASE-ALPHA chargeback won", "2026-05-25", "100.00"),
+     "250.00", {"amount": "10.00", "date": "2026-05-01"}),
+    (paid("CASE-ALPHA chargeback", "2026-05-20", "-100.00") + paid("CASE-ALPHA chargeback won", "2026-05-25", "900.00"),
+     "250.00", {"amount": "10.00", "date": "2026-05-01"}),                         # no more comes back than was taken
+    (paid("CASE-ALPHA0 refund", "2026-05-20", "-100.00"), "250.00", {"amount": "10.00", "date": "2026-05-01"}),
+    (paid("CASE-ALPHA-2 refund", "2026-05-20", "-100.00"), "250.00", {"amount": "10.00", "date": "2026-05-01"}),
+    (paid("CASE-ALPHA refund", "2026-05-20", "-100.00"), "150.00", {"amount": "-40.00", "date": "2026-07-01"}),
+])
+def test_the_books_and_the_cash_flow_agree_on_what_a_case_kept(facts, rows, net, lowest):
+    from greg import venture_books
+    facts.case("CASE-ALPHA", "Acme", "250.00", paid("CASE-ALPHA", "2026-05-04", "250.00") + rows)
+    facts.case("CASE-ALPHA-2", "Birch", "70.00", "", passed=(False,))
+    facts.declare({"on": "2026-05-01", "amount": "10.00"}, ("rent", "2026-07-01", "200.00"))
+    [after] = venture_books._after_life(facts, ["m:CASE-ALPHA"]).values()
+    assert Decimal(after["net"]) == Decimal(net), after
+    assert usd(facts)["lowest_projected_balance"] == lowest
+
+
+def test_a_chargeback_won_back_without_a_date_withholds_the_balance(facts):
+    facts.case("CASE-ALPHA", "Acme", "250.00", paid("CASE-ALPHA", "2026-05-04", "250.00")
+               + paid("CASE-ALPHA chargeback", "2026-05-20", "-100.00") + paid("CASE-ALPHA chargeback won", "", "100.00"))
+    facts.declare({"on": "2026-05-01", "amount": "10.00"})
+    assert usd(facts)["lowest_projected_balance"] is None
+
+
+def test_a_reinvestment_ask_names_the_dated_obligations_its_surplus_leaves_out(facts):
+    from greg.reinvestment import dated_obligations
+    facts.declare({"on": "2026-01-01", "amount": "0.00"}, ("payroll", "2027-01-15", "5000.00"))
+    due, words = dated_obligations(facts, "leases", "USD")
+    assert [o["id"] for o in due] == ["payroll"] and "5000.00 USD" in words and "not taken off" in words
+    assert dated_obligations(facts, "audits", "USD") == ([], "")

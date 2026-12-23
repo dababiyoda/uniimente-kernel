@@ -306,3 +306,11 @@ def test_the_phone_page_shows_the_alerts_and_notifies_each_once(tmp_path):
             page.kill()
         server.shutdown()
         server.server_close()
+
+
+def test_an_alert_title_takes_the_one_founder_facing_name():
+    import ast
+    tree = ast.parse(Path(remote.__file__).read_text(encoding="utf-8"))
+    titles = [ast.unparse(a) for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_alert"
+              for a in n.args]
+    assert sum("{NAME}" in t for t in titles) == 5 and not [t for t in titles if "'GREG" in t]

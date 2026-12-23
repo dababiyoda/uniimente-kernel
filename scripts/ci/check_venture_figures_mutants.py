@@ -13,6 +13,7 @@ BUSINESS='tests/unit/test_business.py'
 FOUNDRY='tests/unit/test_foundry_systems.py'
 K='business/market.py'
 F='greg/venture_figures.py'
+BL='greg/business_loop.py'
 G='business/genome.py'
 L='business/commercial_loop.py'
 V='greg/ventures.py'
@@ -92,7 +93,14 @@ MUTANTS=[
     ('fixture evidence is not cash',F,FIGURES,'        if record is None or _fixture((record.payload.get("result") or {}).get("output")):','        if record is None:'),
     ('a statement GREG wrote is not cash',F,FIGURES,'        if _greg_wrote_human_evidence(journal, mid, spec):','        if False:'),
     ('one venture at a time',F,FIGURES,'        if spec.get("venture") != venture or','        if'),
-    ('a row belongs to the longest reference it carries',F,FIGURES,' or any(o in carried for o in longer):',':'),
+    ('a reference is a whole token',BL,FIGURES,r'return re.compile(r"(?<!\w)" + re.escape(canon(ref)) + r"(?!\w)")','return re.compile(re.escape(canon(ref)))'),
+    ('a longer reference keeps its own rows',BL,FIGURES,' and not any(o.search(text) for o in longer)',''),
+    ('the books know the other references','greg/venture_books.py',FIGURES,'after_life(paid[0]["sensor"]["params"], references)','after_life(paid[0]["sensor"]["params"])'),
+    ('a won dispute is no second payment',F,FIGURES,'\n                   and not p["disputed"]]',']'),
+    ('a won dispute gives money back',F,FIGURES,'            elif p["disputed"] and p["currency"] == currency:','            elif False:'),
+    ('no more comes back than was taken',F,FIGURES,'back = min(p["amount"], charged)','back = p["amount"]'),
+    ('money won back needs its date',F,FIGURES,'                if back and (p["date"] is None or p["date"] > today):','                if False:'),
+    ('dated obligations are disclosed','greg/reinvestment.py',FIGURES,' if due else ""',' if False else ""'),
     ('exactly one posting is the payment',F,FIGURES,'        if len(matched) != 1:','        if not matched:'),
     ('the statement dates the payment',F,FIGURES,'        if matched[0]["date"] is not None and','        if False and'),
     ('an unreadable posting withholds the figure',F,FIGURES,'            if p["amount"] is None or p["currency"] == "":','            if p["amount"] is None:'),

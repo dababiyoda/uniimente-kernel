@@ -45,6 +45,9 @@ def test_a_path_greg_cannot_look_at_is_a_refusal_never_an_oserror_and_never_call
     for probe in (fs_read, fs_list):
         with pytest.raises(CapabilityError, match="cannot be looked at"):
             probe({"path": too_long}, ctx)
+    from greg.dbquery import db_query
+    with pytest.raises(CapabilityError, match="cannot be looked at"):
+        db_query({"path": too_long, "sql": "SELECT 1 AS a"}, ctx)
     assert fs_read({"path": str(tmp_path / "data" / "missing.txt")}, ctx) == {
         "path": str(tmp_path / "data" / "missing.txt"), "exists": False}
     assert fs_list({"path": str(tmp_path / "data" / "missing")}, ctx)["exists"] is False

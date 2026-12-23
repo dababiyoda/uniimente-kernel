@@ -223,6 +223,12 @@ def contact_refusal(journal: Journal, person: str, now: datetime, *, consent_nee
     return f"no consent of {person} to be contacted is on record" if consent_needed or "declared" in known else None
 
 
+def staff_stopped(journal: Journal, member: dict) -> bool:
+    """Whether a roster member (greg/missions.py) withdrew or was erased, under their roster id or their name."""
+    known = [state(journal, p) or {} for p in {member["person_id"], person_id(member["name"])}]
+    return any("consent" not in k and ("withdrawn" in k or "erased" in k) for k in known)
+
+
 def contacts(spec: dict, strategy: dict, consequence_class: str | None = None) -> bool:
     """Whether this step reaches the person the mission is about."""
     return strategy.get("function") in CONTACT + REPLY or bool(spec.get("person")) and (

@@ -115,6 +115,21 @@ MUTANTS = [
      "if person_of(m.spec) == person and registered", "if m.mission_id == person and registered"),
     (P, "an erasure hides what came before it", "registered.get(mid, -1) > after]", "registered.get(mid, -1) > -2]"),
     (M, "the ask shows who the person already is", '**({"same_person": known} if known else {}),', ""),
+    # the roster (greg/missions.py) and the wait ledger
+    (P, "staff who withdrew under their name are stopped too", '{member["person_id"], person_id(member["name"])}',
+     '{member["person_id"]}'),
+    (P, "staff who withdrew under their roster id are stopped too", '{member["person_id"], person_id(member["name"])}',
+     '{person_id(member["name"])}'),
+    (M, "staff who withdrew are given nothing new", "if not people.staff_stopped(self.journal, p)", "if True"),
+    (M, "a withdrawal closes the handoff already open", 'if state == "OPEN" and people.staff_stopped(journal, h["person"]):',
+     "if False:"),
+    (M, "work goes to the person the step names", 'named is None or named in (p["person_id"], people.person_id(p["name"]))',
+     "True"),
+    (M, "a contact step is still given to staff", "or function in people.CONTACT + people.REPLY)", ")"),
+    (M, "the founder's own step is not passed to staff", 'able = [] if target == "person:alfonso" else [',
+     "able = [] if False else ["),
+    ("greg/bottlenecks.py", "a follow-up is no second wait",
+     'or (p.get("evidence") or {}).get("function") == "human.follow_up":', "or False:"),
 ]
 
 if __name__ == "__main__":

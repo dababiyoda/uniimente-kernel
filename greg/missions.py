@@ -2026,6 +2026,8 @@ def work_queue(journal: Journal, now: datetime, person_id: str | None = None, *,
         if person_id is not None and h["person"]["person_id"] != person_id:
             continue
         state = states[h["request_id"]]
+        if state == "OPEN" and people.staff_stopped(journal, h["person"]):
+            state = "WITHDRAWN"      # they asked not to be contacted: nothing more is put in front of them
         waiting = [d for d in h["depends_on"] if states.get(d.get("request_id")) not in ("DELIVERED", None)]
         if state == "OPEN":
             state = "WAITING" if waiting else ("READY" if on_hours(h["person"]["hours"], now) else "OFF_HOURS")
@@ -4106,11 +4108,19 @@ class MissionEngine:
         for h in work_queue(self.journal, now):
             if h["state"] in OPEN_HANDOFF:
                 load[h["person"]["person_id"]] = load.get(h["person"]["person_id"], 0) + 1
-        person, considered = route_step(current["roster"], function, now, load)
+        # Who may be given this step: nobody who withdrew, only the person it names (in a contact or reply step the
+        # target is the one approached, not the worker), and nobody but Alfonso where the step is his.
+        target, named = str(spec.get("target") or ""), people.target_person(spec.get("target"))
+        able = [] if target == "person:alfonso" else [
+            p for p in current["roster"]["people"] if not people.staff_stopped(self.journal, p)
+            and (named is None or named in (p["person_id"], people.person_id(p["name"]))
+                 or function in people.CONTACT + people.REPLY)]
+        person, considered = route_step({"people": able}, function, now, load)
         if person is None:
             record = {"request_id": rid, "mission_id": m.mission_id, "action_id": action_id, "function": function,
                       "roster_digest": current["roster_digest"], "context": context,
-                      "why": f"no one on the roster holds a role covering {function}; the founder's ask stands",
+                      "why": f"no one on the roster who may be given this step holds a role covering {function}; "
+                             "the founder's ask stands",
                       "at": iso(now)}
             self.journal.record("work.handoff_unrouted", record, key=rid)
             return record

@@ -28,7 +28,7 @@ import sys
 import tempfile
 import time
 
-from greg.capabilities import MAX_READ_BYTES, CapabilityError, InvocationContext, _inside, run_isolated
+from greg.capabilities import MAX_READ_BYTES, CapabilityError, InvocationContext, _inside, _looked_at, run_isolated
 from greg.workers import WorkerError
 
 MAGIC = b"SQLite format 3\x00"
@@ -170,7 +170,7 @@ def db_query(params, ctx: InvocationContext) -> dict:
     seconds = params.get("max_seconds", MAX_SECONDS)
     if type(seconds) not in (int, float) or not 0 < seconds <= MAX_SECONDS:
         raise CapabilityError(f"db.query: max_seconds must be a number over 0 and at most {MAX_SECONDS:g}")
-    if not path.exists():        # absence is a measurement of the world, as for fs.read
+    if not _looked_at(path, Path.exists):        # absence is a measurement of the world, as for fs.read
         return {"path": str(path), "exists": False}
     deadline = time.monotonic() + seconds
     with tempfile.TemporaryDirectory(prefix="greg-db-") as folder:

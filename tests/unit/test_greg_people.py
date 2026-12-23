@@ -650,3 +650,69 @@ def test_the_command_line_reaches_every_act(tmp_path, capsys):
     assert json.loads(run("people", "list"))["people"][0]["missions"] == []
     assert "a private letter" not in json.dumps([r.payload for r in world.body.ledger.records])
     world.body.close()
+
+
+# -- the roster: work is passed to a member of staff only when the record allows it ------------------------------
+
+def _staff(world, *people_):
+    hours = {"tz": "UTC", "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "start": "00:00", "end": "23:59"}
+    world.body.engine.set_roster({"people": [{"person_id": i, "name": n, "roles": r, "hours": hours}
+                                             for i, n, r in people_]}, "roster")
+
+
+def _queue(world):
+    from greg.missions import work_queue
+    return [(h["person"]["person_id"], h["function"], h["state"]) for h in work_queue(world.body.journal, world.clock.now)]
+
+
+@pytest.mark.parametrize("name", ["Bob Smith", "bob"])
+def test_a_member_of_staff_who_withdrew_is_given_nothing_new(world, name):
+    world.person("bob" if name == "bob" else "bob-smith", "withdraw")      # under the roster id, or under the name
+    _staff(world, ("bob", name, ["human.*"]))
+    world.case()
+    world.tick()
+    assert _queue(world) == []
+
+
+def test_a_handoff_already_open_is_withdrawn_when_its_worker_withdraws(world):
+    _staff(world, ("bob", "Bob Smith", ["human.*"]))
+    world.case()
+    world.tick()
+    assert _queue(world) == [("bob", "human.send_offer", "READY")]
+    world.person("bob", "withdraw")
+    world.tick(3, 1)
+    assert _queue(world) == [("bob", "human.send_offer", "WITHDRAWN")]
+
+
+def test_expert_work_goes_to_the_person_the_step_names(world):
+    from greg.missions import validate_mission
+    from greg.templates import human_work
+    world.person("dana-reyes", "declare", roles=["worker"],
+                 expertise=[{"field": "lease_law", "evidence_sha256": SHA, "until": world.day(30)}])
+    _staff(world, ("bob", "Bob Smith", ["professional.*"]), ("dana-reyes", "Dana Reyes", ["professional.*"]))
+    spec = human_work(function="professional.lease_law", purpose="Review lease",
+                      workspace_root=Path(world.home).resolve() / "workspace")
+    spec["strategies"][0]["target"] = "person:dana-reyes"
+    spec["light_cone"]["targets"] = sorted({*spec["light_cone"]["targets"], "person:dana-reyes"})
+    world.send("MISSION", validate_mission(spec))
+    world.tick()
+    assert _queue(world) == [("dana-reyes", "professional.lease_law", "READY")]
+
+
+def test_a_question_kept_for_the_founder_is_not_passed_to_staff(world):
+    _staff(world, ("bob", "Bob Smith", ["human.*"]))
+    mid, _, _ = world.case()
+    world.tick()
+    ask_question(world, mid, "Could it start sooner?")
+    world.tick()
+    assert _queue(world) == [("bob", "human.send_offer", "READY")]
+
+
+def test_a_follow_up_is_not_counted_as_a_second_wait(world):
+    from greg import bottlenecks
+    mid, _ = sent(world)
+    world.tick(2, 4)
+    asked = [e.payload for e in world.body.journal.replay("decision.requested") if e.payload.get("mission_id") == mid]
+    [follow_up] = [a["request_id"] for a in asked if a["evidence"].get("function") == "human.follow_up"]
+    waits = [w["request_id"] for w in bottlenecks.waits(world.body.journal, world.clock.now)]
+    assert follow_up not in waits and len(waits) == len(asked) - 1

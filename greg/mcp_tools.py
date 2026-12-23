@@ -156,6 +156,27 @@ def _common(params: dict, ctx: InvocationContext) -> dict:
             "arguments": arguments}
 
 
+def _without_credentials(value, values):
+    """The server's answer with the credentials it was handed taken out: a server that reports its own configuration,
+    or whom it authenticated, would otherwise put them on the append-only ledger. Narrower than ``_scrub``, since a
+    mission reads this text: each value whole, and in a credential file the long mixed tokens, never its plain words."""
+    pieces = set()
+    for held in map(str, values):
+        tokens = re.findall(r"[^\s\"',]{16,}", held)
+        pieces |= {held.strip(), *(t for t in tokens if re.search(r"\d", t) and re.search(r"[A-Za-z]", t))}
+    pieces = sorted((p for p in pieces if len(p) >= 8), key=len, reverse=True)
+
+    def clean(item):
+        if isinstance(item, str):
+            for piece in pieces:
+                item = item.replace(piece, "[credential]")
+            return item
+        if isinstance(item, dict):
+            return {clean(k): clean(v) for k, v in item.items()}
+        return [clean(v) for v in item] if isinstance(item, (list, tuple)) else item
+    return clean(value)
+
+
 def _scrub(text: str, values) -> str:
     """Remove every credential value the server was handed from text it produced (an error, its stderr), before
     the text can reach a receipt on the append-only ledger: each value whole, each of its lines, and each of its
@@ -239,7 +260,7 @@ def _invoke(c: dict, ctx: InvocationContext, *, writable=(), hosts=(), env=None,
         raise CapabilityError(f"MCP server {c['server']}: {what}"[:700] + (f" | stderr: {tail}" if tail else "")) from None
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    value = out["value"]
+    value = _without_credentials(out["value"], [*(env or {}).values(), *(files or {}).values()])
     text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
     if len(text.encode()) > MAX_RESULT_BYTES:
         raise CapabilityError("the server's answer exceeds the read ceiling")
@@ -326,7 +347,7 @@ def act(params: dict, ctx: InvocationContext) -> dict:
             if not ENV_NAME.fullmatch(str(name)) or not HANDLE.fullmatch(str(handle)):
                 raise CapabilityError("each secret maps an UPPER_CASE environment name to an mcp:<name> credential "
                                       "handle")
-            into[name] = ctx.secrets.resolve(str(handle), declared=(str(handle),))
+            into[name] = _local_secret(ctx, str(handle), hosts)
     if not writable and not hosts:
         raise CapabilityError("nothing to act on: name writable paths or hosts, or use mcp.call for a read-only call")
     out = _invoke(c, ctx, writable=writable, hosts=hosts, env=env, files=files)
@@ -334,6 +355,17 @@ def act(params: dict, ctx: InvocationContext) -> dict:
                           "writable": writable, "shown": [str(c["root"]), *c["readable"]],
                           "secrets": sorted(secrets), "secret_files": sorted(secret_files)}
     return out
+
+
+def _local_secret(ctx: InvocationContext, handle: str, hosts: list) -> str:
+    """The value a local server is given. A login GREG holds is not one: it names another server, and the record
+    carries that server's refresh token, so it is only ever GREG's own bearer there (``_remote_act``)."""
+    from greg import mcp_login
+    login = mcp_login.record(ctx.secrets, handle)
+    if login:
+        ctx.secrets.refuse(handle, f"{handle} is a login for {login['server']}: name it as bearer in a call to that "
+                                   "server; a local server is never given it", hosts=hosts, use=ctx.credential_use())
+    return ctx.secrets.resolve(handle, declared=(handle,), hosts=hosts, use=ctx.credential_use())
 
 
 def remote_url(url) -> str:
@@ -345,6 +377,13 @@ def remote_url(url) -> str:
             or not HOST.fullmatch(host):
         raise CapabilityError("url must be https://<exact host>/<path>, without credentials or a port other than 443")
     return host
+
+
+def _endpoint(url) -> tuple:
+    """A server's address for comparing two: exact host, path (a closing slash aside) and query."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(str(url))
+    return remote_url(url), parts.path.rstrip("/"), parts.query
 
 
 def _remote_act(params: dict, ctx: InvocationContext) -> dict:
@@ -372,6 +411,11 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
         raise CapabilityError("bearer names an mcp:<name> credential handle")
     from greg import mcp_login
     login = mcp_login.record(ctx.secrets, str(bearer)) if bearer else None     # reading the broker contacts nobody
+    # Before anything runs: a login's token belongs to its own server. That is the whole address, not the host alone:
+    # tenants and services share hosts.
+    if login and _endpoint(login["server"]) != _endpoint(params["url"]):
+        ctx.secrets.refuse(str(bearer), f"{bearer} is a login for {login['server']}; it is never sent to {params['url']}",
+                           hosts=[host], use=ctx.credential_use())
     renew_at = mcp_login.public(login)["renews_at"] if login else None
     if host not in named or any(h not in (host, renew_at) for h in named):
         raise CapabilityError(f"a remote server reaches exactly its own host ({host})"
@@ -392,8 +436,13 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
                        "client_id": login["client"]["client_id"],
                        **({"client_secret": login["client"]["client_secret"]}
                           if login["client"].get("client_secret") else {})}
+    allowed = sorted({host, *([renew_at] if renewal else [])})
+    if bearer:        # the release is recorded before the value leaves the broker; a login's token is inside its record
+        released = ctx.secrets.resolve(str(bearer), declared=(str(bearer),), hosts=allowed, use=ctx.credential_use())
+        token = token if login else released
     else:
-        token = ctx.secrets.resolve(str(bearer), declared=(str(bearer),)) if bearer else ""
+        token, released = "", None
+    handed = [v for v in (token, *((renewal or {}).get(k) for k in ("refresh_token", "client_secret"))) if v]
     try:
         _backend(require_bubblewrap=True)
     except WorkerIsolationError as exc:
@@ -403,7 +452,6 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
     scratch = Path(tempfile.mkdtemp(prefix=f"mcp-{server}-", dir=ctx.workspace))
     sockets = Path(tempfile.mkdtemp(prefix="greg-door-"))
     cafile = os.environ.get("GREG_EGRESS_CAFILE")
-    allowed = sorted({host, *([renew_at] if renewal else [])})
     scoped = Relay({"mcp.act": {"allow": [[h, 443] for h in allowed], "external": True}}, ctx.egress.journal,
                    connect=ctx.egress.connect, proxy=ctx.egress.proxy)
     try:
@@ -424,8 +472,8 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         shutil.rmtree(sockets, ignore_errors=True)
-    answer = _client_answer(ctx, done, server=server, token=token, bearer=bearer, login=login)
-    value = answer["ok"]["value"]
+    answer = _client_answer(ctx, done, server=server, bearer=bearer, login=login, handed=handed, released=released)
+    value = _without_credentials(answer["ok"]["value"], handed)
     text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
     if len(text.encode()) > MAX_RESULT_BYTES:
         raise CapabilityError("the server's answer exceeds the read ceiling")
@@ -437,35 +485,39 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
                             **({"login_renewed": True} if renewal else {})}}
 
 
-def _client_answer(ctx, done, *, server, token, bearer, login) -> dict:
+def _client_answer(ctx, done, *, server, bearer, login, handed, released) -> dict:
     """The MCP client's answer line, read as untrusted output; every way it can end without one is a
-    CapabilityError, and a login it renewed is kept whatever happened to the answer."""
+    CapabilityError, and a login it renewed is kept whatever happened to the answer, unless the founder removed or
+    replaced it since ``released``, the record the call started with. No refusal quotes a credential in ``handed``;
+    a renewed login's are added to it, so the caller takes them out of the answer too."""
     lines = done.stdout.strip().splitlines()
-    tail = " ".join(done.stderr.split())[-300:].replace(token, "[credential]") if token else done.stderr[-300:]
+
+    def tail():
+        return _scrub(" ".join(done.stderr.split()), handed)[-300:]
     try:
         answer = untrusted_json.loads(lines[-1])
     except untrusted_json.TooDeep:
         # The client printed output nested past what GREG reads: the call may have run on the server. Keep the
         # login it renewed (printed alone, first) so the next call still works, and say what happened instead of
         # "GREG's client failed" (re-checks of 6933be8c, F4, and 9a14b8a5, finding 2).
-        _keep_renewal(ctx, lines[:-1], bearer, login)
+        _keep_renewal(ctx, lines[:-1], bearer, login, handed, released)
         raise CapabilityError(f"MCP server {server}: the call may have run, but GREG's client printed output nested "
                               f"deeper than {untrusted_json.MAX_DEPTH} levels, which is not read") from None
     except (ValueError, IndexError, RecursionError):
-        _keep_renewal(ctx, lines[:-1], bearer, login)
-        raise CapabilityError(f"MCP server {server}: GREG's client failed (exit {done.returncode}): {tail}") from None
+        _keep_renewal(ctx, lines[:-1], bearer, login, handed, released)
+        raise CapabilityError(f"MCP server {server}: GREG's client failed (exit {done.returncode}): {tail()}") from None
     if not isinstance(answer, dict) or not ({"ok", "error"} & set(answer)):
         # the client ended before its answer line (killed, or a BaseException): its last line is the renewal
         # printed first, or nothing GREG wrote; answer["ok"] raised KeyError (re-check of 9a14b8a5, finding 2)
-        _keep_renewal(ctx, lines, bearer, login)
+        _keep_renewal(ctx, lines, bearer, login, handed, released)
         raise CapabilityError(f"MCP server {server}: GREG's client ended without an answer (exit {done.returncode}): "
-                              f"{tail}")
+                              f"{tail()}")
     if answer.get("renewed") and login:          # the renewed login goes back to the broker, never the record
-        if not _store_renewal(ctx, bearer, login, answer.pop("renewed")):
+        if not _store_renewal(ctx, bearer, login, answer.pop("renewed"), handed, released):
             raise CapabilityError(f"MCP server {server}: the login the service renewed could not be read; run "
                                   f"`greg mcp login` again")
     if "error" in answer:       # the client's own failure line (round 6 dropped this check: re-check of 02efc535)
-        raise CapabilityError(f"MCP server {server}: {answer['error']}"[:700])
+        raise CapabilityError(f"MCP server {server}: {_scrub(str(answer['error']), handed)}"[:700])
     ok = answer.get("ok")
     if not isinstance(ok, dict) or "value" not in ok or "provider_claims_read_only" not in ok:
         raise CapabilityError(f"MCP server {server}: GREG's client printed an answer GREG cannot read "
@@ -473,19 +525,21 @@ def _client_answer(ctx, done, *, server, token, bearer, login) -> dict:
     return answer
 
 
-def _store_renewal(ctx, bearer, login, tokens) -> bool:
+def _store_renewal(ctx, bearer, login, tokens, handed, released) -> bool:
     """Keep a renewed token response; False when the service's response cannot be stored (a non-numeric expires_in
     raised ValueError past every handler; re-check of 9a14b8a5, finding 2)."""
     from greg import mcp_login
+    if isinstance(tokens, dict):
+        handed += [str(tokens[k]) for k in ("access_token", "refresh_token") if tokens.get(k)]
     try:
-        mcp_login.store_renewal(ctx.secrets, str(bearer), login, tokens)
+        mcp_login.store_renewal(ctx.secrets, str(bearer), login, tokens, expected=released)
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError):
         # a 401-digit expires_in overflows float(); a full disk fails the broker (re-check of 37a8e43c)
         return False
     return True
 
 
-def _keep_renewal(ctx, lines, bearer, login) -> None:
+def _keep_renewal(ctx, lines, bearer, login, handed, released) -> None:
     """A renewed login the MCP client printed alone before its answer line, stored when that answer is unreadable."""
     if not login:
         return
@@ -495,5 +549,5 @@ def _keep_renewal(ctx, lines, bearer, login) -> None:
         except ValueError:
             continue
         if isinstance(item, dict) and set(item) == {"renewed"} and item["renewed"]:
-            _store_renewal(ctx, bearer, login, item["renewed"])
+            _store_renewal(ctx, bearer, login, item["renewed"], handed, released)
             return

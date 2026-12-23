@@ -131,8 +131,8 @@ MUTANTS=[
      '            except ZeroDivisionError:   # apply refuses a rotation',REVOKING),
     # N2: greg serve names a command by when it arrived
     ("greg serve names a command by the signer's clock",S,
-     'name = f"{arrival_name(now)}-remote-',
-     'name = f"{envelope[\'issued_at\'].replace(\':\', \'\')}-remote-',REVOKING),
+     'placed = inbox_stamp(envelope["issued_at"]) if principal == "founder" else arrival_name(now)',
+     'placed = inbox_stamp(envelope["issued_at"])',REVOKING),
     # N3: a document nested too deep is malformed input. Since bdfca22d's re-check every such read goes through
     # greg.untrusted_json, so each mutant puts back the plain json.loads that let RecursionError (or a deep value
     # that later raised it) escape; the former mutants that dropped RecursionError from an except are equivalent now.
@@ -233,7 +233,7 @@ MUTANTS=[
     ('F4: the MCP client prints its renewal only inside the answer line',"greg/mcp_remote.py",
      '            print(json.dumps({"renewed": renewed}), flush=True)\n','',NESTED),
     ('F4: a renewal printed alone is not kept',"greg/mcp_tools.py",
-     '            _store_renewal(ctx, bearer, login, item["renewed"])\n            return\n',
+     '            _store_renewal(ctx, bearer, login, item["renewed"], handed, released)\n            return\n',
      '            return\n',NESTED),
     ('finding 2: a client that ended without an answer line reaches answer["ok"]',"greg/mcp_tools.py",
      '    if not isinstance(answer, dict) or not ({"ok", "error"} & set(answer)):\n',
@@ -310,14 +310,28 @@ MUTANTS=[
     ('greg serve never notes an incomplete last record',S,
      '            self.torn = self.ledger.unacknowledged_tail is not None\n','            self.torn = False\n',REVOKING),
     ('a device read is served while the last record is incomplete',S,
-     '                raise RemoteError(401, str(exc))\n            if reader.torn and principal != "founder":\n',
-     '                raise RemoteError(401, str(exc))\n            if False:\n',REVOKING),
+     '            if reader.torn and principal != "founder":\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '            from greg.presentation import cognitive_summaries\n',
+     '            if False:\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '            from greg.presentation import cognitive_summaries\n',REVOKING),
+    ('device alerts are served while the last record is incomplete',S,
+     '            if reader.torn and principal != "founder":\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '        return _json(200, {"principal": principal, "policy": ALERT_POLICY,\n',
+     '            if False:\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '        return _json(200, {"principal": principal, "policy": ALERT_POLICY,\n',REVOKING),
     ('a device command is taken while the last record is incomplete',S,
      '                raise RemoteError(403, str(exc))\n            if reader.torn and principal != "founder":\n',
      '                raise RemoteError(403, str(exc))\n            if False:\n',REVOKING),
     ('the founder is refused too while the last record is incomplete',S,
-     '                raise RemoteError(401, str(exc))\n            if reader.torn and principal != "founder":\n',
-     '                raise RemoteError(401, str(exc))\n            if reader.torn:\n',REVOKING),
+     '            if reader.torn and principal != "founder":\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '            from greg.presentation import cognitive_summaries\n',
+     '            if reader.torn:\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '            from greg.presentation import cognitive_summaries\n',REVOKING),
+    ('the founder\'s alerts are refused too while the last record is incomplete',S,
+     '            if reader.torn and principal != "founder":\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '        return _json(200, {"principal": principal, "policy": ALERT_POLICY,\n',
+     '            if reader.torn:\n                raise RemoteError(503, DEVICE_WAITS)\n'
+     '        return _json(200, {"principal": principal, "policy": ALERT_POLICY,\n',REVOKING),
     ("the founder's status hides an incomplete last record",B,
      '"unacknowledged_tail": ledger.unacknowledged_tail and {','"unacknowledged_tail": None and {',REVOKING),
     ('the phone page hides an incomplete last record',P,

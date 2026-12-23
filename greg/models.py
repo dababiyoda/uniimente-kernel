@@ -61,6 +61,7 @@ import subprocess
 SAFETY_REFUSAL = "safety_refusal"                    # the model declined (stop reason / refusal output)
 PROVIDER_POLICY_REFUSAL = "provider_policy_refusal"  # the provider's policy filter rejected the request
 TRANSIENT = "transient"                              # connection, timeout, 408/409/429, 5xx
+WITHDRAWN = "credential_withdrawn"                    # the founder removed or replaced the key, or it expired
 AUTH = "auth"                                        # 401/403: this route's credential or entitlement
 UNAVAILABLE = "capability_unavailable"               # 404: model or endpoint absent; CLI not installed
 INVALID_REQUEST = "invalid_request"                  # other 400/413/422: this route cannot take this request
@@ -135,7 +136,8 @@ def classify(exc: BaseException) -> str:
 
 def _route_failure(exc: BaseException) -> RouteError:
     kind = classify(exc)
-    message = f"{type(exc).__name__}: {exc}"[:300]
+    # OpenAI quotes the refused key with its middle starred out: its two ends are still the key's, and this is recorded.
+    message = re.sub(r"\S*\*{3,}\S*", "[key]", f"{type(exc).__name__}: {exc}")[:300]
     if kind in REFUSAL_CLASSES:
         return Refusal(f"provider policy rejected the request: {message}"[:300], kind=kind)
     return RouteError(message, kind=kind)
@@ -210,6 +212,7 @@ class _APIRoute:
     """A paid API route: the vendor SDK in the body process, or, on a body with confined egress (#26), in a confined
     child behind the relay (``greg.model_child``). Either way one function calls the SDK and normalises its answer."""
     provider = ""
+    still_held = None      # () -> bool, set by available_routes: does the founder's store still offer this route's key
 
     def _setup(self, api_key: str, client, egress):
         if egress is not None and client is not None:
@@ -222,7 +225,14 @@ class _APIRoute:
         self.client = client
 
     def _answer(self, system: str, user: str, max_tokens: int, *, fallbacks=(), fallback_beta=None) -> dict:
-        """One call, in process or confined. ``fallbacks`` is only ever the founder's explicit allowlist."""
+        """One call, in process or confined. ``fallbacks`` is only ever the founder's explicit allowlist.
+
+        The key is checked against the store here, immediately before it is used, so a withdrawal holds from the next
+        call on, in every process that keeps a route. A call already sent is not taken back: the provider may have
+        done and billed the work, and the SDK's own retries of that one call (two at most) still carry the key."""
+        if self.still_held is not None and not self.still_held():
+            raise RouteError(f"the {self.provider} key this route was built with is no longer stored: it was removed or "
+                             "replaced, it expired, or its store cannot be read; nothing was sent", kind=WITHDRAWN)
         if self.egress is not None:
             return confined_call(self.provider, self._api_key, self.model, system, user, max_tokens, self.egress,
                                  fallbacks=fallbacks, fallback_beta=fallback_beta)
@@ -716,7 +726,7 @@ class ModelRouter:
     def observe(self, event: dict):
         """Replay retained routing evidence (e.g. after a restart) into route health."""
         h = self.health.get(event.get("route"))
-        if h is None:
+        if h is None or event.get("class") == WITHDRAWN:     # the founder's act, not the provider's health
             return
         if event.get("outcome") == "qualified" and event.get("qualification"):
             self.qualified.add(event["qualification"])
@@ -835,15 +845,20 @@ def available_routes(secrets=None, *, config: dict | None = None, claude_budget_
     ``egress`` is the body's #26 relay when the founder enabled confined egress: every paid route then reaches its
     provider only through it. Returns (routes, unavailable) where unavailable names each missing route and why."""
     config = config or {}
+
+    def paid(route, handle: str, **options):
+        key = secrets.resolve(handle, declared=(handle,))
+        built = route(key, egress=egress, **options)
+        if hasattr(secrets, "holds"):
+            built.still_held = lambda: secrets.holds(handle, key)
+        return built
     builders = {
-        "anthropic": lambda: AnthropicRoute(secrets.resolve("anthropic_api_key", declared=("anthropic_api_key",)),
-                                            model=config.get("anthropic_model", "claude-opus-5"),
-                                            price=config.get("anthropic_price_per_mtok"),
-                                            fallback_models=config.get("anthropic_fallback_models", ()),
-                                            fallback_prices=config.get("anthropic_fallback_prices_per_mtok"), egress=egress),
-        "openai": lambda: OpenAIRoute(secrets.resolve("openai_api_key", declared=("openai_api_key",)),
-                                      model=config.get("openai_model", "gpt-5.5"),
-                                      price=config.get("openai_price_per_mtok"), egress=egress),
+        "anthropic": lambda: paid(AnthropicRoute, "anthropic_api_key", model=config.get("anthropic_model", "claude-opus-5"),
+                                  price=config.get("anthropic_price_per_mtok"),
+                                  fallback_models=config.get("anthropic_fallback_models", ()),
+                                  fallback_prices=config.get("anthropic_fallback_prices_per_mtok")),
+        "openai": lambda: paid(OpenAIRoute, "openai_api_key", model=config.get("openai_model", "gpt-5.5"),
+                               price=config.get("openai_price_per_mtok")),
         "claude-code": lambda: ClaudeCodeRoute(max_budget_usd=claude_budget_usd, egress=egress),
         "ollama": lambda: OllamaRoute(config.get("ollama_model")),
     }

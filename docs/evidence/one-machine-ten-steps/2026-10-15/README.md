@@ -182,7 +182,9 @@ python scripts/ci/check_worker_appraisal_mutants.py; python scripts/ci/check_pip
 
 | Artifact | sha256 |
 |---|---|
-| `cortex/evaluation/seed_genome/freeze-v15-pr313.json` (seal of the joined tree; `RUNNER_FREEZE`; #196's v14 joined with #313's `greg/untrusted_json.loads` in `greg/models.py`) | `a82af8810216fca00b218b69a71e31f2e6bc06d31b4bf9b0e8e8c8e112a25495` |
+| `cortex/evaluation/seed_genome/freeze-v16-pr313.json` (seal of the joined tree; `RUNNER_FREEZE`; #196's v15 joined with #313's `greg/untrusted_json.loads` in `greg/models.py`) | `fe42123d8ff6b3a7bc19adf497c4e23672d98ea8f5cfef5754dda693145f18c9` |
+| `cortex/evaluation/seed_genome/freeze-v15.json` (#196's seal, kept; #521's withdrawn-key check in `greg/models.py`; v14, `7241aca3...`, sealed S50-A's model route qualification and is kept) | `116ea409291acb13f8366f309a1d902576f60b51add6a56e585bd42f1acac11a` |
+| `cortex/evaluation/seed_genome/freeze-v15-pr313.json` (draft #313's earlier seal, kept; #196's v14 joined with #313's `greg/untrusted_json.loads` in `greg/models.py`) | `a82af8810216fca00b218b69a71e31f2e6bc06d31b4bf9b0e8e8c8e112a25495` |
 | `cortex/evaluation/seed_genome/freeze-v14-pr313.json` (draft #313's earlier seal, kept; #313's `greg/models.py` reads model output through `greg/untrusted_json.loads`, otherwise equal to v13) | `7704341c4f44a57d0d9649492f88abadc6a5baa4d94f6841b3c1667972d6f048` |
 | `cortex/evaluation/seed_genome/freeze-v14.json` (#196's seal, kept; S50-A model route qualification in `greg/models.py`; v13, `32920a42...`, sealed cortex 0.2.3 and is kept) | `7241aca32d4d38cbf40e09eb76c47812398e0781edad7ec844e06d6a4ca21904` |
 | `cortex/evaluation/seed_genome/freeze-v11.json` (the seal at `900c6ae`) | `bd3f9bddb3911d47f6b86e7a1772b5a77cfe811a8076d053f3e91b2606977b42` |

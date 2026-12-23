@@ -508,7 +508,7 @@ def test_a_renewed_mcp_login_survives_an_answer_too_deep_to_read(tmp_path, monke
         pass
     broker = SecretBroker(tmp_path / "secrets.json")
     login = {"kind": "oauth", "tokens": {"access_token": "old-access", "refresh_token": "old"}}
-    mcp_tools._keep_renewal(SimpleNamespace(secrets=broker), lines[:-1], "mcp:notes", login)
+    mcp_tools._keep_renewal(SimpleNamespace(secrets=broker), lines[:-1], "mcp:notes", login, [], None)
     kept = _json.loads(broker.resolve("mcp:notes", declared=("mcp:notes",)))
     assert kept["tokens"]["refresh_token"] == "new-refresh"
 
@@ -559,7 +559,7 @@ def test_every_way_the_mcp_client_ends_is_a_refusal_and_its_renewal_is_kept(tmp_
         broker = SecretBroker(tmp_path / f"s{len(list(tmp_path.iterdir()))}.json")
         done = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
         try:
-            return mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, server="notes", token="t",
+            return mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, server="notes", handed=["fixture-token"], released=None,
                                             bearer="mcp:notes", login=login), broker
         except CapabilityError as exc:
             return exc, broker
@@ -654,7 +654,7 @@ def test_the_mcp_clients_own_error_line_is_a_refusal_with_its_reason(tmp_path):
                            (_json.dumps({"ok": {"value": 1}}), "cannot read")):
         done = subprocess.CompletedProcess([], 1, stdout=stdout, stderr="")
         with pytest.raises(CapabilityError, match=reason):
-            mcp_tools._client_answer(ctx, done, server="notes", token="t", bearer=None, login=None)
+            mcp_tools._client_answer(ctx, done, server="notes", handed=["fixture-token"], released=None, bearer=None, login=None)
 
 
 def test_a_reply_that_keeps_every_scan_inside_a_string_is_refused_within_the_budget(monkeypatch):
@@ -786,7 +786,7 @@ def test_a_renewal_that_overflows_or_cannot_be_stored_is_a_refusal(tmp_path, mon
     # rotated refresh token lost); the broker failure below is still a refusal
     huge = {"access_token": "n", "refresh_token": "r", "expires_in": int("9" * 401)}
     done = subprocess.CompletedProcess([], 0, stdout=_json.dumps({"ok": ok, "renewed": huge}), stderr="")
-    assert mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, server="n", token="t", bearer="mcp:n",
+    assert mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, server="n", handed=["fixture-token"], released=None, bearer="mcp:n",
                                     login=login)["ok"] == ok
 
     def full(*args, **kwargs):
@@ -795,7 +795,7 @@ def test_a_renewal_that_overflows_or_cannot_be_stored_is_a_refusal(tmp_path, mon
     fine = {"access_token": "n", "refresh_token": "r", "expires_in": 60}
     done = subprocess.CompletedProcess([], 0, stdout=_json.dumps({"ok": ok, "renewed": fine}), stderr="")
     with pytest.raises(CapabilityError, match="renewed could not be read"):
-        mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, server="n", token="t", bearer="mcp:n",
+        mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, server="n", handed=["fixture-token"], released=None, bearer="mcp:n",
                                  login=login)
 
 
@@ -841,7 +841,7 @@ def test_a_token_lifetime_is_never_refused_and_a_stored_one_never_breaks_the_aut
         line = ('{"ok": {"value": 1, "provider_claims_read_only": false}, "renewed": '
                 '{"access_token": "n", "refresh_token": "R2", "expires_in": ' + lifetime + '}}')
         answer = mcp_tools._client_answer(SimpleNamespace(secrets=broker), subprocess.CompletedProcess([], 0, stdout=line, stderr=""),
-                                          server="n", token="t", bearer="mcp:n", login=login)
+                                          server="n", handed=["fixture-token"], released=None, bearer="mcp:n", login=login)
         assert answer["ok"]["value"] == 1, lifetime
         kept = _json.loads(broker.resolve("mcp:n", declared=("mcp:n",)))
         assert kept["tokens"]["refresh_token"] == "R2", lifetime
@@ -921,7 +921,7 @@ def test_an_int_lifetime_beyond_float_range_keeps_the_rotated_token_and_a_move_i
     line = ('{"ok": {"value": 1, "provider_claims_read_only": false}, "renewed": '
             '{"access_token": "n", "refresh_token": "R2", "expires_in": ' + "9" * 401 + '}}')
     answer = mcp_tools._client_answer(SimpleNamespace(secrets=broker), subprocess.CompletedProcess([], 0, stdout=line, stderr=""),
-                                      server="n", token="t", bearer="mcp:n",
+                                      server="n", handed=["fixture-token"], released=None, bearer="mcp:n",
                                       login={"kind": "oauth", "tokens": {"access_token": "o", "refresh_token": "R1"}})
     assert answer["ok"]["value"] == 1
     assert _json.loads(broker.resolve("mcp:n", declared=("mcp:n",)))["tokens"]["refresh_token"] == "R2"
@@ -959,3 +959,49 @@ def test_an_int_lifetime_beyond_float_range_keeps_the_rotated_token_and_a_move_i
     inst.follow = follow_while_a_nested_move_lands
     assert inst.inbox("alice", {}, move)[0] == 202
     assert old not in inst._state()["actors"]["alice"]["following"]
+
+
+def test_a_renewal_is_dropped_when_the_founder_replaced_the_login_and_no_refusal_quotes_a_credential(tmp_path):
+    """The join with #521: every way the client can end keeps its renewal only over the record the call started with,
+    and a renewed token joins the credentials taken out of what the caller records."""
+    import json as _json
+    import subprocess
+    from types import SimpleNamespace
+    import pytest
+    from greg import mcp_tools
+    from greg.capabilities import CapabilityError, SecretBroker
+    login = {"kind": "oauth", "tokens": {"access_token": "OLD-ACCESS-1", "refresh_token": "OLD-REFRESH-1"}}
+    renewal = {"access_token": "NEW-ACCESS-2", "refresh_token": "NEW-REFRESH-2", "expires_in": 60}
+    ok = {"value": "done", "provider_claims_read_only": False}
+    started = _json.dumps(login)
+    alone = _json.dumps({"renewed": renewal})
+    ends = {"answered": _json.dumps({"ok": ok, "renewed": renewal}), "killed": alone + "\n",
+            "unreadable": alone + "\nnot json", "too deep": alone + "\n" + "[" * 5000,
+            "error": _json.dumps({"error": "refused NEW-ACCESS-2 after OLD-ACCESS-1", "renewed": renewal})}
+    for end, stdout in ends.items():
+        for held in (started, _json.dumps({"kind": "oauth", "tokens": {"access_token": "FOUNDER-3"}}), None):
+            broker = SecretBroker(tmp_path / f"{len(list(tmp_path.iterdir()))}.json")
+            if held:
+                broker.put("mcp:n", held)
+            handed = ["OLD-ACCESS-1"]
+            done = subprocess.CompletedProcess([], 1, stdout=stdout, stderr="failed with NEW-ACCESS-2 and OLD-ACCESS-1")
+            call = dict(server="n", bearer="mcp:n", login=login, handed=handed, released=started)
+            if end == "answered":
+                assert mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, **call)["ok"] == ok
+            else:
+                with pytest.raises(CapabilityError) as refused:
+                    mcp_tools._client_answer(SimpleNamespace(secrets=broker), done, **call)
+                assert "ACCESS" not in str(refused.value), end
+            assert {"NEW-ACCESS-2", "NEW-REFRESH-2"} <= set(handed), end
+            now = broker._file().get("mcp:n")
+            assert ("NEW-REFRESH-2" in now) if held == started else (now == held), (end, held)
+
+
+def test_a_command_file_nested_too_deep_in_the_inbox_does_not_stop_a_delivery(tmp_path):
+    from pathlib import Path
+    from greg import remote
+    (tmp_path / "planted.json").write_text("[" * 200_000)
+    envelope = {"kind": "BODY_PAUSE", "nonce": "n" * 16}
+    path = remote._deliver(tmp_path, envelope, "20261223T000000")
+    assert isinstance(path, Path) and path.name.startswith("20261223T000000-remote-body_pause-")
+    assert remote._deliver(tmp_path, envelope, "20261223T000001") == path

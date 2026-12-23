@@ -276,7 +276,7 @@ def test_greg_serve_refuses_every_device_while_history_ends_inside_a_record_and_
     cut = (start // 4096 + 1) * 4096
     assert start < cut < len(longer)
     os.truncate(ledger, cut)                                                   # as a reader finds it mid-write
-    for route in ("/api/status", "/api/commands", "/api/decisions", "/api/vepmc"):
+    for route in ("/api/status", "/api/commands", "/api/decisions", "/api/vepmc", "/api/alerts"):
         code, data = _read(home, phone, body_id, route)
         assert code == 503 and data == {"error": remote.DEVICE_WAITS}           # was: 200
     code, data = _post(home, sign_command(phone, "DECISION", {"request_id": "r", "answer": "approve", "reason": ""},

@@ -14,13 +14,13 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 218 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
-| [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
+| [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 25 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
@@ -87,7 +87,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (37)
+### Intent record (38)
 
 | File | Date | Title |
 |---|---|---|
@@ -99,6 +99,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-20261028-OPUS-MAXIMUS-REISSUE.json`](intent/INTENT-20261028-OPUS-MAXIMUS-REISSUE.json) | 2026-10-28 | The 77-section OPUS MAXIMUS master build directive, re-issued with a preamble: one persistent GREG over an ecology of in |
 | [`intent/INTENT-20261022-GREG-FULL-MACHINE-COORDINATION.json`](intent/INTENT-20261022-GREG-FULL-MACHINE-COORDINATION.json) | 2026-10-22 | INTENT-20261022-GREG-FULL-MACHINE-COORDINATION |
 | [`intent/INTENT-20261021-MIND-MAXIMUM-CONTINUATION.json`](intent/INTENT-20261021-MIND-MAXIMUM-CONTINUATION.json) | 2026-10-21 | INTENT-20261021-MIND-MAXIMUM-CONTINUATION |
+| [`intent/INTENT-20261021-INTEGRATION-CANDIDATE.json`](intent/INTENT-20261021-INTEGRATION-CANDIDATE.json) | 2026-10-21 | INTENT-20261021-INTEGRATION-CANDIDATE |
 | [`intent/INTENT-20261019-UPWARD-ASCENT.md`](intent/INTENT-20261019-UPWARD-ASCENT.md) | 2026-10-19 | INTENT-20261019-UPWARD-ASCENT |
 | [`intent/INTENT-20261014-competency-compiler.json`](intent/INTENT-20261014-competency-compiler.json) | 2026-10-14 | INTENT-20261014-competency-compiler |
 | [`intent/INTENT-20261014-ONE-MACHINE.json`](intent/INTENT-20261014-ONE-MACHINE.json) | 2026-10-14 | INTENT-20261014-ONE-MACHINE |
@@ -129,7 +130,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (50)
+### Verbatim founder source (51)
 
 | File | Date | Title |
 |---|---|---|
@@ -154,6 +155,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md`](intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md) | 2026-10-28 | Founder "UNIIMENTE / GREG OPUS MAXIMUS MASTER BUILD DIRECTIVE", re-issued 2026-10-28 (verbatim) |
 | [`intent/sources/GREG-FULL-MACHINE-COMPLETION-2026-10-22-source.md`](intent/sources/GREG-FULL-MACHINE-COMPLETION-2026-10-22-source.md) | 2026-10-22 | Founder directive, 2026-10-22 (verbatim; current chat, session_01FBS4KNJR59nSbdGbxo8Mbx) |
 | [`intent/sources/MIND-MAXIMUM-CONTINUATION-2026-10-21-source.md`](intent/sources/MIND-MAXIMUM-CONTINUATION-2026-10-21-source.md) | 2026-10-21 | Founder directive, 2026-10-21 (verbatim; current chat, session_01GRT2jX7cQXwvMkn64ZgvLk) |
+| [`intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md`](intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md) | 2026-10-21 | Integration-candidate directive — 2026-10-21 (founder source) |
 | [`intent/sources/ONE-MACHINE-CORRECTIVE-DIRECTIVE-2026-10-14-source.md`](intent/sources/ONE-MACHINE-CORRECTIVE-DIRECTIVE-2026-10-14-source.md) | 2026-10-14 | Founder source: UNIIMENTE / GREG — OPUS MAXIMUS — Founder's Corrective Build Directive and Final Founder-Intent Amendmen |
 | [`intent/sources/MIND-LINEAGE-CONVERGENCE-2026-10-14-source.md`](intent/sources/MIND-LINEAGE-CONVERGENCE-2026-10-14-source.md) | 2026-10-14 | Founder decision: convergence of the two Mind lineages — 2026-10-14 (verbatim) |
 | [`intent/sources/FABLE-5-1-MASTER-BUILD-PROMPT-2026-10-14-source.md`](intent/sources/FABLE-5-1-MASTER-BUILD-PROMPT-2026-10-14-source.md) | 2026-10-14 | Founder source: UNIIMENTE / GREG — OPUS MAXIMUS — FABLE 5.1 complete-source reconstruction, invention and whole-machine  |
@@ -820,10 +822,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`opus-maximus/REPOSITORY_CONVERGENCE_MAP.md`](opus-maximus/REPOSITORY_CONVERGENCE_MAP.md) |  | Repository Convergence Map |
 
-### Requirements and coverage (3)
+### Requirements and coverage (4)
 
 | File | Date | Title |
 |---|---|---|
+| [`opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md`](opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md) | 2026-10-21 | Requirement-to-evidence table: integration-candidate directive of 2026-10-21 |
 | [`opus-maximus/SOURCE_COVERAGE_LEDGER.md`](opus-maximus/SOURCE_COVERAGE_LEDGER.md) |  | Source Coverage Ledger — OPUS MAXIMUS one-GREG trunk |
 | [`opus-maximus/SOURCE_COVERAGE_LEDGER.json`](opus-maximus/SOURCE_COVERAGE_LEDGER.json) |  | uniimente-source-coverage-ledger/1 |
 | [`opus-maximus/FOUNDER_INTENT_COVERAGE_MATRIX.md`](opus-maximus/FOUNDER_INTENT_COVERAGE_MATRIX.md) |  | Founder Intent Coverage Matrix |

@@ -26,25 +26,26 @@
   "success_evidence": [
     "docs/opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md",
     "tests/unit/test_directive_20261021_evidence_table.py",
-    "PR #184 and PR #333 CI"
+    "Draft PR #196 (the live integration line) and draft PR #504 (the seven #184 ports combined)"
   ],
   "failure_evidence": [
     "The directive's text after section 5 is not preserved in any accessible source",
-    "Work-packet records (requirement, base, owned paths, reviewer, handoff) for the 2026-10-21 run are not in the repository"
+    "#196 lacks #184's later review fixes until #504 or its seven source PRs are taken",
+    "CI job 11 is red on 4227a8ac"
   ],
   "dependencies": [
-    "Founder review and merge decisions on #184 and #333",
-    "Founder decision to close #192"
+    "Integrator's intake decision on #504",
+    "Founder merge decision on the line, and closing the older candidates #184, #192 and #333"
   ],
   "conflicts": [
-    "#192 is a competing integration of the same lineage; its unique fixes are ported by #333"
+    "#184, #192 and #333 remain open beside #196, the live line that contains most of their work"
   ],
-  "next_review_trigger": "Founder re-supplies the full directive text, or decides #184/#333/#192",
+  "next_review_trigger": "Founder re-supplies the full directive text, or decides the merge of #196",
   "supersedes": [],
   "superseded_by": null,
   "implementation_refs": [
-    "PR #184 (claude/opus-maximus-one-greg-20261014, 2e0381f)",
-    "PR #333 (claude/greg-184-port-192-20261022, 0202d45)"
+    "PR #196 (claude/greg-full-machine-completion-whgiee, 4227a8ac)",
+    "PR #504 (claude/intake-184-ports-20261223)"
   ],
   "reality_status": "INTEGRATION and SANDBOX-WHOLE-MACHINE on the candidate; VEPMC 0"
 }

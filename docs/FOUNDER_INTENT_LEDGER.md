@@ -2,6 +2,10 @@
 
 # Founder Intent Ledger
 
+## Integration candidate and one requirement-to-evidence table — 2026-10-21, recorded on this line 2026-12-23
+
+`INTENT-20261021-INTEGRATION-CANDIDATE` ([record](intent/INTENT-20261021-INTEGRATION-CANDIDATE.json), [source](intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md), [table](opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md)): reversible engineering on draft branches toward one integration candidate, six lanes wherever unblocked, proof on the exact tree, and one requirement-to-evidence table that includes unmet requirements and future horizons. The preserved text is verbatim only through section 5 ("Investigate envir"); the rest is UNKNOWN until the founder re-supplies it. The adversarial matrix gains the two attack classes the directive names that had no row: forged evidence packages and credential exposure. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Convergence, then a useful operational path — 2026-11-12
 
 `INTENT-20261112-CONVERGENCE-USEFUL-PATH` ([record](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json), [verbatim source](intent/sources/CONVERGENCE-CLARIFICATION-2026-11-12-source.md)): the founder's clarification of 2026-11-12 in session `session_01Kucyfm9exT5imDVYvHTYSv`. It is chat intent evidence, not founder authentication.

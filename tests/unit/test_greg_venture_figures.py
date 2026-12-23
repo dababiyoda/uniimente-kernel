@@ -471,3 +471,10 @@ def test_a_reinvestment_ask_names_the_dated_obligations_its_surplus_leaves_out(f
     due, words = dated_obligations(facts, "leases", "USD")
     assert [o["id"] for o in due] == ["payroll"] and "5000.00 USD" in words and "not taken off" in words
     assert dated_obligations(facts, "audits", "USD") == ([], "")
+
+
+def test_a_won_dispute_never_gives_back_more_than_was_taken(facts):
+    facts.case("CASE-ALPHA", "Acme", "250.00", paid("CASE-ALPHA", "2026-05-04", "250.00")
+               + paid("CASE-ALPHA chargeback", "2026-05-20", "-100.00") + paid("CASE-ALPHA chargeback won", "2026-05-25", "900.00"))
+    facts.declare({"on": "2026-05-01", "amount": "10.00"}, ("rent", "2026-07-01", "300.00"))
+    assert usd(facts)["lowest_projected_balance"] == {"amount": "-40.00", "date": "2026-07-01"}    # 10 +250 -100 +100 -300

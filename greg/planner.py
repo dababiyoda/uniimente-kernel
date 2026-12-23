@@ -81,6 +81,7 @@ class PlannerContext:
     today: str = field(default_factory=lambda: datetime.now(timezone.utc).date().isoformat())
     repositories: dict | None = None               # name -> {"path", "github"}; discovered when None
     hosted: dict | None = None                     # name -> public record of a hosted MCP login or registered token
+    procedures: dict | None = None                 # procedure_id -> ratified record the founder's words may run (sop.runnable)
 
     def repos(self) -> dict:
         if self.repositories is None:
@@ -925,11 +926,66 @@ def model_route(text: str, ctx: PlannerContext, transport, *, repair_rounds: int
     return result
 
 
+def sop_route(text: str, ctx: PlannerContext) -> dict | None:
+    """The founder's words as one run of a procedure he ratified from his own verified runs: no model reads them.
+
+    The run is the ratified workflow filled from the words (greg/sop.py instantiate): the light cone his verified
+    runs were signed with, never wider, and only the steps he pre-approved at ratification carried in it. It is a
+    proposal like any other: nothing runs until he signs this run, and each step still gets its own grant."""
+    from greg import sop
+    matches = []
+    for pid, record in sorted((getattr(ctx, "procedures", None) or {}).items()):
+        try:
+            slots = sop.slots_from_words(record, text)
+        except sop.SopError as exc:
+            return {"status": "NEEDS_INPUT", "origin": sop.ORIGIN + pid, "questions": [str(exc)]}
+        if slots is not None:
+            matches.append((pid, record, slots))
+    if not matches:
+        return None
+    if len(matches) > 1:
+        return {"status": "NEEDS_INPUT", "origin": "sop", "questions": [
+            "These words fit more than one procedure you ratified: " + ", ".join(m[0] for m in matches)
+            + ". Which one? (greg sop run <procedure> --set ...)"]}
+    pid, record, slots = matches[0]
+    try:
+        spec = sop.instantiate(record, slots)
+    except (sop.SopError, MissionError) as exc:
+        return {"status": "NEEDS_INPUT", "origin": sop.ORIGIN + pid, "questions": [str(exc)]}
+    pre = [p["action_id"] for p in spec.get("pre_approved_steps", [])]
+    return {"status": "PROPOSED", "spec": spec, "origin": sop.ORIGIN + pid, "questions": [], "notes": [
+        f"a run of {pid}, the procedure you ratified from your own verified runs; drafted with no model call",
+        "the light cone is the one your verified runs were signed with; nothing is widened",
+        ("pre-approved by your ratification, carried in this run's signature: " + ", ".join(pre)) if pre else
+        "every consequential step still asks you, as it did in the verified runs",
+        "nothing runs until you sign this run"]}
+
+
+class _Counted:
+    """The transport as the planner sees it, counting every completion it asks for (a measured model-call count)."""
+
+    def __init__(self, transport):
+        self._transport, self.calls = transport, 0
+
+    def complete(self, system, user):
+        self.calls += 1
+        return self._transport.complete(system, user)
+
+    def __getattr__(self, name):
+        return getattr(self._transport, name)
+
+
 def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     """Cheapest sufficient route first. Returns a proposal; never signs or submits."""
     text = " ".join(str(text).split())
     if not text:
         return {"status": "NEEDS_INPUT", "origin": "planner", "questions": ["What should GREG achieve?"]}
+    counted = _Counted(transport) if transport is not None else None
+    proposal = sop_route(text, ctx)          # the founder's own ratified procedure before any generic route
+    if proposal is not None:
+        if proposal.get("spec"):             # measured, not asserted: the model calls made while drafting this run
+            proposal["spec"]["provenance"]["model_calls"] = counted.calls if counted else 0
+        return proposal
     proposal = template_route(text, ctx)
     if proposal is not None:
         return proposal
@@ -940,7 +996,7 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
                 "enable_model_route": "select a locally installed open model: greg model set --route ollama "
                                       "--local-model <name> --key <founder key>; a paid route is used only "
                                       "if your own signed selection names it"}
-    return model_route(text, ctx, transport)
+    return model_route(text, ctx, counted)
 
 
 def default_transport(secrets=None, *, config: dict | None = None, egress=None):

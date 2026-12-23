@@ -127,8 +127,8 @@
  ],
  "evidence": [
   {
-   "claim": "Only a signed founder decision on the item's exact bytes approves it",
-   "finding": "A real body with a signed mission and DECISION approves; an edited byte, a declined request, a receipt with no decision behind it, another submitted text, a broken organ chain and a corrected mission are refused",
+   "claim": "Only an item GREG read before the founder was asked, whose publish request he signed, is approved",
+   "finding": "A real body with a signed mission and DECISION approves; an edited byte, a declined request, a receipt with no decision behind it, another submitted text, a broken organ chain and a corrected mission are refused. The founder signs the draft's path, not its bytes; the last daleobanks.verify reading before the ask must name the digest",
    "reference": "tests/unit/test_greg_derivatives.py::test_an_item_is_approved_by_the_founders_decision_on_exactly_its_bytes",
    "tier": "unit_test"
   },
@@ -146,13 +146,13 @@
   },
   {
    "claim": "An unsubscribed address is never in an issue",
-   "finding": "In either record order, at the same instant, by any spelling, from all lists, and dated later than now",
+   "finding": "In either record order, at the same instant, by any capitals or spaces in the address or the list's name, from all lists, and dated later than now",
    "reference": "tests/unit/test_greg_derivatives.py::test_an_unsubscribed_address_is_never_in_an_issue",
    "tier": "unit_test"
   },
   {
    "claim": "A supplied translation must keep what can be checked",
-   "finding": "Ten single losses in Spanish are refused; French, German and Portuguese scales and markers are read",
+   "finding": "Ten single losses in Spanish are refused; French, German and Portuguese scales and markers are read; a hedge said twice must stay twice",
    "reference": "tests/unit/test_greg_derivatives.py::test_a_translation_that_loses_something_is_refused",
    "tier": "unit_test"
   },
@@ -169,8 +169,14 @@
    "tier": "unit_test"
   },
   {
+   "claim": "A draft swapped after the ask is not approved",
+   "finding": "A real body: the file changed between the ask and the decision, or never read by daleobanks.verify, is refused",
+   "reference": "tests/unit/test_greg_derivatives.py::test_a_draft_that_was_not_read_with_these_bytes_before_the_ask_is_not_approved",
+   "tier": "unit_test"
+  },
+  {
    "claim": "Each guard is needed",
-   "finding": "71 of 71 one-guard mutants fail a test",
+   "finding": "83 of 83 one-guard mutants fail a test; twelve were added by the review",
    "reference": "scripts/ci/check_content_derivatives_mutants.py",
    "tier": "unit_test"
   }
@@ -186,6 +192,30 @@
    "claim": "No live organ took part",
    "finding": "DALEOBANKS is replaced in-process in these tests; no real founder approval exists",
    "reference": "tests/unit/test_greg_derivatives.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "An independent review reached both kill criteria",
+   "finding": "On 95ac7e87 a hedge said twice could be dropped once, at least, can and half could be dropped or changed, 3 months could become 3 years, and an unsubscribe recorded for Weekly did not stop the list weekly. Fixed in the second commit",
+   "reference": "tests/unit/test_greg_derivatives.py::test_every_hedge_bound_and_unit_is_counted_not_only_seen_once",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The first commit said the founder signed the item's exact bytes",
+   "finding": "He signs a path. On 95ac7e87 a text put at that path after he was asked was approved. Fixed in the second commit; an item published by a mission without a daleobanks.verify check is now refused",
+   "reference": "tests/unit/test_greg_derivatives.py::test_a_draft_that_was_not_read_with_these_bytes_before_the_ask_is_not_approved",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Two figures or names that change places, a negation that moves, and added words pass",
+   "finding": "Counts cannot see position: 12% in 2024 and 30% in 2025 may be exchanged. The result lists each changed line beside the approved one for a reader",
+   "reference": "tests/unit/test_greg_derivatives.py::test_a_reworded_line_is_listed_beside_the_approved_one",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A script video covers only what Pillow's default font draws",
+   "finding": "It lacks many characters, the euro sign and accented Latin letters among them; the first commit drew empty boxes, the second refuses",
+   "reference": "tests/unit/test_greg_derivatives.py::test_the_renderer_refuses_a_script_it_would_cut",
    "tier": "unit_test"
   }
  ],
@@ -255,12 +285,18 @@
     "category": "gaming",
     "statement": "A glossary entry could rename a hedge or a month",
     "strengthening_response": "An entry must be a capitalised name without figures, hedges, negations, scales or months"
+   },
+   {
+    "id": "W4",
+    "category": "gaming",
+    "statement": "Markers were compared as sets, so one hedge stood for every other of its kind",
+    "strengthening_response": "Every hedge, limit, bound and unit is counted, in wording and in translation"
    }
   ],
   "residual_risks": [
    {
-    "risk": "The approval signs the draft's path; the organ record names the text that was sent",
-    "mitigation": "The digest of what was sent must match the item; the scope rule itself is unchanged",
+    "risk": "The approval signs the draft's path, and the ask does not show its text",
+    "mitigation": "The verify reading before the ask and the organ's record of what was sent must both name the item's digest; the scope rule itself is unchanged",
     "owner": "the integrator",
     "review_trigger": "A publish scope that binds the draft's digest"
    },

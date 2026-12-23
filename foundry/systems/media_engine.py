@@ -142,14 +142,22 @@ class Engine:
         room = (h - h // 8 - h // 10) // max(12, h // 14) - 2
         if not isinstance(scenes, list) or not 1 <= len(scenes) <= 64:
             raise MediaError("a scripted video has 1 to 64 scenes")
+        def drawn(text: str) -> bool:      # a character the font lacks comes out as one and the same empty box
+            missing = bytes(font.getmask("\uffff"))
+            return all(ch.isspace() or bytes(font.getmask(ch)) != missing for ch in set(text))
         for n, scene in enumerate(scenes, 1):
             seconds, lines = scene.get("seconds"), scene.get("lines")
             if type(seconds) not in (int, float) or not 0 < seconds <= 120 or not lines:
                 raise MediaError(f"scene {n} needs lines and 0 to 120 seconds")
             if len(lines) > room or any(font.getlength(line) > w - w // 10 for line in lines):
                 raise MediaError(f"scene {n} does not fit the frame")
+            if not drawn("".join(lines)):
+                raise MediaError(f"scene {n} has a character the frame's font cannot draw; write it another way, such as "
+                                 "EUR for a euro sign")
         if font.getlength(f"{self.canon['mark']} · {brief['title']}") > w - w // 10:
             raise MediaError("the title does not fit the frame")
+        if not drawn(brief["title"]):
+            raise MediaError("the title has a character the frame's font cannot draw")
         total = sum(s["seconds"] for s in scenes)
         if total > 180:
             raise MediaError("a scripted video runs at most 180 seconds")

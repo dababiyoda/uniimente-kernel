@@ -13,11 +13,14 @@ sources) is therefore under one digest.
 
 approval    ``approval`` finds that digest in the body's own ledger: a receipted ``daleobanks.publish`` whose organ
             record names the digest, dispatched under a scope the founder approved with a signed DECISION. There is
-            no other way in: an edited item has another digest, and an approval file is not read. An item whose
-            mission was later corrected or expired (greg/corrections.py) is refused as stale.
+            no other way in: an edited item has another digest, and an approval file is not read. The founder signs
+            the draft's path, not its text, so the last ``daleobanks.verify`` reading before he was asked must also
+            name the digest: a draft swapped after the ask is not approved. An item whose mission was later
+            corrected or expired (greg/corrections.py) is refused as stale.
 wording     a derivative repeats the claims as written, or takes supplied wording (a person's or a model's), one
             line per claim, which ``check_wording`` refuses when it drops or changes a citation, a hedge, a
-            limiting word, a negation, a figure or a name. That is a refuter, not proof of equal meaning.
+            limiting word, a negation, a figure, its unit of time or measure, or a name. That is a refuter, not
+            proof of equal meaning, so each changed line is listed beside the approved one (``reworded``).
 translation the same idea across languages through small fixed word lists (``LANGUAGES``): citations, figures,
             scales, months, names, hedge classes and negations must survive. It is not a semantic check.
 effects     nothing here publishes, sends or contacts anyone. Each result is an unpublished draft that needs its own
@@ -44,11 +47,20 @@ MAX_CLAIMS = 32
 POST_LIMIT = 280
 UNPUBLISHED = {"published": False, "sent": False, "authority_created": False,
                "needs": "its own founder approval before anyone outside sees it"}
-WORDING_LIMITS = ("citations, hedges, limiting words, negations, figures and names are compared; that is not proof "
-                  "that the wording means the same")
-# Words that narrow a claim. Losing one widens what is said even when no hedge is lost.
-LIMITERS = frozenset({"some", "most", "many", "few", "only", "except", "unless", "if", "about", "average", "partly",
-                      "sometimes", "often", "usually", "nearly", "almost", "up"})
+WORDING_LIMITS = ("citations, hedges, limiting words, negations, figures, units and names are counted; that is not proof "
+                  "that the wording means the same: two figures or names that changed places, a negation that moved and "
+                  "added words are not detected. Read each line of 'reworded' against the approved one")
+# Words that narrow a claim or say how a figure bounds it. Losing one widens what is said even when no hedge is lost.
+LIMITERS = frozenset("""some most many few only except unless if about average partly sometimes often usually nearly almost
+                     up can should would expected believed reportedly potentially potential seems seem tends tend
+                     least more less fewer than over under below above half quarter quarters third thirds""".split())
+# Units a figure is read in, by every spelling. "3 months" is not "3 years".
+_UNITS = {word: names.split()[0] for names in (
+    "second seconds sec secs", "minute minutes min mins", "hour hours hr hrs", "day days", "week weeks", "month months",
+    "year years yr yrs", "decade decades", "mg", "g gram grams", "kg kilogram kilograms", "ton tons tonne tonnes",
+    "mm", "cm", "m metre metres meter meters", "km kilometre kilometres kilometer kilometers", "mile miles",
+    "ml", "l litre litres liter liters", "point points", "dollar dollars", "euro euros", "pound pounds")
+    for word in names.split()}
 
 _MARK = re.compile(r"\[(\d{1,3})\]")
 _CLAIM = re.compile(r"(\S.*?)\s*((?:\[\d{1,3}\]\s*)+)([.!?]?)")
@@ -146,6 +158,8 @@ def approval(journal, digest: str, *, now: datetime) -> dict:
                 if r.get("kind") == "APPROVAL" and (book.answers.get(rid) or {}).get("answer") == "approve"}
     grants = {r.payload["grant_id"]: r.payload for r in journal.ledger.by_type("event")
               if r.payload.get("type") == "greg.authority.grant_issued"}
+    at = journal.positions("")
+    asked_at = {e.payload["request_id"]: at[e.event_id] for e in journal.replay("decision.requested")}
     withdrawn = {c["mission_id"]: c["state"] for c in corrections.claims(journal, now) if c["state"] != "CURRENT"}
     stale = None
     for event in journal.replay("mission.action"):
@@ -165,6 +179,9 @@ def approval(journal, digest: str, *, now: datetime) -> dict:
         if organ.get("chain_ok") is not True or not any(
                 "sha256:" + str(a.get("content_sha256")) == digest and a.get("greg_grant") == grant_id for a in asked):
             continue
+        if _draft_read_before(journal, p["mission_id"], asked_at.get(request, -1), at) != digest:
+            stale = "the draft was not read with these bytes before the founder was asked"
+            continue
         if p["mission_id"] in withdrawn:
             stale = f"mission {p['mission_id']} is {withdrawn[p['mission_id']]}"
             continue
@@ -173,6 +190,18 @@ def approval(journal, digest: str, *, now: datetime) -> dict:
     if stale:
         raise DerivativeError(f"the approval of {digest} is stale: {stale}")
     raise DerivativeError(f"no founder-approved publish request on this ledger submitted {digest}")
+
+
+def _draft_read_before(journal, mission_id: str, position: int, at: dict) -> str | None:
+    """The digest of the draft in the mission's last ``daleobanks.verify`` reading before the founder was asked."""
+    found = None
+    for event in journal.replay("mission.observed"):
+        if event.payload["mission_id"] == mission_id and event.payload.get("receipt") and at[event.event_id] < position:
+            record = journal.ledger.find(event.payload["receipt"])
+            output = ((record.payload.get("result") or {}).get("output") if record is not None else None)
+            if isinstance(output, dict) and output.get("draft_sha256"):
+                found = output["draft_sha256"]
+    return found
 
 
 def load_item(journal, path, *, now: datetime | None = None) -> dict:
@@ -212,6 +241,12 @@ def _digits(text: str, *, keep_one: bool = False) -> str:
     return _SPELLED.sub(lambda m: m[0] if keep_one and m[0].lower() == "one" else _spelled(m), text)
 
 
+def _units(text: str) -> Counter:
+    """The unit each figure is followed by, as in "3 years", "3-year" and "1.5kg"."""
+    found = re.findall(r"\d[\s-]*(?:(?:thousand|[mbtr]*illions?)\s+)?([A-Za-z]+)\b", _digits(text))
+    return Counter(_UNITS[w.lower()] for w in found if w.lower() in _UNITS)
+
+
 def _scales_in(text: str, table: dict) -> Counter:
     found = Counter()
     for name, pattern in table.items():                 # in table order: "mil millones" is taken before "mil"
@@ -249,7 +284,7 @@ def _names(text: str) -> tuple[set[str], str | None]:
 
 
 def _split_marks(text: str) -> tuple[str, list[int]]:
-    return " ".join(_MARK.sub(" ", text).split()).replace(" .", "."), sorted(int(n) for n in _MARK.findall(text))
+    return re.sub(r"\s+([.!?,;:])", r"\1", " ".join(_MARK.sub(" ", text).split())), sorted(int(n) for n in _MARK.findall(text))
 
 
 def check_wording(claim: dict, wording: str, *, cited: bool = True) -> str:
@@ -259,7 +294,8 @@ def check_wording(claim: dict, wording: str, *, cited: bool = True) -> str:
     if cited and marks != sorted(claim["citations"]):
         problems.append(f"citations {marks} instead of {sorted(claim['citations'])}")
     old, new = _words(claim["text"]), _words(text)
-    lost = sorted((set(old) & (HEDGES | LIMITERS)) - set(new))
+    guarded = HEDGES | LIMITERS                     # counted: "may fall and may rise" keeps both
+    lost = sorted(Counter(w for w in old if w in guarded) - Counter(new))
     if lost:
         problems.append(f"dropped {lost}")
     negations = [sum(w in NEGATORS for w in words) for words in (old, new)]
@@ -268,6 +304,8 @@ def check_wording(claim: dict, wording: str, *, cited: bool = True) -> str:
     if _amounts(_digits(text)) != _amounts(_digits(claim["text"])) or \
             _scales_in(text, _SCALES) != _scales_in(claim["text"], _SCALES):
         problems.append("changed the figures")
+    if _units(text) != _units(claim["text"]):
+        problems.append("changed the unit of a figure")
     if _months(text) != _months(claim["text"]):
         problems.append("changed a month")
     names = sorted(n for n in _names(claim["text"])[0] if n.lower() not in _LETTERS.findall(text.lower()))
@@ -287,6 +325,10 @@ def units(item: dict, wording: list | None = None) -> list[dict]:
     if not isinstance(wording, list) or len(wording) != len(item["claims"]):
         raise DerivativeError(f"wording needs one line for each of the {len(item['claims'])} claims")
     return [{"text": check_wording(c, w), "citations": c["citations"]} for c, w in zip(item["claims"], wording)]
+
+
+def _reworded(item: dict, said: list[dict]) -> list[dict]:
+    return [{"approved": c["text"], "wording": u["text"]} for c, u in zip(item["claims"], said) if c["text"] != u["text"]]
 
 
 def _cited(unit: dict) -> str:
@@ -323,8 +365,8 @@ def script(item: dict, wording: list | None = None) -> dict:
     """One scene for each claim with its sources on screen, as the brief ``media_engine`` renders."""
     step = max(12, SIZE[1] // 14)
     room = (SIZE[1] - SIZE[1] // 8 - SIZE[1] // 10) // step - 2
-    scenes = []
-    for n, unit in enumerate(units(item, wording), 1):
+    scenes, said = [], units(item, wording)
+    for n, unit in enumerate(said, 1):
         shown = _wrap(_cited(unit)) + [part for c in unit["citations"] for part in _wrap(f"[{c}] {item['sources'][c]}")]
         if len(shown) > room:
             raise DerivativeError(f"claim {n} needs {len(shown)} lines and a frame holds {room}; supply shorter wording")
@@ -336,7 +378,7 @@ def script(item: dict, wording: list | None = None) -> dict:
     title = item["title"]
     if len(_wrap("GREG · " + title)) > 1:
         raise DerivativeError("the title does not fit one line of the frame")
-    return _result("video_script", item, seconds=seconds, limits=WORDING_LIMITS,
+    return _result("video_script", item, seconds=seconds, limits=WORDING_LIMITS, reworded=_reworded(item, said),
                    brief={"title": title, "size": list(SIZE), "fps": FPS, "scenes": scenes})
 
 
@@ -349,13 +391,14 @@ def thread(item: dict, wording: list | None = None, *, limit: int = POST_LIMIT) 
     """Numbered short posts. A claim over the limit needs shorter wording; it is never cut."""
     if type(limit) is not int or not 80 <= limit <= 5000:
         raise DerivativeError("the post limit is a whole number from 80 to 5000")
-    bodies = [item["title"]] + [_cited(u) for u in units(item, wording)] + \
+    said = units(item, wording)
+    bodies = [item["title"]] + [_cited(u) for u in said] + \
              [f"Source [{n}] {ref}" for n, ref in sorted(item["sources"].items())]
     posts = [f"{body} ({i}/{len(bodies)})" for i, body in enumerate(bodies, 1)]
     for i, post in enumerate(posts, 1):
         if len(post) > limit:
             raise DerivativeError(f"post {i} is {len(post)} characters; the limit is {limit}: supply shorter wording")
-    return _result("thread", item, posts=posts, limits=WORDING_LIMITS)
+    return _result("thread", item, posts=posts, limits=WORDING_LIMITS, reworded=_reworded(item, said))
 
 
 # -- owned page (43:23) ----------------------------------------------------------------------------------------------
@@ -373,7 +416,8 @@ def page(item: dict, site, *, path: str, base_url: str, description: str | None 
                                sources=[f"[{n}] {ref}" for n, ref in sorted(item["sources"].items())],
                                reason="derived from an approved item",
                                evidence=[item["digest"], item["approval"]["receipt"]])
-    return _result("page", item, page=stored, index_state="not observed: indexing and ranking are external")
+    return _result("page", item, page=stored, limits=WORDING_LIMITS, reworded=_reworded(item, said),
+                   index_state="not observed: indexing and ranking are external")
 
 
 def _restates(claim: dict, text: str) -> bool:
@@ -389,10 +433,15 @@ def _restates(claim: dict, text: str) -> bool:
 _ADDRESS = re.compile(r"[A-Za-z0-9._%+'-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}")
 
 
+def _list_key(name: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", name).split()).casefold()
+
+
 def recipients(records: list, list_name: str, *, now: datetime) -> dict:
     """Addresses whose latest word on this list is consent. One bad record refuses the file: it may be the
-    unsubscribe that was missed. An unsubscribe counts whatever its date; consent only up to now, and only when it is
-    later than every unsubscribe of that address."""
+    unsubscribe that was missed. An unsubscribe counts whatever its date and however the list's name is spelled (case,
+    spaces); consent only up to now, for exactly this list, and only when it is later than every unsubscribe of that
+    address."""
     if not isinstance(records, list) or len(records) > 100000:
         raise DerivativeError("subscriber records are a list")
     consent, stopped = {}, {}
@@ -403,7 +452,7 @@ def recipients(records: list, list_name: str, *, now: datetime) -> dict:
             raise DerivativeError(f"subscriber record {n} is malformed")
         at, address = _instant(r["at"], f"subscriber record {n} 'at'"), r["address"].strip().lower()
         if r["event"] == "unsubscribe":
-            if r["list"] in (list_name, "*"):
+            if _list_key(r["list"]) in (_list_key(list_name), "*"):
                 stopped[address] = max(at, stopped.get(address, at))
         else:
             _clean(r["source_ref"], f"subscriber record {n} 'source_ref' (where consent was given)", 512)
@@ -439,11 +488,13 @@ def newsletter(items: list[dict], records: list, *, list_name: str, sender: str,
 # -- translation (43:18) -----------------------------------------------------------------------------------------------
 
 # Per language: hedge classes, negations, months, small numbers 2..12, scales, thousands and decimal separators.
-_HEDGE_CLASS = {"possible": {"may", "might", "could", "possibly", "perhaps"}, "likely": {"likely", "probably"},
+_HEDGE_CLASS = {"possible": {"may", "might", "could", "can", "possibly", "perhaps"}, "only": {"only"}, "some": {"some"},
+                "likely": {"likely", "probably"},
                 "suggests": {"suggests", "suggest", "suggested", "appears", "appear"}, "preliminary": {"preliminary"},
                 "approximate": {"estimated", "approximately", "roughly", "about", "nearly", "almost"}}
 LANGUAGES = {
-    "es": {"possible": "puede pueden podría podrían quizá quizás posiblemente",
+    "es": {"only": "solo sólo solamente únicamente único única únicos únicas",
+           "some": "algún alguno alguna algunos algunas", "possible": "puede pueden podría podrían quizá quizás posiblemente",
            "likely": "probable probables probablemente",
            "suggests": "sugiere sugieren sugirió parece parecen", "preliminary": "preliminar preliminares",
            "approximate": "aproximadamente alrededor cerca casi estimado estimada estimados estimadas",
@@ -452,7 +503,8 @@ LANGUAGES = {
            "numbers": "dos tres cuatro cinco seis siete ocho nueve diez once doce", "percent": r"por ciento",
            "scales": {"billion": r"mil millones", "million": r"mill(?:ón|ones)", "trillion": r"bill(?:ón|ones)",
                       "thousand": r"mil"}, "group": ".\u00a0\u202f "},
-    "pt": {"possible": "pode podem poderia poderiam talvez possivelmente", "likely": "provável prováveis provavelmente",
+    "pt": {"only": "só somente apenas unicamente único única únicos únicas",
+           "some": "algum alguns alguma algumas", "possible": "pode podem poderia poderiam talvez possivelmente", "likely": "provável prováveis provavelmente",
            "suggests": "sugere sugerem sugeriu parece parecem", "preliminary": "preliminar preliminares",
            "approximate": "aproximadamente cerca quase estimado estimada estimados estimadas",
            "negation": "não nunca sem nenhum nenhuma ninguém nada nem",
@@ -460,7 +512,8 @@ LANGUAGES = {
            "numbers": "dois três quatro cinco seis sete oito nove dez onze doze", "percent": r"por cento",
            "scales": {"billion": r"bilh(?:ão|ões)|mil milhões", "million": r"milh(?:ão|ões)",
                       "trillion": r"trilh(?:ão|ões)", "thousand": r"mil"}, "group": ".\u00a0\u202f "},
-    "fr": {"possible": "peut peuvent pourrait pourraient peut-être possiblement",
+    "fr": {"only": "seulement uniquement seul seule seuls seules", "some": "certain certains certaines quelques",
+           "possible": "peut peuvent pourrait pourraient peut-être possiblement",
            "likely": "probable probables probablement",
            "suggests": "suggère suggèrent semble semblent", "preliminary": "préliminaire préliminaires",
            "approximate": "environ approximativement presque estimé estimée estimés estimées",
@@ -469,7 +522,8 @@ LANGUAGES = {
            "numbers": "deux trois quatre cinq six sept huit neuf dix onze douze", "percent": r"pour cent",
            "scales": {"billion": r"milliards?", "million": r"millions?", "trillion": r"billions?", "thousand": r"mille"},
            "group": "\u00a0\u202f "},
-    "de": {"possible": "kann können könnte könnten möglicherweise vielleicht", "likely": "wahrscheinlich vermutlich",
+    "de": {"only": "nur lediglich ausschließlich einzige einzigen einziger",
+           "some": "einige einigen einiger manche manchen", "possible": "kann können könnte könnten möglicherweise vielleicht", "likely": "wahrscheinlich vermutlich",
            "suggests": "scheint scheinen nahelegt nahelegen nahe",
            "preliminary": "vorläufig vorläufige vorläufigen vorläufiger",
            "approximate": "etwa ungefähr rund fast circa geschätzt geschätzte geschätzten",
@@ -480,7 +534,8 @@ LANGUAGES = {
                       "thousand": r"tausend"},
            "group": ".\u00a0\u202f "},
 }
-TRANSLATION_LIMITS = ("a fixed-list check of citations, figures, scales, months, names, hedge classes and negations; it "
+TRANSLATION_LIMITS = ("a fixed-list check of citations, figures, scales, months, names, hedge classes and negations; units "
+                      "and limiting words other than 'only' and 'some' (at least, fewer than, most) are not checked. It "
                       "does not show that the translation means the same, reads well or is complete. A person who reads "
                       "both languages must review it")
 
@@ -491,9 +546,10 @@ def _number_words(text: str, words: str) -> str:
 
 
 def _hedge_classes(text: str) -> dict:
-    """English hedges by class. "about" and "nearly" hedge a figure; elsewhere "about" names a subject."""
-    words = set(_words(re.sub(r"\b(?:about|nearly|almost)\b(?!\s+[$€£¥\d])", " ", _digits(text), flags=re.I)))
-    return {name: sorted(words & members) for name, members in _HEDGE_CLASS.items() if words & members}
+    """Every English hedge by class. "about" and "nearly" hedge a figure; elsewhere "about" names a subject."""
+    words = _words(re.sub(r"\b(?:about|nearly|almost)\b(?!\s+[$€£¥\d])", " ", _digits(text), flags=re.I))
+    found = {name: sorted(w for w in words if w in members) for name, members in _HEDGE_CLASS.items()}
+    return {name: hedges for name, hedges in found.items() if hedges}
 
 
 def check_translation(claim: dict, translated: str, language: str, glossary: dict | None = None,
@@ -507,9 +563,9 @@ def check_translation(claim: dict, translated: str, language: str, glossary: dic
         problems.append("it is the original, not a translation")
     if marks != sorted(claim["citations"]):
         problems.append(f"citations {marks} instead of {sorted(claim['citations'])}")
-    new = _LETTERS.findall(text.lower()) + re.findall(r"peut-être", text.lower())
+    new = re.findall(r"peut-être|[^\W\d_]+", text.lower())
     problems += [f"the hedge {words} did not survive" for name, words in _hedge_classes(source).items()
-                 if not set(lang[name].split()) & set(new)]
+                 if sum(w in lang[name].split() for w in new) < len(words)]
     wanted, got = sum(w in NEGATORS for w in _words(source)), sum(w in lang["negation"].split() for w in new)
     if got < wanted or (got and not wanted):         # more is allowed: many languages negate twice
         problems.append("a negation was dropped or added")
@@ -574,7 +630,7 @@ def translation(item: dict, supplied: dict) -> dict:
 
 # -- recorded answers (43:24) -----------------------------------------------------------------------------------------
 
-_URL = re.compile(r"https?://[^\s<>\"'\])}|]+", re.I)
+_URL = re.compile(r"https?://[^\s<>\"'\])}|`“”‘’—、。，；：！？」』》]+", re.I)     # ends where prose or markup goes on
 
 
 def _place(url: str) -> tuple[str, str] | None:
@@ -602,7 +658,7 @@ def citation_report(answers: list, owned: list[str], *, now: datetime | None = N
         raise DerivativeError("name the owned pages as http(s) addresses")
     if not isinstance(answers, list) or not answers:
         raise DerivativeError("no recorded answers")
-    seen, repeated = {}, 0
+    seen, repeated, spelled = {}, 0, {}             # one engine or question, however its capitals are written
     for n, a in enumerate(answers, 1):
         if not isinstance(a, dict) or set(a) != {"engine", "question", "asked_at", "answer", "citations"} or \
                 not isinstance(a["answer"], str) or not isinstance(a["citations"], list) or \
@@ -619,7 +675,8 @@ def citation_report(answers: list, owned: list[str], *, now: datetime | None = N
                 raise DerivativeError(f"answer {n} contradicts another record of the same engine, question and time")
             repeated += 1
             continue
-        links = {_place(u.rstrip(".,;:!?")) for u in a["citations"] + _URL.findall(a["answer"])}
+        links = {_place(u.rstrip(".,;:!?*~")) for u in a["citations"] + _URL.findall(a["answer"])}
+        engine, question = spelled.setdefault(key[0], engine), spelled.setdefault((key[1],), question)
         seen[key] = {**a, "engine": engine, "question": question, "at": at, "cited": sorted(links & pages)}
     rows = [r for r in seen.values() if since is None or r["at"] >= since]
     older = len(seen) - len(rows)
@@ -707,6 +764,8 @@ def main(args, journal) -> dict:
     out = getattr(args, "out", None)
     if out and os.path.lexists(out):
         raise DerivativeError(f"{out} exists; a result never replaces a file")
+    if out and not os.path.isdir(os.path.dirname(out) or "."):       # before anything is stored or rendered
+        raise DerivativeError(f"{out} is in no existing directory")
     if args.content_cmd == "citations":
         owned, answers = list(args.owned), []
         if args.site:

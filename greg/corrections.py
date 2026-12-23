@@ -76,7 +76,8 @@ def source_of(output) -> dict | None:
     """The source a receipt output read: {key, digest, absent, api, server_error}; None when it names none.
 
     One file is one source whatever instrument read it: ``fs.read``'s ``sha256``, ``document.text``'s
-    ``input_sha256`` and a complete ``fs.search``'s ``read_sha256`` are each the sha256 of its bytes."""
+    ``input_sha256`` and a complete ``fs.search``'s ``read_sha256`` are each the sha256 of its bytes. A ``db.query``
+    that also read a write-ahead log names both: rows committed to the log leave the file's own bytes as they were."""
     if not isinstance(output, dict):
         return None
     if isinstance(output.get("url"), str) and ("sha256" in output or "dom_sha256" in output):
@@ -90,6 +91,9 @@ def source_of(output) -> dict | None:
         path, out = output["path"], {"absent": False, "server_error": False, "api": None}
         if isinstance(output.get("head"), str):
             return {**out, "key": f"repo:{path}", "digest": output["head"]}
+        if isinstance(output.get("wal_sha256"), str):
+            return {**out, "key": f"path:{path}",
+                    "digest": sha256_json({"file": output.get("sha256"), "wal": output["wal_sha256"]})}
         for field in ("sha256", "input_sha256"):
             if isinstance(output.get(field), str):
                 return {**out, "key": f"path:{path}", "digest": output[field]}

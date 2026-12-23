@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import runpy
 import shutil
 import subprocess
 import sys
@@ -108,10 +109,11 @@ def test_history_equals_git_at_each_binding_commit():
 def test_no_frozen_copy_is_a_second_constitution_or_gate():
     """The singleton check globs by name; content addressing keeps the
     historical copies from ever looking like a second source of authority."""
+    names = {pattern.removeprefix("**/") for pattern, _, _ in
+             runpy.run_path(str(ROOT / "scripts/ci/check_authority_singleton.py"))["SINGLETONS"].values()}
+    assert {"constitution.ucl", "consequence_gate.py", "event.schema.json", "evidence.schema.json"} <= names
     for path in continuity.STORE.rglob("*"):
-        assert path.name not in {"constitution.ucl", "consequence_gate.py",
-                                 "authority-matrix.yaml", "legal-principals.yaml",
-                                 "organ-registry.yaml", "agent-registry.yaml"}
+        assert path.name not in names
 
 
 # -- the two readings are separate -------------------------------------------

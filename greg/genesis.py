@@ -1920,6 +1920,11 @@ class Genesis:
         path, engine_function = found
         self._route(deficit_id, "constructed", "chain " + " -> ".join([r.function for r in path] + [engine_function]),
                     None)
+        if bare := recombine.path_card_problems(path):
+            # Before any engine is acquired, and never recorded as a qualification: the capability id does not cover
+            # the card, so a recorded failure would outlive the card's correction.
+            self._route(deficit_id, "constructed", "refused for its mechanism card: " + "; ".join(bare)[:300], None)
+            return False
         engine = self.find_attached(engine_function)
         if engine is None:
             # The engine is itself a deficit, searched by the same ladder and recorded with this lineage.

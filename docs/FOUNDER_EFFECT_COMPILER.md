@@ -21,7 +21,7 @@ extends the destination without changing the effect-not-metaphor rule below.
 
 Founder language describes the **desired effect, invariant, or capability** unless Alfonso explicitly says the implementation itself must be literal.
 
-Metaphors such as **egregore, organism, morphogenesis, organ, cell, tissue, immune system, metabolism, healing, regeneration, nervous system, embodiment, omniscience, Jarvis, self-improvement, or immortality are mechanism-discovery prompts and outcome specifications. They are not instructions to imitate biology, mythology, or science fiction in software.**
+Metaphors such as **egregore, organism, morphogenesis, organ, cell, tissue, immune system, metabolism, healing, regeneration, evolution, nervous system, embodiment, survival, omniscience, Jarvis, self-improvement, or immortality are mechanism-discovery prompts and outcome specifications. They are not instructions to imitate biology, mythology, or science fiction in software.**
 
 The standing rule is:
 
@@ -129,6 +129,14 @@ Do not simulate leukocytes unless a biological mechanism itself is experimentall
 
 Compile to continuity of founder intent and institutional capability across component failure: replaceable models, reproducible infrastructure, durable state, provenance, backups, succession, recovery, migration, vendor independence, and shutdown-safe restoration.  
 Do not claim literal immortality.
+
+### "Let UNIIMENTE evolve"
+
+Compile to evidence-driven variation, comparison, selection, adaptation, retention and replacement.
+
+### "Make UNIIMENTE survive"
+
+Compile to continuity of legitimate mission, identity, evidence and useful capability across component failure or replacement.
 
 ### "Become omniscient about my businesses"
 

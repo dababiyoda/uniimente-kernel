@@ -43,6 +43,7 @@ activating != consequence authority.
 """
 from __future__ import annotations
 
+import ast
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -1221,7 +1222,121 @@ CARD_FIELDS = ("source", "source_version_and_license", "observed_behavior", "und
                "selection_rules", "trust_and_authority_boundaries", "failure_behavior", "recovery_behavior",
                "evidence_and_uncertainties", "reusable_primitive", "candidate_transformation", "new_failure_risk",
                "intended_greg_capability", "independent_verifier", "integration_interface",
-               "replacement_and_rollback")     # the directive's Mechanism Card (section 6), field for field
+               "replacement_and_rollback",     # to here: the directive's Mechanism Card (section 6), field for field
+               "incentives", "invariants")     # section 20: decompose the source into incentives and useful invariants
+ROOT = Path(__file__).resolve().parents[1]
+CHECK_REFERENCE = re.compile(r"(?P<file>[A-Za-z0-9_][A-Za-z0-9_./-]*\.py)::(?P<name>[A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)")
+
+
+def _refuses(check) -> bool:
+    """Whether a definition can refuse: it asserts something that is not a constant, raises anything but a stub's
+    NotImplementedError, or expects a raise (``pytest.raises``)."""
+    for node in ast.walk(check):
+        if isinstance(node, ast.Assert) and not isinstance(node.test, ast.Constant):
+            return True
+        if isinstance(node, ast.Raise):
+            raised = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
+            if not (isinstance(raised, ast.Name) and raised.id == "NotImplementedError"):
+                return True
+        if isinstance(node, ast.Attribute) and node.attr == "raises":
+            return True
+    return False
+
+
+def _never_judges(node) -> bool:
+    """A test, or its class, marked to be skipped or to be allowed to fail."""
+    return any(isinstance(n, ast.Attribute) and n.attr in ("skip", "xfail")
+               for decorator in node.decorator_list for n in ast.walk(decorator))
+
+
+def incentives_problem(value) -> str | None:
+    """Who gains from what in the source mechanism, or "none, because ..." with the reason."""
+    if not isinstance(value, str) or not value.strip():
+        return "the card states no incentives (who gains from what), nor \"none, because ...\""
+    if re.match(r"\s*(none|n/a|not applicable|unknown|tbd)\b", value, re.I) \
+            and not re.match(r"\s*none, because\s+\S+\s+\S+", value, re.I):
+        return "\"none\" needs its reason: \"none, because ...\""
+    if len(re.findall(r"[^\W\d_]{2,}", value)) < 3:
+        return "the incentives do not say who gains from what"
+    return None
+
+
+def check_problem(reference, root: Path = ROOT) -> str | None:
+    """Does ``file.py::name`` (or ``file.py::Class::method``) name a check in this tree? The definition is found in
+    the parsed source, never imported or run, and it must be able to refuse (:func:`_refuses`). Under ``tests/`` it must
+    be a test pytest collects and does not skip."""
+    found = CHECK_REFERENCE.fullmatch(reference) if isinstance(reference, str) else None
+    if found is None or ".." in found["file"].split("/"):
+        return f"{reference!r} is not a check inside this repository (file.py::function)"
+    path = root / found["file"]
+    if not path.is_file() or root.resolve() not in path.resolve().parents:
+        return f"{reference}: no such file"
+    try:
+        scope = ast.parse(path.read_text(encoding="utf-8")).body
+    except (SyntaxError, ValueError):
+        return f"{reference}: the file does not parse"
+    *owners, name = found["name"].split("::")
+    is_test = found["file"].startswith("tests/") or path.name.startswith("test_")
+    skipped = False
+    for owner in owners:
+        group = next((n for n in scope if isinstance(n, ast.ClassDef) and n.name == owner), None)
+        skipped = group is not None and _never_judges(group)
+        scope = group.body if group else []
+    check = next((n for n in scope if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name), None)
+    if check is None:
+        return f"{reference}: no such function"
+    if is_test and not (path.name.startswith("test_") and name.startswith("test")
+                        and all(owner.startswith("Test") for owner in owners)):
+        return f"{reference}: not a test pytest collects"
+    if is_test and (skipped or _never_judges(check)):
+        return f"{reference}: a skipped or expected-to-fail test enforces nothing"
+    if not _refuses(check):
+        return f"{reference}: refuses nothing, so it enforces nothing"
+    return None
+
+
+def invariants_problems(value, root: Path = ROOT) -> list[str]:
+    """Each invariant is stated once and names the existing check that enforces it.
+
+    An installation packaged without ``tests/`` (foundry/owned-source.json lists none) cannot resolve a test. There a
+    test is read by its form only, and at least one invariant must name a check in the installed code itself. Where the
+    directory exists, a test that is not in it is refused."""
+    if not isinstance(value, list) or not value:
+        return ["the card states no invariant"]
+    problems, seen, resolved = [], set(), 0
+    without_tests = not (root / "tests").is_dir()
+    for row in value:
+        if not isinstance(row, dict) or set(row) != {"invariant", "enforced_by"} \
+                or not isinstance(row["invariant"], str) or not row["invariant"].strip():
+            problems.append(f"an invariant must be a statement and the check that enforces it, not {row!r:.120}")
+            continue
+        stated = " ".join(row["invariant"].lower().split())
+        if stated in seen:
+            problems.append(f"the invariant is stated twice: {stated[:80]}")
+        seen.add(stated)
+        named = CHECK_REFERENCE.fullmatch(row["enforced_by"]) if isinstance(row["enforced_by"], str) else None
+        if without_tests and named and row["enforced_by"].startswith("tests/") and ".." not in named["file"].split("/"):
+            continue
+        resolved += 1
+        if problem := check_problem(row["enforced_by"], root):
+            problems.append(problem)
+    if not problems and not resolved:
+        problems.append("no invariant names a check in the installed code, and this installation has no tests/")
+    return problems
+
+
+def card_problems(card, root: Path = ROOT) -> list[str]:
+    """Why this Mechanism Card is refused; empty when it is complete and its invariants are enforced."""
+    if not isinstance(card, dict):
+        return ["there is no mechanism card"]
+    problems = [f"the card has no {field}" for field in CARD_FIELDS[:-2] if not card.get(field)]
+    incentives = incentives_problem(card.get("incentives"))
+    return problems + ([incentives] if incentives else []) + invariants_problems(card.get("invariants"), root)
+
+
+def path_card_problems(path, root: Path = ROOT) -> list[str]:
+    """Every refused card on a reduction chain, not only its head's."""
+    return [f"{r.reduction_id}: {problem}" for r in path for problem in card_problems(r.card, root)]
 
 _SHARED = {
     "source_version_and_license": "published theorems (no software version); GREG's implementation is original code "
@@ -1240,14 +1355,14 @@ _SHARED = {
 
 
 def _card(*, source, observed, function, io, resources, failure, recovery, evidence, primitive, mutation, risk,
-          capability, verifier, interface, rollback, classification="BUILDABLE"):
+          capability, verifier, interface, rollback, incentives, invariants, classification="BUILDABLE"):
     card = {**_SHARED, "mode": "RECOMBINE", "classification": classification, "source": source,
             "observed_behavior": observed, "underlying_function": function, "inputs_and_outputs": io,
             "resource_consumption": resources, "failure_behavior": failure, "recovery_behavior": recovery,
             "evidence_and_uncertainties": evidence, "reusable_primitive": primitive,
             "candidate_transformation": mutation, "new_failure_risk": risk, "intended_greg_capability": capability,
             "independent_verifier": verifier, "integration_interface": interface,
-            "replacement_and_rollback": rollback}
+            "replacement_and_rollback": rollback, "incentives": incentives, "invariants": invariants}
     assert set(CARD_FIELDS) <= set(card)
     return card
 
@@ -1284,6 +1399,14 @@ REDUCTIONS: dict[str, Reduction] = {r.function: r for r in (
               verifier="GREG deficiency-set check in exact integers + frozen brute-force oracle",
               interface="Genesis 'constructed' route; mission function assignment.staffing; template "
                         "constructed-question",
+              incentives="none, because one asker states the problem and GREG alone answers and checks it; workers and "
+                         "order owners do not act inside it. A misreported capacity or skill is not detected here",
+              invariants=[{"invariant": "a plan is feasible, and called the best possible only when it meets the "
+                                        "bound of the shortage it names",
+                           "enforced_by": "greg/recombine.py::certify_staffing"},
+                          {"invariant": "a false shortage is refused",
+                           "enforced_by": "tests/unit/test_greg_recombine.py::"
+                                          "test_the_deficiency_set_names_who_is_short_and_refutes_a_false_shortage"}],
               rollback="CAPABILITY_DETACH of the composed id; the engine and the history stay")),
     Reduction(
         "matching-via-staffing", "assignment.matching", "assignment.staffing",
@@ -1309,6 +1432,14 @@ REDUCTIONS: dict[str, Reduction] = {r.function: r for r in (
               capability="assignment.matching: certified matching with a Hall witness",
               verifier="Koenig-Hall size check in exact integers + frozen brute force",
               interface="Genesis 'constructed' route; mission function assignment.matching",
+              incentives="none, because the pairs are allowed or not and carry no preference: neither side gains by "
+                         "being matched to one partner over another, so there is nothing to bid or misreport for",
+              invariants=[{"invariant": "no id is matched twice, and a matching is called maximum only when it "
+                                        "meets the Koenig-Hall bound",
+                           "enforced_by": "greg/recombine.py::certify_matching"},
+                          {"invariant": "a matching that is not maximum is refused",
+                           "enforced_by": "tests/unit/test_greg_recombine.py::"
+                                          "test_the_matching_certificate_refuses_a_matching_that_is_not_maximum"}],
               rollback="CAPABILITY_DETACH; staffing and the engine stay")),
     Reduction(
         "crash-via-lp", "project.crash", "lp.optimize",
@@ -1339,6 +1470,15 @@ REDUCTIONS: dict[str, Reduction] = {r.function: r for r in (
               capability="project.crash: certified cheapest on-time plan or certified impossibility",
               verifier="exact plan check + LP duality certificate on GREG's encoding + frozen brute force",
               interface="Genesis 'constructed' route; mission function project.crash",
+              incentives="a contractor paid to shorten a task gains from an overstated crash cost or duration; the "
+                         "method takes the stated costs as true and minimizes their sum, so it does not detect that",
+              invariants=[{"invariant": "the plan keeps every duration bound, precedence and the deadline, and "
+                                        "costs the certified optimum",
+                           "enforced_by": "greg/recombine.py::certify_crash"},
+                          {"invariant": "a deadline is called impossible only with a chain that exceeds it at "
+                                        "its shortest durations",
+                           "enforced_by": "tests/unit/test_greg_recombine.py::"
+                                          "test_an_impossible_deadline_is_proved_without_any_engine"}],
               rollback="CAPABILITY_DETACH; the LP engine and the history stay"),
         direct=direct_crash),
     Reduction(
@@ -1378,6 +1518,15 @@ REDUCTIONS: dict[str, Reduction] = {r.function: r for r in (
               verifier="GREG closure + funding-flow + duality check in exact integers; frozen brute force",
               interface="Genesis 'constructed' route; mission function selection.closure; template "
                         "constructed-question",
+              incentives="a project's sponsor gains from an overstated value or an unstated prerequisite; the method "
+                         "takes both as stated, so it does not detect that",
+              invariants=[{"invariant": "nothing is chosen without what it requires, and its profit meets the "
+                                        "bound on every closed set",
+                           "enforced_by": "greg/recombine.py::certify_selection"},
+                          {"invariant": "a shared prerequisite is paid for once and a wrong portfolio is refused",
+                           "enforced_by": "tests/unit/test_greg_recombine.py::"
+                                          "test_the_selection_certificate_proves_a_shared_prerequisite_"
+                                           "and_refutes_wrong_portfolios"}],
               rollback="CAPABILITY_DETACH of the composed id; the engine and the history stay"),
         direct=direct_selection),
 )}
@@ -1419,6 +1568,14 @@ REDUCTIONS["selection.budgeted"] = Reduction(
                    "frozen brute force",
           interface="Genesis 'constructed' route (chain: budgeted -> selection.closure -> graph.max_flow); template "
                     "portfolio-in-words with 'Spend at most N.'",
+          incentives="a sponsor competing for one budget gains from an overstated value or an understated cost; the "
+                     "method takes both as stated, so it does not detect that",
+          invariants=[{"invariant": "the plan stays within the budget, takes what it requires, and every other "
+                                    "plan is closed by a re-checked fact",
+                       "enforced_by": "greg/recombine.py::certify_budgeted"},
+                      {"invariant": "an overspending, unclosed or unproved plan is refused",
+                       "enforced_by": "tests/unit/test_greg_budgeted_selection.py::"
+                                      "test_the_certificate_refutes_overspending_unclosed_and_unproved_plans"}],
           rollback="CAPABILITY_DETACH of the composed id; selection.closure and the engine stay"),
     rounds=True)
 
@@ -1704,8 +1861,12 @@ def composed_adapter(path, registry):
 
 def qualify(path, adapter, manifest, seed: int) -> tuple[bool, dict]:
     """The constructed function's own frozen brute-force oracle and its baseline's traps, run through the real
-    engine in one batch; it qualifies only when every case is certified exact and it beats its baseline."""
+    engine in one batch; it qualifies only when every case is certified exact and it beats its baseline. A reduction
+    whose mechanism card is refused (:func:`card_problems`) does not reach the oracle. Genesis asks that
+    first and records no qualification for it, so a corrected card is judged on the next pass."""
     head = path[0]
+    if refused := path_card_problems(path):
+        return False, {"cases": 0, "failures": [], "card_problems": refused, "chain": [r.reduction_id for r in path]}
     traps = trap_cases(head)
     cases = head.oracle(seed) + traps
     report = {"cases": len(cases), "traps": len(traps), "failures": [],

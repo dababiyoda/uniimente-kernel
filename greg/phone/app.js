@@ -57,7 +57,7 @@ function renderDecisions(list) {
     const card = el("article", null, "card");
     card.dataset.requestId = r.request_id;
     card.append(el("h3", r.mission_id ? `${r.kind} · ${r.mission_id}` : r.kind), el("p", r.why_now), el("p", "Recommendation: " + r.recommendation, "muted"));
-    if (r.wording_withheld) card.append(el("p", "GREG's wording was withheld (" + r.wording_withheld.rules.join(", ") + "); the facts and options are unchanged."));
+    if (r.wording_withheld) card.append(el("p", "{{FOUNDER_FACING_NAME}}'s wording was withheld (" + r.wording_withheld.rules.join(", ") + "); the facts and options are unchanged."));
     if (r.answer_effect) card.append(el("p", "What your answer does: " + r.answer_effect));
     if (r.expected_effect) card.append(el("p", "Expected effect: " + r.expected_effect));
     for (const o of r.options || []) card.append(el("p", `• ${o.option} — ${o.cost} — ${o.expected_effect}`, "muted"));
@@ -122,7 +122,7 @@ async function main() {
   $("enroll").textContent = `greg device enroll --pubkey ${device.publicHex} --label phone --key ~/.greg-founder.pem`;
   $("pause").onclick = () => send("BODY_PAUSE", {});
   $("resume").onclick = () => send("BODY_RESUME", {});
-  $("stop").onclick = () => { if (confirm("Stop GREG? It stays stopped until someone at the body's computer runs greg start.")) send("BODY_STOP", {}); };
+  $("stop").onclick = () => { if (confirm("Stop {{FOUNDER_FACING_NAME}}? It stays stopped until someone at the body's computer runs greg start.")) send("BODY_STOP", {}); };
   $("refresh").onclick = refresh;
   document.body.dataset.ready = "true";
   await refresh();

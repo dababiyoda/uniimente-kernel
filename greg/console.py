@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from greg import asks, metrics, planner
 from greg.body import Layout, morning_projection, observe, send_signed, status
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 
 MAX_BODY = 16 * 1024
 OWNER_COOKIE = "greg_console_owner"
@@ -387,7 +388,7 @@ def _ask_details(r: dict) -> str:
     """Section 60 on the page: what each option costs and does, how sure GREG is, what it needs."""
     parts = []
     if r.get("wording_withheld"):
-        parts.append("<br><b>GREG's wording was withheld</b> (" + _e(", ".join(r["wording_withheld"]["rules"]))
+        parts.append(f"<br><b>{NAME}'s wording was withheld</b> (" + _e(", ".join(r["wording_withheld"]["rules"]))
                      + "); the facts and options below are unchanged.")
     places = [p for p in (r.get("evidence") or {}).get("deliverable_observed_by") or []
               if isinstance((p.get("params") or {}).get("path"), str)]
@@ -582,7 +583,7 @@ def render_owned_index(console: Console) -> bytes:
                  "</ul><h2>Owned communities</h2><ul>" + "".join(
                      "<li><a href='/community/" + quote(c["mission_id"], safe="") + "/" +
                      quote(c["community"], safe="") + "'>" + _e(c["community"]) + "</a></li>"
-                     for c in owned_communities(console)) + "</ul><p><a href='/'>GREG</a></p>")
+                     for c in owned_communities(console)) + "</ul><p><a href='/'>" + NAME + "</a></p>")
 
 
 def render_owned_page(console: Console, mission_id: str, name: str, version: int | None) -> bytes:
@@ -630,7 +631,7 @@ def home_parts(console: Console) -> dict:
     network = ((f"network confined: {egress['decisions']} relay decisions, {egress['denied']} denied"
                 + ("" if egress.get("chain_intact") else " · <b class=warn>relay journal FAILED</b>"))
                if egress.get("confined") else "<span class=warn>network not confined</span>")
-    add("header", f"<h1>GREG</h1><p class=muted>Body {_e(st['body_id'])} · {body_state} · {signer} · "
+    add("header", f"<h1>{NAME}</h1><p class=muted>Body {_e(st['body_id'])} · {body_state} · {signer} · "
            f"chain {'verified' if st['security']['chain_verified'] else '<b class=warn>FAILED</b>'} · {network}</p>")
     tier = st.get("founder_tier") or {}
     if tier and not tier.get("enrolled_key_attested"):
@@ -646,7 +647,7 @@ def home_parts(console: Console) -> dict:
                f"<div class=stat><b>{len(snap['missions'])}</b>missions</div>"
                f"<div class=stat><b>{len(st['decisions_required'])}</b>decisions waiting</div>"
                f"<div class=stat><b>{len(snap['deliveries'])}</b>recent deliveries</div></div></section>")
-    add("ask", "<section><h2>Ask GREG</h2><form method=post action=/ask><input type=hidden name=csrf "
+    add("ask", f"<section><h2>Ask {NAME}</h2><form method=post action=/ask><input type=hidden name=csrf "
                f"value='{_e(console.csrf)}'><textarea name=text rows=3 maxlength=4000 placeholder='For example: "
                "Every morning tell me which of my pull requests are failing checks and what is stale.'></textarea>"
                "<p><button>Propose a mission</button> <span class=muted>Nothing runs until you review and sign."
@@ -757,16 +758,16 @@ def home_parts(console: Console) -> dict:
         "<p><a href=/morning>Morning report</a> · <a href=/api/state>JSON state</a> · <a href=/owned>Owned content</a></p></section>")
     add("stop", "<section><h2>Stop</h2><p class=muted>Shutdown always wins. A signed stop is recorded as your "
                "command; the local stop file works even without a key.</p>" +
-               _form(console, "/stop", {"mode": "signed"}, "Stop GREG (signed)", cls="danger", disabled=not can,
-                     confirm="Stop the GREG body?") + " " +
-               _form(console, "/stop", {"mode": "local"}, "Stop GREG (local stop file)", cls="danger",
+               _form(console, "/stop", {"mode": "signed"}, f"Stop {NAME} (signed)", cls="danger", disabled=not can,
+                     confirm=f"Stop the {NAME} body?") + " " +
+               _form(console, "/stop", {"mode": "local"}, f"Stop {NAME} (local stop file)", cls="danger",
                      confirm="Write the local STOP file?") + "</section>")
     return parts
 
 
 def render_home(console: Console) -> bytes:
     """The classic page, kept whole as the baseline Mission Control is measured against."""
-    return _page("GREG", "".join(home_parts(console).values()), refresh=True)
+    return _page(NAME, "".join(home_parts(console).values()), refresh=True)
 
 
 def render_mission_control(console: Console, view: str = "overview", query: str = "") -> bytes:
@@ -778,7 +779,7 @@ def render_mission_control(console: Console, view: str = "overview", query: str 
     parts["_query"] = query[:200]
     body = parts.get("flash", "") + parts.get("founder_tier", "") + mission_control.render_view(console, view, parts)
     body += "<p class=muted><a href=/classic>Classic page</a> · <a href=/morning>Morning report</a> · <a href=/api/mc>JSON</a></p>"
-    return _page("GREG Mission Control", f"<style>{mission_control.STYLE_EXTRA}</style>" + body,
+    return _page(f"{NAME} Mission Control", f"<style>{mission_control.STYLE_EXTRA}</style>" + body,
                  refresh=view == "overview")
 
 
@@ -793,7 +794,7 @@ def render_first_mission(console: Console, name: str) -> bytes:
 def render_proposal(console: Console, pid: str) -> bytes:
     entry = console.proposals.get(pid)
     if entry is None:
-        return _page("GREG proposal", "<section>That proposal is gone (signed, discarded or expired). "
+        return _page(f"{NAME} proposal", "<section>That proposal is gone (signed, discarded or expired). "
                      "<a href=/>Back</a></section>")
     p = entry["proposal"]
     out = [f"<h1>Proposal</h1><section><p class=muted>You asked:</p><p>{_e(entry['text'])}</p>"
@@ -811,13 +812,13 @@ def render_proposal(console: Console, pid: str) -> bytes:
                            f"<li>{_e(r['kind'])} <code>{_e(r['id'])}</code>: {_e(r['title'])} "
                            f"<span class=muted>({_e(r['state'] or 'see the capability map')})</span></li>" for r in found)
                        + f"</ul><p><a href='/mc/organs?q={quote(entry['text'][:200])}'>Explore in Mission Control</a></p></section>")
-        return _page("GREG proposal", "".join(out))
+        return _page(f"{NAME} proposal", "".join(out))
     spec = p["spec"]
     summary = planner.authority_summary(spec, console.context().capabilities)
     out.append(f"<section><h2>{_e(spec['intended_effect'])}</h2><p class=muted>{_e(spec['mission_id'])} · "
                f"{_e(summary['closure'])}</p><ul>" + "".join(f"<li>{_e(n)}</li>" for n in p.get("notes", []))
                + "</ul></section>")
-    out.append("<section><h2>What signing lets GREG do</h2><table>"
+    out.append(f"<section><h2>What signing lets {NAME} do</h2><table>"
                f"<tr><th>Without asking</th><td>{'<br>'.join(_e(x) for x in summary['may_do_without_asking'])}</td></tr>"
                f"<tr><th>Must ask you first</th><td>{'<br>'.join(_e(x) for x in summary['must_ask_you_first']) or '—'}</td></tr>"
                f"<tr><th>Budget</th><td>${_e(summary['budget_usd'])}</td></tr>"
@@ -830,13 +831,13 @@ def render_proposal(console: Console, pid: str) -> bytes:
     checks = "".join(f"<li><b>{_e(c['check_id'])}</b>: {_e(c['description'])} "
                      f"<span class=muted>({_e(c['sensor'].get('capability') or c['sensor'].get('function'))} "
                      f"{_e(c['predicate'])})</span></li>" for c in spec["success_checks"])
-    out.append(f"<section><h2>How GREG will know it is done</h2><ul>{checks}</ul>"
+    out.append(f"<section><h2>How {NAME} will know it is done</h2><ul>{checks}</ul>"
                f"<details><summary>Full mission JSON (this is exactly what you sign)</summary>"
                f"<pre>{_e(json.dumps(spec, indent=1))}</pre></details></section>")
-    out.append("<section>" + _form(console, "/sign", {"proposal": pid}, "Sign and send to GREG",
+    out.append("<section>" + _form(console, "/sign", {"proposal": pid}, f"Sign and send to {NAME}",
                                    disabled=console.key is None) + " " +
                _form(console, "/discard", {"proposal": pid}, "Discard", cls="secondary") + "</section>")
-    return _page("GREG proposal", "".join(out))
+    return _page(f"{NAME} proposal", "".join(out))
 
 
 def render_delivery(console: Console, name: str) -> bytes:
@@ -849,10 +850,11 @@ def render_delivery(console: Console, name: str) -> bytes:
 
 def render_morning(console: Console) -> bytes:
     report = morning_projection(console.home)
-    keep = {k: report[k] for k in ("q1_goals_worked_on", "q3_what_i_did", "q6_what_failed", "q7_surprises",
+    keep = {k: report[k] for k in ("reported_by", "q1_goals_worked_on", "q3_what_i_did", "q6_what_failed",
+                                   "q7_surprises",
                                    "q9_learned", "q12_decisions_required", "q13_tonight", "goal_gravity", "metrics",
                                    "claims_not_made")}
-    return _page("GREG morning", "<p><a href=/>Back</a></p><section><h2>Morning report</h2><pre>"
+    return _page(f"{NAME} morning", f"<p><a href=/>Back</a></p><section><h2>{NAME} morning report</h2><pre>"
                  + _e(json.dumps(keep, indent=1, default=str)) + "</pre></section>")
 
 

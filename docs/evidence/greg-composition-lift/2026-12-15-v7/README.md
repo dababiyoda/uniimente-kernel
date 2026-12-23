@@ -61,3 +61,5 @@ The first attempts on 2026-12-18 and 2026-12-23 stopped before scoring: the runn
 - `results-v7.json`: every item, plan and summary.
 - `cortex/evaluation/data/ci_jobs_heldout.json.gz`: sha256 `36819891bdda2906ee519cdf0de6cd7b5c3abdd00b44f50394f132c85f487d4d`.
 - `cortex/evaluation/data/ci_jobs_bridge.json.gz`: sha256 `1a2a2655c70751fb83dff65e5075eed6496c06c0576b6e4b1494d2ab486a3d33` (runs between the development window and the freeze; history only, never items).
+
+**Spent data.** Canonical CI runs created from 2026-12-15T03:33:58Z to 2026-12-23T13:09:00Z are no longer unseen for any later evaluation. The exposure ledger names this freeze under the files it cannot parse (they declare a time window, not seeds), so this line is the record.

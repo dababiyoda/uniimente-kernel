@@ -328,6 +328,73 @@ def test_a_worker_dies_with_its_body(tmp_path):
     pytest.fail("worker outlived its body")
 
 
+def gone(pid, seconds=5.0):
+    import os, time
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_without_a_parent_death_signal_a_killed_bodys_worker_and_its_children_are_killed(tmp_path):
+    """macOS has no parent-death signal: a SIGKILLed Body left its worker running, and spending, there."""
+    import os, signal, sys, time
+    pids = tmp_path / "pids"
+    body = subprocess.Popen([sys.executable, "-c", (
+        "from pathlib import Path\n"
+        "from greg import workers\n"
+        "workers.PARENT_DEATH_SIGNAL = False\n"
+        f"workers.supervised_run(['/bin/sh', '-c', 'sleep 60 & echo $$ $! > {pids}; wait'], timeout=60,\n"
+        f"                       cwd=Path({str(tmp_path)!r}), env={{'PATH': '/usr/bin:/bin'}})\n")],
+        cwd=Path(__file__).resolve().parents[2])
+    try:
+        for _ in range(200):
+            if pids.exists() and len(pids.read_text().split()) == 2:
+                break
+            time.sleep(0.05)
+        worker, child = map(int, pids.read_text().split())
+        time.sleep(0.3)                                       # the watcher has been told the group
+        os.kill(worker, 0), os.kill(child, 0)                 # both run while the Body does
+        os.kill(body.pid, signal.SIGKILL)
+        body.wait()
+        left = [pid for pid in (worker, child) if not gone(pid)]
+        for pid in left:
+            os.kill(pid, signal.SIGKILL)
+        assert not left, "the worker outlived its Body"
+    finally:
+        body.kill()
+
+
+@pytest.mark.parametrize("script,timeout,raises", [("exit 3", 10, None), ("sleep 30", 0.3, subprocess.TimeoutExpired)])
+def test_the_watcher_ends_with_the_worker_and_changes_no_result(tmp_path, monkeypatch, script, timeout, raises):
+    started = []
+    real = subprocess.Popen
+    monkeypatch.setattr(workers, "PARENT_DEATH_SIGNAL", False)
+    monkeypatch.setattr(workers.subprocess, "Popen", lambda *a, **k: started.append(real(*a, **k)) or started[-1])
+    call = lambda: workers.supervised_run(["/bin/sh", "-c", script], timeout=timeout, cwd=tmp_path,
+                                          env={"PATH": "/usr/bin:/bin"})
+    if raises:
+        with pytest.raises(raises):
+            call()
+    else:
+        assert call().returncode == 3
+    watcher, worker = started
+    assert watcher.returncode == 0 and worker.returncode is not None
+
+
+def test_a_worker_is_not_started_when_its_watcher_cannot_be(tmp_path, monkeypatch):
+    def refuse(argv, *a, **k):
+        raise OSError("no process") if argv[-1] == workers._WATCHER else AssertionError("the worker was started")
+    monkeypatch.setattr(workers, "PARENT_DEATH_SIGNAL", False)
+    monkeypatch.setattr(workers.subprocess, "Popen", refuse)
+    with pytest.raises(OSError, match="no process"):
+        workers.supervised_run(["/bin/true"], timeout=5, cwd=tmp_path, env={"PATH": "/usr/bin:/bin"})
+
+
 def test_the_mission_books_the_provider_reported_spend_under_the_signed_cap(tmp_path, monkeypatch):
     home, *_ = run_mission(tmp_path, monkeypatch, GOOD)
     with Body(home) as body:

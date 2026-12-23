@@ -3042,7 +3042,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I3 is partial: an order accepted only by tests the worker wrote is still ACCEPTED automatically (I.G10); frozen pytest commands (I.G7, closed: tests/unit/test_greg_evaluator_sovereignty.py) and founder-signed held-out cases (I.G8, closed: tests/unit/test_greg_held_out_acceptance.py) are judged by a parent that never runs the worker's code; I.G11: type(), callable() and identity between a module attribute and a returned object are still answered by the parent's proxy"
+      "reason": "I.I3 is partial: an order judged only by tests the worker wrote now waits for the founder's own judgment (I.G10, closed: tests/unit/test_greg_work_acceptance.py); frozen pytest commands (I.G7, closed: tests/unit/test_greg_evaluator_sovereignty.py) and founder-signed held-out cases (I.G8, closed: tests/unit/test_greg_held_out_acceptance.py) are judged by a parent that never runs the worker's code; I.G11: type(), callable() and identity between a module attribute and a returned object are still answered by the parent's proxy"
      }
     }
    ]

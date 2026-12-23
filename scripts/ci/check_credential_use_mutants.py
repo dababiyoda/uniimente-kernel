@@ -3,7 +3,7 @@ when removed.
 
     python scripts/ci/check_credential_use_mutants.py
 
-Mutants are applied to greg/capabilities.py, greg/mcp_tools.py and greg/body.py in a scratch copy of the repository,
+Mutants are applied to greg/capabilities.py, greg/mcp_tools.py, greg/models.py and greg/body.py in a scratch copy of the repository,
 never to the working tree. The Body half (tests/integration/test_greg_credential_use_mission.py) sends a real token to
 a loopback service, and skips on a host without bubblewrap; there its mutants survive and the gate fails rather than
 pass. Exit status 1 if any mutant survives or no longer applies.
@@ -38,7 +38,24 @@ BROKER_MUTANTS = [
      "        self._drop_withdrawn_model_keys()\n", ""),
 ]
 
+MODELS = "greg/models.py"
+WITHDRAWAL = "tests/unit/test_greg_model_key_withdrawal.py"
+WITHDRAWAL_MUTANTS = [
+    (MODELS, "a route keeps sending a key the founder withdrew", "if self.still_held is not None and not self.still_held():",
+     "if False:"),
+    (MODELS, "a withdrawal is counted as the provider failing", ' or event.get("class") == WITHDRAWN:', ":"),
+    (BROKER, "a key kept in the host's own store is never asked for again",
+     "return self.usable(name, host_store=True) ==", "return self._file().get(name) is None or self.usable(name) =="),
+    (BODY, "a running body never notices a host-stored key change", "if self.monotonic() >= self._host_keys_due:", "if False:"),
+    (BODY, "the host's store is asked on every turn", "self._host_keys_due = now + max(HOST_KEYS_SECONDS, 60 * (now - began))",
+     "self._host_keys_due = 0.0"),
+    (BROKER, "two writers undo each other", "            fcntl.flock(fd, fcntl.LOCK_EX)\n", ""),
+    (BROKER, "a reader sees a half-written store", "            os.replace(staged, self.path)\n",
+     "            open(self.path, 'w').write(open(staged).read()); os.chmod(self.path, 0o600); os.unlink(staged)\n"),
+]
+
 if __name__ == "__main__":
     failed = [run(MUTANTS, MISSION, prefix="credential-use-mission-mutants-"),
-              run(BROKER_MUTANTS, UNIT, prefix="credential-use-mutants-")]
+              run(BROKER_MUTANTS, UNIT, prefix="credential-use-mutants-"),
+              run(WITHDRAWAL_MUTANTS, WITHDRAWAL, prefix="credential-withdrawal-mutants-")]
     raise SystemExit(int(any(failed)))

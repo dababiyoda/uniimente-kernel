@@ -18,8 +18,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta, timezone
+import contextlib
 import codecs
 import errno
+import fcntl
 import glob
 import hashlib
 from html.parser import HTMLParser
@@ -226,9 +228,28 @@ class SecretBroker:
         return json.loads(self.path.read_text())
 
     def _write(self, data: dict) -> None:
-        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh)
+        """Replace the file whole: a running body reads it while ``greg secret`` writes, and never sees half of it."""
+        fd, staged = tempfile.mkstemp(prefix=".secrets-", dir=self.path.parent)          # created 0600
+        try:
+            with os.fdopen(fd, "w") as fh:
+                json.dump(data, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(staged, self.path)
+        except BaseException:
+            os.unlink(staged)
+            raise
+
+    @contextlib.contextmanager
+    def _writing(self):
+        """One writer at a time, across processes: a login the body refreshes while the founder removes another handle
+        would otherwise write back what it read before, and the removed credential with it."""
+        fd = os.open(self.path.with_name(self.path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
 
     def put(self, name: str, value: str, *, hosts=None, expires_at: str | None = None) -> None:
         """Store a value. ``hosts`` None keeps the hosts the handle is already bound to (a new key for the same
@@ -237,24 +258,26 @@ class SecretBroker:
             raise CapabilityError(f"{name!r} is reserved")
         if expires_at is not None:
             _expiry(expires_at)                         # an unreadable expiry is refused here, not at the first use
-        data = self._file()
-        bounds = data.pop(self.BOUNDS, {})
-        prior = bounds.pop(name, {})                    # what was bound before never outlives this call by accident
-        kept = prior.get("hosts") if hosts is None else sorted({str(h).lower() for h in hosts})
-        bound = {**({"hosts": kept} if kept else {}), **({"expires_at": expires_at} if expires_at else {})}
-        if bound:
-            bounds[name] = bound
-        self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
+        with self._writing():
+            data = self._file()
+            bounds = data.pop(self.BOUNDS, {})
+            prior = bounds.pop(name, {})                # what was bound before never outlives this call by accident
+            kept = prior.get("hosts") if hosts is None else sorted({str(h).lower() for h in hosts})
+            bound = {**({"hosts": kept} if kept else {}), **({"expires_at": expires_at} if expires_at else {})}
+            if bound:
+                bounds[name] = bound
+            self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
 
     def remove(self, name: str) -> bool:
-        data = self._file()
-        if name not in data or name == self.BOUNDS:
-            return False
-        del data[name]
-        bounds = data.pop(self.BOUNDS, {})
-        bounds.pop(name, None)
-        self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
-        return True
+        with self._writing():
+            data = self._file()
+            if name not in data or name == self.BOUNDS:
+                return False
+            del data[name]
+            bounds = data.pop(self.BOUNDS, {})
+            bounds.pop(name, None)
+            self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
+            return True
 
     def names(self) -> list[str]:
         return sorted(set(self._file()) - {self.BOUNDS})
@@ -263,14 +286,28 @@ class SecretBroker:
         """The hosts a handle is bound to and when it expires, as the founder stored them; empty when unbounded."""
         return dict(self._file().get(self.BOUNDS, {}).get(name, {}))
 
-    def usable(self, name: str) -> str | None:
+    def usable(self, name: str, *, host_store: bool = False) -> str | None:
         """A digest of the stored value while it may be used, None once it is removed or has expired. A process that
-        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only: a
-        Keychain item is not watched."""
-        value, expires = self._file().get(name), self.bounds(name).get("expires_at")
-        if value is None or name == self.BOUNDS or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
+        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only,
+        unless ``host_store``: that also asks the host's own store, a process each time."""
+        data = self._file()
+        value, expires = data.get(name), data.get(self.BOUNDS, {}).get(name, {}).get("expires_at")
+        if name == self.BOUNDS or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
             return None
-        return hashlib.sha256(value.encode()).hexdigest()
+        if value is None and host_store:
+            try:
+                value = self.inspect(name)
+            except Exception:              # missing, locked or silent: not to be used, and never the store's own words
+                return None
+        return None if value is None else hashlib.sha256(value.encode()).hexdigest()
+
+    def holds(self, name: str, value: str) -> bool:
+        """Whether the founder's store still offers exactly this value: asked before each use of a value kept since an
+        earlier release. A store that cannot be read says no."""
+        try:
+            return self.usable(name, host_store=True) == hashlib.sha256(value.encode()).hexdigest()
+        except Exception:
+            return False
 
     def inspect(self, name: str) -> str:
         data = self._file()

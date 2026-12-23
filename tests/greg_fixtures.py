@@ -58,6 +58,18 @@ def supervised_floor(monkeypatch) -> str:
     return "supervised"
 
 
+def without_host_certificates(monkeypatch) -> None:
+    """For a test that launches a worker and is not about certificates.
+
+    A worker may only be given a certificate file from the system's certificate folders (greg.worker_isolation), and a
+    machine behind an inspecting proxy often names one elsewhere (here /root/.ccr). The launch is then refused, which
+    is right, and the test fails for a reason that is not its subject. An operator of such a machine puts the proxy's
+    certificate in /usr/local/share/ca-certificates; verification stays on either way."""
+    from greg.worker_isolation import _CERT_ENV
+    for name in _CERT_ENV:
+        monkeypatch.delenv(name, raising=False)
+
+
 def make_body(tmp: Path, *, read_roots=None, worker_confinement: str = "required", passphrase: bytes | None = None):
     tmp = Path(tmp)
     data = tmp / "data"

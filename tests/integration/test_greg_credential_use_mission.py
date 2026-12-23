@@ -17,7 +17,7 @@ import pytest
 from greg import mcp_login
 from greg.body import Body
 from greg.capabilities import SecretBroker
-from tests.greg_fixtures import drop, signed
+from tests.greg_fixtures import drop, mission, note_check, signed, workspace, write_strategy
 from tests.integration.test_greg_confined_egress import body_with_confined_egress
 from tests.integration.test_greg_mcp_remote_mission import remote, remote_mission, tick_until  # noqa: F401 (fixture)
 from tests.unit.test_greg_mcp_planner import needs_namespaces
@@ -90,3 +90,44 @@ def test_an_expired_or_elsewhere_bound_plain_handle_is_refused_and_the_refusal_i
         assert f"Bearer {TOKEN}" not in remote["seen"]
         assert uses and {u["outcome"] for u in uses} == {"refused"}
         assert ("issuer.test" if n == 0 else "expired") in uses[0]["why"]
+
+
+@needs_namespaces
+@pytest.mark.parametrize("withdrawn", ["removed", "expired"])
+def test_a_credential_withdrawn_while_the_body_is_paused_is_not_used_after_a_restart_and_a_resume(
+        tmp_path, remote, withdrawn):  # noqa: F811
+    """The founder approved the call, paused, then took the credential away. The approval still stands on the ledger;
+    it does not bring the credential back, and the rest of the body goes on."""
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    broker = SecretBroker(home / "secrets.json")
+    broker.put("mcp:notes-token", stored("https://service.test/mcp"))
+    drop(home, signed(key, body_id, "MISSION", remote_mission("m:paused")))
+    with Body(home) as body:
+        body.boot()
+        tick_until(body, "WAITING")
+        [ask] = [e.payload for e in body.journal.replay("decision.requested")]
+        drop(home, signed(key, body_id, "BODY_PAUSE", {}))
+        body.tick()
+        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+        assert body.tick()["paused"] and remote["notes"] == []           # approved, and still paused: nothing runs
+    if withdrawn == "removed":
+        broker.remove("mcp:notes-token")
+    else:
+        broker.put("mcp:notes-token", stored("https://service.test/mcp"), expires_at="2020-01-01T00:00:00Z")
+    with Body(home) as body:                                             # another process, as after a crash
+        body.boot()
+        assert body.tick()["paused"]                                     # the restart did not lift the pause
+        drop(home, signed(key, body_id, "BODY_RESUME", {}))
+        for _ in range(4):
+            out = body.tick()["missions"][0]
+        assert out["state"] != "ACHIEVED" and remote["notes"] == []
+        assert not [s for s in remote["seen"] if s and TOKEN in s]
+        drop(home, signed(key, body_id, "MISSION", mission(
+            "m:other", checks=[note_check("n", workspace(home, "m:other") / "n.txt", "still working")],
+            strategies=[write_strategy("w", "n.txt", "still working", ["n"])], capabilities=["fs.read", "fs.write"])))
+        for _ in range(4):
+            states = {m["mission_id"]: m["state"] for m in body.tick()["missions"]}
+            if states.get("m:other") == "ACHIEVED":
+                break
+        assert states["m:other"] == "ACHIEVED"                           # an unrelated mission is not affected
+        assert body.ledger.verify_chain()[0]

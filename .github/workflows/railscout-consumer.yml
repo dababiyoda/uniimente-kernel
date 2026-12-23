@@ -22,8 +22,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: railscout-consumer-${{ github.ref }}
-  cancel-in-progress: false
+  # The integration line takes a new intake every few hours; each of its runs is alone in its group, so all finish.
+  group: railscout-consumer-${{ github.event_name == 'pull_request' && github.head_ref != 'claude/greg-full-machine-completion-whgiee' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   railscout_consumer:

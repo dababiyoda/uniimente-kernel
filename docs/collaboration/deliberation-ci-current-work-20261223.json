@@ -1,0 +1,385 @@
+{
+ "decision_id": "DELIB-20261223-CI-CURRENT-WORK",
+ "title": "CI spends its runners on commits someone is waiting for, and runs each test once per change",
+ "problem": "Finished work waits for CI. At 15:21Z on 2026-12-23 the 20-job runner pool was full: 13 jobs tested a commit its PR had replaced, 6 a closed PR, 1 a current head. Over the 14 dates with runs since 2026-11-21, 74,068 of 196,433 job-minutes (38%) ran after the commit was replaced, and 49 Canonical runs were cancelled at the 24-hour queue limit with at least one job never run. Jobs 1 and 9 also both run tests/unit: 11,907 of 12,552 tests, about 90 minutes, twice on each change.",
+ "founder_intent_refs": [
+  "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM",
+  "INTENT-20261112-CONVERGENCE-USEFUL-PATH"
+ ],
+ "baseline": "7342c18f: three workflows share a group per ref with cancel-in-progress false, so the oldest run keeps its slot and the newest head waits behind it; directive-completion has no group; job 1 runs the whole suite and job 9's V2 runs tests/unit again.",
+ "alternatives": [
+  {
+   "name": "Buy more runners",
+   "description": "A paid plan or self-hosted runners",
+   "advantages": [
+    "no workflow change"
+   ],
+   "disadvantages": [
+    "spends money, which is the founder's decision",
+    "38% of the larger pool would still test replaced commits"
+   ],
+   "revival_evidence": "The queue is still longer than a day two weeks after this lands"
+  },
+  {
+   "name": "GitHub merge queue",
+   "description": "Let GitHub test each PR on the state it will land on",
+   "advantages": [
+    "mature, no code"
+   ],
+   "disadvantages": [
+    "not offered to a repository owned by a personal account",
+    "it does not combine builds, so it saves no minutes"
+   ],
+   "revival_evidence": "The repository moves to an organization"
+  },
+  {
+   "name": "Cancel every older run, the integration line included",
+   "description": "cancel-in-progress true everywhere",
+   "advantages": [
+    "one rule"
+   ],
+   "disadvantages": [
+    "in simulation the line would finish 5 Canonical runs instead of 11, because intakes arrive every few hours"
+   ],
+   "revival_evidence": "The line is pushed less than once per full run"
+  },
+  {
+   "name": "Skip tests a change cannot affect",
+   "description": "Select tests by changed files or coverage",
+   "advantages": [
+    "largest saving on small changes"
+   ],
+   "disadvantages": [
+    "subprocess, data-file and git-history inputs are invisible to it, so it can skip a test that would fail",
+    "weakens the acceptance suite the founder said to preserve"
+   ],
+   "revival_evidence": "A shadow run over a month misses no failure the full suite found"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Results keep arriving about 21 hours after a push, and some runs expire unrun",
+  "advantages": [
+   "no change to review"
+  ],
+  "disadvantages": [
+   "finished work waits, and every wait makes a verdict staler against the moving line"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Section XXIV of the directive of 2026-12-23 asks for exactly this order: measure the topology and queue, then change it, and keep the acceptance suite. No test, job or gate is dropped.",
+   "material_concerns": [
+    "'preserve the canonical acceptance suite' must hold test by test"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_superseded_runs.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "A PR's runs share a group by merge ref; every other event is alone in a group named by its run id. That also stops a dispatch and a push on main from replacing each other, which can happen today.",
+   "material_concerns": [
+    "a new workflow could be added with the old pattern"
+   ],
+   "evidence_refs": [
+    ".github/workflows/canonical-ci.yml"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "A PR pushed more often than a full run takes will finish fewer runs. In simulation #367, #380, #434, #443, #456 and #457 wait 20 to 41 hours longer for their first complete result. The second run of tests/unit was also a backup: in run 50241759062 job 9 was stopped at its two-hour limit with no output, and only job 1 named seven unit failures. An independent reader found 11 runs like it and at least 4 the other way round. After this change a job 9 that is cut off leaves that commit without a complete unit result.",
+   "material_concerns": [
+    "busy PRs starve",
+    "no second copy of the unit result when job 9 is stopped or gets no runner"
+   ],
+   "evidence_refs": [
+    "GitHub REST: runs 50241759062, 39736910877 and 49914983897 (job 9 gave no result, job 1 named the failures), 49837212291 (the reverse)"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "Median wait for a PR's final commit falls from 20.8 to 10.0 hours in simulation. The rule cannot reach closed PRs or runs that started before it, so a listing tool is needed once now and after large intakes.",
+   "material_concerns": [
+    "cancelling needs a token that may write to Actions"
+   ],
+   "evidence_refs": [
+    "scripts/ci/obsolete_runs.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "A cancelled run is a run that did not finish. It must never be read as a pass, and the commit it tested must not be cited as tested.",
+   "material_concerns": [
+    "REST lists cancelled checks beside the newer ones"
+   ],
+   "evidence_refs": [
+    "commit 000b8bee: two cancelled receipts and one success on the same head"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "3,963 runs since 2026-11-21 read through REST, job times for all but receipts; a second reader reproduced every count from the raw data",
+   "tier": "primary_source",
+   "reference": "GitHub REST: actions/runs and their jobs, 2026-11-21 to 2026-12-23",
+   "finding": "74,068 of 196,433 job-minutes ran on a replaced commit"
+  },
+  {
+   "claim": "20 jobs executing at 15:21:20Z and 15:21:50Z on 2026-12-23, read twice by two readers",
+   "tier": "primary_source",
+   "reference": "GitHub REST: jobs of every unfinished run",
+   "finding": "13 on a replaced commit, 6 on a closed PR, 1 on a current head"
+  },
+  {
+   "claim": "No test is lost: before, job 1 collected 13,528 tests. After, job 1 collects 691 (all in tests/integration) and job 9 12,868 (all in tests/unit); none of the 13,528 is missing and none is in both",
+   "tier": "unit_test",
+   "reference": "python -m pytest --collect-only -q, with and without --ignore=tests/unit",
+   "finding": "Measured by an outside reviewer at a58283f7 against 321f3aac on 2026-12-23. The 31 more are this change's own tests. The first count, at e510a46e, was 645 plus 11,907 of 12,552"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The saving is smaller than the waste: runs dropped today while waiting would then run. Simulated net saving is about 2,800 job-minutes per active day against 6,700 gross",
+   "tier": "model_output",
+   "reference": "queue simulation over the same runs: first in, first out, 20 jobs",
+   "finding": "the main gain is waiting time (median 20.8 to 10.0 hours), not minutes"
+  },
+  {
+   "claim": "Only part of GitHub's group behaviour has been observed: four older runs of this pull request were cancelled on 2026-12-23 at 18:14:48Z. What a re-run of an older commit does to the newest run was read in the documentation, not observed",
+   "tier": "primary_source",
+   "reference": "docs.github.com, control the concurrency of workflows and jobs",
+   "finding": "to be confirmed on the first PR pushed twice after adoption"
+  },
+  {
+   "claim": "An earlier reading, that the second run only gave flaky tests another chance, is wrong",
+   "tier": "primary_source",
+   "reference": "GitHub REST: the logs of runs 50241759062, 39736910877 and 49914983897",
+   "finding": "job 1 alone named 7, 7 and 2 unit failures while job 9 gave no result; so V2 now prints each failure as it happens and has 180 minutes"
+  },
+  {
+   "claim": "The tests outside tests/unit have not passed on a CI runner without tests/unit being collected first. One file at a time on a reviewer's machine, 115 of 118 passed; the other three fail or vary there without this change too",
+   "tier": "primary_source",
+   "reference": "every job 1 to date collected both",
+   "finding": "one green run of the new job 1 is needed before this half is adopted"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A pushed commit gets its verdict in hours, from the same checks",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Runners work on current commits",
+    "amplified_value": "useful minutes rise from 56% to 92% in simulation"
+   },
+   {
+    "id": "A2",
+    "statement": "Each unit test runs once per change",
+    "amplified_value": "about 90 of 434 job-minutes returned to other PRs"
+   },
+   {
+    "id": "A3",
+    "statement": "Main pushes and dispatches no longer share a group",
+    "amplified_value": "release evidence cannot be replaced by a later push"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The integration line would rarely finish a run",
+    "severity": "high",
+    "response_type": "protective",
+    "redesigned_response": "The line keeps its running result; only a waiting run is replaced, as today"
+   },
+   {
+    "id": "D2",
+    "statement": "PRs pushed many times a day finish fewer runs",
+    "severity": "medium",
+    "response_type": "learning",
+    "redesigned_response": "Stated in the PR: push once when ready. Measured again after two weeks"
+   },
+   {
+    "id": "D3",
+    "statement": "Job 9 becomes the only place a unit failure shows, and it hid pytest's output and did not install bubblewrap",
+    "severity": "high",
+    "response_type": "evidence",
+    "redesigned_response": "Job 9 installs bubblewrap as job 1 does and runs the worker-isolation tests with skipping forbidden; V2 prints every test that does not pass as it happens, so a run cut off still names its failures; it reports pytest's own count with its skips; its limit is 180 minutes"
+   },
+   {
+    "id": "D4",
+    "statement": "Runs of closed PRs are not reached",
+    "severity": "medium",
+    "response_type": "modularity",
+    "redesigned_response": "A listing tool, which cancels only when asked"
+   }
+  ],
+  "comparisons": {
+   "baseline": "the measurements under problem",
+   "do_nothing": "the queue stays longer than the time between pushes",
+   "simplest_viable_alternative": "the cancellation rule alone",
+   "strongest_competing_architecture": "test selection by coverage: saves more, can miss a failure",
+   "reversible_experiment": "this change itself: it is undone by reverting its merge, or the second half alone by one edit (see the rollback)"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Skip tests a change cannot affect",
+    "rejection_reason": "it can skip a test that would fail",
+    "revival_evidence": "a month in shadow without a miss"
+   },
+   {
+    "name": "Buy more runners",
+    "rejection_reason": "money, and the waste stays",
+    "revival_evidence": "a queue longer than a day two weeks after adoption"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked the strengthened change as if it had landed: starvation, a wrongly cancelled run, a half that stops running unnoticed, and a tool that cancels other people's work.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "One of the two halves could be made conditional later and its tests would stop running with no red check",
+    "strengthening_response": "A test in each job pins the other job: its command, and that it has no condition, dependency, continue-on-error or pytest options that could hide a failure"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A cancelled run could be read as a finished one",
+    "strengthening_response": "acceptance/final_report.py and greg/briefs.py read run conclusions, and both count a cancelled run as failing; the PR states that cancelled means not run"
+   },
+   {
+    "id": "W3",
+    "category": "reversibility",
+    "statement": "The listing tool could cancel a run that became current while it worked",
+    "strengthening_response": "It reads the PRs after the runs, reads each run and its branch's PRs again before cancelling, leaves the line and anything unclear alone, and cancels nothing without --cancel"
+   },
+   {
+    "id": "W4",
+    "category": "dependency",
+    "statement": "GitHub does not promise the order of runs in a group, so an older run could cancel a newer one",
+    "strengthening_response": "Both would be runs of the same PR; the head's missing result shows as cancelled, never as passed, and the newest commit's run can be started again. Never re-run an older one: it would join the group and cancel the newest"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "resolved",
+    "rationale": "canonical-ci.yml keeps the line's running result and replaces only a waiting one, as before; in the other four workflows each run of the line is alone in its group and all finish; the tool leaves the line alone. Until 2026-12-23 only canonical-ci.yml did this, which an outside review found",
+    "owner": "integrator of #196",
+    "review_trigger": "the integration branch is renamed"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "a run of a commit that is about to be replaced has no reader",
+    "owner": "integrator of #196",
+    "review_trigger": "a PR goes three days without a finished run"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "accepted",
+    "rationale": "what hid a failure is changed in the same commit; what remains is that a job 9 that gets no runner or is stopped leaves no complete unit result, and its red or cancelled mark says so",
+    "owner": "session_01KucyfnCuSTnjx5Fa6T4A3d",
+    "review_trigger": "the first red V2 after adoption"
+   },
+   {
+    "disadvantage_id": "D4",
+    "outcome": "accepted",
+    "rationale": "cancelling on close needs a workflow token with write access; the tool uses the caller's own",
+    "owner": "integrator of #196",
+    "review_trigger": "closed PRs again hold more than two runner slots"
+   }
+  ],
+  "final_design": "Two changes: cancellation of replaced commits with the line's results kept in all five workflows and a listing tool; then tests/unit in job 9 only, with bubblewrap, no silent isolation skips, failures and progress printed as they happen, checks on job 9 that job 1 runs, a check on job 1 that job 9 runs, and a 180-minute limit in job 9.",
+  "residual_risks": [
+   {
+    "risk": "The change takes effect on a PR only once its base or head carries it, and the runs already queued stay",
+    "mitigation": "run the listing tool once after adoption",
+    "owner": "integrator of #196",
+    "review_trigger": "the first intake after adoption"
+   },
+   {
+    "risk": "When job 9 gets no runner or is stopped, no other job has the unit result for that commit",
+    "mitigation": "the job is then red or cancelled, never green; V2 has named what failed up to that point; the newest commit's job can be started again",
+    "owner": "integrator of #196",
+    "review_trigger": "job 9 passes 150 minutes, or a week has more than two cut-off runs"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": true,
+  "handling": "Recorded. On 2026-12-23 the founder decided that both changes go in together and that tests/unit runs once per change. The decision stays EXPERIMENT until jobs 1 and 9 have each passed once on this pull request and the wait has been measured",
+  "entries": [
+   {
+    "role": "Adversarial Reviewer",
+    "position": "Take the cancellation first and the run-once change only after its effect is measured, so a surprise has one cause.",
+    "rationale": "two changes to the same workflow at once",
+    "evidence_threshold": "one week of runs after the first commit",
+    "owner": "integrator of #196",
+    "review_trigger": "intake of this PR"
+   },
+   {
+    "role": "Founder-Intent Steward",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "It is what section XXIV of the directive orders, and no test, job or gate is dropped",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "intake of this PR"
+   },
+   {
+    "role": "Systems Architect",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "The group names are exact for every event, and a test fails when a new workflow leaves them out",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "a sixth workflow starts on pull requests"
+   },
+   {
+    "role": "Operator and Maintainer",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "Runners are the scarce resource today, and waiting for a trial costs more runs than the change can lose",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "two weeks after adoption, when the wait is measured"
+   },
+   {
+    "role": "Evidence and Welfare Guardian",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "A cancelled run already counts as failing everywhere the repository reads it, so no result is misread as a pass",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "a cancelled run is cited as a pass"
+   }
+  ]
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "Adopt it after one green run of the new job 1 and job 9 on this PR. Take it on the integration line. Then list the obsolete runs once and cancel them if the integrator agrees. PRs pick the rule up when they next merge the line.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "To run tests/unit twice again: set job 1's last test step back to `python -m pytest -q`, and change that command in the two tests that pin it, test_job_1_runs_every_test_outside_this_folder_and_its_failure_counts and test_jobs_1_and_9_together_run_every_test_once. To return to the old groups as well: revert the merge of this pull request"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A test that runs today is found to run in neither job",
+  "A run of a current head, main or a tag is cancelled by this rule, or a run of the line, except a Canonical CI run of the line that is still waiting when the next one comes",
+  "Two weeks after adoption the median wait for a PR's final commit has not fallen"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "integrator of #196",
+ "review_trigger": "two weeks after adoption: measure the share of job-minutes on replaced commits again"
+}

@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # The integration line takes a new intake every few hours; each of its runs is alone in its group, so all finish.
+  group: directive-completion-${{ github.event_name == 'pull_request' && github.head_ref != 'claude/greg-full-machine-completion-whgiee' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   directive-completion:
     runs-on: ubuntu-latest

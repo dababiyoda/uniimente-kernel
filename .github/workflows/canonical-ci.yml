@@ -420,6 +420,7 @@ jobs:
         run: |
           python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py tests/unit/test_greg_advantage.py
           python scripts/ci/check_cognition_residual_mutants.py
+          python scripts/ci/check_worker_tree_mutants.py
           python scripts/ci/check_advantage_mutants.py
       - name: CI runner packing composition (forecast_then_pack places every job once, within the capacity, on at most K runners, at the optimum of its forecasts) and its mutation check
         run: |

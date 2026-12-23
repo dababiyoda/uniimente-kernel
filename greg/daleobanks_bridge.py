@@ -77,6 +77,7 @@ if request["action"] == "publish":
     metadata = dict(correlation)
     if request.get("daleobanks_grant"):
         metadata.update(capability_grant_id=request["daleobanks_grant"], draft_id=request["draft_id"])
+    print("greg: DALEOBANKS was asked to publish", file=sys.stderr, flush=True)
     results = asyncio.run(mux.publish(draft, kind="post", metadata=metadata))
     out["results"] = {k: {"post_id": v.post_id, "dry_run": v.dry_run} for k, v in results.items()}
     out["publish_gated"] = [{"platform": (e.get("payload") or {}).get("platform"),
@@ -93,6 +94,7 @@ print(json.dumps(out, default=str))
 '''
 
 
+ASKED = "greg: DALEOBANKS was asked to publish"     # what SCRIPT says before it asks; no answer after it is unknown
 _GRANT_REF = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 
@@ -134,12 +136,15 @@ def _run(params: dict, ctx: InvocationContext, action: str) -> dict:
                               timeout=120)
     else:
         proc = _behind_door(argv, request, env, ctx, root=root, ledger_dir=ledger.parent, draft=draft)
+    # Once it was asked to publish, a failure does not say that nothing was posted (mcp_tools.OutcomeUnknown).
+    from greg.mcp_tools import OutcomeUnknown
+    failure = OutcomeUnknown if ASKED in (proc.stderr or "") else CapabilityError
     if proc.returncode:
-        raise CapabilityError("DALEOBANKS refused or failed: " + (proc.stderr or proc.stdout)[-400:])
+        raise failure("DALEOBANKS refused or failed: " + (proc.stderr or proc.stdout)[-400:])
     try:
         return json.loads(proc.stdout.strip().splitlines()[-1])
     except (json.JSONDecodeError, IndexError) as exc:
-        raise CapabilityError("DALEOBANKS produced unreadable output") from exc
+        raise failure("DALEOBANKS produced unreadable output") from exc
 
 
 def _behind_door(argv: list, request: dict, env: dict, ctx: InvocationContext, *, root: Path, ledger_dir: Path,

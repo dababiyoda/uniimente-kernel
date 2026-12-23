@@ -120,7 +120,7 @@ def test_a_failed_call_scrubs_the_key_from_its_error_and_stderr_on_any_host(tmp_
     from greg.capabilities import CapabilityError
     monkeypatch.setattr(worker_isolation, "_backend", lambda **_: "bubblewrap")   # confinement is tested above
 
-    async def echoing(provider, tool, arguments):
+    async def echoing(provider, tool, arguments, **kw):
         data = Path(provider["env"]["SVC_KEY"]).read_text()
         (Path(provider["scratch"]) / "server-stderr.log").write_text("could not parse credentials file: " + data)
         raise mcp_gateway.GatewayError("server exited: Unexpected token in " + data)

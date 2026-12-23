@@ -45,6 +45,12 @@ MAX_RESULT_BYTES = 256 * 1024
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".cache", "lib", "lib64", "include", "share", "site-packages"}
 
 
+class OutcomeUnknown(RuntimeError):
+    """A tool that may change something was called and what came of it is not known. Not a ``CapabilityError``: the
+    authority office receipts that as a refusal, which would say the tool did not act. The Gate reads any other error
+    as an unknown outcome, so the dispatch is reconciled and never retried blind."""
+
+
 def _launch(directory: Path) -> dict:
     """What the founder wrote in ``greg-mcp.json`` beside a server: arguments its command needs (the filesystem server
     takes the directories it may serve) and the paths it may read. Optional; every path is still checked against the
@@ -192,7 +198,8 @@ def _invoke(c: dict, ctx: InvocationContext, *, writable=(), hosts=(), env=None,
     """Start the server confined (behind a door to a relay allowing exactly ``hosts`` when there are any), call the
     tool once, discard the scratch directory, and report the answer as untrusted data. ``files`` maps an environment
     name to a credential value the server reads from a file: each is written to a private directory shown to the
-    server read-only, the variable holds its path, and the directory is removed when the call ends."""
+    server read-only, the variable holds its path, and the directory is removed when the call ends. A failure after
+    the tool was called is ``OutcomeUnknown`` when the server had something to write or reach."""
     from foundry.systems.mcp_gateway import GatewayError, _call, root_cause
     from greg.worker_isolation import WorkerIsolationError, _backend
     try:
@@ -204,6 +211,7 @@ def _invoke(c: dict, ctx: InvocationContext, *, writable=(), hosts=(), env=None,
     scratch = Path(tempfile.mkdtemp(prefix=f"mcp-{c['server']}-", dir=ctx.workspace))
     provider = {"name": c["server"], "command": c["command"], "root": str(c["root"]), "readable": c["readable"],
                 "writable": list(writable), "env": dict(env or {}), "scratch": str(scratch)}
+    acts, progress = bool(writable or hosts), {}
     try:
         with contextlib.ExitStack() as stack:
             if files:
@@ -227,7 +235,7 @@ def _invoke(c: dict, ctx: InvocationContext, *, writable=(), hosts=(), env=None,
                 stack.callback(shutil.rmtree, sockets, True)
                 door = stack.enter_context(Door(scoped, "mcp.act", path=sockets / "door.sock"))
                 provider["door"], provider["readable"] = door.control, [*provider["readable"], str(sockets)]
-            out = asyncio.run(_call(provider, c["tool"], c["arguments"]))
+            out = asyncio.run(_call(provider, c["tool"], c["arguments"], progress=progress))
     except Exception as exc:              # a refusal, a crash, a protocol break: say what actually failed
         cause = root_cause(exc)
         log = scratch / "server-stderr.log"
@@ -235,13 +243,14 @@ def _invoke(c: dict, ctx: InvocationContext, *, writable=(), hosts=(), env=None,
         tail = _scrub(log.read_text(errors="replace"), handed)[-300:].strip() if log.exists() else ""
         what = _scrub(str(cause) if isinstance(cause, GatewayError) else f"{type(cause).__name__}: {cause}", handed)
         what, tail = _scrub(" ".join(what.split()), handed), _scrub(" ".join(tail.split()), handed)[-200:]
-        raise CapabilityError(f"MCP server {c['server']}: {what}"[:700] + (f" | stderr: {tail}" if tail else "")) from None
+        failure = OutcomeUnknown if acts and progress.get("unknown") else CapabilityError
+        raise failure(f"MCP server {c['server']}: {what}"[:700] + (f" | stderr: {tail}" if tail else "")) from None
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     value = out["value"]
     text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
     if len(text.encode()) > MAX_RESULT_BYTES:
-        raise CapabilityError("the server's answer exceeds the read ceiling")
+        raise (OutcomeUnknown if acts else CapabilityError)("the server's answer exceeds the read ceiling")
     return {"server": c["server"], "tool": c["tool"], "result": value, "text": text,
             "result_sha256": "sha256:" + hashlib.sha256(text.encode()).hexdigest(),
             "trust": "untrusted-external-data", "server_claims_read_only": out["provider_claims_read_only"]}
@@ -419,7 +428,7 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
             done = subprocess.run(argv, input=json.dumps(arguments), capture_output=True, text=True, env=env,
                                   timeout=180)
     except subprocess.TimeoutExpired:
-        raise CapabilityError(f"MCP server {server}: no answer within 180 s") from None
+        raise OutcomeUnknown(f"MCP server {server}: no answer within 180 s") from None
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         shutil.rmtree(sockets, ignore_errors=True)
@@ -429,13 +438,14 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
             mcp_login.store_renewal(ctx.secrets, str(bearer), login, answer.pop("renewed"))
     except (ValueError, IndexError):
         tail = " ".join(done.stderr.split())[-300:].replace(token, "[credential]") if token else done.stderr[-300:]
-        raise CapabilityError(f"MCP server {server}: GREG's client failed (exit {done.returncode}): {tail}") from None
+        raise OutcomeUnknown(f"MCP server {server}: GREG's client failed (exit {done.returncode}): {tail}") from None
     if "error" in answer:
-        raise CapabilityError(f"MCP server {server}: {answer['error']}"[:700])
+        failure = OutcomeUnknown if answer.get("unknown", True) else CapabilityError
+        raise failure(f"MCP server {server}: {answer['error']}"[:700])
     value = answer["ok"]["value"]
     text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
     if len(text.encode()) > MAX_RESULT_BYTES:
-        raise CapabilityError("the server's answer exceeds the read ceiling")
+        raise OutcomeUnknown("the server's answer exceeds the read ceiling")
     return {"server": server, "tool": tool, "result": value, "text": text,
             "result_sha256": "sha256:" + hashlib.sha256(text.encode()).hexdigest(),
             "trust": "untrusted-external-data", "server_claims_read_only": answer["ok"]["provider_claims_read_only"],

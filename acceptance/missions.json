@@ -2537,21 +2537,15 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "Buildable stand-in now: a loopback append-only HTTP sink (localhost, counts POSTs by idempotency key) exposed as a test external_contact capability inside the sandboxed Body. Run the G3 kill matrix against it and assert sink POST count is at most 1 per signed scope. The live tier stays BLOCKED_WITH_REASON until Alfonso authorizes a bounded external experiment.",
+     "next": "A founder-authorized bounded live experiment under interruption; BLOCKED_WITH_REASON until Alfonso authorizes it.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Open. The record's own `next` names a buildable stand-in (a loopback append-only sink counting POSTs per idempotency key, under the G3 kill matrix); nobody has built it. #435 adds a loopback payment rail on a real Body but not under a kill matrix. A stand-in shows at-most-once dispatch to an endpoint GREG does not control; it is not an irreversible real-world consequence.",
+      "reconciliation": "Open for the live tier only. The buildable stand-in exists: tests/integration/test_greg_external_sink_kill_process.py runs a loopback append-only sink as an external_contact capability on a real Body process, under five SIGKILL points and a dropped connection, with at most one POST per founder-signed scope. Building it exposed a defect, now fixed: mcp.act and daleobanks.publish recorded REFUSED for a call that was made and never answered; they now reconcile (tests/unit/test_greg_external_outcome_unknown.py). A stand-in shows at-most-once dispatch to an endpoint GREG does not control; it is not an irreversible real-world consequence.",
       "related": [
        "#435",
        "H.G3"
       ],
       "components": [
-       {
-        "component": "A loopback append-only sink exposed as a test external_contact capability in a sandboxed Body, under the G3 kill matrix, asserting at most one POST per signed scope",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "The record's own buildable stand-in."
-       },
        {
         "component": "A founder-authorized bounded live experiment (a real payment, publish or outbound message) under interruption",
         "class": "missing_founder_authority",
@@ -2565,9 +2559,7 @@
         "detail": "Cannot be produced by tests."
        }
       ],
-      "buildable_around": [
-       "The loopback sink and its kill matrix"
-      ]
+      "buildable_around": []
      }
     },
     {
@@ -3444,7 +3436,7 @@
   {
    "id": "L",
    "title": "Whole-machine comprehension",
-   "directive": "From the founder interface, trace a single mission through: Goal \u2192 Mind \u2192 Organs \u2192 Body \u2192 Action \u2192 Evidence \u2192 Outcome \u2192 Learning \u2192 Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
+   "directive": "From the founder interface, trace a single mission through: Goal → Mind → Organs → Body → Action → Evidence → Outcome → Learning → Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
    "requirements": [
     {
      "id": "L1",

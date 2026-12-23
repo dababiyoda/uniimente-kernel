@@ -200,7 +200,8 @@
     "WU-04",
     "WU-06",
     "WU-08"
-   ]
+   ],
+   "closed_by": "claude/mug-path-acceptance-20261223 on #196 4227a8ac: greg/path_acceptance.py (greg acceptance --path) runs the exit predicate of every node greg/path.json gives one, by one rule, on a rehearsal, a test key's body or the founder's; it checks the body itself, so a predicate that wrongly says met on a refused body is overruled; N5 is judged once WU-04 gives it a predicate, without a change here; tests/unit/test_greg_path_acceptance.py"
   },
   {
    "id": "S3-A",

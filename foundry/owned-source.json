@@ -600,6 +600,7 @@
     "greg/organs.py",
     "greg/path.json",
     "greg/path.py",
+    "greg/path_acceptance.py",
     "greg/phone/app.js",
     "greg/phone/core.js",
     "greg/phone/index.html",

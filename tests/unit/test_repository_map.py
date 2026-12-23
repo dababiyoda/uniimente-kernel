@@ -116,8 +116,6 @@ def test_review_workflow_is_read_only_and_never_gates_a_pr():
 
 def test_github_metrics_reads_every_page_of_open_prs_and_names_duplicate_routes(monkeypatch):
     """283 open PRs on 2026-12-15: the first page alone reported 100. #137 and #380 shared one head."""
-    import repo_review
-
     def pr(n, ref):
         return {"number": n, "draft": True, "head": {"ref": ref, "label": f"o:{ref}"}, "base": {"ref": "line"},
                 "body": ""}
@@ -129,6 +127,6 @@ def test_github_metrics_reads_every_page_of_open_prs_and_names_duplicate_routes(
             return pages.get(int(url.rsplit("page=", 1)[1]), [])
         return []
 
-    monkeypatch.setattr(repo_review, "_get", fake_get)
-    got = repo_review.github_metrics("o/r", None)
+    monkeypatch.setattr(review, "_get", fake_get)
+    got = review.github_metrics("o/r", None)
     assert got["open_prs"] == 102 and got["open_duplicate_routes"] == ["o:b0"]

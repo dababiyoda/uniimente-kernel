@@ -217,14 +217,14 @@
  "counts": {
   "by_lineage": {
    "#158": 394,
-   "#179": 113,
+   "#179": 116,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 151,
    "canary": 1,
-   "dev": 297,
+   "dev": 299,
    "held-out": 71,
    "review-pilot": 14,
    "train": 9
@@ -236,7 +236,7 @@
    "admission held-out / #179": 45,
    "canary / #158": 1,
    "dev / #158": 248,
-   "dev / #179": 26,
+   "dev / #179": 28,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 39,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 549,
+  "exposures": 552,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,

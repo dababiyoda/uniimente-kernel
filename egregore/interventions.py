@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping, Sequence
 
+from policy.disclosure import attach_undeclared
 from policy.engine import Proposal, Verdict, evaluate
 
 from .contract_check import validate_record
@@ -97,7 +98,7 @@ class InterventionClassifier:
     def proposal_for(self, spec: GoalSpec, intervention: InterventionSpec, *, evidence_refs: Sequence[str],
                      evidence_confidence: float, context: Mapping[str, Any] | None = None, attempt: int = 0) -> Proposal:
         """Bind a move to real accountability for policy review (same shape as gate_adapter)."""
-        return Proposal(
+        return attach_undeclared(Proposal(
             actor=self.actor, legal_principal=self.legal_principal, action_class=intervention.action_class,
             objective=f"{spec.goal_id}:{intervention.intervention_id}", payload=canonical_copy(intervention.payload),
             target=intervention.target, consequence_class=intervention.consequence_class,
@@ -107,7 +108,7 @@ class InterventionClassifier:
             context={**canonical_copy(dict(context or {})), "goal_id": spec.goal_id,
                      "egregore_route_hash": intervention.route_hash, "egregore_attempt": attempt,
                      "egregore_execution_authority": "none"},
-            proposal_id=self.proposal_id_for(spec.goal_id, intervention.route_hash, attempt=attempt))
+            proposal_id=self.proposal_id_for(spec.goal_id, intervention.route_hash, attempt=attempt)))
 
     def classify(self, spec: GoalSpec, state: GoalState, intervention: InterventionSpec, *, fix: GPSFix | None,
                  grant: Mapping[str, Any] | None, evidence_refs: Sequence[str], evidence_confidence: float,

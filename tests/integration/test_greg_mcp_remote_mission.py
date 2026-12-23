@@ -128,7 +128,8 @@ def test_a_remote_tool_runs_after_approval_through_the_relay_with_its_credential
     assert shown["may_reach"] == ["service.test:443 through the relay"] and shown["may_write"] == "nothing"
     assert shown["credentials"] == ["mcp:notes-token"] and TOKEN not in json.dumps(ask)
     assert remote["notes"] == []                                       # nothing reached the service before approval
-    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                 "accepts": ask["consequence_disclosure"]["sha256"]}))
     with Body(home) as body:
         body.boot()
         out = tick_until(body, "ACHIEVED")

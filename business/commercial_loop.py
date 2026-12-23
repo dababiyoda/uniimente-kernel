@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from closure.whole_body import Loop, LoopEvidence, WholeBodyClosureController
+from policy import disclosure
 from policy.engine import Proposal
 
 STAGES = ("problem", "buyer", "offer", "payment", "delivery",
@@ -164,6 +165,12 @@ class CommercialLoop:
             estimated_cost_usd=g.price_usd,
             requested_capability="business.charge",
             expected_outcome="payment settled")
+        disclosure.attach(
+            proposal, parties=[f"the buyer {case.buyer}"], systems=["the payment processor"],
+            effects=[{"effect": f"The buyer is charged ${g.price_usd:.2f}.", "reversibility": "partial",
+                      "correction": "refund the charge; processing fees may not come back"}],
+            controls={"limits": "one execution under a single-use grant", "observed_by": "the Gate's receipt",
+                      "stopped_by": "revoking the grant before it runs"})
         grant = self.gate.grants.issue_single_action(
             proposal=proposal, policy_version=self.gate.policy_version)
         rec = self.gate.run(proposal, executor=executor, approver=approver,
@@ -205,6 +212,12 @@ class CommercialLoop:
             estimated_cost_usd=g.marginal_cost_usd,
             requested_capability="business.deliver",
             expected_outcome="offer delivered")
+        disclosure.attach(
+            proposal, parties=[f"the buyer {case.buyer}"], systems=["the delivery channel"],
+            effects=[{"effect": "The buyer receives the deliverable.", "reversibility": "partial",
+                      "correction": "send a corrected delivery or refund; what was received stays received"}],
+            controls={"limits": "one execution under a single-use grant", "observed_by": "the Gate's receipt",
+                      "stopped_by": "revoking the grant before it runs"})
         grant = self.gate.grants.issue_single_action(
             proposal=proposal, policy_version=self.gate.policy_version)
         rec = self.gate.run(proposal, executor=executor, approver=approver,

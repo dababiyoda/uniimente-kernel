@@ -678,7 +678,8 @@ class Body:
         if prior:
             if envelope.get("kind") == "DECISION":
                 self.engine.book.rebuild()
-                if not any(a.get("command_digest") == digest for a in self.engine.book.answers.values()):
+                if not any(a.get("command_digest") == digest for a in self.engine.book.answers.values()) \
+                        and not any(w.get("revoked_by") == digest for w in self.engine.book.withdrawn.values()):
                     # an acceptance someone else wrote for this very envelope, with no answer the book counts: its
                     # nonce is spent there, so re-applying cannot help; say so instead of dropping it silently
                     raise MissionError("this signed decision is already recorded as accepted, but no answer counts "

@@ -27,6 +27,7 @@ def gate_stack(ledger_path: Path | None = None):
 
 
 def proposal(actor_id: str, **overrides):
+    from policy.disclosure import EXTERNAL_CLASSES, attach_sandbox
     from policy.engine import Proposal
     fields = dict(actor=actor_id, legal_principal="alfonso_lopez", action_class="draft.publish",
                   objective="foundry.exercise", payload={"text": "governed draft"}, target="sandbox:outbox",
@@ -34,7 +35,10 @@ def proposal(actor_id: str, **overrides):
                   evidence_refs=["sha256:" + "a" * 64], estimated_cost_usd=0.0,
                   requested_capability="draft.publish", expected_outcome="draft queued")
     fields.update(overrides)
-    return Proposal(**fields)
+    p = Proposal(**fields)
+    if p.consequence_class in EXTERNAL_CLASSES and "consequence_disclosure" not in p.context:
+        attach_sandbox(p)       # every counterparty of these exercises is a loopback emulator
+    return p
 
 
 def agent(passports, *, capabilities=("draft.publish",), budget=5.0):
@@ -113,13 +117,15 @@ class ClaimedDispatch:
 
 
 def run_under_grant(gate, grant, *, action_class: str, objective: str, target: str, payload: dict,
-                    consequence_class: str, evidence_refs: list, expected_outcome: str, executor):
+                    consequence_class: str, evidence_refs: list, expected_outcome: str, executor, disclose):
     """Perform one consequential act through ``gate`` under ``grant`` (identity, policy, witness, commit-time
-    revalidation, dispatch claim, receipt, single use). The proposal names exactly the effect the grant binds."""
+    revalidation, dispatch claim, receipt, single use). The proposal names exactly the effect the grant binds.
+    ``disclose`` declares the act's consequences on the proposal (policy/disclosure.py); the caller knows them."""
     from policy.engine import Proposal
     p = Proposal(actor=grant["grantee"], legal_principal=grant["legal_actor"], action_class=action_class,
                  objective=objective, payload=payload, target=target, consequence_class=consequence_class,
                  evidence_confidence=0.9, evidence_refs=list(evidence_refs) or ["sha256:" + "a" * 64],
                  estimated_cost_usd=float(grant.get("spending_limit_usd", 0.0)), requested_capability=action_class,
                  expected_outcome=expected_outcome)
+    disclose(p)
     return gate.run(p, executor=executor, standing_grant=grant)

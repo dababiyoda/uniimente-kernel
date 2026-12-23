@@ -95,7 +95,8 @@ def test_a_server_echoing_its_key_file_never_writes_the_key_into_a_record(tmp_pa
         body.boot()
         tick_until(body, {"WAITING"})
         ask = approval(body)
-    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                 "accepts": ask["consequence_disclosure"]["sha256"]}))
     with Body(home) as body:
         body.boot()
         for _ in range(3):

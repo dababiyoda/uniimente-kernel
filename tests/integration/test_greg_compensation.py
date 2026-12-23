@@ -23,7 +23,9 @@ CONTACT = CapabilityManifest(
     capability_id="test.contact", version="1.0.0", provider="test-double", function="test.contact",
     description="test double of an external contact: it contacts no one", route="api",
     consequence_class="external_contact", inputs={"to": "str"}, outputs={"sent": "bool"},
-    target_prefix="test-contact:", strengthens=("settlement",))
+    target_prefix="test-contact:", strengthens=("settlement",),
+    consequences={"parties": ["none: a test double"], "effects": [
+        {"effect": "Nothing leaves the test.", "reversibility": "reversible", "correction": "none is needed"}]})
 
 
 def tick(body, clock, n):

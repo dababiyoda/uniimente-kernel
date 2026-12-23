@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
+from policy.disclosure import attach_undeclared
 from policy.engine import Proposal
 
 from .contracts import CandidateProposal, ContractError, canonical_copy, require_text
@@ -23,7 +24,7 @@ def bind_for_gate(
     legal_principal = require_text("legal_principal", legal_principal)
     if legal_principal.casefold() == "uniimente":
         raise ContractError("UNIIMENTE may never be the legal principal")
-    return Proposal(
+    return attach_undeclared(Proposal(
         actor=actor,
         legal_principal=legal_principal,
         action_class=candidate.action_class,
@@ -42,7 +43,7 @@ def bind_for_gate(
             "egregore_execution_authority": "none",
         },
         proposal_id=f"egregore:{candidate.candidate_id}",
-    )
+    ))
 
 
 def submit_through_gate(

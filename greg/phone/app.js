@@ -1,7 +1,7 @@
 // GREG phone client UI. Holds one non-extractable device key in IndexedDB and talks to
 // `greg serve` over the same origin. Every read and every command is signed on the phone;
 // the body re-verifies everything and remains the only writer of its history.
-import { askAnswers, askTerms, newDeviceKey, signCommand, signRead } from "./core.js";
+import { askAnswers, askTerms, decisionBody, newDeviceKey, signCommand, signRead } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 let device = null;
@@ -68,7 +68,7 @@ function renderDecisions(list) {
     // Only answers the body accepts: a RECONCILIATION takes reconcile_* answers, never approve/reject.
     const buttons = askAnswers(r).map(([label, answer], i) => {
       const b = el("button", label); b.className = i === 0 ? "approve" : "reject";
-      b.onclick = () => send("DECISION", { request_id: r.request_id, answer, reason: reason.value });
+      b.onclick = () => send("DECISION", decisionBody(r, answer, reason.value));
       return b;
     });
     card.append(reason, el("div", null, "row")); card.lastChild.append(...buttons);

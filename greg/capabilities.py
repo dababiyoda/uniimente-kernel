@@ -36,6 +36,7 @@ import urllib.request
 
 from capabilities.genome import AuthorityEnvelope, CapabilityGenome, GenomeRegistry, CONSEQUENCE_CLASSES
 from greg import egress, isolation
+from policy import disclosure as consequence_disclosure
 
 ROUTES = ("api", "app_integration", "cli", "browser", "os_automation", "visual", "internal")
 # Spider-Web Compounding Rule (INTENT-2026-09-25-SPIDER-WEB-COMPOUNDING): every
@@ -107,6 +108,7 @@ class CapabilityManifest:
     rollback: str = "detach; retained history is never rewritten"
     cognitive_profiles: tuple = ()
     cognitive_profile: dict = field(default_factory=dict)
+    consequences: dict = field(default_factory=dict)   # external effects: {"parties": [...], "effects": [...]}
 
     def validate(self) -> list[str]:
         problems = []
@@ -134,8 +136,30 @@ class CapabilityManifest:
         unknown = set(self.strengthens) - set(SUPER_NODES)
         if unknown:
             problems.append(f"unknown super-nodes {sorted(unknown)}")
+        if self.consequences:
+            probe = self.disclosure(target=self.target_prefix, cost_usd=0.0, expected_outcome="declared")
+            problems.extend(consequence_disclosure.shape_problems(probe))
         problems.extend(self.genome().validate())
         return problems
+
+    def disclosure(self, *, target: str, cost_usd: float, expected_outcome: str) -> dict | None:
+        """What a person is told before this capability acts outside the institution (policy/disclosure.py), or None
+        for an internal one. It comes from the registered manifest, never from the mission or its author. A
+        capability that declares nothing is disclosed as permanent."""
+        if self.consequence_class not in consequence_disclosure.EXTERNAL_CLASSES:
+            return None
+        cost = float(cost_usd)
+        return consequence_disclosure.build(
+            action=f"{self.description} ({self.capability_id} on {target})", intended_outcome=expected_outcome,
+            effects=self.consequences.get("effects", []), parties=self.consequences.get("parties", ["not declared"]),
+            systems=[target, *self.egress_allowlist],
+            resources=[f"at most ${cost:.2f} of the mission's budget" if cost > 0 else "none: it spends no money"],
+            information=list(self.data_classes) or ["the parameters shown with this request"],
+            controls={"limits": "one run of these exact parameters on this target",
+                      "observed_by": "the Gate's receipt and this body's ledger",
+                      "stopped_by": "revoke the approval, or pause or stop the body, before it runs; once it is "
+                                    "dispatched nothing recalls it"},
+            capability=self.capability_id, target=target, consequence_class=self.consequence_class, cost_usd=cost)
 
     def genome(self) -> CapabilityGenome:
         return CapabilityGenome(
@@ -163,6 +187,8 @@ class CapabilityManifest:
             value.pop('cognitive_profiles')  # preserve historical manifest digests
         if not value["cognitive_profile"]:
             value.pop("cognitive_profile")  # additive profile: legacy manifest digests are preserved
+        if not value["consequences"]:
+            value.pop("consequences")       # additive: a capability that declares none keeps its digest
         return value
 
     @classmethod
@@ -1343,6 +1369,10 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                 "take_cents": "int?"},
                                network="egress-allowlist", egress_allowlist=("127.0.0.1",),
                                filesystem="workspace-write",
+                               consequences={"parties": ["none: the buyer and the money are synthetic"], "effects": [
+                                   {"effect": "A test charge is made on the loopback emulator and booked. No real "
+                                              "money moves.", "reversibility": "reversible",
+                                    "correction": "discard the emulator and the test books"}]},
                                tests=("tests/integration/test_mission_g_business_loop.py",
                                       "tests/unit/test_greg_market_settlement.py"),
                                provenance={"source": "uniimente-kernel/greg/market_settlement.py",
@@ -1510,6 +1540,10 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                          {"server": "str", "tool": "str", "result": "str|dict", "text": "str",
                           "result_sha256": "str", "trust": "str", "confinement": "dict"},
                          network="signed-hosts", filesystem="named-write", data_classes=("project_sources",),
+                         consequences={"parties": ["whoever the tool's server acts on or sends to"], "effects": [
+                             {"effect": "The tool may write, send, change or delete whatever the approved paths, hosts "
+                                        "and credentials allow. GREG cannot undo it.", "reversibility": "irreversible",
+                              "correction": "only what the tool's own service offers"}]},
                          tests=("tests/unit/test_greg_mcp_act.py", "tests/integration/test_greg_mcp_act_mission.py"),
                          provenance={"source": "uniimente-kernel/greg/mcp_tools.py",
                                      "mechanism_from": "Model Context Protocol (official Python SDK, MIT); relay_door "
@@ -1544,6 +1578,11 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                     network="egress-allowlist", egress_allowlist=("api.twitter.com",
                                                                                   "upload.twitter.com"),
                                     data_classes=("public_web",), tests=("tests/unit/test_greg_daleobanks_bridge.py",),
+                                    consequences={"parties": ["anyone who sees the post"], "effects": [
+                                        {"effect": "If DALEOBANKS is live, the draft becomes public under its account.",
+                                         "reversibility": "partial",
+                                         "correction": "delete or correct the post; people may already have read or "
+                                                       "copied it"}]},
                                     provenance={"source": "uniimente-kernel/greg/daleobanks_bridge.py",
                                                 "mechanism_from": "DALEOBANKS services/multiplexer.py, "
                                                                   "social_base.py, ledger.py KillSwitch"}),

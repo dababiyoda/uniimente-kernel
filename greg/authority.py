@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from greg.capabilities import CapabilityError, CapabilityManifest, InvocationContext, InvocationBudgetWindow
 from greg.lightcone import LightCone
 from policy.consequence_gate import ConsequenceGate, GrantIssuer
+from policy import disclosure as consequence_disclosure
 from policy.engine import Proposal, Verdict, evaluate
 from provenance.ledger import sha256_json
 
@@ -42,6 +43,7 @@ class ActionOutcome:
     grant_id: str | None = None
     cost_usd: float = 0.0
     failure_class: str | None = None     # typed where a capability failure was raised (CapabilityError)
+    disclosure: dict | None = None       # what a decision on this act must be told (policy/disclosure.py)
     output_artifact: dict | None = None  # the receipt's record of the whole output kept beside a cut one (keep_output)
 
 
@@ -150,7 +152,7 @@ class AuthorityOffice:
 
     @staticmethod
     def outcome_of(receipt, *, cost_usd: float, proposal_id: str, scope_digest: str,
-                   reused: str | None = None) -> ActionOutcome:
+                   reused: str | None = None, disclosure: dict | None = None) -> ActionOutcome:
         """What one Gate receipt says happened. The receipt's result decides, never the fact that it exists.
 
         The one reading of a receipt, for the dispatch that just produced it (``reused`` None) and for a retained
@@ -171,7 +173,7 @@ class AuthorityOffice:
         result = receipt.payload.get("result")
         result = result if isinstance(result, dict) else {}
         kept = dict(receipt_hash=receipt.hash, grant_id=receipt.payload.get("grant_id"), proposal_id=proposal_id,
-                    scope_digest=scope_digest)
+                    scope_digest=scope_digest, disclosure=disclosure)
         klass = result.get("result_class")
         if klass == "negative":
             return ActionOutcome("REFUSED", [result.get("observed_outcome", "capability failed")],
@@ -186,10 +188,15 @@ class AuthorityOffice:
             adapter, ctx: InvocationContext, params: dict, target: str, cost_usd: float,
             expected_outcome: str, evidence_refs: list, attempt, spent_usd: float,
             approved_scopes: set, evidence_confidence: float = 1.0,
-            signed_scopes: frozenset = frozenset(), around=None) -> ActionOutcome:
+            signed_scopes: frozenset = frozenset(), around=None,
+            acceptances: dict | None = None) -> ActionOutcome:
         """``signed_scopes``: exact scopes the founder-signed mission itself pre-approves (its
         ``pre_approved_steps``). They admit that one action past the light cone only; a constitutional
         requirement for a human is still answered by an exact-scope founder DECISION alone.
+
+        ``acceptances``: ``{scope digest: disclosure sha256}`` for each permanent consequence the founder's signed
+        decision explicitly accepted and that is still in its validity. Approving the scope is not enough for one:
+        the acceptance must name the disclosure of this very act, so changed consequences need a new decision.
 
         ``adapter`` is the capability's registered adapter itself (``attach_refusal``). A caller that must shape
         how it is dispatched (a long worker run off the body's turn) passes ``around``: the office applies it to
@@ -201,7 +208,12 @@ class AuthorityOffice:
                                   target=target, consequence_class=consequence, cost_usd=cost_usd,
                                   spent_usd=spent_usd, budget_usd=cone.budget_usd)
         proposal_id = self.proposal_id(scope, attempt)
-        base = dict(proposal_id=proposal_id, scope_digest=scope)
+        disclosed = manifest.disclosure(target=target, cost_usd=cost_usd, expected_outcome=expected_outcome)
+        base = dict(proposal_id=proposal_id, scope_digest=scope, disclosure=disclosed)
+        approved = scope in approved_scopes and (
+            disclosed is None
+            or consequence_disclosure.tier(consequence, disclosed) != consequence_disclosure.MATERIALLY_IRREVERSIBLE
+            or (acceptances or {}).get(scope) == consequence_disclosure.digest(disclosed))
 
         unattached = self.attach_refusal(manifest, adapter, ctx)
         if unattached is not None:      # before any cone, passport, grant, dispatch or retained-receipt reuse
@@ -239,7 +251,7 @@ class AuthorityOffice:
                 return ActionOutcome("UNCERTAIN", ["retained legacy dispatch; no receipt or blind retry"], **old_base)
         outside = cone.admits(capability=manifest.capability_id, target=target, consequence_class=consequence,
                               cost_usd=cost_usd, spent_usd=spent_usd)
-        if outside and scope not in approved_scopes and scope not in signed_scopes:
+        if outside and not approved and scope not in signed_scopes:
             return ActionOutcome("OUTSIDE_SCOPE", outside, **base)
 
         claim, receipt = self._prior(proposal_id)
@@ -264,14 +276,16 @@ class AuthorityOffice:
                             evidence_refs=[command_digest, *evidence_refs], estimated_cost_usd=cost_usd,
                             requested_capability=manifest.capability_id, expected_outcome=expected_outcome,
                             context={"mission_id": mission_id, "scope_digest": scope,
-                                     "authority_ref": command_digest}, proposal_id=proposal_id)
+                                     "authority_ref": command_digest,
+                                     **({"consequence_disclosure": disclosed} if disclosed else {})},
+                            proposal_id=proposal_id)
         grant = self.grants.issue_single_action(proposal=proposal,
                                                 policy_version=self.compiled.constitution_version)
         # Policy sees the real in-cone grant (budget authorization included). A grant
         # that policy denies, or that still needs a human, is revoked unused.
         decision = evaluate(self.compiled, proposal, identity_ok=True, grant=self.gate._eval_view(grant))
         if decision.verdict == Verdict.DENY or (decision.verdict == Verdict.REQUIRE_HUMAN
-                                                and scope not in approved_scopes):
+                                                and not approved):
             self.grants.revoke(grant["grant_id"], reason="pre-dispatch policy verdict " + decision.verdict.value,
                                revoker="greg-authority-office")
             self.ledger.append("event", {"type": "greg.authority.grant_revoked_unused", "grant_id": grant["grant_id"],
@@ -283,7 +297,10 @@ class AuthorityOffice:
                                      "proposal_id": proposal_id, "scope_digest": scope,
                                      "authority_ref": command_digest, "expires_at": grant["expires_at"],
                                      "cone": cone.to_dict(),
-                                     "founder_approved_scope": scope in approved_scopes,
+                                     "founder_approved_scope": approved,
+                                     **({"consequence_tier": consequence_disclosure.tier(consequence, disclosed),
+                                         "disclosure_sha256": consequence_disclosure.digest(disclosed)}
+                                        if disclosed else {}),
                                      **({"pre_approved_in_signed_mission": True}
                                         if outside and scope in signed_scopes else {})})
 
@@ -315,8 +332,7 @@ class AuthorityOffice:
                     "output": kept, "validation_status": "self_reported", **({"output_artifact": whole} if whole else {})}
 
         def approver(p, reasons):
-            return (scope in approved_scopes, "founder-signed decision for exact scope"
-                    if scope in approved_scopes else "no founder decision")
+            return (approved, "founder-signed decision for exact scope" if approved else "no founder decision")
 
         record = self.gate.run(proposal, executor=execute, approver=approver, standing_grant=grant)
         if record.state == "recorded":   # read by the one function a retained receipt is read by, so they cannot differ

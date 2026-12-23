@@ -395,13 +395,32 @@ NOT_ANSWERABLE = {
 }
 
 
+def disclosure_lines(shown: dict | None) -> list[str]:
+    """A request's consequence disclosure in plain sentences, for every surface that asks for a decision.
+    greg/phone/core.js disclosureLines prints the same ones."""
+    if not shown:
+        return []
+    lines = ["What will happen: " + shown["action"], "Intended outcome: " + shown["intended_outcome"]]
+    words = {"reversible": "Can be undone", "partial": "Can be corrected, not fully undone",
+             "irreversible": "Permanent"}
+    lines += [f"{words[e['reversibility']]}: {e['effect']} Correction: {e['correction']}." for e in shown["effects"]]
+    lines += [f"Affected {k}: " + ", ".join(shown["affected"][k]) for k in ("parties", "systems", "resources",
+                                                                            "information")]
+    lines += ["Limits: " + shown["controls"]["limits"], "Observed by: " + shown["controls"]["observed_by"],
+              "How to stop it: " + shown["controls"]["stopped_by"],
+              f"An approval covers one execution and lapses {shown['valid_hours']} hours after you sign it."]
+    if shown.get("acceptance_required"):
+        lines.append(shown["acceptance_required"])
+    return lines
+
+
 def surface(request: dict) -> dict:
     """The fields every founder surface (console, phone, status, morning report) shows. ``action_id``, an
     APPROVAL's ``bound_params`` view and its ``compensation`` marker are display data: an answer binds the scope
     digest, never these."""
     keys = ("request_id", "kind", "mission_id", "action_id", "resource", "why_now", "recommendation",
             "expected_effect", "options", "alternatives", "uncertainty", "authority_requested", "bound_params",
-            "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
+            "consequence_disclosure", "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
             "wording_withheld", "answered", "unsigned_answer_recorded", "unsigned_answer_cause", "unsigned_answer_why")
     shown = {k: request[k] for k in keys if k in request}
     if request.get("kind") in ANSWER_ONLY_RECORDS:

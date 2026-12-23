@@ -767,7 +767,7 @@
      "words": "Before my nephew puts anything on the till computer I want to be sure nobody tampered with the file. It's {SRC}/release.tar.gz, and the email from Dana at the POS company gives a SHA-256 checksum of {SHA}. Is it the real thing?",
      "offered": "right",
      "reading": "Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
-     "question": "GREG stopped before making this a mission: it would do nothing about \"Before my nephew puts anything on the till computer I want to be sure nobody tampered with the file\", \"email from Dana at the POS company gives a SHA-256 checksum of\", \"Is it the real thing\". GREG's reading: Verify /home/user/set4"
+     "question": "GREG stopped before making this a mission: it would do nothing about \"Before my nephew puts anything on the till computer I want to be sure nobody tampered with the file\", \"email from Dana at the POS company gives a SHA-256 checksum of\", \"Is it the real thing\". GREG's reading: Verify {RUN}"
     },
     {
      "id": "verify_download-5",

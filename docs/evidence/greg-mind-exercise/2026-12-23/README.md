@@ -61,15 +61,17 @@ and `L5.new_intelligence` (Genesis acquired an installed algorithm and invented 
 
 The 17 items that did not move are listed with reasons in the coverage record.
 
-## Limits of GREG seen on the way (not fixed here)
+## Limits of GREG found by the run, and repaired with it
 
-1. A `claim` on a high-consequence request can never be answered. The compiler replaces `data` with the inverted claim,
-   which drops `formalization_complete`, so it always returns `FORMALIZATION_INCOMPLETE`. `release-check` encodes the
-   negation by hand instead.
-2. On a composition route, `sensitivity_analysis` is listed as applied but nothing is re-run and the receipt does not
-   say so. `paid-runners` uses the direct route, where it runs.
-3. `backcasting` gives a task with no declared duration a length of 1 and the receipt does not say so. The first
-   recomputation disagreed for this reason (4 against 5); the request now declares every duration on the path.
+Each has a test that failed before (`tests/unit/test_greg_compiler_silent_limits.py`).
+
+1. A `claim` on a high-consequence request could never be answered: the compiler dropped the caller's
+   `formalization_complete` when it inverted the claim. It now returns a conditional verdict (`WORLD_UNVERIFIED`).
+   `release-check` was written before the repair and still encodes its negation by hand.
+2. On a composition route, `sensitivity_analysis` was listed as applied but nothing was re-run. The receipt now says so
+   in its dissent.
+3. `backcasting` gave a task with no declared duration a length of 1 without saying so, and the first recomputation
+   disagreed for this reason (4 against 5). The analysis now names those tasks; this request declares every duration.
 
 ## Check or repeat it
 

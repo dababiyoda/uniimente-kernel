@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from functools import lru_cache
 import json
+import math
 import re
 from pathlib import Path
 import time
@@ -1814,6 +1815,14 @@ def _settled_competence(journal, geometry_class) -> dict:
 SETTLED_ALPHA = 0.05            # family-wise, Holm over the challengers tested against the evidence-ranked first fit
 
 
+@lru_cache(maxsize=4096)
+def _fisher_greater(k_b: int, n_b: int, k_a: int, n_a: int) -> float:
+    """One-sided Fisher exact p that B's correct rate exceeds A's: a pure function of the table, so it is memoized
+    (settlement's decision-value walk asks it for the same few hundred tables many times; review of #221, F2-e)."""
+    from scipy.stats import fisher_exact
+    return float(fisher_exact([[k_b, n_b - k_b], [k_a, n_a - k_a]], alternative="greater")[1])
+
+
 def _settled_preference(eligible: list[dict], settled: dict) -> dict | None:
     """Retained settled outcomes alone can change the choice between two eligible fits (whole-machine trace gap,
     #158, 2026-10-21). The evidence-ranked first fit A is compared with every other undemoted fit B that, like A,
@@ -1829,13 +1838,12 @@ def _settled_preference(eligible: list[dict], settled: dict) -> dict | None:
     n_a, k_a = settled.get(first["method"], (0, 0))
     if n_a < SETTLED_MIN_N:
         return None
-    from scipy.stats import fisher_exact
     tests = []
     for row in eligible[1:]:
         n_b, k_b = settled.get(row["method"], (0, 0))
         if row.get("demoted") or n_b < SETTLED_MIN_N:
             continue
-        p = float(fisher_exact([[k_b, n_b - k_b], [k_a, n_a - k_a]], alternative="greater")[1])
+        p = _fisher_greater(k_b, n_b, k_a, n_a)
         tests.append({"method": row["method"], "settled": [k_b, n_b], "p_one_sided": p})
     if not tests:
         return None
@@ -1880,8 +1888,11 @@ def validate(params) -> tuple[str, dict]:
         raise CognitionError("a compilation request takes problem_id and compile")
     body = params.get("compile")
     if not isinstance(body, dict) or set(body) - {"geometry", "data", "consequence", "evidence_refs", "execute",
-                                                  "human", "assumptions"}:
-        raise CognitionError("compile takes geometry, data, consequence, evidence_refs, assumptions, human, execute")
+                                                  "human", "assumptions", "bounds", "decision"}:
+        raise CognitionError("compile takes geometry, data, consequence, evidence_refs, assumptions, human, execute, "
+                             "bounds, decision")
+    from .budget import DecisionRule
+    DecisionRule.parse(body.get("decision"))            # refuse a malformed decision before anything runs
     strict_data(body)
     if len(canonical(params).encode()) > 4 * 1024 * 1024:
         raise CognitionError("compilation request exceeds 4 MiB")
@@ -1890,7 +1901,23 @@ def validate(params) -> tuple[str, dict]:
         raise CognitionError("bounded problem identity required")
     if not isinstance(body.get("data"), dict):
         raise CognitionError("compile.data is a bounded mapping")
+    if "bounds" in body:
+        _check_bounds(body["bounds"], body["data"])
     return pid, body
+
+
+def _check_bounds(bounds, data) -> None:
+    """``compile.bounds``: the one input the request lacks, as ``{name: [low, high]}``, two finite numbers with
+    low < high. A bound on an input the request already carries would let a range stand in for a stated value."""
+    if not isinstance(bounds, dict) or len(bounds) != 1:
+        raise CognitionError("compile.bounds names exactly one missing input: {name: [low, high]}")
+    [(name, pair)] = bounds.items()
+    if name in data:
+        raise CognitionError(f"compile.bounds names {name!r}, which compile.data already carries")
+    if (not isinstance(pair, list) or len(pair) != 2
+            or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in pair)
+            or not pair[0] < pair[1]):
+        raise CognitionError(f"compile.bounds[{name!r}] is [low, high]: two finite numbers, low < high")
 
 
 def human_packet(g: CompetencyGeometry, body: dict) -> dict:
@@ -1967,6 +1994,9 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
     budget = Controller(float(g.latency_budget) if g.latency_budget else DEFAULT_BUDGET_S,
                         declared=bool(g.latency_budget), clock=CLOCK, caller_window=caller_window,
                         shared_deadline=shared_deadline, shared_compute_limit=shared_compute_limit)
+    from .budget import DecisionRule
+    # The decision this answer feeds, when declared: it prices every optional re-run on this one budget.
+    budget.decision_rule = DecisionRule.parse(body.get("decision"))
     data = body["data"]
     consequence = body.get("consequence") or {}
     evidence = evidence_index()
@@ -2107,6 +2137,14 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             # missing information, not a capability deficit: Capability Genesis is not asked to build it again
             receipt["missing_information"] = missing
             receipt["abstentions"].append("missing information: the request lacks " + _lacks(missing))
+            if "bounds" in body:
+                [(name, (low, high))] = body["bounds"].items()
+                if any(m["missing_inputs"] == [name] and not m.get("part") for m in missing):
+                    receipt["bounded_answer"] = _bounded_answer(pid, body, name, low, high, registry, journal,
+                                                                model_config, receipt, budget)
+                else:
+                    receipt["abstentions"].append(f"bounds name {name!r}, but no method lacks only that input: "
+                                                  "no bounded answer")
             return finish("ABSTAIN")
         # Cortex 0.2.2 (Seed Cortex 0.1.6 rule): only a capability gap carries a deficit. A request that carries
         # no inputs at all, for a geometry a catalogued method answers natively, lacks inputs; it names no new data
@@ -2412,6 +2450,13 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             verdict = _premises_check(pid, chosen["operation"], body["data"]["claim"], geometry_hint, verdict,
                                       registry, journal, model_config, receipt, extra, budget)
         return finish(done, verdict)
+    rule = budget.decision_rule
+    if rule is not None:
+        receipt["decision"] = {"rule": rule.describe(), "baseline": rule.decide(inner["output"]),
+                               "authority_created": False}
+        if receipt["decision"]["baseline"] is None:
+            receipt["dissent"].append(f"decision: the answer carries no numeric {rule.output!r}; the declared "
+                                      "decision is not informed by this result")
     if "sensitivity" in plan["evaluate"]:
         receipt["sensitivity"] = _sensitivity_runs(pid, chosen["operation"], data, inner["output"], geometry_hint,
                                                    registry, journal, model_config, receipt, extra, budget)
@@ -2506,6 +2551,102 @@ def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, m
     return _perturbation_runs(data, baseline, budget, receipt, rerun)
 
 
+BOUNDED_RUNS = 8          # compile runs a bounded answer may spend, the bounds included
+ANSWER_STATES = ("ANSWERED", "WORLD_UNVERIFIED")
+
+
+def _bounded_answer(pid, body, name, low, high, registry, journal, model_config, receipt, budget) -> dict:
+    """The answer across the declared range of the one input the request lacks (Mind directive item 1: "calculate
+    a range ... or give a conditional recommendation and say what would overturn it").
+
+    The same compile path answers with the input set to values in [low, high]: every integer when the range holds
+    at most BOUNDED_RUNS of them; otherwise both bounds, then bisection of the intervals whose ends disagree,
+    the widest first (when the bounds agree, three evenly spaced interior points instead). Each run is optional
+    cognition on the decision's one thinking budget. The finding is conditional: it names the answer on each side
+    of every change point found, the value that would overturn it, and what was not computed. It answers nothing
+    and creates no authority."""
+    from .cortex import _cpu_delta, _cpu_seconds, reason
+    integer = isinstance(low, int) and isinstance(high, int)
+    exhaustive = integer and high - low + 1 <= BOUNDED_RUNS
+    inner = {k: v for k, v in body.items() if k != "bounds"}
+    points, not_run = {}, None
+
+    def at(value):
+        nonlocal not_run
+        if value in points or not_run is not None:
+            return
+        limit = budget.allot(f"bound:{name}={value}", required=False)
+        if limit is None:
+            not_run = budget.stops()[-1]["reason"]
+            return
+        cpu_started = _cpu_seconds()
+        out = reason({"problem_id": f"{pid}/bound/{len(points)}"[:96],
+                      "compile": {**inner, "data": {**body["data"], name: value},
+                                  "geometry": {**body.get("geometry", {}), "latency_budget": limit}}},
+                     registry=registry, journal=journal, model_config=model_config, **budget.inner)
+        budget.done(f"bound:{name}={value}", cpu_seconds=_cpu_delta(cpu_started))
+        receipt["intermediate_receipts"].append(out["receipt_id"])
+        answered = out["state"] in ANSWER_STATES
+        points[value] = {"value": value, "state": out["state"], "method": out["method_or_composition_selected"],
+                         "result": out["result"] if answered else None, "receipt_id": out["receipt_id"]}
+
+    def key(value):
+        p = points[value]
+        return canonical({"state": p["state"], "result": p["result"]})
+
+    if exhaustive:
+        for value in range(low, high + 1):
+            at(value)
+    else:
+        at(low)
+        at(high)
+        if len(points) == 2 and key(low) == key(high):
+            for i in range(1, 4):
+                at(low + (high - low) * i // 4 if integer else low + (high - low) * i / 4)
+        while len(points) < BOUNDED_RUNS and not_run is None:
+            done = sorted(points)
+            open_ = [(a, b) for a, b in zip(done, done[1:]) if key(a) != key(b) and not (integer and b - a <= 1)]
+            if not open_:
+                break
+            split = max(open_, key=lambda ab: ab[1] - ab[0])      # the widest disagreement first
+            at((split[0] + split[1]) // 2 if integer else (split[0] + split[1]) / 2)
+    done = sorted(points)
+    changes = [{"between": [a, b], "exact": integer and b - a == 1, "below": points[a]["result"],
+                "below_state": points[a]["state"], "above": points[b]["result"], "above_state": points[b]["state"]}
+               for a, b in zip(done, done[1:]) if key(a) != key(b)]
+    covered = (f"every integer {name} in [{low}, {high}] was computed" if exhaustive and not not_run else
+               f"computed at {name} = {done} only; no other value was computed")
+    finding = {"unknown": name, "range": [low, high], "evaluated": [points[v] for v in done],
+               "exhaustive": exhaustive and not_run is None, "change_points": changes, "coverage": covered,
+               "not_run": not_run, "authority": "none: a conditional finding, never an answer the Gate acts on"}
+    if not done:
+        finding.update(decisive_fact=name, conditional_recommendation=None,
+                       would_overturn=f"nothing was computed ({not_run}); ask for {name}")
+    elif not changes:
+        same = points[done[0]]
+        finding.update(
+            decisive_fact=None,
+            conditional_recommendation=(f"if {name} lies in [{low}, {high}], the answer is the same: "
+                                        f"{_shown(same['state'], same['result'])}; {covered}"),
+            would_overturn=f"{name} outside [{low}, {high}]" + ("" if finding["exhaustive"] else
+                                                                ", or a value that was not computed"))
+    else:
+        sides = "; ".join(f"{name} = {c['between'][0]} -> {_shown(c['below_state'], c['below'])}, "
+                          f"{name} = {c['between'][1]} -> {_shown(c['above_state'], c['above'])} "
+                          f"(the change lies in ({c['between'][0]}, {c['between'][1]}])" for c in changes)
+        finding.update(
+            decisive_fact=name,
+            conditional_recommendation=f"the answer depends on {name}: {sides}; {covered}",
+            would_overturn=f"which side of {[c['between'] for c in changes]} {name} lies on: the one fact to ask")
+    receipt["abstentions"].append(f"bounded answer over {name} in [{low}, {high}]: {len(done)} runs, "
+                                  f"{len(changes)} change point(s)")
+    return finding
+
+
+def _shown(state, result) -> str:
+    return canonical(result) if state in ANSWER_STATES else state
+
+
 SENSITIVITY_RUNS = 4             # the operator's declared cost: up to four extra isolated runs
 
 
@@ -2559,16 +2700,21 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
     never as robust. A run whose answer has another skeleton (other edges cut, other items chosen) changed the
     decision; one whose numbers alone moved changed only the value."""
     from .cortex import _cpu_delta, _cpu_seconds
+    # When the requester declared the decision this answer feeds, a re-run starts only while it can still change it
+    # (budget.DecisionRule): one flip settles "fragile", and an answer with no decision value informs nothing.
+    rule = getattr(budget, "decision_rule", None)
+    decided = rule.decide(baseline) if rule is not None else None
     leaves = _leaves({k: data[k] for k in sorted(data) if _numbers(data[k])})
     in_answer = set(_numbers(baseline))
     order = sorted(leaves, key=lambda leaf: float(leaf[1]) not in in_answer)
     base, base_shape = _numbers(baseline), canonical(_skeleton(baseline))
-    rows, not_run = {}, {}
+    rows, not_run, flips = {}, {}, []
     for n, (path, value) in enumerate(order):
         if n >= SENSITIVITY_RUNS:
             not_run[path] = f"beyond the operator's {SENSITIVITY_RUNS} runs"
             continue
-        limit = budget.allot(f"sensitivity:{path}", required=False)
+        limit = budget.allot(f"sensitivity:{path}", required=False,
+                             no_value=rule.no_value(decided, flips) if rule is not None else None)
         if limit is None:
             not_run[path] = budget.stops()[-1]["reason"]
             continue
@@ -2587,6 +2733,11 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
                       "answer_changed": canonical(out["output"]) != canonical(baseline),
                       "decision_changed": canonical(_skeleton(out["output"])) != base_shape or len(now) != len(base),
                       "max_relative_change": change}
+        if rule is not None and decided is not None:
+            now_decided = rule.decide(out["output"])
+            rows[path]["decision"] = now_decided
+            if now_decided is not None and now_decided != decided:   # no decision value leaves it untested
+                flips.append(path)
     fragile = [k for k, v in rows.items() if v.get("answer_changed")]
     hinges = [k for k, v in rows.items() if v.get("decision_changed")]
     value_only = [k for k in fragile if k not in hinges]
@@ -2604,11 +2755,28 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
                                   f"are beyond the operator's {SENSITIVITY_RUNS} runs and were not challenged; "
                                   "the answer's robustness to them is unknown")
     receipt["resource_use"]["stages"] += len(rows)
-    return {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
-                            "integers by at least 1)",
-            "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
-            "answered": sum(v["state"] == "ANSWERED" for v in rows.values()),   # re-runs that finished with an answer
-            "numeric_inputs": len(leaves), "not_run": not_run}
+    report = {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
+                              "integers by at least 1)",
+              "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
+              "answered": sum(v["state"] == "ANSWERED" for v in rows.values()),   # re-runs that finished with an answer
+              "numeric_inputs": len(leaves), "not_run": not_run}
+    if rule is None:
+        report["decision"] = {"state": "UNDECLARED",
+                              "note": "no decision declared: re-runs were gated by the budget alone, not by value"}
+    elif decided is None:
+        report["decision"] = {"state": "NO_DECISION", "rule": rule.describe()}
+    else:
+        tested = [k for k, v in rows.items() if v.get("decision") is not None]
+        unsettled = [path for path, _ in order if path not in tested and path not in flips]
+        state = "FRAGILE" if flips else ("ROBUST_TO_TESTED_INPUTS" if tested else "UNTESTED")
+        report["decision"] = {"state": state, "rule": rule.describe(), "baseline": decided, "flips_under": flips,
+                              "held_under": [k for k in tested if k not in flips], "untested": unsettled}
+        if flips:
+            receipt["dissent"].append(f"decision: {decided} flips when {', '.join(flips)} changes by 10%")
+        elif unsettled:
+            receipt["dissent"].append(f"decision: {decided} held where tested; untested inputs "
+                                      f"{', '.join(unsettled)} could still flip it")
+    return report
 
 
 def _keys(value) -> set:

@@ -38,6 +38,13 @@ class LocalOllama(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.calls.append(("POST", self.path, body))
+        system = next((m["content"] for m in body.get("messages", []) if m.get("role") == "system"), None)
+        if system == models.QUALIFY_SYSTEM and self.mode not in ("policy", "down", "liar"):
+            # A selected route is probed before its first real prompt (S50-A); a working model echoes the token.
+            token = next(m["content"] for m in body["messages"] if m.get("role") == "user")
+            self._send(200, {"model": body["model"], "message": {"role": "assistant", "content": token},
+                             "done": True})
+            return
         if self.mode == "policy":
             self._send(400, {"error": "Blocked by content policy"})
         elif self.mode == "down":

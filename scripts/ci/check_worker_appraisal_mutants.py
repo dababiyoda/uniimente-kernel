@@ -204,7 +204,7 @@ MUTANTS = [
       "self._interrupted_output(record))[\"cost_usd\"] * 0\n        spent = sum(",
      "tests/unit/test_greg_bounded_retry.py::test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence_and_retried_under_a_new_grant"),
     ("a reported overspend is hidden from the retry's signed ceiling", "greg/missions.py",
-     "spent_on_strategy_usd=spent + booked, now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
+     "spent_on_strategy_usd=spent + max(booked, reserved), now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
      "tests/unit/test_greg_bounded_retry.py::"
      "test_a_run_that_reported_more_than_its_cap_leaves_no_room_for_the_retry_and_the_founder_is_told"),
     ("the appraiser takes a retry's booking at the cap whatever the run reported", "greg/appraisal.py",

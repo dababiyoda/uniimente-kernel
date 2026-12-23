@@ -114,6 +114,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT))
 
 import branch_catalog  # noqa: E402
+import collaboration_receipt as contract  # noqa: E402 - the receipt check itself: its field and placeholder names
 import repo_review  # noqa: E402
 from lineage_map import _stacked_on  # noqa: E402 - one stack walk
 from repo_review import RECEIPT_MARKER as MARKER, _get, receipt_of  # noqa: E402,F401 - one reader, one client
@@ -1329,16 +1330,17 @@ def _receipt_fields(r: dict | None) -> tuple[dict, list[str]]:
     return out, problems
 
 
-ACK_FIELDS = ("receiver_session", "reference", "status")     # the receipt check's exact acknowledgment fields, sorted
+ACK_FIELDS = tuple(sorted(contract.ACKNOWLEDGMENT_KEYS.split()))     # exactly these, sorted
 
 
-_COORDINATION = {"task_ref", "session_id", "files", "interfaces", "recheck_at", "overlap", "integration"}
+_COORDINATION = set(contract.COORDINATION_KEYS.split())
 
 
 def _files_refused(r: dict | None) -> str | None:
-    """Why the receipt check (``.github/workflows/collaboration-receipt.yml``) refuses a receipt for the shape of its
+    """Why the receipt check (``scripts/collaboration_receipt.py``) refuses a receipt for the shape of its
     coordination or of its claimed files, in the check's words; None when those pass, or there is no receipt. The
-    check's rules, copied because it runs without a checkout: ``coordination`` is present and has exactly the check's
+    check's rules, asked here of one part, because it judges a whole receipt and stops at its first refusal (the tests
+    hold both to the same answers): ``coordination`` is present and has exactly the check's
     fields, and ``files`` is a list of at least one distinct non-blank text, each a repository-relative path or
     directory prefix. Such a receipt's files are not a whole list. Its other refusals (a stale head SHA, an interface,
     a recheck time, overlap or integration fields) say nothing about its files."""
@@ -1363,14 +1365,14 @@ def _files_refused(r: dict | None) -> str | None:
 
 def _session_refused(value: str | None) -> str | None:
     """Why the receipt check refuses a receipt's ``session_id`` text, in the check's words; None when it does not (or
-    the value is not text, which ``receipt_problems`` names). Copied from ``.github/workflows/collaboration-receipt.yml``
+    the value is not text, which ``receipt_problems`` names). Asked of one part
     for the reason ``_files_refused`` gives. Such a value names no session. A row's ``session_refused`` holds these
     words, or the map's own "fork: ..." reason, which is not the check's."""
     if not isinstance(value, str):
         return None
     if not value.strip():
         return "task reference and actual session identifier required"
-    if value.strip().casefold() in ("unknown", "unassigned", "none", "pending"):
+    if value.strip().casefold() in contract.PLACEHOLDER_IDENTITIES:
         return "actual session identifier required"
     if "<" in value or ">" in value:
         return "replace session identifier placeholders"
@@ -1379,7 +1381,7 @@ def _session_refused(value: str | None) -> str | None:
 
 def _handoff_refused(f: dict, problems: list[str]) -> str | None:
     """Why the receipt check refuses an accepted handoff's acknowledgment, in the check's words and order; None when
-    it accepts it. Copied from ``.github/workflows/collaboration-receipt.yml`` for the reason ``_files_refused``
+    it accepts it. Asked of one part for the reason ``_files_refused``
     gives: the acknowledgment has exactly the fields status, receiver_session and reference, the receiver is None or
     text, and when accepted the receiver and the reference are text (not blank), the receiver differs from
     ``session_id`` (stripped, casefolded), is not unknown, unassigned, none or pending, and has no "<" or ">". Such a
@@ -1393,7 +1395,7 @@ def _handoff_refused(f: dict, problems: list[str]) -> str | None:
         return "accepted handoff requires receiver session and acknowledgment reference"
     if isinstance(sender, str) and receiver.strip().casefold() == sender.strip().casefold():
         return "a worker cannot acknowledge its own handoff"
-    if receiver.strip().casefold() in ("unknown", "unassigned", "none", "pending"):
+    if receiver.strip().casefold() in contract.PLACEHOLDER_IDENTITIES:
         return "accepted handoff requires an actual receiver session"
     if "<" in receiver or ">" in receiver:
         return "replace receiver session placeholders"

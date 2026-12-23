@@ -408,7 +408,7 @@ RECEIPT_BODY_LIMIT = 65536   # characters of a PR body the receipt check reads; 
 
 def receipt_of(body: str | None, version: int = 2) -> dict | None:
     """The receipt in a PR body (docs/collaboration/RECEIPT.md) read as the receipt check reads it
-    (``.github/workflows/collaboration-receipt.yml``): a body of at most ``RECEIPT_BODY_LIMIT`` characters, exactly
+    (``scripts/collaboration_receipt.py``): a body of at most ``RECEIPT_BODY_LIMIT`` characters, exactly
     one start and one end marker, one fenced JSON object between them with no key repeated at any depth, and
     ``version`` equal to the one asked for. None for anything else, including JSON that does not parse, nests too
     deeply or holds NaN or Infinity. A receipt is a declaration the receipt check validated against the PR's head, not

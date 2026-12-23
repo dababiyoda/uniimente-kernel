@@ -611,7 +611,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -668,7 +668,7 @@
       "mission:L.L3"
      ],
      "required_tier": "FOUNDER_ACCEPTED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "FOUNDER_ONLY",
@@ -2301,7 +2301,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3141,7 +3141,7 @@
       "mission:L.L1"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3169,7 +3169,7 @@
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3825,7 +3825,7 @@
       "mission:B.B5"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -5656,7 +5656,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",

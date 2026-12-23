@@ -5,7 +5,8 @@ name: Canonical CI
 # EXACTLY ONE RUN PER CHANGE. `pull_request` validates every proposed change;
 # `push` fires only on `main`, after merge. A branch with an open PR therefore
 # produces one run, not two. `workflow_dispatch` exists so an unchanged commit
-# can be re-run in a clean environment for release evidence.
+# can be re-run in a clean environment for release evidence. A newer head of a PR is a new change: its run
+# cancels the older head's, except on the integration line (below). Push, tag and dispatch runs are never cancelled.
 #
 # The first four jobs are the required Package 1 checks. A fifth verifies
 # the research assembly against pinned real consumer source checkouts. A sixth
@@ -33,8 +34,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: canonical-ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: canonical-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # The integration line takes a new intake every few hours. Its running result is kept, or it would rarely finish one.
+  cancel-in-progress: ${{ github.head_ref != 'claude/greg-full-machine-completion-whgiee' }}
 
 jobs:
   tests:

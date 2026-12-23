@@ -24,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-frontier-${{ github.ref }}
-  cancel-in-progress: false
+  group: build-frontier-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   build_frontier:

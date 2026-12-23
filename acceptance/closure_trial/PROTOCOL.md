@@ -135,19 +135,21 @@ the reading, and he accepts or corrects it in one reply. Nothing is proposed unt
 The set: `phrasings-3a.json` (sha256 `9da72358e2663744f5e341ba6d264c5c25caeb2172568dfc525a38b526db5541`) and `phrasings-3b.json`
 (sha256 `5434d2c70f96ee029b5638cb114d7958f2be7e11d3fa3c44edc4a3ceaa18fff3`), by two agents told to read nothing, each answer key
 checked by another before it was sealed. 144 requests in the same shape as set 2: 96 can be understood, 48 (`ask`) should get a
-question. Each arm gets every request once:
+question. The arms:
 
-1. the line at `321f3aac` without a model;
-2. the line at `321f3aac` with `qwen3.5:4b`;
-3. this code with `qwen3.5:4b`.
+1. the line at `321f3aac` without a model: every request once;
+2. this code (`6016306c`) with `qwen3.5:4b`: every request once;
+3. the line at `321f3aac` with `qwen3.5:4b`: the first request of each file and every sixth after it, 24 in all.
 
 Both model arms use Ollama with `OLLAMA_CONTEXT_LENGTH=16384`. In set 2 Ollama ran with its default of 4,096 tokens, at which the
-line's own model route fails at once; this gives the line its best case.
+line's own model route fails at once. With the larger context it runs, but on the four CPU cores used here it reached GREG's own
+120-second limit for one model call in 3 of 3 requests tried from set 2. All 144 would take five hours to say so, hence the sample.
+**So arm 3 shows what the line does on a computer like this one, not what it could do on a faster one.**
 
 - **Understood, asked, misread**: as for set 2. A reading offered with a question is **not** counted as understood.
 - **One reply away**: understood, or asked with a reading that, sent back unchanged, gives exactly the author's meaning.
 
-Rule A is set 2's rule, doubled: at least 48 of the 96 understood, at least 24 more than the better of the two line arms, at most
+Rule A is set 2's rule, doubled: at least 48 of the 96 understood, at least 24 more than the line without a model, at most
 6 of the 144 misread.
 
 Rule B is for the new mechanism, set by what would make it worth having: at least two in three (64 of the 96) one reply away, at

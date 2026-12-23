@@ -10,7 +10,7 @@
                     floor is restored if an unsigned record widened it
         sense       Gate receipts of each check's own sensor read (check predicate recomputed), separate-process
                     appraisals, greg.path, non-quarantined intake (untrusted, judged by what its content names):
-                    only new or changed evidence
+                    only new or changed evidence. Community intake counts once per independent source.
         reopen      a completed goal whose plan node an attributed observation shows regressed is dormant again
         loop        egregore GoalGravityLoop.turn in body mode: no gate, no executor, no grant
                       awake goal  -> MissionEngine.observe_now for its signed missions (timing only; a mission
@@ -50,8 +50,8 @@ from events.spine import EventError
 from greg import approval_policy, asks, dataplane, path as devpath
 from greg.genesis import is_formed as genesis_formed
 from greg.authority import PRINCIPAL, AuthorityOffice
-from greg.capabilities import BUILTINS, CapabilityManifest
-from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signing_bytes, spent_nonce
+from greg.capabilities import BUILTINS, CapabilityError, CapabilityManifest
+from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signed_before_delegation, signing_bytes, spent_nonce
 from greg.journal import SOURCE, iso
 from greg.missions import RESTORED_REFUSAL, TERMINAL, MissionBook, MissionError, evaluate_receipt, first_choice, \
     measured, pursued_checks, signed_answer, strategy_scope
@@ -195,8 +195,8 @@ def _verify_envelope(payload: dict, founders: dict, devices: dict, body_id: str,
             when = at or instant(env["issued_at"])
             if env["kind"] not in grant["kinds"] or not when < instant(grant["expires_at"]):
                 return None
-            if grant.get("signed_not_before") and instant(env["issued_at"]) < instant(grant["signed_not_before"]):
-                return None         # an old token never reactivates (FounderVerifier.verify, greg/founder.py)
+            if signed_before_delegation(grant, instant(env["issued_at"])):   # an old token never reactivates
+                return None
             public, principal = grant["public_key"], "device:" + grant["label"]
         else:
             return None
@@ -262,6 +262,8 @@ class FounderFacts:
     manifests: dict = field(default_factory=dict)       # capability id -> manifest, at the end of the ledger
     restored: Any = None                                # latest greg.body.restored so far (Body._after_restore)
     revoked: set = field(default_factory=set)           # device keys revoked so far, by any route (a restore's too)
+    devices: dict = field(default_factory=dict)         # device key id -> delegation in force at the end of the
+                                                        # ledger, as greg.body.device_delegations derives it
     enrolled_at: dict = field(default_factory=dict)     # (device key, command digest) -> the body's enrollment time
 
     def open_goals(self) -> dict:
@@ -291,12 +293,12 @@ def founder_facts(ledger, *, body_id: str | None = None) -> FounderFacts:
     if not ok:
         raise EventError(why)
     founders: dict[str, str] = {}
-    devices: dict[str, dict] = {}
     seen_nonces: set[str] = set()
     book = MissionBook(_NoEvents(), verify_answers=True)
     manifests = _manifests_builtin()
     builtin = set(manifests)
     facts = FounderFacts(body_id=body_id or "", book=book, manifests=manifests)
+    devices = facts.devices
     book._signed, book._signed_at = facts.signed, facts.signed_at   # grown in this pass, as each command verifies
     rooted = False
     for rec in ledger.records:
@@ -489,15 +491,22 @@ def _founder_fact(facts: FounderFacts, p: dict, env: dict, ckind: str, digest_: 
     body = env["body"]
     try:
         if ckind == "ROTATE_FOUNDER_KEY" and principal == "founder":
+            new = key_id(body["new_public_key"])
+            # as Body._dispatch refuses it: rotated in, a device key's unexpired old tokens would verify as founder's
+            if new in devices or new in facts.revoked:
+                facts.refused[digest_] = "rotation to a key that is or was a delegated device key"
+                return
             founders.pop(env["founder_key_id"], None)
-            founders[key_id(body["new_public_key"])] = body["new_public_key"]
+            founders[new] = body["new_public_key"]
         elif ckind == "DEVICE_ENROLL" and principal == "founder":
             kid = key_id(body["public_key"])
             devices[kid] = {"public_key": body["public_key"], "label": str(body["label"]),
                             "kinds": tuple(body["kinds"]), "expires_at": body["expires_at"]}
             if kid in facts.revoked:      # greg.body.device_delegations: a re-delegation verifies only later tokens
                 stated = [t for t in (p.get("accepted_at"), facts.enrolled_at.get((kid, digest_))) if _when(t)]
-                devices[kid]["signed_not_before"] = max(stated, key=_when) if stated else env["issued_at"]
+                # No readable time: None, which refuses everything the key signs (signed_before_delegation), as the
+                # body refuses a re-delegation record with no readable ``at`` (greg.body.device_delegations).
+                devices[kid]["signed_not_before"] = max(stated, key=_when) if stated else None
         elif ckind == "DEVICE_REVOKE" and principal == "founder":
             devices.pop(body.get("device_key_id"), None)
     except (KeyError, TypeError, ValueError):
@@ -901,6 +910,19 @@ def goal_subjects(spec: GoalSpec) -> set[str]:
     """What a goal is about: its signed missions, its relevant entities and the subjects it wakes on."""
     return (set(spec.authority.get("missions", [])) | set(spec.relevant_entities)
             | {c.match for c in spec.wake_conditions if c.kind == "subject"})
+
+
+def community_source(payload: dict) -> str | None:
+    """The independent source of one community intake item, or None when the item is not community intake.
+
+    Copies are further ingested items with the same source. They are not further sources. Other channels stay
+    one signal per ingested item: a channel's feed address is not a community identity."""
+    if payload.get("channel") != "community":
+        return None
+    source = payload.get("source")
+    if not isinstance(source, str) or not source.strip():
+        return None
+    return source.strip()[:500]
 
 
 def intake_about(content: str, book: MissionBook, registry: GoalRegistry) -> tuple[list[str], list[str]]:
@@ -1400,6 +1422,16 @@ def _sense(body, loop: GoalGravityLoop, cursor: int) -> tuple[list[SignalEnvelop
     latest: dict[tuple, tuple] = {}            # one reading per (subject, attribute): the latest in ledger order
     path_changed = cursor == 0
     gate: dict = {}                            # grant_issued and witness records, read once if needed
+    counted: set[str] = set()                  # community sources already counted on an earlier turn
+    for rec in body.ledger.records[:cursor]:
+        if rec.record_type != "event":
+            continue
+        earlier_t, earlier_p = rec.payload.get("type"), rec.payload.get("payload", {})
+        if earlier_t == "greg.external.ingested" and not earlier_p.get("quarantined"):
+            sid = community_source(earlier_p)
+            if sid:
+                counted.add(sid)
+    fresh: dict[str, dict] = {}                # this window's first copy of each new community source
     for rec in records:
         if rec.record_type != "event":
             continue
@@ -1435,8 +1467,21 @@ def _sense(body, loop: GoalGravityLoop, cursor: int) -> tuple[list[SignalEnvelop
                                                               rec.hash, p["state"], "attributed")
         elif t == "greg.external.ingested" and not p.get("quarantined"):
             about, terms = intake_about(p.get("content", ""), book, loop.registry)
-            emit(rec.payload["event_id"], p["at"], rec.hash, trust="untrusted", tags=[p["channel"]],
-                 domain=p["channel"], intake=True, about=about, matched_terms=terms)
+            sid = community_source(p)
+            if sid is None:
+                emit(rec.payload["event_id"], p["at"], rec.hash, trust="untrusted", tags=[p["channel"]],
+                     domain=p["channel"], intake=True, about=about, matched_terms=terms)
+            elif sid not in counted:
+                held = fresh.get(sid)
+                if held is None:
+                    fresh[sid] = {"event_id": rec.payload["event_id"], "at": p["at"], "hash": rec.hash,
+                                  "about": set(about), "terms": set(terms)}
+                else:
+                    held["about"].update(about)
+                    held["terms"].update(terms)
+    for _sid, item in fresh.items():
+        emit(item["event_id"], item["at"], item["hash"], trust="untrusted", tags=["community"],
+             domain="community", intake=True, about=sorted(item["about"]), matched_terms=sorted(item["terms"]))
     for (subject, attribute), (event_id, at, record_hash, value, trust) in latest.items():
         if changed(subject, attribute, value, trust):
             emit(event_id, at, record_hash, [{"subject": subject, "attribute": attribute, "value": value,
@@ -1514,9 +1559,25 @@ def _form_requested(body, reg: GoalRegistry, facts: FounderFacts, woken, at: dat
                             and not m.paused), None)
             if mission is None:
                 continue
-            found = genesis.form_for_goal(goal_id=gid, mission=mission, function=function, now=at,
-                                          purpose=f"goal {gid[:23]} plan node {state.active_node_id} requires "
-                                                  f"{function}")
+            try:
+                found = genesis.form_for_goal(goal_id=gid, mission=mission, function=function, now=at,
+                                              purpose=f"goal {gid[:23]} plan node {state.active_node_id} requires "
+                                                      f"{function}")
+            except CapabilityError as exc:
+                # A host outage while qualifying (a runner timeout, isolation unavailable) is no evidence about any
+                # candidate: nothing was qualified, failed or built. It is recorded once per reason and the request
+                # re-runs on the goal's next wake; it never stops this turn's missions (a mission's own formation
+                # waits it out on an outage blocker, MissionEngine._form).
+                if exc.failure_class != "transient":
+                    raise
+                why = str(exc)[:200]
+                body.journal.record("goal_gravity.formation_outage", {
+                    "goal_id": gid, "function": function, "mission_id": mission.mission_id, "why": why,
+                    "reconsider": "re-runs when the goal next wakes; nothing was qualified, failed or built"},
+                    key=[gid, function, mission.mission_id, why])
+                out.append({"goal_id": gid, "function": function, "mission_id": mission.mission_id,
+                            "serving": None, "outage": why})
+                continue
             out.append({"goal_id": gid, "function": function, "mission_id": mission.mission_id,
                         "serving": found.capability_id if found is not None else None})
     return out
@@ -1831,6 +1892,26 @@ def morning_section(journal) -> dict:
             "completion_tier": view["completion_tier"], "execution_authority": "none"}
 
 
+def community_intake(journal, spec: GoalSpec, book: MissionBook | None = None) -> dict:
+    """Community intake about one goal, weighed one unit per independent source (section 42, S42-B).
+
+    The items are the non-quarantined ``external.ingested`` records whose text names the goal: one of its
+    signed missions (id or targets, as ``intake_about`` reads them) or one of its subjects. Their support is
+    ``dataplane.source_weighted_support``: one account posting the same complaint fifty times, or rewording
+    it, is one source; identical text from many accounts is a suspected campaign and capped. Read-only: it
+    wakes, scores and authorizes nothing, and says nothing about whether what they said is true."""
+    book = book if book is not None else MissionBook(journal)
+    terms = set()
+    for mid in spec.authority.get("missions", []):
+        m = book.missions.get(mid)
+        terms |= _mission_terms(m.spec) if m is not None else {_norm(mid)}
+    terms |= {_norm(s) for s in goal_subjects(spec)}
+    terms = {t for t in terms if len(t.replace(" ", "")) >= MIN_TERM_CHARS}
+    items = [e.payload for e in journal.replay("external.ingested")
+             if any(f" {t} " in f" {_norm(e.payload.get('content', ''))} " for t in terms)]
+    return {**dataplane.source_weighted_support(items), "named_by": sorted(terms)}
+
+
 def evidence(journal, goal_id: str) -> dict:
     """Ledger hashes behind one goal: authorization, the signed command, state records, turns, experiences,
     asks and answers, and the bound missions' Gate receipts. Read-only."""
@@ -1860,6 +1941,8 @@ def evidence(journal, goal_id: str) -> dict:
         "turns": [r.hash for r in ledger.by_type(GoalGravityLoop.TURN_RECORD)
                   if any(p["goal_id"] == gid for p in r.payload["turn"]["processed"])],
         "experiences": WorldModel(ledger=ledger).evidence_for_goal(gid)[0],
+        # the experiences above are provenance, one per signal; community intake is counted by who said it
+        "community_intake": community_intake(journal, spec, book),
         # an answer row the mission book does not count is shown too, labelled: answer_counted is False
         "asks": [{"request_id": rid, "answer": (_answer_row(book, rid) or {}).get("answer"),
                   "answer_command": (_answer_row(book, rid) or {}).get("command_digest"),

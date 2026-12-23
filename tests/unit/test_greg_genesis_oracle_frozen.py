@@ -67,14 +67,14 @@ OVERFIT = "def run(text):\n    return len(set(text.split()))if len(text)in(4,6)e
 GOOD = "def run(text):\n    return len(set(text.splitlines()))\n"
 
 
-def _contract_spec(data):
+def _contract_spec(data, serves="built"):
     doc = data / "notes.txt"
     doc.write_text("q\np\nq\np\n")
     check = {"check_id": "answered", "description": "the notes give the founder's expected answer",
              "sensor": {"function": CONTRACT["function"], "params": {"path": str(doc)}, "target": "fs:notes.txt"},
              "predicate": {"op": "equals", "field": "distinct", "value": 2}}
     spec = mission("m:distinct", checks=[check], strategies=[], ceiling="read_only", budget=1.0,
-                   capabilities=["fs.read", f"built.{CONTRACT['function']}.*"], auto_attach=True)
+                   capabilities=["fs.read", f"{serves}.{CONTRACT['function']}.*"], auto_attach=True)
     spec["capability_specs"] = [dict(CONTRACT)]
     return spec
 
@@ -106,7 +106,13 @@ def test_a_catalogued_oracle_is_frozen_before_any_candidate_and_its_digest_recom
     body.close()
 
 
-def test_a_contract_oracle_is_the_signed_vectors_frozen_before_any_candidate(tmp_path):
+@pytest.fixture
+def builder_route(monkeypatch):
+    """Two installed tools (sort | wc) answer this contract before a builder runs; these tests are about the builder."""
+    monkeypatch.setattr(genesis_mod.Genesis, "_pipeline_search", lambda self, *a, **k: False)
+
+
+def test_a_contract_oracle_is_the_signed_vectors_frozen_before_any_candidate(tmp_path, builder_route):
     body, envelope = _run(tmp_path, _contract_spec, builders.StaticBuilder(OVERFIT, GOOD))
     history = body.journal.replay("")
     assert frozen_before_candidates(history) == []
@@ -123,7 +129,21 @@ def test_a_contract_oracle_is_the_signed_vectors_frozen_before_any_candidate(tmp
     body.close()
 
 
-def test_the_check_refuses_a_candidate_moved_before_its_deficit_and_vectors_changed_after_signing(tmp_path):
+@pytest.mark.skipif(not all(installed_binary(b) for b in ("sort", "wc")), reason="sort and wc are needed")
+def test_the_pipeline_route_also_meets_vectors_frozen_before_any_candidate(tmp_path):
+    body, envelope = _run(tmp_path, lambda data: _contract_spec(data, serves="acquired"))
+    assert frozen_before_candidates(body.journal.replay("")) == []
+    opened = body.journal.replay("deficit.opened")[0].payload
+    signed_contract = envelope["body"]["capability_specs"][0]
+    assert opened["acceptance"]["vector_digest"] == sha256_json([signed_contract["examples"], signed_contract["held_out"]])
+    verified = [e.payload for e in body.journal.replay("genesis.verified")
+                if e.payload["deficit_id"] == opened["deficit_id"]]
+    assert verified and all(v["report"]["cases"] == 6 for v in verified)   # every candidate met all frozen vectors
+    assert not body.journal.replay("genesis.built")
+    body.close()
+
+
+def test_the_check_refuses_a_candidate_moved_before_its_deficit_and_vectors_changed_after_signing(tmp_path, builder_route):
     """The checks can fail: they are not satisfied by any history or any digest."""
     body, envelope = _run(tmp_path, _contract_spec, builders.StaticBuilder(OVERFIT, GOOD))
     history = [{"type": e.type, "payload": e.payload} for e in body.journal.replay("")]

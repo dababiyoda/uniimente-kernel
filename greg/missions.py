@@ -446,16 +446,25 @@ def compensation_attempt(action_id: str, original_receipt) -> str:
     return f"compensate:{action_id}:{original_receipt}"
 
 
-def reconciliation_terms(capability: str | None, reserved: float) -> tuple[str, dict]:
+def reconciliation_terms(capability: str | None, reserved: float, output=None) -> tuple[str, dict]:
     """What every RECONCILIATION ask tells the founder before they answer: what to do, and what each answer books.
-    A metered capability's provider may have spent while it ran, so "not executed" does not release its cap."""
+    A metered capability's provider may have spent while it ran, so "not executed" does not release its cap.
+    ``output`` is the interrupted run's collected output, when it left a receipt: the figures are the ones the
+    settlement books (``reconciled_booking``), so an overspend it reported is in the question, not only in the books."""
     metered = capability in METERED_SPEND
+    books = {a: reconciled_booking(capability, a, reserved, output) for a in ("reconcile_executed",
+                                                                              "reconcile_not_executed")}
+    over = books["reconcile_executed"]
     recommendation = "inspect the retained evidence, then state whether it executed"
-    if metered:
+    if metered and over["overspend_usd"] is not None:
+        recommendation += (f". {capability} is metered and its interrupted run reported ${over['cost_usd']:.2f}, over its "
+                           f"signed cap of ${reserved:.2f}: either answer books ${over['cost_usd']:.2f} as spent; 'not "
+                           "executed' settles only whether its effect happened, and a new run spends again")
+    elif metered:
         recommendation += (f". {capability} is metered: its provider may have spent while it ran, so either answer "
                            f"books ${reserved:.2f}, its signed cap, as spent; 'not executed' settles only whether its "
                            "effect happened, and a new run spends again")
-    return recommendation, {"reconcile_executed": reserved, "reconcile_not_executed": reserved if metered else 0.0}
+    return recommendation, {answer: booking["cost_usd"] for answer, booking in books.items()}
 
 
 def metered_spend(capability_id: str, output, cap_usd: float) -> dict:
@@ -2613,7 +2622,8 @@ class MissionEngine:
         reserved = record.get("reserved_usd")
         capability = manifest.capability_id if manifest is not None else record.get("capability")
         # What the founder learns before answering, from #178's one wording (a metered run's cap is booked either way).
-        recommendation, booked_by_answer = reconciliation_terms(capability, float(reserved or 0.0))
+        recommendation, booked_by_answer = reconciliation_terms(capability, float(reserved or 0.0),
+                                                                self._interrupted_output(record))
         rid = self._request(m, kind="RECONCILIATION", scope_digest=scope_digest, action_id=aid,
                             why="an action may or may not have executed before an interruption"
                             + ("; GREG could not settle it under your standing mandate: " + ", ".join(unmet)
@@ -3275,6 +3285,12 @@ class MissionEngine:
             self._block(m, blocker)
             return None, True
 
+    def _interrupted_output(self, dispatch: dict):
+        """The collected output of an interrupted run that left a receipt (its provider's report), else None."""
+        receipt = self.office.ledger.find(dispatch["receipt"]) if dispatch.get("receipt") else None
+        return (receipt.payload.get("result") or {}).get("output") \
+            if receipt is not None and receipt.record_type == "receipt" else None
+
     def _reask_reconciliation(self, m: MissionState, aid: str, uncertain: dict, capability: str | None,
                               now: datetime, why: str, *, terms: str | None = None) -> dict:
         """The retained answer cannot settle the dispatch ``uncertain`` (its UNCERTAIN record): lift the block and ask
@@ -3286,7 +3302,8 @@ class MissionEngine:
         dispatch = {"attempt": uncertain["attempt"], "proposal_id": uncertain.get("proposal_id"),
                     "grant_id": uncertain.get("grant_id")}
         reserved = m.reserved.get((aid, uncertain["attempt"]), signed_cost(m.spec, aid))
-        recommendation, booked_by_answer = reconciliation_terms(capability, reserved)
+        recommendation, booked_by_answer = reconciliation_terms(capability, reserved,
+                                                                self._interrupted_output(uncertain))
         again = self._request(m, kind="RECONCILIATION", scope_digest=uncertain.get("scope_digest") or "",
                               action_id=aid, why="an action may or may not have executed before an interruption",
                               recommendation=recommendation,
@@ -3340,21 +3357,22 @@ class MissionEngine:
         booked = executed or capability in METERED_SPEND
         disclosed = (((self.book.requests.get(rid) or {}).get("evidence") or {})
                      .get("booked_usd_by_answer") or {}).get(answer)
-        if not executed and booked and disclosed != worst:
+        booking = reconciled_booking(capability, answer, worst, self._interrupted_output(dispatch))
+        if booked and disclosed != booking["cost_usd"] and (not executed or disclosed is not None):
+            # The founder is never booked a figure other than the one they answered. An ask that stated a figure the
+            # settlement would not book (the cap, where the run reported more) is asked again with the real one. And:
             # Asked before the disclosure (code from before H.G4): the founder answered "not executed" without being
             # told it keeps a metered cap booked, so that answer books nothing on its own. Ask once more about this
             # dispatch, with the terms; the cap stays reserved as unknown spend meanwhile. ("Executed" booked the cap
             # under the old rule too, so its answer was given on the terms it settles at.)
             return self._reask_reconciliation(m, aid, {**dispatch, "attempt": attempt}, capability, now,
                                               "the answered reconciliation did not state what it books; asking "
-                                              "again with the terms", terms="booked_usd_by_answer")
+                                              "again with the terms", terms="booked_usd_by_answer" if booking["cost_usd"] == worst
+                                              else f"booked_usd_by_answer:{booking['cost_usd']}")
         # A receipted interrupt (a cancellable worker stopped itself, its report collected) carries the provider's
         # report: stated as given, though an interrupted run's report does not bound what it spent; one over the
         # cap is booked as reported, never the cap in its place (reconciled_booking).
         receipt = self.office.ledger.find(dispatch["receipt"]) if dispatch.get("receipt") else None
-        output = (receipt.payload.get("result") or {}).get("output") \
-            if receipt is not None and receipt.record_type == "receipt" else None
-        booking = reconciled_booking(capability, answer, worst, output)
         reported, over = booking["provider_reported_usd"], booking["overspend_usd"]
         measured = None if reported is None else (f"its receipted run reported ${reported:.2f} before it was "
                                                   "interrupted, which does not bound what an interrupted run spent")

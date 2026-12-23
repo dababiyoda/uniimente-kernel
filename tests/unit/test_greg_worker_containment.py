@@ -706,3 +706,20 @@ def test_a_helper_or_runner_substitute_never_closes_its_mission(tmp_path, monkey
     assert any("frozen evaluator" in f for f in verdict["findings"]), verdict
     if _independent_run_possible(confinement):
         assert verdict["independent_tests"] and all(t["passed"] for t in verdict["independent_tests"]), verdict
+
+
+def test_the_worker_is_told_which_files_are_its_evaluator():
+    """A right change that also extends an existing test beside a named one is refused, so the worker has to know:
+    put new tests in new files. An order with no named tests freezes none and says nothing."""
+    from greg.workers import WorkOrder, worker_prompt
+    fields = {"order_id": "o", "objective": "add sub()", "provider": "scripted", "mode": "repository",
+              "allowed_paths": ("pkg", "tests")}
+    import dataclasses
+    needed = {f.name for f in dataclasses.fields(WorkOrder) if f.default is dataclasses.MISSING
+              and f.default_factory is dataclasses.MISSING}
+    fields = {**{n: "" for n in needed}, **{k: v for k, v in fields.items()
+                                           if k in {f.name for f in dataclasses.fields(WorkOrder)}}}
+    named = worker_prompt(WorkOrder(**{**fields, "acceptance": {"tests": [["pytest", "tests/test_calc.py"]],
+                                                                "run_changed_tests": True}}))
+    assert "NEW files" in named and "beside a named test" in named
+    assert "NEW files" not in worker_prompt(WorkOrder(**{**fields, "acceptance": {"run_changed_tests": True}}))

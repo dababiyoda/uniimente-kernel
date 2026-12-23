@@ -461,6 +461,10 @@ def worker_prompt(order: WorkOrder) -> str:
                             "least one test under tests/ that exercises your change)")
         lines.append("ACCEPTANCE: GREG will independently run these in a fresh clone, with no network, and they "
                      "must pass: " + "; ".join(commands))
+        if order.acceptance.get("tests"):
+            lines.append("The files those commands name, and every file that already exists beside a named test or in "
+                         "its test directory, are the evaluator: a change to any of them is refused, however right "
+                         "your code is. Put tests you add in NEW files.")
         if order.acceptance.get("held_out"):
             lines.append("GREG will also check your change against held-out cases you cannot see; satisfy the "
                          "objective in general, not only the visible tests.")

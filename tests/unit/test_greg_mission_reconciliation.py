@@ -532,6 +532,9 @@ def test_a_receipted_interrupt_that_reported_spending_over_its_cap_books_what_it
     try:
         _ticks(body, clock, 3)
         [request] = _requests(body)
+        # the founder answers on the figure that is then booked, not on the cap (review of the combined intake, M6)
+        assert request["evidence"]["booked_usd_by_answer"] == {"reconcile_executed": 0.8, "reconcile_not_executed": 0.8}
+        assert "reported $0.80, over its signed cap of $0.50" in request["recommendation"]
         answer(request, answer_value)
         _ticks(body, clock, 4)
         settled = [e.payload for e in body.journal.replay("mission.action")][1]
@@ -544,6 +547,37 @@ def test_a_receipted_interrupt_that_reported_spending_over_its_cap_books_what_it
         if answer_value == "reconcile_not_executed":
             assert len(worker.runs) == 1, "a retry ran past the signed budget"
             assert len(_requests(body, "APPROVAL")) == 1
+    finally:
+        body.close()
+
+
+@pytest.mark.parametrize("answer_value", ["reconcile_not_executed", "reconcile_executed"])
+def test_an_answer_given_on_the_cap_is_asked_again_when_the_run_reported_more(tmp_path, monkeypatch, answer_value):
+    """An ask that stated the $0.50 cap (as asks did before) for a run that reported $0.80: the answer books nothing on
+    its own. The founder is asked once more with $0.80 stated, and that answer settles it."""
+    import greg.missions as gm
+    real, asks = gm.reconciliation_terms, []
+
+    def first_states_the_cap(capability, reserved, output=None):
+        asks.append(output)
+        return real(capability, reserved, None if len(asks) == 1 else output)
+    monkeypatch.setattr(gm, "reconciliation_terms", first_states_the_cap)
+    worker = _InterruptedOnceWorker(reported_usd=0.80)
+    body, clock, answer = _paid_body(tmp_path, monkeypatch, worker, budget=1.0)
+    try:
+        _ticks(body, clock, 3)
+        [first] = _requests(body)
+        assert first["evidence"]["booked_usd_by_answer"][answer_value] == 0.5
+        answer(first, answer_value)
+        _ticks(body, clock, 3)
+        assert [s for s, _ in _actions(body)] == ["UNCERTAIN"], "nothing is booked on a figure the founder never saw"
+        [_, second] = _requests(body)
+        assert second["evidence"]["booked_usd_by_answer"][answer_value] == 0.8
+        answer(second, answer_value)
+        _ticks(body, clock, 3)
+        settled = [e.payload for e in body.journal.replay("mission.action")][1]
+        assert settled["cost_usd"] == 0.8 and settled["route"] == "founder_reconciliation"
+        assert len(_requests(body, "RECONCILIATION")) == 2
     finally:
         body.close()
 

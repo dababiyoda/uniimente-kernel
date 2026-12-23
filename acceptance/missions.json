@@ -680,10 +680,11 @@
     {
      "id": "G5",
      "gap": "The Layer-5 Competency Compiler never reaches ANSWERED inside a Body mission. Only its deficit-to-Genesis path is Body-tested (test_a_cognition_deficit_opens_capability_genesis_then_asks_the_founder_once).",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Integration test: make_body, apply a signed CAPABILITY_ATTACH for cognition.flow_maxflow, then drop a signed MISSION whose cognition.solve params are {'problem_id': 'b:compile', 'compile': {'geometry': {'geometry': 'optimization', 'graph_structure': True}, 'data': maxflow_instance(3)[0]}}. The predicate checks state == 'ANSWERED' and result.value == truth['value']. Assert the mission is ACHIEVED with appraisal VERIFIED, method_or_composition_selected == 'cognition.flow_maxflow', confidence_type 'optimality_certificate', and a non-empty verification_method. Assert the transformations include 'bottleneck', authority_state is EXISTING_KERNEL_GATE_REQUIRED, and competence settles exactly once across a restart."
+     "next": "Integration test: make_body, apply a signed CAPABILITY_ATTACH for cognition.flow_maxflow, then drop a signed MISSION whose cognition.solve params are {'problem_id': 'b:compile', 'compile': {'geometry': {'geometry': 'optimization', 'graph_structure': True}, 'data': maxflow_instance(3)[0]}}. The predicate checks state == 'ANSWERED' and result.value == truth['value']. Assert the mission is ACHIEVED with appraisal VERIFIED, method_or_composition_selected == 'cognition.flow_maxflow', confidence_type 'optimality_certificate', and a non-empty verification_method. Assert the transformations include 'bottleneck', authority_state is EXISTING_KERNEL_GATE_REQUIRED, and competence settles exactly once across a restart.",
+     "closed_by": "tests/integration/test_greg_compiler_answers_on_body.py::test_the_compiler_answers_a_signed_mission_on_a_body_and_settles_once (SANDBOX, per-test key; #388): the Competency Compiler answers a founder-signed mission on a Body with the exact flow value, an optimality certificate and the bottleneck transformation, under the existing Kernel Gate; the appraisal is VERIFIED and competence settles once across a restart. In the line since c9de0f7f; this record was not updated at intake."
     },
     {
      "id": "G6",
@@ -1062,10 +1063,11 @@
     {
      "id": "G7",
      "gap": "G7. 'Oracle frozen before candidate' is not proven by ledger order or digest recomputation.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Test: for the catalogued route and the contract route, read the journal events with their ledger seq. Assert seq(deficit.opened) < seq of the first genesis.route, genesis.built and genesis.verified for that deficit_id. Recompute the seed as int(sha256_json({'deficit': id})[7:15],16) and assert opened.acceptance.vector_digest == sha256_json(CATALOG[f]['oracle'](seed)) with bytes hex-encoded. For contracts, assert vector_digest == sha256_json([examples, held_out]) taken from the signed mission envelope."
+     "next": "Test: for the catalogued route and the contract route, read the journal events with their ledger seq. Assert seq(deficit.opened) < seq of the first genesis.route, genesis.built and genesis.verified for that deficit_id. Recompute the seed as int(sha256_json({'deficit': id})[7:15],16) and assert opened.acceptance.vector_digest == sha256_json(CATALOG[f]['oracle'](seed)) with bytes hex-encoded. For contracts, assert vector_digest == sha256_json([examples, held_out]) taken from the signed mission envelope.",
+     "closed_by": "tests/unit/test_greg_genesis_oracle_frozen.py (SANDBOX; #276): from the journal alone, deficit.opened precedes every genesis.route, built, verified and discovery event for its deficit; a catalogued oracle's seed recomputes from the deficit id and its vector_digest from CATALOG[f]['oracle'](seed); a contract's vector_digest equals the examples and held-out vectors in the signed MISSION envelope, and those vectors decided between two built candidates. Negative controls: a candidate moved before its deficit and a held-out vector changed after signing are refused. Two mutants (digest without held-out vectors; seed not derived from the deficit) are caught by scripts/ci/check_cortex_mutants.py."
     },
     {
      "id": "G8",
@@ -1384,8 +1386,8 @@
      "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Fix the assertion to `assert lease['push_rights'] is False and lease['grant_id']`. Add test_worker_timeout_is_recorded_and_never_accepted: a runner double raises subprocess.TimeoutExpired; assert the evidence status is FAILED or NO_CHANGE with error 'exceeded', worker.appraise does not return ACCEPTED, and spend is booked at the signed cap. Add a lease-expiry contract test: lease.json carries expires_at equal to the grant's expires_at, and a WorkOrder whose timeout_seconds runs past the lease is refused before dispatch (or its result is appraised as lease-expired and not ACCEPTED). The founder must first choose which of those two contracts applies.",
-     "closed_by": "tests/integration/test_greg_mission_d_leases.py (SANDBOX; fails on 6cc647ac, where a worker returning after its two-second grant expired was ACCEPTED and the mission ACHIEVED): lease.json carries expires_at equal to its grant's; a result returned after the lease is LEASE_EXPIRED, never committed, and worker.appraise REJECTED, re-derived from the ledger (receipt time against the grant_issued expiry) as well as from the collector; an edited lease record is refused against the canonical receipt; the TimeoutExpired path is FAILED with 'exceeded', its signed cap booked, never ACCEPTED (it passed on 6cc647ac too: untested, not broken). tests/unit/test_greg_workers.py's lease assertion fixed. Contract: the second of the two named (appraised as lease-expired, not ACCEPTED); refusal before dispatch stays a founder option. Mutants in scripts/ci/check_worker_appraisal_mutants.py."
+     "next": "None in this record: the founder chose the contract (Decision 2, 2026-12-15) and #473 builds it. A separately authorized longer lease and decomposition into smaller packages stay open under D2.",
+     "closed_by": "tests/integration/test_greg_mission_d_leases.py (SANDBOX; fails on 6cc647ac, where a worker returning after its two-second grant expired was ACCEPTED and the mission ACHIEVED): lease.json carries expires_at equal to its grant's; a result returned after the lease is LEASE_EXPIRED, never committed, and worker.appraise REJECTED, re-derived from the ledger (receipt time against the grant_issued expiry) as well as from the collector; an edited lease record is refused against the canonical receipt; the TimeoutExpired path is FAILED with 'exceeded', its signed cap booked, never ACCEPTED (it passed on 6cc647ac too: untested, not broken). tests/unit/test_greg_workers.py's lease assertion fixed. Contract: the second of the two named (appraised as lease-expired, not ACCEPTED); refusal before dispatch stays a founder option. Mutants in scripts/ci/check_worker_appraisal_mutants.py. Since 2026-12-18 the founder's Decision 2 of 2026-12-15 (docs/intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json, D2) replaces that option: GREG fits the worker's deadline inside the remaining lease or abstains before dispatch, and stops the process tree at expiry (#473)."
     },
     {
      "id": "G8",
@@ -2502,7 +2504,39 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "technical",
-     "next": "systemd --user and launchd: on a host whose PID 1 is systemd with a user manager (dependency: such a host; this container has neither a systemd PID 1 nor a user bus, and no macOS host is available for launchd), install the unit with `greg service install --platform linux`, start it, put the Body inside a non-retry-safe worker run (as tests/integration/test_greg_supervisor_kill_process.py does), and SIGKILL the user manager, then the unit's main process. Assert that no second writer ever runs, that the Body restarts with body.recovered, that its heartbeat and ledger head continue, and that the in-flight action is UNCERTAIN, reconciled and not repeated. Repeat on macOS under launchd (greg/mac/verify_mac_body.sh)."
+     "next": "systemd --user and launchd: on a host whose PID 1 is systemd with a user manager (dependency: such a host; this container has neither a systemd PID 1 nor a user bus, and no macOS host is available for launchd), install the unit with `greg service install --platform linux`, start it, put the Body inside a non-retry-safe worker run (as tests/integration/test_greg_supervisor_kill_process.py does), and SIGKILL the user manager, then the unit's main process. Assert that no second writer ever runs, that the Body restarts with body.recovered, that its heartbeat and ledger head continue, and that the in-flight action is UNCERTAIN, reconciled and not repeated. Repeat on macOS under launchd (greg/mac/verify_mac_body.sh).",
+     "dependency_analysis": {
+      "reconciled_against": "4227a8ac69a02b3c86268bee186aac38841b6746",
+      "reconciliation": "Open for the two platform supervisors only. #499 kills the process that supervises a real Body under supervisord and shows takeover without a second writer; the systemd --user and launchd units are installed by `greg service install` but no test kills their managers.",
+      "related": [
+       "#499",
+       "tests/integration/test_greg_supervisor_kill_process.py",
+       "greg/mac/verify_mac_body.sh"
+      ],
+      "components": [
+       {
+        "component": "A killed supervisor is taken over by one Body, with no second ledger writer",
+        "class": "missing_implementation",
+        "buildable_now": true,
+        "detail": "Built by #499 under supervisord."
+       },
+       {
+        "component": "The systemd --user manager and its unit killed in a real run",
+        "class": "missing_test_infrastructure",
+        "buildable_now": false,
+        "detail": "Needs a host whose PID 1 is systemd with a user manager; this container has neither. A hosted Linux runner may provide one; not verified."
+       },
+       {
+        "component": "The same under launchd",
+        "class": "missing_test_infrastructure",
+        "buildable_now": false,
+        "detail": "Needs a macOS host."
+       }
+      ],
+      "buildable_around": [
+       "Everything the supervisord run covers"
+      ]
+     }
     },
     {
      "id": "G8",
@@ -3101,10 +3135,11 @@
     {
      "id": "G2",
      "gap": "G2: the 'later related task' reuses the same repo and the same keys, so generalization of the retained policy to new inputs is not demonstrated.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Add a test: after the attention policy idle_includes_drafts=False is retained on acme/kernel#5, submit a new founder-signed one-off brief mission (the _brief_mission or engineering_brief template) over a DIFFERENT local repo and a different fixture GitHub repo with a new idle draft, acme/other#7. Assert that the draft is absent from briefs.flagged_keys, that the brief is appraised VERIFIED, and that improvement.errors under the scripted founder labels is 0 where the baseline policy scores 1. Do the same for acquisition: retain ready_first on acme/big, then run a new repo whose failing ready PR sits behind 10 headed drafts. Assert it is caught at an equal call ceiling, with ground truth from shadow_gather's exhaustive observation."
+     "next": "Add a test: after the attention policy idle_includes_drafts=False is retained on acme/kernel#5, submit a new founder-signed one-off brief mission (the _brief_mission or engineering_brief template) over a DIFFERENT local repo and a different fixture GitHub repo with a new idle draft, acme/other#7. Assert that the draft is absent from briefs.flagged_keys, that the brief is appraised VERIFIED, and that improvement.errors under the scripted founder labels is 0 where the baseline policy scores 1. Do the same for acquisition: retain ready_first on acme/big, then run a new repo whose failing ready PR sits behind 10 headed drafts. Assert it is caught at an equal call ceiling, with ground truth from shadow_gather's exhaustive observation.",
+     "closed_by": "tests/unit/test_greg_learning_transfer.py (SANDBOX, per-test key, fixture GitHub, scripted labels; #403 and #409): an attention policy retained on acme/kernel, and a ready_first check order retained on acme/big, each carry over to a new founder-signed mission on a different repository, where the retained policy scores 0 errors and the baseline 1, at an equal call ceiling, with the brief appraised VERIFIED. In the line since 0cba4bd7; this record was not updated at intake."
     },
     {
      "id": "G3",
@@ -3471,7 +3506,7 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "DALEOBANKS and WealthMachine are already checked out by CI job 8. Add RailScout as in G.G6, then re-cite the Organs trace link on a real-organ proof (test_real_organs or #430's cross-organ Body test) once it runs in CI.",
+     "next": "Founder: merge RAILSCOUT #9, then move the pin in .github/workflows/railscout-consumer.yml to RailScout's main. Done: that workflow checks out all three organs and runs the cross-organ Body tests with any skip failing, and the Organs trace link cites them.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
       "reconciliation": "Partly stale. CI job 8 checks out DALEOBANKS 664ac98c and WealthMachineIntelligence 0e80582d and runs the organ tests with UNIIMENTE_REQUIRE_ORGANS=1, and this container has both checkouts, so 'absent from this environment' no longer holds for them. RailScout is absent from CI (see G.G6). Mission L's Organs trace link still cites a stub-organ unit test (test_assess_caps_the_engine_and_the_appraiser_reproduces_it, UNIT_VERIFIED).",
@@ -3550,7 +3585,8 @@
       "greg/ventures.py::assess"
      ],
      "proof": [
-      "tests/unit/test_greg_ventures.py::test_assess_caps_the_engine_and_the_appraiser_reproduces_it"
+      "tests/unit/test_greg_ventures.py::test_assess_caps_the_engine_and_the_appraiser_reproduces_it",
+      "tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs"
      ],
      "tier": "UNIT_VERIFIED",
      "note": "Organ verdicts are capped by evidence and reproduced by the appraiser."

@@ -155,7 +155,8 @@ independent reviewers. Identify who actually reviewed or ran each test.
 
 Compare baseline, do nothing, simplest viable alternative, strongest competitor
 and reversible experiment. Perform EXACTLY TWO strengthening passes. Pass 2 must
-account for every Pass-1 disadvantage. Preserve rejected alternatives, revival
+account for every Pass-1 disadvantage. Fill the coverage block
+(`python tools/deliberation_coverage.py --template`; protocol section 3). Preserve rejected alternatives, revival
 criteria, dissent, residual risks, migration and rollback. New material evidence
 creates a linked decision, not an invisible third pass.
 

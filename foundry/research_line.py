@@ -174,7 +174,8 @@ class ResearchLine:
                 evidence_confidence=proposal.evidence_confidence, evidence_refs=proposal.evidence_refs)
             exact = ("action_class", "objective", "payload", "target", "consequence_class",
                      "estimated_cost_usd", "requested_capability", "expected_outcome")
-            if any(getattr(proposal, key) != getattr(expected, key) for key in exact):
+            if any(getattr(proposal, key) != getattr(expected, key) for key in exact) or \
+                    proposal.context.get("consequence_disclosure") != expected.context["consequence_disclosure"]:
                 raise LoomRefused("search proposal differs from the exact configured disclosure")
             captured = {}
             def dispatch(authorized):

@@ -421,18 +421,30 @@ def test_gate_refuses_missing_search_grant_before_http(local_server):
 def test_search_grant_revocation_at_commit_blocks_http(local_server, monkeypatch):
     line = live_line(local_server)
     ledger, spine, ratifier, pattern, gate, proposal, grant = governed_stack(line)
-    original = gate.signer.sign
-    def revoke_after_signing(witness):
-        result = original(witness)
+    original = gate.signer.sign_record        # the one signing call of a v2 Gate
+    def revoke_after_signing(record):
+        result = original(record)
         gate.grants.revoke(grant["grant_id"], reason="synthetic commit race", revoker="synthetic-test")
         return result
-    monkeypatch.setattr(gate.signer, "sign", revoke_after_signing)
+    monkeypatch.setattr(gate.signer, "sign_record", revoke_after_signing)
     workflow = line.workflow(spine, ratifier, pattern, workflow_id="revoked",
                              gate=gate, proposal=proposal, grant=grant)
     with pytest.raises(ReconciliationRequired):
         workflow.execute(approver=lambda step: True)
     assert local_server["requests"] == []
     assert ledger.by_type("witness") and not ledger.by_type("receipt")
+    ledger.close()
+
+
+def test_a_softened_consequence_disclosure_cannot_dispatch(local_server):
+    line = live_line(local_server)
+    ledger, spine, ratifier, pattern, gate, proposal, grant = governed_stack(line)
+    proposal.context["consequence_disclosure"]["effects"][0]["reversibility"] = "reversible"
+    workflow = line.workflow(spine, ratifier, pattern, workflow_id="softened",
+                             gate=gate, proposal=proposal, grant=grant)
+    with pytest.raises(ReconciliationRequired):
+        workflow.execute(approver=lambda step: True)
+    assert local_server["requests"] == []
     ledger.close()
 
 

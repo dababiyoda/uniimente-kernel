@@ -37,6 +37,27 @@ def host_worker_confinement() -> str:
     return "required"
 
 
+def supervised_floor(monkeypatch) -> str:
+    """Run the worker path as on a host without the bubblewrap envelope: ``supervised``, Landlock as its floor.
+
+    For tests of what supervision itself must do (decision 2's lease: the sweep that kills a worker's escaped
+    process tree by its lease token). Inside the envelope the worker has its own PID namespace, dies with it and
+    sees only the envelope's read roots, so a stand-in script in a test's temporary folder cannot start there and
+    host PIDs it records mean nothing; the envelope's own cleanup is covered by test_one_machine_ten_steps."""
+    from greg import worker_isolation
+    real = worker_isolation._backend
+
+    def no_envelope(*, require_bubblewrap=False):
+        if require_bubblewrap:
+            raise worker_isolation.WorkerIsolationError(
+                "worker OS filesystem isolation unavailable: bubblewrap is unavailable on this host (test)",
+                evidence={"status": "unsupported", "reason": "test: supervised floor",
+                          "network": "provider-network-required"})
+        return real(require_bubblewrap=False)
+    monkeypatch.setattr(worker_isolation, "_backend", no_envelope)
+    return "supervised"
+
+
 def make_body(tmp: Path, *, read_roots=None, worker_confinement: str = "required", passphrase: bytes | None = None):
     tmp = Path(tmp)
     data = tmp / "data"

@@ -1,5 +1,8 @@
 import os, re, shutil, site, sys, tempfile
 from pathlib import Path
+
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # What a test may use of the machine that runs it. Nothing by default: without this, every test, and every process a
@@ -49,3 +52,14 @@ def pytest_configure(config):
 def pytest_unconfigure(config):
     for home in MADE:
         shutil.rmtree(home, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _no_test_asks_the_keyring_of_whoever_runs_it(monkeypatch):
+    """A handle the body's file does not hold is looked up in the host's own credential store. In a test that would be
+    the store of the person running it, and a process the test did not start: here a host has none, unless the test
+    puts one there (tests/unit/test_greg_host_credential_store.py)."""
+    capabilities = sys.modules.get("greg.capabilities")
+    if capabilities is not None:
+        monkeypatch.setattr(capabilities, "MAC_KEYCHAIN", "/nonexistent/security")
+        monkeypatch.setattr(capabilities, "LINUX_KEYRING", "/nonexistent/secret-tool")

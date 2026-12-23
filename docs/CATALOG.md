@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 228 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 229 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -25,7 +25,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
-| Elsewhere (`*.md`) | 85 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 87 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -188,12 +188,13 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (78)
+### Deliberation (five lenses, two passes) (79)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/deliberation-venture-figures-20261223.json`](collaboration/deliberation-venture-figures-20261223.json) | 2026-12-23 | Venture figures: dated cash projection, first-purchase cohorts, and sourced market evidence a venture memo and a busines |
 | [`collaboration/deliberation-two-pass-coverage-20261223.json`](collaboration/deliberation-two-pass-coverage-20261223.json) | 2026-12-23 | Refuse a new deliberation record that leaves out a criterion or risk directive section 65 names |
+| [`collaboration/deliberation-people-record-20261223.json`](collaboration/deliberation-people-record-20261223.json) | 2026-12-23 | One record per person or partner, computed from signed missions and founder-signed acts |
 | [`collaboration/deliberation-directive-guards-20261223.json`](collaboration/deliberation-directive-guards-20261223.json) | 2026-12-23 | Directive guards: one event and evidence contract, cards with incentives and enforced invariants, two missing doctrine t |
 | [`collaboration/deliberation-db-query-20261223.json`](collaboration/deliberation-db-query-20261223.json) | 2026-12-23 | db.query: a signed read-only SELECT over a snapshot of a founder-named SQLite file |
 | [`collaboration/deliberation-content-derivatives-20261223.json`](collaboration/deliberation-content-derivatives-20261223.json) | 2026-12-23 | greg content: formats derived from one approved item, an owned page with search metadata, and citations counted in recor |
@@ -1016,6 +1017,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`governance/integrity/README.md`](../governance/integrity/README.md) | governance/integrity — live constitutional integrity |
 | [`greg/CHROMEBOOK_FIRST_MISSION.md`](../greg/CHROMEBOOK_FIRST_MISSION.md) | First founder body on Alfonso's Chromebook |
 | [`greg/FIRST_MISSION.md`](../greg/FIRST_MISSION.md) | First mission on the Mac — the VEPMC 0 → 1 runbook |
+| [`greg/README.md`](../greg/README.md) | GREG — the persistent, founder-sovereign operating layer (first-body candidate) |
+| [`greg/README.md`](../greg/README.md) | GREG — the persistent, founder-sovereign operating layer (first-body candidate) |
 | [`greg/README.md`](../greg/README.md) | GREG — the persistent, founder-sovereign operating layer (first-body candidate) |
 | [`greg/cognition/README.md`](../greg/cognition/README.md) | GREG bounded cognition |
 | [`identity/README.md`](../identity/README.md) | identity |

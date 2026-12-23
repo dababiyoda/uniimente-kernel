@@ -604,6 +604,7 @@
     "greg/organs.py",
     "greg/path.json",
     "greg/path.py",
+    "greg/people.py",
     "greg/phone/app.js",
     "greg/phone/core.js",
     "greg/phone/index.html",

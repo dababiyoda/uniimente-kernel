@@ -731,7 +731,7 @@ class Body:
     def _dispatch(self, kind: str, body: dict, digest: str, *, principal: str = "founder",
                   envelope: dict | None = None, now: datetime | None = None):
         if kind == "MISSION":
-            return {"mission_id": self.engine.register(body, digest)}
+            return {"mission_id": self.engine.register(body, digest, now=now or self.clock())}
         if kind == "DECISION":
             self.engine.answer(body, digest, signer=principal)   # some asks only the founder key answers
             return {"request_id": body["request_id"]}
@@ -831,6 +831,9 @@ class Body:
                 raise MissionError(f"a founder-tier attestation is exactly {FOUNDER_TIER_BODY}")
             # The accepted command (its signer and key id) is the record greg.metrics.founder_tier reads.
             return {**FOUNDER_TIER_BODY, "authority_changed": False}
+        if kind == "PERSON_RECORD":              # founder key only; the accepted command itself is the record
+            from greg import people
+            return people.admit(self.journal, self.engine.book, body, now or self.clock(), envelope["issued_at"])
         if kind == "TREASURY_REQUIREMENTS":      # founder key only (DEVICE_KINDS excludes it)
             from greg.venture_books import validate_requirements
             declared = validate_requirements(body)

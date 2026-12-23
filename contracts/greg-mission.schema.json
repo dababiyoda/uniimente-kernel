@@ -320,6 +320,26 @@
               "verified_by": {"const": "worker.appraise"}
             }
           },
+          "expertise": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,59}$",
+            "description": "Only for a person's step whose target is person:<id>: the field that person must have declared, with unexpired evidence (greg/people.py). Registration refuses the mission without it; if it lapses later the step is held and the founder is asked. A professional.<field> step that names a person needs <field> without saying so."
+          },
+          "follow_up": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "after_days"
+            ],
+            "description": "Only for a person's step with requires and declined_if: when the checks it advances still fail this many days after its requires were first observed passing, one follow-up is put to the founder as his own step. Never after a reply, a refusal or a withdrawal of consent, and never twice.",
+            "properties": {
+              "after_days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              }
+            }
+          },
           "declined_if": {
             "type": "object",
             "additionalProperties": false,
@@ -450,6 +470,68 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{1,40}$",
       "description": "The venture this mission serves (a short name). Books and capability transfer are measured per venture (greg/venture_books.py); it grants nothing."
+    },
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role"
+      ],
+      "description": "The person or partner this mission is about (greg/people.py). Registration needs the founder's signed declaration of them in this role and under these terms. A step that reaches them runs only with their recorded, unexpired consent and the founder's approval of the contact.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,59}$"
+        },
+        "role": {
+          "enum": [
+            "customer",
+            "creator",
+            "institution",
+            "distribution_partner",
+            "worker"
+          ]
+        },
+        "terms_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case",
+        "sha256",
+        "terms"
+      ],
+      "description": "A customer's question about one signed case, by the sha256 of its text. terms names the signed terms GREG's answer quotes; registration refuses an answer that says anything else. Empty terms: the founder answers.",
+      "properties": {
+        "case": {
+          "type": "string",
+          "pattern": "^m:case-[a-z0-9][a-z0-9._-]{2,80}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "terms": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 5,
+          "items": {
+            "enum": [
+              "offer",
+              "price",
+              "currency",
+              "acceptance",
+              "reference"
+            ]
+          }
+        }
+      }
     },
     "pre_approved_steps": {
       "type": "array",

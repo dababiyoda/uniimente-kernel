@@ -230,6 +230,38 @@ def _normal(text: str) -> str:
     return words or folded.strip()
 
 
+def source_weighted_support(items, *, campaign_sources: int = 3) -> dict:
+    """Support for a set of non-quarantined intake items, one unit per independent source (section 42, S42-B).
+
+    The rule is ``community_evidence``'s: items are clustered by their normalised text; a cluster counts once
+    per source that posted it, and a cluster posted by ``campaign_sources`` or more sources is a suspected
+    campaign counted as ``campaign_sources - 1`` units; then a source counts once in total, however many items
+    or clusters it posted, so repetition and rewording by one account buy nothing. Engagement is not truth:
+    this is a count of who said something, never a measure of whether it is so."""
+    if type(campaign_sources) is not int or campaign_sources < 2:
+        raise ValueError("campaign_sources is an integer of at least 2: one identity is never a campaign")
+    clusters: dict[str, set] = {}
+    for item in items:
+        if item.get("quarantined"):
+            continue
+        key = hashlib.sha256(_normal(item["content"]).encode()).hexdigest()
+        clusters.setdefault(key, set()).add(item["source"])
+    campaigns = {k: v for k, v in clusters.items() if len(v) >= campaign_sources}
+    campaign_members = set().union(*campaigns.values()) if campaigns else set()
+    independent = set().union(*(v for k, v in clusters.items() if k not in campaigns)) - campaign_members if clusters else set()
+    support = len(independent) + sum(min(len(v), campaign_sources - 1) for v in campaigns.values())
+    return {"items": sum(1 for i in items if not i.get("quarantined")),
+            "quarantined": sum(1 for i in items if i.get("quarantined")),
+            "sources": len(set().union(*clusters.values())) if clusters else 0,
+            "support": support,
+            "campaigns": [{"sources": len(v), "counted_as": min(len(v), campaign_sources - 1)}
+                          for _, v in sorted(campaigns.items())],
+            "rule": "one unit per independent source; identical text from %d or more sources is a suspected "
+                    "campaign counted as %d; volume and rewording by one source add nothing" % (
+                        campaign_sources, campaign_sources - 1),
+            "authority": "none: a count of sources, never truth, priority or permission"}
+
+
 def community_evidence(journal: Journal, channel: str, *, campaign_sources: int = 3) -> dict:
     """Typed, manipulation-resistant community evidence with preserved minority reports. Never authority.
 

@@ -25,12 +25,22 @@ anthropic = pytest.importorskip("anthropic")
 openai = pytest.importorskip("openai")
 
 
-def _closed_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()                                   # nothing listens here: the vendor is down
-    return port
+@pytest.fixture
+def closed_port():
+    """Ports nothing answers on for the whole test: each stays bound and never listens, so a connection is refused.
+
+    Freeing the port before use let another listener take it (even this test's own OpenAI endpoint, whose port the
+    kernel may pick next); the "lost" vendor then answered and its failure was classed unknown, not transient."""
+    held = []
+
+    def reserve() -> int:
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        held.append(s)
+        return s.getsockname()[1]
+    yield reserve
+    for s in held:
+        s.close()
 
 
 def _openai_endpoint(reply_source: str):
@@ -65,10 +75,19 @@ def _routes(anthropic_port: int, openai_port: int):
                 api_key="sk-openai-fixture", base_url=f"http://127.0.0.1:{openai_port}/v1", max_retries=1, timeout=5))]
 
 
-def test_genesis_builds_through_the_vendor_that_is_up_and_the_outage_is_remembered(tmp_path):
+def test_a_lost_vendors_port_cannot_be_taken_while_the_test_runs(closed_port):
+    port = closed_port()
+    with socket.socket() as other, pytest.raises(OSError):
+        other.bind(("127.0.0.1", port))
+    with pytest.raises(models.RouteError) as lost:
+        _routes(port, port)[0].complete("system", "user", budget_usd=1.0)
+    assert lost.value.kind == models.TRANSIENT
+
+
+def test_genesis_builds_through_the_vendor_that_is_up_and_the_outage_is_remembered(tmp_path, closed_port):
     home, key, body_id, data = make_body(tmp_path)
     drop(home, signed(key, body_id, "MISSION", _mission(data)))
-    down = _closed_port()
+    down = closed_port()
     server, calls = _openai_endpoint(GOOD)
     port = server.server_address[1]
     clock = Clock()
@@ -97,12 +116,12 @@ def test_genesis_builds_through_the_vendor_that_is_up_and_the_outage_is_remember
         server.shutdown()
 
 
-def test_with_every_vendor_lost_the_mission_stays_open_and_the_body_says_why(tmp_path):
+def test_with_every_vendor_lost_the_mission_stays_open_and_the_body_says_why(tmp_path, closed_port):
     home, key, body_id, data = make_body(tmp_path)
     drop(home, signed(key, body_id, "MISSION", _mission(data)))
     clock = Clock()
     body = Body(home, clock=clock, builder=lambda s, c: builders.ModelBuilder(
-        models.ModelRouter(_routes(_closed_port(), _closed_port())))).open()
+        models.ModelRouter(_routes(closed_port(), closed_port())))).open()
     body.boot()
     states = []
     for _ in range(4):

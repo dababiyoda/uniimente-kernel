@@ -19,6 +19,7 @@ from greg import organs
 from provenance.digests import compact_json_bytes
 from greg.capabilities import CapabilityError
 from identity.machine_passport import PassportRegistry
+from policy import disclosure
 from policy.consequence_gate import ConsequenceGate
 from policy.engine import Proposal
 from provenance.commit_witness import WitnessSigner, sha256_obj
@@ -43,11 +44,17 @@ def kernel():
 
 
 def _proposal(actor_id, payload):
-    return Proposal(actor=actor_id, legal_principal="alfonso_lopez", action_class="draft.publish",
+    proposal = Proposal(actor=actor_id, legal_principal="alfonso_lopez", action_class="draft.publish",
                     objective="organ.publish", payload=payload, target="organ:daleobanks",
                     consequence_class="external_contact", evidence_confidence=0.9,
                     evidence_refs=["sha256:" + "a" * 64], estimated_cost_usd=0.0,
                     requested_capability="draft.publish", expected_outcome="organ seam decision issued")
+    return disclosure.attach(
+        proposal, effects=[{"effect": "The post becomes public. Some people may read it before it is deleted.",
+                            "reversibility": "partial", "correction": "delete the post"}],
+        parties=["anyone who sees the post"], systems=["x.com"],
+        controls={"limits": "one decision for these exact words", "observed_by": "the Gate's receipt",
+                  "stopped_by": "revoke the grant before it runs"})
 
 
 def _decide(kernel, payload=None, **executor_kw):
@@ -202,3 +209,13 @@ def test_the_seam_keeps_no_competing_plane():
     assert manifest["authority"]["external_actions_require_kernel_gate"] is True
     text = open(path).read()
     assert "services/publish_authority.py" in text and "greg.organs.verify_gate_decision" in text
+
+
+def test_no_organ_decision_is_signed_for_an_effect_whose_consequences_are_not_disclosed(kernel):
+    proposal = _proposal(kernel["actor"].passport_id, organs.seam_payload(**EFFECT))
+    proposal.context.pop("consequence_disclosure")
+    grant = kernel["gate"].grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
+    rec = kernel["gate"].run(proposal, standing_grant=grant, executor=organs.seam_executor(
+        ledger=kernel["ledger"], signer=kernel["signer"], seam_key=kernel["seam_key"]))
+    assert rec.state == "refused" and rec.refusal_reasons == ["no consequence disclosure"]
+    assert not kernel["ledger"].by_type("receipt")

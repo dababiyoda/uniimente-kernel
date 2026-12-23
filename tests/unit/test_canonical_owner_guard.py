@@ -1871,7 +1871,7 @@ SEALED = {
     "cortex/evaluation/crossgeo_loss.py": "sha256:c36be46479a16d29a9cc929d2d07a687e9d43db93ff8c8625026e1e94c9d0457",
     "cortex/evaluation/crossgeo_suite.py": "sha256:b5b464a62182d4dded70d9352165334cf1eeb86db2e7329f3c8206981ac85699",
     "cortex/evaluation/generators.py": "sha256:2b302d0d01b8051eae604dec7214726c53fe6bce7deb90d4e55b5cdcc544c362",
-    "cortex/evaluation/run.py": "sha256:42460d4f95ab8c86f3be6081ba2fc8555c8a319ceebfa2d02b34bd3e88a82cdc",
+    "cortex/evaluation/run.py": "sha256:485b3607fd126fa8507703c92370e75e172c7a6beb2bfff3786ef8be2c905153",
     "cortex/evaluation/scoring.py": "sha256:8cbb90aade8d73da67d3c14d673408edaf45cbc65ddf6ebe7a27bea7ed6610d7",
 }
 ERASED = "_"                     # every name and every constant of a fingerprinted body becomes this one sentinel
@@ -3785,7 +3785,8 @@ def test_a_tests_module_that_runtime_code_imports_is_scanned_as_runtime(tmp_path
     assert sorted(line.split(":")[0] for line in found) == ["tests/greg_fixtures.py", "tests/helpers/deep.py",
                                                             "tests/shared.py"], found
     on_tree = [p.relative_to(ROOT).as_posix() for p in runtime_files() if p.relative_to(ROOT).parts[0] == "tests"]
-    assert on_tree == ["tests/greg_fixtures.py", "tests/unit/__init__.py", "tests/unit/test_greg_oci.py"], on_tree
+    assert on_tree == ["tests/greg_fixtures.py", "tests/signed_checkout.py", "tests/unit/__init__.py",
+                       "tests/unit/test_greg_oci.py"], on_tree     # conftest.py imports signed_checkout
 
 
 # -- MW-C round 8: what the review of ce7fc937 found ---------------------------------------------------------------

@@ -41,7 +41,7 @@ from policy.disclosure import EXTERNAL_CLASSES
 from provenance.ledger import sha256_json
 
 NORMAL, RESTRICTED, RECOVERY, HARD = "normal", "restricted", "recovery", "hard"
-LADDER = {NORMAL: "normal", RESTRICTED: "read_only", RECOVERY: "recovery", HARD: "quarantined"}
+SHUTDOWN_STATE = {NORMAL: "normal", RESTRICTED: "read_only", RECOVERY: "recovery", HARD: "quarantined"}
 CONTAINMENT_ASK = "CONTAINMENT"      # no DECISION answers it (greg/missions.py NOT_ANSWERABLE)
 RESTORE_LIFTS = ("a BODY_RESUME signed by the founder key that names this episode (greg resume --restore <id>), "
                  "once every protected file verifies")
@@ -70,7 +70,7 @@ class Containment:
                 f"until the founder restores it")
 
     def to_dict(self) -> dict:
-        return {"mode": self.mode, "ladder": LADDER[self.mode], "episode": self.episode,
+        return {"mode": self.mode, "ladder": SHUTDOWN_STATE[self.mode], "episode": self.episode,
                 "findings": list(self.findings), "lifted_by": None if self.mode == NORMAL else RESTORE_LIFTS}
 
 

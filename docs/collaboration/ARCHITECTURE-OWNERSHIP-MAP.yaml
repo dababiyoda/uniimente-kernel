@@ -509,9 +509,6 @@ function_owner_records:
       - module: scripts.mind_status
         qualnames: [LABELS]
         why: "the support label of one cognition mechanism"
-      - module: greg.containment
-        qualnames: [LADDER]
-        why: "maps the four containment modes to the shutdown states constitution/shutdown-policy.ucl already defines; it says how far a body may act, not how far a claim reached in reality"
       - module: greg.institution
         qualnames: [SCORING_MODEL]
         why: "a leverage prior that reads reality strings: a consumer, not a ladder"

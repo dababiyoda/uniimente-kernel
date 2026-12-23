@@ -15,6 +15,34 @@
     }
    ]
   },
+  "linux.keyboard": {
+   "consequence_class": "external_contact",
+   "tier": "materially_irreversible",
+   "parties": [
+    "whoever the program in that window acts on or sends to"
+   ],
+   "effects": [
+    {
+     "effect": "The program in that window acts on the input as if a person had given it. It may send, publish, buy, overwrite or delete, and some of that cannot be undone.",
+     "reversibility": "irreversible",
+     "correction": "undo it in that program, where it offers that"
+    }
+   ]
+  },
+  "linux.pointer": {
+   "consequence_class": "external_contact",
+   "tier": "materially_irreversible",
+   "parties": [
+    "whoever the program in that window acts on or sends to"
+   ],
+   "effects": [
+    {
+     "effect": "The program in that window acts on the input as if a person had given it. It may send, publish, buy, overwrite or delete, and some of that cannot be undone.",
+     "reversibility": "irreversible",
+     "correction": "undo it in that program, where it offers that"
+    }
+   ]
+  },
   "market.settle": {
    "consequence_class": "financial",
    "tier": "bounded_recoverable_external",

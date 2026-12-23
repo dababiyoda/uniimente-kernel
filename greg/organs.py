@@ -554,7 +554,7 @@ def seam_executor(*, ledger, signer, seam_key, ttl_seconds: int = SEAM_DECISION_
     decisions. The executor never decides: it refuses (raises) unless the Gate has already claimed the dispatch
     under a witness the Kernel signer verifies and whose payload hash is this proposal's seam payload."""
     from datetime import timedelta
-    from provenance.commit_witness import CommitWitness, sha256_obj
+    from provenance.commit_witness import sha256_obj
     if not isinstance(ttl_seconds, int) or isinstance(ttl_seconds, bool) or not 1 <= ttl_seconds <= 3600:
         raise CapabilityError("ttl_seconds must be an integer in [1, 3600]")
     clock = now or (lambda: datetime.now(timezone.utc))
@@ -571,8 +571,8 @@ def seam_executor(*, ledger, signer, seam_key, ttl_seconds: int = SEAM_DECISION_
         found = [r.payload for r in ledger.by_type("witness") if r.payload.get("witness_id") == claim["witness_id"]]
         if len(found) != 1:
             raise CapabilityError("the Gate's Commit Witness is not on the Kernel ledger")
-        witness = CommitWitness(**found[0])
-        if not signer.verify(witness):
+        witness = signer.open_record(found[0])       # the one reader of retained witnesses, old and new record format
+        if witness is None:
             raise CapabilityError("the Commit Witness does not verify under the Kernel signer")
         if witness.payload_hash != sha256_obj(payload) or witness.grant_id != claim["grant_id"]:
             raise CapabilityError("the Commit Witness does not bind this seam payload and grant")

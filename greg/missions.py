@@ -2586,9 +2586,8 @@ class MissionEngine:
                     return True, f"recovered and eligible again: {fresh[0]}"
                 return False, why
             return ok, why
-        if b["type"] == "no_strategy":           # its one cause (``_observe``): lifted only once that cause is gone
-            sensor = self._unobservable(m)
-            return (False, sensor) if sensor else (True, "every check's sensor is read-only now")
+        if b["type"] == "no_strategy":
+            return self._reevaluate_no_strategy(m)
         if b["type"] == "outage":                # _after_outage re-runs the search when its back-off elapses
             return False, "host outage: the search re-runs after the back-off"
         if b["type"] == "human_work":            # an answer is not the work; only observing the deliverable is
@@ -2596,18 +2595,22 @@ class MissionEngine:
         return False, "unknown blocker"
 
     @staticmethod
-    def _not_read_only(manifest) -> str:
-        return f"sensor {manifest.capability_id} is not read-only"
+    def _unreadable(manifest) -> dict:
+        return {"type": "no_strategy", "why": f"sensor {manifest.capability_id} is not read-only"}
 
-    def _unobservable(self, m: MissionState) -> str | None:
-        """Why this mission cannot be observed: a check whose sensor could change the world, by the rule ``_observe``
-        blocks on. None when every sensor that resolves is read-only. Only a new signed MISSION or another capability
-        changes the answer, so the block stays one retained fact instead of being lifted and raised every tick."""
+    def _reevaluate_no_strategy(self, m: MissionState) -> tuple[bool, str]:
+        """Whether observing now would stop at this same blocker again (it holds, and stays one retained fact) or
+        something changed (it is lifted, and that observation says what the mission waits on now, if anything). Asked
+        of the first check ``_observe`` would stop at, over the sensors resolved now. Records nothing."""
         for check in m.current_checks():
             manifest = self._resolve(check["sensor"])[0]
-            if manifest is not None and manifest.consequence_class != "read_only":
-                return self._not_read_only(manifest)
-        return None
+            if manifest is None:
+                return True, "a capability an earlier check needs is missing"      # _observe reports that one first
+            if manifest.consequence_class != "read_only":
+                if m.blocker == self._unreadable(manifest):
+                    return False, m.blocker["why"]
+                return True, self._unreadable(manifest)["why"]                     # another cause: its own blocker
+        return True, "every check's sensor is read-only now"
 
     def _schedule(self, m: MissionState, now: datetime, seconds: int):
         at = iso(now + timedelta(seconds=seconds))
@@ -2804,7 +2807,10 @@ class MissionEngine:
             return self._after_outage(m, now)
         if m.blocker and m.blocker.get("failing_checks") and not self._blocker_resolved(m)[0]:
             return self._watch_while_blocked(m, now)
-        if m.blocker:
+        # A no_strategy blocker that still holds is kept while the mission observes below, so its readable checks and
+        # any missing capability are still seen; ``_block`` records nothing for a blocker already in place.
+        holds = (m.blocker or {}).get("type") == "no_strategy" and not self._blocker_resolved(m)[0]
+        if m.blocker and not holds:
             resolved, why = self._blocker_resolved(m)
             if not resolved and self._shared_ask_lapsed(m):
                 # the shared ask no longer stands for this mission's need and part of it was never decided: that part
@@ -3236,7 +3242,7 @@ class MissionEngine:
                 self._deficit(m, sensor, now, purpose=f"sensor for {check['check_id']}")
                 return None, None
             if manifest.consequence_class != "read_only":
-                self._block(m, {"type": "no_strategy", "why": self._not_read_only(manifest)})
+                self._block(m, self._unreadable(manifest))
                 return None, None
             # A new observation must not reuse a prior sensor receipt merely
             # because the wall clock repeated its timestamp (clock freeze/NTP).

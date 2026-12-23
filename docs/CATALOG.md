@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 224 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 225 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -188,7 +188,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (74)
+### Deliberation (five lenses, two passes) (75)
 
 | File | Date | Title |
 |---|---|---|
@@ -198,6 +198,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-w2-bounded-retry-20261215.json`](collaboration/deliberation-w2-bounded-retry-20261215.json) | 2026-12-15 | A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted a |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
+| [`collaboration/deliberation-overlooked-20261215.json`](collaboration/deliberation-overlooked-20261215.json) | 2026-12-15 | The compile audits the requirements its own plan set, and names the ones its answer overlooked |
 | [`collaboration/deliberation-intent-opus-absolutum-20261215.json`](collaboration/deliberation-intent-opus-absolutum-20261215.json) | 2026-12-15 | Record the founder directive OPUS MAXIMUS ABSOLUTUM of 2026-12-15 as an intent record, with its full text held until the |
 | [`collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json`](collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json) | 2026-12-15 | A routing outcome is recorded once per execution; a material change supersedes it, wording churn does not |
 | [`collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json`](collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json) | 2026-12-15 | Goal Gravity retention on a GREG body references GREG's one registry, and a later goal's mission executes the retained i |

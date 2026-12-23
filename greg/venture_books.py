@@ -233,3 +233,169 @@ def transfers(journal: Journal) -> list[dict]:
                                  (["quality not held"] if not quality else [])
             out.append(row)
     return out
+
+
+# -- the wedge ladder (directive section 63) ----------------------------------------------------------------------
+
+RUNGS = ("SERVICE", "PROCESS", "PROOF", "TRUST", "DEFAULT", "INFRASTRUCTURE")
+# What the body ledger can show for each rung of section 63's ladder. These are proxies: the ledger proves GREG's
+# own order of events, not a market's behaviour. A rung no ledger record can show is reported as such, never met.
+RUNG_RULES = {
+    "SERVICE": "at least one of the venture's business cases closed N3",
+    "PROCESS": "a procedure taught only by this venture's closed cases was ratified by the founder",
+    "PROOF": "that procedure produced at least two verified runs that closed N3 in this venture, and no run from it "
+             "failed appraisal, was rejected or ended",
+    "TRUST": "a buyer the founder named in one closed case is named in a later closed case: the buyer came back",
+    "DEFAULT": "no ledger record shows outside parties routing their transactions through this venture by default",
+    "INFRASTRUCTURE": "no ledger record shows others building on this venture's process as infrastructure",
+}
+RECORDABLE = ("SERVICE", "PROCESS", "PROOF", "TRUST")
+MIN_PROOF_RUNS = 2
+MIN_TREND_CASES = 4             # two cases a half, or the trend is not stated
+
+
+def _norm_buyer(name) -> str | None:
+    return " ".join(str(name).split()).casefold() if isinstance(name, str) and name.strip() else None
+
+
+def _half_means(values: list) -> tuple:
+    half = len(values) // 2
+    early, late = values[:half], values[-half:]
+    return round(sum(early) / len(early), 4), round(sum(late) / len(late), 4)
+
+
+def friction_trend(cases: list[dict]) -> dict:
+    """Participant friction over a venture's closed cases, in the order they closed: founder interventions and hours
+    to close per case. The earliest half is compared with the latest half; fewer than four cases state no trend.
+    A falling figure is less friction; nothing here says why it fell."""
+    out = {"cases": len(cases)}
+    if len(cases) < MIN_TREND_CASES:
+        out["trend"] = None
+        out["why_not"] = f"{len(cases)} of {MIN_TREND_CASES} closed cases: no trend is stated"
+        return out
+    for field in ("interventions", "hours_to_close"):
+        values = [c.get(field) for c in cases]
+        if any(v is None for v in values):
+            out[field] = {"trend": None, "why_not": "unknown for some case"}
+            continue
+        early, late = _half_means(values)
+        out[field] = {"earliest_half": early, "latest_half": late,
+                      "trend": "falling" if late < early else "rising" if late > early else "flat"}
+    out["trend"] = {f: out[f]["trend"] for f in ("interventions", "hours_to_close")}
+    return out
+
+
+def _next_rung(position: str | None) -> str | None:
+    if position is None:
+        return RUNGS[0]
+    i = RUNGS.index(position)
+    return RUNGS[i + 1] if i + 1 < len(RUNGS) else None
+
+
+def ladder(facts: dict) -> list[dict]:
+    """Each venture's position on SERVICE -> PROCESS -> PROOF -> TRUST -> DEFAULT -> INFRASTRUCTURE from ledger facts.
+
+    ``facts``: venture -> {"cases": [{"mission_id", "buyer", "interventions", "hours_to_close"}] in close order,
+    "procedures": [{"procedure_id", "verified_runs": [mission ids closed N3 here], "quality_failures": int}],
+    "structural_only": [mission ids not at the founder tier]}. The position is the last rung met with every rung
+    below it met; a rung above an unmet one is not reached, whatever its own evidence."""
+    out = []
+    for venture in sorted(facts):
+        f = facts[venture]
+        cases, procedures = f.get("cases", []), f.get("procedures", [])
+        rungs = {}
+        rungs["SERVICE"] = {"met": bool(cases), "evidence": [c["mission_id"] for c in cases]}
+        rungs["PROCESS"] = {"met": bool(procedures), "evidence": [p["procedure_id"] for p in procedures]}
+        proven = [p for p in procedures
+                  if len(p.get("verified_runs", [])) >= MIN_PROOF_RUNS and not p.get("quality_failures")]
+        rungs["PROOF"] = {"met": bool(proven),
+                          "evidence": [f"{p['procedure_id']}: {len(p['verified_runs'])} verified runs" for p in proven]}
+        seen, back = {}, []
+        for c in cases:
+            buyer = _norm_buyer(c.get("buyer"))
+            if buyer is None:
+                continue
+            if buyer in seen:
+                back.append(f"{seen[buyer]} then {c['mission_id']}")
+            else:
+                seen[buyer] = c["mission_id"]
+        rungs["TRUST"] = {"met": bool(back), "evidence": back}
+        for name in RUNGS:
+            rungs.setdefault(name, {"met": False, "evidence": [], "recordable": False})
+            rungs[name].setdefault("recordable", True)
+            rungs[name]["rule"] = RUNG_RULES[name]
+        position = None
+        for name in RUNGS:
+            if not rungs[name]["met"]:
+                break
+            position = name
+        structural = sorted(f.get("structural_only", []))
+        out.append({"venture": venture, "position": position,
+                    "next_rung": _next_rung(position),
+                    "rungs": rungs, "friction": friction_trend(cases),
+                    "evidence_level": "NONE" if not cases else
+                    ("STRUCTURAL_CANDIDATE" if structural else "FOUNDER_TIER"),
+                    **({"not_founder_tier": structural} if structural else {}),
+                    "reality": "proxies from the body ledger; whether the market treats this venture as a default "
+                               "or as infrastructure needs outside parties (S63.A3), not this ledger"})
+    return out
+
+
+def _signed_buyer(spec: dict):
+    """The buyer the founder signed: a business-case template names it in its inputs, a run of a ratified
+    procedure in its slots."""
+    provenance = spec.get("provenance") or {}
+    for part in ("inputs", "slots"):
+        buyer = (provenance.get(part) or {}).get("buyer")
+        if buyer is not None:
+            return buyer
+    return None
+
+
+def _venture_facts(journal: Journal) -> dict:
+    """The ledger facts ``ladder`` reads, per venture."""
+    from greg import sop
+    from greg.path import business_loop_closed
+    specs = {e.payload["mission_id"]: e.payload["spec"] for e in journal.replay("mission.registered")}
+    registered = {e.payload["mission_id"]: e.occurred_at for e in journal.replay("mission.registered")}
+    achieved = {e.payload["mission_id"]: e.occurred_at for e in journal.replay("mission.achieved")}
+    closed = _closed_cases(journal)
+    refused = set((business_loop_closed(journal).get("not_founder_tier") or {}))
+    costs = sop._mission_costs(journal)
+    facts: dict = {}
+    order = sorted(closed, key=lambda m: (achieved.get(m) or "", m))
+    for mid in order:
+        venture = closed[mid][0]
+        if not venture:
+            continue
+        spec = specs.get(mid, {})
+        hours = None
+        if mid in achieved and mid in registered:
+            hours = round(max(0.0, (sop._instant(achieved[mid]) - sop._instant(registered[mid]))
+                              .total_seconds() / 3600), 2)
+        entry = facts.setdefault(venture, {"cases": [], "procedures": [], "structural_only": []})
+        entry["cases"].append({"mission_id": mid,
+                               "buyer": _signed_buyer(spec),
+                               "interventions": sum(costs[mid]["interventions"].values()),
+                               "hours_to_close": hours})
+        if mid in refused:
+            entry["structural_only"].append(mid)
+    for proc in sop.trend(journal)["procedures"]:
+        if proc["state"] != "RATIFIED":
+            continue
+        taught = {specs.get(r["mission_id"], {}).get("venture") for r in proc["baseline"]["missions"]}
+        if len(taught) != 1 or None in taught:
+            continue
+        venture = taught.pop()
+        if venture not in facts:
+            continue
+        runs = [r["mission_id"] for r in proc["sop_runs"]["missions"]
+                if r["mission_id"] in closed and closed[r["mission_id"]][0] == venture]
+        facts[venture]["procedures"].append({"procedure_id": proc["procedure_id"], "verified_runs": runs,
+                                             "quality_failures": len(proc["sop_runs"]["quality_failures"])})
+    return facts
+
+
+def wedge_ladder(journal: Journal) -> list[dict]:
+    """Directive section 63: each venture's place on the wedge ladder and its participant-friction trend."""
+    return ladder(_venture_facts(journal))

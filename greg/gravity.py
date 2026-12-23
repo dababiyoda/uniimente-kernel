@@ -24,10 +24,11 @@ ledger event, executes nothing, contacts no one, spends nothing and creates no a
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
 
 from egregore.contracts import ContractError, SignalEnvelope, digest
 from egregore.leverage import propose_institutional_leverage
-from foundry import lawful_leverage
+from foundry import lawful_leverage, leverage_attack
 from greg import asks
 from greg import path as backcast
 
@@ -35,11 +36,18 @@ SCHEMA = "greg-goal-gravity/0.1"
 DEFAULT_MAX_AGE = 7 * 86400
 MAX_AGE_CEILING = 31_536_000          # the institutional-leverage ranker's own bound (365 days)
 CLOCK_SKEW = timedelta(minutes=5)
-SITUATION_FIELDS = {"situation_id", "goal", "source", "observed_at", "leverage_problem", "max_evidence_age_seconds"}
+MAX_CHANNELS = 8
+MAX_SITUATION_BYTES = 262_144
+SITUATION_FIELDS = {"situation_id", "goal", "source", "observed_at", "leverage_problem", "max_evidence_age_seconds",
+                    "community_channels"}
 
 
 class GravityError(ValueError):
     """A malformed situation, or GREG's own wording failed the ask screen. Nothing is recorded."""
+
+
+def digest_bytes(raw: bytes) -> str:
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
 def _instant(value: str) -> datetime:
@@ -81,6 +89,10 @@ def validate(situation: dict, now: datetime | None = None) -> dict:
     clock = now or _utcnow()
     if observed > clock + CLOCK_SKEW:
         raise GravityError("a situation cannot be observed in the future of the trusted clock")
+    channels = situation.get("community_channels", [])
+    if not isinstance(channels, list) or len(channels) > MAX_CHANNELS or len(set(map(str, channels))) != len(channels) \
+            or not all(isinstance(c, str) and c.strip() for c in channels):
+        raise GravityError(f"situation.community_channels is a list of at most {MAX_CHANNELS} distinct channel names")
     max_age = situation.get("max_evidence_age_seconds", DEFAULT_MAX_AGE)
     if isinstance(max_age, bool) or not isinstance(max_age, (int, float)) or not float(max_age).is_integer() \
             or not 0 < max_age <= MAX_AGE_CEILING:
@@ -310,6 +322,52 @@ def _measured_trust(journal) -> dict:
             "note": "competence and calibration are evidence about methods, never authority"}
 
 
+def _community(journal, channels) -> dict:
+    """What the community said on the channels a situation names, as typed evidence (section 23), or that there is no
+    intake to read. It is shown and counted; by its own rule it changes no route, priority or authority."""
+    if not channels:
+        return {"state": "NOT_ASKED", "channels": []}
+    if journal is None:
+        return {"state": "NO_BODY_LEDGER", "channels": []}
+    from greg import dataplane
+    rows = [dataplane.community_evidence(journal, channel) for channel in channels]
+    return {"state": "READ" if any(r["items"] for r in rows) else "NO_ITEMS", "channels": rows}
+
+
+def _community_counts(community: dict) -> list[dict]:
+    """The part a founder ask may carry: counts only. A stranger's words never enter GREG's question."""
+    return [{"channel": r["channel"], "items": r["items"], "distinct_claims": r["distinct_claims"],
+             "claims_by_kind": {k: len(v["claims"]) for k, v in sorted(r["by_kind"].items())},
+             "suspected_campaigns": len(r["coordination_flags"])} for r in community["channels"] if r["items"]]
+
+
+def _metrics(journal) -> dict:
+    """The Mind's and the body's metrics, each measured by its own owner and never combined (section 27)."""
+    from greg.metrics import vepmc
+    from greg.mission_control import vpl
+    mind, body = vpl(), vepmc(journal) if getattr(journal, "ledger", None) is not None else None
+    return {"mind": {"metric": "VPL (Verified Polyintelligence Lift)", "value": mind["VPL"],
+                     "families": mind["families"], "stale_lifts": len(mind["stale_lifts"])},
+            "body": {"metric": "VEPMC (embodied mission closure)",
+                     "value": body["founder_tier_count"] if body else None,
+                     **({"structural_candidates": body["structural_candidate_count"],
+                         "evidence_level": body["evidence_level"]} if body else {"missing": "no body ledger here"})},
+            "combined": None}
+
+
+def _margins(problem: dict, chosen: dict, candidates: list) -> dict:
+    """How far the selected route, and every eligible route that harms anyone, stays inside each hard harm ceiling:
+    the frontier may be approached, never crossed. Harm stays a vector; no total is computed."""
+    ceiling = lawful_leverage.ceilings(problem)
+
+    def margin(row):
+        return {d: round(ceiling[d] - row["harm_vector"].get(d, 0.0), 6) for d in ceiling}
+    return {"harm_vector": chosen["harm_vector"], "harm_ceiling": ceiling, "harm_margin": margin(chosen),
+            "eligible_routes_with_harm": {r["candidate_id"]: {"harm_vector": r["harm_vector"], "harm_margin": margin(r)}
+                                          for r in candidates if r["eligibility"] == "ELIGIBLE"
+                                          and any(v > 0 for v in r["harm_vector"].values())}}
+
+
 def _immune(journal) -> dict:
     """Section 22 signals the turn should see: decoupling, common causes, fragile capabilities."""
     if journal is None:
@@ -332,6 +390,8 @@ def step(situation: dict, *, journal=None, registry=None, path_data: dict | None
     voi = _voi(report, registry, journal)
     chosen = next(r for r in report["candidates"] if r["candidate_id"] == report["selected"])
     authority = chosen["authority"]["state"]
+    attack = leverage_attack.search(problem)
+    community = _community(journal, situation.get("community_channels", []))
     disposition = {"WITHIN_HELD_AUTHORITY_GATE_REQUIRED": "EXECUTE_THROUGH_GATE",
                    "PREPARABLE_NOW_FOUNDER_DECISION_AT_TRIGGER": "PREPARE",
                    "FOUNDER_DECISION_REQUIRED": "FOUNDER_DECISION",
@@ -339,7 +399,10 @@ def step(situation: dict, *, journal=None, registry=None, path_data: dict | None
                    "NO_AUTHORITY_NEEDED": "HOLD"}[authority]
     ask = None
     if report["decision_brief"]:
-        packet = asks.resource_request(**report["decision_brief"], mission_id=situation["goal"].get("mission_id"))
+        brief = report["decision_brief"]
+        brief = {**brief, "evidence": {**brief["evidence"], "one_false_input_would_change_this": attack["inputs_to_verify"],
+                                       "community": _community_counts(community)}}
+        packet = asks.resource_request(**brief, mission_id=situation["goal"].get("mission_id"))
         asks.validate(packet)
         violations = asks.screen(packet)
         if violations:
@@ -362,6 +425,10 @@ def step(situation: dict, *, journal=None, registry=None, path_data: dict | None
     if top and top != report["selected"]:
         dissent.append(f"the institutional-leverage ranker (mean-based score) ranks {top} first; the Foundry "
                        f"selected {report['selected']} ({report['selection_rule']}); both are kept for the founder")
+    outward = [x for x in attack["exploit_paths"] if x["newly_reaches_outside"]]
+    if outward:
+        dissent.append(f"red team: {len(outward)} single false input(s) would turn this into a route that reaches "
+                       f"outside: {', '.join(sorted({x['input'] for x in outward})[:8])}")
     active = position.get("active") or {}
     result = {
         "schema": SCHEMA, "situation_id": situation["situation_id"], "goal": situation["goal"],
@@ -370,6 +437,7 @@ def step(situation: dict, *, journal=None, registry=None, path_data: dict | None
                      position.get("horizons", {}).get("at_active_node")},
         "metrics_kept_distinct": {"mind": "VPL (Verified Polyintelligence Lift)",
                                   "body": "VEPMC (embodied mission closure)"},
+        "metrics": _metrics(journal), "community": community, "red_team": attack,
         "goals": _goals(journal, situation["goal"].get("mission_id")),
         "sensing": {"source": situation["source"], "observed_at": situation["observed_at"],
                     "trust": "untrusted input evidence; validated, never authority"},
@@ -383,7 +451,7 @@ def step(situation: dict, *, journal=None, registry=None, path_data: dict | None
                      "selection_basis": report["selection_basis"],
                      "selection_basis_note": report["selection_basis_note"],
                      "runner_up": report["runner_up"], "value_tradeoffs": report["value_tradeoffs_for_founder"],
-                     "generated": report["generated"],
+                     "generated": report["generated"], **_margins(problem, chosen, report["candidates"]),
                      "rejected": {r["candidate_id"]: r["reasons"] for r in report["candidates"] if r["reasons"]}},
         "mind": {"value_of_information": voi, "measured_trust": _measured_trust(journal)},
         "immune_signals": _immune(journal),
@@ -396,6 +464,76 @@ def step(situation: dict, *, journal=None, registry=None, path_data: dict | None
     result["receipt_id"] = digest({k: v for k, v in result.items() if k != "receipt_id"})
     return result
 
+
+# -- Goal Gravity inside a signed mission ----------------------------------------------------------
+
+def _raise_ask(journal, ask: dict, problem_id: str) -> dict:
+    """Put one prepared ask on the founder's list, once per state of the evidence. An ask this mission raised on the
+    same problem from older evidence is withdrawn, so the founder is never left answering a superseded question."""
+    message = {k: v for k, v in ask.items() if k not in ("state", "record_with")}
+    base = message["request_id"]
+    message = {**message, "leverage_problem": problem_id, "leverage_ask": base,
+               "request_id": f"{base}-{message['scope_digest'].removeprefix('sha256:')[:12]}"}
+    asked = [e.payload for e in journal.replay("decision.requested")
+             if e.payload.get("leverage_ask") == base and e.payload.get("mission_id") == message["mission_id"]]
+    if not any(p["request_id"] == message["request_id"] for p in asked):
+        asks.record(journal, message)
+    closed = {e.payload["request_id"] for kind in ("decision.answered", "decision.withdrawn")
+              for e in journal.replay(kind)}
+    for old in asked:
+        if old["request_id"] != message["request_id"] and old["request_id"] not in closed:
+            journal.record("decision.withdrawn", {
+                "request_id": old["request_id"], "mission_id": old["mission_id"],
+                "why": f"the evidence changed; the current question is {message['request_id']}"},
+                key=[old["request_id"], "withdrawn"])
+    return {"request_id": message["request_id"], "kind": message["kind"], "state": "RECORDED",
+            "scope_digest": message["scope_digest"]}
+
+
+def turn(params: dict, ctx) -> dict:
+    """``gravity.turn``: one Goal Gravity turn for the signed mission that runs it. Read-only.
+
+    The situation is a file under the mission's read roots: sensed evidence, never authority. The turn always runs
+    under the calling mission's own light cone; a situation naming another mission is refused, because it would borrow
+    that mission's authority. Asks are recorded for the founder only while the Gate is running the turn (it issued a
+    grant); the independent appraiser re-runs the same turn on a read-only ledger and records nothing."""
+    from pathlib import Path
+    import json
+    from greg.capabilities import CapabilityError, _inside
+    if ctx.manifest.capability_id != "gravity.turn" or ctx.target != f"goal:{ctx.mission_id}" or not ctx.mission_id:
+        raise CapabilityError("a Goal Gravity turn targets goal:<the mission that runs it>")
+    if not isinstance(params, dict) or set(params) != {"situation"}:
+        raise CapabilityError("a Goal Gravity turn takes exactly one situation file")
+    if ctx.journal is None:
+        raise CapabilityError("a Goal Gravity turn needs the canonical journal")
+    path = _inside(Path(params["situation"]), ctx.read_roots)
+    if path.stat().st_size > MAX_SITUATION_BYTES:
+        raise CapabilityError(f"the situation is larger than {MAX_SITUATION_BYTES} bytes")
+    raw = path.read_bytes()
+    try:
+        situation = json.loads(raw)
+        goal = situation["goal"]
+        if goal.get("mission_id", ctx.mission_id) != ctx.mission_id:
+            raise GravityError(f"the situation names mission {goal['mission_id']}; a turn runs only under its own")
+        result = step({**situation, "goal": {**goal, "mission_id": ctx.mission_id}}, journal=ctx.journal,
+                      registry=ctx.capability_registry)
+    except (GravityError, lawful_leverage.LeverageRefused, ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise CapabilityError(f"Goal Gravity refused the situation: {exc}") from exc
+    if ctx.grant_id:
+        problem_id = situation["leverage_problem"]["problem_id"]
+        if result["founder_ask"]:
+            result["founder_ask"] = _raise_ask(ctx.journal, result["founder_ask"], problem_id)
+        # a legal question is raised only when the selected route needs one: questions about routes nobody chose stay
+        # prepared in the report and never reach the founder's list
+        selected = f"legal-{problem_id}-{result['leverage']['selected']}"[:96]
+        if result["disposition"] == "LEGAL_REVIEW":
+            result["legal_review_asks"] = [_raise_ask(ctx.journal, a, problem_id) if a["request_id"] == selected else a
+                                           for a in result["legal_review_asks"]]
+        raised = [result["founder_ask"], *result["legal_review_asks"]]
+        result["ledger_writes"] = f"asks only: {sum((a or {}).get('state') == 'RECORDED' for a in raised)}"
+    result["situation_sha256"] = digest_bytes(raw)
+    result["receipt_id"] = digest({k: v for k, v in result.items() if k != "receipt_id"})
+    return result
 
 
 # -- Goal Gravity on the Body path: which signed mission the engine attends to first ---------------

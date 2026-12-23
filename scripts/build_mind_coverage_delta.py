@@ -24,8 +24,9 @@ executor is recomputed from the same map, so its remaining gap is a computed lis
 ``build_exercised`` then carries that record forward to 2026-12-23 without changing it: an INTEGRATED item becomes
 EXERCISED when ``greg_mind_exercise_trace.exercised`` finds its mechanism at work on a receipt retained in the
 committed trace. Every item that stays INTEGRATED has its reason in ``NOT_EXERCISED``; a missing reason is an error.
+``build_gravity`` carries that one forward again, by the same rule, with ``greg_mind_gravity_trace`` and its trace.
 
-Read-only apart from the four record files. Deterministic: the same inputs give byte-identical output.
+Read-only apart from the six record files. Deterministic: the same inputs give byte-identical output.
 """
 from __future__ import annotations
 
@@ -151,6 +152,19 @@ NOT_EXERCISED = {
     "L5.interp.deterrence": "a CI question has no misconduct to deter; a staged case would not be a real use",
     "L5.interp.victim_protection": "a CI question has no affected person; a staged case would not be a real use",
     "L5.interp.collateral_vector": "no request declared harm to anyone, so the vector was empty on every receipt",
+}
+
+OUT_GRAVITY = ROOT / "docs" / "collaboration" / "MIND-COVERAGE-2026-12-23-GRAVITY"
+TRACE_GRAVITY = ROOT / "docs" / "evidence" / "greg-mind-exercise" / "2026-12-23-gravity" / "trace.json"
+# INTEGRATED item -> why neither recorded trace exercised it.
+STILL_NOT_EXERCISED = {
+    "L3.semantic": "needs a language model; none is configured, and choosing or paying for one is the founder's",
+    "L3.human_adjudication": "a question reached the human route and waits; only a qualified person can judge it",
+    "L4.organ_formation": "GREG formed two functions, not an organ; draft #550 proposes an organ from a proven procedure",
+    "L5.new_intelligence": "GREG constructed a solver from a reduction someone wrote; it generated no new intelligence",
+    "L5.antifragility": "needs a real failure, a signed lesson and later improvement of the same capability; a failure "
+                        "staged for the record would not be one",
+    "L5.interp.deterrence": "no real misconduct is in front of GREG; a staged case would not be a real use",
 }
 
 
@@ -371,6 +385,46 @@ def markdown_exercised(record: dict, before: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def build_gravity(before: dict, trace: dict) -> dict:
+    """The exercised record with each remaining INTEGRATED item raised where the second trace's receipts show it."""
+    import greg_mind_gravity_trace as gravity
+    ok, why = gravity.verify(trace)
+    if not ok:
+        raise ValueError(f"the trace does not verify: {why}")
+    shown, moved, stay, counts = gravity.exercised(trace), [], [], {}
+    for layer, L in before["layers"].items():
+        rows = [dict(i) for i in L["items"]]
+        for i in rows:
+            if i["status"] == "INTEGRATED" and i["id"] in shown:
+                i["status"] = "EXERCISED"
+                moved.append({"id": i["id"], "requirement": i["requirement"], "exercised_by": shown[i["id"]]})
+            elif i["status"] == "INTEGRATED":
+                stay.append({"id": i["id"], "requirement": i["requirement"], "why": STILL_NOT_EXERCISED[i["id"]]})
+        counts[layer] = {s: n for s in STATUSES if (n := sum(r["status"] == s for r in rows))}
+    return {"schema": "mind-coverage-delta/3", "date": "2026-12-23",
+            "prior": OUT_EXERCISED.with_suffix(".json").relative_to(ROOT).as_posix(),
+            "trace": TRACE_GRAVITY.relative_to(ROOT).as_posix(), "trace_head": trace["trace_head"],
+            "signer": trace["signer"], "reality": trace["reality"], "counts": counts,
+            "exercised": moved, "still_integrated": stay}
+
+
+def markdown_gravity(record: dict) -> str:
+    out = ["# GREG Mind coverage, second step of 2026-12-23", "",
+           "Successor to [`MIND-COVERAGE-2026-12-23.md`](MIND-COVERAGE-2026-12-23.md), which is unchanged. Built by "
+           "`scripts/build_mind_coverage_delta.py` from that record and "
+           "[a second recorded run](../evidence/greg-mind-exercise/2026-12-23-gravity/README.md). Machine-readable: "
+           "[`MIND-COVERAGE-2026-12-23-GRAVITY.json`](MIND-COVERAGE-2026-12-23-GRAVITY.json).", "",
+           "EXERCISED means used inside a GREG mission with a retained receipt. It says nothing about benefit. The "
+           "missions were signed with a test key on a temporary body: no founder use, VEPMC 0, nothing attached.", "",
+           f"## Moved to EXERCISED ({len(record['exercised'])})", "", "| Item | Requirement | Step | Receipt field |",
+           "|---|---|---|---|"]
+    out += [f"| `{r['id']}` | {r['requirement']} | {r['exercised_by']['step']} | `{r['exercised_by']['path']}` |"
+            for r in record["exercised"]]
+    out += ["", f"## Still INTEGRATED ({len(record['still_integrated'])})", "", "| Item | Requirement | Why |", "|---|---|---|"]
+    out += [f"| `{r['id']}` | {r['requirement']} | {r['why']} |" for r in record["still_integrated"]]
+    return "\n".join(out) + "\n"
+
+
 def main() -> int:
     record = build()
     OUT.with_suffix(".json").write_text(json.dumps(record, indent=1, sort_keys=False) + "\n", encoding="utf-8")
@@ -378,6 +432,10 @@ def main() -> int:
     later = build_exercised(record, json.loads(TRACE.read_text(encoding="utf-8")))
     OUT_EXERCISED.with_suffix(".json").write_text(json.dumps(later, indent=1) + "\n", encoding="utf-8")
     OUT_EXERCISED.with_suffix(".md").write_text(markdown_exercised(later, record), encoding="utf-8")
+    last = build_gravity(later, json.loads(TRACE_GRAVITY.read_text(encoding="utf-8")))
+    OUT_GRAVITY.with_suffix(".json").write_text(json.dumps(last, indent=1) + "\n", encoding="utf-8")
+    OUT_GRAVITY.with_suffix(".md").write_text(markdown_gravity(last), encoding="utf-8")
+    print(f"second trace: {len(last['exercised'])} more exercised; {len(last['still_integrated'])} still INTEGRATED")
     print(f"{len(later['exercised'])} items exercised; {len(later['still_integrated'])} still INTEGRATED")
     print(f"{len(record['changes'])} items moved; still without executor: {record['condition_1_still_without_executor']}")
     return 0

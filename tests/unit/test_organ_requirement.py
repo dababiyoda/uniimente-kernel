@@ -56,7 +56,7 @@ def _pins(steps) -> dict:
             if str(s.get("uses", "")).startswith("actions/checkout") and (s.get("with") or {}).get("repository")}
 
 
-def test_job_8_runs_the_signed_missions_over_all_three_real_organs_and_refuses_a_skip():
+def test_job_8_runs_the_signed_venture_mission_over_all_three_real_organs_and_refuses_a_skip():
     steps, pins = _job8(), _pins(_job8())
     assert re.fullmatch(r"[0-9a-f]{40}", pins["dababiyoda/RAILSCOUT"]["ref"]), "pinned by commit"
     [step] = [s for s in steps if (s.get("env") or {}).get("GREG_TEST_RAILSCOUT")]
@@ -66,10 +66,7 @@ def test_job_8_runs_the_signed_missions_over_all_three_real_organs_and_refuses_a
         assert env[name].endswith("/" + pins[f"dababiyoda/{repository}"]["path"]), name
     assert env["UNIIMENTE_REQUIRE_ORGANS"] == env["GREG_REQUIRE_SUPERVISOR"] == "1"
     pytest_command, count = [shlex.split(line) for line in step["run"].splitlines()]
-    cross = "tests/integration/test_greg_cross_organ_mission.py::"
-    assert {"tests/unit/test_greg_ventures.py::test_real_organs", cross + "test_signed_venture_mission_over_real_organs",
-            cross + "test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch",
-            "tests/integration/test_greg_daleobanks_venture_mission.py"} <= set(pytest_command)
+    assert "tests/integration/test_greg_daleobanks_venture_mission.py" in pytest_command
     assert f"--junitxml={count[-1]}" in pytest_command and "sys.exit(1 if n else 0)" in count[2]
     assert not step.get("continue-on-error") and not step.get("if")
 

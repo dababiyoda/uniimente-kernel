@@ -1,0 +1,274 @@
+{
+ "decision_id": "DELIB-20261215-APPRAISER-BACKOFF",
+ "title": "A hung appraiser no longer holds the Body's main loop (acceptance H.G7 residual)",
+ "problem": "Body._appraise_closure runs the separate appraiser synchronously in the main loop with a 120 s timeout. When it gave no verdict, the same tick went on to the next closure and later ticks retried at once, so one hung appraiser held the loop up to 3 x 120 s per closure and spent all APPRAISAL_ATTEMPTS within seconds; a restart retried immediately.",
+ "founder_intent_refs": [
+  "INTENT-20261013-OPUS-MAXIMUS-MASTER-EXECUTION (acceptance H.G7 residual)",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "docs/FOUNDER_EFFECT_COMPILER.md: 'Heal yourself' compiles to detect degradation, bound it, recover, resume"
+ ],
+ "baseline": "#196 691935aa: greg/body.py retries a no-verdict appraisal on every tick with no delay; up to APPRAISAL_ATTEMPTS (3) runs of up to 120 s each per closure, several closures per tick.",
+ "alternatives": [
+  {
+   "name": "Proposed: per-tick stop plus ledger-read exponential back-off",
+   "description": "After one no-verdict run, end that tick's appraisals; before a retry, wait APPRAISAL_RETRY_SECONDS * 2**(attempt-1) from the recorded mission.appraisal_unavailable time.",
+   "advantages": [
+    "At most one 120 s appraiser run per tick blocks the loop",
+    "The back-off survives a restart because it is read from the ledger",
+    "No new state, thread or record kind; an answering appraiser is not slowed"
+   ],
+   "disadvantages": [
+    "Still synchronous: one tick can block for 120 s",
+    "A retry after a transient failure waits at least 300 s"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "Move appraisal off the main loop (thread or worker)",
+   "description": "Run the appraiser asynchronously and record its verdict when it returns.",
+   "advantages": [
+    "The loop never blocks on the appraiser"
+   ],
+   "disadvantages": [
+    "New concurrency over the ledger writer and the attach-state reads the appraiser depends on",
+    "Contended greg/body.py changes far beyond this residual"
+   ],
+   "revival_evidence": "A measured need for loop latency below 120 s per tick"
+  },
+  {
+   "name": "Shorten the appraiser timeout",
+   "description": "Lower 120 s.",
+   "advantages": [
+    "One-line change"
+   ],
+   "disadvantages": [
+    "A slow but correct appraisal (re-running acceptance) would become a no-verdict",
+    "Does not bound retries per tick"
+   ],
+   "revival_evidence": "Measured appraisal times far below 120 s"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A hung appraiser keeps holding the Body's loop for minutes per tick and spends its attempts within seconds; H.G7's residual stays open.",
+  "advantages": [
+   "No change to contended greg/body.py"
+  ],
+  "disadvantages": [
+   "Missions, heartbeats and founder commands wait behind a hung appraiser",
+   "Attempts are wasted on a fault that a delay would have outlasted"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Bounds a degraded verifier without weakening verification: no closure is certified without a verdict.",
+   "material_concerns": [
+    "The back-off must not let a closure skip appraisal"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_appraisal_loop_bound.py::test_a_retry_waits_its_back_off_and_the_bound_still_holds"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Change confined to _appraise_closure, _close_out and two constants; reads the existing mission.appraisal_unavailable record.",
+   "material_concerns": [
+    "greg/body.py is contended by many open PRs"
+   ],
+   "evidence_refs": [
+    "greg/body.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Attacked with a restart inside the back-off, an unparseable recorded time, two closures in one tick, and three mutants; each caught.",
+   "material_concerns": [
+    "A tick can still block for one full 120 s run"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_appraisal_loop_bound.py",
+    "tests/integration/test_greg_appraiser_kill_process.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "Fewer minutes lost per tick; the back-off is visible in the ledger as recorded attempt times.",
+   "material_concerns": [
+    "Tests that retry quickly must pin the back-off to 0"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_appraiser_attach_state.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "No record format changes; the final no-verdict record after the last attempt is unchanged.",
+   "material_concerns": [
+    "None material"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_appraisal_retry_bound.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "One no-verdict run ends the tick's appraisals",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_appraisal_loop_bound.py::test_one_hung_run_ends_the_ticks_appraisals",
+   "finding": "fails on 691935aa (3 runs in one tick); passes after"
+  },
+  {
+   "claim": "Retries wait their back-off, including across a restart",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_appraisal_loop_bound.py",
+   "finding": "attempts [1,2,3] spent at once and a restart retried immediately on 691935aa; after: one attempt per back-off window"
+  },
+  {
+   "claim": "A real Body process still records verdicts and the final no-verdict after interruption",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_appraiser_kill_process.py",
+   "finding": "12 passed with the clock moved past each back-off"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The existing retry-bound tests already pinned the loop bound",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_appraisal_retry_bound.py",
+   "finding": "they pin the attempt count only; they pass on 691935aa with all attempts spent in one tick"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A hung or crashing appraiser costs the Body's loop at most one bounded run per tick, attempts are spread over time, and nothing is certified without a verdict.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Loop block per tick bounded to one appraiser run",
+    "amplified_value": "Founder commands, heartbeats and other missions keep moving while the verifier is degraded"
+   },
+   {
+    "id": "A2",
+    "statement": "Back-off read from the ledger",
+    "amplified_value": "Restarts cannot be used to burn attempts"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Still synchronous; a tick can block 120 s",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Bound recorded in H.G7; async appraisal remains the stronger option with its revival evidence"
+   },
+   {
+    "id": "D2",
+    "statement": "Transient failures wait at least 300 s to retry",
+    "severity": "low",
+    "response_type": "protective",
+    "redesigned_response": "Appraisal is not on the founder's critical path; the closure is already achieved and only certification waits"
+   }
+  ],
+  "comparisons": {
+   "baseline": "#196 691935aa: greg/body.py retries a no-verdict appraisal on every tick with no delay; up to APPRAISAL_ATTEMPTS (3) runs of up to 120 s each per closure, several closures per tick.",
+   "do_nothing": "A hung appraiser keeps holding the Body's loop for minutes per tick and spends its attempts within seconds; H.G7's residual stays open.",
+   "simplest_viable_alternative": "Shorter timeout: rejected, it turns slow correct appraisals into no-verdicts and does not bound retries.",
+   "strongest_competing_architecture": "Asynchronous appraisal: deferred, new concurrency in contended code.",
+   "reversible_experiment": "This draft; reverted by its commit."
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Shorter appraiser timeout",
+    "rejection_reason": "Converts slow correct appraisals into no-verdicts",
+    "revival_evidence": "Measured appraisal times far below 120 s"
+   },
+   {
+    "name": "Asynchronous appraisal",
+    "rejection_reason": "Concurrency over the ledger writer, beyond this residual",
+    "revival_evidence": "A measured need for sub-120 s tick latency"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attack the strengthened design: restart to reset the back-off; corrupt the recorded time; many closures in one tick; an answering appraiser slowed by the change.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "An unparseable recorded time could wait forever",
+    "strengthening_response": "Unparseable times retry at once (unit test)"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A restart could reset an in-memory back-off",
+    "strengthening_response": "The back-off is read from the ledger record (unit test)"
+   },
+   {
+    "id": "W3",
+    "category": "other",
+    "statement": "The per-tick stop could delay verdicts from a healthy appraiser",
+    "strengthening_response": "The stop triggers only after a no-verdict run (unit test)"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "One bounded run per tick versus three per closure before",
+    "owner": "this workstream",
+    "review_trigger": "a measured need for sub-120 s tick latency"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "Certification only; the mission outcome is unaffected",
+    "owner": "this workstream",
+    "review_trigger": "founder asks for faster recertification"
+   }
+  ],
+  "final_design": "greg/body.py: APPRAISAL_RETRY_SECONDS = 300, _appraisal_retry_due(), a per-tick no-verdict flag set in _appraise_closure and reset in _close_out.",
+  "residual_risks": [
+   {
+    "risk": "A tick can still block for one 120 s appraiser run",
+    "mitigation": "Recorded in H.G7; async appraisal has revival evidence",
+    "owner": "this workstream",
+    "review_trigger": "a measured loop-latency need"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No dissent recorded. Self-review by one session in five lenses, not independent review.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None; no record format changes.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; the appraiser retries every tick again and H.G7's residual reopens"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A closure is certified without an appraiser verdict",
+  "A healthy appraiser's verdicts are delayed",
+  "More than one no-verdict appraiser run blocks a single tick"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
+ "review_trigger": "An independent review of this draft, or a measured need for asynchronous appraisal"
+}

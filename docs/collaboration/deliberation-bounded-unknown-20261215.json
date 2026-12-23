@@ -1,0 +1,250 @@
+{
+  "decision_id": "DELIB-20261215-BOUNDED-UNKNOWN",
+  "title": "A compile request that lacks one input the founder can bound gets a bounded, conditional answer",
+  "problem": "A compile request lacking one input of an attached method abstained with 'the request lacks [x]' and said nothing about whether the answer depends on x (reproduced at df4414ec with cognition.queue_erlang lacking max_wait_probability and cognition.knapsack_bnb lacking capacity).",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 1: \"identify the missing fact that would change the decision ... calculate a range ... or give a conditional recommendation and say what would overturn it\"",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION",
+    "INTENT-0030"
+  ],
+  "baseline": "df4414ec: the missing-information branch of the Competency Compiler abstains; compile requests have no way to declare a range.",
+  "alternatives": [
+    {
+      "name": "Interval arithmetic inside each genome",
+      "description": "Propagate [low, high] through every solver.",
+      "advantages": [
+        "Sound bounds for monotone numeric outputs"
+      ],
+      "disadvantages": [
+        "Touches every genome; discrete decisions (a selection, a team size) are not intervals"
+      ],
+      "revival_evidence": "a genome whose output is a continuous quantity where interior sampling misses a change"
+    },
+    {
+      "name": "Ask the founder for the value (#340's route)",
+      "description": "Keep abstaining and ask the one decision.",
+      "advantages": [
+        "Already built on #340"
+      ],
+      "disadvantages": [
+        "Asks even when the answer does not depend on the value within the founder's range"
+      ],
+      "revival_evidence": "none; the two compose: the bounded answer tells #340 whether the ask is needed"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "Every partly specified request stays a bare abstention.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "Item 1's range and conditional-recommendation clauses stay unbuilt"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "Builds item 1's range, conditional recommendation and 'what would overturn it' clauses on the Mind's one compile path.",
+      "material_concerns": [
+        "The finding must not be read as an answer"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_bounded_unknown.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "One optional key (compile.bounds) and one helper; the runs re-enter the same compile path and share its thinking budget.",
+      "material_concerns": [
+        "No new route, no new authority, no change to requests without bounds"
+      ],
+      "evidence_refs": [
+        "greg/cognition/compiler.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "10 mutants, each caught: ignored bounds, unknown left out, first-not-widest bisection, no exhaustive enumeration, no interior points, runs on an input no method lacks, a bound replacing a stated value, low >= high, an unrecorded budget stop, a stopped run claiming exhaustive coverage.",
+      "material_concerns": [
+        "Between evaluated points a change can be missed"
+      ],
+      "evidence_refs": [
+        "scripts/ci/check_bounded_unknown_mutants.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "At most 8 extra compile runs, each optional on the decision's one budget; a stop is reported, never read as coverage.",
+      "material_concerns": [
+        "Latency of up to 8 runs"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_bounded_unknown.py::test_an_exhausted_budget_is_reported_and_never_read_as_coverage"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "State stays ABSTAIN with result None; the finding says it authorizes nothing and lists what it did not compute.",
+      "material_concerns": [
+        "No new authority"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_bounded_unknown.py::test_a_missing_staffing_target_names_the_values_that_would_overturn_the_answer"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "A staffing request lacking its wait-probability target reports 6 -> 5 -> 4 agents and brackets each change where Erlang C puts it",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_bounded_unknown.py::test_a_missing_staffing_target_names_the_values_that_would_overturn_the_answer",
+      "finding": "fails at df4414ec (bounds refused), passes after; every evaluated point equals a direct compile at that value"
+    },
+    {
+      "claim": "A small integer range is computed whole and its change points are exact",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_bounded_unknown.py::test_a_small_integer_range_is_computed_exhaustively",
+      "finding": "capacity 4..10: changes at 4|5, 6|7, 7|8, 8|9, each side equal to a direct compile"
+    },
+    {
+      "claim": "Requests without bounds are unchanged",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_cortex_seed_ports.py, test_greg_competency_compiler.py, test_cortex_pipeline.py, test_genomes_competitors.py",
+      "finding": "412 passed"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Non-integer ranges are sampled, not proved",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_bounded_unknown.py::test_a_range_the_answer_does_not_depend_on_is_a_conditional_recommendation",
+      "finding": "the finding says 'no other value was computed' and names an uncomputed value as a possible overturn"
+    },
+    {
+      "claim": "One unknown at a time",
+      "tier": "primary_source",
+      "reference": "greg/cognition/compiler.py _check_bounds",
+      "finding": "two bounded inputs are refused; corners of several unknowns are not built"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "A partly specified request returns what the answer is across the founder's range, where it changes, and the one value that would overturn it.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "When the answer does not depend on the missing value within range, the founder need not be asked",
+        "amplified_value": "Fewer founder questions for the same decision quality"
+      },
+      {
+        "id": "A2",
+        "statement": "When it does, the founder is asked one bracketed question (which side of a threshold), not an open one",
+        "amplified_value": "Sharper asks for #340's resolution route"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "A conditional finding could be acted on as an answer",
+        "severity": "high",
+        "response_type": "protective",
+        "redesigned_response": "state stays ABSTAIN, result None, and the finding carries 'authority: none'"
+      },
+      {
+        "id": "D-2",
+        "statement": "Sampling can miss a change between evaluated points",
+        "severity": "medium",
+        "response_type": "evidence",
+        "redesigned_response": "coverage lists the evaluated values; small integer ranges are exhaustive; would_overturn names uncomputed values"
+      }
+    ],
+    "comparisons": {
+      "baseline": "bare abstention",
+      "do_nothing": "the same",
+      "simplest_viable_alternative": "re-run the same compile at values in the range (chosen)",
+      "strongest_competing_architecture": "interval or symbolic propagation through each genome",
+      "reversible_experiment": "revert removes the key; requests with bounds are refused again"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Return ANSWERED when the bounds agree",
+        "rejection_reason": "turns a sampled, conditional finding into an answer the Gate could act on",
+        "revival_evidence": "a founder decision that a declared range is a stated input"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked authority leakage, false coverage under a budget stop, bounds replacing stated values, and malformed ranges.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "A budget stop could leave a partial run reported as exhaustive",
+        "strengthening_response": "exhaustive requires no stop; mutant guards it"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "resolved",
+        "rationale": "ABSTAIN with result None is asserted by the tests",
+        "owner": "GREG cognition maintainers",
+        "review_trigger": "Any change to the compile states"
+      },
+      {
+        "disadvantage_id": "D-2",
+        "outcome": "accepted",
+        "rationale": "Disclosed in coverage and would_overturn; exhaustive for small integer ranges",
+        "owner": "GREG cognition maintainers",
+        "review_trigger": "A genome whose answer changes between sampled points in practice"
+      }
+    ],
+    "final_design": "compile.bounds {name: [low, high]} for the one input the request lacks; at most 8 runs of the same compile path on the decision's budget; exhaustive integer enumeration or bisection of the widest disagreement; a conditional finding with change points, coverage and what would overturn it.",
+    "residual_risks": [
+      {
+        "risk": "Several unknowns at once are refused",
+        "owner": "GREG cognition maintainers",
+        "mitigation": "Named as a later increment; each unknown can be bounded in turn",
+        "review_trigger": "a mission whose request lacks two inputs"
+      },
+      {
+        "risk": "Missions do not yet pass bounds from a founder answer into the compile",
+        "owner": "GREG maintainers",
+        "mitigation": "Next increment: #340's resolution ask carries the bounded finding",
+        "review_trigger": "next item-1 increment"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Additive: compile requests without bounds behave as before. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch; requests carrying bounds are refused again"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A bounded finding reaches the Gate as an answer",
+    "A stopped run reports exhaustive coverage"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

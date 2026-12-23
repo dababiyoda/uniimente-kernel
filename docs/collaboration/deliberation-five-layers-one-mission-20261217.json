@@ -1,0 +1,216 @@
+{
+ "decision_id": "DELIB-20261217-FIVE-LAYERS-ONE-MISSION",
+ "title": "Mind item 3: all five layers on one signed mission",
+ "problem": "Each layer had its own test: formation and recruitment (#477), memory of a formed engine (#482), sensing and the collective on one mission (#486), the collective's choice setting a plan number (#487). No test showed every layer serving the same signed mission, so a defect in a join between them could pass every layer's own test.",
+ "founder_intent_refs": [
+  "founder directive 2026-11-22, Mind item 3: \"Build cheap sensing and control, collective intelligence, specialist reasoning, capability formation and repair, and the intelligence that coordinates them all. Make those layers useful on the same mission.\"",
+  "founder directive 2026-11-22, item 1: \"Ask me when my judgment, authority, or information is actually needed. Ask one precise question, then continue the parts that can move independently.\"",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "INTENT-0030"
+ ],
+ "baseline": "Layers tested side by side; the joins between them are not checked on one mission.",
+ "alternatives": [
+  {
+   "name": "A new end-to-end orchestrator",
+   "description": "A coordinator module that drives every layer for a goal.",
+   "advantages": [
+    "One entry point"
+   ],
+   "disadvantages": [
+    "A second mission engine beside the canonical one; nothing it adds that the signed mission path lacks"
+   ],
+   "revival_evidence": "a mission the canonical path cannot express"
+  },
+  {
+   "name": "Rely on each layer's own test",
+   "description": "No composed test.",
+   "advantages": [
+    "No new code"
+   ],
+   "disadvantages": [
+    "A broken join passes every layer's test"
+   ],
+   "revival_evidence": "composed tests that never catch anything the layer tests miss"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Five layers proven one by one, never together.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Item 3 asks for the layers to be useful on the same mission; that stays unshown"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "One signed mission now uses all five layers: an acquired engine, a sensed number, a collective's choice through the founder's table, a refused route followed by the next competent one, a challenge and an audit of what the plan overlooked.",
+   "material_concerns": [
+    "the case is synthetic"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_five_layers_one_mission.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "No product code changes: the test composes existing mechanisms on the canonical mission path; no new engine, router or ledger.",
+   "material_concerns": [
+    "the test spans five mechanisms, so it breaks when any of them changes"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_five_layers_one_mission.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Four mutants, one per join (next route, challenge, overlooked audit, case table), each make the composed test fail.",
+   "material_concerns": [
+    "attach-retry (#486) is not exercised here: the attaches precede the mission"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_five_layers_one_mission.py",
+    "scripts/ci/check_five_layers_one_mission_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "One CI step; 4 mutants caught; the test runs in about 30 seconds.",
+   "material_concerns": [
+    "an extra slow integration test"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_five_layers_one_mission.py",
+    "scripts/ci/check_five_layers_one_mission_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "No authority created; every attach and the mission are signed with a per-test founder key; the plan stays WORLD_UNVERIFIED.",
+   "material_concerns": [
+    "no real data or outcome"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_five_layers_one_mission.py"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "All five layers serve one signed mission and it closes ACHIEVED",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_mind_five_layers_one_mission.py",
+   "finding": "fails on #477's head 7cad3760 (the plan stays blocked: no admissible strategy, as $cases does not exist); passes on 9b273844 with no product change"
+  },
+  {
+   "claim": "Four join mutants are caught",
+   "tier": "unit_test",
+   "reference": "scripts/ci/check_five_layers_one_mission_mutants.py",
+   "finding": "4/4"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "This adds no new runtime behaviour",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_mind_five_layers_one_mission.py",
+   "finding": "an integration test and its gate only; the capability it shows was built in #477-#487"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Evidence that the five layers compose on one mission, and a gate that catches a broken join.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "A defect in a join between layers now fails CI",
+    "amplified_value": "later changes to any layer are checked against the whole mission"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D-1",
+    "statement": "A composed test is broader and slower than a unit test",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "its assertions name which layer failed, numbered 1 to 5"
+   }
+  ],
+  "comparisons": {
+   "baseline": "layer tests only",
+   "do_nothing": "layer tests only",
+   "simplest_viable_alternative": "one integration test plus join mutants (chosen)",
+   "strongest_competing_architecture": "a dedicated orchestrator",
+   "reversible_experiment": "git revert"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "A new orchestrator",
+    "rejection_reason": "would duplicate the canonical mission path",
+    "revival_evidence": "a goal the mission path cannot express"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked each join: skipping the next route after a refusal, dropping the challenge, dropping the plan's own tail-bound requirement, passing the raw collective choice.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "The test depends on the integer route refusing a fractional bound",
+    "strengthening_response": "accepted: the assertion on routes_tried fails loudly if that changes"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D-1",
+    "outcome": "accepted",
+    "rationale": "about 30 seconds in CI",
+    "owner": "GREG maintainers",
+    "review_trigger": "CI time budget"
+   }
+  ],
+  "final_design": "An integration test on the canonical mission path that runs all five layers on one signed mission, and a mutation gate with one mutant per join.",
+  "residual_risks": [
+   {
+    "risk": "The plan-in-words goal and the shift plan are two missions, joined by the attached engine",
+    "owner": "GREG maintainers",
+    "mitigation": "recorded",
+    "review_trigger": "a single words-to-plan mission that needs sensing"
+   }
+  ],
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "Additive. Merging is the founder's decision.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "git revert the branch"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A producer value reaching a consumer that the founder's table did not state",
+  "A case table setting a protected key"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "Alfonso Lopez",
+ "review_trigger": "Founder review of the draft PR"
+}

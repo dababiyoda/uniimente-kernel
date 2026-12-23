@@ -454,3 +454,14 @@ def detect(repo: Path | str = KERNEL_ROOT, *, journal: Journal | None = None, si
         report["finding"] = ("activity reached " + ", ".join(act["floors_reached"]) + " while no founder-tier outcome "
                              "moved: stop horizontal expansion and converge (directive section 55)")
     return report
+
+
+def brief(journal: Journal, *, repo: Path | str = KERNEL_ROOT, now: datetime | None = None) -> dict:
+    """The verdict over the default window as `greg morning` shows it: what rose, what moved, and what cannot be said."""
+    since, until = window(now=now)
+    full = detect(repo, journal=journal, since=since, until=until)
+    return {"condition": "cathedral", "verdict": full["verdict"], "days": full["window"]["days"],
+            "activity_rose_by": full["activity"].get("floors_reached") or [],
+            "outcomes_moved_by": full["outcomes"].get("moved_by") or [],
+            **{k: full[k] for k in ("finding", "insufficient", "conditional") if k in full},
+            "detail": "greg cathedral --body", "acts": INERT}

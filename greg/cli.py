@@ -1460,13 +1460,15 @@ def main(argv=None) -> int:
             if args.mark_reviewed:  # advancing the review window writes history: the body must be stopped
                 try:
                     with Body(home) as body:
-                        report = morning_report(body.journal, body.engine)
+                        from greg import cathedral
+                        report = morning_report(body.journal, body.engine,
+                                                kill_conditions=[cathedral.brief(body.journal)])
                         mark_reviewed(body.journal, report)
                 except WriterConflict:
                     raise BodyError("the body is running and owns the ledger; read the report without "
                                     "--mark-reviewed, or accept/critique the closure (signed) instead")
             else:
-                report = morning_projection(home)
+                report = morning_projection(home, kill_conditions=True)
             print(json.dumps(report, indent=1, default=str))
         elif args.cmd == "run":
             if args.clear_stop:

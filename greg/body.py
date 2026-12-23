@@ -1563,8 +1563,10 @@ def inbox_digests(layout: "Layout") -> set[str]:
     return out
 
 
-def morning_projection(home: str | Path) -> dict:
-    """The morning report from a read-only view; works while the body runs."""
+def morning_projection(home: str | Path, *, kill_conditions: bool = False) -> dict:
+    """The morning report from a read-only view; works while the body runs. ``kill_conditions`` evaluates the
+    constitution's cathedral condition too: a git read, so `greg morning` asks for it and the polled console does not."""
+    from greg import cathedral
     from types import SimpleNamespace
     from greg.missions import MissionBook
     layout = Layout(home)
@@ -1574,7 +1576,8 @@ def morning_projection(home: str | Path) -> dict:
         heartbeat = None
     with observe(home, actor="spiffe://uniimente.internal/greg/morning-reader") as journal:
         return tribunal.morning_report(journal, SimpleNamespace(book=MissionBook(journal)), heartbeat=heartbeat,
-                                       pending=inbox_digests(layout))
+                                       pending=inbox_digests(layout),
+                                       kill_conditions=[cathedral.brief(journal)] if kill_conditions else None)
 
 
 def _attach_waiting(journal, achieved: set) -> list[dict]:

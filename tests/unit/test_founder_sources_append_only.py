@@ -40,7 +40,7 @@ def _one_source(root: Path) -> Path:
 def test_an_edited_source_is_named(tmp_path):
     root = _copy(tmp_path)
     src = _one_source(root)
-    src.write_bytes(src.read_bytes() + b"\n")
+    src.write_bytes(b"\n" + src.read_bytes())
     found = pin.breaches(root, history=False)
     assert len(found) == 1 and "was edited" in found[0]
     assert src.relative_to(root).as_posix() in found[0]
@@ -84,6 +84,30 @@ def test_the_pin_script_never_rewrites_a_digest(tmp_path):
     assert (root / pin.PIN).read_text(encoding="utf-8") == text
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_lines_added_at_the_end_are_pinned_again_and_the_older_words_stay_held(tmp_path):
+    root = _copy(tmp_path)
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "pin")
+    src = _one_source(root)
+    rel = src.relative_to(root).as_posix()
+    original = src.read_bytes()
+    assert original.endswith(b"\n")
+    src.write_bytes(original + b"\n## Repeated 2026-11-22\n")
+    assert [f for f in pin.breaches(root) if "lines added after" in f and rel in f]
+    assert pin.add_new(root) == [rel]
+    assert pin.breaches(root) == []
+    _git(root, "commit", "-qam", "repeat")
+    # An edit of the older words, repinned by hand, is still caught, and so is taking the added lines back out.
+    for data in (original[1:] + b"\n## Repeated 2026-11-22\n", original):
+        src.write_bytes(data)
+        pins = pin.parse((root / pin.PIN).read_text(encoding="utf-8"))
+        pins[rel] = pin.digest(data)
+        (root / pin.PIN).write_text(pin.render(pins), encoding="utf-8")
+        assert any("digest of " + rel + " changed" in f for f in pin.breaches(root))
+
+
 def test_a_malformed_or_doubled_pin_line_is_refused():
     with pytest.raises(ValueError):
         pin.parse("not-a-digest  docs/intent/sources/x.md\n")
@@ -106,7 +130,7 @@ def test_a_pin_line_removed_or_changed_in_a_later_commit_is_named(tmp_path):
     assert pin.breaches(root) == []
     # Edit a source AND rewrite its pin line to match: the tree check alone passes; history catches it.
     src = _one_source(root)
-    src.write_bytes(src.read_bytes() + b"tampered\n")
+    src.write_bytes(b"tampered\n" + src.read_bytes())
     pins = pin.parse((root / pin.PIN).read_text(encoding="utf-8"))
     rel = src.relative_to(root).as_posix()
     pins[rel] = pin.digest(src.read_bytes())

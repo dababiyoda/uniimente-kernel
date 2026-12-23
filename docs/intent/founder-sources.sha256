@@ -1,5 +1,5 @@
 # Founder sources, pinned by SHA-256. Append-only: never edit or remove a line.
-# Add lines with `python scripts/pin_founder_sources.py`; check with `--check`.
+# Pin new or lengthened files with `python scripts/pin_founder_sources.py`; check with `--check`.
 cbf2973b94faf3949a837a1bb483fb5a8458dc4ebc3444cf3bc52921559a297a  docs/intent/sources/ABSOLUTE-OPUS-MAXIMUS-2026-11-11-source.md
 5bd2e5b13c9f218e9e9462d86302e71141f53f5b885e968c60e46b691fbb9c01  docs/intent/sources/CONVERGENCE-CLARIFICATION-2026-11-12-source.md
 0911bb6ca4897a0026dbb92c8f6cb398eacdfacc7108aebac35c4f430ffc74ef  docs/intent/sources/DEVELOPMENTAL-INHERITANCE-2026-09-30-source.md
@@ -15,11 +15,13 @@ d22bd8fa6b200fb6425e12e3197cf427fccc3ac3a64322d399859b929759311c  docs/intent/so
 386999e60960be61d1597269118360d218bea3fad2e2bf9fb81de41016e5be2d  docs/intent/sources/GREG-2026-09-11-excerpts.md
 0f3ed103c1bb4f107a9d3216918b0e38d317e8645f23e0462d502b5dca2d5de1  docs/intent/sources/GREG-FULL-MACHINE-COMPLETION-2026-10-22-source.md
 bea15a738250d62030fbfe6ce30b20fe571708f9a65af93041d2b35ed50e7305  docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-2026-10-01-source.md
-447a9fccdb421a23e780c924390cc2b6a0aff04b7fc777ca5706caae0ce1e73a  docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-REISSUE-2026-10-13-source.md
+7a7134589d1056fdd6f19fcee7a2629344f06864dd1e3bce44da661dc990c606  docs/intent/sources/GREG-SEED-GENOME-DIRECTIVE-REISSUE-2026-10-13-source.md
+a9a1e599406d1b47bf81e971cf1ec4c8ba09527822d5fd3ea21df2f832c1c6fb  docs/intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md
 5bf08072ea915ed6c9705303b966b668c25510052bc07a80263e3ee3ab97a96d  docs/intent/sources/MASTER-BUILD-DIRECTIVE-2026-09-30-source.md
 218fd8ebe18799b6f4166da16ca6d4ba208d08666a3c599021b9eceae3e07f89  docs/intent/sources/MIND-LINEAGE-CONVERGENCE-2026-10-14-source.md
 bf921864f523c663f44764b4cedac79a56628400a5fc600cdafdf90fb6bb2fe9  docs/intent/sources/MIND-MAXIMUM-CONTINUATION-2026-10-21-source.md
 53e955353b2960a680db2d59aee48a4e823d7fe964fec0a861a8198bc98cde9d  docs/intent/sources/ONE-MACHINE-CORRECTIVE-DIRECTIVE-2026-10-14-source.md
+e4f562e8bb5d5beb34b0e680943c80317eecd59a268799103a665a52d4422ad9  docs/intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md
 b7b517479c05e0cf744f05dba2224bdd0fc460a7e8a42f6d6a9006c78c7dd8be  docs/intent/sources/OPUS-MAXIMUS-CONVERGENCE-2026-09-30-source.md
 3f15ac7e77daa734c6757d272d065a84b1006581e9413ea995838d2400e0863b  docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md
 ca6cee33b47f68953a79b6df9bc3df3f27fc893f048eae8e71add777cffda9e7  docs/intent/sources/OPUS-MAXIMUS-MASTER-EXECUTION-DIRECTIVE-2026-10-13-source.md

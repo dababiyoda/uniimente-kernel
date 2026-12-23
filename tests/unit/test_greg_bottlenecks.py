@@ -186,7 +186,8 @@ def test_the_body_loop_raises_the_ask_on_a_telemetry_turn(tmp_path, monkeypatch)
     clock = Clock(T0 + timedelta(hours=4))
     with Body(home, clock=clock) as b:
         human_wait(b.journal, 2, start=T0)
-    monkeypatch.setattr(Body, "tick", lambda self: {"missions": []})
+    # An awake goal keeps the turn active; a body with nothing live measures nothing (directive section 29).
+    monkeypatch.setattr(Body, "tick", lambda self: {"missions": [], "gravity": {}})
     Body(home, clock=clock).run(tick_seconds=0, max_ticks=1, telemetry_every=2)   # the first active turn
     with Body(home, clock=clock) as b:
         kinds = [e.payload["kind"] for e in b.journal.replay("decision.requested")]

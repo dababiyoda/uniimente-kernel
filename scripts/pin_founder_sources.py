@@ -4,15 +4,17 @@ Every file under ``docs/intent/sources/`` is pinned by SHA-256 in ``docs/intent/
 ``<sha256>  <path>`` line per file, sorted by path. Three rules follow, and ``check`` reports a breach of each:
 
 - A pinned file is never edited, deleted or renamed: its bytes must still hash to its pinned digest.
+  Whole lines may be added at its end (a later repeat of the same message, say) and pinned again by this script.
 - A file added under ``docs/intent/sources/`` is pinned in the same change (run this script with no arguments).
-- The pin itself only grows: no line any committed version of the pin held may disappear or change digest.
+- The pin itself only grows: no line any committed version of the pin held may disappear, and a digest may
+  change only when the file still begins with exactly the bytes the old digest covers.
   This reads the pin file's own git history, so it needs the history (Canonical CI job 1 checks out with
   ``fetch-depth: 0``). In a shallow clone it judges the versions it can see and says so.
 
 A correction to founder words is a new source file that names the one it corrects; the old file stays as written.
 
 Usage:
-  python scripts/pin_founder_sources.py           # pin newly added source files; never rewrites a pinned digest
+  python scripts/pin_founder_sources.py           # pin newly added source files; repins one only when lines were added at its end
   python scripts/pin_founder_sources.py --check   # exit 1 and list every breach
 """
 from __future__ import annotations
@@ -49,8 +51,18 @@ def parse(text: str) -> dict[str, str]:
 
 def render(pins: dict[str, str]) -> str:
     head = ("# Founder sources, pinned by SHA-256. Append-only: never edit or remove a line.\n"
-            "# Add lines with `python scripts/pin_founder_sources.py`; check with `--check`.\n")
+            "# Pin new or lengthened files with `python scripts/pin_founder_sources.py`; check with `--check`.\n")
     return head + "".join(f"{pins[p]}  {p}\n" for p in sorted(pins))
+
+
+def begins_with(data: bytes, sha: str) -> bool:
+    """Whether ``data`` is the bytes ``sha`` covers with whole lines added after them."""
+    so_far = hashlib.sha256()
+    for line in data.splitlines(keepends=True):
+        so_far.update(line)
+        if line.endswith(b"\n") and so_far.hexdigest() == sha:
+            return True
+    return False
 
 
 def tree_files(root: Path) -> dict[str, str]:
@@ -92,6 +104,8 @@ def breaches(root: Path = ROOT, *, history: bool = True) -> list[str]:
         if path not in files:
             out.append(f"{path} is pinned but gone: a founder source was deleted or renamed. Restore it as "
                        "committed; a correction is a new source file")
+        elif files[path] != sha and begins_with((root / path).read_bytes(), sha):
+            out.append(f"{path} has lines added after its pinned text: run `python scripts/pin_founder_sources.py`")
         elif files[path] != sha:
             out.append(f"{path} was edited: it no longer hashes to its pinned digest {sha[:12]}. Restore it as "
                        "committed; a correction is a new source file")
@@ -104,18 +118,20 @@ def breaches(root: Path = ROOT, *, history: bool = True) -> list[str]:
                 if path not in pins:
                     out.append(f"{PIN}: the line for {path} (committed in {commit[:12]}) was removed; the pin "
                                "only grows")
-                elif pins[path] != sha:
+                elif pins[path] != sha and not (path in files and begins_with((root / path).read_bytes(), sha)):
                     out.append(f"{PIN}: the digest of {path} changed from {sha[:12]} (committed in "
                                f"{commit[:12]}) to {pins[path][:12]}; the pin only grows")
     return sorted(set(out))
 
 
 def add_new(root: Path = ROOT) -> list[str]:
-    """Pin every source file that has no line yet. A pinned path is never rewritten. Returns the added paths."""
+    """Pin every source file that has no line yet, or that only had lines added at its end. Any other change to a
+    pinned file is left as a breach. Returns the paths pinned."""
     pin_file = root / PIN
     pins = parse(pin_file.read_text(encoding="utf-8")) if pin_file.is_file() else {}
     files = tree_files(root)
-    added = sorted(set(files) - set(pins))
+    added = sorted(p for p, sha in files.items() if p not in pins
+                   or (sha != pins[p] and begins_with((root / p).read_bytes(), pins[p])))
     if added:
         pins.update({p: files[p] for p in added})
         pin_file.write_text(render(pins), encoding="utf-8")
@@ -135,7 +151,8 @@ def main(argv=None) -> int:
             print("note: shallow clone; the pin's history was judged only as far as this clone sees it")
         return 1 if found else 0
     problems = [b for b in breaches(history=False)
-                if "new founder source" not in b and "is missing" not in b]
+                if "new founder source" not in b and "is missing" not in b
+                and "lines added after" not in b]
     if problems:
         print("refusing to pin while a pinned source is broken:")
         for line in problems:

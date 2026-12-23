@@ -15,7 +15,7 @@ import pytest
 from greg.body import Body, init_body
 from greg.capabilities import BUILTINS
 from tests.browser_requirement import no_browser, playwright_api
-from tests.greg_fixtures import drop, mission, signed
+from tests.greg_fixtures import FakeServer, drop, founder_test, mission, signed
 
 pytest.importorskip("cryptography")
 
@@ -41,11 +41,28 @@ def certificate(tmp_path, name="service.test"):
     return cert_path, key_path
 
 
+def test_closing_a_fake_server_releases_the_thread_that_waits_in_accept():
+    """A thread left asleep on a closed listener's number took the next test's connection: the coding-worker relay
+    test below then failed about once in twenty runs of this file with "Remote end closed connection"."""
+    import time
+    server, ended = FakeServer(), threading.Event()
+
+    def serve():
+        try:
+            server.accept()
+        except OSError:
+            ended.set()
+    threading.Thread(target=serve, daemon=True).start()
+    time.sleep(0.2)                              # let it reach accept()
+    server.close()
+    assert ended.wait(5)
+
+
 def tls_server(cert_path, key_path, page=None):
     page = page if page is not None else {"body": b"hello-from-tls"}
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     context.load_cert_chain(cert_path, key_path)
-    listener = socket.create_server(("127.0.0.1", 0))
+    listener = FakeServer()
 
     def serve():
         while True:
@@ -73,7 +90,7 @@ class Seen(list):
 def fake_proxy(target_port, *, refuse=False, down=None, host="service.test"):
     """A CONNECT proxy that tunnels service.test:443 to the loopback TLS server and records every request head.
     ``down`` is a mutable flag: while ``down["now"]`` is true the upstream is unreachable (the network is lost)."""
-    listener = socket.create_server(("127.0.0.1", 0))
+    listener = FakeServer()
     seen = Seen()
 
     def pump(a, b):
@@ -286,7 +303,7 @@ def github_server(cert_path, key_path):
     """A loopback stand-in for api.github.com: chunked JSON replies, every request head recorded."""
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     context.load_cert_chain(cert_path, key_path)
-    listener = socket.create_server(("127.0.0.1", 0))
+    listener = FakeServer()
     heads = []
     pulls = [{"number": 7, "title": "Confine GitHub reads", "draft": False, "user": {"login": "founder"},
               "created_at": "2026-10-14T09:00:00Z", "updated_at": "2026-10-14T10:00:00Z",
@@ -454,9 +471,7 @@ def test_a_browser_session_drives_pages_behind_the_relay_and_nothing_else_leaves
         from playwright.sync_api import BrowserContext
         monkeypatch.setattr(BrowserContext, "route", lambda self, *a, **k: None)
         monkeypatch.setattr(BrowserContext, "route_web_socket", lambda self, *a, **k: None)
-    hits, raw = [], socket.socket()
-    raw.bind(("127.0.0.1", 0))
-    raw.listen(8)
+    hits, raw = [], FakeServer()
     b = raw.getsockname()[1]
 
     def accept():
@@ -601,6 +616,7 @@ def test_a_coding_worker_reaches_its_provider_only_through_the_relay(tmp_path, m
     monkeypatch.setitem(workers.PROVIDERS, "local-relay-test", provider)
     spec = templates.code_change(repo=str(repo), objective="add sub()", order="relay-worker",
                                  provider="local-relay-test", allowed_paths=["pkg/*", "tests/*"], budget_usd=1.0,
+                                 tests=founder_test(repo),
                                  workspace_root=Layout(home).workspace)
     drop(home, signed(key, body_id, "MISSION", spec))
     try:
@@ -630,7 +646,7 @@ def provider_server(cert_path, key_path, reply):
     seen = []
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     context.load_cert_chain(cert_path, key_path)
-    listener = socket.create_server(("127.0.0.1", 0))
+    listener = FakeServer()
 
     def serve():
         while True:

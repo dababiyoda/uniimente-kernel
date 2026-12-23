@@ -1,0 +1,286 @@
+{
+ "decision_id": "DELIB-20261223-INDEPENDENT-ACCEPTANCE",
+ "title": "A worker's own tests are never the only proof of its change; the founder names the evidence or judges the exact patch (acceptance I.G10)",
+ "problem": "A repository work order that names no founder-frozen test and no held-out cases was ACCEPTED automatically once the worker's own tests passed the evidence-strength check. The appraisal labelled it 'worker-authored tests only; not an independent evaluation' and accepted it anyway. templates.code_change, the plain-words route 'Improve GREG: ...', every team member order and the whole-machine proofs were orders of this kind.",
+ "founder_intent_refs": [
+  "Founder directive of 2026-12-15, section V: worker-authored tests cannot be the sole independent proof (acceptance/missions.json I.G10)",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "docs/FOUNDER_EFFECT_COMPILER.md: independently verify at the strongest available evidence tier"
+ ],
+ "baseline": "#196 integration tip 7342c18f: acceptance_basis is a label only; the verdict is ACCEPTED.",
+ "alternatives": [
+  {
+   "name": "Proposed: refuse at the appraiser, ask one answerable question, and move the default path to founder-named evidence",
+   "description": "worker.appraise returns NEEDS_FOUNDER_DECISION when nothing independent judged a repository change. If that is the only thing missing it names the exact patch; the mission asks WORK_ACCEPTANCE once, and the founder's signed DECISION becomes the next verdict. code_change takes tests or held_out, the planner reads them from the founder's words, and the proofs name a test committed before the order.",
+   "advantages": [
+    "Fail closed, in the one evaluator every consumer already waits on",
+    "An honest route when the founder has no test: judgment, recorded as judgment",
+    "No new authority path: the existing signed DECISION, folded by MissionBook"
+   ],
+   "disadvantages": [
+    "A mission with no named test now waits for the founder",
+    "One more ask kind on the surfaces"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "Refuse at the appraiser and leave the generic NO_STRATEGY ask",
+   "description": "The one-line change alone.",
+   "advantages": [
+    "Smallest change"
+   ],
+   "disadvantages": [
+    "The ask cannot be answered: an approve unblocks the mission, the next appraisal is the same and the mission blocks again",
+    "The worker is booked as ineffective for work nobody found wrong"
+   ],
+   "revival_evidence": "a founder who prefers a new mission to a judgment"
+  },
+  {
+   "name": "Refuse such an order at signing",
+   "description": "WorkOrder.from_params requires tests or held_out.",
+   "advantages": [
+    "No waiting mission is ever created"
+   ],
+   "disadvantages": [
+    "Refuses work whose result the founder is willing to read and judge",
+    "Breaks every signed mission already on a ledger"
+   ],
+   "revival_evidence": "founders never answer the judgment"
+  },
+  {
+   "name": "Have GREG write the independent test with a second model",
+   "description": "A second worker writes the oracle.",
+   "advantages": [
+    "No founder effort"
+   ],
+   "disadvantages": [
+    "The evidence is again machine-authored and correlated; calling it independent would be false"
+   ],
+   "revival_evidence": "measured independence of a second author on held-out defects"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A wrong change whose worker wrote plausible tests closes the mission and writes the review handoff as ACCEPTED.",
+  "advantages": [
+   "No founder attention"
+  ],
+  "disadvantages": [
+   "Contradicts section V",
+   "The whole-machine proofs rest on the worker's own word"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Section V is enforced where acceptance is decided, and the proofs keep closing on evidence the worker did not write.",
+   "material_concerns": [
+    "Founder attention rises when no test is named"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_work_acceptance.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "The verdict stays in worker.appraise; the engine only asks and waits. The evaluator reads the answer through a handle that answers one question about one scope; the separate appraiser folds the ledger itself.",
+   "material_concerns": [
+    "missions.py gains one branch in _pursue"
+   ],
+   "evidence_refs": [
+    "greg/workers.py",
+    "greg/missions.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Attacked with a hand-written answer row, a device key, a rejected answer, a changed patch, a protected change, a day of ticks, a team, and a strategy the world frees while the question is open.",
+   "material_concerns": [
+    "The founder can approve a wrong patch; GREG records whose judgment it was"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_work_acceptance.py",
+    "scripts/ci/check_worker_appraisal_mutants.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "The proposal says before signing that a judgment will be needed and how to avoid it; the ask names the patch file, the files changed and what each answer does.",
+   "material_concerns": [
+    "The founder's test must be committed first"
+   ],
+   "evidence_refs": [
+    "greg/planner.py",
+    "greg/README.md"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "An approve is written into acceptance_basis as the founder's judgment and never as an independent evaluation; an undecided change blames no worker and certifies no failure.",
+   "material_concerns": [
+    "Every key in the tests is a per-test key"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_work_acceptance.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Worker-authored tests alone no longer close a mission; one question about the exact patch does",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_work_acceptance.py",
+   "finding": "one WORK_ACCEPTANCE per patch over a simulated day; approve ends ACHIEVED with the separate appraisal VERIFIED; reject ends in REJECTED and one NO_STRATEGY"
+  },
+  {
+   "claim": "The default path and the proofs close on founder-named evidence",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_one_machine_ten_steps.py",
+   "finding": "held_tests VERIFIED on a test committed before the order; no proof answers the new question"
+  },
+  {
+   "claim": "A body stopped during an appraisal no longer certifies a rejection",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_teams.py",
+   "finding": "found here: the founder's test lengthens an appraisal, so a stop fell inside one and the killed commands were recorded as REJECTED for accepted work; the reading is now transient and unmeasured"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The strength check already refuses vacuous worker tests",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_worker_evidence_strength.py",
+   "finding": "true and kept; it measures whether the tests can tell the change from a corrupted one, not whether the worker understood what was asked"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "No change is accepted on its author's evidence alone, and the founder's cheapest honest route to acceptance is always stated.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The founder's evidence decides",
+    "amplified_value": "The same named test guards the repository after the change lands"
+   },
+   {
+    "id": "A2",
+    "statement": "The judgment is bound to order, base and patch",
+    "amplified_value": "A re-run or a different patch is asked about again"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Missions without a named test wait for the founder",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "The proposal says so before signing and shows the words that avoid it; other missions and other strategies of the same mission go on"
+   },
+   {
+    "id": "D2",
+    "statement": "The founder may approve without reading",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "The basis names the request; nothing is pushed or merged on it"
+   }
+  ],
+  "comparisons": {
+   "baseline": "ACCEPTED on the worker's tests",
+   "do_nothing": "Section V stays unenforced",
+   "simplest_viable_alternative": "The one-line refusal: rejected alone, its ask cannot be answered",
+   "strongest_competing_architecture": "A second model writes the oracle: rejected, not independent as far as anything here has measured",
+   "reversible_experiment": "This draft; reverted by its commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "A second model writes the oracle",
+    "rejection_reason": "Machine-authored evidence labelled independent",
+    "revival_evidence": "measured independence on held-out defects"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attack the strengthened design: who can answer, whether an answer outlives its patch, whether waiting loops or stalls, and whether other refusals can be laundered through the question.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A delegated or later revoked device could stand in for the missing evidence",
+    "strengthening_response": "The kind is in FOUNDER_KEY_ANSWERS: the engine and the fold refuse a device's answer"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A protected surface or an uncovered frozen test could be waved through by the new question",
+    "strengthening_response": "The question exists only when every other check left the verdict ACCEPTED"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "The open question could hold unrelated strategies, or re-run acceptance forever",
+    "strengthening_response": "The mission re-reads the world only when that could free a held strategy; otherwise it waits without a sensor call"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "That wait is what section V asks for",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "founder questions per accepted change stay above one test named in advance"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "The founder is the root authority; the record says it was a judgment",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "an approved patch is later found wrong"
+   }
+  ],
+  "final_design": "greg/workers.py appraise and judgment_scope; greg/missions.py _ask_work_judgment, MissionBook.founder_answer; greg/asks.py WORK_ACCEPTANCE; greg/templates.py code_change(held_out=), one_machine(tests=), frozen_pytest; greg/planner.py _named_evidence.",
+  "residual_risks": [
+   {
+    "risk": "A mission blocked by a protected surface or an uncovered frozen test still has no answer that lifts it",
+    "mitigation": "unchanged: the generic ask names what failed",
+    "owner": "this workstream",
+    "review_trigger": "a founder wants to accept such a change through GREG"
+   },
+   {
+    "risk": "A founder test that is itself weak passes a wrong change",
+    "mitigation": "the worker's own tests must still discriminate and kill mutants",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "a wrong change accepted on a named test"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No dissent recorded. Self-review by one session in five lenses, not independent review.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None. A mission already achieved stays so; an open order with worker-only tests asks its question at its next appraisal.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; recorded WORK_ACCEPTANCE asks stay in the ledger as history"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A change is accepted on worker-authored tests with neither founder-named evidence nor a founder-signed answer about that patch"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
+ "review_trigger": "An independent review of this draft, or the first founder judgment on a real body"
+}

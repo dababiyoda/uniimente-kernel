@@ -2,6 +2,9 @@
 from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
 
+# Python reuses bytecode when a source has the same size and whole-second time: one mutant could run as the last one.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
 ROOT = Path(__file__).resolve().parents[2]
 APPRAISAL = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 FREEZE = "tests/unit/test_greg_worker_containment.py::"
@@ -209,6 +212,44 @@ MUTANTS = [
     ('template timeout not fitted to the lease', 'greg/templates.py',
      '    if timeout_seconds > fits:\n', '    if False:\n',
      'tests/integration/test_greg_lease_governs_worker.py::test_the_code_change_template_fits_its_worker_inside_the_grant'),
+    # Acceptance I.G10: worker-authored tests are never the only proof; the founder's signed answer about the exact
+    # patch is the one thing that stands in for independent evidence.
+    ('worker-authored tests accept alone', 'greg/workers.py',
+     'verdict == "ACCEPTED" and not _independently_judged(held, held_tests):', 'False:',
+     'tests/unit/test_greg_work_acceptance.py::test_a_change_only_its_own_worker_tested_waits_for_one_founder_question'),
+    ("the founder's reject accepts", 'greg/workers.py',
+     'elif judged["answer"] == "reject":', 'elif False:',
+     'tests/unit/test_greg_work_acceptance.py::test_the_founders_signed_reject_ends_it_without_a_loop'),
+    ('the judgment is not bound to the patch', 'greg/workers.py',
+     '                        "patch_sha256": summary.get("patch_sha256")})', '                        "patch_sha256": None})',
+     'tests/unit/test_greg_work_acceptance.py::test_the_judgment_is_bound_to_the_order_and_the_exact_patch'),
+    ('a protected change is offered to the judgment', 'greg/workers.py',
+     'verdict == "ACCEPTED" and not _independently_judged(held, held_tests):', 'verdict != "REJECTED" and not _independently_judged(held, held_tests):',
+     'tests/unit/test_greg_work_acceptance.py::test_a_protected_change_is_not_offered_to_the_judgment'),
+    ('the question becomes a generic strategy ask', 'greg/missions.py',
+     '        if not candidates and unjudged:\n', '        if False:\n',
+     'tests/unit/test_greg_work_acceptance.py::test_a_change_only_its_own_worker_tested_waits_for_one_founder_question'),
+    ("an undecided change is booked as the worker's failure", 'greg/missions.py',
+     'detail = f"sensor inconclusive ({declined}): {detail}"', 'detail = f"{detail}"',
+     'tests/unit/test_greg_work_acceptance.py::test_a_change_only_its_own_worker_tested_waits_for_one_founder_question'),
+    ('work the world frees waits for the judgment', 'greg/missions.py',
+     '"held_by_precondition": waits} if waits else {})})', '"held_by_precondition": waits} if False else {})})',
+     'tests/unit/test_greg_work_acceptance.py::test_a_consumer_runs_only_after_the_judgment_and_unrelated_work_runs_meanwhile'),
+    ('the open question is withdrawn when other work is freed', 'greg/missions.py',
+     ' and not (unheld and m.blocker.get("held_by_precondition")):', ':',
+     'tests/unit/test_greg_work_acceptance.py::test_a_consumer_runs_only_after_the_judgment_and_unrelated_work_runs_meanwhile'),
+    ('a device key judges the change', 'greg/asks.py',
+     '    "WORK_ACCEPTANCE": "only the founder key judges', '    "WORK_ACCEPTANCE_": "only the founder key judges',
+     'tests/unit/test_greg_work_acceptance.py::test_only_a_signed_founder_key_answer_counts'),
+    ('the proposal hides that no independent test is named', 'greg/templates.py',
+     '                        *([] if tests or held_out else [NO_INDEPENDENT_TEST])],', '                        ],',
+     'tests/unit/test_greg_work_acceptance.py::test_plain_words_with_no_test_say_the_change_will_need_the_founders_judgment'),
+    ('a named test is not looked up', 'greg/planner.py',
+     '        if found.returncode or acceptance_oracle', '        if acceptance_oracle',
+     'tests/unit/test_greg_work_acceptance.py::test_evidence_greg_cannot_use_is_one_precise_question_never_an_invented_test'),
+    ('an appraisal the body stopped is certified as a rejection', 'greg/workers.py',
+     'if verdict != "ACCEPTED" and ctx.stop_check is not None and ctx.stop_check():', 'if False:',
+     'tests/unit/test_greg_work_acceptance.py::test_an_appraisal_the_body_stopped_is_no_rejection'),
     # The frozen evaluator (#173 I.G6 and the PR #184 port's review 0afd309): each guard of evaluator_findings/appraise.
     ("evaluator: helper directory of a named test", "greg/workers.py",
      'or any(path.startswith(d + "/") for d in helper_dirs)', "", FROZEN),

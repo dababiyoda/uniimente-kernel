@@ -2859,10 +2859,11 @@
     {
      "id": "G10",
      "gap": "A repository order whose only acceptance is tests the worker wrote (run_changed_tests, no founder-frozen tests or held-out cases) is still ACCEPTED automatically once those tests pass the evidence-strength check (they fail on the base and kill mutants of the change). The appraisal now labels it (acceptance_basis \"worker-authored tests only; not an independent evaluation\"), but the 2026-12-15 directive section V says worker-authored tests cannot be the sole independent proof. The default templates.code_change order is of this kind.",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Make such an order NEEDS_FOUNDER_DECISION in greg.workers.appraise (a one-line change, measured: 13 tests across test_greg_workers, test_greg_worker_evidence_strength, test_greg_teams, test_greg_background_dispatch and test_greg_team_while_genesis_builds then fail, plus the integration proofs that commission code_change missions), and have templates.code_change and those proofs name a founder-frozen test or held-out cases so their missions stay accepted on independent evidence. Sequence it with the integration owner: it changes the whole-machine proofs."
+     "next": "Make such an order NEEDS_FOUNDER_DECISION in greg.workers.appraise (a one-line change, measured: 13 tests across test_greg_workers, test_greg_worker_evidence_strength, test_greg_teams, test_greg_background_dispatch and test_greg_team_while_genesis_builds then fail, plus the integration proofs that commission code_change missions), and have templates.code_change and those proofs name a founder-frozen test or held-out cases so their missions stay accepted on independent evidence. Sequence it with the integration owner: it changes the whole-machine proofs.",
+     "closed_by": "greg/workers.py (appraise, judgment_scope), greg/missions.py (_ask_work_judgment), greg/asks.py (WORK_ACCEPTANCE), greg/planner.py and greg/templates.py. When only tests the worker wrote judged a repository change, appraise returns NEEDS_FOUNDER_DECISION and the mission asks once about that exact patch. Only the founder key counts; approve is recorded as the founder's judgment, never as independent evidence; reject gives REJECTED. A request may name a test already committed in the repository or a held-out cases file, and the proposal says before signing when none is named. Every whole-machine proof now names a founder test committed before the order (tests/integration/test_one_machine.py, test_one_machine_ten_steps.py, test_one_mission_fifteen_steps.py assert held_tests VERIFIED and no founder judgment). Tests: tests/unit/test_greg_work_acceptance.py. SANDBOX, per-test founder keys. Limits: a weak test named by the founder can still pass wrong work; GREG never writes the founder's test for them."
     },
     {
      "id": "G11",
@@ -3444,7 +3445,7 @@
   {
    "id": "L",
    "title": "Whole-machine comprehension",
-   "directive": "From the founder interface, trace a single mission through: Goal \u2192 Mind \u2192 Organs \u2192 Body \u2192 Action \u2192 Evidence \u2192 Outcome \u2192 Learning \u2192 Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
+   "directive": "From the founder interface, trace a single mission through: Goal → Mind → Organs → Body → Action → Evidence → Outcome → Learning → Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
    "requirements": [
     {
      "id": "L1",

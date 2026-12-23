@@ -52,7 +52,7 @@ if not sys.platform.startswith("linux"):
 
 from greg import isolation as landlock, metrics, templates  # noqa: E402
 from greg.body import Layout, observe  # noqa: E402
-from tests.greg_fixtures import make_body  # noqa: E402
+from tests.greg_fixtures import PLAN_NAMED, PLAN_TEST, accepted_on_founder_evidence, founder_test, make_body  # noqa: E402
 from tests.integration.test_greg_mind_constructs_capability import STAFFING  # noqa: E402
 from tests.unit.test_greg_organs import SEED, live_organs, organ_roots  # noqa: E402
 
@@ -67,7 +67,8 @@ def git(repo: Path, *args):
 
 
 def sandbox_repo(root: Path) -> Path:
-    """An expendable repository holding the signed problem; the worker's private clone comes from it."""
+    """An expendable repository holding the signed problem and the founder's own test of the plan; the worker's private
+    clone comes from it."""
     repo = root / "sandbox"
     (repo / "tests").mkdir(parents=True)
     (repo / "problem.json").write_text(json.dumps(STAFFING, indent=1) + "\n")
@@ -76,6 +77,7 @@ def sandbox_repo(root: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "base")
+    founder_test(repo, PLAN_TEST, PLAN_NAMED)
     return repo
 
 
@@ -166,7 +168,8 @@ def test_one_signed_mission_runs_the_whole_machine_across_processes(tmp_path):
     key = tmp_path / "founder.pem"
     log = tmp_path / "body.log"
     spec = templates.one_machine(problem_id="staff-om", data=STAFFING, sandbox_repo=str(repo), organs=organs,
-                                 seed=SEED, provider="local-cli", workspace_root=Layout(home).workspace)
+                                 seed=SEED, provider="local-cli", workspace_root=Layout(home).workspace,
+                                 tests=[templates.frozen_pytest(PLAN_NAMED)])
     mid = spec["mission_id"]
     (tmp_path / "mission.json").write_text(json.dumps(spec))
 
@@ -307,6 +310,9 @@ def test_one_signed_mission_runs_the_whole_machine_across_processes(tmp_path):
                      if second["mission_id"] in [r["mission_id"] for r in e.payload["ranking"]])
         learned = next(r for r in first["ranking"] if r["mission_id"] == second["mission_id"])
         assert learned["reliability"] > 0.5 and first["authority_created"] is False
+
+        assert accepted_on_founder_evidence(r.payload["result"].get("output")
+                                            for r in journal.ledger.by_type("receipt")) == ["record-staff-om"]
 
         # 10. Proof classification: sandbox integration, never VEPMC.
         assert metrics.vepmc(journal)["VEPMC"] == 0

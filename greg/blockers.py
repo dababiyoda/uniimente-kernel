@@ -64,6 +64,7 @@ def _decision(m, b: dict, request: dict, state: str, held: bool) -> dict:
     # A compensation APPROVAL's approve runs the compensation signed with the action, never the action again.
     from greg.console import is_compensation
     on = "to compensate action" if kind == "APPROVAL" and is_compensation(request) else "on action"
+    signer = "your key only" if kind in asks.FOUNDER_KEY_ANSWERS else _signer("DECISION")
     out = {"blocker": f"founder decision: {kind} ask {rid}"
                       + (f" {on} {b['action_id']}" if b.get("action_id") else "")
                       + (f" ({spend})" if request.get("resource") == "spend"
@@ -77,9 +78,10 @@ def _decision(m, b: dict, request: dict, state: str, held: bool) -> dict:
     return {**out,
             "required_evidence": f"your signed DECISION on {rid}, accepted on this body's ledger; the mission book "
                                  "counts no other row as your answer (now: " + state + ")",
-            "required_authority": f"a founder-signed DECISION ({_signer('DECISION')}) answering exactly: "
+            "required_authority": f"a founder-signed DECISION ({signer}) answering exactly: "
                                   + _scope(request) + _covers(request),
-            "next_move": f"answer it: greg decide {rid} approve|reject, or the console or phone"
+            "next_move": f"answer it: greg decide {rid} approve|reject, or the console"
+                         + ("" if kind in asks.FOUNDER_KEY_ANSWERS else " or phone")
                          + (f"; recommended: {request['recommendation']}" if request.get("recommendation") else "")
                          + "; GREG lifts the blocker at the next tick after your answer"
                          + (f"; if you do not answer: {request['consequence_of_no_response']}"

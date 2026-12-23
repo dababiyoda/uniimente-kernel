@@ -12,7 +12,7 @@ from pathlib import Path
 from greg import templates, workers
 from greg import worker_isolation as isolation
 from greg.body import Body, Layout
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import Clock, drop, founder_test, make_body, signed
 from tests.unit.test_greg_workers import GOOD, ScriptedWorker, make_repo
 
 
@@ -53,7 +53,7 @@ def test_supervised_code_change_mission_on_host_without_backend_is_accepted(tmp_
     home, key, body_id, _ = make_body(tmp_path, read_roots=[data], worker_confinement="supervised")
     monkeypatch.setitem(workers.PROVIDERS, "scripted", ScriptedWorker(GOOD))
     spec = templates.code_change(repo=str(repo), objective="add sub()", order="add-sub", provider="scripted",
-                                 allowed_paths=["pkg/*", "tests/*"], budget_usd=1.0,
+                                 allowed_paths=["pkg/*", "tests/*"], budget_usd=1.0, tests=founder_test(repo),
                                  workspace_root=Layout(home).workspace)
     drop(home, signed(key, body_id, "MISSION", spec))
     clock = Clock()

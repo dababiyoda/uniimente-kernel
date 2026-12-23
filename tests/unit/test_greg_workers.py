@@ -15,7 +15,7 @@ import pytest
 from greg import templates, workers
 from greg import worker_isolation as isolation
 from greg.body import Body, Layout
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import Clock, SUB_TEST, drop, founder_test, make_body, signed
 
 
 def _host_envelope() -> str | None:
@@ -98,15 +98,18 @@ GOOD = {"pkg/calc.py": "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n  
         "tests/test_calc.py": "from pkg.calc import sub\n\n\ndef test_sub():\n    assert sub(3, 1) == 2\n"}
 
 
-def run_mission(tmp_path, monkeypatch, edits, *, ticks=6, allowed=("pkg/*", "tests/*"), cost=0.01):
+def run_mission(tmp_path, monkeypatch, edits, *, ticks=6, allowed=("pkg/*", "tests/*"), cost=0.01, frozen=None):
+    """``frozen``: the text of a founder test committed before the order and named by it; None names none."""
     data = tmp_path / "data"
     data.mkdir()
     repo = make_repo(data)
+    tests = founder_test(repo, frozen) if frozen else None
     home, key, body_id, _ = make_body(tmp_path, read_roots=[data])
     worker = ScriptedWorker(edits, cost=cost)
     monkeypatch.setitem(workers.PROVIDERS, "scripted", worker)
     spec = templates.code_change(repo=str(repo), objective="add sub()", order="add-sub", provider="scripted",
-                                 allowed_paths=list(allowed), budget_usd=1.0, workspace_root=Layout(home).workspace)
+                                 allowed_paths=list(allowed), budget_usd=1.0, workspace_root=Layout(home).workspace,
+                                 tests=tests)
     drop(home, signed(key, body_id, "MISSION", spec))
     clock = Clock()
     with Body(home, clock=clock) as body:
@@ -119,7 +122,7 @@ def run_mission(tmp_path, monkeypatch, edits, *, ticks=6, allowed=("pkg/*", "tes
 
 
 def test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_mission_continues(tmp_path, monkeypatch):
-    home, repo, worker, events, observed = run_mission(tmp_path, monkeypatch, GOOD)
+    home, repo, worker, events, observed = run_mission(tmp_path, monkeypatch, GOOD, frozen=SUB_TEST)
     assert worker.calls == 1
     assert "greg.mission.achieved" in events
     accepted = [o for o in observed if o["check_id"] == "work_accepted" and o["passed"]]
@@ -184,7 +187,8 @@ def test_worker_timeout_is_recorded_and_never_accepted(tmp_path, monkeypatch):
 def test_a_change_to_a_protected_surface_is_never_accepted(tmp_path, monkeypatch, protected_path):
     edits = {**GOOD, protected_path: "ALLOW = True\n"}
     _, _, _, events, observed = run_mission(tmp_path, monkeypatch, edits,
-                                         allowed=("pkg/*", "tests/*", "policy/*", "greg/*", "cortex/*"))
+                                         allowed=("pkg/*", "tests/*", "policy/*", "greg/*", "cortex/*"),
+                                         frozen=SUB_TEST)     # so the protected surface alone withholds it
     assert "greg.mission.achieved" not in events
     verdicts = [o for o in observed if o["check_id"] == "work_accepted"]
     assert verdicts and not any(o["passed"] for o in verdicts)
@@ -255,7 +259,7 @@ def test_claude_worker_argv_is_bounded():
 
 @pytest.mark.parametrize("readdress", [False, True])
 def test_appraisal_binds_acceptance_to_the_original_commission(tmp_path, monkeypatch, readdress):
-    home, _, _, _, _ = run_mission(tmp_path, monkeypatch, GOOD)
+    home, _, _, _, _ = run_mission(tmp_path, monkeypatch, GOOD, frozen=SUB_TEST)
     root = Layout(home).workspace / "m_work-add-sub" / "work-orders" / "add-sub"
     evidence_path = root / "evidence.json"
     evidence = json.loads(evidence_path.read_text())

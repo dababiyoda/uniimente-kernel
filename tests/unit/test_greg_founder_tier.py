@@ -117,11 +117,12 @@ def test_n6_and_n7_gates_stay_external_and_every_later_predicate_reports_its_str
         assert "founder tier" in nodes[node]["smallest_next_build"]
     empty = type("J", (), {"replay": lambda self, *a: [], "ledger": type("L", (), {"by_type": lambda s, t: []})()})()
     for name in ("vepmc_at_least_one", "genesis_closure", "business_loop_closed", "sop_compounding",
-                 "organization_beats_simpler", "human_work_shared", "venture_compounding"):
+                 "organization_beats_simpler", "human_work_shared", "venture_compounding", "infrastructure_scaling"):
         result = devpath.PREDICATES[name](empty)
         assert result["met"] is False and result["structurally_met"] is False and result["evidence_level"] == "NONE"
     assert set(devpath.PREDICATES) == {"vepmc_at_least_one", "genesis_closure", "business_loop_closed",
-                                       "sop_compounding", "organization_beats_simpler", "human_work_shared", "venture_compounding"}
+                                       "sop_compounding", "organization_beats_simpler", "human_work_shared", "venture_compounding",
+                                       "infrastructure_scaling"}
     vepmc = metrics.vepmc(empty)
     assert vepmc["VEPMC"] == vepmc["structural_candidate_count"] == vepmc["founder_tier_count"] == 0
     assert vepmc["evidence_level"] == "NONE"

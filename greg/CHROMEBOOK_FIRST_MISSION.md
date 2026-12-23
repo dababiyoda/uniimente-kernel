@@ -545,3 +545,12 @@ It reads this body's own ledger (read-only) and reports each property as PASS or
 that produces it, and keeps a copy in `~/GREG/acceptance/`. It says FOUNDER-DEVICE only when the mission ran on
 your designated first body; a ledger still cannot prove who held the keyboard. Send that file with your
 judgment of the dossier: that is the founder-device evidence nothing in a sandbox can supply.
+
+```bash
+greg acceptance --path              # every node of the path; --node N3 judges only that one
+```
+
+This runs each path node's own exit check on the same ledger and answers ACCEPTED, MET_AHEAD, AWAITING_EXTERNAL,
+REFUSED (with why), NOT_YET (with what is missing) or NO_PREDICATE. A rehearsal body, a key that never attested its
+passphrase, or a body you never designated is refused whatever its missions did. It exits 0 when every node asked
+about is accepted, 1 when something is not there yet and 2 when it refuses.

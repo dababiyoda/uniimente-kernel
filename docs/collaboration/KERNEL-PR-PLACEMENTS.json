@@ -350,6 +350,158 @@
     "developmental_node": "N0 (achieved on the review branch); N2 to N7 machinery; N1 remains the founder's Chromebook run",
     "prerequisites": "founder decisions carried forward: the Gate claim-scan patch and SR002 re-binding; the ledger memory bound; the Chromebook run; a real buyer for N3; PumpStation #16 (security: replayable wallet login on PumpStation main, still open and unmerged on 2026-12-15)"
    }
+  },
+  {
+   "number": 114,
+   "head_sha": "14b44e5128a18bb00e46e5f5132c1e8b29eac7f9",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head 14b44e51 is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: #115 and #119 still use this branch as base (both open, not in the founder's list); the branch is kept. Successor: the #196 integration line.",
+   "intended_effect": "GREG product path on Body 1: one interface, a useful brief mission, building and self-repairing Genesis, any model vendor, power-loss continuity",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "GREG product path on Body 1: one interface, a useful brief mission, building and self-repairing Genesis, any model vendor, power-loss continuity",
+    "useful_mechanisms": "greg/body.py, greg/missions.py, greg/genesis.py, greg/builders.py, greg/models.py, greg/briefs.py, greg/console.py, greg/service.py; all strengthened since (confined egress #169, one-machine trunk #178, Goal Gravity #175, Mind line #181)",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 74 passed, 1 skipped (supervisord) across its 9 surviving test files; the skipped product-path test passed with supervisord on PATH",
+    "negative_evidence": "two of its 11 test files were removed by design: tests/greg_acceptance_driver.py and tests/unit/test_greg_console.py exercised the synthetic egregore.local_console, archived by 9a9191a8 (directive section 76, the supersession recorded on #113/#114 in September)",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
+  },
+  {
+   "number": 118,
+   "head_sha": "7766b0784198d2669a480c8b62f2f50ece7498c6",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head 7766b078 is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: no open PR uses this branch as base. Successor: the #196 integration line.",
+   "intended_effect": "A provider's policy verdict is a refusal, never shopped to another vendor; a bare invalid_prompt is an unconfirmed rejection that may fail over; configured Anthropic price; the served model recorded",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "A provider's policy verdict is a refusal, never shopped to another vendor; a bare invalid_prompt is an unconfirmed rejection that may fail over; configured Anthropic price; the served model recorded",
+    "useful_mechanisms": "greg/models.py (classify, POLICY_CODES, UNCONFIRMED_REJECTION, Refusal, served_model) and greg/planner.py; strengthened by the founder's priced model allowlist and confined provider routes (#169)",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 23 passed; tests/unit/test_greg_routing_integrity_sdk.py had been SKIPPING in CI since the SDKs moved to httpx2 (anthropic>=1.14, openai>=3.31 install httpx2, the test imported httpx). Repointed to httpx2 on the claiming branch: 3 passed through the real SDK clients",
+    "negative_evidence": "the SDK-level evidence was silently not running in CI while the docstring said it did (fixed on this branch); provider-specific semantics of invalid_prompt are still inferred from public incident wording, not a provider contract",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
+  },
+  {
+   "number": 120,
+   "head_sha": "19f59b3c87ad8d005c60aec3a9dd2f138b57e682",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head 19f59b3c is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: no open PR uses this branch as base. Successor: the #196 integration line.",
+   "intended_effect": "One learning substrate: a brief change is kept only if it beats the unchanged brief on at least 3 later founder-labelled briefs; #119 metabolized (evidence lever, typed claims, resource guard, expiry, protected surface, founder revert, regression closure)",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "One learning substrate: a brief change is kept only if it beats the unchanged brief on at least 3 later founder-labelled briefs; #119 metabolized (evidence lever, typed claims, resource guard, expiry, protected surface, founder revert, regression closure)",
+    "useful_mechanisms": "greg/improvement.py, greg/briefs.py, greg/tribunal.py; strengthened by the held-out-independence repair (6bf7687, a955096) and Mission J monitoring (#424, open)",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 49 passed (attacks, learning gate)",
+    "negative_evidence": "learning acts on brief presentation and evidence acquisition only; cross-mission strategy learning (#121's effect) is absent, taken up by claim 7745043358 package B",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
+  },
+  {
+   "number": 122,
+   "head_sha": "3edbcfe32c2bc1192ddf504e79e03ab929fb7c72",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head 3edbcfe3 is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: #125, #128 and #132 use this branch as base; the branch is kept. Successor: the #196 integration line.",
+   "intended_effect": "One GREG frontier of September 27: #114 + #118 + #115's anchor + #120, #119 metabolized; first-mission blockers on a stock Mac closed",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "One GREG frontier of September 27: #114 + #118 + #115's anchor + #120, #119 metabolized; first-mission blockers on a stock Mac closed",
+    "useful_mechanisms": "greg/anchor.py, greg/improvement.py, greg/__main__.py Python>=3.11 guard, greg/briefs.py unreachable-GitHub gap; the frontier role passed to the #196 line",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 113 passed, 6 skipped across its 12 test files; with supervisord on PATH the supervised Body, product-path and VEPMC-path integration tests ran; phone e2e still skips (no Playwright Chromium here)",
+    "negative_evidence": "its September record ONE-GREG-FRONTIER-2026-09-27.md said greg/corrections.py was absent; that name now belongs to a different module (correction note added beside it on this branch)",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
+  },
+  {
+   "number": 125,
+   "head_sha": "e169e57814f2bf09ffde3a53dbeb217973d3eedb",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head e169e578 is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: #126 uses this branch as base; the branch is kept. Successor: the #196 integration line.",
+   "intended_effect": "Founder-designated first body (BODY_DESIGNATE) and the founder_body VEPMC gate in place of macOS; read-only greg doctor --chromebook",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "Founder-designated first body (BODY_DESIGNATE) and the founder_body VEPMC gate in place of macOS; read-only greg doctor --chromebook",
+    "useful_mechanisms": "greg/founder.py BODY_DESIGNATE, greg/body.py, greg/metrics.py founder_body, greg/CHROMEBOOK_FIRST_MISSION.md, greg/chromebook/install.sh; strengthened by the founder tier and the one-command installer",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 17 passed, 3 skipped (supervisord); the skipped VEPMC-path tests ran with supervisord on PATH",
+    "negative_evidence": "no ChromeOS host has run it; the doctor cannot attest the hardware is a Chromebook (its own recorded limit)",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
+  },
+  {
+   "number": 126,
+   "head_sha": "0097eb55a20e885436fd0c2f70ce75ddcbd94144",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head 0097eb55 is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: #127 uses this branch as base; the branch is kept. Successor: the #196 integration line.",
+   "intended_effect": "A reusable GREG procedure (SOP) is promoted only on current, independently appraised mission closures",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "A reusable GREG procedure (SOP) is promoted only on current, independently appraised mission closures",
+    "useful_mechanisms": "greg/sop.py (quality held means every finished SOP run appraised VERIFIED)",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 19 passed (tests/unit/test_greg_platform.py)",
+    "negative_evidence": "none recorded",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
+  },
+  {
+   "number": 127,
+   "head_sha": "0a99a71ec560423d229d6c70b533361756c5d16f",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head 0a99a71e is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: #130 uses this branch as base; the branch is kept. Successor: the #196 integration line.",
+   "intended_effect": "The constitutional DSL refuses a field assigned twice in one block instead of silently keeping the last value",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "The constitutional DSL refuses a field assigned twice in one block instead of silently keeping the last value",
+    "useful_mechanisms": "compiler/ucl_parser.py (duplicate field ... UCLSyntaxError, line 167)",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 18 passed (tests/unit/test_ucl_compiler.py)",
+    "negative_evidence": "none recorded",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
+  },
+  {
+   "number": 128,
+   "head_sha": "03217e41f29423a251fcc60d088fd9dde3136074",
+   "disposition": "HISTORICAL",
+   "closing": true,
+   "basis": "Integration route retired as integrated into the candidate, not failed or abandoned: head 03217e41 is an ancestor of claude/greg-full-machine-completion-whgiee at 6cc647ac (integration PR #196; not main), and its surviving tests pass there. Not merged to main. Dependents: no open PR uses this branch as base. Successor: the #196 integration line.",
+   "intended_effect": "Standing missions appraised per closure; venture.assess whose verdict may not outrun its evidence",
+   "nine": {
+    "founder_intention": "founder directive 'OPUS MAXIMUS ABSOLUTUM' 2026-12-15, section IV: 'Yes. Proceed with preparing the retirement of the obsolete integration routes represented by: #114 #118 #120 #122 #125 #126 #127 #128 ... Where authorized, close fully absorbed PRs as integrated into the canonical candidate, not as failures or abandoned intentions. Do not confuse inclusion in #196 with a merge into main.'",
+    "intended_effect": "Standing missions appraised per closure; venture.assess whose verdict may not outrun its evidence",
+    "useful_mechanisms": "greg/ventures.py, greg/appraisal.py DELIVERING venture.assess, greg/capabilities.py",
+    "evidence": "behaviour re-run on 6cc647ac by session_01JBR3a3EWx4WHPygqRSdcyF, 2026-12-15 (Python 3.13, fresh venv from requirements-dev.txt; supervisord on PATH; organ env set): 31 passed, 5 skipped: 3 need real RailScout and WealthMachine checkouts (this container's RAILSCOUT is a skeleton, acceptance gap G.G6) and 2 need bubblewrap network namespaces (absent here)",
+    "negative_evidence": "the real-organ and confined-worker paths were not re-run in this environment",
+    "remaining_capability_gap": "none of this PR's own scope beyond the negative evidence; VEPMC stays 0 until the founder-device acceptance",
+    "canonical_owner": "the integration line claude/greg-full-machine-completion-whgiee (#196 integrator)",
+    "developmental_node": "N0 to N2 machinery on the line; N1 remains the founder-device run",
+    "prerequisites": "none for closing; branch kept for historical reproducibility"
+   }
   }
  ],
  "branches": "Branches with no open PR are placed under 'branch:<name>'. The default branch (main) is not a lineage and is not placed."

@@ -162,8 +162,7 @@
    "id": "MU-B",
    "title": "Capability readiness ladder `greg capabilities --readiness` (KNOWN .. VERIFIED), values never shown",
    "source": "gap-map review: units the ranked program missed (session 2026-10-30)",
-   "depends_on": [],
-   "closed_by": "branch claude/mu-b-w3-20261216 (draft PR into claude/greg-full-machine-completion-whgiee): greg/capabilities.py computes each capability's KNOWN..VERIFIED rung cumulatively from retained evidence (capability_readiness, readiness_evidence, readiness_summary) and its section-32 governed contract (governed_contract); greg/mission_control.py shows them on the Founder mode view with typed blockers; tests/unit/test_greg_capability_readiness.py, tests/integration/test_greg_mission_control_readiness.py"
+   "depends_on": []
   },
   {
    "id": "MU-D",
@@ -215,8 +214,7 @@
    "id": "S5-A",
    "title": "One disposition index: every material path has exactly one current section-5 disposition",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 5",
-   "depends_on": [],
-   "closed_by": "#461 (branch claude/s5-a-w2-20261215, draft into claude/greg-full-machine-completion-whgiee): the section5_index of docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json translates the metabolism dispositions, the inheritance archives and index-only rows into the section-5 vocabulary, and greg/path.py disposition_index resolves every tracked kernel file and every recorded path to exactly one current disposition; tests/unit/test_section5_disposition_index.py"
+   "depends_on": []
   },
   {
    "id": "S7-A",
@@ -268,15 +266,13 @@
    "id": "S24-A",
    "title": "Embodiment-change detection and re-designation after a body move",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 24 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "branch claude/s24-a-20261215 (draft child of #196): a designation records the embodiment it was signed on (greg/doctor.py embodiment: platform, CPU, device class, salted digest of the host install id); each boot compares (greg/body.py Body._notice_move), records body.moved and one BODY_MOVED founder ask, withdraws it when the body comes back or moves on; only a founder-signed BODY_DESIGNATE naming the move re-designates, and a DECISION cannot; tests/unit/test_greg_body_move.py"
+   "depends_on": []
   },
   {
    "id": "S26-A",
    "title": "Download-and-verify install bundle (PACKAGED tier)",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 26 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "claude/s26-a-w2-20261215 on claude/greg-full-machine-completion-whgiee d824ae52: `install.sh --make-bundle` writes a reproducible bundle of every tracked file with a per-file manifest and its sha256; `install.sh --bundle FILE|https-URL --sha256 HEX`, run from a lone install.sh, refuses a digest mismatch, unsafe members and any file that differs from or is missing in the manifest, then installs from the verified release; `greg bundle verify` re-checks it; tests/integration/test_greg_install_bundle_process.py (a real `greg run` process from the release)"
+   "depends_on": []
   },
   {
    "id": "S26-B",
@@ -284,8 +280,7 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 26 (unnamed there)",
    "depends_on": [
     "S26-A"
-   ],
-   "closed_by": "claude/s26b-setup-journey-20261215 on #196 6cc647ac: `greg setup` reads the eleven section-26 steps from the body's own state (greg/setup_journey.py) and names the command for the next one; tests/unit/test_greg_setup_journey.py walks all eleven, the last two against a real `greg run` process"
+   ]
   },
   {
    "id": "S27-A",
@@ -299,8 +294,7 @@
    "id": "S28-A",
    "title": "Founder alerts: one ledger-derived alert policy delivered to the phone and the local desktop",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 28 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "this change (branch claude/s28-a-w2-20261215): greg/remote.py alerts is the one ledger-derived alert policy; /api/alerts and greg/phone/app.js deliver it to the phone, python -m greg.remote alerts --notify to the local desktop; tests/unit/test_greg_alerts.py"
+   "depends_on": []
   },
   {
    "id": "S28-C",
@@ -329,8 +323,7 @@
    "id": "D31-D",
    "title": "Linux desktop OS-automation route (window list, keyboard and pointer, screenshot, accessibility read)",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 31",
-   "depends_on": [],
-   "closed_by": "branch claude/d31-d-w3-20261216 (draft child of #196): linux.windows, linux.keyboard, linux.pointer, linux.screenshot and linux.accessibility in greg/capabilities.py (system libX11 + XTEST and libatspi through ctypes); tests/integration/test_greg_linux_desktop.py against a real Xvfb and AT-SPI registry"
+   "depends_on": []
   },
   {
    "id": "D34-A",
@@ -350,8 +343,7 @@
    "id": "D36-A",
    "title": "Asymmetrically signed ledger checkpoints with a founder-device countersignature",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 36",
-   "depends_on": [],
-   "note": "Mechanism landed on claude/d36-a-20261215 (greg/anchor.py; tests/unit/test_greg_signed_checkpoints.py, SANDBOX_VERIFIED in-process). Residual: a signing cadence in the body loop and a countersignature intake channel (greg/body.py, greg/cli.py, greg/remote.py)"
+   "depends_on": []
   },
   {
    "id": "S38-A",
@@ -384,23 +376,20 @@
    "id": "S41-A",
    "title": "Multi-person work fabric: roster, role routing, working hours, cross-person dependencies, overdue-blocker detection",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 41 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "claude/s41-a-w2-20261215 on #196 d824ae52: a founder roster on the ledger (greg/missions.py validate_roster, MissionEngine.set_roster) routes every person's step once, by role and working hours, then earliest window and lighter load (route_step); the work.handoff_routed record carries the step's context, its cross-person dependencies with where the earlier person's work sits, and what it unblocks; work_queue puts a handoff in front of its person only in their hours and flags an overdue blocker against a founder threshold; GREG contacts no one; tests/unit/test_greg_work_fabric.py (a real in-process Body)"
+   "depends_on": []
   },
   {
    "id": "S42-A",
    "title": "Community claims become institutional learning only through a tested settlement",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 42 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "#221 (pending intake into #196): community outcome claims in settlement (greg/cognition/settlement.py community_outcome_claims) keep provenance, count one unit per independent source with campaigns capped, never become realizations or move competence, challenge the record with the deciding observation, and enter a source's track record only after an outcome evaluation; tests/unit/test_greg_community_outcome_claims.py (a body run through intake/ included)"
+   "depends_on": []
   },
   {
    "id": "S42-B",
    "title": "Goal Gravity counts community intake by independent sources, not by volume",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 42 (unnamed there)",
    "depends_on": [],
-   "note": "Touches greg/goal_gravity.py: after open PR #209",
-   "closed_by": "#221 (pending intake into #196): goal_gravity.community_intake reports the non-quarantined intake that names a goal, weighed by dataplane.source_weighted_support (one unit per independent source, identical-text campaigns capped), in the goal's evidence view beside the per-signal experiences; tests/unit/test_greg_goal_gravity_community_intake.py (on a body; all 5 fail without the change)"
+   "note": "Touches greg/goal_gravity.py: after open PR #209"
   },
   {
    "id": "S43-A",
@@ -435,8 +424,7 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 46 (unnamed there)",
    "depends_on": [
     "WU-07"
-   ],
-   "closed_by": "claude/s46a-reinvestment-asks-20261215 on #196 d824ae52: greg/reinvestment.py raises one founder REINVESTMENT ask from a venture's signed-waterfall surplus with its effect declared before any answer (metric, baseline measured then, target, date), and evaluates RETAIN/REGRESS from the ledger only after a signed approve and the declared date; tests/unit/test_greg_reinvestment.py"
+   ]
   },
   {
    "id": "S47-B",
@@ -448,15 +436,13 @@
    "id": "S50-A",
    "title": "Qualify a newly selected model route before mission use (MODEL_ROUTE_SET skips qualification)",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 50 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "S50-A draft into #196: a route a founder-signed MODEL_ROUTE_SET names answers a fresh-nonce known-answer probe before its first real prompt, paid from the same call's budget; a pass is recorded (model.route qualified, keyed by route and model) and replayed after a restart, a failure never receives the caller's prompt (greg/models.py ModelRouter, effective_route_config); tests/unit/test_greg_model_qualification.py"
+   "depends_on": []
   },
   {
    "id": "S51-A",
    "title": "Organ consequence seams verify a Kernel gate decision instead of an organ-local approximation",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 51 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "branch claude/s51-a-w3-20261216 (draft PR into claude/greg-full-machine-completion-whgiee): the Kernel ConsequenceGate signs a decision bound to its Commit Witness for one organ effect (greg/organs.py seam_executor) and the organ seam verifies it with the Kernel public key alone (verify_gate_decision); tests/unit/test_organ_gate_decision.py. Organ main-line adoption is S51.A3"
+   "depends_on": []
   },
   {
    "id": "S53-A",
@@ -470,8 +456,7 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 60 (unnamed there)",
    "depends_on": [
     "WU-09"
-   ],
-   "closed_by": "draft PR into #196: greg/bottlenecks.py attributes every mission's waiting on a founder ask to its cause (a person's work, another resource, a decision) and raises HUMAN_BOTTLENECK when a person is the largest cause, with the build option priced from this body's genesis.built history; called on the body's telemetry turn; tests/unit/test_greg_bottlenecks.py. It does not use WU-09 (earned autonomy): attribution reads the asks and their closures only"
+   ]
   },
   {
    "id": "S62-A",
@@ -479,15 +464,13 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 62 (unnamed there)",
    "depends_on": [
     "S60-A"
-   ],
-   "closed_by": "same draft PR: RECURRING_BOTTLENECK when one cause has kept 3 missions waiting, comparing section 62's nine forms in order and recommending the cheapest not yet tried, moving one form on only after an earlier ask closed and the cause recurred on later missions; GREG forms no entity (answer-only record); tests/unit/test_greg_bottlenecks.py"
+   ]
   },
   {
    "id": "S63-A",
    "title": "Per-venture wedge-ladder position and participant-friction trend, derived from the ledger",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 63 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "branch claude/s63-wedge-ladder-20261215 (draft child of #196): greg/venture_books.py wedge_ladder places each venture on SERVICE, PROCESS, PROOF and TRUST from the body ledger (closed N3 cases, a ratified procedure taught by them, its verified runs, a returning buyer), reports DEFAULT and INFRASTRUCTURE as unrecordable, and gives a per-venture participant-friction trend; tests/unit/test_greg_wedge_ladder.py; scripts/ci/check_wedge_ladder_mutants.py"
+   "depends_on": []
   },
   {
    "id": "S65-A",
@@ -511,8 +494,7 @@
    "depends_on": [
     "WU-01",
     "WU-13"
-   ],
-   "closed_by": "branch claude/s73-final-report-20261215 (draft child of #196): `python -m acceptance final-report [--since <ref>] [--outcomes <run>] [--ci <check-runs>]` computes section 73's forty items from the directive map, greg/path.json, the intent, placement and deliberation records, the organ manifests, git, a recorded run and a recorded CI list, and marks each item it cannot compute NOT_RECORDED or PROSE_ONLY (acceptance/final_report.py); tests/unit/test_final_report.py; scripts/ci/check_final_report_mutants.py"
+   ]
   },
   {
    "id": "S15-A",
@@ -520,8 +502,7 @@
    "source": "this map's review (2026-10-30), section 15 (not in the gap map)",
    "depends_on": [
     "WU-01"
-   ],
-   "closed_by": "branch claude/s15-a-w3-20261216: greg/path.py admit_work/admit_all check each proposed work item against the active node read from the same ledger; off it, only one of OFF_NODE_REASONS with its facts checked against the path and evidence refs is admitted, and 'the destination contains it' is refused (DESTINATION_IS_NOT_A_REASON); tests/unit/test_off_node_admission.py. Placements in the inheritance record classify lineages, not work, and are not routed through it"
+   ]
   },
   {
    "id": "S69-A",
@@ -888,18 +869,16 @@
       "greg/path.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_platform.py::test_guardrail_repository_metabolism_is_classified_without_destroying_history",
-      "tests/unit/test_section5_disposition_index.py::test_every_material_path_has_exactly_one_current_section5_disposition",
-      "tests/unit/test_section5_disposition_index.py::test_the_current_disposition_is_the_latest_record_not_the_first",
-      "tests/unit/test_section5_disposition_index.py::test_a_material_path_without_a_disposition_is_refused",
-      "tests/unit/test_section5_disposition_index.py::test_two_current_dispositions_for_one_path_are_refused",
-      "tests/unit/test_section5_disposition_index.py::test_a_stale_or_mistranslated_disposition_is_refused",
-      "tests/unit/test_section5_disposition_index.py::test_archive_is_only_an_archived_placement_and_never_silent",
-      "tests/unit/test_section5_disposition_index.py::test_no_blanket_row_can_account_for_everything"
+      "tests/unit/test_greg_platform.py::test_guardrail_repository_metabolism_is_classified_without_destroying_history"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Dispositions live in several vocabularies and files; no single index gives every material path one disposition",
+      "unit": "S5-A"
+     }
     },
     {
      "id": "S5.A2",
@@ -1450,7 +1429,7 @@
   {
    "n": 15,
    "heading": "BACKCAST FROM WHAT EXISTS",
-   "status": "DONE",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S15.A1",
@@ -1495,17 +1474,11 @@
       "greg/path.json"
      ],
      "evidence": [
-      "tests/unit/test_developmental_inheritance.py::test_an_availability_decision_opens_a_pull_forward_seam_without_changing_the_primary_node",
-      "tests/unit/test_off_node_admission.py::test_off_node_work_is_admitted_for_each_of_the_five_reasons_and_the_primary_node_does_not_move",
-      "tests/unit/test_off_node_admission.py::test_off_node_work_without_one_of_the_five_reasons_is_refused",
-      "tests/unit/test_off_node_admission.py::test_a_named_reason_is_checked_against_the_path_not_trusted",
-      "tests/unit/test_off_node_admission.py::test_malformed_work_is_refused_and_work_on_the_active_node_needs_no_reason",
-      "tests/unit/test_off_node_admission.py::test_a_seam_already_pulled_forward_by_an_open_decision_is_reported_open",
-      "tests/unit/test_off_node_admission.py::test_admission_is_read_only_and_says_it_grants_no_authority"
+      "tests/unit/test_developmental_inheritance.py::test_an_availability_decision_opens_a_pull_forward_seam_without_changing_the_primary_node"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered",
+     "coverage": "partial",
      "lines": [
       "Do not attempt Node 8 because the destination contains Node 8.",
       "* clears the active gate;",
@@ -1513,7 +1486,12 @@
       "* removes a blocker;",
       "* protects validated capability;",
       "* produces decisive evidence."
-     ]
+     ],
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Only a pull-forward seam is admitted by rule; nothing checks other off-node work against the five reasons",
+      "unit": "S15-A"
+     }
     }
    ]
   },
@@ -1591,18 +1569,17 @@
       "greg/builders.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_self_repair.py",
-      "tests/unit/test_greg_failure_corpus.py::test_the_breaking_input_is_kept_by_content_when_the_capability_is_quarantined",
-      "tests/unit/test_greg_failure_corpus.py::test_a_later_reformation_refuses_the_same_bug_after_the_file_changed_and_the_body_restarted",
-      "tests/unit/test_greg_failure_corpus.py::test_installed_software_candidates_are_judged_on_the_kept_inputs_too",
-      "tests/unit/test_greg_failure_corpus.py::test_a_kept_input_binds_only_its_own_function",
-      "tests/unit/test_greg_failure_corpus.py::test_an_input_that_cannot_be_kept_is_recorded_with_the_reason",
-      "tests/unit/test_greg_failure_corpus.py::test_a_kept_input_whose_bytes_were_damaged_is_reported_unavailable_not_silently_dropped"
+      "tests/unit/test_greg_self_repair.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Only the immediate rebuild after a self-repair replays the breaking input; no per-function corpus",
+      "unit": "WU-11"
+     }
     },
     {
      "id": "S17.A2",
@@ -2147,21 +2124,16 @@
       "greg/doctor.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_chromebook_doctor.py",
-      "tests/unit/test_greg_body_move.py::test_a_boot_on_other_hardware_is_detected_and_asks_never_re_designates",
-      "tests/unit/test_greg_body_move.py::test_only_a_founder_signed_designation_naming_the_move_re_designates",
-      "tests/unit/test_greg_body_move.py::test_re_designation_refuses_hardware_the_body_no_longer_runs_on",
-      "tests/unit/test_greg_body_move.py::test_coming_back_withdraws_the_ask_and_a_second_move_asks_again",
-      "tests/unit/test_greg_body_move.py::test_a_device_key_cannot_re_designate",
-      "tests/unit/test_greg_body_move.py::test_a_designation_recorded_before_the_field_compares_only_what_it_named",
-      "tests/unit/test_greg_body_move.py::test_embodiment_reads_the_running_host_and_records_only_a_digest_of_its_id",
-      "tests/unit/test_greg_body_move.py::test_move_ask_meets_the_ask_contract_and_is_not_answerable_by_decision",
-      "tests/unit/test_greg_body_move.py::test_a_power_loss_between_re_designation_and_withdrawal_leaves_no_ask_open",
-      "tests/unit/test_greg_body_move.py::test_a_mac_records_a_digest_of_its_platform_uuid_so_a_mac_to_mac_move_is_noticed"
+      "tests/unit/test_greg_chromebook_doctor.py"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "The doctor probes the host; nothing notices that the body moved",
+      "unit": "S24-A"
+     }
     }
    ]
   },
@@ -2226,7 +2198,7 @@
   {
    "n": 26,
    "heading": "INSTALLABLE PRODUCT EXPERIENCE",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S26.A1",
@@ -2238,13 +2210,17 @@
      ],
      "evidence": [
       "tests/unit/test_greg_chromebook_install.py",
-      "tests/integration/test_greg_chromebook_rehearsal.py",
-      "tests/integration/test_greg_install_bundle_process.py"
+      "tests/integration/test_greg_chromebook_rehearsal.py"
      ],
      "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Install runs from a clone; no download-and-verify bundle (PACKAGED tier)",
+      "unit": "S26-A"
+     }
     },
     {
      "id": "S26.A2",
@@ -2252,21 +2228,21 @@
      "excerpt": "CONFIGURE AUTHORITY / BUDGETS ↓ ACTIVATE ↓ GREG RUNS",
      "owner_paths": [
       "greg/cli.py",
-      "greg/mission_control.py",
-      "greg/setup_journey.py"
+      "greg/mission_control.py"
      ],
      "evidence": [
       "tests/unit/test_greg_models.py",
-      "tests/unit/test_greg_mcp_tools.py",
-      "tests/unit/test_greg_setup_journey.py::test_each_step_turns_done_only_on_its_own_evidence_and_the_next_one_names_its_command",
-      "tests/unit/test_greg_setup_journey.py::test_a_heartbeat_alone_is_not_a_running_greg_and_an_unreadable_vault_is_not_an_account",
-      "tests/unit/test_greg_setup_journey.py::test_a_command_that_was_refused_does_not_count",
-      "tests/unit/test_greg_setup_journey.py::test_greg_setup_prints_the_checklist_and_writes_nothing"
+      "tests/unit/test_greg_mcp_tools.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Each step has its own command; no checklist joins them",
+      "unit": "S26-B"
+     }
     },
     {
      "id": "S26.A3",
@@ -2276,13 +2252,17 @@
       "greg/mission_control.py"
      ],
      "evidence": [
-      "tests/integration/test_greg_mission_control.py",
-      "tests/integration/test_greg_mission_control_readiness.py::test_founder_mode_shows_readiness_computed_from_a_real_body"
+      "tests/integration/test_greg_mission_control.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Mission Control shows five capability classes, not the KNOWN..VERIFIED readiness, and blockers are untyped",
+      "unit": "MU-B"
+     }
     },
     {
      "id": "S26.A4",
@@ -2431,18 +2411,15 @@
       "greg/remote.py",
       "greg/phone/app.js"
      ],
-     "evidence": [
-      "tests/unit/test_greg_alerts.py::test_one_alert_policy_derives_alerts_from_the_record_and_clears_them",
-      "tests/unit/test_greg_alerts.py::test_the_phone_receives_the_same_alerts_over_a_signed_read",
-      "tests/unit/test_greg_alerts.py::test_the_desktop_gets_each_new_alert_once_through_the_platform_notifier",
-      "tests/unit/test_greg_alerts.py::test_without_a_notifier_the_desktop_prints_and_remembers_nothing",
-      "tests/unit/test_greg_alerts.py::test_the_phone_page_shows_the_alerts_and_notifies_each_once"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "note": "One policy (greg/remote.py alerts) derives the alerts from the body's record; the phone reads it over the signed /api/alerts read and raises each new one once as a system notification, and the desktop gets each new one once through notify-send or osascript (python -m greg.remote alerts --notify). Tested with a real Body and ledger in-process, the real desktop process against a notifier on PATH, and the real phone page code in node against a real HTTP server. Not shown: delivery on Alfonso's iPhone in Safari (S28.A7) or a notification seen on his desktop."
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No alert policy or delivery",
+      "unit": "S28-A"
+     }
     },
     {
      "id": "S28.A5",
@@ -2756,21 +2733,15 @@
      "owner_paths": [
       "greg/capabilities.py"
      ],
-     "evidence": [
-      "tests/integration/test_greg_linux_desktop.py::test_linux_route_is_registered_bounded_and_honest_about_availability",
-      "tests/integration/test_greg_linux_desktop.py::test_linux_windows_lists_real_windows_with_title_geometry_and_focus",
-      "tests/integration/test_greg_linux_desktop.py::test_linux_keyboard_types_only_into_the_window_that_holds_the_focus",
-      "tests/integration/test_greg_linux_desktop.py::test_linux_pointer_moves_and_clicks_at_the_named_point_of_the_named_window_only",
-      "tests/integration/test_greg_linux_desktop.py::test_linux_screenshot_writes_a_png_of_the_pixels_the_server_holds",
-      "tests/integration/test_greg_linux_desktop.py::test_linux_accessibility_reads_a_real_gtk_applications_tree",
-      "tests/integration/test_greg_linux_desktop.py::test_desktop_input_runs_only_through_the_gate_under_an_external_contact_grant",
-      "tests/integration/test_greg_linux_desktop.py::test_linux_input_holds_the_server_so_focus_and_stacking_cannot_change_mid_action"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "note": "linux.windows, linux.keyboard, linux.pointer, linux.screenshot (visual) and linux.accessibility, through the system libX11/XTEST and libatspi, run against a real Xvfb X server and, for accessibility, a real GTK 3 application under the at-spi2-core registry; keyboard input reaches the canonical office and Gate only under an external_contact grant and is receipted. Where Xvfb, libXtst, at-spi2-core or GTK 3 is missing the tests skip with the reason, and a skip is not a pass: all eight passed locally on 2026-12-16; CI images without at-spi2-core skip the accessibility node. The founder's own Linux desktop (a window manager, Wayland) is not exercised: under Wayland these X11 routes reach only XWayland windows."
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "macOS-only routes exist; none for Linux",
+      "unit": "D31-D"
+     }
     },
     {
      "id": "S31.A6",
@@ -2815,7 +2786,7 @@
   {
    "n": 32,
    "heading": "CAPABILITY BROKER",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S32.A1",
@@ -2827,14 +2798,16 @@
      ],
      "evidence": [
       "tests/unit/test_greg_capabilities.py::test_manifest_rejects_unbounded_or_mislabelled_capabilities",
-      "tests/unit/test_greg_spiderweb.py",
-      "tests/unit/test_greg_capability_readiness.py::test_every_catalog_capability_exposes_the_governed_contract",
-      "tests/unit/test_greg_capability_readiness.py::test_contract_failure_state_names_quarantine_and_unavailability",
-      "tests/unit/test_greg_capability_readiness.py::test_credential_values_never_enter_the_contract_or_the_ladder"
+      "tests/unit/test_greg_spiderweb.py"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "The manifest has most fields; health, failure state and limitations are not one readable contract",
+      "unit": "MU-B"
+     }
     },
     {
      "id": "S32.A2",
@@ -2844,18 +2817,15 @@
       "greg/capabilities.py",
       "greg/mission_control.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_capability_readiness.py::test_readiness_climbs_one_rung_per_kind_of_evidence",
-      "tests/unit/test_greg_capability_readiness.py::test_a_rung_never_counts_above_a_missing_rung_and_its_evidence_stays_visible",
-      "tests/unit/test_greg_capability_readiness.py::test_grant_needs_attachment_a_signed_cone_and_its_ceiling",
-      "tests/unit/test_greg_capability_readiness.py::test_receipts_and_only_receipts_count_as_exercise",
-      "tests/unit/test_greg_capability_readiness.py::test_quarantine_is_a_typed_blocker_with_its_incident",
-      "tests/unit/test_greg_capability_readiness.py::test_success_is_verified_capabilities_never_a_raw_tool_count",
-      "tests/integration/test_greg_mission_control_readiness.py::test_founder_mode_shows_readiness_computed_from_a_real_body"
-     ],
+     "evidence": [],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No readiness ladder",
+      "unit": "MU-B"
+     }
     }
    ]
   },
@@ -2874,11 +2844,7 @@
      ],
      "evidence": [
       "tests/unit/test_greg_capabilities.py::test_secrets_resolve_only_for_declared_handles",
-      "tests/integration/test_greg_attack_campaign_process.py",
-      "tests/unit/test_greg_vault_absent_from_workers.py::test_script_worker_cannot_reach_the_vault",
-      "tests/unit/test_greg_vault_absent_from_workers.py::test_envelope_routes_cannot_reach_the_vault",
-      "tests/unit/test_greg_vault_absent_from_workers.py::test_supervised_fallback_with_the_landlock_floor_cannot_reach_the_vault",
-      "tests/unit/test_greg_vault_absent_from_workers.py::test_the_probe_finds_the_vault_when_nothing_confines_it"
+      "tests/integration/test_greg_attack_campaign_process.py"
      ],
      "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
@@ -2886,7 +2852,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "A worker on every route GREG launches (script, provider, acceptance, supervised under the Landlock floor) is shown by the worker itself to hold no vault file or value; no such assertion yet for an enrolled node's environment",
+      "reason": "Handles resolve only when declared; no filesystem assertion that a worker or node environment holds no vault file",
       "unit": "MU-C"
      }
     },
@@ -3134,16 +3100,13 @@
       "greg/journal.py",
       "greg/anchor.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_signed_checkpoints.py"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Partial: the body signs its ledger head with its own Ed25519 device key and a founder-delegated device countersigns it, verified in-process against a real ledger with trust only from the verifier's keys (greg/anchor.py sign_checkpoint, countersign_checkpoint, verify_checkpoints). Not yet wired: the body loop signs no checkpoint on a cadence and no CLI or phone channel carries a countersignature in (greg/body.py, greg/cli.py, greg/remote.py)",
+      "reason": "No signed checkpoints",
       "unit": "D36-A"
      }
     },
@@ -3499,18 +3462,15 @@
      "owner_paths": [
       "greg/missions.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_work_fabric.py::test_steps_route_by_role_and_hours_and_the_handoff_carries_context_and_the_cross_person_dependency",
-      "tests/unit/test_greg_work_fabric.py::test_a_step_no_one_on_the_roster_can_do_is_recorded_unrouted_and_the_founders_ask_stands",
-      "tests/unit/test_greg_work_fabric.py::test_without_a_roster_nothing_is_routed_and_the_ask_is_as_before",
-      "tests/unit/test_greg_work_fabric.py::test_routing_prefers_who_works_now_then_the_earliest_window_then_the_lighter_load",
-      "tests/unit/test_greg_work_fabric.py::test_a_roster_that_could_mislead_routing_is_refused",
-      "tests/unit/test_greg_work_fabric.py::test_a_closed_handoff_is_never_put_in_front_of_anyone_and_only_an_observed_deliverable_is_delivered"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "One named person per mission; no roster, hours or cross-person dependencies",
+      "unit": "S41-A"
+     }
     },
     {
      "id": "S41.A3",
@@ -3554,7 +3514,7 @@
   {
    "n": 42,
    "heading": "PUBLIC COMMUNITY FEEDBACK",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S42.A1",
@@ -3566,29 +3526,33 @@
      ],
      "evidence": [
       "tests/unit/test_greg_community_evidence.py",
-      "tests/unit/test_greg_goal_gravity_community_intake.py",
       "mission:I.I4"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Community evidence is weighted per source but Goal Gravity counts intake by volume",
+      "unit": "S42-B"
+     }
     },
     {
      "id": "S42.A2",
      "ask": "Community feedback becomes learning only with provenance, controlled manipulation, known strength and a change that survives testing",
      "excerpt": "Community feedback becomes institutional learning only when:",
      "owner_paths": [
-      "greg/dataplane.py",
-      "greg/cognition/settlement.py"
+      "greg/dataplane.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_community_outcome_claims.py"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No settlement turns community claims into learning",
+      "unit": "S42-A"
+     }
     },
     {
      "id": "S42.A3",
@@ -3627,7 +3591,7 @@
   {
    "n": 43,
    "heading": "END-TO-END BUSINESS OPERATION",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S43.A1",
@@ -3639,8 +3603,7 @@
      ],
      "evidence": [
       "contract:LOOP-BUSINESS",
-      "tests/unit/test_greg_business_case.py",
-      "tests/unit/test_greg_business_whole_loop.py::test_the_whole_loop_closes_on_a_second_iteration_that_met_a_higher_bar"
+      "tests/unit/test_greg_business_case.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
@@ -3648,7 +3611,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-BUSINESS rests on G requirements that are all partial: the whole loop now runs in a real Body (G.G1 closed by tests/integration/test_mission_g_business_loop.py), but intake travels inside the founder's mission, the routed supplier does not make the delivered bytes, one case settles, and intake through the real organs is skipped (G.G6) A separate whole-loop customer case also runs end to end over two iterations, in-process only (#453).",
+      "reason": "LOOP-BUSINESS rests on G requirements that are all partial: the whole loop now runs in a real Body (G.G1 closed by tests/integration/test_mission_g_business_loop.py), but intake travels inside the founder's mission, the routed supplier does not make the delivered bytes, one case settles, and intake through the real organs is skipped (G.G6)",
       "unit": "WU-08"
      }
     },
@@ -3660,14 +3623,15 @@
       "greg/business_loop.py",
       "greg/venture_books.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_case_after_life.py"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED",
-     "note": "WU-07: greg/business_loop.after_life re-reads the statement each closed case's paid check signed and nets refunds, chargebacks and chargebacks won back under the case reference; greg/venture_books.books runs the waterfall on that net. Retention or termination is read from the money: a case reversed in full is TERMINATED and keeps nothing, one with something left is RETAINED wholly or in part; a relationship that ended without money going back keeps its paid revenue. A missing or unreadable statement, a payment that no longer matches exactly once, or a reversal in another currency leaves the case UNDECIDED and its venture with no net revenue or surplus figure. Postings are only as current as Alfonso's latest export."
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No case after-life",
+      "unit": "WU-07"
+     }
     },
     {
      "id": "S43.A3",
@@ -3902,34 +3866,34 @@
      ],
      "evidence": [
       "tests/unit/test_greg_venture_books.py",
-      "tests/unit/test_treasury.py",
-      "tests/unit/test_greg_case_after_life.py"
+      "tests/unit/test_treasury.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "note": "WU-07: the waterfall (capital/treasury.py over capital/allocation-policy.yaml: obligations and reserves, family stability, then reinvestment) now runs on verified revenue net of each case's refunds and chargebacks, and states no surplus while any case's after-life is undecided."
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Revenue is not net of refunds and chargebacks",
+      "unit": "WU-07"
+     }
     },
     {
      "id": "S46.A2",
      "ask": "Surplus funds capability investment only by founder decision, with a pre-declared effect measured afterwards",
      "excerpt": "AUTHORIZED CAPABILITY INVESTMENT ↓ STRONGER INSTITUTION",
      "owner_paths": [
-      "greg/asks.py",
-      "greg/reinvestment.py"
+      "greg/asks.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_reinvestment.py::test_an_approved_investment_is_kept_only_when_its_declared_effect_was_measured",
-      "tests/unit/test_greg_reinvestment.py::test_an_investment_that_missed_its_bar_regresses",
-      "tests/unit/test_greg_reinvestment.py::test_a_rejected_or_unsigned_answer_is_never_evaluated",
-      "tests/unit/test_greg_reinvestment.py::test_an_ask_the_books_cannot_support_is_refused_and_recorded",
-      "tests/unit/test_greg_reinvestment.py::test_no_surplus_while_an_obligation_is_unfunded"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No reinvestment ask",
+      "unit": "S46-A"
+     }
     },
     {
      "id": "S46.A3",
@@ -4106,14 +4070,15 @@
       "greg/compute.py",
       "greg/body.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_node_work.py::test_a_node_is_kept_only_when_its_improvement_is_verified",
-      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "NODE_ENROLL records a node that does no work; no N8 predicate",
+      "unit": "WU-06"
+     }
     },
     {
      "id": "S48.A4",
@@ -4164,16 +4129,16 @@
      "evidence": [
       "tests/unit/test_greg_node_revoke.py::test_node_revoke_is_a_founder_only_command_kind",
       "tests/unit/test_greg_node_revoke.py::test_a_device_key_delegated_every_device_kind_cannot_sign_node_commands",
-      "tests/unit/test_greg_node_revoke.py::test_enrol_revoke_re_enrol_is_allowed",
-      "tests/unit/test_greg_node_work.py::test_a_lease_goes_only_to_an_active_node_inside_its_cone",
-      "tests/unit/test_greg_node_work.py::test_a_forged_misdirected_or_lazy_receipt_is_refused_with_its_reason",
-      "tests/unit/test_greg_node_work.py::test_a_revoked_re_enrolled_or_late_node_cannot_answer_an_old_lease",
-      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified"
+      "tests/unit/test_greg_node_revoke.py::test_enrol_revoke_re_enrol_is_allowed"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "NODE_REVOKE exists: only the founder key enrolls or revokes a node, a revoked node is inactive, and its node_id can be enrolled again. Still open: nothing leases work to a node or verifies anything a node signs, so there are no node-signed receipts and no admission of a node's work inside its cone",
+      "unit": "WU-06"
+     },
      "note": "Corrected 2026-11-11. Of the reason recorded on 2026-10-30 ('No NODE_REVOKE and no node-signed receipts'), the first half described the tree before NODE_REVOKE (WU-06 part a1) and tests/unit/test_greg_node_revoke.py landed on this line; the second half stands (part a2). The canonical-ci.yml step that runs the mutant gate is named for receipts 'admitted only inside the node's cone', which neither the gate nor its test file mentions. Limits: docs/evidence/node-revoke-2026-10-30/README.md."
     },
     {
@@ -4257,18 +4222,21 @@
      "ask": "A newly selected model route is qualified before mission use",
      "excerpt": "* more capable models;",
      "owner_paths": [
-      "greg/models.py",
-      "greg/console.py"
+      "greg/models.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_model_qualification.py",
       "tests/unit/test_greg_models.py",
       "tests/integration/test_greg_vendor_loss.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "MODEL_ROUTE_SET skips qualification, test and evidence",
+      "unit": "S50-A"
+     }
     },
     {
      "id": "S50.A4",
@@ -4310,7 +4278,7 @@
   {
    "n": 51,
    "heading": "REPOSITORY OWNERSHIP",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S51.A1",
@@ -4341,21 +4309,17 @@
       "greg/organs.py"
      ],
      "evidence": [
-      "tests/unit/test_organ_gate_decision.py::test_a_kernel_gate_decision_allows_exactly_its_one_effect_at_the_organ_seam",
-      "tests/unit/test_organ_gate_decision.py::test_the_seam_refuses_any_effect_outside_the_kernel_decision",
-      "tests/unit/test_organ_gate_decision.py::test_an_organ_cannot_mint_or_alter_a_kernel_decision",
-      "tests/unit/test_organ_gate_decision.py::test_a_seam_without_a_spent_set_refuses_rather_than_allowing_replays",
-      "tests/unit/test_organ_gate_decision.py::test_a_decision_never_reaches_an_organ_the_gate_target_does_not_name",
-      "tests/unit/test_organ_gate_decision.py::test_a_decision_is_in_force_only_for_its_bounded_window",
-      "tests/unit/test_organ_gate_decision.py::test_no_decision_exists_without_the_kernel_gate_having_admitted_the_effect",
-      "tests/unit/test_organ_gate_decision.py::test_a_witness_under_another_kernel_signer_is_not_attested",
-      "tests/unit/test_organ_gate_decision.py::test_the_seam_keeps_no_competing_plane",
+      "mission:E.R5",
       "tests/unit/test_repair_adapters.py"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered",
-     "note": "S51-A: the Kernel's own ConsequenceGate signs, through its executor (greg.organs.seam_executor), an Ed25519 decision bound to its Commit Witness for one exact organ effect, and the organ seam's check (greg.organs.verify_gate_decision) allows that effect only on such a decision, with the Kernel's public key alone and no organ-local grant. mission:E.R5 is no longer cited: its partial coverage is its run-time clause (that a cross-organ mission's Body ledger is the only grant and receipt chain), which this ask does not state. Adoption of the check at DALEOBANKS services/publish_authority.py on the organ's main line, with a boundary pin that ships it, is S51.A3 and stays open."
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Organ seams decide on organ-local approximations; they do not verify a Kernel gate decision",
+      "unit": "S51-A"
+     }
     },
     {
      "id": "S51.A3",
@@ -4391,18 +4355,17 @@
      "evidence": [
       "tests/unit/test_canonical_owner_guard.py::test_registry_names_an_owner_status_alternates_and_conditions_for_every_required_function",
       "tests/unit/test_canonical_owner_guard.py::test_the_registry_keeps_every_pinned_record_entry_and_founder_decision",
-      "tests/unit/test_canonical_owner_guard.py::test_every_registered_module_and_qualname_exists",
-      "tests/unit/test_canonical_owner_guard.py::test_a_decided_records_canonical_qualnames_equal_the_pin"
+      "tests/unit/test_canonical_owner_guard.py::test_every_registered_module_and_qualname_exists"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "A machine-checked registry holds function-owner records (canonical implementation, alternates by status, migration path, retirement or revival condition) for the 8 functions found duplicated (test_registry_names_an_owner_status_alternates_and_conditions_for_every_required_function; every record, entry and canonical module set pinned, and since 2026-11-22 every record in PINNED and each decided record's canonical qualnames exactly: test_the_registry_keeps_every_pinned_record_entry_and_founder_decision, test_a_new_record_fails_until_it_is_pinned, test_a_decided_records_canonical_qualnames_equal_the_pin; every registered module and qualname exists: test_every_registered_module_and_qualname_exists). Still open: which list counts as 'every major mechanism' is not settled, and no build can show the registry complete until it is: the 18 completion-contract functions (acceptance/completion-contract.json), the Foundry's numbered systems (foundry/systems/__init__.py SYSTEMS, numbered 1-55, 54 entries) or the 10 concern records of docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml. That anchor is a question for the integrator or the founder, not a choice the builder makes. Also open: 3 of the 8 records are NEEDS_FOUNDER_DECISION, with candidates and no owner; benchmarks have no field; the registry is PROPOSED and retires nothing",
+      "reason": "A machine-checked registry holds function-owner records (canonical implementation, alternates by status, migration path, retirement or revival condition), but only for the functions found duplicated, not for every major mechanism. Still open: some of its records are NEEDS_FOUNDER_DECISION, with candidates and no owner; benchmarks have no field; the registry is PROPOSED and retires nothing",
       "unit": "MW-C"
      },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('Only a prose convergence map exists') described the tree before function_owner_records in docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml and tests/unit/test_canonical_owner_guard.py landed on this line (mutant gate in Canonical CI job 10). On 2026-11-11: 8 records, 5 CANONICAL and 3 NEEDS_FOUNDER_DECISION (goal runtime, evidence ladder, autonomy levels). Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md. Corrected 2026-11-21 (MW-C): the reason said 'not for every major mechanism' without naming which list that is; it now names the three candidate anchors as an open question. Limits: docs/evidence/canonical-owner-guard-2026-11-21/README.md."
+     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('Only a prose convergence map exists') described the tree before function_owner_records in docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml and tests/unit/test_canonical_owner_guard.py landed on this line (mutant gate in Canonical CI job 10). On 2026-11-11: 8 records, 5 CANONICAL and 3 NEEDS_FOUNDER_DECISION (goal runtime, evidence ladder, autonomy levels). Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md."
     },
     {
      "id": "S52.A2",
@@ -4723,17 +4686,17 @@
       "greg/business_loop.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_business_case.py",
-      "tests/unit/test_greg_business_whole_loop.py::test_the_whole_loop_closes_on_a_second_iteration_that_met_a_higher_bar",
-      "tests/unit/test_greg_business_whole_loop.py::test_a_second_iteration_without_a_higher_target_is_no_improvement",
-      "tests/unit/test_greg_business_whole_loop.py::test_a_second_iteration_signed_before_the_first_was_interpreted_is_no_improvement",
-      "tests/unit/test_greg_business_whole_loop.py::test_stages_observed_out_of_order_do_not_close_an_iteration"
+      "tests/unit/test_greg_business_case.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "note": "greg.path.business_whole_loop is the one ledger predicate: two whole-loop iterations, each closed as N3 closes a case with research, QA, reconciled payment, confirmation, outcome records counted against a pre-signed target and GREG's interpretation observed in that order; the second names the first, was signed after its interpretation and met a strictly higher target. Improvement is a higher pre-committed bar met, not a causally identified effect. N3 in greg/path.json still names business_loop_closed (the shared path-predicate mutant gate guards that wiring)."
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "N3 is a customer case without research, analytics, interpretation or an improved second iteration",
+      "unit": "WU-08"
+     }
     },
     {
      "id": "S58.A2",
@@ -4780,17 +4743,13 @@
       "greg/path.py",
       "greg/compute.py"
      ],
-     "evidence": [
-      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified",
-      "tests/unit/test_greg_node_work.py::test_n8_closes_structurally_on_ask_then_decision_then_enrollment_then_verified_retain"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "An enrolled node runs leased, measured work in its own process and signs its receipt. The predicate greg.path.infrastructure_scaling is built and registered in PREDICATES (ask, founder-signed approve, enrollment after it, verified RETAIN; founder tier on both commands), but greg/path.json does not name it for N8: every predicated node must have a weakening mutant in scripts/ci/check_path_predicate_mutants.py, a shared gate this unit may not edit. The two N8 mutants are proposed in the WU-06 pull request for the owner to apply; then N8's predicate in path.json is one line",
+      "reason": "N8 has no predicate",
       "unit": "WU-06"
      }
     },
@@ -4905,17 +4864,17 @@
      "ask": "GREG can say a human is the bottleneck and price build-versus-buy from its own build history",
      "excerpt": "A human employee is currently the bottleneck.",
      "owner_paths": [
-      "greg/bottlenecks.py",
-      "greg/asks.py",
-      "greg/body.py"
+      "greg/asks.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_bottlenecks.py"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Those two ask types do not exist",
+      "unit": "S60-A"
+     }
     }
    ]
   },
@@ -4993,17 +4952,17 @@
      "ask": "A recurring bottleneck is detected and organizational forms are compared, cheapest sufficient first",
      "excerpt": "What recurring bottleneck blocks the core mission?",
      "owner_paths": [
-      "greg/bottlenecks.py",
-      "greg/asks.py",
-      "greg/body.py"
+      "greg/asks.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_bottlenecks.py"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No detector or comparison ask",
+      "unit": "S62-A"
+     }
     },
     {
      "id": "S62.A2",
@@ -5047,25 +5006,17 @@
      "ask": "Each venture's position on SERVICE, PROCESS, PROOF, TRUST, DEFAULT, INFRASTRUCTURE is derived from the ledger",
      "excerpt": "SERVICE → PROCESS → PROOF → TRUST → DEFAULT → INFRASTRUCTURE",
      "owner_paths": [
-      "greg/venture_books.py",
-      "tests/unit/test_greg_wedge_ladder.py"
+      "greg/venture_books.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_wedge_ladder.py::test_no_closed_case_is_below_the_ladder",
-      "tests/unit/test_greg_wedge_ladder.py::test_each_rung_is_reached_only_on_its_own_evidence_and_every_rung_below",
-      "tests/unit/test_greg_wedge_ladder.py::test_a_rung_above_an_unmet_one_is_not_reached_whatever_its_own_evidence",
-      "tests/unit/test_greg_wedge_ladder.py::test_proof_needs_two_verified_runs_and_no_failed_run",
-      "tests/unit/test_greg_wedge_ladder.py::test_a_returning_buyer_is_the_same_name_however_it_was_spaced_or_cased",
-      "tests/unit/test_greg_wedge_ladder.py::test_default_and_infrastructure_are_unrecordable_and_never_met",
-      "tests/unit/test_greg_wedge_ladder.py::test_a_case_below_the_founder_tier_makes_the_position_structural_only",
-      "tests/unit/test_greg_wedge_ladder.py::test_friction_is_a_trend_only_over_four_or_more_cases",
-      "tests/unit/test_greg_wedge_ladder.py::test_a_venture_climbs_the_ladder_on_a_running_body"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED",
-     "note": "The rungs are ledger proxies, stated in each row (greg/venture_books.py RUNG_RULES). DEFAULT and INFRASTRUCTURE need outside parties, so no ledger record can show them: they are reported unrecordable and never met (S63.A3 is EXTERNAL)."
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No wedge-ladder position",
+      "unit": "S63-A"
+     }
     },
     {
      "id": "S63.A3",
@@ -5169,7 +5120,6 @@
      "owner_paths": [
       "docs/collaboration",
       "tools/collaboration_protocol",
-      "tools/deliberation_audit.py",
       "tests/unit/test_deliberation_records.py"
      ],
      "evidence": [
@@ -5177,20 +5127,14 @@
       "tests/unit/test_deliberation_records.py::test_the_kept_list_only_shrinks",
       "tests/unit/test_deliberation_records.py::test_every_record_is_found",
       "tests/unit/test_deliberation_records.py::test_the_vendored_validator_is_the_founders_bytes",
-      "tests/unit/test_deliberation_records.py::test_each_named_defect_is_refused",
-      "tests/unit/test_deliberation_records.py::test_every_material_decision_cites_a_record_in_the_tree",
-      "tests/unit/test_deliberation_records.py::test_the_unrecorded_list_only_shrinks",
-      "tests/unit/test_deliberation_records.py::test_no_record_in_the_tree_manufactures_consensus",
-      "tests/unit/test_deliberation_records.py::test_each_manufactured_consensus_is_refused",
-      "tests/unit/test_deliberation_records.py::test_the_validator_alone_does_not_see_a_silently_overruled_role",
-      "tests/unit/test_deliberation_records.py::test_a_recorded_dissent_and_a_forwarded_decision_are_not_manufactured"
+      "tests/unit/test_deliberation_records.py::test_each_named_defect_is_refused"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Every deliberation record in the tree passes the founder's two-pass validator, every ADR in docs/decisions/ must cite a deliberation record in the tree, and tools/deliberation_audit.py refuses consensus manufactured by an overruled role with no dissent entry, copied role positions, or roles naming no concern beside a high or critical downside. Four items remain, each its author's to fix and listed shrink-only rather than rewritten: three earlier records the validator refuses (KEPT_INVALID) and ADR-GOAL-GRAVITY-002, a constitutional decision with no record (KEPT_UNRECORDED)",
+      "reason": "Every deliberation record in the tree is now checked by the founder's two-pass validator, but three earlier records it refuses are listed rather than fixed (their authors' records), a material decision that has no record at all is not detected, and the validator sees manufactured consensus only as declared dissent with its entries erased",
       "unit": "S65-A"
      },
      "tests_tier": "UNIT_VERIFIED"
@@ -5373,17 +5317,13 @@
       "greg/path.py",
       "greg/path.json"
      ],
-     "evidence": [
-      "tests/unit/test_greg_node_work.py::test_n8_has_a_ledger_predicate_and_a_fresh_body_reports_it_unmet",
-      "tests/unit/test_greg_node_work.py::test_n8_reaches_the_founder_tier_only_when_the_decision_and_enrollment_are_signed_at_it"
-     ],
-     "tests_tier": "UNIT_VERIFIED",
+     "evidence": [],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The predicate greg.path.infrastructure_scaling is built and registered in PREDICATES (ask, founder-signed approve, enrollment after it, verified RETAIN; founder tier on both commands), but greg/path.json does not name it for N8: every predicated node must have a weakening mutant in scripts/ci/check_path_predicate_mutants.py, a shared gate this unit may not edit. The two N8 mutants are proposed in the WU-06 pull request for the owner to apply; then N8's predicate in path.json is one line",
+      "reason": "N8's predicate is null",
       "unit": "WU-06"
      }
     },
@@ -5470,33 +5410,7 @@
      "evidence": [
       "tests/unit/test_canonical_owner_guard.py::test_registry_names_an_owner_status_alternates_and_conditions_for_every_required_function",
       "tests/unit/test_canonical_owner_guard.py::test_the_registry_keeps_every_pinned_record_entry_and_founder_decision",
-      "tests/unit/test_canonical_owner_guard.py::test_no_unrecorded_reimplementation_of_a_registered_function",
-      "tests/unit/test_canonical_owner_guard.py::test_no_copy_of_a_registered_function_body_outside_its_record",
-      "tests/unit/test_canonical_owner_guard.py::test_the_body_guard_catches_renamed_nested_relocated_and_one_line_copies",
-      "tests/unit/test_canonical_owner_guard.py::test_an_undecided_record_takes_no_new_candidate_without_a_pin_change",
-      "tests/unit/test_canonical_owner_guard.py::test_an_undecided_record_takes_no_new_alternate_without_a_pin_change",
-      "tests/unit/test_canonical_owner_guard.py::test_a_registered_body_is_exempt_only_at_its_own_location",
-      "tests/unit/test_canonical_owner_guard.py::test_two_registered_locations_with_one_body_fail",
-      "tests/unit/test_canonical_owner_guard.py::test_an_undecided_record_takes_no_new_or_changed_entry_of_any_role_without_a_pin_change",
-      "tests/unit/test_canonical_owner_guard.py::test_guard_3_reports_a_structural_copy_even_where_a_distinct_entry_names_it",
-      "tests/unit/test_canonical_owner_guard.py::test_a_freeze_manifest_seals_only_the_files_and_bytes_the_test_pins",
-      "tests/unit/test_canonical_owner_guard.py::test_a_registered_qualname_names_its_last_binding_as_python_does",
-      "tests/unit/test_canonical_owner_guard.py::test_the_set_of_compared_registered_bodies_is_pinned",
-      "tests/unit/test_canonical_owner_guard.py::test_a_package_shadows_a_module_of_the_same_name_and_no_two_files_share_a_module_name",
-      "tests/unit/test_canonical_owner_guard.py::test_the_walk_reads_each_real_file_once_and_follows_file_links_anywhere",
-      "tests/unit/test_canonical_owner_guard.py::test_every_registered_qualname_has_one_binding_and_its_module_no_computed_binding",
-      "tests/unit/test_canonical_owner_guard.py::test_a_decoy_rebinding_or_star_import_of_a_registered_qualname_fails",
-      "tests/unit/test_canonical_owner_guard.py::test_a_new_record_fails_until_it_is_pinned",
-      "tests/unit/test_canonical_owner_guard.py::test_a_registered_class_body_is_compared_whole_at_its_own_location_and_for_twins",
-      "tests/unit/test_canonical_owner_guard.py::test_a_package_beside_a_sealed_file_fails_the_module_name_rule",
-      "tests/unit/test_canonical_owner_guard.py::test_a_decided_records_canonical_qualnames_equal_the_pin",
-      "tests/unit/test_canonical_owner_guard.py::test_no_runtime_file_rebinds_a_registered_qualname_or_a_registered_class_attribute",
-      "tests/unit/test_canonical_owner_guard.py::test_a_registered_qualname_rebound_from_another_module_or_through_a_namespace_alias_fails",
-      "tests/unit/test_canonical_owner_guard.py::test_a_tests_module_that_runtime_code_imports_is_scanned_as_runtime",
-      "tests/unit/test_canonical_owner_guard.py::test_a_registered_qualname_rebound_through_a_re_export_or_a_consumers_imported_name_fails",
-      "tests/unit/test_canonical_owner_guard.py::test_a_literal_globals_key_inside_a_function_binds_the_module_level_name",
-      "tests/unit/test_canonical_owner_guard.py::test_globals_used_as_a_value_in_a_module_that_holds_a_registered_qualname_fails",
-      "tests/unit/test_canonical_owner_guard.py::test_a_registered_qualname_written_through_a_namespace_or_a_mock_patcher_fails"
+      "tests/unit/test_canonical_owner_guard.py::test_no_unrecorded_reimplementation_of_a_registered_function"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
@@ -5506,10 +5420,10 @@
      ],
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "As S52.A1 and S52.A2: a registry names one canonical owner for each function it records. Threat model: the guards catch ordinary changes by cooperating agents working in parallel (refactors, copies made by mistake or for convenience, handoffs, relays, templates, receipts copied between PRs), not a deliberate evader who writes exotic code or text to defeat them; every such residual found so far is listed below as open, and the list of rebinding forms the rules do not read says that it is not complete. A re-implementation of a registered function fails by name in the six guarded packages unless a distinct entry names it, and by exact structure there whatever a distinct entry says (guard 3: test_no_unrecorded_reimplementation_of_a_registered_function, test_guard_3_reports_a_structural_copy_even_where_a_distinct_entry_names_it). Since 2026-11-21 a copy of one of the 36 registered bodies the test pins as COMPARED by location (27 functions and, since 2026-11-22, the 9 registered classes compared whole: test_the_set_of_compared_registered_bodies_is_pinned), with its names and constants erased (pass and no-op constants dropped, annotations and import aliases normalised), as a method, nested def, async def or one-line copy, fails at any location but the body's own registered one, in every runtime .py file, each real file read once (at its real path when the scan lists it there, otherwise at one link path), except docs/, tests/ (since round 7 a tests/ module that a scanned file imports is scanned: test_a_tests_module_that_runtime_code_imports_is_scanned_as_runtime), top-level hidden entries and the cortex/evaluation/ files the test pins as SEALED with the digest a freeze manifest records (guard 4: test_no_copy_of_a_registered_function_body_outside_its_record, test_the_body_guard_catches_renamed_nested_relocated_and_one_line_copies, test_a_registered_body_is_exempt_only_at_its_own_location, test_a_registered_class_body_is_compared_whole_at_its_own_location_and_for_twins, test_a_freeze_manifest_seals_only_the_files_and_bytes_the_test_pins, test_the_walk_reads_each_real_file_once_and_follows_file_links_anywhere); a registered qualname resolves to its last binding and a module to its package, and two runtime or sealed files with one module name fail (test_a_registered_qualname_names_its_last_binding_as_python_does, test_a_package_shadows_a_module_of_the_same_name_and_no_two_files_share_a_module_name, test_a_package_beside_a_sealed_file_fails_the_module_name_rule); each registered qualname has exactly one binding at its level, dead branches and TYPE_CHECKING blocks included, and since round 8 a literal globals()['X'] write, globals().update(X=...) or globals().setdefault('X', ...) anywhere in the module (a def, a lambda or a class body too) counts as a binding of X, and its module has no star import, no namespace write with a computed name, no name bound to its namespace and, since round 8, no other use of a globals() call than those literal-key writes (test_every_registered_qualname_has_one_binding_and_its_module_no_computed_binding, test_a_decoy_rebinding_or_star_import_of_a_registered_qualname_fails, test_a_literal_globals_key_inside_a_function_binds_the_module_level_name, test_globals_used_as_a_value_in_a_module_that_holds_a_registered_qualname_fails); no runtime file assigns, augments, deletes, sets as a for or with target, or setattr()s or delattr()s with a literal name, a registered qualname as an attribute of a name bound to its module, or an attribute of a registered class outside its class body through a name the file binds by import (or, in the class's own module, the class's own name), and since round 8 the written chain is also read with every prefix resolved through the guard's origin(), which follows a name a module binds at its level by import or from ... import, up to four hops (package re-exports and a consumer's imported names), and X.__dict__['<literal>'] or vars(X)['<literal>'] set or deleted, X.__dict__.update(...) or vars(X).update(...) with keyword arguments or a constant-key dict display, patch.object, mock.patch.object or unittest.mock.patch.object with X and a literal name, and patch, mock.patch or unittest.mock.patch with a literal dotted target count as writes (test_no_runtime_file_rebinds_a_registered_qualname_or_a_registered_class_attribute, test_a_registered_qualname_rebound_from_another_module_or_through_a_namespace_alias_fails, test_a_registered_qualname_rebound_through_a_re_export_or_a_consumers_imported_name_fails, test_a_registered_qualname_written_through_a_namespace_or_a_mock_patcher_fails), so the def or class read is the one Python binds for the forms these rules read (some forms they do not read are listed below; that list is not complete); two registered locations with one body fail (test_two_registered_locations_with_one_body_fail); a NEEDS_FOUNDER_DECISION record takes no new or changed entry of any role or field without a pin change, and an undecided record must be pinned (test_an_undecided_record_takes_no_new_or_changed_entry_of_any_role_without_a_pin_change); a record PINNED does not hold fails (test_a_new_record_fails_until_it_is_pinned), and a decided record's canonical qualnames equal PINNED, a founder ruling making canonical only qualnames its module held as a candidate (test_a_decided_records_canonical_qualnames_equal_the_pin). Still open: the 3 NEEDS_FOUNDER_DECISION records keep competing owners until the founder rules, and none is removed; an existing CANONICAL record can take a new alternate or distinct entry that names an undecided record's candidate with no test change (the cross-record rule that would close it reports greg.autonomy.regress, a candidate of OWN-FN-AUTONOMY-LEVELS and a distinct entry of OWN-FN-REGRESSION-CLOSING, on today's tree, so it was not committed); a ruling record written in the same diff clears a founder decision, and an undecided record's own fields (decision_needed, safe_default, review_trigger, migration_path, effect) are not pinned; a function the registry does not record has no owner check (which functions must be recorded is S52.A1's open question); guard 4 misses a copy that changes structure (a statement reordered or added, a body split into two functions or wrapped in if True:), renames an attribute or a call keyword, sits outside a def (module level, a class body, a __main__ block) or runs by exec of a string; the fork pattern passes (the owner edited while its old body is kept as a copy, or the owner's logic moved to a new helper behind a wrapper of 25 erased nodes or more, which stays in COMPARED while the helper is not compared; pinning each body's digest was measured and not adopted: on the line since 2026-11-08 one authored change, d7c43ce5, changed a registered body, 5 commits with --full-history counting the 4 merges that carried it and 2 with default history simplification, and 5 of 19 open heads change a registered body against their merge-base, so a digest pin would put a test edit into each of those parallel PRs; the class form is base-class extraction, every method but one moved into a new base class whose copy then passes); Python has other ways to rebind a name, and among those the rules do not read are: setattr or delattr with a computed name; sys.modules (sys.modules[__name__], or another module object put there); exec; importlib.import_module, __import__ and runpy.run_path; a module or class reached by assignment (m = greg.body; m.send_signed = f; _R = Relay; _R.send = f), a consumer's name bound by assignment included (send = send_signed); a module or class reached through a function parameter (def install(cls=Relay): cls.send = f); getattr(greg, 'body').x = f; type(obj).m = f; object.__setattr__ and builtins.setattr; a __code__ swap; a decorator that returns a different object; a re-export through a star import or more than four hops; the writer's own star import; a module rebinding its own imported name by a second import (guard 3 reads the first import of a name, Python the last), or by assignment outside the six packages guard 3 reads; a consumer whose imported name also has a fallback binding; a consumer's dotted import greg.body (origin() records greg as greg.body); a consumer's imported module replaced; an in-place change to a registered constant (LEVELS[9] = ...); a comprehension target; fn.__globals__ and f_globals writes; a literal-key .update written another way (.update(dict(c=f)), **{...}, a list of pairs); a literal vars() or locals() key at module level, and vars() or locals() used as a value there; globals reached through another name (g = globals); a __dict__ or vars(X) reached through another name (d = _b.__dict__), its .setdefault, .__setitem__ or |=, and a computed key; patch under another name (from unittest.mock import patch as p), with a computed target or name, patch.dict, patch.multiple, pytest's monkeypatch.setattr and pytest-mock's mocker.patch; a registered class is compared as one whole body, so any added, removed or reordered method makes a copy a different body and only verbatim or renamed whole-class copies fail; the methods of the 9 registered classes are not compared one by one, because four real duplicates already in the tree would fail (foundry/advantage.py:82 and :161 and foundry/pipeline.py:359 copy omnimorph.engine OrganManifest.digest; egregore.goals GoalRegistry.tactic_forbidden and domain_muted share one body) and fixing or recording them is a decision for the integrator; the 3 registered functions below 25 erased nodes (acceptance.rank, greg.improvement.attention_close_condition, greg.improvement.claim_close_condition) are not compared, and a different function whose erased body equals a small registered one fails unless a reviewed BODY_EXEMPTIONS entry clears it; docs/ is not scanned, its 24 .py files outside lineage-archive included (6 with a __main__ guard; 5 import tests/), nor is a tests/ module that no scanned file imports or that is imported only by importlib, __import__, exec or after a sys.path change; the scan reads the filesystem, not git: a copy reachable only through a DIRECTORY link out of the repository, or in a non-.py file, is never read, an untracked .py file is read, and a tracked one under a top-level hidden directory is not; guard 2 resolves a relative import from the path a linked file is read at, and an import through a file link to a HISTORICAL module (greg/mission_view.py linking to mission_control.py) is not flagged; AmbiguousModule stops the guard with an exception rather than a list; a decided record's markers and generic_names, and an undecided record's, are bounded by MUST_FLAG and GENERIC_MIN, not pinned; every pin is a literal in the test, only as strong as review of a diff that changes the registry and the literal together",
+      "reason": "As S52.A1 and S52.A2: a registry names one canonical owner for each function it records, and a guard fails an unrecorded re-implementation of a registered function in greg/, foundry/, egregore/, omnimorph/, autonomy/ or governance/. Still open: the records marked NEEDS_FOUNDER_DECISION have competing owners and none is removed; the guard is a name-and-structure heuristic that misses a rewritten copy under an unmarked name, a method inside a class and code outside those packages; a function the registry does not record has no owner check",
       "unit": "MW-C"
      },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('ownership is reconciled in prose; no registry or guard keeps one canonical owner per function') described the tree before docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml's function_owner_records and tests/unit/test_canonical_owner_guard.py landed on this line. Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md. Corrected 2026-11-21 (MW-C): the reason said the guard misses a rewritten copy under an unmarked name, a method inside a class and code outside the six packages; guard 4 now fails a renamed copy of a registered function's body (its names and constants erased) as a method, a nested def or outside the six packages (test_the_body_guard_catches_renamed_nested_relocated_and_one_line_copies). A copy rewritten in structure is still missed, and the reason lists every residual. Amended the same day after review: a copy recorded as a live ALTERNATE of an undecided record, or appended to a registered module, passed; the alternates of an undecided record are now pinned, a body is exempt only at its own location, and two registered locations with one body fail. The unit stays MW-C: S52.A2's residual (MU-H) covers the undecided records, not functions the registry does not record. Limits: docs/evidence/canonical-owner-guard-2026-11-21/README.md. Amended 2026-11-22 after a second review of 7c2b39e5: a competing owner still joined an undecided record as a distinct entry, an alternate's status changed, a new freeze manifest sealed a copy, overload stubs or an extracted helper dropped a registered body from guard 4, a module file shadowed its package, and a sibling directory link made a registered body a copy of itself. Each now fails or is read correctly, by the seven tests added to the evidence; the reason names the test for each guarantee and lists every residual. Amended 2026-11-22 (round 6) after round 5's review of 79ef5742: a dead-branch decoy def, a class rebinding or a star import hid a registered body, a new record could adopt an undecided record's candidate, a verbatim class copy passed in its record's own module or as a new alternate, and a package could shadow a sealed file. Each now fails, by the five tests added to the evidence; the extracted-helper case is a stated limit, not caught as the 2026-11-22 text said, and the reason lists every README limit. Amended 2026-11-22 (round 7) after the review of 16d35caa: an existing decided record could name an undecided record's candidate as canonical by a one-word list edit, a registered function could be rebound from another module, a registered class's method swapped after its class statement or a name rebound through an alias of the module namespace, and a copy in a tests/ module that scripts import was unseen. Each now fails, by the four tests added to the evidence; the open list names the rebinding forms still not parsed, the class form of the fork pattern and the measured basis for not pinning body digests. Amended 2026-11-22 (round 8) after the review of ce7fc937: a rebinding through a package re-export or a consumer's imported name, a literal globals() key inside a function, globals() handed to a helper, and writes through another module's __dict__ or vars() or a mock patcher passed. Each now fails, by the four tests added to the evidence; the open list now says it is not complete ('among those the rules do not read are') and names what round 7 found and round 8 leaves open."
+     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('ownership is reconciled in prose; no registry or guard keeps one canonical owner per function') described the tree before docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml's function_owner_records and tests/unit/test_canonical_owner_guard.py landed on this line. Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md."
     },
     {
      "id": "S69.A4",
@@ -5830,15 +5744,15 @@
      "owner_paths": [
       "greg/compute.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_node_work.py::test_n8_closes_structurally_on_ask_then_decision_then_enrollment_then_verified_retain",
-      "tests/unit/test_greg_node_work.py::test_n8_stays_open_without_each_link",
-      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "An enrolled node does no work",
+      "unit": "WU-06"
+     }
     },
     {
      "id": "S72.A3",
@@ -5895,62 +5809,47 @@
   {
    "n": 73,
    "heading": "REQUIRED FINAL REPORT",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S73.A1",
      "ask": "The 40-item final report is computed from evidence, with prose-only items marked",
      "excerpt": "At the end of a substantial reconciliation/build session, report:",
      "owner_paths": [
-      "acceptance/final_report.py",
-      "acceptance/__main__.py",
-      "tests/unit/test_final_report.py"
+      "acceptance/directive.py"
      ],
-     "evidence": [
-      "tests/unit/test_final_report.py::test_the_report_carries_section_73s_forty_items_in_order",
-      "tests/unit/test_final_report.py::test_an_item_without_its_input_is_not_recorded_and_carries_no_value",
-      "tests/unit/test_final_report.py::test_every_computed_item_names_its_sources",
-      "tests/unit/test_final_report.py::test_the_report_is_complete_only_when_all_forty_are_computed",
-      "tests/unit/test_final_report.py::test_a_ci_record_of_another_commit_says_nothing_about_this_one",
-      "tests/unit/test_final_report.py::test_a_status_item_is_not_recorded_when_its_section_moved",
-      "tests/unit/test_final_report.py::test_every_status_item_rests_on_sections_that_exist",
-      "tests/unit/test_final_report.py::test_the_change_since_a_ref_lists_files_and_the_capability_delta",
-      "tests/unit/test_final_report.py::test_the_command_prints_the_report_and_marks_what_it_could_not_compute"
-     ],
+     "evidence": [],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "UNIT_VERIFIED"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Reports are hand-written",
+      "unit": "S73-A"
+     }
     },
     {
      "id": "S73.A2",
      "ask": "Completeness is never inflated in machine-readable claims",
      "excerpt": "Never inflate completeness.",
      "owner_paths": [
-      "acceptance/directive.py",
-      "acceptance/final_report.py"
+      "acceptance/directive.py"
      ],
      "evidence": [
       "tests/unit/test_directive_sections.py::test_done_is_refused_while_an_ask_is_open",
       "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
-      "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused",
-      "tests/unit/test_final_report.py::test_an_inflated_report_is_refused",
-      "tests/unit/test_final_report.py::test_a_complete_report_never_says_the_prompt_is_built_unless_the_directive_report_does",
-      "tests/unit/test_final_report.py::test_a_report_missing_its_inputs_is_never_complete_even_when_the_rest_is_computed"
+      "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "PRINCIPLE",
-      "reason": "A standing rule; guarded for the harness, this map and the computed final report (acceptance/final_report.py report_problems refuses a report that claims more than its items show); a hand-written prose report is still unguarded",
+      "reason": "A standing rule; guarded for the harness and this map, not for prose reports",
       "guarded_by": [
        "tests/unit/test_directive_sections.py::test_done_is_refused_while_an_ask_is_open",
        "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
-       "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused",
-       "tests/unit/test_final_report.py::test_an_inflated_report_is_refused",
-       "tests/unit/test_final_report.py::test_a_complete_report_never_says_the_prompt_is_built_unless_the_directive_report_does",
-       "tests/unit/test_final_report.py::test_a_report_missing_its_inputs_is_never_complete_even_when_the_rest_is_computed"
+       "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused"
       ]
      }
     }
@@ -6091,23 +5990,17 @@
      "ask": "Obsolete implementations are not kept merely for history: each function names its retirement condition",
      "excerpt": "Do not keep obsolete implementations merely to preserve history.",
      "owner_paths": [
-      "greg/",
-      "docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml"
+      "greg/"
      ],
-     "evidence": [
-      "tests/unit/test_canonical_owner_guard.py::test_every_historical_or_retired_alternate_still_in_the_tree_says_what_keeps_it",
-      "tests/unit/test_canonical_owner_guard.py::test_kept_for_names_the_alternates_own_open_record_and_a_consumer_outside_tests_and_tools",
-      "tests/unit/test_canonical_owner_guard.py::test_registry_names_an_owner_status_alternates_and_conditions_for_every_required_function"
-     ],
+     "evidence": [],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Every alternate the owner registry records names its retirement condition (ALTERNATE) or revival condition (RESEARCH, HISTORICAL, RETIRED) (test_registry_names_an_owner_status_alternates_and_conditions_for_every_required_function), and a forward guard requires each HISTORICAL or RETIRED alternate still defined in the tree to say what keeps it: kept_for names a consumer outside greg/, tests/, docs/, scripts/ci/ and any conftest.py whose source imports and names it, or the alternate's own record while it is still NEEDS_FOUNDER_DECISION (test_every_historical_or_retired_alternate_still_in_the_tree_says_what_keeps_it, test_kept_for_names_the_alternates_own_open_record_and_a_consumer_outside_tests_and_tools). Still open: both bind only implementations the registry records (on 2026-11-21 one HISTORICAL alternate, greg.mission_control REALITY, kept for acceptance.claims.crosswalk_problems, which reads REALITY to check that the crosswalk covers its labels, and none RETIRED); a consumer is checked by what its source names, not by whether anything calls it, so a dead two-line shim elsewhere still passes. The excerpt covers every obsolete implementation; obsolete code no record names is not found by any test",
+      "reason": "No retirement conditions per function",
       "unit": "MW-C"
-     },
-     "note": "Corrected 2026-11-21 (MW-C). The reason recorded on 2026-10-30 ('No retirement conditions per function') described the tree before function_owner_records in docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml landed; the forward guard is new in MW-C. Limits: docs/evidence/canonical-owner-guard-2026-11-21/README.md."
+     }
     },
     {
      "id": "S76.A3",

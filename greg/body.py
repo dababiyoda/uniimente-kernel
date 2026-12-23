@@ -1573,6 +1573,9 @@ def _attach_waiting(journal, achieved: set) -> list[dict]:
     attaching is its own signed command. Derived from the ledger, so a mission stays unblockable from the console
     after an answer given there or on the phone (which can never attach)."""
     mission_of = {e.payload["deficit_id"]: e.payload.get("mission_id") for e in journal.replay("deficit.opened")}
+    # a mission the founder ended (abandoned or superseded) waits for nothing, as an achieved one does not
+    achieved = set(achieved) | {e.payload["mission_id"] for e in journal.replay("mission.lifecycle")
+                                if e.payload.get("state") in ("ABANDONED", "SUPERSEDED")}
     resolved = {e.payload["deficit_id"] for e in journal.replay("deficit.resolved")}
     latest = {}
     for e in journal.replay("capability.state"):

@@ -492,6 +492,9 @@ def test_a_done_section_answers_every_listed_line(world):
 
 def test_a_mission_l_requirement_is_capped_by_its_trace(world):
     doc, manifest, contract = world
+    manifest = copy.deepcopy(manifest)          # one link set below L3: the tree's own links are all at its tier
+    next(x for x in next(m for m in manifest["missions"] if m["id"] == "L")["trace"]
+         if x["link"] == "Organs")["tier"] = "UNIT_VERIFIED"
     l3 = {"id": "S2.A99", "required_tier": "UNIT_VERIFIED", "coverage": "covered", "evidence": ["mission:L.L3"]}
     rep = d.evidence_report(manifest, contract, None)
     floor = d.lowest([x["status"] for x in rep["missions"]["L"]["trace"]])

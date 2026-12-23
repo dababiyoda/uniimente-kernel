@@ -205,7 +205,9 @@ def test_body_verified_needs_a_cited_node_that_drives_a_real_body_process(manife
                for p in a.problems(claimed))
     # A link at BODY tier is held to the same rule.
     link = copy.deepcopy(manifest)
-    link["missions"][11]["trace"][0]["tier"] = "BODY_VERIFIED"
+    goal, process = link["missions"][11]["trace"][0], "tests/integration/test_whole_machine_trace_process.py::"
+    assert goal["tier"] == "BODY_VERIFIED" and any(t.startswith(process) for t in goal["proof"])
+    goal["proof"] = [t for t in goal["proof"] if not t.startswith(process)]
     assert any(p.startswith("L.trace Goal: BODY_VERIFIED needs") for p in a.problems(link))
     # Unregistering the only real-process file a requirement cites leaves it in-process.
     unregistered = copy.deepcopy(manifest)
@@ -650,8 +652,10 @@ def test_the_contract_declares_the_machine_incomplete_and_claims_nothing_beyond_
         assert fn["implementation"] not in a.BEYOND_TESTS
 
 
-AUDITED_PARTIAL = ("A.R1", "A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "C.R8", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
-                   "I.I1", "I.I2", "I.I6", "I.I7", "I.I8", "K.K1", "K.K2", "K.K3", "K.K4", "K.K6")
+# C.R8 and I.I2 left this list on 2026-12-23: tests/integration/test_greg_evidence_body_process.py shows each clause
+# the audit named on a real Body process.
+AUDITED_PARTIAL = ("A.R1", "A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
+                   "I.I1", "I.I6", "I.I7", "I.I8", "K.K1", "K.K2", "K.K3", "K.K4", "K.K6")
 
 
 def test_requirements_whose_own_notes_show_a_clause_below_their_tier_are_partial_and_name_it(manifest):

@@ -400,6 +400,10 @@ jobs:
         run: |
           python -m pytest -q tests/unit/test_greg_bounded_unknown.py
           python scripts/ci/check_bounded_unknown_mutants.py
+      - name: Resolution asks carry the bounded answer (the right input is asked, the successor runs) and their mutation check
+        run: |
+          python -m pytest -q tests/unit/test_greg_resolution_bounded.py
+          python scripts/ci/check_resolution_bounded_mutants.py
       - name: GREG challenges its best answer one number at a time (Mind item 3) and its mutation check
         run: |
           python -m pytest -q tests/unit/test_greg_challenge_leaves.py

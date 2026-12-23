@@ -238,6 +238,10 @@ DEFAULT_RULE_KEPT = {
     "cortex/evaluation/natural_ops/extract.py::digest": (1, PINNED + (
         " (docs/evidence/greg-natural-ops-2026-10-21/freeze.json records this file's current hash); bare hex, no "
         "'sha256:' prefix")),
+    "cortex/evaluation/resolution/harness.py::_digest": (1, PINNED + (
+        " (docs/evidence/greg-abstention-resolution/2026-11-13/freeze.json records this file's current hash)")),
+    "cortex/evaluation/resolution/suite.py::digest": (1, PINNED + (
+        " (docs/evidence/greg-abstention-resolution/2026-11-13/freeze.json records this file's current hash)")),
     "developmental/cdpe.py::DevelopmentalProgramExecutor.run": (1, PINNED + (
         " (developmental_sweep/freeze-v1.json, whose runner refuses FROZEN_INPUT_CHANGED); and an id, 'benchmark:' "
         "+ 24 hex, not a digest")),
@@ -665,9 +669,9 @@ def test_the_default_rule_scan_reads_the_expression_not_the_name():
         "m.py::<module>": 1}
     assert _default_rule_sites_in(OTHER_RULES, "m.py") == {}
     # not vacuous on the tree: the 17 sites of 2026-12-01 (16 before cortex/evaluation/ was read), one sha256 object
-    # each, two of them already in KEPT by name
+    # each, two of them already in KEPT by name; plus #404's two, in a tree a completed measurement pins
     assert dict(_default_rule_sites()) == {site: n for site, (n, _) in DEFAULT_RULE_KEPT.items()}
-    assert len(DEFAULT_RULE_KEPT) == 17 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
+    assert len(DEFAULT_RULE_KEPT) == 19 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
     assert {"greg/cognition/genomes/search.py::_digest", "greg/cognition/genomes/solvers_d.py::_digest"} <= set(KEPT)
 
 

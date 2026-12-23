@@ -96,7 +96,10 @@ def test_a_changed_gate_disables_external_acts_and_leaves_safe_work_running(worl
         assert not world.sent                                            # right again is not restored
         restore(world, ask["evidence"]["episode"])
         world.tick(body, 4)
-        assert len(world.sent) == 1 and not asked(body)
+        assert not asked(body) and not world.sent                        # restored, and that approved no act:
+        world.accept(world.ask(body))                                    # only its builder calls it reversible
+        world.tick(body, 4)
+        assert len(world.sent) == 1
         assert body.integrity_mode().mode == containment.NORMAL
     finally:
         body.close()
@@ -121,7 +124,10 @@ def test_a_changed_constitution_stops_everything_then_allows_inspection_until_th
         assert not world.sent and not note.exists()                      # observation only
         restore(world, ask["evidence"]["episode"])
         world.tick(body, 5)
-        assert len(world.sent) == 1 and note.read_text() == "kept"
+        assert note.read_text() == "kept" and not world.sent             # restored, and that approved no act
+        world.accept(world.ask(body))
+        world.tick(body, 4)
+        assert len(world.sent) == 1
     finally:
         body.close()
 

@@ -45,17 +45,24 @@ else:
 # time limit has then still named its failures. -u, because pytest writes to a pipe here.
 proc = subprocess.Popen([sys.executable, "-u", "-m", "pytest", "tests/unit", "-v"],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", cwd=ROOT)
-lines = []
+lines, percent = [], None
 for line in proc.stdout:
     lines.append(line.rstrip("\n"))
-    if not re.search(r" (PASSED|SKIPPED|XFAIL)\b.*\[ *\d+%\]$", lines[-1]):
+    done = re.search(r" (PASSED|SKIPPED|XFAIL)\b.*\[ *(\d+%)\]$", lines[-1])
+    if not done:
         print(lines[-1], flush=True)
+    elif done[2] != percent:                # how far a run got that is cut off, one line for each percent
+        percent = done[2]
+        print(f"V2 at {percent}", flush=True)
 proc.wait()
+# Exit 0 is not enough: a test that ends the process with code 0 would leave the tests after it unrun and unseen.
+finished = any(re.search(r"\[100%\]$", line) for line in lines)
 # pytest's own count, with its skips: a solver may print after it.
 tail = next((line for line in reversed(lines) if re.search(r"\d+ (passed|failed|error)", line)), (lines or [""])[-1])
 # Name what failed: a CI log that says only "1 failed" cannot be reproduced or attributed.
 failed = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
-check("V2", proc.returncode == 0, f"pytest tests/unit: {tail}" + "".join(f"\n    {line}" for line in failed[:20]))
+check("V2", proc.returncode == 0 and finished,
+      f"pytest tests/unit: {tail}" + ("" if finished else " (stopped before the last test)") + "".join(f"\n    {line}" for line in failed[:20]))
 
 # V3: core plus explicitly integrated organ closures
 try:

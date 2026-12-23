@@ -5,15 +5,13 @@ refs/pull/<n>/merge) and every other event gets a group of its own (its run id),
 main, which share github.ref, never cancel each other. The collaboration receipt also runs on a body edit of the same
 head and for workflow_call users, and the close check runs once per close: neither has a group.
 
-The second half drives scripts/ci/obsolete_runs.py against a stand-in for GitHub."""
+The second half drives scripts/ci/obsolete_runs.py against a stand-in for GitHub. How jobs 1 and 9 share the tests is in
+tests/integration/test_every_test_runs_and_counts.py, because job 9 cannot vouch for itself."""
 import copy
 import json
-import os
 from pathlib import Path
-import shutil
-import signal
-import subprocess
 import sys
+from urllib.parse import unquote
 
 import pytest
 import yaml
@@ -39,8 +37,10 @@ CANCELLED = sorted(p.stem for p in WORKFLOWS.glob("*.yml") if "pull_request" in 
 def test_only_an_older_head_of_the_same_pull_request_is_cancelled(name):
     """A new workflow that a pull request starts needs this group too, and a line in obsolete_runs.PER_PR."""
     data = _load(name)
+    # The line's runs of the four short workflows all finish; of the long one, the run in progress does.
+    line = "" if name == "canonical-ci" else f"github.head_ref != '{obsolete.LINE}' && "
     assert data.get("concurrency", {}).get("group") == \
-        name + "-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}"
+        name + "-${{ github.event_name == 'pull_request' && " + line + "github.ref || github.run_id }}"
     assert not [job for job, spec in data["jobs"].items() if "concurrency" in spec]
     assert "types" not in (data["on"]["pull_request"] or {}), "opened, synchronize, reopened: no body edits"
     # github.head_ref is empty for a push or a dispatch, and such a run is alone in its group.
@@ -113,7 +113,7 @@ class GitHub:
             rows = [r for r in self.runs if r["status"] == status]
             return {"workflow_runs": copy.deepcopy(rows[(page - 1) * 100:page * 100])}
         if "/pulls?" in path:
-            branch = path.split("&head=")[1].split("&")[0].split(":", 1)[1] if "&head=" in path else None
+            branch = unquote(path.split("&head=")[1].split("&")[0].split(":", 1)[1]) if "&head=" in path else None
             return [p for p in self.prs if branch in (None, p["head"]["ref"])]
         return copy.deepcopy(next(r for r in self.runs if r["id"] == int(path.rsplit("/", 1)[1])))
 
@@ -131,6 +131,17 @@ def test_cancel_takes_only_the_obsolete_runs(monkeypatch, capsys):
     hub = GitHub(monkeypatch, [run(1, sha="old"), run(2), run(3, branch="gone"), run(4, "b9", event="push")], [pr()])
     assert obsolete.main(["--repo", OURS, "--cancel"]) == 0
     assert hub.cancelled == [1, 3] and capsys.readouterr().out.count(" cancelled\n") == 2
+
+
+def test_a_branch_name_with_url_characters_still_finds_its_pull_request(monkeypatch, capsys):
+    name = "fix/a&b#c+d"
+
+    def before(hub, path):
+        if path.endswith("/actions/runs/3"):
+            hub.prs = [pr(name)]             # reopened after the list was read
+    hub = GitHub(monkeypatch, [run(3, branch=name)], [], before)
+    assert obsolete.main(["--repo", OURS, "--cancel"]) == 0
+    assert hub.cancelled == [] and "left: it changed" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("change", ["reopened", "finished"])
@@ -169,35 +180,3 @@ def test_a_failed_command_is_raised_with_its_reason(monkeypatch):
     monkeypatch.setattr(obsolete.subprocess, "run", lambda *a, **k: Done)
     with pytest.raises(obsolete.Unread, match="HTTP 404"):
         obsolete.api("repos/o/r")
-
-
-def test_jobs_1_and_9_together_run_every_test_once():
-    jobs = _load("canonical-ci")["jobs"]
-    [whole] = [s["run"] for s in jobs["tests"]["steps"] if s.get("run", "").startswith("python -m pytest -q --ignore")]
-    assert whole == "python -m pytest -q --ignore=tests/unit"
-    assert jobs["verifier"]["steps"][-1]["run"] == "python verifier/v2/verify.py"
-    assert '"-m", "pytest", "tests/unit", "-v"]' in (ROOT / "verifier/v2/verify.py").read_text(encoding="utf-8")
-    for job in ("tests", "verifier"):
-        assert "if" not in jobs[job] and "needs" not in jobs[job], "neither half may be left out of a change's run"
-        assert any("install -y -q bubblewrap" in s.get("run", "") for s in jobs[job]["steps"])
-
-
-def test_v2_names_a_failure_while_the_run_is_still_going(tmp_path):
-    """A V2 cut off at its time limit printed nothing, and no other job runs these tests."""
-    shutil.copytree(ROOT / "verifier", tmp_path / "verifier", ignore=shutil.ignore_patterns("runs"))
-    (tmp_path / "tests/unit").mkdir(parents=True)
-    (tmp_path / "tests/unit/test_two.py").write_text(
-        "import time\n\ndef test_good():\n    pass\n\ndef test_bad():\n    assert 0\n\ndef test_slow():\n    time.sleep(600)\n")
-    run = subprocess.Popen([sys.executable, "verifier/v2/verify.py"], cwd=tmp_path, stdout=subprocess.PIPE, text=True,
-                           start_new_session=True)
-    try:
-        seen = []
-        for line in run.stdout:             # ends only at the failure's line, or if the run stops
-            seen.append(line)
-            if "test_bad FAILED" in line:
-                break
-        assert "test_bad FAILED" in seen[-1] and run.poll() is None
-        assert not any("test_good" in line for line in seen), "a test that passed is not printed"
-    finally:
-        os.killpg(run.pid, signal.SIGKILL)
-        run.wait()

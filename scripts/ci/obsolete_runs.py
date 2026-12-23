@@ -8,14 +8,18 @@ A run is obsolete when it was started by a pull request, has not finished, and i
 on that branch: the PR was given a newer commit, or was closed. The workflows cancel a PR's older run when a newer one
 starts; this finds what that cannot reach: runs of closed PRs, and runs started before the workflows had that rule.
 
-Only the workflows in ``PER_PR`` are looked at, and the integration line's runs are left alone. Each run and its PRs are read again just before it is cancelled, and anything unclear is left running.
-Cancelling loses no result: the run can be started again. Exit 1 when GitHub could not be read or refused a cancel.
+Only the workflows in ``PER_PR`` are looked at, and the integration line's runs are left alone. Each run and its PRs are
+read again just before it is cancelled, and anything unclear is left running.
+
+To get a result again, re-run only the run of a PR's newest commit. A re-run of an older one joins the same group as the
+newest, and by GitHub's documented rule cancels it. Exit 1 when GitHub could not be read or refused a cancel.
 """
 import argparse
 from collections import Counter
 import json
 import subprocess
 import sys
+from urllib.parse import quote
 
 REPO = 'dababiyoda/uniimente-kernel'
 LINE = 'claude/greg-full-machine-completion-whgiee'
@@ -75,7 +79,7 @@ def cancel(repo, run):
     """Whether the run was cancelled, after reading it and the open PRs of its branch once more."""
     now = api(f'repos/{repo}/actions/runs/{run["id"]}')
     owner = now['head_repository']['full_name'].split('/')[0]
-    if not why_obsolete(now, pages(f'repos/{repo}/pulls?state=open&head={owner}:{now["head_branch"]}')):
+    if not why_obsolete(now, pages(f'repos/{repo}/pulls?state=open&head={owner}:{quote(now["head_branch"])}')):
         return False
     api(f'repos/{repo}/actions/runs/{run["id"]}/cancel', '-X', 'POST')
     return True

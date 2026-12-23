@@ -137,10 +137,10 @@
    "finding": "13 on a replaced commit, 6 on a closed PR, 1 on a current head"
   },
   {
-   "claim": "pytest collection at e510a46e: 645 tests outside tests/unit plus 11,907 inside equals the 12,552 of the whole suite, none in both",
+   "claim": "No test is lost: before, job 1 collected 13,528 tests. After, job 1 collects 691 (all in tests/integration) and job 9 12,868 (all in tests/unit); none of the 13,528 is missing and none is in both",
    "tier": "unit_test",
    "reference": "python -m pytest --collect-only -q, with and without --ignore=tests/unit",
-   "finding": "no test is lost and none is in both halves"
+   "finding": "Measured by an outside reviewer at a58283f7 against 321f3aac on 2026-12-23. The 31 more are this change's own tests. The first count, at e510a46e, was 645 plus 11,907 of 12,552"
   }
  ],
  "counterevidence": [
@@ -151,7 +151,7 @@
    "finding": "the main gain is waiting time (median 20.8 to 10.0 hours), not minutes"
   },
   {
-   "claim": "How GitHub applies the new groups was read in its documentation and has not been observed here",
+   "claim": "Only part of GitHub's group behaviour has been observed: four older runs of this pull request were cancelled on 2026-12-23 at 18:14:48Z. What a re-run of an older commit does to the newest run was read in the documentation, not observed",
    "tier": "primary_source",
    "reference": "docs.github.com, control the concurrency of workflows and jobs",
    "finding": "to be confirmed on the first PR pushed twice after adoption"
@@ -163,7 +163,7 @@
    "finding": "job 1 alone named 7, 7 and 2 unit failures while job 9 gave no result; so V2 now prints each failure as it happens and has 180 minutes"
   },
   {
-   "claim": "The 645 tests outside tests/unit have not been seen passing without tests/unit being collected first",
+   "claim": "The tests outside tests/unit have not passed on a CI runner without tests/unit being collected first. One file at a time on a reviewer's machine, 115 of 118 passed; the other three fail or vary there without this change too",
    "tier": "primary_source",
    "reference": "every job 1 to date collected both",
    "finding": "one green run of the new job 1 is needed before this half is adopted"
@@ -263,14 +263,14 @@
     "id": "W4",
     "category": "dependency",
     "statement": "GitHub does not promise the order of runs in a group, so an older run could cancel a newer one",
-    "strengthening_response": "Both would be runs of the same PR; the head's missing result shows as cancelled, never as passed, and can be started again"
+    "strengthening_response": "Both would be runs of the same PR; the head's missing result shows as cancelled, never as passed, and the newest commit's run can be started again. Never re-run an older one: it would join the group and cancel the newest"
    }
   ],
   "pass_1_disadvantage_dispositions": [
    {
     "disadvantage_id": "D1",
     "outcome": "resolved",
-    "rationale": "exempted by name in canonical-ci.yml and in the tool",
+    "rationale": "canonical-ci.yml keeps the line's running result and replaces only a waiting one, as before; in the other four workflows each run of the line is alone in its group and all finish; the tool leaves the line alone. Until 2026-12-23 only canonical-ci.yml did this, which an outside review found",
     "owner": "integrator of #196",
     "review_trigger": "the integration branch is renamed"
    },
@@ -296,7 +296,7 @@
     "review_trigger": "closed PRs again hold more than two runner slots"
    }
   ],
-  "final_design": "Two commits: cancellation of replaced commits with the line exempt and a listing tool; then tests/unit in job 9 only, with bubblewrap, no silent isolation skips, failures printed as they happen and a 180-minute limit there.",
+  "final_design": "Two commits: cancellation of replaced commits with the line's results kept in all five workflows and a listing tool; then tests/unit in job 9 only, with bubblewrap, no silent isolation skips, failures and progress printed as they happen, guards for job 9 that job 1 runs, and a 180-minute limit there.",
   "residual_risks": [
    {
     "risk": "The change takes effect on a PR only once its base or head carries it, and the runs already queued stay",
@@ -306,7 +306,7 @@
    },
    {
     "risk": "When job 9 gets no runner or is stopped, no other job has the unit result for that commit",
-    "mitigation": "the job is then red or cancelled, never green; V2 has named what failed up to that point; the job can be started again",
+    "mitigation": "the job is then red or cancelled, never green; V2 has named what failed up to that point; the newest commit's job can be started again",
     "owner": "integrator of #196",
     "review_trigger": "job 9 passes 150 minutes, or a week has more than two cut-off runs"
    }

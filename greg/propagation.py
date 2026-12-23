@@ -3,7 +3,7 @@
 A pilot decision (``greg.pilots``) delivers a consequences file naming each dependent and the disposition it
 must take. Until now no organ read that file. This module delivers it: each affected organ receives one signed
 ``decision.supersede`` message (``contracts/decision-supersession.schema.json``), applies it through its own
-code to its own durable inbox (``adapters.supersession_inbox`` in Python organs; a TypeScript port in
+code to its own durable inbox (``events.supersession_inbox`` in Python organs; a TypeScript port in
 PumpStation), and answers with one signed ``supersession.ack``. The Kernel verifies each acknowledgment and
 records it on the canonical ledger. No new bus, treasury or authority: the transport is the pinned bridge
 transport, the record is the body's journal, and the message states that it creates no authority.
@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 from adapters import bridge_transport as bt
-from adapters import supersession_inbox as si
+from events import supersession_inbox as si
 from greg import pilots
 from greg.capabilities import KERNEL_ROOT, CapabilityError, InvocationContext, _inside, run_isolated
 from greg.workers import WorkerInterrupted
@@ -329,5 +329,5 @@ def redelivery_proof(*, spec: dict, strategy: dict, capability_id: str, conseque
         "within_limit": isinstance(prior, int) and prior < limit,
     }
     return {"holds": all(predicates.values()), "predicates": predicates, "status": "RECONCILED_REDELIVERABLE",
-            "evidence": {"receiver": "adapters/supersession_inbox.py (dedupe by supersession_id; monotonic "
+            "evidence": {"receiver": "events/supersession_inbox.py (dedupe by supersession_id; monotonic "
                                      "revisions)", "prior_standing_reconciliations": prior, "limit": limit}}

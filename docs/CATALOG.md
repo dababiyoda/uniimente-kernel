@@ -14,13 +14,13 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 218 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 88 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 220 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 528 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
-| [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
+| [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 25 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
@@ -184,12 +184,19 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/sources/EGREGORE-2026-09-25-source.md`](intent/sources/EGREGORE-2026-09-25-source.md) | 2026-09-25 | Founder source — 2026-09-25 (verbatim excerpts) |
 | [`intent/sources/GREG-2026-09-11-excerpts.md`](intent/sources/GREG-2026-09-11-excerpts.md) | 2026-09-11 | Exact founder source excerpts |
 
-## Collaboration records: handoffs, deliberations, reviews, reconciliations
-
-### Deliberation (five lenses, two passes) (68)
+### Requirements and coverage (1)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/SOURCE-COVERAGE.json`](intent/SOURCE-COVERAGE.json) |  | uniimente-founder-source-coverage/1 |
+
+## Collaboration records: handoffs, deliberations, reviews, reconciliations
+
+### Deliberation (five lenses, two passes) (69)
+
+| File | Date | Title |
+|---|---|---|
+| [`collaboration/DELIBERATION-STOP-GUARD-AND-FOUNDER-CHANNEL-2026-12-23.md`](collaboration/DELIBERATION-STOP-GUARD-AND-FOUNDER-CHANNEL-2026-12-23.md) | 2026-12-23 | Deliberation: a stop guard outside the Body, and the founder's phone channel (2026-12-23) |
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
@@ -350,10 +357,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`collaboration/START_HERE.md`](collaboration/START_HERE.md) |  | UNIIMENTE team entry and parallel-work routing |
 
-### Decision record (3)
+### Decision record (4)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/MAIN-FASTFORWARD-DECISION-PACKAGE-2026-12-15.md`](collaboration/MAIN-FASTFORWARD-DECISION-PACKAGE-2026-12-15.md) | 2026-12-15 | Decision package: integrate #196 into `main` |
 | [`collaboration/TEAM-ENTRY-DECISION-2026-10-21.md`](collaboration/TEAM-ENTRY-DECISION-2026-10-21.md) | 2026-10-21 | Team-entry repair — 2026-10-21 |
 | [`collaboration/GREG-BODY-DECISION-2026-09-25.md`](collaboration/GREG-BODY-DECISION-2026-09-25.md) | 2026-09-25 | GREG Body 1 — founder-intent reconciliation and bounded build decision |
 | [`collaboration/FIRST_BODY_DECISION_2026-09-22.md`](collaboration/FIRST_BODY_DECISION_2026-09-22.md) | 2026-09-22 | GREG first body: founder intent and bounded convergence decision |
@@ -494,6 +502,15 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-stop-guard/2026-12-23`](evidence/greg-stop-guard/2026-12-23/README.md) | 1 | 2026-12-23 | STOP enforced and confirmed by a process that is not the Body, 2026-12-23 |
+| [`evidence/greg-pilot-transfer/2026-12-23`](evidence/greg-pilot-transfer/2026-12-23/README.md) | 2 | 2026-12-23 | The pilot decision transfers to four new kinds of business record, 2026-12-23 |
+| [`evidence/greg-founder-channel/2026-12-23`](evidence/greg-founder-channel/2026-12-23/README.md) | 1 | 2026-12-23 | The founder teaches, inspects and challenges from the phone, 2026-12-23 |
+| [`evidence/pilot-rehearsal-2026-12-15/run.log`](evidence/pilot-rehearsal-2026-12-15/run.log) | 1 | 2026-12-15 |  |
+| [`evidence/pilot-rehearsal-2026-12-15/README.md`](evidence/pilot-rehearsal-2026-12-15/README.md) | 1 | 2026-12-15 | Pilot-decision rehearsal on a real body (2026-12-15) |
+| [`evidence/greg-propagation/2026-12-15`](evidence/greg-propagation/2026-12-15/README.md) | 1 | 2026-12-15 | Cross-organ decision reversal, 2026-12-15 |
+| [`evidence/body-zero-2026-12-12/brief-before-fix.md`](evidence/body-zero-2026-12-12/brief-before-fix.md) | 1 | 2026-12-12 | GREG engineering brief — 2026-12-12 |
+| [`evidence/body-zero-2026-12-12/brief-after-fix.md`](evidence/body-zero-2026-12-12/brief-after-fix.md) | 1 | 2026-12-12 | GREG engineering brief — 2026-12-12 |
+| [`evidence/body-zero-2026-12-12/README.md`](evidence/body-zero-2026-12-12/README.md) | 1 | 2026-12-12 | Body Zero evidence, 2026-12-12 |
 | [`evidence/live-pr-placement/2026-11-13`](evidence/live-pr-placement/2026-11-13/README.md) | 5 | 2026-11-13 | Section 53 placement from live state, 2026-11-13: stacks through a merged parent |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json) | 1 | 2026-11-13 |  |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-heap-attribution.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-heap-attribution.json) | 1 | 2026-11-13 |  |
@@ -834,7 +851,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`opus-maximus/ORGAN_MAP.md`](opus-maximus/ORGAN_MAP.md) |  | Organ Map — claimed role versus evidenced role |
 
-### Other (9)
+### Other (10)
 
 | File | Date | Title |
 |---|---|---|
@@ -847,6 +864,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`opus-maximus/INVENTION_LEDGER.md`](opus-maximus/INVENTION_LEDGER.md) |  | Invention Ledger |
 | [`opus-maximus/INTENT_CONFLICT_MATRIX.md`](opus-maximus/INTENT_CONFLICT_MATRIX.md) |  | Intent Conflict Matrix |
 | [`opus-maximus/FOUNDER_INTENT_CHRONOLOGY.md`](opus-maximus/FOUNDER_INTENT_CHRONOLOGY.md) |  | Founder-Intent Chronology |
+| [`opus-maximus/BODY-ZERO.md`](opus-maximus/BODY-ZERO.md) |  | Body Zero: a GREG body that runs without a session |
 
 ## Open-source mechanism harvest records
 

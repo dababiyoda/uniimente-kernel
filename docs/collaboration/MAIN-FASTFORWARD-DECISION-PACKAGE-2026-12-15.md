@@ -17,6 +17,8 @@ All facts below were read on 2026-12-15 through read-only GitHub API calls and a
 | Checks on that head | 16 of 18 job runs green. `11 · Browser tests` failed: `tests/integration/test_greg_research_post_chain.py:282`, a mission ends BLOCKED instead of ACHIEVED. One stale `collaboration-receipt` run failed and a later one passed |
 | Reviews | none |
 
+**Cause and fix (same day).** The product is not broken. The test's stand-in for DALEOBANKS lacked `DecisionLedger.record`, which the real organ has and which `greg/daleobanks_bridge.py` has called since `d72c51eb`. The stand-in is corrected on #361's branch and the test passes there. #196's own head stays red until it takes that correction.
+
 **Recommendation today: do not integrate this head yet.** Job 11 is a real test failure on it. Once it is green, option 1 (squash) stays the recommendation.
 
 ## Pinned refs (2026-12-15)

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://uniimente.internal/contracts/decision-supersession.schema.json",
   "title": "Decision supersession",
-  "description": "Kernel to organ: a decision that the organ's dependents rest on was revised; each dependent's required disposition. Checked in code by adapters/supersession_inbox.validate. Creates no authority.",
+  "description": "Kernel to organ: a decision that the organ's dependents rest on was revised; each dependent's required disposition. Checked in code by events/supersession_inbox.validate. Creates no authority.",
   "type": "object",
   "additionalProperties": false,
   "required": [

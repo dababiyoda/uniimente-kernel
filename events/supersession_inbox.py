@@ -1,6 +1,6 @@
 """Decision supersession: one shared contract and one inbox, used by every organ that holds dependents.
 
-Canonical source: uniimente-kernel adapters/supersession_inbox.py (shipped in uniimente-kernel-boundaries).
+Canonical source: uniimente-kernel events/supersession_inbox.py (shipped in uniimente-kernel-boundaries).
 Semantic owner: Kernel adapters/contracts. Consumers: WealthMachineIntelligence, DALEOBANKS (Python, through
 the pinned package) and PumpStation (a TypeScript port that must keep the same wire and the same rules).
 

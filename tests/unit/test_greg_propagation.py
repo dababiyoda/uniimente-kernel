@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from adapters import bridge_transport as bt
-from adapters import supersession_inbox as si
+from events import supersession_inbox as si
 from greg import propagation
 from greg.body import Body, Layout
 from greg.capabilities import CapabilityError

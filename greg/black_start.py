@@ -12,11 +12,16 @@ writes nothing inside that home. Over a copy, it:
 - **Revokes credentials, by proposal only.** It lists every device delegation and every unrevoked node enrollment
   as the founder-signed command that would end it (``greg device revoke ... --suspected-compromise``,
   ``greg node revoke``). It holds no key and signs nothing. Founder keys are listed; only the founder rotates them.
+- **Inventories what is still owed.** From verified history only: every mission that has not ended (what it waits on
+  and when its mandate runs out), every action whose outcome is unknown (recorded UNCERTAIN, or begun with no outcome
+  recorded), and every question put to Alfonso or a person that nobody answered. An action with an unknown outcome is
+  named first, because repeating it blindly on a new machine is the one mistake that cannot be undone. It decides,
+  settles and retries nothing.
 - **Notifies Alfonso, by file only.** It writes the notification it would send to ``--out``, which must be outside
   the home. ``reality_status`` says it was not sent: sending needs a channel the founder authorizes.
 
 When the history does not verify, the stage-2 rule applies (``on_failure: remain_read_only_and_escalate``). No
-credential list is derived from unverified history, and the notification says so.
+credential list or obligation is derived from unverified history, and the notification says so.
 
 It grants nothing and restores nothing. ``greg/recovery.py`` restores a body from its seed; this reads one that may
 never run again.
@@ -122,6 +127,37 @@ def _credentials(journal: Journal, now: datetime) -> dict:
             "founder_keys_note": "not revoked here: only the founder rotates a founder key (greg founder rotate)"}
 
 
+def _obligations(journal: Journal, now: datetime) -> dict:
+    """What the body owed when it stopped, read from its own records; nothing here is settled or decided."""
+    from greg.missions import TERMINAL, MissionBook
+
+    book = MissionBook(journal)
+    open_asks = book.open_requests()
+    recorded = {(e.payload.get("mission_id"), e.payload.get("action_id"), e.payload.get("attempt"))
+                for e in journal.replay("mission.action")}
+    unknown = [{"mission_id": mid, "action_id": aid, "capability": row.get("capability"), "why": "recorded UNCERTAIN: "
+                + "; ".join(map(str, row.get("reasons") or ["no reason recorded"]))[:300]}
+               for mid, m in sorted(book.missions.items()) for aid, row in sorted(m.uncertain.items())]
+    unknown += [{"mission_id": p["mission_id"], "action_id": p["action_id"], "capability": p.get("capability"),
+                 "why": "begun, and the body recorded no outcome before it stopped"}
+                for p in (e.payload for e in journal.replay("mission.dispatching"))
+                if (p["mission_id"], p["action_id"], p["attempt"]) not in recorded]
+
+    def waits_on(blocker: dict):       # the question's own kind where the mission waits on one, else the blocker's
+        return (book.requests.get(blocker.get("request_id")) or {}).get("kind") or blocker.get("type")
+    missions = [{"mission_id": mid, "expression": str(m.spec.get("founder_expression", ""))[:200],
+                 "status": "PAUSED" if m.paused else m.status, "waits_on": waits_on(m.blocker or {}),
+                 "horizon": m.cone.horizon,
+                 "mandate_expired": datetime.fromisoformat(m.cone.horizon.replace("Z", "+00:00")) <= now}
+                for mid, m in sorted(book.missions.items()) if m.status not in TERMINAL]
+    return {"unknown_outcomes": unknown, "missions": missions,
+            "questions": [{"request_id": r["request_id"], "mission_id": r.get("mission_id"), "kind": r.get("kind"),
+                           "asks": r.get("recommendation"), "created_at": r.get("created_at")} for r in open_asks],
+            "settled": False,
+            "why": "read from the body's own history; GREG settles these when it runs again from a tested restore. "
+                   "Check each unknown outcome in the world before anything repeats it"}
+
+
 def assess(home: str | Path, *, now: datetime | None = None) -> dict:
     """The read-only report over ``home``. Opens nothing for writing."""
     from events.spine import EventSpine
@@ -138,7 +174,7 @@ def assess(home: str | Path, *, now: datetime | None = None) -> dict:
               "stage": "1_read_only_core", "writes_in_home": "none",
               "integrity": {**integrity, "heartbeat": heartbeat_error or "read"}, "verified": verified}
     if ledger is None:
-        report.update(outcome=ESCALATE, shutdown=None, credentials=None,
+        report.update(outcome=ESCALATE, shutdown=None, credentials=None, obligations=None,
                       unavailable=("the history does not verify: nothing is derived from it. Keep it read-only, "
                                    "keep this copy, and restore from a tested backup (greg/recovery.py)"))
         return report
@@ -146,6 +182,7 @@ def assess(home: str | Path, *, now: datetime | None = None) -> dict:
         journal = Journal(EventSpine(ledger), actor="spiffe://uniimente.internal/greg/black-start")
         report["shutdown"] = _shutdown(journal, layout, heartbeat)
         report["credentials"] = _credentials(journal, now)
+        report["obligations"] = _obligations(journal, now)
     finally:
         ledger.close()
     report["outcome"] = (ESCALATE if not verified
@@ -170,6 +207,14 @@ def notification(report: dict) -> dict:
         n_dev, n_node = len(creds.get("device_delegations", [])), len(creds.get("nodes", []))
         lines.append(f"Credentials still standing: {n_dev} device delegation(s) and {n_node} node enrollment(s). "
                      "Each is listed with the command you would sign to revoke it; nothing was revoked.")
+    owed = report.get("obligations")
+    if owed is not None:
+        unknown = owed["unknown_outcomes"]
+        lines.append(f"Still owed: {len(owed['missions'])} unfinished mission(s) and {len(owed['questions'])} unanswered "
+                     f"question(s)." + (f" {len(unknown)} action(s) may or may not have happened; check them before "
+                                        "anything repeats them: " + ", ".join(f"{u['mission_id']} {u['action_id']}"
+                                                                              for u in unknown[:10]) + "."
+                                        if unknown else " No action has an unknown outcome."))
     return {"to": "Alfonso (founder)", "subject": f"GREG black start: {report['outcome']}",
             "text": " ".join(lines), "report": report, "reality_status": NOT_SENT}
 

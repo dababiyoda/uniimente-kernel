@@ -47,6 +47,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from events.spine import EventSpine
+from greg import sop_capability
 from greg.authority import AuthorityOffice
 from greg.capabilities import BUILTINS, CapabilityManifest, InvocationContext
 from greg.founder import _signing_bytes
@@ -444,10 +445,17 @@ def _formed_attach_findings(journal: Journal, ledger, seq: dict, receipts: list)
             continue
         registration = registered[-1]
         deficit, manifest = registration.payload.get("deficit_id"), registration.payload["manifest"]
-        if deficit not in opened or not opened[deficit] < at(registration):
+        procedure = sop_capability.is_sop(manifest)      # it rests on a ratified, verified procedure, not a deficit
+        unsupported = sop_capability.registration_finding(
+            journal, registration, at, lambda e, kind: _envelope_signed(
+                journal, ledger, seq, {**e.payload, "_seq": at(e)}, kind)) if procedure else None
+        if unsupported:
+            findings.append(f"{label}: {cid}: {unsupported}")
+            continue
+        if not procedure and (deficit not in opened or not opened[deficit] < at(registration)):
             findings.append(f"{label}: {cid} was registered for no deficit opened before it")
             continue
-        if not any(v.get("deficit_id") == deficit and (v.get("capability_id") == cid or (
+        if not procedure and not any(v.get("deficit_id") == deficit and (v.get("capability_id") == cid or (
                 str(v.get("capability_id", "")).startswith("built:")
                 and cid.endswith("." + v["capability_id"][len("built:"):][:12]))) and v_at < at(registration)
                    for v, v_at in verified):
@@ -465,7 +473,7 @@ def _formed_attach_findings(journal: Journal, ledger, seq: dict, receipts: list)
             ok = (len(command) == 1 and _envelope_signed(journal, ledger, seq, command[0], "CAPABILITY_ATTACH")
                   and (command[0]["envelope"].get("body") or {}).get("capability_id") == cid)
             why = "its founder command is not an accepted, founder-signed CAPABILITY_ATTACH of it"
-        elif by.startswith(AUTO_ATTACHED):
+        elif by.startswith(AUTO_ATTACHED) and not procedure:
             signed = [c for c in commands if c.get("kind") == "MISSION" and c["_seq"] < attach_at
                       and ((c.get("envelope") or {}).get("body") or {}).get("mission_id") == attach.get("mission_id")]
             spec = signed[-1]["envelope"]["body"] if signed else {}

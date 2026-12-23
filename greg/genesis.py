@@ -1105,6 +1105,8 @@ class Genesis:
                                    state=self._restored_state(cid, state, None if intact else
                                                               "binary missing or changed since verification",
                                                               [cid, "quarantine", manifest.provenance.get("binary_sha256")]))
+        from greg import sop_capability    # ratified procedures registered as capabilities (greg/sop_capability.py)
+        sop_capability.restore(self.registry, self.journal)
         if record:
             self._finish_attaches()
 
@@ -2971,14 +2973,17 @@ class Genesis:
                 offered.append(manifest.capability_id)
             return None
         cognition = manifest.function.startswith("cognition.")
+        procedure = manifest.provider.startswith("sop:")       # greg/sop_capability.py: the founder's command only
         # a package is legally qualified apart from technically: its license must permit attach without the founder
         licensed, license_why = licensing.attach_check(manifest)
         allowed = (not cognition and licensed
                    and mission.spec.get("auto_attach", {}).get("max_consequence_class") == "read_only"
                    and manifest.consequence_class == "read_only"
                    and mission.cone._capability_inside(manifest.capability_id))
+        allowed = allowed and not procedure
         if not allowed:
             why = ("a capability formed for cognition is attached only by the founder's own command" if cognition
+                   else "a ratified procedure's capability is attached only by the founder's own command" if procedure
                    else f"its license needs your decision before any attach: {license_why}" if not licensed
                    else "mission scope does not pre-authorize this attach")
             self._await_attach(deficit_id, manifest.capability_id, why)

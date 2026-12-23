@@ -317,6 +317,8 @@ ANSWER_ONLY_RECORDS = {
     "CAPABILITY_DISPOSITION": "Your answer is only recorded; GREG applies no disposition. Detaching or re-attaching "
                               "is its own signed command: `greg detach <capability_id>`, `greg attach "
                               "<capability_id>`.",
+    "ORGAN_PROPOSAL": "Your answer is only recorded; GREG creates, installs, attaches and activates no organ. Building "
+                      "one is a mission you sign.",
     "DEVICE_INTEGRITY_REVIEW": "Your answer is only recorded, and only your own key gives it. GREG undoes, re-runs and "
                                "revokes nothing: each listed effect keeps its receipt, and what the revocation voided "
                                "stays void whatever you answer.",

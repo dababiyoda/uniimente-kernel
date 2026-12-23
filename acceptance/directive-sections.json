@@ -370,7 +370,8 @@
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 40 (unnamed there)",
    "depends_on": [
     "S40-A"
-   ]
+   ],
+   "closed_by": "claude/s40-c-w4b-20261223 on 4227a8ac: greg/sop_capability.py registers a ratified, compounding, not-withheld procedure as a VERIFIED capability that only the founder's signed CAPABILITY_ATTACH makes callable (it drafts an unsigned run and executes nothing), and proposes an organ once the independent need declared at registration is met on the ledger; the proposal creates nothing; tests/unit/test_greg_sop_capability.py"
   },
   {
    "id": "S41-A",
@@ -1586,20 +1587,20 @@
      "ask": "A repeated SOP becomes a workflow and then a reusable capability",
      "excerpt": "A successful manual procedure becomes an SOP.",
      "owner_paths": [
-      "greg/sop.py"
+      "greg/sop.py",
+      "greg/sop_capability.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_sop_compounding.py"
+      "tests/unit/test_greg_sop_compounding.py",
+      "tests/unit/test_greg_sop_capability.py::test_the_whole_path_on_a_body_from_taught_runs_to_an_organ_proposal",
+      "tests/unit/test_greg_sop_capability.py::test_a_compounding_procedure_is_registered_as_a_candidate_and_asked_about_once",
+      "tests/unit/test_greg_sop_capability.py::test_a_call_drafts_an_exact_unsigned_run_and_refuses_anything_else",
+      "tests/unit/test_greg_sop_capability.py::test_a_withheld_procedure_is_refused_at_once_quarantined_and_never_reattached"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Verified closures become a ratified SOP; an SOP never becomes a callable capability or an organ proposal",
-      "unit": "S40-C"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S17.A3",
@@ -3202,7 +3203,7 @@
   {
    "n": 38,
    "heading": "AI WORKERS",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S38.A1",
@@ -3248,17 +3249,24 @@
      "excerpt": "Create a persistent organ only when repeated evidence justifies persistent infrastructure.",
      "owner_paths": [
       "greg/sop.py",
+      "greg/sop_capability.py",
       "greg/organs.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_sop_capability.py::test_the_whole_path_on_a_body_from_taught_runs_to_an_organ_proposal",
+      "tests/unit/test_greg_sop_capability.py::test_below_the_declared_need_there_is_no_organ_proposal",
+      "tests/unit/test_greg_sop_capability.py::test_one_need_is_never_counted_twice",
+      "tests/unit/test_greg_sop_capability.py::test_unverified_and_inexact_runs_are_no_need",
+      "tests/unit/test_greg_sop_capability.py::test_the_threshold_is_the_one_declared_on_the_ledger",
+      "tests/unit/test_greg_sop_capability.py::test_the_declared_need_proposes_one_organ_and_creates_nothing",
+      "tests/unit/test_greg_sop_capability.py::test_a_procedure_that_stopped_compounding_proposes_no_organ",
+      "tests/unit/test_greg_sop_capability.py::test_inputs_a_taught_run_already_used_are_that_need_again"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No path from repeated verified work to an organ proposal",
-      "unit": "S40-C"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered",
+     "note": "What is shown is the gate: no organ is proposed below the declared need, and GREG has no path that forms one. No organ has been formed."
     },
     {
      "id": "S38.A4",
@@ -3365,16 +3373,27 @@
      "ask": "A compounding SOP becomes a reusable capability, and an organ when repeated need justifies it",
      "excerpt": "REUSABLE CAPABILITY ↓ ORGAN IF REPEATED NEED JUSTIFIES IT",
      "owner_paths": [
-      "greg/sop.py"
+      "greg/sop.py",
+      "greg/sop_capability.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_sop_capability.py::test_the_whole_path_on_a_body_from_taught_runs_to_an_organ_proposal",
+      "tests/unit/test_greg_sop_capability.py::test_a_procedure_that_does_not_measurably_compound_is_never_registered",
+      "tests/unit/test_greg_sop_capability.py::test_a_refuted_procedure_is_never_registered",
+      "tests/unit/test_greg_sop_capability.py::test_a_detached_capability_stays_detached",
+      "tests/unit/test_greg_sop_capability.py::test_below_the_declared_need_there_is_no_organ_proposal",
+      "tests/unit/test_greg_sop_capability.py::test_the_declared_need_proposes_one_organ_and_creates_nothing",
+      "tests/unit/test_greg_sop_capability.py::test_the_appraiser_refutes_a_registration_the_ledger_does_not_support",
+      "tests/unit/test_greg_sop_capability.py::test_a_procedure_that_stopped_compounding_proposes_no_organ",
+      "tests/unit/test_greg_sop_capability.py::test_inputs_a_taught_run_already_used_are_that_need_again"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No SOP-to-capability route",
-      "unit": "S40-C"
+      "reason": "The capability step is built; at the declared need an organ is only proposed. Nothing turns a proposal the founder accepts into an organ, and no organ has been compared with the capability alone"
      }
     },
     {

@@ -1354,6 +1354,8 @@ class Body:
         settle_cognition(self.journal)
         improvement.learn(self.journal, self.ledger, now)   # held-out evidence from this tick's briefs
         sop.propose(self.journal)
+        from greg import sop_capability
+        sop_capability.maintain(self.journal, self.registry, now)   # registers and asks; attaching is a founder command
         disposition.propose(self.journal, now)    # proposals and asks only; the registry changes by founder command
         transport = (anchor.relay_transport(self.egress, self.layout.workspace / ".anchor")
                      if getattr(self, "egress", None) is not None else None)

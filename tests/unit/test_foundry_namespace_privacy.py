@@ -10,6 +10,7 @@ The tests do not mask /tmp (``tmp_roots=()``), so the only thing that can hide t
 """
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -146,3 +147,50 @@ def test_a_system_directory_is_never_hidden(monkeypatch, tmp_path):
         argv = namespace_argv(chdir="/", tmp_roots=())
         assert ["--tmpfs", unsafe] not in [argv[i:i + 2] for i in range(len(argv) - 1)], unsafe
         assert _run(argv, "/bin/true").returncode == 0
+
+
+@pytest.fixture
+def service(tmp_path):
+    """A host service listening on a socket file, as the keyring's bus, an agent or a container engine does."""
+    listeners = []
+
+    def listen(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(str(path))
+        listener.listen()
+        listeners.append(listener)
+        return path
+    yield listen
+    for listener in listeners:
+        listener.close()
+
+
+CONNECT = "import socket, sys; s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); print('connected')"
+
+
+@pytest.mark.parametrize("variable, value", [
+    ("XDG_RUNTIME_DIR", "{dir}"), ("DBUS_SESSION_BUS_ADDRESS", "unix:path={path},guid=0"),
+    ("DBUS_SESSION_BUS_ADDRESS", "unix:abstract=/x;unix:guid=0,path={path}"), ("SSH_AUTH_SOCK", "{path}"),
+    ("DOCKER_HOST", "unix://{path}")])
+def test_a_confined_program_cannot_reach_a_service_of_the_host(founder, service, tmp_path, monkeypatch, variable, value):
+    # A socket file ignores --unshare-net: behind the bus is the unlocked keyring, with every credential in it.
+    for name in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "DOCKER_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    path = service(tmp_path / "host" / "bus")
+    reached = _run(namespace_argv(chdir="/", tmp_roots=()), sys.executable, "-c", CONNECT, str(path))
+    assert reached.stdout == "connected\n", reached.stderr                      # the control: unnamed, it is reachable
+    monkeypatch.setenv(variable, value.format(dir=path.parent, path=path))
+    out = _run(namespace_argv(chdir="/", tmp_roots=()), sys.executable, "-c", CONNECT, str(path))
+    assert out.returncode != 0 and "connected" not in out.stdout
+
+
+def test_run_is_empty_inside_except_for_what_the_caller_names(founder, service, tmp_path, monkeypatch):
+    # /run holds the user's bus, the system bus and a container engine's socket. The caller's own door socket is shown.
+    out = _run(namespace_argv(chdir="/", tmp_roots=()), "/bin/ls", "-A", "/run")
+    assert (out.returncode, out.stdout) == (0, "")
+    runtime = tmp_path / "runtime"
+    door = service(runtime / "greg" / "door.sock")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    shown = _run(namespace_argv(readonly=[door.parent], chdir="/", tmp_roots=()), sys.executable, "-c", CONNECT, str(door))
+    assert shown.stdout == "connected\n", shown.stderr

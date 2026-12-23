@@ -1,0 +1,304 @@
+{
+ "schema": "greg-p6-index-record/1",
+ "of": "docs/evidence/greg-composition-lift/2026-12-15-v7/results-v7.json",
+ "of_sha256": "sha256:46f759cc7b23baaf70264005b117edb4f8867729e8cc3675053f88389cc06bb5",
+ "added_after_run": true,
+ "why": "run_v7 wrote its report without finished_at, source_commit, limits, or a per-family summary and held-out list in the shape every earlier P6 report uses, so the evidence index could not place it. The frozen report is not rewritten; tests/unit/test_composition_lift_v7.py checks every figure here against it.",
+ "finished_at": "2026-12-23T16:22:25.812274+00:00",
+ "finished_at_from": "modification time of results-v7.json on the machine that ran it; the run did not record it",
+ "freeze_commit": "ea0b222f1e243cc478f80cd1b7f698b611fbb07c",
+ "source_commit": "39ef195b82f1db71a56e3206b99bd386d970cfe9",
+ "source_commit_from": "the commit checked out when the run started (parent of the commit that added the results); the run checked its frozen files against the freeze but did not record this",
+ "limits": [
+  "one repository's CI: 30 runs of one workflow, on 2 and 3 hypothetical runners; realised durations are real, the runner counts and the no-overhead model are assumptions",
+  "the two runner counts of one run share its durations, so the 60 items are not 60 independent observations",
+  "forecast_only deals jobs round-robin and never uses its forecasts, so the best constituent is pack_only in practice (disclosed before the freeze)",
+  "two simpler methods outside the rule had lower totals: LPT on GREG's forecasts and LPT on a 20-run median",
+  "one container; latency is this machine's"
+ ],
+ "heldout": [
+  {
+   "item_id": "49456028934/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49456028934/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49456209300/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49456209300/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49460291757/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49460291757/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49460381419/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49460381419/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49460646052/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49460646052/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49461909774/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49461909774/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49465750095/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49465750095/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49466535792/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49466535792/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49467124102/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49467124102/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49468804571/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49468804571/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49469651940/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49469651940/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49470697321/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49470697321/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49471333945/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49471333945/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472615124/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472615124/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472802765/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472802765/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472822085/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472822085/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472825707/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49472825707/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49477772836/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49477772836/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49478636303/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49478636303/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49483122383/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49483122383/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49503763420/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49503763420/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507784433/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507784433/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507790817/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507790817/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507801954/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507801954/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507808067/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507808067/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507814421/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49507814421/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49511672722/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49511672722/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49513715971/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49513715971/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49520106066/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49520106066/K3",
+   "family": "F9"
+  },
+  {
+   "item_id": "49521437614/K2",
+   "family": "F9"
+  },
+  {
+   "item_id": "49521437614/K3",
+   "family": "F9"
+  }
+ ],
+ "summary": {
+  "F9": {
+   "n": 60,
+   "lift": false,
+   "best_constituent": "pack_only",
+   "routed_wins": 28,
+   "routed_losses": 22,
+   "sign_test_p_one_sided": 0.239944,
+   "versus": {
+    "compiled": {
+     "wins": 0,
+     "losses": 0,
+     "ties": 60
+    },
+    "lpt_forecast": {
+     "wins": 18,
+     "losses": 25,
+     "ties": 17
+    },
+    "lpt_median": {
+     "wins": 25,
+     "losses": 25,
+     "ties": 10
+    },
+    "round_robin": {
+     "wins": 56,
+     "losses": 4,
+     "ties": 0
+    },
+    "static_composition": {
+     "wins": 0,
+     "losses": 0,
+     "ties": 60
+    }
+   },
+   "conditions": {
+    "LATENCY": true,
+    "LOWER_TOTAL_THAN_BEST_CONSTITUENT": true,
+    "NO_MORE_WRONG_PLANS": true,
+    "SIGN_TEST": false
+   }
+  }
+ }
+}

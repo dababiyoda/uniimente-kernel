@@ -38,3 +38,11 @@ failed at once and the row equals the first one. That is what anyone gets who fo
 not mention it, but it is not the line at its best: `OLLAMA_CONTEXT_LENGTH=16384` lets those calls run. So "12 more than the line
 with the same model" was measured against a line without a working model. The rule was not met either way. The third set gives the
 line that setting.
+
+The same fault hit 10 of the 72 requests in the third row, where the new code handed on to that route: 3 of the 48 that could be
+understood and 7 of the 24 that should get a question, which count as asked. Had all three been understood, 23 of 48, the rule would
+still not have been met.
+
+And 6,800 is this harness's figure. It gave the planner an empty list of capabilities; a real body gives it 182, which makes that prompt
+about five times as long (111,715 characters against 23,039), more than 16,384 tokens can hold. An empty list also means that GREG
+refuses most drafts from that route. The set is not rescored for this; the harness now passes the real list.

@@ -26,7 +26,7 @@ TOKEN_KIND = "token/1"                 # a plain bearer token the founder pasted
 def record(broker, handle: str) -> dict | None:
     """The stored login or registered token for ``handle``; None when the handle holds a bare value (or nothing)."""
     try:
-        value = broker.resolve(handle, declared=(handle,))
+        value = broker.inspect(handle)
     except CapabilityError:
         return None
     try:
@@ -155,7 +155,7 @@ async def login(name: str, url: str, broker, *, open_url, cafile: str | None = N
     # outside an approved call to list them again.
     storage.data["tools"] = _tool_rows(listed)
     storage.data["listed_at"] = time.time()
-    broker.put(handle, json.dumps(storage.data))
+    broker.put(handle, json.dumps(storage.data), hosts=[])      # bound by its own server instead (greg.mcp_tools)
     return {**public(storage.data), "handle": handle, "tools_offered": len(listed)}
 
 
@@ -195,5 +195,5 @@ async def register_token(name: str, url: str, token: str, broker, *, cafile: str
                               f"({type(exc).__name__}); nothing was stored") from None
     data = {"kind": TOKEN_KIND, "server": url, "tokens": {"access_token": token},
             "tools": _tool_rows(listed), "listed_at": time.time()}
-    broker.put(handle, json.dumps(data))
+    broker.put(handle, json.dumps(data), hosts=[])
     return {**public(data), "handle": handle, "tools_offered": len(listed)}

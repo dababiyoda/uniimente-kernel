@@ -85,7 +85,7 @@ def summary(journal, broker) -> list[dict]:
     for name, refusal in sorted(refusals(e.payload for e in journal.replay("model.route")).items()):
         handle = KEY_HANDLES.get(refusal.get("provider"))
         try:
-            current = fingerprint(broker.resolve(handle, declared=(handle,))) if handle else None
+            current = fingerprint(broker.inspect(handle)) if handle else None
         except Exception:                          # no key stored any more, or the broker refuses: not replaced
             current = None
         out.append({"route": name, "refused_at": refusal["at"], "handle": handle,

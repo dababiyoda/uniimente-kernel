@@ -242,6 +242,8 @@ def test_an_abstaining_chain_asks_once_for_every_method_it_needs_and_one_grant_c
         body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": CHAIN[0]}))
         assert run(body, clock, "m:next-test", ticks=2) != "ACHIEVED"
         assert body.engine.book.missions["m:next-test"].blocker["type"] == "capability"
+        # and it waits without running: the one retry this ask allows is still there when every method is attached
+        assert not [e for e in body.journal.replay("mission.unblocked") if e.payload["mission_id"] == "m:next-test"]
         body.apply(signed(key, body_id, "CAPABILITY_GRANT", grant_body(body, clock, caps=CHAIN, gid="chain")))
         assert run(body, clock, "m:next-test") == "ACHIEVED"
         [answer] = [r.payload["result"]["output"]["answer"] for r in body.ledger.by_type("receipt")

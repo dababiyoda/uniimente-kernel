@@ -8,7 +8,7 @@ demoted by the canonical-path smoke in ``main``. None of those inputs was record
 callable form, so no recorded status could be re-derived from the record, and an edited status, row or rule input
 would have passed.
 
-Frozen runs are never rewritten. Runs v1-v10 predate the recorded inputs, so they are re-derived with today's library
+Frozen runs are never rewritten. Runs v1-v10 and v13 predate the recorded inputs, so they are re-derived with today's library
 parameters under the rule text each run recorded; every one of the 109 statuses and its detail must match. A run from
 now on records ``decision_inputs`` and is re-derived from its own record, with no library at all.
 """
@@ -24,6 +24,9 @@ from greg.cognition.genomes import admission, library
 
 EVIDENCE = Path(admission.EVIDENCE)
 RUNS = sorted(p.parent for p in EVIDENCE.glob("*/results.json") if "genomes" in json.loads(p.read_text()))
+PREDATE_RECORDED_INPUTS = {
+    "2026-10-13-v1", "2026-10-14-v2", "2026-10-15-v3", "2026-10-16-v4", "2026-10-21-v5", "2026-10-21-v6",
+    "2026-10-21-v7", "2026-10-22-v8", "2026-10-22-v9", "2026-11-05-v10", "2026-12-15-v13"}
 DETAIL = ("arms", "vs_baseline", "vs_competitor", "subregions")
 
 
@@ -37,8 +40,8 @@ def test_every_frozen_genome_admission_status_recomputes_from_its_retained_rows(
         assert set(report["genomes"]) == set(recorded)
         for family, got in report["genomes"].items():
             assert got["status"] == recorded[family]["status"]
-            # runs before v15 predate recorded decision inputs; a run that recorded them is decided on its own
-            assert got["inputs_source"] == ("recorded" if "decision_inputs" in recorded[family] else "library_today")
+            # the listed runs predate recorded inputs; every other run is re-derived from its own record
+            assert got["inputs_source"] == ("library_today" if run.name in PREDATE_RECORDED_INPUTS else "recorded")
             checked += 1
     assert checked >= 109
 

@@ -18,7 +18,11 @@ token does not decide whether the instance was the whole problem):
 ``GENOMES`` covers every executable genome (tests/unit/test_mind_status.py fails on a genome without one and checks
 the declarations against the instance generators); ``P6_FAMILIES`` covers every family a frozen P6 run measured;
 ``ORGANS`` is empty because no cortex organ has a frozen per-organ verdict. An undeclared benchmark is never treated
-as natural or mathematical. Data only: nothing here registers, routes or authorises anything.
+as natural or mathematical. Nothing here registers, routes or authorises anything.
+
+The reality-ledger label rules live here too (``admission_label``, ``recipe_label``), so the ledger
+scripts/mind_status.py prints and the tier a Competency Compiler receipt carries (``reality``) are one rule: a
+receipt never states a stronger reality than the ledger does for the method it ran.
 """
 from __future__ import annotations
 
@@ -72,6 +76,15 @@ GENOMES = {
     "collective_ecology_bidding": (SIMULATED, "seeded Bernoulli solver-run processes over a hidden species x context "
                                               "competence table, with seeded outcome tapes; truth is that hidden table "
                                               "and the exact static oracle value under it"),
+    "develop_membranes": (SIMULATED, "seeded resource-sharing compartment graphs with hidden supply-failure and "
+                                     "Allee-threshold contamination realisations drawn from the declared damage "
+                                     "model; truth is those hidden realisations"),
+    "collective_ecology_dynamics": (SIMULATED, "seeded Bernoulli strategy-run streams over hidden niche competence "
+                                               "tables (succession, invasion, collapse, dead strategies), with seeded "
+                                               "niche sequences and outcome tapes; truth is those hidden tables and the "
+                                               "clairvoyant per-round optimum under them"),
+    "forecast_robust_median": (SIMULATED, "seeded positive series with log-space Student-t noise, spikes, level shifts "
+                                          "and trends; truth is the generator's realised continuation"),
     "crowd_weighted_vote": (SIMULATED, "simulated crowds of seeded worker types; truth is the hidden item labels"),
     "develop_repair": (SIMULATED, "simulated TARGET_FORM_001 lattices with seeded damage and controller failures"),
     "develop_repair_hybrid": (SIMULATED, "develop_repair's simulated TARGET_FORM_001 lattices (same generator) with "
@@ -128,7 +141,8 @@ GENOMES = {
     "search_beam": (MATHEMATICAL, "generated flow-shop instances; quality is the makespan against Taillard's lower "
                                   "bound"),
     "search_ida_star": (MATHEMATICAL, "generated sliding-tile positions; exact shortest plan by exhaustive search"),
-    "search_mcts": (MATHEMATICAL, "Hex positions from seeded random play; exact winning moves by exhaustive solve"),
+    "search_mcts": (MATHEMATICAL, "Hex positions from seeded random play with exactly one winning move (1.1.0); "
+                                  "exact winning moves by exhaustive solve"),
     "synth_cegis": (MATHEMATICAL, "planted bounded synthesis tasks; exhaustive check"),
     "verify_liveness": (MATHEMATICAL, "declared transition systems; exhaustive check"),
     "verify_modelcheck": (MATHEMATICAL, "declared transition systems; exhaustive check"),
@@ -155,6 +169,9 @@ GENOMES = {
     "develop_differentiate": (MATHEMATICAL, "generated graphs (geometric, small-world, holed grids, random); exact "
                                             "pattern check, CP-SAT reference leader optimum and exact component "
                                             "radii"),
+    "formal_type_infer": (MATHEMATICAL, "generated lambda-calculus programs with let-polymorphism over declared "
+                                        "constants; truth is the principal type or ill typing decided by an "
+                                        "independent algorithm W"),
     "meta_global_workspace": (MATHEMATICAL, "generated block-partitioned spin glasses with a declared bus budget; "
                                             "exact minimum energy by enumerating all 2^n assignments"),
 }
@@ -190,3 +207,136 @@ def world(kind: str, key: str) -> str | None:
     """The declared benchmark world of a genome family, P6 family or cortex organ id; None when undeclared."""
     entry = _TABLES[kind].get(key)
     return entry[0] if entry else None
+
+
+# ------------------------------------------------------------------ reality-ledger labels (section 31.17)
+POSITIVE = ("DEFAULT_FOR_GEOMETRY", "NICHE_CAPABILITY")
+REFUTED = ("SUPERSEDED", "REJECTED")
+SUPPORTING_WORLDS = (NATURAL, MATHEMATICAL)
+ALPHA = 0.05
+
+
+def p_at_least(k: int, n: int) -> float:
+    """One-sided exact sign test: P(X >= k) for X ~ Binomial(n, 1/2), in exact integers (no float overflow)."""
+    import math
+    if n == 0 or k <= 0:
+        return 1.0
+    return sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n
+
+
+def positive_label(world: str | None, why: str | None) -> tuple[str, str]:
+    if world in SUPPORTING_WORLDS:
+        where = "natural data" if world == NATURAL else "mathematical instances"
+        return "HELDOUT_SUPPORTED", f"on {where}" + (f" ({why})" if why else "")
+    if world == SIMULATED:
+        return "SIMULATED", f"on a simulated world ({why})"
+    return "SIMULATED", ("on a benchmark world greg/cognition/worlds.py does not declare: never claimed beyond "
+                         "simulation")
+
+
+def admission_label(status, measured, current, stale: bool, world, why) -> tuple[str, str]:
+    """The label of a genome or organ from its frozen admission status, as the compiler routes it."""
+    at = f"at version {measured}" if measured else "(no version recorded)"
+    if status == "FRONTIER_HORIZON":
+        return "FRONTIER", "admission placed it on the frontier horizon"
+    if status in POSITIVE and not stale:
+        label, where = positive_label(world, why)
+        return label, f"{status} on held-out seeds {at}, measured {where}"
+    if status == "EXPERIMENTAL":
+        return "UNRESOLVED", "no demonstrated edge over the simple baseline on held-out seeds"
+    if stale:
+        return "BUILT", f"{status} was measured at version {measured}; version {current} needs re-admission"
+    if status in REFUTED:
+        return "BUILT", f"{status} on held-out seeds: refuted as the method for its geometry"
+    if status == "COMPOSITION_ONLY":
+        return "BUILT", "a composition stage: its contribution is measured through recipes"
+    return "BUILT", "no frozen held-out admission (UNEVALUATED)"
+
+
+def recipe_label(name: str, record: dict | None) -> tuple[str, str]:
+    """The label of an executable P6 recipe from its frozen verdict (an external outcome is read by the ledger)."""
+    if record is None:
+        return "BUILT", "no frozen P6 verdict"
+    family = record.get("family")
+    world, why = P6_FAMILIES.get(family, (None, None))
+    if record.get("status") == "VPL_LIFT":
+        from greg.cognition.compiler import recipe_stale
+        label, where = positive_label(world, why)
+        stale = recipe_stale(name, record)
+        if stale:
+            label = "BUILT"
+        return label, (f"VPL lift on held-out family {family}: {record.get('wins')} wins, {record.get('losses')} "
+                       f"losses against the best constituent, measured {where}" + (f"; stale: {stale}" if stale else ""))
+    wins, losses = int(record.get("wins") or 0), int(record.get("losses") or 0)
+    worse, better = p_at_least(losses, wins + losses), p_at_least(wins, wins + losses)
+    prefer = f"the compiler prefers {record.get('prefer')}"
+    if worse < ALPHA:
+        return "BUILT", (f"no lift on {family}: significantly worse than its best constituent "
+                         f"(one-sided p {worse:.4g}); {prefer}")
+    if better < ALPHA:
+        return "UNRESOLVED", (f"no VPL lift on {family} under the frozen rule although significantly better on wins "
+                              f"({wins} wins, {losses} losses, one-sided p {better:.4g}): the frozen verdict decides "
+                              f"(see verdict); {prefer}")
+    return "UNRESOLVED", (f"no lift on {family}: {wins} wins, {losses} losses, neither direction significant "
+                          f"(one-sided p {better:.4g} better, {worse:.4g} worse); {prefer}")
+
+
+def reality(method: str | None, evidence: dict) -> dict | None:
+    """The reality-ledger label of the method a compile ran, by the ledger's own rule, with the benchmark world it was
+    measured on. ``EXTERNALLY_VERIFIED`` is never claimed here: only scripts/mind_status.py resolves an external
+    outcome, so a receipt can understate the ledger, never overstate it. None when no method ran."""
+    if not method or method.startswith("human:"):
+        return None
+    if method.startswith("composition:"):
+        from greg.cognition.composition import RECIPES
+        name = method.removeprefix("composition:")
+        record = (evidence.get("recipes") or {}).get(name)
+        if name not in RECIPES:
+            label, basis = "UNRESOLVED", "a frozen verdict for a recipe no longer in greg.cognition.composition"
+        else:
+            label, basis = recipe_label(name, record)
+        out = {"kind": "recipe", "world": P6_FAMILIES.get((record or {}).get("family"), (None,))[0]}
+    elif method.startswith("cognition."):
+        from greg.cognition.catalog import CORTEX_ENTRIES
+        from greg.cognition.genomes import library
+        family = method.removeprefix("cognition.")
+        genomes = library.executables()
+        if family in genomes:
+            record = (evidence.get("genomes") or {}).get(family) or {}
+            status, measured, current = record.get("status"), record.get("version"), genomes[family].genome.version
+            stale = bool(status in POSITIVE and measured and measured != current)
+            w, why = GENOMES.get(family, (None, None))
+            label, basis = admission_label(status, measured, current, stale, w, why)
+            if measured and measured != current and not stale and status not in POSITIVE:
+                # scripts/mind_status.py's rule: a negative or inconclusive verdict outlives a version bump
+                basis += (f"; measured at version {measured}, current {current}: negative or inconclusive evidence "
+                          f"persists until a re-admission replaces it")
+            out = {"kind": "genome", "world": w}
+        elif method in CORTEX_ENTRIES:
+            record = (evidence.get("organs") or {}).get(method)
+            w, why = ORGANS.get(method, (None, None))
+            if record is None:
+                label, basis = "BUILT", "executable cortex organ on the cognition path; no per-organ verdict"
+            else:
+                status, measured = record.get("status"), record.get("version")
+                current = CORTEX_ENTRIES[method][0]
+                stale = bool(status in POSITIVE and measured and measured != current)
+                label, basis = admission_label(status, measured, current, stale, w, why)
+            out = {"kind": "cortex_organ", "world": w}
+        else:
+            from greg.cognition import cortex
+            from greg.cognition.catalog import FAMILIES
+            from greg.cognition.solvers import SOLVERS
+            executable = family in SOLVERS or (family == "semantic" and hasattr(cortex, "_semantic"))
+            label, basis = (("BUILT", "a catalogued operation family on the cognition path; operation verdicts "
+                                      "route it, none supports it beyond its own verification")
+                            if family in FAMILIES and executable else
+                            ("UNRESOLVED", "not an executable catalogued family"))
+            out = {"kind": "catalog_family", "world": None}
+    else:
+        label, basis = "BUILT", "formed or constructed on this body: verified by its own certificate, no held-out verdict"
+        out = {"kind": "formed", "world": None}
+    return {"method": method, **out, "label": label, "basis": basis,
+            "beyond_simulation": label == "HELDOUT_SUPPORTED",
+            "rule": "the reality ledger's own label (scripts/mind_status.py); an external outcome is resolved only "
+                    "there, so this never claims EXTERNALLY_VERIFIED"}

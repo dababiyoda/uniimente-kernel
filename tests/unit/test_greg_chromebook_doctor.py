@@ -1,6 +1,8 @@
 """The hardware probe makes no enrollment claim and reports service absence honestly."""
 from types import SimpleNamespace
 
+import pytest
+
 from greg import doctor
 
 
@@ -109,3 +111,19 @@ def test_runbook_step_0_doctor_runs_on_a_stdlib_only_python():
         assert "Traceback" not in run.stderr
         report = json.loads(run.stdout)
         assert report["ready_for_linux_service"] is (run.returncode == 0) and "missing" in report
+
+
+@pytest.mark.parametrize("status, why", [
+    ({"available": False, "abi": None, "errno": 38}, "does not offer Landlock"),
+    ({"available": False, "abi": 2, "errno": None}, "older than 3"),
+    ({"available": False, "abi": None, "reason": "not Linux"}, "not Linux")])
+def test_a_machine_where_code_missions_cannot_close_is_told_before_installing(monkeypatch, status, why):
+    """The appraiser accepts a worker's code only where Landlock confines the frozen tests' re-run; the founder has to
+    know that before the first mission, not after it is stuck."""
+    from greg import isolation
+    monkeypatch.setattr(isolation, "available", lambda: status)
+    report = doctor.chromebook()["acceptance_isolation"]
+    assert report["code_missions_can_close"] is False and why in report["why"]
+    assert "other missions are unaffected" in report["effect"]
+    monkeypatch.setattr(isolation, "available", lambda: {"available": True, "abi": 6, "errno": None})
+    assert doctor.chromebook()["acceptance_isolation"] == {"code_missions_can_close": True, "mechanism": "Landlock ABI 6"}

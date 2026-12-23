@@ -65,6 +65,14 @@ from tests.unit.test_greg_ventures import organs as venture_organs  # noqa: F401
 ROOT = Path(__file__).resolve().parents[2]
 MID = "m:note"
 
+
+@pytest.fixture(autouse=True)
+def retry_without_back_off(monkeypatch):
+    """These cases are about attach state across retries, not when a retry comes: they retry on the next tick, as
+    before the back-off. The back-off itself is pinned in tests/unit/test_greg_appraisal_loop_bound.py."""
+    import greg.body
+    monkeypatch.setattr(greg.body, "APPRAISAL_RETRY_SECONDS", 0)
+
 # The body's appraiser child, unchanged except that every built-in adapter and every delivery re-derivation notes
 # its own call in a file before it runs. It reads the same request on stdin and prints the same verdict.
 COUNTING_CHILD = '''

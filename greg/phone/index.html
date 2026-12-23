@@ -13,13 +13,15 @@
             --ok: #58b27f; --bad: #e0685f; --accent: #8fb0e3; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+  body { overflow-wrap: anywhere; margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
          font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 640px; margin-inline: auto; }
   h1 { font-size: 1.4rem; margin: 0 0 4px; } h2 { font-size: 1rem; margin: 24px 0 8px; color: var(--muted); }
   h3 { font-size: 1rem; margin: 0 0 6px; }
   .muted { color: var(--muted); } .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-  .row { display: flex; gap: 8px; margin-top: 8px; }
-  button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 1rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  button { flex: 1 1 5.5rem; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 1rem; }
+  textarea, select { width: 100%; min-height: 44px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 1rem; }
+  ul { padding-left: 1.1em; } #notes { margin-top: 10px; }
   button.approve { border-color: var(--ok); color: var(--ok); } button.reject, #stop { border-color: var(--bad); color: var(--bad); }
   input { width: 100%; min-height: 40px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 1rem; }
   code { display: block; word-break: break-all; font-size: .8rem; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
@@ -37,6 +39,21 @@
   <h2>Control</h2>
   <div class="row"><button id="pause">Pause</button><button id="resume">Resume</button><button id="stop">Stop</button></div>
   <div class="row"><button id="refresh">Refresh</button></div>
+
+  <h2>Tell GREG</h2>
+  <p class="muted">GREG remembers this and shows it beside its drafts. It gives GREG no permission. An objective starts only when you sign its draft at your computer.</p>
+  <label for="saytype" class="muted">This is</label>
+  <select id="saytype"><option value="objective">an objective</option><option value="preference">a preference</option><option value="principle">an operating principle</option></select>
+  <div class="row"><textarea id="saytext" rows="3" maxlength="2000" aria-label="What GREG should know"></textarea></div>
+  <div class="row"><button id="say">Tell GREG</button></div>
+  <section id="notes"></section>
+
+  <h2>Opportunities</h2>
+  <section id="opportunities"></section>
+  <h2>Budgets</h2>
+  <ul id="budgets"></ul>
+  <h2>What GREG learned</h2>
+  <ul id="learning"></ul>
 
   <h2>Cognitive results</h2>
   <section id="cognitive"></section>

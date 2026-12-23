@@ -4117,6 +4117,9 @@ class MissionEngine:
                                              consequence_class=manifest.consequence_class,
                                              cost_usd=float(s.get("cost_usd", 0.0)),
                                              spent_usd=m.committed_usd, budget_usd=m.cone.budget_usd)
+        if self._stop_check is not None and self._stop_check():
+            # The last look before anything is dispatched: a STOP, or a lease that ended while this step was prepared.
+            return {"state": "NOT_STEPPED", "why": "stop requested or no valid lease; nothing dispatched"}
         self.journal.record("mission.dispatching", {
             "mission_id": m.mission_id, "action_id": aid, "attempt": attempt, "capability": manifest.capability_id,
             "scope_digest": scope, "proposal_id": AuthorityOffice.proposal_id(scope, attempt)},

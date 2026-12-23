@@ -462,6 +462,10 @@ class Body:
         self._builder_factory = builder if callable(builder) and not hasattr(builder, "build") else None
         self.builder = builder
         self.stop_requested = False
+        # With a stop guard (greg/stopguard.py) this process acts only under the lease another process signs.
+        from greg import stopguard
+        self.lease = (stopguard.Lease(self.config["stop_guard"], self.layout.home, self.config["body_id"])
+                      if self.config.get("stop_guard") else None)
         # The turn lock: held for a whole turn, and by a background dispatch everywhere but inside its adapter
         # (greg.background). The ledger, the Gate and the MissionBook are entered by one thread at a time.
         self._turn = threading.Lock()
@@ -752,6 +756,9 @@ class Body:
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
             return record
+        if kind == "FOUNDER_NOTE":               # kept as said; nothing that authorizes or dispatches reads it
+            from greg.founder_channel import apply_note
+            return apply_note(self.journal, body, digest, signer=principal, at=iso(now or self.clock()))
         if kind in ("CAPABILITY_ATTACH", "CAPABILITY_DETACH"):
             cid = body.get("capability_id")
             if cid not in self.registry.manifests:
@@ -798,6 +805,13 @@ class Body:
             # A founder stop is terminal until a human on this machine clears it: it must survive
             # login, reboot and supervisor restarts (launchd RunAtLoad would otherwise resume all
             # missions). A plain SIGTERM (e.g. an OS shutdown) is not a founder stop and is not persisted.
+            from greg import stopguard
+            for past in stopguard.lifted(self.config.get("stop_guard")):
+                if digest in past.get("digests", []):
+                    # The guard enforced this very STOP while this body could not read it, and the founder lifted it on
+                    # this machine: applying it again would undo that.
+                    return {"stop": True, "enforced_by": "stop guard", "confirmed_at": past.get("first_confirmed_at"),
+                            "lifted_at": past["lifted_at"]}
             self.stop_requested = True
             record = {"command_digest": digest, "at": iso(self.clock()),
                       "clear_with": "greg run --clear-stop  (or: greg start --local)"}
@@ -893,7 +907,11 @@ class Body:
             # keep ingesting commands: a cancel of its mission or a detach of its capability interrupts it
             # (MissionEngine.interrupt_withdrawn); nothing else changes an act the Gate already admitted.
             self.ingest_inbox(only_kind="BODY_STOP")
-        return self.stop_requested or self.layout.stop_file.exists()
+        return self._stop_flag()
+
+    def _leased(self) -> bool:
+        """May this process act now? True without a stop guard; with one, only while its lease is valid."""
+        return self.lease is None or self.lease.valid()
 
     def paused(self) -> bool:
         if self.layout.pause_file.exists():
@@ -1069,6 +1087,10 @@ class Body:
         if main_loop:
             record["main_loop"] = True
         self.journal.record("body.booted", record, key=boot_id)
+        from greg import stopguard
+        for past in stopguard.lifted(self.config.get("stop_guard")):   # STOPs enforced while no body could record them
+            self.journal.record("body.stop_enforced", {k: v for k, v in past.items() if k != "latched_mono"},
+                                key=["stop-guard", past["latched_at"], past["lifted_at"]])
         if unfinished:
             self.journal.record("body.recovered", {"boot_id": boot_id, "previous_unfinished_boots": unfinished,
                                                    "action": "missions reconstructed from retained history; "
@@ -1096,8 +1118,9 @@ class Body:
 
     def _stop_flag(self) -> bool:
         """STOP as read from inside a running adapter: no inbox read, so no ledger write off the turn. A founder's
-        signed BODY_STOP reaches it once a turn has ingested it (a new inbox file wakes the main loop)."""
-        return self.stop_requested or self.layout.stop_file.exists()
+        signed BODY_STOP reaches it once a turn has ingested it (a new inbox file wakes the main loop). A lease that
+        is revoked, expired or unreadable ends it the same way."""
+        return self.stop_requested or self.layout.stop_file.exists() or not self._leased()
 
     def _tick(self) -> dict:
         if self.engine.background is not None:
@@ -1114,6 +1137,14 @@ class Body:
             hold = crash_loop_hold(self.journal)
             self._heartbeat("HELD" if hold else "PAUSED", [])
             return {"commands": commands, "paused": True, **({"held": hold["why"]} if hold else {})}
+        if not self._leased():
+            from greg import stopguard, workers
+            self.lease.request()
+            # What a worker left behind has no authority either. A worker still running is ended by its own supervisor,
+            # which records the interruption.
+            stopguard.end_descendants(keep=set(workers.live_groups()))
+            self._heartbeat("NO_LEASE", [])
+            return {"commands": commands, "paused": True, "no_lease": True}
         # untrusted observations dropped while the body runs, read before Goal Gravity so a goal they wake is
         # served this tick; reading them is data only and changes what a mission may do in no way
         self.ingest_intake()
@@ -1377,6 +1408,9 @@ class Body:
             signal.signal(signal.SIGTERM, on_signal)
             signal.signal(signal.SIGINT, on_signal)
         reason = "unknown"
+        if self.lease is not None:
+            from greg import stopguard
+            stopguard.adopt_orphans()
         self.open()
         try:
             self.boot(main_loop=True)
@@ -1418,7 +1452,8 @@ class Body:
                             presence.recommend(self.journal, now=self.clock(),
                                                platform_hint="chromeos" if doctor.is_crostini() else None)
                 with self._turn:
-                    self._heartbeat("HELD" if result.get("held") else "PAUSED" if result.get("paused") else "RUNNING",
+                    self._heartbeat("NO_LEASE" if result.get("no_lease") else
+                                    "HELD" if result.get("held") else "PAUSED" if result.get("paused") else "RUNNING",
                                     result.get("missions") or self._working())
                 if max_ticks is not None and ticks >= max_ticks:
                     reason = "max_ticks reached"
@@ -1430,7 +1465,8 @@ class Body:
                     wake = self.next_wake(tick_seconds)
                 deadline = time.monotonic() + wake
                 while time.monotonic() < deadline and not self.stop_requested:
-                    if self.layout.stop_file.exists() or self._dropped() - waiting:
+                    if self.layout.stop_file.exists() or self._dropped() - waiting \
+                            or result.get("no_lease") and self._leased():
                         break
                     time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
             # Every running dispatch records its outcome before the body says it stopped. A STOP has reached each
@@ -1457,6 +1493,8 @@ class Body:
             return 0
         finally:
             self.close()
+            if self.lease is not None:
+                stopguard.end_descendants()    # nothing this body started outlives it, detached or not
 
 
 @contextmanager
@@ -1641,6 +1679,7 @@ def status(home: str | Path) -> dict:
                          # what each revocation voided, and the review a suspected compromise opened
                          "device_revocations": revocation.summary(journal, book),
                          "stop_file_present": layout.stop_file.exists(),
+                         "stop_guard": __import__("greg.stopguard", fromlist=["view"]).view(layout.home),
                          "pause_file_present": layout.pause_file.exists(),
                          "crash_loop_hold": (crash_loop_hold(journal) or {}).get("why"),
                          "contained_faults": contained_faults(journal, layout)},

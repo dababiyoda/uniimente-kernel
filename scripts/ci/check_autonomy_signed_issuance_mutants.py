@@ -34,8 +34,8 @@ MUTANTS = [
      '                                **({"authorization": signed} if signed else {})})',
      '                                })'),
     (FOUNDER, "a delegated device may sign the grant",
-     'DEVICE_KINDS = ("DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "GOAL_CONTROL")',
-     'DEVICE_KINDS = ("DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "GOAL_CONTROL",'
+     '"BODY_STOP", "GOAL_CONTROL",\n                "FOUNDER_NOTE")',
+     '"BODY_STOP", "GOAL_CONTROL",\n                "FOUNDER_NOTE",'
      ' "AUTONOMY_GRANT")'),
 ]
 

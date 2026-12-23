@@ -4,7 +4,22 @@ Prepared on 2026-12-15 for the founder's decision 2 ("prepare and recommend a pi
 This file recommends and prepares only. Nothing in it merges, pushes to `main`, changes a ruleset, or authorizes those actions.
 All facts below were read on 2026-12-15 through read-only GitHub API calls and a local `git fetch`.
 
-## Pinned refs
+## Re-pinned on 2026-12-23
+
+#196 moved after this package was written. These values replace the ones below; the reasoning and the options are unchanged.
+
+| Item | Value on 2026-12-23 |
+| --- | --- |
+| `main` | `d64a6c931bb05aba4e3454847b665e73384bbdfa` (unchanged) |
+| #196 head | `4227a8ac69a02b3c86268bee186aac38841b6746` |
+| Ancestry | `main` is an ancestor; 2182 commits ahead (557 of them merges), 0 behind |
+| Tree delta against `main` | 2547 files, none deleted |
+| Checks on that head | 16 of 18 job runs green. `11 · Browser tests` failed: `tests/integration/test_greg_research_post_chain.py:282`, a mission ends BLOCKED instead of ACHIEVED. One stale `collaboration-receipt` run failed and a later one passed |
+| Reviews | none |
+
+**Recommendation today: do not integrate this head yet.** Job 11 is a real test failure on it. Once it is green, option 1 (squash) stays the recommendation.
+
+## Pinned refs (2026-12-15)
 
 | Item | Value |
 | --- | --- |

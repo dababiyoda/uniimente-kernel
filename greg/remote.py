@@ -65,7 +65,8 @@ class _Reader:
         self.config = json.loads(self.layout.config.read_text())
 
     def __enter__(self):
-        self.ledger = EvidenceLedger(self.config["constitution_hash"], str(self.layout.ledger), read_only=True)
+        self.ledger = EvidenceLedger(self.config["constitution_hash"], str(self.layout.ledger), read_only=True,
+                                     tail="ignore")   # a body frozen mid-append must still be reachable
         self.journal = Journal(EventSpine(self.ledger), actor="spiffe://uniimente.internal/greg/remote-reader")
         founder = {}
         for event in self.journal.replay("founder."):
@@ -119,6 +120,19 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
             full["cognitive"] = cognitive
         data = full["decisions_required"] if path == "/api/decisions" else full
         return _json(200, {"principal": principal, "data": data})
+    if method == "GET" and (path == "/api/briefing" or path.startswith("/api/evidence/")):
+        from urllib.parse import unquote
+        from greg import founder_channel
+        with _Reader(home) as reader:
+            try:
+                principal = reader.verifier.verify_read(headers, method=method, path=path, now=now)
+            except (FounderAuthError, ValueError) as exc:
+                raise RemoteError(401, str(exc))
+            data = founder_channel.briefing(reader.journal) if path == "/api/briefing" else \
+                founder_channel.evidence(reader.journal, unquote(path.removeprefix("/api/evidence/")))
+        if data is None:
+            raise RemoteError(404, "no such mission")
+        return _json(200, {"principal": principal, "data": data})
     if method == "POST" and path == "/api/command":
         if len(body) > MAX_COMMAND_BYTES:
             raise RemoteError(413, "command too large")
@@ -126,6 +140,8 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
             envelope = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
             raise RemoteError(400, "command must be JSON")
+        if isinstance(envelope, dict) and envelope.get("kind") == "BODY_STOP":
+            return _stop(home, layout, envelope, now)
         with _Reader(home) as reader:
             try:  # pre-verification only; the body verifies again before anything happens
                 reader.verifier.verify(envelope, now=now)
@@ -134,14 +150,43 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
                 raise RemoteError(403, str(exc))
         if len(list(layout.inbox.glob("*.json"))) >= MAX_PENDING:
             raise RemoteError(429, "inbox full; the body is not keeping up")
-        name = f"{envelope['issued_at'].replace(':', '')}-remote-{envelope['kind'].lower()}-{envelope['nonce'][:8]}"
-        target = layout.inbox / f"{name}-{secrets.token_hex(4)}.json"
-        tmp = target.with_suffix(".tmp")
-        tmp.write_text(json.dumps(envelope))
-        tmp.replace(target)
-        return _json(202, {"delivered_to_inbox": target.name, "signer": principal, "nonce": envelope["nonce"],
+        return _json(202, {"delivered_to_inbox": _drop(layout, envelope), "signer": principal, "nonce": envelope["nonce"],
                            "note": "the body verifies and applies it; check /api/commands"})
+    if method == "GET" and path == "/api/stop":     # whether STOP was enforced, never whether it was received
+        from greg import stopguard
+        try:
+            principal = stopguard.authenticate_read(home, headers, path=path, now=now)
+        except (FounderAuthError, ValueError) as exc:
+            raise RemoteError(401, str(exc))
+        return _json(200, {"principal": principal, **stopguard.view(home)})
     raise RemoteError(404, "not found")
+
+
+def _drop(layout: Layout, envelope: dict) -> str:
+    name = f"{envelope['issued_at'].replace(':', '')}-remote-{envelope['kind'].lower()}-{envelope['nonce'][:8]}"
+    target = layout.inbox / f"{name}-{secrets.token_hex(4)}.json"
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(envelope))
+    tmp.replace(target)
+    return target.name
+
+
+def _stop(home: Path, layout: Layout, envelope: dict, now: datetime):
+    """A STOP reaches the guard and the body, whatever state the body's inbox or ledger is in."""
+    from greg import stopguard
+    try:
+        principal = stopguard.authenticate(home, envelope, now=now)
+    except (FounderAuthError, ValueError, KeyError, TypeError) as exc:
+        raise RemoteError(403, str(exc))
+    guarded = stopguard.deliver(home, envelope)       # first: the body's copy is for its own record
+    try:
+        name = _drop(layout, envelope)
+    except OSError:
+        if not guarded:
+            raise
+        name = None
+    return _json(202, {"delivered_to_inbox": name, "delivered_to_guard": guarded, "signer": principal,
+                       "nonce": envelope["nonce"], "note": "received, not yet enforced; /api/stop says when it is"})
 
 
 def _json(status_code: int, data) -> tuple[int, str, bytes]:

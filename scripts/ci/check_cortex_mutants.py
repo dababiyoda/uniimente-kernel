@@ -129,7 +129,8 @@ GREG_MUTANTS = [
      "elif set(FORMAL_ENGINES) & set(selected) and limits.max_solver_calls < 1:", "elif False:"),
 ]
 # Founder correction 2026-10-01 (#144): open-source engines are supply, GREG's certificate is the control.
-OSS_TESTS = ["tests/unit/test_greg_open_source_genesis.py", "tests/unit/test_greg_linear_genesis.py",
+OSS_TESTS = ["tests/unit/test_greg_genesis_qualified_before_register_crash.py",
+             "tests/unit/test_greg_open_source_genesis.py", "tests/unit/test_greg_linear_genesis.py",
              "tests/unit/test_greg_cognition.py"]
 # license qualification, document.text and the binary ceilings: their own group, so each mutant runs the tests that
 # catch it first instead of the slower genesis suites before them (job 6 hit its 40-minute limit with them merged)
@@ -139,7 +140,8 @@ METABOLISM_TESTS = ["tests/unit/test_greg_license_expressions.py", "tests/unit/t
                     "tests/unit/test_greg_license_qualification.py",
                     "tests/unit/test_greg_open_source_genesis.py", "tests/unit/test_greg_license_use_context.py",
                     "tests/unit/test_greg_genesis_restore.py", "tests/unit/test_greg_binary_failure_types.py",
-                    "tests/unit/test_greg_document_phrase.py", "tests/unit/test_greg_genesis_discovery.py"]
+                    "tests/unit/test_greg_document_phrase.py", "tests/unit/test_greg_genesis_discovery.py",
+                    "tests/unit/test_greg_genesis_oracle_frozen.py"]
 OSS_MUTANTS = [
     ("certificate skips edge feasibility", "greg/cognition/network.py",
      "if exact[b] > exact[a] + w + tolerance(exact[a] + w):", "if False:"),
@@ -153,6 +155,24 @@ OSS_MUTANTS = [
     ("repair re-admits the package that failed in service", "greg/genesis.py",
      '            if repair and repair.get("capability_id") == manifest.capability_id:',
      "            if False:"),
+    ("a package qualified before a kill is skipped on restart, never registered", "greg/genesis.py",
+     'if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):',
+     "if prior is not None:"),
+    ("a binary verified before a kill is skipped on restart, never registered", "greg/genesis.py",
+     'unregistered = prior is not None and prior["passed"] and manifest.capability_id not in self.registry.state',
+     "unregistered = False"),
+    ("a package qualified before a kill is re-qualified instead of registered from its record", "greg/genesis.py",
+     '            if prior is not None:\n                # Qualified on this deficit',
+     '            if False:\n                # Qualified on this deficit'),
+    ("a willing builder is commissioned before the installed package route (S21.A2)", "greg/genesis.py",
+     "            found = self._package_route(mission, function, spec, deficit_id, seed, repair, now)\n"
+     "            if found is not False:\n                return found\n            return self._builder_route(",
+     "            found = False if self.builder is not None else "
+     "self._package_route(mission, function, spec, deficit_id, seed, repair, now)\n"
+     "            if found is not False:\n                return found\n            return self._builder_route("),
+    ("a binary re-verified after a kill leaves no evidence record of its own", "greg/genesis.py",
+     '                                    key=[deficit_id, manifest.capability_id, "reverified", binary_sha256])',
+     '                                    key=[deficit_id, manifest.capability_id]) if False else None'),
     ("engine imported from an unqualified location", "greg/mechanisms.py",
      "if root not in module_file.parents:", "if False:"),
     ("#140 graph verifier accepts a longer route", "greg/cognition/verification.py",
@@ -261,8 +281,25 @@ RECOVERY_MUTANTS = [
     ("an identical re-block after an unblock is swallowed", "greg/missions.py",
      'key=[m.mission_id, blocker, self._generation(m, "mission.unblocked")])', "key=[m.mission_id, blocker])"),
     ("a recorded qualification is re-run on the same deficit", "greg/genesis.py",
-     '            if prior is not None:\n                self._route(deficit_id, "installed_package"',
+     '            if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):\n'
+     '                self._route(deficit_id, "installed_package"',
      '            if False:\n                self._route(deficit_id, "installed_package"'),
+]
+
+# 2026-12-15 (review of #381): a kill inside the Genesis search a compile action's receipt started is resumed on
+# restart, not escalated to the founder as NO_STRATEGY; an unregistered construction is qualified again and kept.
+POST_ACTION_RESUME_TESTS = ["tests/unit/test_greg_post_action_genesis_resume.py"]
+POST_ACTION_RESUME_MUTANTS = [
+    ("an action's interrupted Genesis search is not resumed on restart", "greg/missions.py",
+     "resumed = self._resume_interrupted_deficit(m, now)", "resumed = None"),
+    ("an engine's resolved deficit counts as the function's own", "greg/missions.py",
+     'opened.get(p.get("deficit_id")) == function):', "True):"),
+    ("a construction qualified before a kill is skipped on restart, never registered", "greg/genesis.py",
+     'if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):\n'
+     '            refusal = None',
+     'if prior is not None:\n            refusal = None'),
+    ("a re-qualification reuses the first run's identity", "greg/genesis.py",
+     '*(["requalified", runs] if requalified else [])])', '])'),
 ]
 
 # 2026-10-14 installed-body merge: appends verify only new history (e2440a6); a Gate commit verifies all of it.
@@ -452,6 +489,18 @@ FOUNDER_TIER_BODY_MUTANTS = [
 ]
 
 # 2026-10-14 installed-body review: closure integrity. Each guard below was a reproduced defect.
+LIVE_BUILD_TESTS = ["tests/unit/test_greg_genesis_live_evidence.py"]
+LIVE_BUILD_MUTANTS = [
+    # the retained live build is re-verified from its own bytes (acceptance C.G1)
+    ("the oracle no longer compares a built function's output", "greg/builders.py",
+     '        elif result["value"] != vector["expected"]:', "        elif False:"),
+    ("the builder's prompt drops the public examples", "greg/builders.py",
+     "    for example in request[\"examples\"]:\n        lines.append(",
+     "    for example in []:\n        lines.append("),
+    ("the static screen admits any import", "greg/builders.py",
+     "                if name.split(\".\")[0] not in ALLOWED_IMPORTS:", "                if False:"),
+]
+
 CLOSURE_INTEGRITY_TESTS = ["tests/unit/test_greg_closure_integrity.py", "tests/unit/test_greg_human_work_latency.py",
                            "tests/unit/test_greg_capabilities.py"]
 CLOSURE_INTEGRITY_MUTANTS = [
@@ -496,6 +545,23 @@ CLOSURE_INTEGRITY_MUTANTS = [
 ]
 
 # 2026-10-15: capability formation is perception for Goal Gravity (a blocked goal wakes when what it waits on changes).
+FORMED_ATTACH_TESTS = ["tests/unit/test_greg_appraiser_formed_attach.py"]
+FORMED_ATTACH_MUTANTS = [
+    # the appraiser audits the genesis chain and attach authority of formed capabilities (acceptance C.G9)
+    ("formed attach findings are ignored", "greg/appraisal.py",
+     '        checks["formed_capabilities_authorized"] = not attach_findings',
+     '        checks["formed_capabilities_authorized"] = True'),
+    ("a founder command's envelope is not re-verified", "greg/appraisal.py",
+     'ok = (len(command) == 1 and _envelope_signed(journal, ledger, seq, command[0], "CAPABILITY_ATTACH")',
+     "ok = (len(command) == 1"),
+    ("an auto-attach is accepted outside the signing mission's light cone", "greg/appraisal.py",
+     '                  and LightCone.from_dict(spec["light_cone"])._capability_inside(cid))', "                  )"),
+    ("any recorded attach counts as authorized", "greg/appraisal.py",
+     '            ok, why = False, f"its attach', '            ok, why = True, f"its attach'),
+    ("a capability with no recorded ATTACHED serves unchallenged", "greg/appraisal.py",
+     '        if not last or last[-1].payload.get("state") != "ATTACHED":', "        if False:"),
+]
+
 CAPABILITY_PERCEPTION_TESTS = ["tests/integration/test_greg_capability_wakes_goal.py"]
 CAPABILITY_PERCEPTION_MUTANTS = [
     ("a capability change is invisible to Goal Gravity", "greg/goal_gravity.py",
@@ -521,6 +587,13 @@ GOAL_FORMATION_MUTANTS = [
      "        serving = genesis.find_attached(p[\"function\"])\n        if True:"),
     ("a function requirement never reads present", "greg/goal_gravity.py",
      "        if version == FUNCTION_VERSION:", "        if False:"),
+    ("a goal's request attaches a construction's engine that fell back to VERIFIED", "greg/genesis.py",
+     "or ask.\"\"\"\n        if self._form_only:\n            return False",
+     "or ask.\"\"\"\n        if False:\n            return False"),
+    ("a second request awaiting one formed capability faults the journal", "greg/genesis.py",
+     '        if self.journal.retained("deficit.awaiting_attach", key) is None:', "        if True:"),
+    ("a host outage during a goal's formation stops the body's tick", "greg/goal_gravity.py",
+     "            except CapabilityError as exc:", "            except ZeroDivisionError as exc:"),
     ("a stopped goal still asks for formation", "greg/goal_gravity.py",
      "        if gid not in facts.admitted or facts.stopped(gid) is not None:\n            continue\n        state",
      "        if gid not in facts.admitted:\n            continue\n        state"),
@@ -539,6 +612,23 @@ PORTFOLIO_WORDS_MUTANTS = [
      "    if unknown:\n        raise ValueError(f\"{', '.join(unknown)}", "    if False:\n        raise ValueError(f\"{', '.join(unknown)}"),
     ("the planner never reads a portfolio", "greg/planner.py",
      "if PORTFOLIO.search(text) and PORTFOLIO_NEEDS.search(text):", "if False:"),
+]
+
+# attach authorization (acceptance C.G8): what may make an acquired capability usable, attacked; a group of its own
+ATTACH_AUTH_TESTS = ["tests/unit/test_greg_attach_authorization.py"]
+ATTACH_AUTH_MUTANTS = [
+    ("the founder can attach a quarantined capability", "greg/body.py",
+     'if kind == "CAPABILITY_ATTACH" and self.registry.state[cid] not in ("VERIFIED", "DETACHED", "ATTACHED"):',
+     "if False:"),
+    ("an unregistered capability id reaches the registry", "greg/body.py",
+     "if cid not in self.registry.manifests:", "if False:"),
+    ("auto_attach reaches past the mission's light cone", "greg/genesis.py",
+     '                   and mission.spec.get("auto_attach", {}).get("max_consequence_class") == "read_only"\n'
+     '                   and manifest.consequence_class == "read_only"\n'
+     "                   and mission.cone._capability_inside(manifest.capability_id))",
+     '                   and mission.spec.get("auto_attach", {}).get("max_consequence_class") == "read_only"\n'
+     '                   and manifest.consequence_class == "read_only")'),
+    ("a model draft keeps auto_attach", "greg/planner.py", '    draft.pop("auto_attach", None)\n', ""),
 ]
 
 BUDGETED_TESTS = ["tests/unit/test_greg_budgeted_selection.py"]
@@ -711,7 +801,28 @@ PORT_MUTANTS = [
      "    if raised:\n        declared[\"harm\"]", "    if False:\n        declared[\"harm\"]"),
 ]
 
+# an acquired binary's owning package and version (acceptance C.G12): a group of its own, so it touches neither the
+# metabolism lists that open PRs extend nor their tests' run time
+BINARY_PACKAGE_TESTS = ["tests/unit/test_greg_binary_package_provenance.py"]
+BINARY_PACKAGE_MUTANTS = [
+    ("an acquired binary's package version is never recorded", "greg/genesis.py",
+     '"package_version": licensing.installed_package_version(package) or UNRESOLVED,',
+     '"package_version": UNRESOLVED,'),
+    ("a removed package's leftover stanza supplies the version", "greg/licensing.py",
+     'if not fields.get("Status", "").strip().endswith(" installed"):', "if False:"),
+    ("architectures that disagree on a version yield a guess", "greg/licensing.py",
+     "    if len(versions) != 1:\n        return None\n    version = versions.pop()",
+     "    if not versions:\n        return None\n    version = versions.pop()"),
+]
+
 METABOLISM_MUTANTS = [
+    # the acceptance oracle is frozen first and recomputable (acceptance C.G7)
+    ("a contract's frozen digest leaves out the held-out vectors", "greg/genesis.py",
+     '"vector_digest": sha256_json([contract["examples"], contract["held_out"]])',
+     '"vector_digest": sha256_json([contract["examples"]])'),
+    ("a catalogued oracle's seed is not derived from the deficit", "greg/genesis.py",
+     '        seed = int(sha256_json({"deficit": deficit_id})[7:15], 16)\n        acceptance = {"oracle":',
+     '        seed = 0\n        acceptance = {"oracle":'),
     # license qualification (directive 2026-10-22, 5.3 and 6): legally qualified is a separate state
     ("an uncleared license still auto-attaches", "greg/genesis.py",
      "allowed = (not cognition and licensed", "allowed = (not cognition and True"),
@@ -883,9 +994,9 @@ METABOLISM_MUTANTS = [
     ("restrictive wording inside a model license text is not read", "greg/licensing.py",
      "    for pattern, cls in RIDERS:\n        if cls != NOT_OPEN:", "    for pattern, cls in ():\n        if cls != NOT_OPEN:"),
     ("a Llama community license is not recognised", "greg/licensing.py",
-     '(r"(?<![a-z0-9])llama-?[2-9](?:\.[0-9]+)?(?![0-9])", NOT_OPEN), ', ""),
+     '(r"(?<![a-z0-9])llama-?[2-9](?:\\.[0-9]+)?(?![0-9])", NOT_OPEN), ', ""),
     ("an OpenRAIL license is not recognised", "greg/licensing.py",
-     '          (r"(?<![a-z])(?:open-?)?rail(?:-m|-license|-[0-9.]+|\+\+)?(?![a-z])", NOT_OPEN),\n', ""),
+     '          (r"(?<![a-z])(?:open-?)?rail(?:-m|-license|-[0-9.]+|\\+\\+)?(?![a-z])", NOT_OPEN),\n', ""),
     ("a part of a word reads as a rider in a full text", "greg/licensing.py",
      "if m.end() == len(norm) or not norm[m.end()].isalpha():", "if True:"),
     ("the GPL-2 distribution clause reads as a use restriction", "greg/licensing.py",
@@ -1246,25 +1357,101 @@ PROOF_ACCEPTANCE_MUTANTS = [
      "or witness:\n", "or False:\n"),
 ]
 
+# 2026-12-15: port of #184 2045e02c onto the line. Each mutant reverts one fix: a Landlock-confined worker, or GREG's
+# confined acceptance run of its patch, restricted without signal scope (same UID, no PID namespace when supervised:
+# it could SIGSTOP the body); a timed-out supervised acceptance run recorded as the envelope or left unrefined; its
+# scratch directory left behind; a host's "no Landlock" record read as Landlock.
+_CONTAIN = "tests/unit/test_greg_worker_containment.py::"
+SIGNAL_SCOPE_TESTS = [
+    _CONTAIN + "test_a_confined_worker_is_restricted_with_signal_scope_where_the_kernel_has_it",
+    _CONTAIN + "test_gregs_confined_acceptance_run_is_restricted_with_signal_scope_where_the_kernel_has_it",
+    _CONTAIN + "test_a_timed_out_supervised_acceptance_run_is_never_recorded_as_the_envelope",
+    _CONTAIN + "test_a_supervised_acceptance_run_on_a_host_without_landlock_never_claims_landlock",
+    _CONTAIN + "test_a_supervised_confined_worker_cannot_signal_the_body",
+    _CONTAIN + "test_gregs_supervised_acceptance_run_cannot_signal_the_body"]
+SIGNAL_SCOPE_MUTANTS = [
+    ("a supervised Landlock worker may signal the body", "greg/workers.py",
+     "isolation.restrict(grants, libc, scope=scope)", "isolation.restrict(grants, libc)"),
+    ("GREG's confined acceptance run may signal the body", "greg/capabilities.py",
+     "restrict(grants, libc, scope=scope)   # precomputed", "restrict(grants, libc)   # precomputed"),
+    ("a timed-out confined run loses its confinement record", "greg/capabilities.py",
+     "        exc.confinement = confinement", "        pass"),
+    ("a timed-out supervised acceptance run is not refined by what was applied", "greg/workers.py",
+     "                    mode = _supervised_acceptance(filesystem)\n                    raise",
+     "                    raise"),
+    ("a confined run's scratch directory is left behind", "greg/capabilities.py",
+     '            shutil.rmtree(env["TMPDIR"], ignore_errors=True)', "            pass"),
+    ("a host's 'no Landlock' record is read as Landlock", "greg/workers.py",
+     'return confinement if (confinement or {}).get("filesystem") == "landlock" else None', "return confinement"),
+]
+# 2026-12-15: port of #184 7f75f6ed onto the line. #173's interruption guards (appraiser retry bound, Genesis build
+# reservation) pinned by the review of the PR #184 port branch (f63f218). The guards are present on the line and the
+# tests pass; before this group none of these mutants was run, so each guard could be removed unnoticed.
+INTERRUPTION_TESTS = ["tests/unit/test_greg_genesis_build_reservation.py", "tests/unit/test_greg_appraisal_retry_bound.py"]
+INTERRUPTION_MUTANTS = [
+    ("an interrupted call by a builder with no ceiling is charged nothing", "greg/genesis.py",
+     '"reserved_usd": ceiling if ceiling is not None else remaining,',
+     '"reserved_usd": ceiling if ceiling is not None else 0.0,'),
+    ("the appraiser's read-only restore completes an unresolved auto-attach", "greg/genesis.py",
+     "        if record:\n            self._finish_attaches()", "        self._finish_attaches()"),
+    ("the third unavailable appraisal waits a tick for its final verdict", "greg/body.py",
+     '        if attempt >= APPRAISAL_ATTEMPTS:\n            self.journal.record("mission.appraised"',
+     '        if False:\n            self.journal.record("mission.appraised"'),
+    ("a build budget left only by binary rounding is not used up", "greg/genesis.py",
+     'round(contract["build_budget_usd"] - spent, 6) <= 0', 'contract["build_budget_usd"] - spent <= 0'),
+    ("a cone left only by binary rounding buys another call", "greg/genesis.py",
+     'remaining = round(min(contract["build_budget_usd"] - spent,\n                                          '
+     'cone_left - (spent - spent_at_entry)), 6)',
+     'remaining = min(contract["build_budget_usd"] - spent,\n                                          '
+     'cone_left - (spent - spent_at_entry))'),
+]
+
+# 2026-12-15 (acceptance C.G4): reconfigure or compose what the body already has, before acquiring or building
+COMPOSITION_TESTS = ["tests/unit/test_greg_genesis_composition.py"]
+COMPOSITION_MUTANTS = [
+    ("composition is skipped and the ladder goes straight to installed software", "greg/genesis.py",
+     "                found = self._composition_route(mission, function, contract, deficit_id, now)\n",
+     "                found = False\n"),
+    ("a reader outside the mission's signed cone is composed", "greg/genesis.py",
+     "else \"outside the mission's signed light cone\" if not mission.cone._capability_inside(cid)",
+     "else \"outside the mission's signed light cone\" if False"),
+    ("a step changed since qualification still serves", "greg/genesis.py",
+     '            if registry.manifests[step["capability_id"]].digest() != step["manifest_digest"]:\n',
+     "            if False:\n"),
+    ("a chain is selected on the public examples alone", "greg/genesis.py",
+     "                if not answers(chain, held):\n", "                if False:\n"),
+    ("a package function's existing rung replays the catalog without reading the registry", "greg/genesis.py",
+     "        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):\n",
+     "        for genome in ():\n"),
+]
+
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
+          ("composition", COMPOSITION_TESTS, COMPOSITION_MUTANTS),
           ("open-source genesis", OSS_TESTS, OSS_MUTANTS),
           ("open-source metabolism", METABOLISM_TESTS, METABOLISM_MUTANTS), ("recombine", RECOMBINE_TESTS, RECOMBINE_MUTANTS),
           ("mind construction", MIND_CONSTRUCTION_TESTS, MIND_CONSTRUCTION_MUTANTS),
           ("recovery", RECOVERY_TESTS, RECOVERY_MUTANTS),
+          ("post-action genesis resume", POST_ACTION_RESUME_TESTS, POST_ACTION_RESUME_MUTANTS),
           ("evidence chain at commit", COMMIT_CHAIN_TESTS, COMMIT_CHAIN_MUTANTS),
           ("dropped-payload ledger", DROPPED_PAYLOAD_TESTS, DROPPED_PAYLOAD_MUTANTS),
           ("capability dividend", DIVIDEND_TESTS, DIVIDEND_MUTANTS),
           ("shared-folder body home", SHARED_HOME_TESTS, SHARED_HOME_MUTANTS),
           ("founder tier", FOUNDER_TIER_TESTS, FOUNDER_TIER_MUTANTS),
           ("founder tier (body)", FOUNDER_TIER_BODY_TESTS, FOUNDER_TIER_BODY_MUTANTS),
+          ("live build evidence", LIVE_BUILD_TESTS, LIVE_BUILD_MUTANTS),
           ("closure integrity", CLOSURE_INTEGRITY_TESTS, CLOSURE_INTEGRITY_MUTANTS),
+          ("formed attach authority", FORMED_ATTACH_TESTS, FORMED_ATTACH_MUTANTS),
           ("capability perception", CAPABILITY_PERCEPTION_TESTS, CAPABILITY_PERCEPTION_MUTANTS),
           ("goal-requested formation", GOAL_FORMATION_TESTS, GOAL_FORMATION_MUTANTS),
           ("portfolio words", PORTFOLIO_WORDS_TESTS, PORTFOLIO_WORDS_MUTANTS),
+          ("attach authorization", ATTACH_AUTH_TESTS, ATTACH_AUTH_MUTANTS),
           ("budgeted selection", BUDGETED_TESTS, BUDGETED_MUTANTS),
           ("seed ports", PORT_TESTS, PORT_MUTANTS),
+          ("binary package provenance", BINARY_PACKAGE_TESTS, BINARY_PACKAGE_MUTANTS),
           ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS),
-          ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS)]
+          ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS),
+          ("signal scoping", SIGNAL_SCOPE_TESTS, SIGNAL_SCOPE_MUTANTS),
+          ("interruption", INTERRUPTION_TESTS, INTERRUPTION_MUTANTS)]
 
 
 def _run_one(work: Path, group: str, tests: list, name: str, rel: str, old: str, new: str) -> tuple[bool, str]:

@@ -30,6 +30,8 @@ import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
+import threading
+import time
 import urllib.request
 from urllib.parse import urlparse
 
@@ -94,16 +96,52 @@ def current_config(journal) -> dict | None:
     return configured[-1].payload
 
 
-def _post(url: str, request: bytes) -> bytes:
-    """POST to the founder-configured TSA only: a redirect is surfaced as an error, never
-    followed, so the request is not re-sent (or turned into a GET) elsewhere."""
+def _exchange(url: str, request: bytes, deadline: float, abandoned: threading.Event) -> bytes:
     req = urllib.request.Request(url, data=request, method="POST",
                                  headers={"Content-Type": "application/timestamp-query"})
+    body = b""
     with egress.send(req, TIMEOUT_SECONDS) as response:
-        body = response.read(MAX_RESPONSE_BYTES + 1)
+        while len(body) <= MAX_RESPONSE_BYTES:
+            if abandoned.is_set() or time.monotonic() > deadline:
+                raise AnchorError("TSA response abandoned at the deadline")
+            chunk = response.read1(MAX_RESPONSE_BYTES + 1 - len(body))
+            if not chunk:
+                break
+            body += chunk
     if len(body) > MAX_RESPONSE_BYTES:
         raise AnchorError("TSA response too large")
     return body
+
+
+def _post(url: str, request: bytes) -> bytes:
+    """POST to the founder-configured TSA only: a redirect is surfaced as an error, never
+    followed, so the request is not re-sent (or turned into a GET) elsewhere.
+
+    The whole exchange gets ``TIMEOUT_SECONDS`` of wall-clock time, as the confined path's
+    subprocess does. urllib's ``timeout`` bounds each socket operation only, so a TSA that
+    sends a byte every few seconds would otherwise hold the Body's main loop (acceptance
+    H.G7). The exchange runs on a daemon thread; at the deadline the call raises and the
+    failure is recorded. The abandoned thread stops at its next chunk; while the TSA is
+    still sending headers it lives until http.client's own header limits end it."""
+    deadline = time.monotonic() + TIMEOUT_SECONDS
+    abandoned = threading.Event()
+    outcome: dict = {}
+
+    def run():
+        try:
+            outcome["body"] = _exchange(url, request, deadline, abandoned)
+        except BaseException as exc:  # handed to the caller below
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=run, name="greg-anchor-post", daemon=True)
+    worker.start()
+    worker.join(TIMEOUT_SECONDS)
+    if worker.is_alive():
+        abandoned.set()
+        raise AnchorError(f"TSA gave no complete answer within {TIMEOUT_SECONDS} s")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["body"]
 
 
 def relay_transport(relay, cwd):
@@ -334,3 +372,220 @@ def summary(journal) -> dict:
             "latest_gen_time": report["latest"]["gen_time"] if report["latest"] else None,
             "latest_tsa": report["latest"]["tsa_url"] if report["latest"] else None,
             "last_failure": failures[-1].payload if failures else None}
+
+
+# -- signed ledger checkpoints (directive S36.A3, unit D36-A) -------------------------------------------------
+#
+# A checkpoint is the statement "this body's ledger held head H as its record number n". The body signs it with
+# its own Ed25519 device key (created by ``init_body``, public half in the body's config): anyone holding that
+# public key can check the signature without a shared secret. The body's own signature cannot stop the body (or
+# whoever holds its files and key) from rewriting history and re-signing, so a founder device then COUNTERSIGNS
+# the body-signed statement with a key the body never holds. Trust is the verifier's: ``verify_checkpoints``
+# takes the body public key and the countersigner public keys from the verifier, and the countersigned checkpoints
+# from wherever they were retained (the founder device keeps what it signed). It detects rewrite, deletion,
+# rollback and substitution of the countersigned prefix; records after the latest countersigned head are not
+# covered. A countersignature attests a ledger head and grants nothing: it is not a command, carries no nonce
+# into the command space, and uses its own signing domain so it can never be replayed as one.
+
+CHECKPOINT_FORMAT = "greg-ledger-checkpoint/1"
+_CHECKPOINT_DOMAIN = "uniimente-greg-ledger-checkpoint-v1\n"
+_COUNTERSIGN_DOMAIN = "uniimente-greg-ledger-countersign-v1\n"
+_STATEMENT = ("format", "body_id", "head", "record_count", "body_key_id", "signed_at")
+
+
+class CheckpointError(ValueError):
+    """A checkpoint or countersignature that is malformed, unsigned, or signed by a key the caller does not trust."""
+
+
+def _public_hex(key) -> str:
+    from cryptography.hazmat.primitives import serialization
+    return key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+
+
+def _statement(checkpoint: dict) -> dict:
+    missing = [k for k in _STATEMENT if k not in checkpoint]
+    if missing:
+        raise CheckpointError(f"checkpoint lacks {missing}")
+    statement = {k: checkpoint[k] for k in _STATEMENT}
+    if statement["format"] != CHECKPOINT_FORMAT:
+        raise CheckpointError(f"not a {CHECKPOINT_FORMAT} checkpoint")
+    if not isinstance(statement["record_count"], int) or statement["record_count"] < 1:
+        raise CheckpointError("checkpoint record_count must be a positive integer")
+    _message(statement["head"])  # sha256:<64 hex>
+    return statement
+
+
+def _checkpoint_bytes(statement: dict) -> bytes:
+    from egregore.contracts import canonical_json
+    return (_CHECKPOINT_DOMAIN + canonical_json(statement)).encode("utf-8")
+
+
+def _countersign_bytes(statement: dict, body_signature: str, countersigned_at: str) -> bytes:
+    from egregore.contracts import canonical_json
+    return (_COUNTERSIGN_DOMAIN + canonical_json({"statement": statement, "body_signature": body_signature,
+                                                  "countersigned_at": countersigned_at})).encode("utf-8")
+
+
+def _verifies(public_hex: str, signature_hex: str, message: bytes) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_hex)).verify(bytes.fromhex(signature_hex), message)
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+    return True
+
+
+def body_signing_key(home):
+    """The body's own Ed25519 device key (``init_body``), checked against the public key in its config."""
+    import json
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from greg.body import Layout
+    layout = Layout(home)
+    key = serialization.load_pem_private_key(layout.device_key.read_bytes(), password=None)
+    if not isinstance(key, Ed25519PrivateKey):
+        raise CheckpointError("body device key is not Ed25519")
+    config = json.loads(layout.config.read_text())
+    if _public_hex(key) != config.get("device_public_key"):
+        raise CheckpointError("body device key does not match the public key in the body config")
+    return key, config["body_id"]
+
+
+def sign_checkpoint(journal, body_key, *, body_id: str, now: datetime) -> dict:
+    """The body signs its current ledger head and records the signed checkpoint (``proof.checkpoint_signed``).
+
+    The record itself lands after the head it signs, so the checkpoint covers records 1..record_count."""
+    from greg.founder import key_id
+    from greg.journal import iso
+    records = journal.ledger.records
+    if not records:
+        raise CheckpointError("an empty ledger has no head to checkpoint")
+    public = _public_hex(body_key)
+    statement = {"format": CHECKPOINT_FORMAT, "body_id": body_id, "head": journal.ledger.head,
+                 "record_count": len(records), "body_key_id": key_id(public), "signed_at": iso(now)}
+    checkpoint = {**statement, "body_public_key": public,
+                  "signature": body_key.sign(_checkpoint_bytes(statement)).hex()}
+    journal.record("proof.checkpoint_signed", checkpoint, key=[statement["head"], statement["body_key_id"]])
+    return checkpoint
+
+
+def countersign_checkpoint(device_key, checkpoint: dict, *, body_public_key: str, now: datetime) -> dict:
+    """Run on the founder's device: check the body's signature under the body key the DEVICE holds (never the key
+    the checkpoint carries), then countersign the signed statement. Returns what the device retains and returns."""
+    from greg.founder import key_id
+    from greg.journal import iso
+    statement = _statement(checkpoint)
+    if checkpoint.get("body_public_key") not in (None, body_public_key) \
+            or statement["body_key_id"] != key_id(body_public_key):
+        raise CheckpointError("checkpoint names a body key other than the one this device pinned")
+    if not _verifies(body_public_key, checkpoint.get("signature", ""), _checkpoint_bytes(statement)):
+        raise CheckpointError("body signature does not verify under the pinned body key; refusing to countersign")
+    at = iso(now)
+    public = _public_hex(device_key)
+    return {**statement, "signature": checkpoint["signature"], "countersigner_key_id": key_id(public),
+            "countersigner_public_key": public, "countersigned_at": at,
+            "countersignature": device_key.sign(_countersign_bytes(statement, checkpoint["signature"], at)).hex()}
+
+
+def founder_countersigners(journal, *, now: datetime) -> dict[str, str]:
+    """key_id -> public key hex of the keys this ledger says may countersign: the enrolled founder key(s) and every
+    founder-delegated device not expired. Reading these from the ledger is the BODY's admission rule only; a
+    verifier supplies its own keys to ``verify_checkpoints``."""
+    from greg.body import device_delegations, founder_keys
+    from greg.founder import instant
+    keys = dict(founder_keys(journal))
+    for kid, device in device_delegations(journal).items():
+        if now < instant(device["expires_at"]):
+            keys[kid] = device["public_key"]
+    return keys
+
+
+def _countersigned(entry: dict, body_public_key: str, countersigners: dict[str, str]) -> str | None:
+    """None when ``entry`` is a body-signed, founder-device-countersigned checkpoint under the given keys; else why."""
+    from greg.founder import key_id
+    try:
+        statement = _statement(entry)
+    except (CheckpointError, AnchorError, ValueError) as exc:
+        return f"malformed: {exc}"
+    if statement["body_key_id"] != key_id(body_public_key) \
+            or not _verifies(body_public_key, entry.get("signature", ""), _checkpoint_bytes(statement)):
+        return "body signature does not verify under the verifier's body key"
+    kid = entry.get("countersigner_key_id")
+    public = countersigners.get(kid)
+    if public is None or entry.get("countersigner_public_key") not in (None, public):
+        return "countersigner is not a key the verifier trusts"
+    if not _verifies(public, entry.get("countersignature", ""),
+                     _countersign_bytes(statement, entry["signature"], entry.get("countersigned_at", ""))):
+        return "countersignature does not verify"
+    return None
+
+
+def record_countersignature(journal, countersigned: dict, *, trusted: dict[str, str]) -> dict:
+    """Retain a founder device's countersignature in the ledger (``proof.checkpoint_countersigned``).
+
+    Refused unless this body signed that exact checkpoint (a retained ``proof.checkpoint_signed``) and the
+    countersigner is one of ``trusted`` (normally ``founder_countersigners``)."""
+    statement = _statement(countersigned)
+    signed = [e.payload for e in journal.replay("proof.checkpoint_signed")
+              if e.payload.get("head") == statement["head"]
+              and e.payload.get("signature") == countersigned.get("signature")]
+    if not signed:
+        raise CheckpointError("this ledger holds no body-signed checkpoint with that head and signature")
+    why = _countersigned(countersigned, signed[-1]["body_public_key"], trusted)
+    if why:
+        raise CheckpointError(f"countersignature refused: {why}")
+    journal.record("proof.checkpoint_countersigned", countersigned,
+                   key=[statement["head"], countersigned["countersigner_key_id"]])
+    return countersigned
+
+
+def verify_checkpoints(journal, *, body_public_key: str, countersigners: dict[str, str],
+                       retained: list[dict] | None = None) -> dict:
+    """Check a presented ledger against countersigned checkpoints, with trust only from the verifier's keys.
+
+    ``retained`` is the list the founder device kept (what ``countersign_checkpoint`` returned); without it the
+    ledger's own ``proof.checkpoint_countersigned`` records are read, which a complete ledger rewriter can delete
+    (the result's ``source`` says which was used). Per checkpoint:
+      VERIFIED           both signatures verify under the verifier's keys and the ledger holds exactly that head
+                         at that position;
+      DIVERGED           the ledger holds a different record there (rewrite, deletion, substitution, re-signing);
+      ROLLED_BACK        the ledger is shorter than the checkpointed position;
+      INVALID_SIGNATURE  a signature fails, or the countersigner is not a key the verifier trusts.
+    """
+    source = "retained outside the ledger" if retained is not None else "ledger-internal"
+    entries = (retained if retained is not None
+               else [e.payload for e in journal.replay("proof.checkpoint_countersigned")])
+    records = journal.ledger.records
+    chain_ok, chain = journal.ledger.verify_chain()
+    rows = []
+    for entry in entries:
+        row = {"head": entry.get("head"), "record_count": entry.get("record_count"),
+               "countersigner_key_id": entry.get("countersigner_key_id")}
+        why = _countersigned(entry, body_public_key, countersigners)
+        n = entry.get("record_count")
+        if why:
+            row["status"], row["error"] = "INVALID_SIGNATURE", why
+        elif n > len(records):
+            row["status"] = "ROLLED_BACK"
+        elif records[n - 1].hash != entry["head"]:
+            row["status"], row["presented"] = "DIVERGED", records[n - 1].hash
+        else:
+            row["status"] = "VERIFIED"
+        rows.append(row)
+    ok = [r for r in rows if r["status"] == "VERIFIED"]
+    if not rows:
+        verdict = "NO_CHECKPOINT"
+    elif chain_ok and len(ok) == len(rows):
+        verdict = "VERIFIED"
+    else:
+        verdict = "FAILED"
+    countersigned_heads = {r["head"] for r in ok}
+    body_only = [e.payload["head"] for e in journal.replay("proof.checkpoint_signed")
+                 if e.payload.get("head") not in countersigned_heads]
+    covered = max((r["record_count"] for r in ok), default=0)
+    return {"verdict": verdict, "source": source, "chain_intact": chain_ok, "chain": chain, "checkpoints": rows,
+            "countersigned_records": covered, "uncountersigned_tail_records": len(records) - covered,
+            "body_signed_only": body_only,
+            "scope": "countersigned prefix only; a body signature alone is not counted, and records after the "
+                     "latest countersigned head are not covered"}

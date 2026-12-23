@@ -461,14 +461,14 @@
   },
   {
    "module": "greg/anchor.py",
-   "qualname": "_post",
+   "qualname": "_exchange",
    "callee": "greg.egress.send",
    "count": 1,
    "serves": [
     "egress:greg.egress (GREG's one outbound opener)",
     "founder-command:ANCHOR_CONFIGURE (signed TSA url for proof anchoring)"
    ],
-   "justification": "POSTs a timestamp query only to the tsa_url of the founder-signed ANCHOR_CONFIGURE; send surfaces a redirect as an error, so the request is never re-sent elsewhere",
+   "justification": "POSTs a timestamp query only to the tsa_url of the founder-signed ANCHOR_CONFIGURE (its one caller, _post, adds a wall-clock deadline); send surfaces a redirect as an error, so the request is never re-sent elsewhere",
    "pin": "4ed977b195bb38720b957965f58b3d4467667a77b06c1d6a373c878da7684654"
   },
   {
@@ -619,6 +619,17 @@
   },
   {
    "module": "greg/capabilities.py",
+   "qualname": "linux_accessibility",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "capability:linux.accessibility"
+   ],
+   "justification": "this interpreter on a fixed -c script that only reads the AT-SPI tree (greg.capabilities._atspi_tree), with integer depth and node bounds and a 30-second timeout; a child so a silent or aborting accessibility bus cannot stall the body",
+   "pin": "52a58960ab0939152a1b3f8d00e7a1b14a5b7f5aeaf9c7aab0a164b06043fa68"
+  },
+  {
+   "module": "greg/capabilities.py",
    "qualname": "read_only_git",
    "callee": "subprocess.run",
    "count": 2,
@@ -649,7 +660,7 @@
     "confinement:greg.capabilities.run_isolated"
    ],
    "justification": "the two spawns: with the isolating preexec when isolate_network, confine or confine_to apply, otherwise with preexec=None; the callers that pass isolate_network other than True are listed as run_isolated sites",
-   "pin": "9c7c44e814c68f48ddef0d63a593a230d3058ab1ff34c7b9054fae5b73329e97"
+   "pin": "8f410eeda6333d509c10215712174b106464f133f459fa619ca03b9e75a60ac0"
   },
   {
    "module": "greg/cathedral.py",
@@ -974,7 +985,7 @@
     "capability:foundry.apply",
     "founder-command:ANCHOR_CONFIGURE (signed TSA url for proof anchoring)"
    ],
-   "justification": "one request through opener(), with no check of its own; send is a declared wrapper, so each caller (open_checked, anchor._post) is listed with the check it applies",
+   "justification": "one request through opener(), with no check of its own; send is a declared wrapper, so each caller (open_checked, anchor._exchange) is listed with the check it applies",
    "pin": "db3036debc062302fd212a1cb995daa6538842d3d883965a26ba0042fbbf842c"
   },
   {
@@ -1243,6 +1254,17 @@
   },
   {
    "module": "greg/workers.py",
+   "qualname": "_killed_with_body",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "supervised-worker:greg.workers.supervised_run"
+   ],
+   "justification": "a fixed /bin/sh script on PATH=/usr/bin:/bin, only where the OS has no parent-death signal: it reads the worker's process group from the Body's pipe and kills that group if the Body dies first; supervised_run waits for its end",
+   "pin": "ca3b0ded01184abfbd5fadf456ac703a3d9332d3ba9671eb3ed47a6394df1a7d"
+  },
+  {
+   "module": "greg/workers.py",
    "qualname": "supervised_run",
    "callee": "subprocess.Popen",
    "count": 1,
@@ -1286,6 +1308,51 @@
    ],
    "justification": "the git calls of _git, private_clone and appraise, run as subprocess.run ran them but in their own process group registered while they run, so a closing Body's shutdown kills them (#273 re-review B), and always on PATH=/usr/bin:/bin, set here over whatever env the caller hands in (#273 re-review 2, E)",
    "pin": "39441b8798f5281f3f6ce537a7203c4d9698dc4c07dd79838551100210db34d6"
+  },
+  {
+   "module": "greg/path.py",
+   "qualname": "tracked_files",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m pytest tests/unit/test_section5_disposition_index.py (the S5.A1 disposition-index check; disposition_index is its only caller and takes an explicit tracked list)"
+   ],
+   "justification": "read-only `git -C <root> ls-files -z` over the kernel checkout (root defaults to the repository this module sits in), with no shell, check=True and its output only split into paths; plain git, so the repository's own config applies; no process outside the test or a person-run caller reaches it",
+   "pin": "e2ee39ff9e104a21ecf8667c521ff82c37d7883c56a51ce4a9d880eeadb5be5b"
+  },
+  {
+   "module": "greg/rehearsal.py",
+   "qualname": "spawn_driver",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "operator:greg rehearse --path --body-process"
+   ],
+   "justification": "starts this repository's own `python -m greg.rehearsal --body HOME OFFSET TICK` driver as a child of a person-run rehearsal: a fixed argv of sys.executable and repr(tick_seconds), output appended to the rehearsal log, and the driver itself refuses any home without the rehearsal mark (require_rehearsal_body) before it moves a clock",
+   "pin": "0cc9082c06422d6f456db9d01141e52aea6a22bd53f7f046e28d84883eee39c8"
+  },
+  {
+   "module": "greg/acceptance_held.py",
+   "qualname": "Channel._start",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "capability:worker.appraise",
+    "confinement:greg.isolation.restrict"
+   ],
+   "justification": "the held-test parent (itself run by run_tests inside the appraisal's confinement) starts one child per test item with an isolated interpreter, an empty environment, only its two protocol pipes and stdout/stderr discarded; the child confines itself with Landlock (reads the runtime and the patched view, writes only its scratch, signal- and socket-scoped at ABI >= 6) before anything of the patched tree is importable and exits if it cannot",
+   "pin": "82ff1e5b57e95b46ac8eb16632a4ca1de95883095cf007a5d21d295c56b15e4d"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "notify_desktop",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.remote alerts --notify [--watch SECONDS]"
+   ],
+   "justification": "runs only the argv desktop_notifier builds (notify-send or osascript, found on PATH) with the alert's title, detail and action as arguments, no shell, a 15 s timeout and check=False; output is captured and only the return code is read; a person starts it with --notify",
+   "pin": "abb6b9f48a26bd65a0d7a94355c78deef1a634f655a09274396d67b94d56d110"
   }
  ],
  "known_unmediated": [
@@ -1340,8 +1407,8 @@
     "body-loop:Body.tick -> goal_gravity.tick -> _form_requested -> Genesis.form_for_goal -> resolve -> _manifest_for (a founder-signed goal whose plan node needs a function nothing attached serves)",
     "body-loop:Body.tick -> MissionEngine._step or _watch_while_blocked -> _self_repair -> _form -> Genesis.repair -> resolve -> _manifest_for (an acquired binary that faults twice in service is re-formed)"
    ],
-   "reason": "passes greg.licensing.system_binary's unconfined dpkg-query spawn (its own entry) on for each installed binary Genesis acquires and each companion _companions pins; it checks nothing itself, and the assessment it returns goes into the manifest's provenance, from which capability_qualification derives the use qualification, so whatever dpkg-query prints decides the license recorded; a recorded finding, not an approval",
-   "pin": "c90b29839ed741dae0ae82f1ce1983d287d9ced2966c39fbe3e95eb9ab952608"
+   "reason": "passes greg.licensing.system_binary's unconfined dpkg-query spawn (its own entry) on for each installed binary Genesis acquires and each companion _companions pins; it checks nothing itself, and the assessment it returns goes into the manifest's provenance, from which capability_qualification derives the use qualification, so whatever dpkg-query prints decides the license recorded; it also reads the owning package's installed version from dpkg's status database as a plain file (greg.licensing.installed_package_version, no spawn), recorded as package_version, which no qualification digest reads; a recorded finding, not an approval",
+   "pin": "c0b23c66797fcf6839171c6b0aa17d81a514fc8de9dc4d028fb9a06095a5d9e8"
   },
   {
    "module": "greg/licensing.py",
@@ -1367,6 +1434,19 @@
    ],
    "reason": "the Kernel seccomp filter's own loader: find_library('seccomp') runs in each confined child after fork and before the filter it loads, with the body's environment; it always spawns /sbin/ldconfig -p, and when the ldconfig cache lacks libseccomp it also runs gcc or cc and ld found on the body's ambient PATH, unconfined, as the body (simulated, not observed: this host's cache has libseccomp); loading the library by a fixed soname or path would remove the spawn; a recorded finding, not an approval",
    "pin": "66c59c827cd624fd9a7bb585c0d77c6dff0d092d730265d8016c224568d9b735"
+  },
+  {
+   "module": "greg/doctor.py",
+   "qualname": "_darwin_platform_uuid",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "body-loop:Body boot -> Body._notice_move -> doctor.embodiment -> _host_digest (macOS, no readable machine-id file)",
+    "founder-command:BODY_DESIGNATE (Body._dispatch first designation, and Body._redesignate after a recorded move)",
+    "operator:greg doctor --chromebook (doctor.chromebook -> embodiment)"
+   ],
+   "reason": "macOS only: `ioreg -rd1 -c IOPlatformExpertDevice`, fixed argv, no shell, a 5 s timeout and check=False, reading only the IOPlatformUUID line, which is salted and digested before use; ioreg is whatever comes first on the body process's ambient PATH and runs unconfined with the body's privileges, and on the boot path no capability manifest, Gate, worker envelope or person-run command stands behind it; Linux reads /etc/machine-id and spawns nothing; a recorded finding, not an approval",
+   "pin": "2fa1f680fdc2d5685e567aeacd328088cabbc4fba75f130d8a162126b65b9442"
   }
  ],
  "path_lookups": [
@@ -1633,6 +1713,38 @@
    "count": 1,
    "searches": "<computed>",
    "note": "the private clone with its origin removed; the env the caller builds is not read through _tracked_run, so the scan records <computed>; _tracked_run sets PATH=/usr/bin:/bin in its own pinned Popen call, so git is found only there whatever the caller passes"
+  },
+  {
+   "module": "greg/doctor.py",
+   "qualname": "_darwin_platform_uuid",
+   "program": "ioreg",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "macOS only: the ioreg found first on the body's (or the person's, for greg doctor) inherited PATH runs unconfined with that process's privileges; its output is reduced to a salted digest"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "desktop_notifier",
+   "program": "notify-send",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the notify-send found first on the PATH of the person running `python -m greg.remote alerts --notify`, unconfined, as that person, with the inherited environment; it is handed the alert text as arguments"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "desktop_notifier",
+   "program": "osascript",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the osascript found first on the PATH of the person running `python -m greg.remote alerts --notify`, unconfined, as that person, with the inherited environment; it is handed the alert text as arguments"
+  },
+  {
+   "module": "greg/path.py",
+   "qualname": "tracked_files",
+   "program": "git",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the person's git, found first on the PATH of whoever runs the test or caller, unconfined, with the inherited environment; it only lists the checkout's tracked files"
   }
  ]
 }

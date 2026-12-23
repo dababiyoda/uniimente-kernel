@@ -10,12 +10,13 @@ import copy
 from fractions import Fraction
 import itertools
 import json
+import math
 import random
 
 import pytest
 
 from greg.cognition import catalog
-from greg.cognition.genomes import library, strategic_b
+from greg.cognition.genomes import library, strategic, strategic_b
 from greg.cognition.genomes.contract import GenomeError, IntelligenceGenome
 
 ITEMS = {x.genome.family: x for x in strategic_b.INTELLIGENCES}
@@ -360,12 +361,29 @@ def test_exact_simplex_agrees_with_highs_on_random_lps():
             assert all(sum(Fraction(a) * v for a, v in zip(row, xs)) <= bb for row, bb in zip(A, b))
 
 
+def nash_commitment(data):
+    """The reference arm without its 5 s wall-clock limit: the clock has no say over what the reference is."""
+    enumerate_all = strategic._support_equilibria
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(strategic, "_support_equilibria", lambda a, b, _deadline: enumerate_all(a, b, math.inf))
+        return strategic_b.sc_nash_commitment(data)
+
+
+def test_the_nash_reference_does_not_depend_on_how_fast_the_host_is(monkeypatch):
+    """CI job 1 of #458 (2026-12-18): the reference took over 5 s on a slow runner and came back as None."""
+    data, _ = dev("game_stackelberg_commit", 9)
+    ticks = itertools.count(step=10)                        # every reading of the clock is 10 s after the last
+    monkeypatch.setattr(strategic.time, "perf_counter", lambda: float(next(ticks)))
+    assert strategic_b.sc_nash_commitment(data) is None     # the limit is real on such a host
+    assert nash_commitment(data)["leader_value_exact"]
+
+
 @pytest.mark.parametrize("seed", range(10))
 def test_stackelberg_value_weakly_dominates_nash_and_pure_commitment(seed):
     data, truth, out = solved("game_stackelberg_commit", seed)
     value = Fraction(out["output"]["leader_value_exact"])
     assert value >= Fraction(ITEMS["game_stackelberg_commit"].baseline(data)["leader_value_exact"])
-    nash = strategic_b.sc_nash_commitment(data)
+    nash = nash_commitment(data)
     assert value >= Fraction(nash["leader_value_exact"])
     assert float(value) == pytest.approx(truth["leader_value"], abs=1e-9)
     # the competitor is the standard HiGHS multiple-LP method; it reaches the commitment value too

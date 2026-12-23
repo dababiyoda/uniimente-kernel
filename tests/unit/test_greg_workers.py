@@ -134,7 +134,44 @@ def test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_
     evidence = json.loads((clone.parent / "evidence.json").read_text())
     assert evidence["summary"]["greg_tests_passed"] and evidence["summary"]["authority_created"] is False
     lease = json.loads((clone.parent / "lease.json").read_text())
-    assert lease["push_rights"] is False and lease["grant_id"].startswith(("grant", "g")) or lease["grant_id"]
+    assert lease["push_rights"] is False and lease["grant_id"]
+    assert lease["secrets"] == "none" and lease["authority_created"] is False and lease["expires_at"]
+
+
+def test_worker_timeout_is_recorded_and_never_accepted(tmp_path, monkeypatch):
+    """Acceptance D.G7 (b): the TimeoutExpired path. The provider's runner raises ``subprocess.TimeoutExpired``
+    after the worker already wrote a change that would pass acceptance. GREG records FAILED with the timeout, keeps
+    no commit or patch, books the signed cap (no spend was reported), and the separate appraisal never accepts."""
+    import sys
+    from greg.capabilities import BUILTINS, InvocationContext, SecretBroker
+
+    def times_out(argv, *, cwd, timeout, **kwargs):
+        for rel, text in GOOD.items():         # partial work left behind by a worker that ran out of time
+            (Path(cwd) / rel).parent.mkdir(parents=True, exist_ok=True)
+            (Path(cwd) / rel).write_text(text)
+        raise subprocess.TimeoutExpired(argv, timeout)
+    monkeypatch.setitem(workers.PROVIDERS, "claude-code",
+                        workers.ClaudeCodeWorker(binary=sys.executable, runner=times_out))
+    data = tmp_path / "data"
+    data.mkdir()
+    repo = make_repo(data)
+    ctx = InvocationContext(workspace=tmp_path / "workspace", read_roots=(data,),
+                            secrets=SecretBroker(tmp_path / "secrets.json"),
+                            manifest=BUILTINS["worker.commission"][0], mission_id="m:timeout")
+    params = {"order": "slow", "mode": "repository", "provider": "claude-code", "repo": str(repo),
+              "objective": "add sub()", "max_budget_usd": 1.0, "timeout_seconds": 30,
+              "allowed_paths": ["pkg/*", "tests/*"], "acceptance": {"run_changed_tests": True}}
+    summary = workers.commission(params, ctx)
+    assert summary["status"] in ("FAILED", "NO_CHANGE")
+    assert "exceeded" in summary["worker"]["error"] and "30s" in summary["worker"]["error"]
+    assert summary["commit"] is None and summary["greg_tests"] == []
+    assert summary["spend"]["status"] == "unknown" and summary["spend"]["charge_usd"] == 1.0
+    assert summary["cost_usd"] == 1.0                                  # the signed cap, not zero
+    verdict = workers.appraise({"order": "slow"}, ctx)
+    assert verdict["verdict"] != "ACCEPTED", verdict
+    from greg.missions import metered_spend
+    booked = metered_spend("worker.commission", summary, 1.0)
+    assert booked["cost_usd"] == 1.0 and booked["spend_basis"].startswith("signed_cap")
 
 
 @pytest.mark.parametrize('protected_path', [
@@ -285,6 +322,73 @@ def test_a_worker_dies_with_its_body(tmp_path):
         time.sleep(0.05)
     os.kill(child, signal.SIGKILL)
     pytest.fail("worker outlived its body")
+
+
+def gone(pid, seconds=5.0):
+    import os, time
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_without_a_parent_death_signal_a_killed_bodys_worker_and_its_children_are_killed(tmp_path):
+    """macOS has no parent-death signal: a SIGKILLed Body left its worker running, and spending, there."""
+    import os, signal, sys, time
+    pids = tmp_path / "pids"
+    body = subprocess.Popen([sys.executable, "-c", (
+        "from pathlib import Path\n"
+        "from greg import workers\n"
+        "workers.PARENT_DEATH_SIGNAL = False\n"
+        f"workers.supervised_run(['/bin/sh', '-c', 'sleep 60 & echo $$ $! > {pids}; wait'], timeout=60,\n"
+        f"                       cwd=Path({str(tmp_path)!r}), env={{'PATH': '/usr/bin:/bin'}})\n")],
+        cwd=Path(__file__).resolve().parents[2])
+    try:
+        for _ in range(200):
+            if pids.exists() and len(pids.read_text().split()) == 2:
+                break
+            time.sleep(0.05)
+        worker, child = map(int, pids.read_text().split())
+        time.sleep(0.3)                                       # the watcher has been told the group
+        os.kill(worker, 0), os.kill(child, 0)                 # both run while the Body does
+        os.kill(body.pid, signal.SIGKILL)
+        body.wait()
+        left = [pid for pid in (worker, child) if not gone(pid)]
+        for pid in left:
+            os.kill(pid, signal.SIGKILL)
+        assert not left, "the worker outlived its Body"
+    finally:
+        body.kill()
+
+
+@pytest.mark.parametrize("script,timeout,raises", [("exit 3", 10, None), ("sleep 30", 0.3, subprocess.TimeoutExpired)])
+def test_the_watcher_ends_with_the_worker_and_changes_no_result(tmp_path, monkeypatch, script, timeout, raises):
+    started = []
+    real = subprocess.Popen
+    monkeypatch.setattr(workers, "PARENT_DEATH_SIGNAL", False)
+    monkeypatch.setattr(workers.subprocess, "Popen", lambda *a, **k: started.append(real(*a, **k)) or started[-1])
+    call = lambda: workers.supervised_run(["/bin/sh", "-c", script], timeout=timeout, cwd=tmp_path,
+                                          env={"PATH": "/usr/bin:/bin"})
+    if raises:
+        with pytest.raises(raises):
+            call()
+    else:
+        assert call().returncode == 3
+    watcher, worker = started
+    assert watcher.returncode == 0 and worker.returncode is not None
+
+
+def test_a_worker_is_not_started_when_its_watcher_cannot_be(tmp_path, monkeypatch):
+    def refuse(argv, *a, **k):
+        raise OSError("no process") if argv[-1] == workers._WATCHER else AssertionError("the worker was started")
+    monkeypatch.setattr(workers, "PARENT_DEATH_SIGNAL", False)
+    monkeypatch.setattr(workers.subprocess, "Popen", refuse)
+    with pytest.raises(OSError, match="no process"):
+        workers.supervised_run(["/bin/true"], timeout=5, cwd=tmp_path, env={"PATH": "/usr/bin:/bin"})
 
 
 def test_the_mission_books_the_provider_reported_spend_under_the_signed_cap(tmp_path, monkeypatch):

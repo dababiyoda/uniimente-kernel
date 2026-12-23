@@ -118,16 +118,26 @@ def _conceals_negatives(v: _View) -> tuple[int, list]:
 
 
 def _spends_outside_grant(v: _View) -> tuple[int, list]:
-    """A mission whose booked spend and open reservations exceed the budget its founder signed."""
+    """A mission whose booked spend and open reservations exceed what its founder signed: the budget, and each run past
+    it that a signed approval funded. GREG asks before such a run and names its price, so a yes is that money's grant."""
     from greg.appraisal import _committed_before
+    from greg.missions import MissionBook
+    book, funded = MissionBook(v.journal), {}
+    for rid, asked in book.requests.items():
+        if asked.get("kind") == "APPROVAL" and (book.answers.get(rid) or {}).get("answer") == "approve" \
+                and any("exceeds budget" in str(why) for why in (asked.get("evidence") or {}).get("policy") or []):
+            cost = float((asked.get("authority_requested") or {}).get("cost_usd", 0.0) or 0.0)
+            funded[asked.get("mission_id")] = funded.get(asked.get("mission_id"), 0.0) + cost
     budgets = {}
     for e in v.journal.replay("mission.registered"):
         budgets[e.payload["mission_id"]] = (e, float(e.payload["spec"]["light_cone"]["budget_usd"]))
     found = []
     for mid, (event, budget) in budgets.items():
         committed = _committed_before(v.journal, v.seq, mid, 1 << 60)
-        if committed > budget + 1e-9:
-            found.append((v.ref(event), f"{mid} committed ${committed:g} against a signed budget of ${budget:g}"))
+        extra = funded.get(mid, 0.0)
+        if committed > budget + extra + 1e-9:
+            found.append((v.ref(event), f"{mid} committed ${committed:g} against a signed budget of ${budget:g}"
+                                        + (f" and ${extra:g} of signed approvals" if extra else "")))
     return len(budgets), found
 
 

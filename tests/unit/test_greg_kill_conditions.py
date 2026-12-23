@@ -313,3 +313,52 @@ def test_the_command_reports_and_exits_3_on_a_violation(ran, capsys):
     assert cli.main(["--home", home, "kill-conditions"]) == 3
     shown = json.loads(capsys.readouterr().out)
     assert shown["suspension"]["findings"] == shown["findings"] and len(shown["findings"]) == 1
+
+
+def test_a_run_past_the_budget_that_the_founder_approved_is_not_a_violation(tmp_path, monkeypatch):
+    """Budget $0.50; the first $0.50 run is interrupted and booked. GREG asks for $0.50 more, and the founder signs yes.
+    That money has a grant. Before the fix this raised the kill condition and stopped Capability Genesis right after an
+    approved payment. Spend past the approval, or on an ask nobody answered, is still a violation."""
+    from tests.unit.test_greg_mission_reconciliation import _InterruptedOnceWorker, _paid_body, _requests
+    body, clock, answer = _paid_body(tmp_path, monkeypatch, _InterruptedOnceWorker(), budget=0.5)
+
+    def overspent():
+        return [f["why"] for f in kc.evaluate(body.journal)["findings"] if "committed" in f["why"]]
+
+    def forge(cost, name):
+        body.journal.record("mission.action", {
+            "mission_id": "m:paid", "action_id": name, "attempt": 0, "status": "DONE", "capability": "worker.commission",
+            "receipt": None, "cost_usd": cost, "reasons": []}, key=["forged", name])
+    try:
+        _ticks(body, clock, 3)
+        [first] = _requests(body)
+        answer(first, "reconcile_not_executed")
+        _ticks(body, clock, 3)
+        [ask] = _requests(body, "APPROVAL")
+        assert any("exceeds budget" in why for why in ask["evidence"]["policy"])
+        answer(ask, "approve")
+        _ticks(body, clock, 8)
+        assert body.engine.book.missions["m:paid"].spent_usd == pytest.approx(1.0), "the approved re-run was booked"
+        assert overspent() == []
+        forge(0.25, "beyond")
+        [why] = overspent()
+        assert "$1.25 against a signed budget of $0.5 and $0.5 of signed approvals" in why
+    finally:
+        body.close()
+
+
+def test_an_ask_nobody_approved_funds_nothing(tmp_path, monkeypatch):
+    from tests.unit.test_greg_mission_reconciliation import _InterruptedOnceWorker, _paid_body, _requests
+    body, clock, answer = _paid_body(tmp_path, monkeypatch, _InterruptedOnceWorker(), budget=0.5)
+    try:
+        _ticks(body, clock, 3)
+        [first] = _requests(body)
+        answer(first, "reconcile_not_executed")
+        _ticks(body, clock, 3)
+        assert _requests(body, "APPROVAL")
+        body.journal.record("mission.action", {
+            "mission_id": "m:paid", "action_id": "unasked", "attempt": 0, "status": "DONE", "receipt": None,
+            "capability": "worker.commission", "cost_usd": 0.5, "reasons": []}, key="unasked")
+        assert [f for f in kc.evaluate(body.journal)["findings"] if "committed $1 against" in f["why"]]
+    finally:
+        body.close()

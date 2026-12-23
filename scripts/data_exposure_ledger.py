@@ -1080,6 +1080,12 @@ def current_generators() -> dict:
     return out
 
 
+def _pool() -> ProcessPoolExecutor:
+    """Forked samplers. Each freezes what it inherits, so the collection after every sample scans that sample only and
+    not the parent's parsed history: rescanning it about 900 times cost the ledger build more than ten minutes."""
+    return ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork"), initializer=gc.freeze)
+
+
 def _sample_digest(job: tuple[str, int]) -> str:
     """One sampled instance's digest, in a worker process. An exact game solve leaves its table (up to 3M positions)
     in a reference cycle and takes about a minute: collect it at once, or ten of them pass 8 GB."""
@@ -1090,12 +1096,54 @@ def _sample_digest(job: tuple[str, int]) -> str:
         gc.collect()
 
 
+# Generators whose instances cost an exact game solve each (up to minutes). Their sample digests are committed, bound
+# to the digest of the generator's code closure. Only integer arithmetic and seeded ``random`` may be listed here: a
+# float result could differ between platforms. A changed closure, or a seed not recorded, is generated live.
+RECORDED = ("greg.cognition.genomes.search:mcts_instance",)
+SAMPLES = ROOT / "docs/evidence/greg-data-exposure-samples.json"
+LIVE_SEEDS = (6, 8)                   # cheap ones: regenerated on every run and compared with the record
+
+
+def _generator_code(key: str) -> str:
+    from greg.cognition.code_binding import closure, working_tree
+    module, name = key.split(":")
+    found = closure(module.replace(".", "/") + ".py", name, working_tree)
+    if found is None:
+        raise ValueError(f"{key}: no code closure to bind its recorded samples to")
+    return found["sha256"]
+
+
+def recorded_samples(path: Path | None = None) -> dict:
+    """{(generator, seed): digest} for every recorded generator whose code is unchanged since it was recorded."""
+    path = path or SAMPLES
+    if not path.exists():
+        return {}
+    rows = json.loads(path.read_text())["generators"]
+    return {(key, int(s)): d for key, row in rows.items() if key in RECORDED and row["code"] == _generator_code(key)
+            for s, d in row["digests"].items()}
+
+
+def record_samples(seeds=SAMPLE_SEEDS) -> dict:
+    """Generate every recorded generator's sample live, for ``--record-samples``."""
+    jobs = [(key, s) for key in RECORDED for s in guard_sample(seeds)]
+    with _pool() as pool:
+        found = dict(zip(jobs, pool.map(_sample_digest, jobs)))
+    return {"schema": "greg-data-exposure-samples/1", "generators": {
+        key: {"code": _generator_code(key), "digests": {str(s): found[key, s] for k, s in jobs if k == key}}
+        for key in RECORDED}}
+
+
 def aliasing(seeds=SAMPLE_SEEDS) -> dict:
     seeds = guard_sample(seeds)
     gens = current_generators()
-    jobs = [(key, s) for key in sorted(gens) for s in seeds]
-    with ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork")) as pool:
+    recorded = {job: d for job, d in recorded_samples().items() if job[0] in gens and job[1] in seeds}
+    jobs = [(key, s) for key in sorted(gens) for s in seeds if (key, s) not in recorded or s in LIVE_SEEDS]
+    with _pool() as pool:
         found = dict(zip(jobs, pool.map(_sample_digest, jobs)))
+    wrong = sorted(job for job in recorded if job in found and found[job] != recorded[job])
+    if wrong:
+        raise ValueError(f"recorded samples differ from the generator's live output: {wrong}")
+    found = {**recorded, **found}
     digests = {key: {s: found[key, s] for s in seeds} for key in sorted(gens)}
     within = []
     for key, by_seed in digests.items():
@@ -1466,7 +1514,13 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true", help="exit 1 unless the committed ledger rebuilds byte-identically")
     ap.add_argument("--out", type=Path, default=LEDGER)
+    ap.add_argument("--record-samples", action="store_true",
+                    help="regenerate the committed sample digests of the slow generators (minutes) and stop")
     args = ap.parse_args(argv)
+    if args.record_samples:
+        SAMPLES.write_text(json.dumps(record_samples(), indent=1, sort_keys=True) + "\n")
+        print(f"wrote {SAMPLES}")
+        return 0
     text = render(build())
     if args.check:
         same = args.out.exists() and args.out.read_text() == text

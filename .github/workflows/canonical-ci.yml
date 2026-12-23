@@ -65,6 +65,10 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt -r requirements-cognition.txt
+      # Runs first so an invalid escape fails in seconds, not after the two-hour suite (#343). The full
+      # suite below runs it again; that costs about four seconds.
+      - name: No invalid escape sequences in tracked Python files
+        run: python -m pytest -q tests/unit/test_invalid_escape_sequences.py
       - name: Measure actual host isolation facilities
         run: python scripts/ci/probe_isolation.py
       - name: OS filesystem confinement and escape regression checks
@@ -498,10 +502,10 @@ jobs:
           if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-      # The venture bridge over the real RailScout, WealthMachine and DALEOBANKS (acceptance E.G1-G3, G.G6, L.G2): about
-      # half a minute. It runs before the steps below, so the organ checkouts it audits for stray ledgers are as checked
-      # out. Mission nodes are named because the same file's repo-guardian test reads the organs' moving main.
-      - name: Signed venture missions over the real RailScout, WealthMachine and DALEOBANKS (organs required, a skip fails)
+      # The venture bridge over the real RailScout, WealthMachine and DALEOBANKS (acceptance E.G3, L.G2). It needs the
+      # DALEOBANKS environment built above, which railscout-consumer.yml does not have; the cross-organ missions run there.
+      # It runs before the steps below, so the organ checkouts it audits for stray ledgers are as checked out.
+      - name: The signed DALEOBANKS venture mission over three real organs (organs required, a skip fails)
         working-directory: kernel
         env:
           UNIIMENTE_REQUIRE_ORGANS: "1"
@@ -511,7 +515,7 @@ jobs:
           GREG_TEST_DALEOBANKS: "${{ github.workspace }}/organs/daleobanks"
           GREG_TEST_DALEOBANKS_PYTHON: "${{ github.workspace }}/organs/daleobanks-venv/bin/python"
         run: |
-          python -m pytest -q -rs tests/unit/test_greg_ventures.py::test_real_organs tests/unit/test_greg_ventures.py::test_real_organs_consume_the_minds_receipts_on_a_signed_mission tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs tests/integration/test_greg_cross_organ_mission.py::test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch tests/integration/test_greg_daleobanks_venture_mission.py --junitxml="$RUNNER_TEMP/job8-ventures.xml"
+          python -m pytest -q -rs tests/integration/test_greg_daleobanks_venture_mission.py --junitxml="$RUNNER_TEMP/job8-ventures.xml"
           python -c 'import sys, xml.etree.ElementTree as E; n = sum(int(t.get("skipped", 0)) for t in E.parse(sys.argv[1]).getroot().iter("testsuite")); print("skipped:", n); sys.exit(1 if n else 0)' "$RUNNER_TEMP/job8-ventures.xml"
       - name: Whole-machine mission, organ capabilities and hostile cases (organs required, no skips)
         working-directory: kernel

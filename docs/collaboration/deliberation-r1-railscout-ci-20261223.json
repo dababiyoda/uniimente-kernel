@@ -10,7 +10,7 @@
   "alternatives": [
     {
       "name": "A step in job 8, and a shared requirement helper (selected)",
-      "description": "Check RailScout out at PR #9's commit beside job 8's organs; run named nodes; fail on an absent checkout and on any skip",
+      "description": "Check RailScout out at PR #9's commit beside job 8's organs; run named nodes; fail on an absent checkout and on any skip. Merged with the line at 7342c18f, whose railscout-consumer.yml runs the cross-organ missions: job 8 keeps only the DALEOBANKS venture mission, which needs its venv",
       "advantages": [
         "DALEOBANKS and its interpreter are already there",
         "About half a minute"

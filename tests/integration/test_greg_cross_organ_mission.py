@@ -2,9 +2,9 @@
 
 The real-organ tests skip unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name a RailScout checkout with
 ``railscout/appraise.py`` and a WealthMachineIntelligence checkout. RAILSCOUT main (017d9f3) has no
-``railscout/`` package; the appraiser is on RAILSCOUT PR #9 (232f7242, an open draft). CI job 8 checks out that
-revision and runs the two mission tests with UNIIMENTE_REQUIRE_ORGANS=1, under which an absent checkout fails
-(tests/organ_requirement.py). It does not run the repo-guardian test, which reads the organs' moving ``main``.
+``railscout/`` package; the appraiser is on RAILSCOUT PR #9 (232f7242, an open draft).
+.github/workflows/railscout-consumer.yml checks out all three organs at pinned commits and runs this file with any skip
+failing; elsewhere they skip, or fail where UNIIMENTE_REQUIRE_ORGANS=1 is set (tests/organ_requirement.py).
 
 - ``test_signed_venture_mission_over_real_organs`` (E.G1): an in-process Body with a deterministic clock and a
   per-test founder key runs ``templates.venture_assessment`` on the real organs: it waits for the founder, runs

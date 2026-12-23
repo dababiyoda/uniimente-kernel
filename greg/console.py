@@ -122,13 +122,13 @@ class Console:
         return {"status": state, "missions": missions, "vepmc": vepmc, "recent": recent, "deliveries": deliveries, "cognitive": cognitive}
 
     def deliver_root(self) -> Path:
-        config = json.loads(self.layout.config.read_text())
+        config = self.layout.read_config()
         return Path(config.get("deliver_root") or self.home / "deliveries")
 
     def context(self) -> planner.PlannerContext:
         if self.planner_context is not None:
             return self.planner_context
-        config = json.loads(self.layout.config.read_text())
+        config = self.layout.read_config()
         return planner.PlannerContext(read_roots=tuple(Path(r) for r in config["read_roots"]),
                                       capabilities=status(self.home)["capabilities"],
                                       workspace=self.layout.workspace, hosted=self._hosted(),
@@ -185,7 +185,7 @@ class Console:
             revision = (events[-1].event_id if events else None, self._keys_stamp())
             if revision == self._route_revision:
                 return
-            base = json.loads(self.layout.config.read_text()).get("models")
+            base = self.layout.read_config().get("models")
             selected = effective_route_config(base, journal)
         replacement = self._held(self.transport_factory(selected))
         with self.lock:
@@ -821,6 +821,10 @@ def render_proposal(console: Console, pid: str) -> bytes:
                f"<tr><th>Without asking</th><td>{'<br>'.join(_e(x) for x in summary['may_do_without_asking'])}</td></tr>"
                f"<tr><th>Must ask you first</th><td>{'<br>'.join(_e(x) for x in summary['must_ask_you_first']) or '—'}</td></tr>"
                f"<tr><th>Budget</th><td>${_e(summary['budget_usd'])}</td></tr>"
+               + "".join(f"<tr><th>Bounded retry</th><td>{_e(r['words'])}</td></tr>"
+                         for r in summary.get("bounded_retry", []))
+               + (f"<tr><th>Maximum exposure</th><td>${_e(summary['max_exposure_usd'])}</td></tr>"
+                  if "max_exposure_usd" in summary else "") +
                f"<tr><th>Mandate expires</th><td>{_e(summary['expires'])}</td></tr>"
                f"<tr><th>Never</th><td>{'<br>'.join(_e(x) for x in summary['never'])}</td></tr></table></section>")
     checks = "".join(f"<li><b>{_e(c['check_id'])}</b>: {_e(c['description'])} "

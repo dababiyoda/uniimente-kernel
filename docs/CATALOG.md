@@ -13,9 +13,9 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 219 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 33 | Doctrine, orders and top-level references |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 224 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 540 | Measured evidence (frozen runs, admissions, proofs) |
@@ -59,7 +59,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (21)
+### Other (23)
 
 | File | Date | Title |
 |---|---|---|
@@ -77,6 +77,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
 | [`FOUNDRY_OMNIMORPH_V1.md`](FOUNDRY_OMNIMORPH_V1.md) |  | Advantage Foundry and OMNIMORPH v1 |
 | [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
+| [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
+| [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
 | [`FOUNDER_EFFECT_COMPILER.md`](FOUNDER_EFFECT_COMPILER.md) |  | Founder Effect Compiler Doctrine |
 | [`EGREGORE_V1_INTEGRATION_PROGRAM.md`](EGREGORE_V1_INTEGRATION_PROGRAM.md) |  | UNIIMENTE Egregore v1 — Canonical Integration Program |
 | [`DISCUSSIONS_SEED.md`](DISCUSSIONS_SEED.md) |  | GitHub Discussions seed — UNIIMENTE Project Cognition |
@@ -87,10 +89,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (37)
+### Intent record (38)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
 | [`intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json`](intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json) | 2026-11-11 | Revoking a device voids its unused authority; completed effects and history stay; a suspected compromise opens a review |
 | [`intent/INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS.json`](intent/INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS.json) | 2026-11-11 | Complete-machine execution on two tracks: engineering never waits for acceptance, and acceptance is never manufactured |
@@ -129,10 +132,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (54)
+### Verbatim founder source (55)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
 | [`intent/sources/mind-research-2026-11-22/README.md`](intent/sources/mind-research-2026-11-22/README.md) | 2026-11-22 | Mind research sources supplied 2026-11-22 |
 | [`intent/sources/mind-research-2026-11-22/MIND-RESEARCH-GEMINI-emergent-alien-intelligence.md`](intent/sources/mind-research-2026-11-22/MIND-RESEARCH-GEMINI-emergent-alien-intelligence.md) | 2026-11-22 | Engineering an Emergent Alien Intelligence: A Pragmatic Software Specification |
 | [`intent/sources/mind-research-2026-11-22/MIND-RESEARCH-CHATGPT-symbiogenetic-substrate.txt`](intent/sources/mind-research-2026-11-22/MIND-RESEARCH-CHATGPT-symbiogenetic-substrate.txt) | 2026-11-22 |  |
@@ -190,20 +194,25 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (69)
+### Deliberation (five lenses, two passes) (74)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
+| [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
+| [`collaboration/deliberation-w2-bounded-retry-20261215.json`](collaboration/deliberation-w2-bounded-retry-20261215.json) | 2026-12-15 | A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted a |
 | [`collaboration/deliberation-symbiosoup-stage-a-own-pr-20261215.json`](collaboration/deliberation-symbiosoup-stage-a-own-pr-20261215.json) | 2026-12-15 | SymbioSoup Stage A lab moves out of held #357 into its own PR |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
+| [`collaboration/deliberation-intent-opus-absolutum-20261215.json`](collaboration/deliberation-intent-opus-absolutum-20261215.json) | 2026-12-15 | Record the founder directive OPUS MAXIMUS ABSOLUTUM of 2026-12-15 as an intent record, with its full text held until the |
 | [`collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json`](collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json) | 2026-12-15 | A routing outcome is recorded once per execution; a material change supersedes it, wording churn does not |
 | [`collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json`](collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json) | 2026-12-15 | Goal Gravity retention on a GREG body references GREG's one registry, and a later goal's mission executes the retained i |
 | [`collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json`](collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json) | 2026-12-15 | Mission J: a retained capability is executed for a later goal (G5, partly) and learning is proven on a real Body process |
 | [`collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json`](collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json) | 2026-12-15 | Held-out acceptance cases judged by a parent that never runs the worker's code |
 | [`collaboration/deliberation-gap-i-g7-evaluator-sovereignty-20261215.json`](collaboration/deliberation-gap-i-g7-evaluator-sovereignty-20261215.json) | 2026-12-15 | Frozen pytest acceptance judged by a parent that never runs the worker's code |
 | [`collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json`](collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json) | 2026-12-15 | Mission G runs through a real greg run Body, with founder-approved synthetic settlement and #37 standing-exclusion learn |
+| [`collaboration/deliberation-gap-d-g7-g8-leases-body-20261215.json`](collaboration/deliberation-gap-d-g7-g8-leases-body-20261215.json) | 2026-12-15 | A worker's lease ends with its grant, and a two-worker mission runs in a supervised Body from signed CLI messages |
 | [`collaboration/deliberation-gap-blocked-inventory-20261215.json`](collaboration/deliberation-gap-blocked-inventory-20261215.json) | 2026-12-15 | Each acceptance gap labelled 'cannot be built now' carries a per-gap dependency analysis that acceptance check enforces |
 | [`collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json`](collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json) | 2026-12-15 | Every recorded genome-admission status is re-derived from its retained rows and recorded rule inputs |
 | [`collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json`](collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json) | 2026-12-15 | One whole-machine Mission A harness with three failure injections on one supervised Body |

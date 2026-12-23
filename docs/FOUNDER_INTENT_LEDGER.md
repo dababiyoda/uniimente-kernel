@@ -9,6 +9,19 @@ Alfonso supplied two model-written research reports ([sources and dispositions](
 - **Stage A:** CuBFF's `bff_noheads` soup reimplemented from source commit `f212e849` in `developmental/symbiosoup/` (the real binary's build was refused by that session's permission policy). It is checked against a specification interpreter and pre-registered before any run ([pre-registration](evidence/symbiosoup-stage-a/2026-11-22/PREREGISTRATION.md)).
 - **Production lessons:** the authority tuple with expiry and revocation (the standing method grant, converging in #358), host receipts and air-gapped evaluators are on GREG's path or in review. Bounded reflection and retained founder judgment are recorded residuals.
 - State: active. Authority delta: none; the lab is not wired to GREG. VEPMC: 0.
+## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
+
+`INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).
+
+- **Three decisions, all active requirements:**
+  - **D1, bounded retry.** New `code_change` missions may be offered one retry as a disclosed option, with a per-attempt cap, a cumulative ceiling, an attempt limit and a deadline. "Show me that maximum exposure before I authorize the mission." The retry runs under a fresh grant, and an uncertain attempt is reconciled first. "Existing signed single-attempt missions retain their original authority."
+  - **D2, lease-bounded deadline.** "The lease governs the worker. The worker does not govern the lease." #423's rejection of late results stays. Before dispatch, the work fits the remaining lease, takes a separately authorized longer one, is decomposed, or abstains. At expiry the whole process tree stops, and a late result is quarantined evidence only.
+  - **D3, organ-side E.G5.** Coordinated draft PRs in DALEOBANKS and WealthMachineIntelligence, reconciled with the drafts already there. "Draft PRs only. No external publication, financial execution, deployment, credential use, or unauthorized merge."
+- **The classes behind them:** each defect gets a repair and a protection for its class. The classes are expired authority, non-idempotent facts, false consequence reporting and false verification success. "The system being judged must never become sovereign over the judgment." "Organ-local governance may narrow what a Kernel grant permits. It must never enlarge that grant."
+- **Acceptance honesty:** "I do not accept a collective designation of 23 items as founder-blocked without a precise dependency analysis." At `6cc647ac` these are the 23 OPEN gaps with `buildable_now` false; each gets one of eleven dependency classes. "Do not close a requirement merely because a test file exists."
+- **Context recovered:** the "December 15 ambition-preservation correction" is `INTENT-20261215-AMBITION-NOT-REDUCTION` in draft #437 (board #96 7743490772). Discussion #89 and the three intents section III names are read. Same-titled texts cited by two other sessions are not in this message, and are not reconciled here.
+
+**Changed axis:** immediate priority, sequence, and the mechanism of the retry budget and the worker deadline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
 
 ## Convergence, then a useful operational path — 2026-11-12
 

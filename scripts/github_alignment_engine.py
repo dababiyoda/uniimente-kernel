@@ -80,7 +80,9 @@ def founder_paths(text: str) -> tuple[str, ...]:
 
 
 def touches_protected_paths(files: list[str], locked: tuple[str, ...]) -> bool:
-    return any(f == p or (p.endswith("/") and f.startswith(p)) for f in files for p in locked)
+    # In any letter case: on a Mac, Constitution/x.ucl lands on constitution/x.ucl.
+    return any(f == p or (p.endswith("/") and f.startswith(p))
+               for f in map(str.casefold, files) for p in map(str.casefold, locked))
 
 
 @dataclass
@@ -305,11 +307,14 @@ def read_git(clone: Path, pr: PR, base_sha: str, default: str, line: str | None,
     return pr
 
 
-def contained(clone: Path, prs: list[PR], known: list[str]) -> None:
-    """Which other open PRs each one carries, leaving out what main or the line already has."""
+def contained(clone: Path, prs: list[PR], ours: set[int], known: list[str]) -> None:
+    """Which other open PRs each one carries, leaving out what main or the line already has.
+
+    Only ``ours``, not those from forks: a stranger could open one on a commit of ours and mark our PR as stacked."""
     def one(pr: PR) -> None:
         own = set(git(clone, "rev-list", pr.head, "--not", *known).split())
-        pr.contains = sorted(o.number for o in prs if o.number != pr.number and o.head in own and o.head != pr.head)
+        pr.contains = sorted(o.number for o in prs if o.number in ours and o.number != pr.number and o.head in own
+                             and o.head != pr.head)
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(one, prs))
 
@@ -335,7 +340,10 @@ def audit(hub: GitHub, repo: str, clone: Path, locked: tuple[str, ...]) -> tuple
             return pr
     with ThreadPoolExecutor(8) as pool:
         every = list(pool.map(one, raw))
-    contained(clone, [pr for pr in every if pr.unread != MOVED], [f"refs/heads/{default}", *([line] if line else [])])
+    # A PR from a fork is not ours: it can name its branch like the line, or stand on any commit of another PR.
+    own = [p for p in raw if (p["head"]["repo"] or {}).get("full_name") == p["base"]["repo"]["full_name"]]
+    ours = {p["number"] for p in own}
+    contained(clone, [pr for pr in every if pr.unread != MOVED], ours, [f"refs/heads/{default}", *([line] if line else [])])
     prs, unread = [pr for pr in every if not pr.unread], [pr for pr in every if pr.unread]
     broken = [pr.unread for pr in unread if pr.unread != MOVED]
     if broken and not prs:
@@ -344,8 +352,6 @@ def audit(hub: GitHub, repo: str, clone: Path, locked: tuple[str, ...]) -> tuple
         pr.bucket = classify(pr, LINES.get(repo))
     facts = {}
     if line:
-        # A fork can name its branch like ours; it does not carry the line.
-        own = [p for p in raw if (p["head"]["repo"] or {}).get("full_name") == p["base"]["repo"]["full_name"]]
         facts = {"ahead": int(git(clone, "rev-list", "--count", line, "--not", f"refs/heads/{default}")),
                  "conflicts": conflicts(clone, f"refs/heads/{default}", line),
                  "chain": chain(own, LINES[repo], default)}

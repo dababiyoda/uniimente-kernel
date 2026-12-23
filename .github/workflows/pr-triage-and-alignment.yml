@@ -5,7 +5,8 @@ name: PR triage and alignment board
 #
 # It has no pull_request trigger on purpose. That would run the pull request's own copy of the script with a token
 # that can write, and spend one of the scarce runners on every push. A new or updated PR is labelled at the next
-# daily run, or at once with Actions -> Run workflow. It never merges, closes, approves or deletes, and
+# daily run, or at once with Actions -> Run workflow, once an hour at most: one run makes about 600 requests, and
+# GitHub allows the built-in token 1,000 an hour. It never merges, closes, approves or deletes, and
 # canonical-ci.yml is untouched.
 #
 # The built-in token reads all four repositories and writes to this one only. ORG_ALIGNMENT_TOKEN is optional. It covers

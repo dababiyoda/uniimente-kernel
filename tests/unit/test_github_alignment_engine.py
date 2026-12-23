@@ -52,7 +52,7 @@ def test_codeowners_locks_the_six_paths_the_founder_named_and_the_three_that_enf
 @pytest.mark.parametrize("path, locked", [
     ("constitution/constitution.ucl", True), ("policy/consequence_gate.py", True), ("AGENTS.md", True),
     (".github/workflows/x.yml", True), ("policy/other.py", False), ("docs/AGENTS.md", False), ("AGENTS.md.bak", False),
-    ("greg/authority/x.py", False)])
+    ("greg/authority/x.py", False), ("Constitution/c.ucl", True), ("agents.md", True)])
 def test_locked_paths_match_from_the_root_only(path, locked):
     assert engine.touches_protected_paths([path], LOCKED) is locked
 
@@ -149,7 +149,7 @@ def test_git_facts_come_from_real_merges_and_real_history(clone):
     prs = [engine.PR("r", n, "", "line", True, sha) for n, sha in heads.items()]
     for one in prs:
         engine.read_git(bare, one, "refs/heads/line", "main", "refs/heads/line", LOCKED)
-    engine.contained(bare, prs, ["refs/heads/main", "refs/heads/line"])
+    engine.contained(bare, prs, {pr.number for pr in prs}, ["refs/heads/main", "refs/heads/line"])
     one, two, three, four, five = prs
     assert one.in_line and not two.in_line
     assert four.conflicts == ["a.txt"] and two.conflicts == [] and two.line_conflicts == []
@@ -1012,6 +1012,15 @@ def test_a_forks_branch_with_the_lines_name_does_not_carry_the_line(github):
     assert "Path to `main`: #4." in github.board
 
 
+def test_a_fork_cannot_mark_our_pull_request_as_stacked(github):
+    small_kernel(github, ("mid", "main", {"a.py": "1\n"}), ("top", "mid", {"b.py": "1\n"}))
+    github.pr(KERNEL, 3, "top")
+    github.pr(KERNEL, 4, "stranger", fork=True, sha=github.repos[KERNEL]["heads"]["mid"])
+    assert go(*WRITE) == 0 and github.labels(KERNEL)[3] == ["green-ready"]
+    github.pr(KERNEL, 5, "mid")                                            # one of ours on the same commit does count
+    assert go(*WRITE) == 0 and github.labels(KERNEL)[3] == ["stack-blocked"]
+
+
 def test_finished_work_that_the_order_still_names_is_said(github):
     small_kernel(github, (LINE, "x", {"greg.py": "1\n"}))
     github.pr(KERNEL, 3, "y")
@@ -1084,6 +1093,11 @@ elif where[3] == "rulesets":
     answer = have
 elif where[3] == "discussions":
     answer = state["discussions"]
+elif where[3] == "contents":
+    assert path.endswith("/docs/collaboration/GITHUB_DEV_TEAM_SOP.md?ref=main")
+    if state["sop"] is None:
+        leave(404, "Not Found")
+    answer = {"sha": state["sop"]}
 else:
     have = state["environments"].setdefault(repo, {})
     name = where[4]
@@ -1111,6 +1125,7 @@ if answer is not None and not pin:
     sys.exit(subprocess.run(["jq", "-r", (option("--jq") or ["."])[0]], input=json.dumps(answer), text=True).returncode)
 """
 SETUP = ROOT / "scripts/setup_github_pro_controls.sh"
+SOP = ROOT / "docs/collaboration/GITHUB_DEV_TEAM_SOP.md"
 REST = ("DALEOBANKS", "WealthMachineIntelligence", "RAILSCOUT")
 
 
@@ -1122,7 +1137,8 @@ class Founder:
         (folder / "gh").write_text(FAKE_GH, encoding="utf-8")
         (folder / "gh").chmod(0o755)
         self.state = {"user": "dababiyoda", "rulesets": {KERNEL: [{"name": "UNIIMENTE — Main Branch SOP Gate", "enforcement": "active"}]},
-                      "environments": {}, "discussions": [{"title": "Something else"}], "pinned": False}
+                      "environments": {}, "discussions": [{"title": "Something else"}], "pinned": False,
+                      "sop": subprocess.run(["git", "hash-object", str(SOP)], capture_output=True, text=True, check=True).stdout.strip()}
 
     def run(self, *args, script=SETUP, **plan):
         (self.folder / "state").write_text(json.dumps(self.state))
@@ -1214,7 +1230,7 @@ def test_the_founder_script_stops_with_nothing_changed_when_a_reading_fails(foun
     founder.state["environments"] = {KERNEL: {"alignment-labels": {
         "deployment_branch_policy": {"custom_branch_policies": True}, "protection_rules": [{"type": "branch_policy"}], "branches": []}}}
     readings = len([row for row in founder.run().log if row["kind"] == "read"])
-    assert readings == 14
+    assert readings == 15
     for number in range(1, readings + 1):
         founder.run("--apply", read=number)
         assert founder.code == 1 and founder.writes == [] and "Nothing was changed." in founder.said, number
@@ -1280,7 +1296,23 @@ def test_the_label_environment_always_ends_open_to_main(founder, policy, rules, 
     founder.run("--apply")
     its = founder.state["environments"][KERNEL]["alignment-labels"]
     assert founder.code == 0 and its["branches"] == after and its["deployment_branch_policy"]["custom_branch_policies"] is True
-    assert ("dev, main" in founder.said) == (branches == ["dev", "main"])
+    warned = [row for row in founder.said.splitlines() if "REMOVE BY HAND" in row]
+    assert [row.rsplit(": ", 1)[1] for row in warned] == (["dev"] if "dev" in branches else [])
+
+
+def test_a_reviewer_on_the_label_environment_is_said_because_the_daily_job_would_wait(founder):
+    founder.run("--apply")
+    assert "asks for a reviewer" not in founder.said
+    founder.state["environments"][KERNEL]["alignment-labels"]["protection_rules"].append({"type": "required_reviewers"})
+    assert founder.run().code == 0 and "asks for a reviewer" in founder.said
+
+
+@pytest.mark.parametrize("on_main", [None, "0" * 40], ids=["not on main yet", "another text on main"])
+@pytest.mark.parametrize("args", [(), ("--apply",)], ids=["dry run", "apply"])
+def test_only_the_sop_that_is_on_main_is_posted(founder, on_main, args):
+    founder.state["sop"] = on_main
+    founder.run(*args)
+    assert founder.code == 1 and founder.writes == [] and "not the one on main" in founder.said
 
 
 def test_the_founder_script_can_be_started_directly():

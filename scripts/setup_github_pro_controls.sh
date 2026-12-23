@@ -73,6 +73,10 @@ me=$(gh api user --jq '.login + " " + (.id | tostring)') ||
   stop "the GitHub CLI is not signed in, or GitHub did not answer. Nothing was changed."
 [[ ${me% *} == "$owner" ]] || stop "signed in as ${me% *}, not $owner. Nothing was changed."
 
+# Read from main, so an SOP that is not approved yet, or an old copy, is never posted as the rules.
+[[ $(git hash-object "$sop") == "$(read_all "$kernel/contents/docs/collaboration/GITHUB_DEV_TEAM_SOP.md?ref=main" .sha)" ]] ||
+  stop "the SOP here is not the one on main. Run this from an up-to-date checkout of main. Nothing was changed."
+
 keep='{"type":"deletion"},{"type":"non_fast_forward"}'
 # No approval is required. Almost all pull requests come from the founder's own account, and GitHub does not let an
 # account approve its own: requiring an approval, or a code owner's review, would stop the founder from merging them.
@@ -131,11 +135,14 @@ case $found/$nl$branches$nl in
   "all "[a-z]* | protected*)
     echo "   - already there with rules of its own. Limit it by hand: Settings > Environments > alignment-labels >"
     echo "     Deployment branches > Selected branches > main." ;;
-  *"$nl"main"$nl"*)
-    echo "   - already there. Branches that can use it (it should be main alone): ${branches//$nl/, }" ;;
+  *"$nl"main"$nl"*) echo "   - $kernel: already there" ;;
   *) plan "$kernel: list main for alignment-labels" POST "$labels/deployment-branch-policies" \
     '{"name":"main","type":"branch"}' ;;
 esac
+others=$(grep -vx main <<<"$branches" | paste -sd ' ' -) || true
+[[ -z $others ]] || echo "   - REMOVE BY HAND, before you save a token there: these can use it too: $others"
+[[ $found != *required_reviewers* ]] ||
+  echo "   - It asks for a reviewer, so the daily job waits for one. Remove that in Settings > Environments."
 
 echo
 echo "5. The SOP as a Discussion in $kernel, under Announcements"

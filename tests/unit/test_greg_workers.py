@@ -15,7 +15,7 @@ import pytest
 from greg import templates, workers
 from greg import worker_isolation as isolation
 from greg.body import Body, Layout
-from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.greg_fixtures import Clock, drop, make_body, signed, without_host_certificates
 
 
 def _host_envelope() -> str | None:
@@ -150,6 +150,7 @@ def test_worker_timeout_is_recorded_and_never_accepted(tmp_path, monkeypatch):
             (Path(cwd) / rel).parent.mkdir(parents=True, exist_ok=True)
             (Path(cwd) / rel).write_text(text)
         raise subprocess.TimeoutExpired(argv, timeout)
+    without_host_certificates(monkeypatch)
     monkeypatch.setitem(workers.PROVIDERS, "claude-code",
                         workers.ClaudeCodeWorker(binary=sys.executable, runner=times_out))
     data = tmp_path / "data"

@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: user-supervisor-${{ github.ref }}
-  cancel-in-progress: false
+  group: user-supervisor-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   systemd_user:

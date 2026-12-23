@@ -20,7 +20,8 @@ import sys
 REPO = 'dababiyoda/uniimente-kernel'
 LINE = 'claude/greg-full-machine-completion-whgiee'
 PER_PR = tuple(f'.github/workflows/{name}.yml' for name in (
-    'canonical-ci', 'directive-completion', 'build-frontier', 'railscout-consumer', 'collaboration-receipt'))
+    'canonical-ci', 'directive-completion', 'build-frontier', 'railscout-consumer', 'user-supervisor',
+    'collaboration-receipt'))
 UNFINISHED = ('in_progress', 'queued', 'pending', 'waiting', 'requested')
 
 

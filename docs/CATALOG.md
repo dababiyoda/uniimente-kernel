@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 272 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 270 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 544 | Measured evidence (frozen runs, admissions, proofs) |
@@ -325,13 +325,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/REHEARSAL-HANDOFF.md`](collaboration/REHEARSAL-HANDOFF.md) |  | Fresh-entry rehearsal handoff |
 | [`collaboration/COLLAB-HANDOFF-KIMI-002.yaml`](collaboration/COLLAB-HANDOFF-KIMI-002.yaml) |  |  |
 
-### Reconciliation and convergence (16)
+### Reconciliation and convergence (14)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md`](collaboration/WHOLE-MACHINE-CONVERGENCE-2026-10-14.md) | 2026-10-14 | Whole-machine convergence and the Founder's First Mission — 2026-10-14 |
-| [`collaboration/MIND-LINEAGE-RECONCILIATION-MAP-2026-10-14.json`](collaboration/MIND-LINEAGE-RECONCILIATION-MAP-2026-10-14.json) | 2026-10-14 |  |
-| [`collaboration/MIND-LINEAGE-RECONCILIATION-MAP-2026-10-14.json`](collaboration/MIND-LINEAGE-RECONCILIATION-MAP-2026-10-14.json) | 2026-10-14 |  |
 | [`collaboration/MIND-LINEAGE-RECONCILIATION-MAP-2026-10-14.json`](collaboration/MIND-LINEAGE-RECONCILIATION-MAP-2026-10-14.json) | 2026-10-14 |  |
 | [`collaboration/MIND-LINEAGE-RECONCILIATION-2026-10-14.md`](collaboration/MIND-LINEAGE-RECONCILIATION-2026-10-14.md) | 2026-10-14 | Mind lineage reconciliation (Track B): one GREG Mind from PR #155 and PR #158 |
 | [`collaboration/INSTALLED-BODY-CONVERGENCE-2026-10-14.md`](collaboration/INSTALLED-BODY-CONVERGENCE-2026-10-14.md) | 2026-10-14 | Installed-body convergence — 2026-10-14 |

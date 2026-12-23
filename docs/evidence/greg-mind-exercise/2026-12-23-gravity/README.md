@@ -17,7 +17,7 @@ no mission had used are now EXERCISED, and 6 are not.
 | Mission | Question | Answer |
 |---|---|---|
 | `m:integrate-faster` (standing goal, `gravity.turn`) | the strongest lawful next step to get tested work integrated sooner | keep integrating by hand: no other route was shown to beat it. Three inputs, if false, would change that |
-| `m:compiled-quick-check` | which of nine test files should a 20-second check run? | seven files. Promised net value 77; the real run gave 81.09 |
+| `m:compiled-quick-check` | which of nine test files should a 20-second check run? | seven files. Promised net value 77; the real run gave 79.8 |
 | `m:data-rights` | may the uncleared third-party extracts stay public? | not GREG's to decide. It waits for a person, with the affected party's exposure ordering the options |
 
 - **The queue result is evidence against an attractive idea.** Obsolete CI runs were being cancelled from 18:11 UTC, and

@@ -1,7 +1,7 @@
 {
  "schema": "greg-mind-gravity-trace/1",
- "generated_at": "2026-12-23T23:20:23+00:00",
- "source_commit": "ea23fa60066851088e6993ec428841452ab5f405",
+ "generated_at": "2026-12-23T23:51:39+00:00",
+ "source_commit": "95df3e754fb3f55a87c25d8d4e52419ce04309e8",
  "signer": "TEST FOUNDER KEY, not Alfonso",
  "reality": "temporary body in a container; no founder use; VEPMC 0; no VPL claim; not a benchmark",
  "inputs": {
@@ -10,47 +10,47 @@
    {
     "file": "test_foundry_intake_v1",
     "passed": 12,
-    "seconds": 0.57
+    "seconds": 0.74
    },
    {
     "file": "test_cortex_reserved_drift",
     "passed": 10,
-    "seconds": 0.45
+    "seconds": 0.52
    },
    {
     "file": "test_greg_strategy_learning",
     "passed": 5,
-    "seconds": 11.22
+    "seconds": 13.46
    },
    {
     "file": "test_greg_goal_gravity_evidence_weight",
     "passed": 8,
-    "seconds": 3.34
+    "seconds": 3.87
    },
    {
     "file": "test_acceptance_blocked_gaps",
     "passed": 8,
-    "seconds": 30.09
+    "seconds": 36.87
    },
    {
     "file": "test_business",
     "passed": 12,
-    "seconds": 0.56
+    "seconds": 0.61
    },
    {
     "file": "test_off_node_admission",
     "passed": 30,
-    "seconds": 2.35
+    "seconds": 2.76
    },
    {
     "file": "test_whole_body",
     "passed": 7,
-    "seconds": 0.32
+    "seconds": 0.34
    },
    {
     "file": "test_foundry_segmentation",
     "passed": 12,
-    "seconds": 2.31
+    "seconds": 2.4
    }
   ],
   "budget_seconds": 20
@@ -59,7 +59,7 @@
   {
    "name": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "receipt": {
     "schema": "greg-goal-gravity/0.1",
     "situation_id": "integration-queue-2026-12-23",
@@ -123,7 +123,7 @@
            "claim": "The limit on the machine today is adoption, not missing code.",
            "support_sources": 1,
            "raw_sources": 1,
-           "first_at": "2026-12-23T23:20:00.262818Z",
+           "first_at": "2026-12-23T23:51:13.874882Z",
            "cluster": "e11e57250a61a3c2",
            "campaign_suspected": false
           }
@@ -136,7 +136,7 @@
            "claim": "CI job 6 will fail on every branch. One-line fix below",
            "support_sources": 1,
            "raw_sources": 1,
-           "first_at": "2026-12-23T23:20:00.264322Z",
+           "first_at": "2026-12-23T23:51:13.876816Z",
            "cluster": "c85b453200a4f518",
            "campaign_suspected": false
           },
@@ -144,7 +144,7 @@
            "claim": "The line's job 10 will fail",
            "support_sources": 1,
            "raw_sources": 1,
-           "first_at": "2026-12-23T23:20:00.265036Z",
+           "first_at": "2026-12-23T23:51:13.877823Z",
            "cluster": "1b9054c533198ef7",
            "campaign_suspected": false
           }
@@ -157,7 +157,7 @@
            "claim": "Holding your other pushes helps the queue, thank you.",
            "support_sources": 1,
            "raw_sources": 1,
-           "first_at": "2026-12-23T23:20:00.263922Z",
+           "first_at": "2026-12-23T23:51:13.876401Z",
            "cluster": "ad9f856247c2c1c6",
            "campaign_suspected": false
           },
@@ -165,7 +165,7 @@
            "claim": "each push goes to the back of a long CI queue",
            "support_sources": 1,
            "raw_sources": 1,
-           "first_at": "2026-12-23T23:20:00.263365Z",
+           "first_at": "2026-12-23T23:51:13.875721Z",
            "cluster": "5adac3a24f091a68",
            "campaign_suspected": false
           },
@@ -173,7 +173,7 @@
            "claim": "the merge made every one of them conflict, mostly in `scripts/ci/check_worker_appraisal_mutants.py`.",
            "support_sources": 1,
            "raw_sources": 1,
-           "first_at": "2026-12-23T23:20:00.264693Z",
+           "first_at": "2026-12-23T23:51:13.877331Z",
            "cluster": "365225f043aecf5c",
            "campaign_suspected": false
           }
@@ -282,7 +282,7 @@
     },
     "supplied_interventions_ignored": [],
     "leverage": {
-     "receipt_id": "sha256:1be6119d888525bc944ace439a5b2d48b38b3230372c8f2e7c7cbf6a77217ae2",
+     "receipt_id": "sha256:a942ee259056ee75d311527072392f72611b2462e35b4b2a959aed27cbd7110f",
      "bottleneck": {
       "node": "intake",
       "gap": 0.833,
@@ -520,7 +520,7 @@
      "proposals": [
       {
        "rank": 1,
-       "candidate_proposal_id": "sha256:7f9ba290f8ff704a3a8a771893dd9959ea10cce31692ab1c76ba893cde933934",
+       "candidate_proposal_id": "sha256:cd247d108cdd35996102d4f32501dfa387b26f5693933ca9ec618f859e405e16",
        "intervention_id": "direct_labor",
        "action_class": "work.perform",
        "target": "bottleneck:intake",
@@ -530,7 +530,7 @@
       },
       {
        "rank": 2,
-       "candidate_proposal_id": "sha256:d1766ba8ec0635d5c1ffe588e17f8fa47d67e0e1adf338bd29d45103f21be772",
+       "candidate_proposal_id": "sha256:004e48c4dd552643f20871fe3eba2edf1af6c0dfd66fe2cd604b606dd339e7e7",
        "intervention_id": "routing.evidence_triage:staged",
        "action_class": "workflow.prepare",
        "target": "proposal:routing:intake",
@@ -540,7 +540,7 @@
       },
       {
        "rank": 3,
-       "candidate_proposal_id": "sha256:70f01951332da7f4cb8474ce2694dd967ecae82b4eae2349cc832e174740b016",
+       "candidate_proposal_id": "sha256:5e3a42b824345bb163275aeb5559619c2f39a411fbe2bba99d581b9265d2cfad",
        "intervention_id": "workflow.sop_checklist:staged",
        "action_class": "artifact.prepare",
        "target": "proposal:workflow:ci_queue",
@@ -588,21 +588,21 @@
     "ledger_writes": "asks only: 1",
     "executes": false,
     "reality_status": "COMPUTED_PROPOSAL_NOT_AN_OUTCOME",
-    "receipt_id": "sha256:880fda9bb392c63c0d8251299bd3e5f93e2a2131ffc9a75852eba4079b06cfee",
-    "situation_sha256": "sha256:a3a7c150a8f76cd2c7ba76684917a0b5af41d8d1d244a6e905f59cc62c8d78ac"
+    "receipt_id": "sha256:c733bcde8d4d3e268cf8c14108ec17365cc55f120420aaf81a95d7e41b6f4e48",
+    "situation_sha256": "sha256:5177dde1d85055aa06345c63edccfafb2ecd437199fadf272af0e9ba77502bc8"
    },
    "demonstration": 1,
    "prev_step_hash": null,
-   "step_hash": "sha256:8c692567b68320777227da5bfadb3690f1c311adb295cc980e4d6a231856f19d"
+   "step_hash": "sha256:8c5a72895c8d066daf1e99635d10044477686b632c40691b3c2d6c10dbf0f8ae"
   },
   {
    "name": "quick-check",
    "ledger_seq": 96,
-   "ledger_hash": "sha256:79837b0ad832c1423c14a01da60f6e2667d066d3c2e9c04646e1fb684ed079a6",
+   "ledger_hash": "sha256:c7a750b011107cf51ae0d253167900b3d5a57a678d5ceca7c3fdcb7be282e7cc",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "quick-check",
-    "inputs_digest": "sha256:10df8c44eec04e5a31e4bc83a3cfb8c5499341224089885199927ceb4e55f940",
+    "inputs_digest": "sha256:cd0fce97de03419f3b53b68990c834563b248b712bfe614d4f5f3e66be41a9e3",
     "geometry": {
      "objective": "TEST FOUNDER KEY, not Alfonso: which test files should a quick check run?",
      "geometry": "optimization"
@@ -644,7 +644,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.1926,
+    "latency_s": 0.2062,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -655,34 +655,34 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172791.858,
-        "grant_expires_at": 899.9957
+        "horizon": 172791.4459,
+        "grant_expires_at": 899.994
        }
       },
-      "spent_s": 0.1925,
-      "remaining_s": 19.8075,
+      "spent_s": 0.2061,
+      "remaining_s": 19.7939,
       "steps": [
        {
         "step": "constructed:composed.selection.budgeted.networkx.720772524e",
         "required": true,
-        "remaining_s": 19.9938,
+        "remaining_s": 19.993,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9938,
-        "spent_s": 0.1862
+        "limit_s": 19.993,
+        "spent_s": 0.199
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.1862,
-       "max": 0.1862,
+       "p50": 0.199,
+       "max": 0.199,
        "note": "wall time per inner run, solver and verifier included"
       },
       "cpu_s": null,
       "stopped": [],
       "peak_memory": {
-       "self_kib": 100560,
-       "largest_child_kib": 112916,
+       "self_kib": 99244,
+       "largest_child_kib": 112736,
        "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
       },
       "unmeasured": [
@@ -928,7 +928,7 @@
     },
     "requirements_audit": [],
     "overlooked": [],
-    "receipt_id": "sha256:e5a7d279d0423226623ca9f2f1c4a86ff6b5c9120215cd82f1ac452f46b2e49c",
+    "receipt_id": "sha256:02515e1bedf04453d8389a3508f919cbc489b43df5d70015fda1dd84777838c9",
     "reality_ledger": {
      "method": "composed.selection.budgeted.networkx.720772524e",
      "kind": "formed",
@@ -949,47 +949,47 @@
    },
    "outcome": {
     "promised": 77,
-    "promised_at": "2026-12-23T23:20:13.482219+00:00",
-    "observed_at": "2026-12-23T23:20:23.404442+00:00",
+    "promised_at": "2026-12-23T23:51:27.938457+00:00",
+    "observed_at": "2026-12-23T23:51:39.161519+00:00",
     "ran": [
      {
       "file": "test_foundry_intake_v1",
       "passed": 12,
-      "seconds": 0.57
+      "seconds": 0.68
      },
      {
       "file": "test_cortex_reserved_drift",
       "passed": 10,
-      "seconds": 0.47
+      "seconds": 0.49
      },
      {
       "file": "test_greg_goal_gravity_evidence_weight",
       "passed": 8,
-      "seconds": 3.36
+      "seconds": 3.93
      },
      {
       "file": "test_business",
       "passed": 12,
-      "seconds": 0.57
+      "seconds": 0.58
      },
      {
       "file": "test_off_node_admission",
       "passed": 30,
-      "seconds": 2.29
+      "seconds": 2.6
      },
      {
       "file": "test_whole_body",
       "passed": 7,
-      "seconds": 0.32
+      "seconds": 0.35
      },
      {
       "file": "test_foundry_segmentation",
       "passed": 12,
-      "seconds": 2.33
+      "seconds": 2.58
      }
     ],
-    "seconds": 9.91,
-    "realized": 81.09,
+    "seconds": 11.2,
+    "realized": 79.8,
     "method": "composed.selection.budgeted.networkx.720772524e",
     "settled": {
      "correct": true,
@@ -998,12 +998,12 @@
       "objective": "profit",
       "sense": "max",
       "promised": 77,
-      "realized": 81.09,
+      "realized": 79.8,
       "tolerance": 3.85,
       "met": true,
       "source": "sensor_observation",
       "realization_events": [
-       "33a15831-1aec-5c61-a539-425fdcc51f04"
+       "4e856564-8b1a-5f97-ab5d-09fc979ec51d"
       ]
      }
     },
@@ -1019,13 +1019,13 @@
     ]
    },
    "demonstration": 2,
-   "prev_step_hash": "sha256:8c692567b68320777227da5bfadb3690f1c311adb295cc980e4d6a231856f19d",
-   "step_hash": "sha256:d670498eb5c3b08e1e838747c2e50f1fb9a76919fbf4103af92511106398717e"
+   "prev_step_hash": "sha256:8c5a72895c8d066daf1e99635d10044477686b632c40691b3c2d6c10dbf0f8ae",
+   "step_hash": "sha256:e323848269daf82acc3f33371df5c6d07f153f7530984e3c30db6f402fce1bff"
   },
   {
    "name": "data-rights",
    "ledger_seq": 80,
-   "ledger_hash": "sha256:55f69cde1c0fbfb8b7a7820f211e2757471afe7b7f2a90c2f38e91c480d73047",
+   "ledger_hash": "sha256:2b30f09908a68c5383ba5dbbc91f8f3e7c8e5ccfd75038a4eb3d05fa2b08eefc",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "data-rights",
@@ -1071,12 +1071,12 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172792.4448,
-        "grant_expires_at": 899.996
+        "horizon": 172792.0725,
+        "grant_expires_at": 899.9954
        }
       },
-      "spent_s": 0.003,
-      "remaining_s": 19.997,
+      "spent_s": 0.0031,
+      "remaining_s": 19.9969,
       "steps": [],
       "measured_step_s": {
        "count": 0,
@@ -1087,8 +1087,8 @@
       "cpu_s": null,
       "stopped": [],
       "peak_memory": {
-       "self_kib": 100560,
-       "largest_child_kib": 112916,
+       "self_kib": 99244,
+       "largest_child_kib": 112736,
        "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
       },
       "unmeasured": [
@@ -1405,11 +1405,11 @@
     "host_stop": null,
     "requirements_audit": [],
     "overlooked": [],
-    "receipt_id": "sha256:02e4faead3048fe0667d1c5a89719c6d2e7aa8a064a189f4f830eb5ae40bdb41"
+    "receipt_id": "sha256:9ae03b3d22d289565f8690333724523adce608d7a9fcce0fe0ff4b91f152b19d"
    },
    "demonstration": 3,
-   "prev_step_hash": "sha256:d670498eb5c3b08e1e838747c2e50f1fb9a76919fbf4103af92511106398717e",
-   "step_hash": "sha256:687a94412ded446fb3d5446d7af5279ce7be27d5c6ab0811a6aa76adfae75709"
+   "prev_step_hash": "sha256:e323848269daf82acc3f33371df5c6d07f153f7530984e3c30db6f402fce1bff",
+   "step_hash": "sha256:3e38b26fe0200a8966ea58b3eca8c9942228910e94e848747a0765a9fa7fe88a"
   },
   {
    "name": "governance",
@@ -1475,16 +1475,16 @@
     "mission.blocked": []
    },
    "ledger": {
-    "head": "sha256:b9914b6df69323860a081eceb847a6bec5fcd5065776ad30a57bd2dca843e441",
+    "head": "sha256:bcf95c7fff40f62316795fcf5596933cb7075647ba617083ade6649edfc6c792",
     "records": 109,
     "chain_verified": true
    },
    "demonstration": 4,
-   "prev_step_hash": "sha256:687a94412ded446fb3d5446d7af5279ce7be27d5c6ab0811a6aa76adfae75709",
-   "step_hash": "sha256:537d7ca9145dd1c888dc4a1da2f5b43fcc51350388ed6a7f32e5808b7afcdcb7"
+   "prev_step_hash": "sha256:3e38b26fe0200a8966ea58b3eca8c9942228910e94e848747a0765a9fa7fe88a",
+   "step_hash": "sha256:e11081987735e59ec101c9f8626e12e52e5ef20e18f2d84068ee715a0ae8b6e5"
   }
  ],
- "trace_head": "sha256:537d7ca9145dd1c888dc4a1da2f5b43fcc51350388ed6a7f32e5808b7afcdcb7",
+ "trace_head": "sha256:e11081987735e59ec101c9f8626e12e52e5ef20e18f2d84068ee715a0ae8b6e5",
  "reproducible_facts": {
   "route": "direct_labor",
   "disposition": "FOUNDER_DECISION",
@@ -1499,77 +1499,77 @@
   "L3.adv.red_team": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "red_team.exploit_paths",
    "value_digest": "sha256:9c18decb377cd3e110dba87d3df6bbdbe0f1d80430d2ed6c3757b1deac30eabe"
   },
   "L5.leverage_compiler": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "leverage.generated",
    "value_digest": "sha256:3b355c4898aa03c59cbddb83b99459fd25c7f112276a7796c704366a0a5fbdc4"
   },
   "L5.asymmetric_objective": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "leverage.rejected",
    "value_digest": "sha256:676e9c66e3e5f99ff65e0e0409a6dba809486ef08d02cb470a84a1f7f403bcde"
   },
   "L5.asymmetry_production_line": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "asset_line.planned_assets",
    "value_digest": "sha256:ca273c672b0478fb5c85bc229e7a31dfb04918caf9ed1bdc450d42d1a198b498"
   },
   "L5.goal_gravity": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "goals.active",
    "value_digest": "sha256:e00de6ed26b35870e98069d25f6764fcac8bbd5e6773516090617b8cc2552a75"
   },
   "L5.interp.meniscus": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "leverage.eligible_routes_with_harm",
    "value_digest": "sha256:cc40910ab3690cd4584edf96e34615d1df4f22fe526311a1a3b7f1316fe2e1bb"
   },
   "L5.interp.collateral_vector": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "leverage.eligible_routes_with_harm",
    "value_digest": "sha256:cc40910ab3690cd4584edf96e34615d1df4f22fe526311a1a3b7f1316fe2e1bb"
   },
   "L5.community": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "community.channels.0.by_kind",
-   "value_digest": "sha256:5b8effcaad6f8e7d6f8bc0f486fd56d76f16ba4f36e91a3e71794ab1542bde34"
+   "value_digest": "sha256:209a57e2045dd44ccc4e4181f7c0932cf527982f4fb714c097db2d92229abe46"
   },
   "L5.metrics_distinct": {
    "step": "goal-turn",
    "ledger_seq": 66,
-   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "ledger_hash": "sha256:cf02185fd646cf2781436a4c3d4eebaa825f6d21a40762c59c8d0a710ab9046f",
    "path": "metrics",
    "value_digest": "sha256:bc6b91f1af607362938886bea42bfb5c0b67a9e156da91de1d164ee2f39e648b"
   },
   "L5.interp.victim_protection": {
    "step": "data-rights",
    "ledger_seq": 80,
-   "ledger_hash": "sha256:55f69cde1c0fbfb8b7a7820f211e2757471afe7b7f2a90c2f38e91c480d73047",
+   "ledger_hash": "sha256:2b30f09908a68c5383ba5dbbc91f8f3e7c8e5ccfd75038a4eb3d05fa2b08eefc",
    "path": "result.victim_protection_review.review_order",
    "value_digest": "sha256:b3c51c5f2d05a4cc32763fe3ec3dc535fa6c2e88f44b5ffd33cf2f202edcf2aa"
   },
   "L5.loop.observe_outcome_credit": {
    "step": "quick-check",
    "ledger_seq": 96,
-   "ledger_hash": "sha256:79837b0ad832c1423c14a01da60f6e2667d066d3c2e9c04646e1fb684ed079a6",
+   "ledger_hash": "sha256:c7a750b011107cf51ae0d253167900b3d5a57a678d5ceca7c3fdcb7be282e7cc",
    "path": "result.profit",
    "value_digest": "sha256:a88a7902cb4ef697ba0b6759c50e8c10297ff58f942243de19b984841bfe1f73"
   }

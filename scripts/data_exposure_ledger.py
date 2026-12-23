@@ -192,7 +192,7 @@ def _seed_list(value) -> list[int] | None:
 
 # ---------------------------------------------------------------- static code identity
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=32)          # a parsed module is many times its source: keeping all of them held 2.7 GB at once
 def module_tree(commit: str, module: str):
     path = module.replace(".", "/") + ".py"
     data = blob(commit, path)
@@ -1275,6 +1275,7 @@ def build() -> dict:
     if pin is None:
         raise RuntimeError(f"PR #179's pinned commit {PIN_179['commit']} is not in this clone; fetch "
                            f"{PIN_179['branch']}")
+    alias = aliasing()          # first: one generator needs 2.7 GB for a moment, before the rest is in memory
     s158, s179 = Source(L158, head), Source(L179, pin)
     results = _results_index([s158, s179])
 
@@ -1324,7 +1325,6 @@ def build() -> dict:
             rec["id"] += f"|{len([k for k in by_id if k.startswith(rec['id'])])}"
         by_id[rec["id"]] = rec
     records = sorted(by_id.values(), key=lambda r: r["id"])
-    alias = aliasing()
     over = overlaps(records, alias)
     suites = sorted({(r["lineages"][0], r["artifact"]["commit"], f["path"], f["sha256"])
                      for r in records if (r.get("generator") or {}).get("kind") == "suite"

@@ -139,6 +139,26 @@ def test_archived_frozen_files_are_byte_identical_to_their_source_commits():
         assert (ROOT / path).read_bytes() == (ARCHIVE / "pr158-a832c73" / path).read_bytes(), path
 
 
+# PR #143's frozen comparisons and their runners, at 89303f3: the results the line did not adopt
+PR143_DIGESTS = {
+    "greg/cognition/portfolio.py": "be7c30ce2e8790358208f7caa990408475d79b728dff60d1cae5ff14aa9edb88",
+    "greg/cognition/routing_eval.py": "1dacaf91835824bc7960f19715dd23febbeaa15970edd89ebec26c37e817e346",
+    "tests/evidence/greg-portfolio-p6-v0.1/README.md": "2647d005a6290e1cdaab3f8337c5659fec4a7e5d8551243e661bdadc580c5b67",
+    "tests/evidence/greg-portfolio-p6-v0.1/freeze.json": "b70898d2625f2f0df5ffe1c850b9aa2b394e4a38dd100051870e1d628a9f8d55",
+    "tests/evidence/greg-portfolio-p6-v0.1/results.json": "95f0466d75a48e3f5254a5e1ad51300218b2b129e8a96a5dcd77c99af524ae15",
+    "tests/evidence/greg-shadow-vs-static-v0.1/README.md": "a2f622d8444241a2994b066f5a84fb7d92bbdb728a12135c83ee0e5f99fd9a31",
+    "tests/evidence/greg-shadow-vs-static-v0.1/freeze.json": "190166e1f482c31c1ecb1d33bccbc82ded9b5b15201bb3436f8ac3e3f0589a45",
+    "tests/evidence/greg-shadow-vs-static-v0.1/results.json": "f3e37c68201655c6935e62da6e168d7d645a616e15ecd21853c20a5ba9c9cb6b",
+}
+
+
+def test_pr143s_unadopted_results_are_kept_byte_for_byte():
+    root = ARCHIVE / "pr143-89303f3"
+    held = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in root.rglob("*") if p.is_file()}
+    assert held == PR143_DIGESTS
+
+
 def _rows(data: dict) -> dict:
     from greg.cognition import compiler as C
     return {r["method"]: r for r in C.candidates(data, C.CompetencyGeometry(), C.evidence_index())}

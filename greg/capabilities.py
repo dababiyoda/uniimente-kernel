@@ -192,6 +192,8 @@ class CapabilityManifest:
 # relative path (``../venv/bin/python``), and the separate-process appraiser, started by that path, sees it
 # normalized; a manifest naming it raw then digests differently in the two processes, and an approved delivery
 # was REFUTED for "lacking its Gate receipt". Normalized, an already-normalized path is unchanged.
+# abspath, not realpath: Python normalizes its own start path the same lexical way, so this is the string the appraiser
+# sees; realpath would follow the venv's link and change every digest (independent review of #378, finding 1).
 INTERPRETER = os.path.abspath(sys.executable)
 
 

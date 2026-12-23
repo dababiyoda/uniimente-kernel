@@ -40,7 +40,7 @@ A PDF that says otherwise does not close the mission. A path outside the read ro
 |---|---|---|
 | PDF text extraction | **installed commodity**: `pdftotext`, poppler-utils (GPL-2 or GPL-3), run as a separate no-network process | `pypdf` (BSD-3, PyPI, pure Python) and `pypdfium2` (PDFium; its ambiguous license declaration goes to founder review under #201's gate) as package fallbacks for bodies without poppler. Not built now. |
 | A test of extraction that the candidate cannot game | **GREG-owned residual**: `greg/documents.py`, a minimal PDF 1.4 writer (standard Type 1 font, plain and Flate-compressed streams, exact xref) and seeded word cases. It shares no code with any candidate. | Using poppler's or pypdf's own test PDFs: rejected, because they are not independent of the candidate |
-| Binary license | **commodity**: `dpkg-query -S` plus the DEP-5 format, with a small GREG reader | `licensecheck`, ScanCode: heavier; recorded |
+| Binary license | **commodity**: dpkg's file lists (since 2026-12-23; `dpkg-query -S` before) plus the DEP-5 format, with a small GREG reader | `licensecheck`, ScanCode: heavier; recorded |
 
 **Oracle sanity check, independent of the candidate:**
 - Over 20 seeds × 6 cases (120 PDFs, plain and compressed), poppler's `pdftotext` and Google's PDFium (`pypdfium2`), two unrelated codebases, both extract exactly the oracle's words: 0 mismatches each.

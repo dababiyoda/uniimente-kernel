@@ -38,6 +38,7 @@ GRAPH = "foundry/systems/graph.py"
 DATAMODEL = "foundry/systems/datamodel.py"
 JOURNAL = "greg/journal.py"
 CLI = "greg/cli.py"
+CAPABILITIES = "greg/capabilities.py"
 TESTS = "tests/unit/test_greg_appraisal_closure_readers.py"
 LATEST = 'for e in journal.replay("mission.appraised") if book.named_by(e.event_id)'
 READING = ('        closure = book.judging(p.get("mission_id"), book.pos.get(event.event_id), reading=True,\n'
@@ -45,6 +46,10 @@ READING = ('        closure = book.judging(p.get("mission_id"), book.pos.get(eve
 OWN_CLOSURE = ("        closure = self._by_mission[mission_id][i]\n        if not closure.start < position:\n"
                "            return None, \"outside\"\n")
 MUTANTS = [
+    (CAPABILITIES, "a capability stays verified after its mission's newer closure is refuted",
+     '    verified = verified_appraisals(journal)\n',
+     '    verified = {e.payload["mission_id"]: e.event_id for e in journal.replay("mission.appraised")\n'
+     '                if e.payload.get("verdict") == "VERIFIED"}\n'),
     # the one reader: several appraisals of one closure, and records that name no closure
     (APPRAISAL, "the first appraisal of a closure stands, not its final one",
      '        return self.appraisals[-1] if self.appraisals else None\n',

@@ -40,7 +40,7 @@ FAILURE = {"REFUSED", "UNAVAILABLE", "UNCERTAIN", "RECONCILED_NOT_EXECUTED"}
 EFFECT_CHECKS = ("checks_rederived_from_receipts", "world_reobserved")  # appraiser checks a capability owns
 
 
-RECONCILIATION_ROUTES = ("founder_reconciliation", "standing_reconciliation")
+RECONCILIATION_ROUTES = ("founder_reconciliation", "standing_reconciliation", "retry_reconciliation")
 
 
 def founder_reconciled(action: dict) -> bool:
@@ -114,6 +114,8 @@ def track_record(journal: Journal) -> dict[str, dict]:
             judged = _run_outcome(book, data.get("mission_id"), event_id)
             if judged is not None:
                 record[capability][judged] += 1
+        elif data["status"] in FAILURE and data.get("failure_class") == "transient":
+            continue    # a dependency outage (an organ timed out or would not start): the host's, not the capability's
         elif data["status"] in FAILURE:
             record[capability]["failed"] += 1
     for event in current_outcomes(journal):
@@ -248,6 +250,25 @@ def observation_competence(journal) -> dict[str, dict]:
     for payload in named[-OBSERVATION_WINDOW:]:
         latest[payload["capability"]] = {"method_failed": observation_method_failed(payload)}
     return latest
+
+
+def observation_record(journal) -> dict[str, dict]:
+    """Every retained observation per capability: how many measured the world and how many did not.
+
+    The same fact ``observation_competence`` reads (``observation_method_failed``), counted over the whole journal
+    rather than the latest one in a window, so ``reliability`` can be read for a sensor as for an actor:
+    ``{"done": measured, "failed": failed}``. A predicate miss is a measurement. Read-only; no authority."""
+    if journal is None:
+        return {}
+    record: dict[str, dict] = {}
+    for event in journal.replay("mission.observed"):
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        capability = payload.get("capability")
+        if not capability:
+            continue
+        row = record.setdefault(capability, {"done": 0, "failed": 0})
+        row["failed" if observation_method_failed(payload) else "done"] += 1
+    return record
 
 
 def rank_observation_methods(items, competence: dict, capability_id):

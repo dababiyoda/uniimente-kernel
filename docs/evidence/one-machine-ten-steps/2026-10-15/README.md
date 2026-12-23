@@ -182,10 +182,12 @@ python scripts/ci/check_worker_appraisal_mutants.py; python scripts/ci/check_pip
 
 | Artifact | sha256 |
 |---|---|
-| `cortex/evaluation/seed_genome/freeze-v14.json` (seal of the joined tree; `RUNNER_FREEZE`; #310's closure-keyed `seed_path.py` joined with cortex 0.2.3) | `32dabcd5038aaeb7d819f894fdda59d89a4b00674e2fd061e33b2648c980316e` |
+| `cortex/evaluation/seed_genome/freeze-v15-pr310.json` (seal of the joined tree; `RUNNER_FREEZE`; #196's v14 joined with #310's closure-keyed `seed_path.py`) | `d1d84108a9c3615f404ac0ffee12b30c5937215c4ca4b9e5c0af23c0d40d3b39` |
+| `cortex/evaluation/seed_genome/freeze-v14-pr310.json` (draft #310's earlier seal, kept; #310's closure-keyed `seed_path.py` joined with cortex 0.2.3) | `32dabcd5038aaeb7d819f894fdda59d89a4b00674e2fd061e33b2648c980316e` |
 | `cortex/evaluation/seed_genome/freeze-v13.json` (#196's seal, kept: cortex 0.2.3, review findings 4 and 5 on #196) | `32920a42ddb3ec0285f642d3822343665d9d4f3c061b409c951938d618d10b28` |
 | `cortex/evaluation/seed_genome/freeze-v13-pr310.json` (draft #310's seal, kept: the closure-keyed `seed_path.py` on cortex 0.2.2) | `ea193be5ad1cf47215850a154df1c23e5f1bee2e60af29e9cd0f3116948e3fde` |
 | `cortex/evaluation/seed_genome/freeze-v12.json` (the previous seal, kept as lineage; cortex 0.2.2, stacked on `b915085`) | `9185db58775c7741833c94a63d450df4531e7f03d835c2191bda9ba1beaad60d` |
+| `cortex/evaluation/seed_genome/freeze-v14.json` (#196's seal, kept; S50-A model route qualification in `greg/models.py`; v13, `32920a42...`, sealed cortex 0.2.3 and is kept) | `7241aca32d4d38cbf40e09eb76c47812398e0781edad7ec844e06d6a4ca21904` |
 | `cortex/evaluation/seed_genome/freeze-v11.json` (the seal at `900c6ae`) | `bd3f9bddb3911d47f6b86e7a1772b5a77cfe811a8076d053f3e91b2606977b42` |
 | `cortex/evaluation/seed_genome/freeze-v10.json` (the seal at `16900ca`) | `be5beafb740b494568b15f76c4bec6cdf242ead931c9cffc5352d0914f563a73` |
 | `cortex/evaluation/seed_genome/freeze-v9.json` (the seal at `cd8046a`) | `761b35411ad15f303f92ed6248eefe521c04d3167c02845511af176a401994a9` |

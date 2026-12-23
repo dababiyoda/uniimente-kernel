@@ -258,6 +258,17 @@ def test_hand_ordered_holds_each_judge_the_runs_and_readings_of_their_own_window
     assert settlement._observation_appraisal(led.j)(after) is None     # the fourth hold's run superseded it
 
 
+def test_hand_ordered_a_capability_is_verified_only_while_a_missions_current_closure_is(tmp_path):
+    from greg.capabilities import readiness_evidence
+    led = Hand(tmp_path)
+    led.register("m:holds")
+    for verdict, stands in (("VERIFIED", True), ("REFUTED", False), ("VERIFIED", True)):
+        led.run("m:holds")
+        led.observe("m:holds")
+        given = led.appraise("m:holds", verdict, led.close("m:holds", "held"))
+        assert readiness_evidence(led.j)["verified"] == ({"m:holds": given.event_id} if stands else {}), verdict
+
+
 def test_a_record_written_before_closures_were_named_is_read_as_the_achievements(tmp_path):
     """Hand-ordered. Until 2026-09-27 only achievements were appraised, and a record named no closure: mission id,
     head, verdict, checks, findings, appraiser. Such a record is the appraisal of the mission's achievement. On a
@@ -1053,7 +1064,7 @@ def test_a_claim_says_it_never_settles_when_its_own_closure_stands_on_a_final_re
     assert row["settles"].startswith("never") and "REFUTED" in row["settles"]
     row = dispute(journal, receipt)
     assert (row["priority"], row["claim_settles"]) == ("hold", False)
-    assert row["priority_why"].startswith("this claim cannot settle") and "REFUTED" in row["priority_why"]
+    assert "this claim cannot settle" in row["priority_why"] and "REFUTED" in row["priority_why"]
     assert "until" not in row["priority_why"]
 
     def answered(journal, closure_event, **answer):     # an UNAVAILABLE as the body records it
@@ -1072,7 +1083,7 @@ def test_a_claim_says_it_never_settles_when_its_own_closure_stands_on_a_final_re
         [row] = settlement.awaiting_realization(journal)
         assert row["settles"].startswith("never: its readings' own closures were appraised UNAVAILABLE (" + said)
         row = dispute(journal, receipt)
-        assert row["priority_why"].startswith("this claim cannot settle") and said in row["priority_why"]
+        assert "this claim cannot settle" in row["priority_why"] and said in row["priority_why"]
         assert "until" not in row["priority_why"] and row["claim_settles"] is False
 
     journal, receipt = pending()                        # the one UNAVAILABLE that waits: a capability not attached
@@ -1083,7 +1094,8 @@ def test_a_claim_says_it_never_settles_when_its_own_closure_stands_on_a_final_re
     [row] = settlement.awaiting_realization(journal)
     assert row["settles"].startswith("only once")
     row = dispute(journal, receipt)
-    assert row["priority_why"].startswith("no appraisal settles this claim's observations yet")
+    assert row["priority_why"].startswith("no resolution changes competence now: pending") \
+        and "no appraisal settles this claim's observations yet" in row["priority_why"]
 
     journal, receipt = pending()
     hold(journal)                                       # hold 1: the claim's own closure, not appraised yet
@@ -1091,7 +1103,8 @@ def test_a_claim_says_it_never_settles_when_its_own_closure_stands_on_a_final_re
     [row] = settlement.awaiting_realization(journal)
     assert row["mission_appraisal"] == "VERIFIED" and row["settles"].startswith("only once")
     row = dispute(journal, receipt)
-    assert row["priority_why"].startswith("no appraisal settles this claim's observations yet")
+    assert row["priority_why"].startswith("no resolution changes competence now: pending") \
+        and "no appraisal settles this claim's observations yet" in row["priority_why"]
     assert "until a closure that re-derives one of its readings is appraised" in row["priority_why"]
     assert "cannot settle" not in row["priority_why"]
 
@@ -1208,6 +1221,10 @@ READS_APPRAISALS = {
     "foundry/systems/siem.py": ("history", "detection rules over events as recorded: a streak of REFUTED records "
                                            "grouped by the record's own capability field; no verdict is attributed "
                                            "to any run"),
+    "greg/cognition/settlement.py": ("existence", "which closures no appraisal has named yet, for a row's wording "
+                                                  "(_awaiting_appraisal); no verdict is read"),
+    "greg/trust_floors.py": ("identity", "which mission the founder's signed critique of an appraisal is about (event "
+                                         "ids, no verdict read); a REFUTED closure reaches it through corrections"),
     "scripts/greg_transfer_eval.py": ("sealed", "the recorded transfer run pins this harness by digest "
                                                 "(docs/evidence/greg-transfer/2026-10-28/results.json); it reports the "
                                                 "final record of each one-closure mission it runs, kept as recorded"),
@@ -1215,6 +1232,10 @@ READS_APPRAISALS = {
                                                       "each appraisal as recorded, kept as recorded"),
     "scripts/rehearse_cognition_seed.py": ("history", "the rehearsal report lists every appraisal and asserts one "
                                                       "VERIFIED was recorded"),
+    "scripts/ci/check_cortex_mutants.py": ("mutants", "quotes the body's writer of the record, to remove it"),
+    "scripts/ci/check_trust_floors_mutants.py": ("mutants", "quotes greg/trust_floors.py, to weaken it"),
+    "docs/evidence/outcome-correction-2026-10-28/mutants-review.py": ("mutants", "the recorded review's mutants, kept "
+                                                                                 "as run"),
     "scripts/ci/check_appraisal_closure_readers_mutants.py": ("mutants", "re-inserts readers of the latest record on "
                                                                           "purpose, each one caught by a test here"),
 }

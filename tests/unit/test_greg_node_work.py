@@ -61,6 +61,13 @@ def enroll(home, clock, key, body_id, public_hex, *, cone=None, node_id=NODE):
          {"node_id": node_id, "node_public_key": public_hex, "light_cone": cone or node_cone()})
 
 
+def steady_benchmark(samples=None) -> dict:
+    """The body's own benchmark (real workload, output digest and contention) with fixed timings. The real samples of
+    so small a workload can spread past their own median on a busy host; the verifier then rightly refuses even a
+    fourfold improvement, so a test of anything but that refusal must not depend on them."""
+    return {**compute.benchmark(RUNS, workload=SMALL), "samples_seconds": list(samples or [0.01] * RUNS)}
+
+
 def scaled(before: dict, factor: float):
     """A node test double: runs the real workload (real output digest) and reports ``before``'s timings scaled by
     ``factor``, under the same contention, so only the speed differs."""
@@ -82,7 +89,7 @@ def body(tmp_path):
 
 @pytest.fixture(scope="module")
 def before():
-    return compute.benchmark(RUNS, workload=SMALL)
+    return steady_benchmark()
 
 
 def journal_of(home, clock):
@@ -225,6 +232,16 @@ def test_a_node_is_kept_only_when_its_improvement_is_verified(body, before):
         assert nodes.retained(b.journal) == []                                     # a revoked node is not kept
 
 
+def test_a_faster_node_is_not_kept_when_the_bodys_own_timings_were_too_noisy_to_tell(body):
+    _, _, _, clock, node_key, _ = body
+    noisy = steady_benchmark([0.01] * (RUNS - 3) + [0.02, 0.03, 0.04])
+    with journal_of(body[0], clock) as b:
+        result = _evaluate(b, node_key, noisy, 0.25)
+        assert result["verdict"]["noise_floor"] >= result["verdict"]["relative_effect"]
+        assert result["verdict"]["verdict"] == "NOT_IMPROVED" and result["decision"] == "REGRESS"
+        assert nodes.retained(b.journal) == []
+
+
 # --- N8 -------------------------------------------------------------------------------------------------------
 
 def _ask(home, clock):
@@ -240,7 +257,7 @@ def _ask(home, clock):
 def _n8(tmp_path, *, answer=GROW, enroll_first=False, factor=0.25, passphrase=None, monkeypatch=None):
     home, key, body_id, _ = make_body(tmp_path, passphrase=passphrase)
     clock = Clock()
-    before = compute.benchmark(RUNS, workload=SMALL)
+    before = steady_benchmark()
     if passphrase:
         with journal_of(home, clock) as b:
             b.boot()

@@ -124,9 +124,8 @@ def _interrupt(body, n=1, before=None):
     def adapter(params, ctx):
         calls.append({"grant_id": ctx.grant_id, "expires_at": ctx.grant_expires_at})
         if len(calls) <= n:
-            left = before(ctx) if before is not None else None
-            if left is not None:
-                return left                             # stopped mid-run, collected and receipted
+            if before is not None:
+                before(ctx)
             raise RuntimeError("power lost mid-effect")
         return {"status": "COMPLETED", "work_order": ORDER, "grant_id": ctx.grant_id, "commit": "c" * 40}
     body.registry.adapters["worker.commission"] = adapter
@@ -175,21 +174,6 @@ def test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence
         [c["grant_id"] for c in calls], "each attempt's grant was issued for it by the Gate"
     assert settled["cost_usd"] == CAP, "the interrupted attempt's cap stays booked"
     assert m.spent_usd == pytest.approx(2 * CAP) and m.spent_usd <= 1.0 + 1e-9 and m.reserved_usd == 0.0
-
-
-def _overspent(ctx):
-    return {"status": "UNCERTAIN", "work_order": ORDER, "grant_id": ctx.grant_id, "commit": None,
-            "worker": {"cost_usd": CAP + 0.3}}
-
-
-def test_an_interrupted_run_that_reported_more_than_its_cap_goes_to_the_founder(tmp_path):
-    """The retry's disclosed ceiling is two caps. A first run that spent more leaves no room for a second one inside it,
-    so nothing runs again unasked, and the question states what was really spent."""
-    acts, asked, calls, _, m, _ = _drive(tmp_path, before=_overspent, ticks=4)
-    assert [a["status"] for a in acts] == ["UNCERTAIN"] and len(calls) == 1
-    [ask] = asked
-    assert ask["kind"] == "RECONCILIATION"
-    assert ask["evidence"]["booked_usd_by_answer"]["reconcile_not_executed"] == pytest.approx(CAP + 0.3)
 
 
 def test_without_the_retry_the_single_attempt_mission_asks_twice_as_before(tmp_path):
@@ -347,3 +331,61 @@ def test_a_retry_reconciliation_under_another_mandate_does_not_settle_the_claim(
     assert verdict["verdict"] == "REFUTED", verdict
     assert verdict["checks"]["dispatch_claims_settled"] is False
     assert any("bounded-retry reconciliation" in f for f in verdict["findings"]), verdict["findings"]
+
+
+# -- a reported overspend counts against the signed ceiling (Decision 1 meets #504's booking rule) -------------
+
+def _receipted(tmp_path, monkeypatch, reported_usd, *, ticks=4, engine=None):
+    """A signed one-retry mission whose first run is stopped mid-work and leaves a receipt with its provider's report
+    (``_InterruptedOnceWorker``: a provider double, the real commission path)."""
+    from greg import workers
+    from tests.greg_fixtures import host_worker_confinement
+    from tests.unit.test_greg_mission_reconciliation import _InterruptedOnceWorker, _paid_mission, _work_repo
+    worker = _InterruptedOnceWorker(reported_usd=reported_usd)
+    monkeypatch.setitem(workers.PROVIDERS, "interrupted-once", worker)
+    data, repo = _work_repo(tmp_path)
+    home, key, body_id, _ = make_body(tmp_path, read_roots=[data], worker_confinement=host_worker_confinement())
+    spec = _paid_mission(repo, "interrupted-once", budget=2 * CAP)
+    commission = next(st for st in spec["strategies"] if st["capability"] == "worker.commission")
+    commission["retry"] = retry.offer(per_attempt_usd=CAP, retries=1, deadline=spec["light_cone"]["horizon"])
+    drop(home, signed(key, body_id, "MISSION", spec))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        if engine is not None:
+            engine(body)
+        for _ in range(ticks):
+            body.tick()
+            clock.advance(60)
+        acts = [e.payload for e in body.journal.replay("mission.action") if e.payload["action_id"] == commission["action_id"]]
+        asked = [r for r in body.engine.book.open_requests() if r["mission_id"] == spec["mission_id"]]
+        verdicts = [e.payload for e in body.journal.replay("mission.appraised")]
+    return worker, acts, asked, verdicts
+
+
+def test_a_run_that_reported_more_than_its_cap_leaves_no_room_for_the_retry_and_the_founder_is_told(tmp_path, monkeypatch):
+    """Cap $0.50, ceiling $1.00, the stopped run reported $0.80: a $0.50 retry could take the strategy to $1.30.
+    Before the fix the retry booked the $0.50 cap, ran, and hid $0.30 of what the provider said it spent."""
+    worker, acts, asked, _ = _receipted(tmp_path, monkeypatch, 0.80)
+    assert acts[0]["status"] == "UNCERTAIN" and acts[0]["receipt"], acts
+    assert len(worker.runs) == 1 and len(acts) == 1, "no retry past the signed ceiling"
+    [ask] = asked
+    assert ask["kind"] == "RECONCILIATION"
+    assert ask["evidence"]["booked_usd_by_answer"]["reconcile_not_executed"] == 0.8
+
+
+def test_a_run_that_reported_less_than_its_cap_is_still_retried_with_its_cap_booked(tmp_path, monkeypatch):
+    worker, acts, _, _ = _receipted(tmp_path, monkeypatch, 0.12)
+    assert [a["status"] for a in acts][:2] == ["UNCERTAIN", "RECONCILED_NOT_EXECUTED"], acts
+    assert acts[1]["route"] == "retry_reconciliation" and acts[1]["cost_usd"] == CAP and len(worker.runs) == 2
+
+
+def test_the_appraiser_refutes_a_retry_that_booked_the_cap_for_a_run_that_reported_more(tmp_path, monkeypatch):
+    """An engine that hides the $0.80 report from its own booking retries and claims closure. The separate appraiser
+    reads the report from the interrupted dispatch's receipt and refutes the account of the budget."""
+    def blind(body):
+        monkeypatch.setattr(body.engine, "_interrupted_output", lambda dispatch: None)
+    worker, acts, _, verdicts = _receipted(tmp_path, monkeypatch, 0.80, ticks=12, engine=blind)
+    assert len(worker.runs) == 2 and acts[1]["cost_usd"] == CAP, acts
+    [verdict] = verdicts
+    assert verdict["verdict"] == "REFUTED", verdict
+    assert any("re-derived booking is $0.80" in f for f in verdict["findings"]), verdict["findings"]

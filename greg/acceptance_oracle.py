@@ -299,7 +299,8 @@ TEST_OUTCOMES = ("VERIFIED", "FAILED", "INCOMPLETE", "UNCOVERED", "NEEDS_REVIEW"
 PYTEST_FLAGS = frozenset({"-q", "-qq", "-v", "-vv", "-s", "-x", "-l", "--no-header", "--tb=short", "--tb=no",
                           "--tb=line", "--tb=long", "--tb=native", "-rA", "-ra", "-rN", "--strict-markers"})
 PLAIN_TARGET = re.compile(r"^[A-Za-z0-9_./-]+(::[A-Za-z0-9_.\[\]-]+)*$")
-RUNNER_CONFIG = ("conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml")
+RUNNER_CONFIG = ("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg",
+                 "pyproject.toml")
 
 
 def holdable(argv) -> tuple[list, list] | None:
@@ -464,6 +465,8 @@ def judge_tests(argv, fresh: Path, *, base: str, allowed_paths, git, run, timeou
             mod = _module_of(path)
             if mod:
                 (held_packages if mod[1] else held_modules).add(mod[0])
+        elif path.rsplit("/", 1)[-1] in RUNNER_CONFIG:
+            continue                          # configuration the patch adds never configures the held judge
         elif path in patched_files:
             (snapshot / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(patched / path, snapshot / path)

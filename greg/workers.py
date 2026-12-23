@@ -96,7 +96,8 @@ WORKER_CONFINEMENT = ("required", "supervised")
 
 # What supervision does and does not do, recorded on every worker report that ran under it (from #178).
 SUPERVISION = {"mode": "supervised",
-               "process": "own session; parent-death SIGKILL (Linux); process group killed on stop/timeout",
+               "process": "own session; killed when the body dies (Linux: parent-death signal; elsewhere: a watcher "
+                          "kills its process group); process group killed on stop/timeout",
                "cancellation": "founder STOP / SIGTERM stops the worker mid-run",
                "output": f"stdout/stderr file-backed and capped at {MAX_PROCESS_OUTPUT} bytes",
                "environment": "scrubbed: no ambient keys, home, proxies or SDK configuration",
@@ -250,6 +251,40 @@ def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[
                 killed.append(pid)
         time.sleep(0.02)
     return killed
+# Linux kills a worker with its Body (``_die_with_body``). macOS has no such signal, so a watcher does it there.
+PARENT_DEATH_SIGNAL = sys.platform.startswith("linux")
+# First line: the worker's process group. Second line: the worker has ended. The pipe's only writer is the Body, so
+# an end of file before the second line means the Body died and the worker did not.
+_WATCHER = 'read -r group || exit 0; read -r done && exit 0; kill -s KILL -- "-$group"'
+
+
+@contextlib.contextmanager
+def _killed_with_body():
+    """Yields ``watch(pid)``. Where the OS has no parent-death signal, a worker given to it is killed, with its
+    process group, when this process dies. The watcher starts before the worker, so if it cannot start, neither
+    does the worker. It has its own session: launchd kills an agent's process group when the Body dies."""
+    if PARENT_DEATH_SIGNAL:
+        yield lambda pid: None
+        return
+    watcher = subprocess.Popen(["/bin/sh", "-c", _WATCHER], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"}, start_new_session=True)
+
+    def tell(line: str) -> None:
+        try:
+            watcher.stdin.write(f"{line}\n".encode())
+            watcher.stdin.flush()
+        except BrokenPipeError:     # the watcher was killed; STOP, timeout and the Body's own cleanup still apply
+            pass
+
+    try:
+        yield tell
+    finally:
+        tell("done")                # supervised_run has ended the worker by now, whatever happened
+        try:
+            watcher.stdin.close()
+        except BrokenPipeError:
+            pass
+        watcher.wait()
 
 
 def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout, cwd, env,
@@ -261,7 +296,8 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
     """
     if stop_check is not None and stop_check():
         raise WorkerIsolationError("stop requested before worker invocation; no provider process started")
-    with tempfile.TemporaryFile() as incoming, tempfile.TemporaryFile() as outgoing, tempfile.TemporaryFile() as errors:
+    with tempfile.TemporaryFile() as incoming, tempfile.TemporaryFile() as outgoing, \
+            tempfile.TemporaryFile() as errors, _killed_with_body() as watch:
         if input is not None:
             incoming.write(input.encode() if isinstance(input, str) else input)
         incoming.seek(0)
@@ -271,6 +307,7 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
                                 preexec_fn=preexec_fn, close_fds=close_fds, pass_fds=tuple(pass_fds),
                                 start_new_session=True)
         _live(proc.pid)
+        watch(proc.pid)
         deadline = time.monotonic() + timeout
         try:
             while proc.poll() is None:
@@ -589,8 +626,8 @@ def _die_with_body():
     """Linux: the worker receives SIGKILL if the GREG body dies, so no orphan keeps working or spending.
 
     Found by the interruption proof: a SIGKILLed body left its Claude Code worker running under init.
-    macOS has no parent-death signal; there the stale lease plus reconciliation still prevent reuse of an
-    unfinished run, but an orphan can continue until its own budget or timeout ends (stated limit).
+    macOS has no parent-death signal; there ``supervised_run`` starts a watcher that kills the worker's process
+    group when the Body dies (``_killed_with_body``).
     """
     try:
         os.setsid()
@@ -1132,7 +1169,9 @@ def acceptance_commands(acceptance: dict, names: list[str]) -> list[list[str]]:
 # change how the runner behaves. A worker that edits a named test (weakening it to ``assert True``), a helper module
 # or data file beside it, adds a conftest.py, or plants a module the runner imports before the code under test has
 # replaced its own judge; the patched tree would then "pass".
-EVALUATOR_CONFIG = ("conftest.py", "*/conftest.py", "pytest.ini", "tox.ini")
+# pytest reads its configuration from the first of these it finds at or above the tests it is given, so any depth counts.
+_PYTEST_CONFIG = ("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini")
+EVALUATOR_CONFIG = _PYTEST_CONFIG + tuple("*/" + name for name in _PYTEST_CONFIG)
 # Files the interpreter itself loads before any test: site hooks, path files, and installed-distribution metadata
 # whose entry points pytest autoloads as plugins. Any depth, any change.
 EVALUATOR_RUNTIME = ("sitecustomize.py", "*/sitecustomize.py", "usercustomize.py", "*/usercustomize.py", "*.pth",
@@ -1144,7 +1183,7 @@ RUNNER_MODULES = frozenset({"pytest", "_pytest", "py", "pluggy", "iniconfig", "p
 # real one. The standard library's own regression suite (``test``) is never imported by the interpreter or by pytest,
 # and ``test/`` is a common repository test directory.
 SHADOWED_MODULES = (frozenset(getattr(sys, "stdlib_module_names", ())) - {"test"}) | RUNNER_MODULES
-EVALUATOR_SHARED = ("pyproject.toml", "setup.cfg")   # may configure pytest, but also carry legitimate changes
+EVALUATOR_SHARED = ("pyproject.toml", "setup.cfg", "*/pyproject.toml", "*/setup.cfg")   # may configure pytest, but also carry legitimate changes
 TEST_FILES = ("test_*.py", "*_test.py")             # pytest's default python_files
 TEST_DIRS = ("test", "tests", "testing")
 _INTERPRETER = re.compile(r"(?:python|pypy)[\d.]*|bash|sh|dash|zsh|node|perl|ruby")
@@ -1240,7 +1279,7 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
     (``EVALUATOR_CONFIG``, ``EVALUATOR_RUNTIME``); the runner's own modules and any module an acceptance command runs
     with ``-m`` or loads with ``-p``; and a new module that shadows the standard library or the runner on the
     repository root, or also a top-level module of the repository on a directory pytest prepends to ``sys.path`` for
-    a test; and a new ``__init__.py`` that makes a named test import another module in place of its own helper. It
+    a test; and a new file that makes a named test import another module in place of its own helper. It
     also lists every file that existed at the base and was modified, deleted or changed type when it is: a
     script an acceptance command executes; a named file that is not Python (configuration, data, doctest text); a
     named test file, a test file inside a named directory, or any file in a named directory called ``test``,
@@ -1343,6 +1382,20 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
             d = posixpath.dirname(d)
         return d
 
+    # A new package or module that Python prefers over a frozen file of the same name: ``tests/expected/__init__.py``
+    # over ``tests/expected.py``, or ``tests.py`` over a ``tests/`` that is no regular package.
+    held_files = {f for f in base if f in frozen or any(f.startswith(d + "/") for d in helper_dirs)}
+    displaced = {f.rsplit("/", 1)[0] + "/" + _module_name(f.rsplit("/", 1)[-1], True) if "/" in f
+                 else _module_name(f, True) for f in held_files if _module_name(f.rsplit("/", 1)[-1], True)}
+    open_dirs = {"/".join(f.split("/")[:i]) for f in held_files for i in range(1, f.count("/") + 1)}
+    open_dirs = {d for d in open_dirs if d + "/__init__.py" not in base}
+
+    def displaces(path):
+        parent, _, name = path.rpartition("/")
+        stem = _module_name(name, True)
+        return bool(stem) and (stem == "__init__" and parent in displaced
+                               or (parent + "/" if parent else "") + stem in open_dirs)
+
     # A new ``__init__.py`` beside a frozen test moves the directory pytest imports from. Where a module there answers
     # to the name of one of the test's own helpers, the test runs on that module and not on the frozen helper.
     moving = set()
@@ -1358,7 +1411,7 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
     for status, path in changes:
         existing = status in ("M", "D", "T")
         if (allowed(path, EVALUATOR_CONFIG) or allowed(path, EVALUATOR_RUNTIME) or module(path) or shadows(path)
-                or status == "A" and path in moving
+                or status == "A" and (path in moving or displaces(path))
                 or existing and (path in frozen or any(path.startswith(d + "/") for d in helper_dirs))):
             replaced.append(path)
         elif allowed(path, EVALUATOR_SHARED):

@@ -16,6 +16,8 @@ In-process Body with a test clock and a per-test Ed25519 key (not Alfonso's): SA
 """
 from __future__ import annotations
 
+import pytest
+
 from greg import missions
 from greg.body import Body
 from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
@@ -265,3 +267,18 @@ def test_a_finished_paid_run_booked_below_its_receipt_is_refuted(tmp_path, monke
     actions, _, verdict = _forged(tmp_path, monkeypatch, forge, answer_value=None)
     assert [a["status"] for a in actions] == ["DONE"]
     _refuted_on_spend(verdict, "booked $0.00; its receipt books $0.50")
+
+
+@pytest.mark.parametrize("change", [
+    {"status": "UNAVAILABLE", "cost_usd": 0.0}, {"status": "REFUSED", "cost_usd": 0.0},
+    {"status": "UNAVAILABLE", "cost_usd": 0.0, "receipt": None}], ids=["unavailable", "refused", "no-receipt"])
+def test_a_paid_run_the_gate_receipted_cannot_be_recorded_as_never_run(tmp_path, monkeypatch, change):
+    _, _, verdict = _forged(tmp_path, monkeypatch, lambda r: {**r, **change} if r["status"] == "DONE" else r,
+                            answer_value=None)
+    _refuted_on_spend(verdict, "booked 0 times, not once")
+
+
+def test_a_booking_above_the_receipt_is_a_false_account_too(tmp_path, monkeypatch):
+    _, _, verdict = _forged(tmp_path, monkeypatch, lambda r: {**r, "cost_usd": 9.0} if r["status"] == "DONE" else r,
+                            answer_value=None)
+    _refuted_on_spend(verdict, "booked $9.00; its receipt books $0.50")

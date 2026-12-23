@@ -913,7 +913,7 @@ def appraise(request: dict) -> dict:
         # Which capability ran, and what it reported, come from the Gate's own records (the dispatch's witness and its
         # receipt), never from what the engine's action record says about them: a record that names another capability,
         # drops the receipt, or settles an unknown run without a reconciliation would otherwise release its spend.
-        booked, reserving, unsettled = 0.0, {}, {}
+        booked, reserving, unsettled, bookings = 0.0, {}, {}, {}
         gate_receipt = {r.payload.get("grant_id"): r for r in ledger.by_type("receipt") if r.seq < achieved_seq}
         witness_of = {r.payload.get("witness_id"): r.payload for r in ledger.by_type("witness") if r.seq < achieved_seq}
         dispatched = {r.payload.get("grant_id"): (witness_of.get(r.payload.get("witness_id")) or {}).get("capability")
@@ -956,6 +956,9 @@ def appraise(request: dict) -> dict:
                 findings.append(f"{action['action_id']}: recorded as {action.get('capability')}, but the Gate "
                                 f"dispatched {ran_as}")
             paid_by = ran_as or action.get("capability")
+            if action["status"] in ("DONE", "RECONCILED_NOT_EXECUTED"):
+                billed = (ran.payload.get("grant_id") if ran is not None else None) or (dispatch or {}).get("grant_id")
+                bookings[billed] = bookings.get(billed, 0) + 1
             if dispatch is not None and action["status"] != "DONE" \
                     and action.get("route") not in RECONCILIATION_ROUTES:
                 spend_ok = False
@@ -987,8 +990,8 @@ def appraise(request: dict) -> dict:
                 expected = recorded
                 if paid_by in METERED_SPEND and cap > 0:
                     # the adapter's figure on the receipt, booked as the engine books it (greg.missions.metered_spend)
-                    expected = max(recorded, float(metered_spend(paid_by, output_of(ran), cap)["cost_usd"]))
-                    if recorded < expected - 1e-9:
+                    expected = float(metered_spend(paid_by, output_of(ran), cap)["cost_usd"])
+                    if abs(recorded - expected) > 1e-9:
                         spend_ok = False
                         findings.append(f"{action['action_id']}: booked ${recorded:.2f}; its receipt books "
                                         f"${expected:.2f}")
@@ -1029,6 +1032,21 @@ def appraise(request: dict) -> dict:
                         findings.append(f"{action['action_id']}: dispatched under an approval that was void: the "
                                         "device key that signed it had been revoked before the dispatch")
             booked += expected
+        # The other direction: every metered run the Gate receipted as run for this mission is booked, exactly once. A
+        # record that calls such a run unavailable or refused, or no record at all, would leave its spend out. A run
+        # that stopped part-way and is still being reconciled is reserved, not booked.
+        waiting = {a.get("grant_id") for a in unsettled.values()}
+        for gid, ran_as in dispatched.items():
+            result = gate_receipt[gid].payload.get("result") if gid in gate_receipt else None
+            result = result if isinstance(result, dict) else {}
+            if (ran_as not in METERED_SPEND or (grants.get(gid) or {}).get("authority_ref") != digest
+                    or result.get("result_class") != "positive"):
+                continue
+            stopped = isinstance(result.get("output"), dict) and result["output"].get("status") == "UNCERTAIN"
+            if bookings.get(gid, 0) != 1 and not (gid in waiting and stopped):
+                spend_ok = False
+                findings.append(f"the Gate receipted a {ran_as} run (grant {gid}) that is booked "
+                                f"{bookings.get(gid, 0)} times, not once")
         checks["approval_boundaries_honored"] = approvals_ok
         checks["approval_boundary_encountered"] = approvals_seen > 0
         # A reservation still open at the closure is unbooked, not misbooked: its dispatch claim is judged below.

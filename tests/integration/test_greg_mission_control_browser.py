@@ -19,7 +19,7 @@ import pytest
 
 from greg.body import Body, status
 from greg.console import Console, serve
-from greg.mission_control import projection
+from greg.mission_control import VIEWS, projection
 from tests.browser_requirement import chromium_path, playwright_api, require_browser
 from tests.greg_fixtures import make_body
 from tests.integration.test_greg_first_mission import kernel_copy, requires_selection_engine
@@ -102,7 +102,9 @@ def test_fourteen_properties_through_the_founder_interface(browser, tmp_path, de
         for href in page.eval_on_selector_all("nav.mc a", "els => els.map(e => e.getAttribute('href'))"):
             response = page.goto(site.base + href)
             views[href] = response.status == 200 and "Traceback" not in page.content()
-        results["P03_every_view_renders"] = len(views) == 10 and all(views.values())
+        # the nav lists exactly the canonical views (no literal count: a view added or dropped is checked by name)
+        expected = [f"{console.owner_path.rstrip('/')}/mc/{k}" for k, _ in VIEWS]
+        results["P03_every_view_renders"] = list(views) == expected and all(views.values())
         # P4 capability truth: the page's numbers are the body's own classification
         page.goto(site.url + "/")
         classes = projection(console)["capability_classes"]

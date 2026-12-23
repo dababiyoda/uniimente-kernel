@@ -22,6 +22,7 @@ import pytest
 from greg import foundry_bridge, workers
 from greg.body import Body, Layout, observe
 from greg.capabilities import CapabilityError
+from greg.missions import measured
 from tests.greg_fixtures import drop, horizon, make_body, signed
 from tests.unit.test_greg_workers import GOOD, ScriptedWorker, acceptance_envelope, make_repo  # noqa: F401
 
@@ -356,7 +357,8 @@ def test_no_member_output_is_consumed_while_another_member_is_rejected(tmp_path,
         time.sleep(1.5)                                    # many turns in which the consumer could have run
     finally:
         stop(body, loop)
-    observed = {p["check_id"]: p["passed"] for p in payloads(home, "mission.observed")}
+    # the last measured reading: stopping the body may interrupt one more appraisal, which then measures nothing
+    observed = {p["check_id"]: p["passed"] for p in payloads(home, "mission.observed") if measured(p)}
     assert observed["adder_accepted"] is True and observed["multiplier_accepted"] is False
     assert not [p for p in actions(home, "fs.write") if p.get("action_id") == "note-patch" and p["status"] == "DONE"]
     assert not note.exists()

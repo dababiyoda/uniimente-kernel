@@ -307,7 +307,7 @@ REVIEW_MUTANTS = [
      '                                        "original_receipt": p.get("original_receipt")})',
      '                        pass'),
     ("the review lists a reconciliation record a second time as an action under the approval", "greg/revocation.py",
-     '                            and p.get("route") not in ("founder_reconciliation", "standing_reconciliation")\n'
+     '                            and p.get("route") not in routing.RECONCILIATION_ROUTES\n'
      '                            and (p.get("receipt") or p.get("status") == "UNCERTAIN")):',
      '                            ):'),
     ("the review misses a dispatch settled by the device's reconciliation answer", "greg/revocation.py",

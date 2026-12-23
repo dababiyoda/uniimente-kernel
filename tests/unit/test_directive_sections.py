@@ -492,6 +492,9 @@ def test_a_done_section_answers_every_listed_line(world):
 
 def test_a_mission_l_requirement_is_capped_by_its_trace(world):
     doc, manifest, contract = world
+    manifest = copy.deepcopy(manifest)          # one link set below L3: the tree's own links are all at its tier
+    next(x for x in next(m for m in manifest["missions"] if m["id"] == "L")["trace"]
+         if x["link"] == "Organs")["tier"] = "UNIT_VERIFIED"
     l3 = {"id": "S2.A99", "required_tier": "UNIT_VERIFIED", "coverage": "covered", "evidence": ["mission:L.L3"]}
     rep = d.evidence_report(manifest, contract, None)
     floor = d.lowest([x["status"] for x in rep["missions"]["L"]["trace"]])
@@ -543,7 +546,7 @@ def test_prerequisites_are_listed_before_the_units_that_need_them(world):
         row = rows[listed.index(prerequisite)]
         assert row["prerequisite_only"] is True and row["asks"] == []
         assert listed.index(prerequisite) < listed.index("WU-02")
-    assert listed.index("S38-A") < listed.index("WU-03")
+    assert listed.index("S5-A") < listed.index("S3-A")
 
 
 def test_every_unit_is_attached_to_an_open_ask_or_closed(world):
@@ -623,3 +626,18 @@ def test_the_cli_collects_every_cited_node_and_ratchets_the_pin(world, monkeypat
         monkeypatch.setattr(d, "pin_at", lambda ref, answer=answer: answer)
         assert cli.main(["directive", "--against", "base"]) == code, said
         assert said in capsys.readouterr().out
+
+
+def test_an_ask_at_its_required_tier_is_not_met_while_its_coverage_is_partial(world):
+    """Reaching the required tier is not enough: an ask whose coverage is partial stays open.
+
+    The ratchet suite used to catch a checker that drops the coverage clause only by accident, through S5.A1 sitting
+    at its tier with partial coverage; S5-A closed S5.A1, so the rule is pinned here on its own.
+    """
+    doc = copy.deepcopy(world[0])
+    aid = first(doc, world, lambda row, a: row["met"])
+    ask(doc, aid)["coverage"] = "partial"
+    rep = d.directive_report(doc, world[1], world[2])
+    row = next(a for s in rep["sections"] for a in s["asks"] if a["id"] == aid)
+    assert d.rank(row["tier"]) >= d.rank(ask(doc, aid)["required_tier"]) and row["tier"] != d.BLOCKED
+    assert not row["met"]

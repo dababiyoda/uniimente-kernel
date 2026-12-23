@@ -175,6 +175,7 @@ TOP_LEVEL = {"version", "purpose", "rule", "seeded_from", "wrappers", "path_look
 FINDINGS = frozenset({
     ("greg/body.py", "Body.appraise", "subprocess.run"),
     ("greg/compute.py", "memory_bytes", "subprocess.run"),
+    ("greg/doctor.py", "_darwin_platform_uuid", "subprocess.run"),
     ("greg/licensing.py", "system_binary", "subprocess.run"),
     ("greg/genesis.py", "_binary_license", "greg.licensing.system_binary"),
     ("greg/licensing.py", "requalify_binary", "greg.licensing.system_binary"),

@@ -1081,9 +1081,11 @@ def current_generators() -> dict:
 
 
 def _pool() -> ProcessPoolExecutor:
-    """Forked samplers. Each freezes what it inherits, so the collection after every sample scans that sample only and
-    not the parent's parsed history: rescanning it about 900 times cost the ledger build more than ten minutes."""
-    return ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork"), initializer=gc.freeze)
+    """Samplers in fresh processes. Never fork here: once the calling process has solved with HiGHS, a forked child
+    inherits its scheduler without the threads and spins forever in its first solve, which hung the full test run. A
+    fresh process also inherits none of the parent's parsed history, which the collection after every sample would
+    otherwise rescan about 900 times (more than ten minutes)."""
+    return ProcessPoolExecutor(mp_context=multiprocessing.get_context("spawn"))
 
 
 def _sample_digest(job: tuple[str, int]) -> str:

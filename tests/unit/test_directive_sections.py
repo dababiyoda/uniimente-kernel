@@ -543,7 +543,7 @@ def test_prerequisites_are_listed_before_the_units_that_need_them(world):
         row = rows[listed.index(prerequisite)]
         assert row["prerequisite_only"] is True and row["asks"] == []
         assert listed.index(prerequisite) < listed.index("WU-02")
-    assert listed.index("S38-A") < listed.index("WU-03")
+    assert listed.index("S5-A") < listed.index("S3-A")
 
 
 def test_every_unit_is_attached_to_an_open_ask_or_closed(world):

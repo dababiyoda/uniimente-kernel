@@ -65,3 +65,90 @@ def test_the_notification_never_lands_in_the_home(tmp_path):
     assert json.loads(written.read_text())["reality_status"] == black_start.NOT_SENT
     with pytest.raises(FileExistsError):
         black_start.write_notification(report, written)
+
+
+# -- what is still owed (directive S47.A4) -----------------------------------------------------------------------------
+
+def _owing_body(tmp_path):
+    """A body stopped with one mission waiting on Alfonso, one ended, and one action begun with no outcome recorded."""
+    from greg.body import Body
+    from tests.greg_fixtures import Clock, drop, mission, note_check, signed, workspace, write_strategy
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        done = workspace(home, "m:done") / "n.txt"
+        drop(home, signed(key, body_id, "MISSION", mission(
+            "m:done", checks=[note_check("n", done, "finished")], strategies=[write_strategy("w", "n.txt", "finished",
+            ["n"])], capabilities=["fs.read", "fs.write"]), now=clock.now))
+        asks = workspace(home, "m:asks") / "n.txt"
+        drop(home, signed(key, body_id, "MISSION", mission("m:asks", checks=[note_check("n", asks, "never")],
+                                                           strategies=[], capabilities=["fs.read"]),
+                          now=clock.now))
+        for _ in range(4):
+            clock.advance(30)
+            body.tick()
+        drop(home, signed(key, body_id, "MISSION", mission(
+            "m:ended", checks=[note_check("n", workspace(home, "m:ended") / "n.txt", "x")], strategies=[],
+            capabilities=["fs.read"]), now=clock.now))
+        clock.advance(30)
+        body.tick()
+        [ask] = [e.payload for e in body.journal.replay("decision.requested") if e.payload["mission_id"] == "m:ended"]
+        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "reject"}, now=clock.now))
+        clock.advance(30)
+        body.tick()
+        drop(home, signed(key, body_id, "LIFECYCLE", {"mission_id": "m:ended", "state": "ABANDONED"}, now=clock.now))
+        clock.advance(30)
+        body.tick()
+        status = {mid: m.status for mid, m in body.engine.book.missions.items()}
+        body.journal.record("mission.dispatching", {"mission_id": "m:asks", "action_id": "send", "attempt": 0,
+                                                    "capability": "mcp.act", "scope_digest": "s", "proposal_id": "p"},
+                            key=["m:asks", "send", 0, "s"])
+    assert status == {"m:done": "ACHIEVED", "m:asks": "ACTIVE", "m:ended": "ABANDONED"}
+    return home
+
+
+def test_the_core_lists_what_is_still_owed_and_an_unknown_outcome_first(tmp_path):
+    home = _owing_body(tmp_path)
+    before = (home / "ledger.jsonl").read_bytes()
+    report = black_start.assess(home)
+    owed = report["obligations"]
+    assert [m["mission_id"] for m in owed["missions"]] == ["m:asks"]              # an ended mission owes nothing
+    assert owed["missions"][0]["waits_on"] == "NO_STRATEGY" and owed["missions"][0]["mandate_expired"] is False
+    assert [(q["mission_id"], q["kind"]) for q in owed["questions"]] == [("m:asks", "NO_STRATEGY")]
+    assert [(u["mission_id"], u["action_id"]) for u in owed["unknown_outcomes"]] == [("m:asks", "send")]
+    assert owed["settled"] is False
+    text = black_start.notification(report)["text"]
+    assert "1 unfinished mission(s) and 1 unanswered question(s)" in text and "m:asks send" in text
+    assert (home / "ledger.jsonl").read_bytes() == before
+
+
+def test_an_uncertain_action_is_owed_until_it_is_reconciled(tmp_path, monkeypatch):
+    from greg import missions
+    home = _owing_body(tmp_path)
+    real = missions.MissionBook
+
+    class Book(real):
+        def __init__(self, journal):
+            super().__init__(journal)
+            self.missions["m:asks"].uncertain["pay"] = {"capability": "mcp.act", "reasons": ["timed out"]}
+    monkeypatch.setattr(missions, "MissionBook", Book)
+    first = black_start.assess(home)["obligations"]["unknown_outcomes"][0]
+    assert first["action_id"] == "pay" and "timed out" in first["why"]
+
+
+def test_an_expired_mandate_is_said_on_the_clock_the_core_is_given(tmp_path):
+    home = _owing_body(tmp_path)
+    late = black_start.assess(home, now=datetime.now(timezone.utc) + timedelta(days=90))["obligations"]
+    assert late["missions"][0]["mandate_expired"] is True
+
+
+def test_nothing_owed_is_said_and_unverified_history_yields_no_list(tmp_path):
+    home, *_ = make_body(tmp_path)
+    assert "No action has an unknown outcome" in black_start.notification(black_start.assess(home))["text"]
+    from greg.body import Layout
+    ledger = Layout(home).ledger
+    ledger.write_bytes(ledger.read_bytes().replace(b"founder", b"foundeR", 1))
+    report = black_start.assess(home)
+    assert report["outcome"] == black_start.ESCALATE and report["obligations"] is None
+    assert "Still owed" not in black_start.notification(report)["text"]

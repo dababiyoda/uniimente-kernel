@@ -1290,7 +1290,7 @@ def main(argv=None) -> int:
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                     print(json.dumps({"books": venture_books.books(journal),
                                       "transfers": venture_books.transfers(journal)}, indent=1))
-            elif args.treasury_cmd != "set":
+            elif args.treasury_cmd in ("cash", "cohorts", "market", "cash-set"):
                 print(_venture_figures(home, args))
             elif args.treasury_cmd == "objectives":
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:

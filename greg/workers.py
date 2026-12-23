@@ -162,6 +162,11 @@ def _dead(pid: int) -> None:
         _LIVE_GROUPS.pop(pid, None)
 
 
+def live_groups() -> list[int]:
+    with _LIVE_LOCK:
+        return sorted(_LIVE_GROUPS)
+
+
 def kill_live_workers(threads=None) -> list[int]:
     """Kill the process groups of the children still running that the given threads started (all threads when None):
     the last resort of a Body that is going away while an adapter has stopped polling its stop predicate

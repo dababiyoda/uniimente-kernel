@@ -22,7 +22,7 @@ from greg.capabilities import CapabilityError, SecretBroker
 from greg.templates import human_work
 from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
 
-FIELDS = ("mission_id", "kind", "blocker", "why", "reconsider_when", "required_evidence", "required_authority",
+FIELDS = ("mission_id", "kind", "deficiency", "first_response", "blocker", "why", "reconsider_when", "required_evidence", "required_authority",
           "next_move", "since", "source_event")
 SECRET = "sk-test-PLANTED-0b6d2c1f9e8a7d6c5b4a3928"
 
@@ -261,6 +261,46 @@ def test_each_blocker_type_yields_one_record_with_every_field(tmp_path, build, k
         from greg.missions import MissionBook
         assert MissionBook(journal).missions[mid].blocker == blocked.payload["blocker"]
     assert records(home, mission_id=mid) == [record] and records(home, mission_id="m:nobody") == []
+
+
+def test_eight_deficiencies_are_told_apart_and_only_two_can_end_in_new_software():
+    from greg.blockers import DEFICIENCIES, deficiency
+    cases = [({"type": "capability", "function": "pdf.sign"}, {}, "software"),
+             ({"type": "capability", "function": "cognition.optimization:routing"}, {}, "computational_competence"),
+             ({"type": "capability", "function": "pdf.sign", "attach_candidates": ["c"]}, {}, "authority"),
+             ({"type": "human_work", "function": "legal.review"}, {}, "human_expertise"),
+             ({"type": "outage", "function": "f"}, {}, "operational_access"),
+             ({"type": "reconciliation"}, {}, "knowledge"), ({"type": "no_strategy"}, {}, "knowledge"),
+             ({"type": "decision"}, {"kind": "APPROVAL"}, "authority"),
+             ({"type": "decision"}, {"kind": "APPROVAL", "resource": "spend"}, "resources"),
+             ({"type": "decision"}, {"kind": "COMPUTE"}, "resources"),
+             ({"type": "decision"}, {"kind": "SENSOR_FAILURE"}, "operational_access")]
+    for b, request, want in cases:
+        assert deficiency(b, request) == want, (b, request)
+    assert deficiency({"type": "no_strategy"}, {}, infeasible=True) == "infeasible"
+    assert {w for _, _, w in cases} | {"infeasible"} == set(DEFICIENCIES)
+    assert [d for d, r in DEFICIENCIES.items() if "build only" in r or "construct" in r] \
+        == ["computational_competence", "software"]
+
+
+def _solve_mission(high):
+    problem = {"problem_id": "p:window", "operation": "constraints", "data": {
+        "variables": {"x": [0, 10]}, "constraints": [{"coefficients": {"x": 1}, "op": ">=", "rhs": 8},
+                                                     {"coefficients": {"x": 1}, "op": "<=", "rhs": high}]}}
+    check = {"check_id": "plan", "description": "a plan satisfies every constraint", "sensor": {
+        "capability": "cognition.solve", "params": problem, "target": "cognition:p:window"},
+        "predicate": {"op": "equals", "field": "output.solver_status", "value": "SAT"}}
+    return mission("m:plan", checks=[check], capabilities=["cognition.solve", "fs.write"],
+                   targets=("cognition:*", "workspace:*"),
+                   strategies=[write_strategy("note-it", "plan.txt", "tried", ["plan"])])
+
+
+def test_a_proof_that_no_answer_exists_is_not_reported_as_a_missing_tool(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    drop(home, signed(key, body_id, "MISSION", _solve_mission(3)))
+    ticks(home, Clock(), 6)
+    record, = records(home)
+    assert record["deficiency"] == "infeasible" and "nothing to build" in record["first_response"]
 
 
 def test_the_typed_fields_say_what_each_kind_needs(tmp_path):

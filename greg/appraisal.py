@@ -61,11 +61,11 @@ from provenance.ledger import EvidenceLedger, sha256_json
 REOBSERVABLE = {"fs.read", "fs.search", "fs.list", "git.inspect", "repo.pin_audit", "repo.integration_audit",
                 "brief.freshness", "memory.precedents", "artifact.inspect", "cognition.status", "foundry.query",
                 "pipeline.inspect", "worker.appraise", "browser.trace", "daleobanks.outcome", "organs.exchange_status",
-                "institution.appraise", "organ.status", "market.view", "market.settlement"}
+                "institution.appraise", "organ.status", "pilot.status", "market.view", "market.settlement"}
 REOBSERVABLE.update(cid for cid in BUILTINS if cid.startswith("cognition.") and
                     cid not in ("cognition.semantic", "cognition.compose", "cognition.knowledge"))
 DELIVERING = {"brief.engineering": "greg.briefs", "venture.assess": "greg.ventures",
-              "organs.exchange": "greg.organ_exchange"}  # re-rendered from receipts
+              "organs.exchange": "greg.organ_exchange", "pilot.decide": "greg.pilots"}  # re-rendered from receipts
 
 
 def _founder_keys(journal: Journal, before_seq: int, ledger) -> dict:
@@ -783,6 +783,7 @@ def appraise(request: dict) -> dict:
         actions = [e.payload for e in action_events]
         receipts = [a["receipt"] for a in actions if a.get("receipt")]
         once = len(receipts) == len(actions) == len(set(receipts))
+        attested = []   # founder-attested executions with no Gate receipt (decision 3 ladder)
         # The Gate keeps one durable dispatch claim per proposal and per grant (policy/consequence_gate.py refuses
         # a second). A second claim in this window naming a completed action's proposal or grant is reported as
         # the duplicate it is; it also unbinds that action's receipt, so exactly_once fails.
@@ -815,6 +816,8 @@ def appraise(request: dict) -> dict:
                                                     claimed_capability=action["capability"],
                                                     artifact_root=artifacts)):
                 once = False
+                if receipt is None and action.get("reconciles"):
+                    attested.append(action)
                 findings.append(
                     f"{action['action_id']}: recorded as settled by a founder reconciliation answer, with no Gate "
                     "receipt; exactly-once cannot be re-derived from receipts"
@@ -1130,6 +1133,8 @@ def appraise(request: dict) -> dict:
                     preconditions_ok = False
                     findings.append(f"{action['action_id']}: ran before {check_id} was observed passing")
         checks["preconditions_honored"] = preconditions_ok
+        attestation = attestation_ladder(attested, answers, by_id, reobserved=bool(checks.get("world_reobserved")),
+                                         unmeasured=set(unmeasured)) if attested else None
 
         # 7. formed capabilities authorized (acceptance C.G9): every receipt the closure rests on that a formed
         # capability served shows its genesis chain and a founder-authorized attach before it
@@ -1156,13 +1161,51 @@ def appraise(request: dict) -> dict:
                               "fresh_appraisal": _fresh_appraisal(
                                   journal, seq, mid, achieved_seq,
                                   terminal_closure=expected_kind == "bounded" and not unmet)} if outdated else None,
-                        not_established=not_established)
+                        not_established=not_established, attestation=attestation)
     finally:
         ledger.close()
 
 
+ATTESTATION_TIERS = ("founder_attested", "artifact_independently_verified", "external_outcome_observed",
+                     "gate_certified", "settlement_reconciled")
+
+
+def attestation_ladder(attested: list, answers: dict, strategies: dict, *, reobserved: bool,
+                       unmeasured: set) -> list:
+    """What the evidence supports for each execution the founder confirmed and the Gate never receipted.
+
+    Founder ruling of 2026-12-15 (decision 3): keep the confirmation as a founder attestation, never manufacture
+    the Gate receipt, and keep five tiers apart. Each tier is judged on its own evidence; none is inferred from
+    another, and nothing here changes the verdict (exactly-once still cannot be re-derived from receipts):
+
+    - ``founder_attested``: a founder-signed DECISION ``reconcile_executed`` counted for this dispatch's request;
+    - ``artifact_independently_verified``: this appraiser re-read the checks the action advances and they hold;
+    - ``external_outcome_observed``: an outside party's outcome independently observed (no such record exists yet);
+    - ``gate_certified``: a Gate receipt (absent by definition of this case, and never created after the fact);
+    - ``settlement_reconciled``: every tier above plus a reconciled settlement record (none exists yet).
+    """
+    rows = []
+    for action in attested:
+        rid = (action.get("reconciles") or {}).get("request_id")
+        answer = (answers.get(rid) or ({},))[0]
+        advances = (strategies.get(action["action_id"]) or {}).get("advances") or []
+        tiers = {
+            "founder_attested": answer.get("answer") == "reconcile_executed",
+            "artifact_independently_verified": bool(advances) and reobserved and not (set(advances) & unmeasured),
+            "external_outcome_observed": False,
+            "gate_certified": False,
+            "settlement_reconciled": False,
+        }
+        strongest = next((t for t in reversed(ATTESTATION_TIERS) if tiers[t]), None)
+        rows.append({"action_id": action["action_id"], "attempt": action.get("attempt"), "request_id": rid,
+                     "grant_id": (action.get("reconciles") or {}).get("grant_id"), "tiers": tiers,
+                     "strongest": strongest, "gate_receipt": None, "receipt_manufactured": False,
+                     "missing": [t for t in ATTESTATION_TIERS if not tiers[t]]})
+    return rows
+
+
 def _verdict(request, checks, findings, required=(), unmet=False, not_run=None, unmeasured=(), otherwise_whole=False,
-             late=None, not_established=()):
+             late=None, not_established=(), attestation=None):
     """VERIFIED is a verified success. A verified failure closure is VERIFIED_UNMET, so no reader of VERIFIED can
     take it for a success; settlement reads both, to hear failures as well as successes.
 
@@ -1200,6 +1243,8 @@ def _verdict(request, checks, findings, required=(), unmet=False, not_run=None, 
             judged["unmeasured_checks"] = sorted(unmeasured)
     if not_established:
         judged["not_established"] = sorted(not_established)
+    if attestation:
+        judged["attestation"] = attestation
     if not_run or late:
         if otherwise_whole and all(checks.get(k) for k in required if k not in NOT_RUN_CHECKS):
             judged["verdict"] = "UNAVAILABLE"

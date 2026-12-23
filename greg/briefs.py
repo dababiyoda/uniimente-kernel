@@ -160,12 +160,35 @@ ACQUISITION_SPACE = {"check_fetch_order": ("api_order", "ready_first")}
 MAX_TRUTH_CALLS = 30          # ceiling on the independent observation made while a candidate is under test
 
 
+def _latest_runs(runs: list) -> list:
+    """The newest run of each check, by (app, name): a re-run supersedes the run it repeats.
+
+    GitHub answers this endpoint per check suite, and every pull_request event (an edited
+    description, a re-request) can start a new suite, so a check that failed and then passed is
+    listed twice. Counting both reported a green pull request as failing (#361, 2026-12-12).
+    Check run ids increase with creation; a run without an integer id is never merged away.
+    """
+    newest, keep = {}, []
+    for run in runs:
+        if not isinstance(run, dict):
+            continue
+        run_id = run.get("id")
+        if type(run_id) is not int:
+            keep.append(run)
+            continue
+        app = run.get("app") if isinstance(run.get("app"), dict) else {}
+        key = (app.get("id"), run.get("name"))
+        if key not in newest or run_id > newest[key].get("id"):
+            newest[key] = run
+    return keep + list(newest.values())
+
+
 def _check_run_tally(repo: str, sha: str, token: str | None):
     code, runs = _fetch(f"https://{API}/repos/{repo}/commits/{sha}/check-runs?per_page=100", token)
     if code != 200 or not isinstance(runs, dict):
         return code, None
     tally = {"passed": 0, "failing": 0, "pending": 0, "other": 0, "failing_names": []}
-    for run in runs.get("check_runs", [])[:100]:
+    for run in _latest_runs(runs.get("check_runs", [])[:100]):
         if run.get("status") != "completed":
             tally["pending"] += 1
         elif run.get("conclusion") in FAILING:

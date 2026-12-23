@@ -33,7 +33,7 @@ from greg.journal import Journal
 _BLAME = re.compile(r"executed but (.+?) still failing: ", re.S)
 
 SUCCESS = {"DONE"}
-FAILURE = {"REFUSED", "UNAVAILABLE", "UNCERTAIN", "RECONCILED_NOT_EXECUTED"}
+FAILURE = {"REFUSED", "UNAVAILABLE", "UNCERTAIN", "RECONCILED_NOT_EXECUTED", "RECONCILED_REDELIVERABLE"}
 EFFECT_CHECKS = ("checks_rederived_from_receipts", "world_reobserved")  # appraiser checks a capability owns
 
 
@@ -60,7 +60,7 @@ def dispatch_outcomes(events):
         dispatch = (data.get("mission_id"), data.get("action_id"), data.get("attempt"))
         if data.get("status") == "UNCERTAIN":
             uncertain.add(dispatch)
-        elif data.get("status") == "RECONCILED_NOT_EXECUTED" and dispatch in uncertain:
+        elif data.get("status") in ("RECONCILED_NOT_EXECUTED", "RECONCILED_REDELIVERABLE") and dispatch in uncertain:
             continue
         yield event
 

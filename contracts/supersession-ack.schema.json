@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uniimente.internal/contracts/supersession-ack.schema.json",
+  "title": "Supersession acknowledgment",
+  "description": "Organ to Kernel: what the organ applied for one supersession. duplicate: already applied; stale_ignored: an older revision than the organ holds, nothing changed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "supersession_id",
+    "organ",
+    "lineage",
+    "revision",
+    "status",
+    "results",
+    "state_digest",
+    "request_digest",
+    "reason",
+    "authority_created"
+  ],
+  "properties": {
+    "schema": {
+      "const": "uniimente-supersession-ack/1"
+    },
+    "supersession_id": {
+      "type": "string"
+    },
+    "organ": {
+      "enum": [
+        "wealthmachine",
+        "daleobanks",
+        "pumpstation"
+      ]
+    },
+    "lineage": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "applied",
+        "duplicate",
+        "stale_ignored"
+      ]
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "disposition"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "disposition": {
+            "enum": [
+              "stands",
+              "corrected",
+              "withdrawn",
+              "cancelled",
+              "suspended",
+              "held_for_founder",
+              "zeroed",
+              "pending_founder",
+              "reconcile_required",
+              "revised"
+            ]
+          }
+        }
+      }
+    },
+    "state_digest": {
+      "type": "string"
+    },
+    "request_digest": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "authority_created": {
+      "const": false
+    }
+  }
+}

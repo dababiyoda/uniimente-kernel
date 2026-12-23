@@ -1,0 +1,35 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/bin/python
+rootdir: /home/user/k196
+configfile: pyproject.toml
+plugins: anyio-4.15.1
+collecting ... collected 26 items
+
+tests/unit/test_pilot_underwriting.py::test_a_flag_alone_is_a_conditional_estimate_never_a_go PASSED [  3%]
+tests/unit/test_pilot_underwriting.py::test_the_incumbents_reconciliation_defeats_the_offer PASSED [  7%]
+tests/unit/test_pilot_underwriting.py::test_a_replayed_correction_and_a_new_logo_change_nothing PASSED [ 11%]
+tests/unit/test_pilot_underwriting.py::test_a_replay_that_changes_the_economics_is_a_conflict_not_an_update PASSED [ 15%]
+tests/unit/test_pilot_underwriting.py::test_ten_incremental_cases_only_break_even_for_the_buyer[9-WALK_AWAY] PASSED [ 19%]
+tests/unit/test_pilot_underwriting.py::test_ten_incremental_cases_only_break_even_for_the_buyer[10-WALK_AWAY] PASSED [ 23%]
+tests/unit/test_pilot_underwriting.py::test_ten_incremental_cases_only_break_even_for_the_buyer[11-PROPOSE] PASSED [ 26%]
+tests/unit/test_pilot_underwriting.py::test_the_threshold_moves_with_the_value_per_case_instead_of_being_memorized PASSED [ 30%]
+tests/unit/test_pilot_underwriting.py::test_a_margin_for_us_never_rescues_a_buyer_loss_and_vice_versa PASSED [ 34%]
+tests/unit/test_pilot_underwriting.py::test_malformed_evidence_is_refused PASSED [ 38%]
+tests/unit/test_greg_pilots.py::test_a_standing_pilot_decision_walks_away_when_the_buyer_already_solved_it PASSED [ 42%]
+tests/unit/test_greg_pilots.py::test_a_decision_edited_after_delivery_is_refuted PASSED [ 46%]
+tests/unit/test_greg_pilots.py::test_conflicting_evidence_is_never_decided PASSED [ 50%]
+tests/unit/test_greg_pilots.py::test_a_worker_replaced_mid_decision_never_decides_twice[False-reconcile_not_executed-2-1-True-VERIFIED] PASSED [ 53%]
+tests/unit/test_greg_pilots.py::test_a_worker_replaced_mid_decision_never_decides_twice[False-reconcile_executed-1-0-False-REFUTED] PASSED [ 57%]
+tests/unit/test_greg_pilots.py::test_a_worker_replaced_mid_decision_never_decides_twice[True-reconcile_executed-1-1-True-REFUTED] PASSED [ 61%]
+tests/unit/test_greg_pilots.py::test_a_worker_replaced_mid_decision_never_decides_twice[True-reconcile_not_executed-1-1-True-VERIFIED] PASSED [ 65%]
+tests/unit/test_greg_pilots.py::test_a_stop_after_the_read_writes_nothing_and_a_restore_from_an_older_checkpoint_decides_once PASSED [ 69%]
+tests/unit/test_greg_pilots.py::test_an_unreadable_operation_record_stays_in_reconciliation_and_nothing_runs_again PASSED [ 73%]
+tests/unit/test_greg_pilots.py::test_an_independent_brief_completes_while_the_pilot_dependency_is_down PASSED [ 76%]
+tests/unit/test_greg_pilots.py::test_a_pilot_dependency_that_stays_down_stops_being_retried_and_the_founder_is_asked PASSED [ 80%]
+tests/unit/test_greg_pilots.py::test_the_pilot_path_transfers_unchanged_to_a_warranty_claims_case PASSED [ 84%]
+tests/unit/test_greg_pilots.py::test_a_reconciliation_in_another_unit_than_its_record_is_refused PASSED [ 88%]
+tests/unit/test_greg_pilots.py::test_a_reversed_decision_revises_the_recommendation_corrects_drafts_cancels_outreach_and_zeroes_treasury PASSED [ 92%]
+tests/unit/test_greg_pilots.py::test_a_go_holds_outreach_for_the_founder_and_commits_nothing PASSED [ 96%]
+tests/unit/test_greg_pilots.py::test_a_malformed_dependent_is_refused PASSED [100%]
+
+============================== 26 passed ==============================

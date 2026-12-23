@@ -118,6 +118,9 @@ backup, multi-body custody or media distribution has been demonstrated.
 | Effect | Mechanism | Evidence |
 |---|---|---|
 | Check and steer GREG from the phone | `DEVICE_ENROLL` (founder-signed) delegates a narrow, expiring key: decide, criticize, pause, resume, stop, never missions, capabilities, rotation or enrollment. `greg serve` (`remote.py`) is loopback-only transport: signed reads, pre-verified commands into the inbox, ledger opened read-only. `phone/` holds a non-extractable WebCrypto Ed25519 key in IndexedDB. Reached over HTTPS through `tailscale serve`. | `test_greg_remote.py` (incl. JS↔Python byte compatibility), `tests/integration/test_greg_phone_e2e.py` (real Chromium, iPhone profile) |
+| Stop GREG from the phone, whatever state it is in | `greg guard run` (`stopguard.py`), a separate process: the body acts only under its short lease; it authenticates BODY_STOP itself, ends the body and all it started, and confirms only when none is left. The page shows the seconds from tap to confirmation. Opt-in per body (`greg guard init`). | `tests/integration/test_greg_stop_guard.py`, `test_greg_phone_e2e.py`, [measurements](../docs/evidence/greg-stop-guard/2026-12-23/README.md) |
+| Teach, inspect and challenge GREG from the phone | Signed notes (objective, preference, principle) that authorize nothing and stand beside the drafts they bear on; signed reads of evidence, opportunities, budgets and learning; a critique of any one event (`founder_channel.py`, `greg notes`). | `test_greg_founder_channel.py`, `test_greg_phone_e2e.py`, [record](../docs/evidence/greg-founder-channel/2026-12-23/README.md) |
+| See whether GREG is getting better at its job | `greg scorecard`, and the phone's learning section: outcomes, recoveries, your interventions and model cost per verified outcome, worst confirmed STOP, collected value, and what each lesson became. What no record supports reads as not measured. | `test_greg_scorecard.py` |
 | Use the browser | `browser.render`: installed Chrome/Chromium headless, JavaScript executed. The signed target must be `web:<host of the URL>` (`target_from`). Only that exact origin is reachable: DNS rules plus a dead proxy with the loopback bypass removed, so no third-party beacons, even by IP literal. Which browser: `GREG_CHROMIUM` when set (the absolute path of an executable file; anything else is refused by name and no other browser is run), else the first installed candidate that has rendered a local page (headless shells first). On a confined-egress body nothing is judged outside the namespace: the first installed candidate is handed to it. | `test_greg_browser.py` (hostile beacon control; mutation-tested), `test_greg_browser_binary.py` (stand-in browsers; `check_browser_binary_mutants.py`) |
 
 The strategy tribunal in `evolution/spider_web.py` keeps its four-node vocabulary. `STRATEGY_SUPER_NODES`
@@ -227,6 +230,8 @@ python -m greg --home ~/.uniimente/greg accept <closure_event_id> --key ~/.greg-
 python -m greg --home ~/.uniimente/greg status | decisions | morning
 python -m greg --home ~/.uniimente/greg decide <request_id> approve --key ~/.greg-founder.pem
 python -m greg --home ~/.uniimente/greg stop --local            # OS-level stop always works
+python -m greg --home ~/.uniimente/greg guard init              # once: this body acts only while its guard runs
+python -m greg --home ~/.uniimente/greg guard run | guard status   # enforce and confirm STOP
 ```
 
 ### Optional open-weight local cognition

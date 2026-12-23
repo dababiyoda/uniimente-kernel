@@ -1,0 +1,104 @@
+name: Body Zero
+# One GREG body that wakes on a schedule, works its founder-signed missions, and keeps its
+# state on the greg-body-zero branch (scripts/body_zero/cycle.py, docs/opus-maximus/BODY-ZERO.md).
+#
+# Merging this file activates nothing. The body runs only after the founder, by his own act:
+#   1. creates the body once (cycle.py bootstrap) and pushes its public state to greg-body-zero;
+#   2. stores its two private keys as the secrets GREG_BODY_DEVICE_KEY_B64 and GREG_BODY_WITNESS_KEY_B64;
+#   3. sets the repository variable GREG_BODY_ZERO to "on".
+# To stop: commit home/STOP to greg-body-zero, set GREG_BODY_ZERO to anything else, or disable the workflow.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: greg-body-zero
+  cancel-in-progress: false
+jobs:
+  cycle:
+    if: vars.GREG_BODY_ZERO == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The body reads; it never holds a token that can write.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: greg-body-zero
+          path: state
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: repos/uniimente-kernel
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r code/requirements-dev.txt
+      - name: Record the state revision this cycle reads
+        run: git -C state rev-parse HEAD > cycle-base.txt
+      - name: One cycle
+        working-directory: code
+        env:
+          GREG_BODY_DEVICE_KEY_B64: ${{ secrets.GREG_BODY_DEVICE_KEY_B64 }}
+          GREG_BODY_WITNESS_KEY_B64: ${{ secrets.GREG_BODY_WITNESS_KEY_B64 }}
+          GREG_GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/body_zero/cycle.py run --state "$GITHUB_WORKSPACE/state" --home /home/runner/greg-body --max-ticks 6 --tick-seconds 5
+      - name: Refuse to hand on a private file
+        run: |
+          if find state -name '*.pem' -o -name '*.key' -o -name secrets.json | grep -q .; then
+            echo "private file in the state; nothing is persisted"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: body-zero-state
+          path: |
+            state
+            !state/.git
+            cycle-base.txt
+          include-hidden-files: true
+          retention-days: 7
+  persist:
+    needs: cycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Only this job can write, and only to the state branch. It runs no GREG body: only the
+    # stdlib persist step of the driver, from the reviewed default-branch code.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: greg-body-zero
+          path: state
+      - uses: actions/download-artifact@v4
+        with:
+          name: body-zero-state
+          path: out
+      # The cycle read the branch at cycle-base.txt. A STOP or a signed command the founder committed
+      # since is kept; any other change to the state means the cycle is stale and nothing is written.
+      - name: Write the cycle's output, keeping what the founder committed meanwhile
+        run: python code/scripts/body_zero/cycle.py persist --repo state --output out/state --base "$(cat out/cycle-base.txt)"
+      - name: Commit
+        working-directory: state
+        run: |
+          if find . -path ./.git -prune -o \( -name '*.pem' -o -name '*.key' -o -name secrets.json \) -print | grep -q .; then
+            echo "private file in the state; refusing to commit"; exit 1; fi
+          git config user.name "greg-body-zero"
+          git config user.email "greg-body-zero@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -qm "Body Zero cycle ${GITHUB_RUN_ID}"
+          # A plain push: a commit that lands after the check above is refused, never overwritten.
+          git push origin HEAD:greg-body-zero

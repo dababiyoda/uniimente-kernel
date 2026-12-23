@@ -39,6 +39,7 @@ COMMAND_KINDS = (
     "DECISION",           # answer one pending decision request, bound to its exact scope
     "LIFECYCLE",          # pause / resume / supersede / abandon one mission
     "CRITIQUE",           # morning-tribunal critique of retained evidence
+    "FOUNDER_NOTE",       # an objective, preference or principle; kept as said, authorizes nothing
     "CAPABILITY_ATTACH",  # attach a verified capability under a stated ceiling
     "CAPABILITY_DETACH",
     "CAPABILITY_GRANT",   # attach a reviewed set of read-only methods for a bounded window (greg/method_grant.py)
@@ -68,13 +69,14 @@ COMMAND_KINDS = (
 FOUNDER_TIER_BODY = {"key_custody": "passphrase"}
 MAX_TTL = timedelta(days=7)
 # A device key (e.g. Alfonso's phone) is a delegation, never a second founder: it may only
-# answer, criticize, pause, resume or stop. Missions, goals, capabilities, nodes (NODE_ENROLL,
+# answer, criticize, teach (FOUNDER_NOTE, which holds no authority), pause, resume or stop. Missions, goals, capabilities, nodes (NODE_ENROLL,
 # NODE_REVOKE), key rotation and device enrollment always need the founder key itself, and the
 # verifier refuses a device any kind outside DEVICE_KINDS whatever its delegation record lists.
 # GOAL_CONTROL is delegable only for narrowing controls (greg/goal_gravity.py
 # DEVICE_GOAL_CONTROLS): stop, lower, never, mute, ask-before, forget, revoke a capability.
 # Resuming, changing or revoking a goal needs the founder key.
-DEVICE_KINDS = ("DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "GOAL_CONTROL")
+DEVICE_KINDS = ("DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "GOAL_CONTROL",
+                "FOUNDER_NOTE")
 DEVICE_MAX_LIFETIME = timedelta(days=90)
 READ_SKEW = timedelta(seconds=60)
 CLOCK_SKEW = timedelta(minutes=5)

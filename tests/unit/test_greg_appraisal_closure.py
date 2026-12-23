@@ -513,11 +513,24 @@ def test_a_founder_reconciled_dispatch_is_named_as_such_not_reported_as_a_duplic
         claims = {r.payload["grant_id"] for r in body.ledger.by_type("grant_dispatch")}
         receipts = [r.payload["grant_id"] for r in body.ledger.by_type("receipt")]
         verdict = body.journal.replay("mission.appraised")[-1].payload
+        reconciled_actions = [e for e in body.journal.replay("mission.action")
+                              if e.payload.get("route") == "founder_reconciliation"]
     assert ask["authority_requested"]["grant_id"] in claims and ask["authority_requested"]["grant_id"] not in receipts
     assert len(receipts) == len(set(receipts))                       # there is no duplicate to report
     assert verdict["verdict"] == "REFUTED" and verdict["checks"]["exactly_once"] is False
     assert not [f for f in verdict["findings"] if "duplicate" in f], verdict["findings"]
     assert [f for f in verdict["findings"] if f.startswith("w: ") and "founder reconciliation" in f], verdict["findings"]
+    # Decision 3 (2026-12-15): the confirmation is kept as a founder attestation; no receipt is manufactured, and
+    # each stronger tier is judged on its own evidence.
+    settled = [e.payload for e in reconciled_actions]
+    assert settled and settled[-1]["evidence_tier"] == "founder_attested" and settled[-1]["gate_receipt"] is None
+    [row] = verdict["attestation"]
+    assert row["action_id"] == "w" and row["receipt_manufactured"] is False and row["gate_receipt"] is None
+    assert row["tiers"] == {"founder_attested": True, "artifact_independently_verified": True,
+                            "external_outcome_observed": False, "gate_certified": False,
+                            "settlement_reconciled": False}
+    assert row["strongest"] == "artifact_independently_verified"
+    assert row["missing"] == ["external_outcome_observed", "gate_certified", "settlement_reconciled"]
 
 
 # -- a duplicate dispatch claim is named as one (acceptance gap H.G10, review of round 1) --------------------------
@@ -607,3 +620,26 @@ def test_the_appraiser_refuses_an_approval_a_re_delegated_device_signed_before_i
     assert verdict["checks"]["approval_boundaries_honored"] is False, verdict
     assert [f for f in verdict["findings"] if f.startswith("w: executed without a prior founder approval")], \
         verdict["findings"]
+
+
+def test_each_attestation_tier_needs_its_own_evidence():
+    """Decision 3: no tier is inferred from another. An unsigned or different answer is not a founder attestation;
+    an unread or failing re-observation does not verify the artifact; a Gate receipt is never assumed."""
+    from greg.appraisal import attestation_ladder
+    action = {"action_id": "w", "attempt": 0, "reconciles": {"request_id": "req-1", "grant_id": "g-1"}}
+    strategies = {"w": {"advances": ["n"]}}
+    signed = {"req-1": ({"answer": "reconcile_executed"}, 7)}
+
+    def tiers(**kw):
+        args = dict(answers=signed, strategies=strategies, reobserved=True, unmeasured=set())
+        args.update(kw)
+        return attestation_ladder([action], args.pop("answers"), args.pop("strategies"), **args)[0]["tiers"]
+    assert tiers()["founder_attested"] and tiers()["artifact_independently_verified"]
+    assert not tiers(answers={})["founder_attested"], "no counted founder-signed answer: no attestation"
+    assert not tiers(answers={"req-1": ({"answer": "reconcile_not_executed"}, 7)})["founder_attested"]
+    assert not tiers(reobserved=False)["artifact_independently_verified"]
+    assert not tiers(unmeasured={"n"})["artifact_independently_verified"], "an unread check verifies nothing"
+    assert not tiers(strategies={"w": {"advances": []}})["artifact_independently_verified"]
+    row = attestation_ladder([action], {}, strategies, reobserved=False, unmeasured=set())[0]
+    assert row["strongest"] is None and row["gate_receipt"] is None and not row["receipt_manufactured"]
+    assert not any(row["tiers"][t] for t in ("external_outcome_observed", "gate_certified", "settlement_reconciled"))

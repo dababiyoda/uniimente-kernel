@@ -87,6 +87,7 @@ class PlannerContext:
     repositories: dict | None = None               # name -> {"path", "github"}; discovered when None
     hosted: dict | None = None                     # name -> public record of a hosted MCP login or registered token
     procedures: dict | None = None                 # procedure_id -> ratified record the founder's words may run (sop.runnable)
+    teachings: list | None = None                  # the founder's standing notes (founder_channel.notes)
 
     def repos(self) -> dict:
         if self.repositories is None:
@@ -729,12 +730,37 @@ SYSTEM = (
 )
 
 
-def _prompt(text: str, ctx: PlannerContext) -> str:
+def _on_this_machine(transport) -> bool:
+    """Whether every route of ``transport`` runs the model here. Ollama's ``cloud`` models do not."""
+    names = list(getattr(transport, "health", None) or [getattr(transport, "name", "")])
+    return all(str(n).startswith("ollama") and "cloud" not in str(n) for n in names)
+
+
+def _with_teachings(proposal: dict, text: str, ctx: PlannerContext, transport=None) -> dict:
+    """Show the founder which of their own teachings bear on this draft. They change no scope, budget or check here:
+    the founder reads them beside the draft and signs it, changes it or discards it."""
+    from greg.founder_channel import taught
+    said = taught(ctx.teachings or [], text)
+    if said:
+        proposal["teachings"] = said
+        withheld = proposal.get("origin", "").startswith("model:") and not _on_this_machine(transport)
+        proposal["notes"] = [*proposal.get("notes", []), *(f"You told GREG ({t['type']}): {t['text']}" for t in said),
+                             *(["The model that wrote this draft runs elsewhere, so it was not shown what you told "
+                                "GREG; compare the draft with it yourself."] if withheld else [])]
+    return proposal
+
+
+def _prompt(text: str, ctx: PlannerContext, transport=None) -> str:
     from greg.missions import MISSION_SCHEMA
     inventory = [{k: c.get(k) for k in ("capability_id", "function", "description", "consequence_class", "inputs",
                                          "outputs", "target_prefix", "state")} for c in ctx.capabilities]
     context = {"founder_words": text, "today": ctx.today, "capability_inventory": inventory,
                "readable_repositories": ctx.repos(), "mission_json_schema": MISSION_SCHEMA}
+    if transport is not None and _on_this_machine(transport):     # private: never sent to a model elsewhere
+        from greg.founder_channel import taught
+        said = taught(ctx.teachings or [], text)
+        if said:
+            context["founder_teachings"] = said
     if MCP_WORDS.search(text):          # the founder's installed MCP servers and their tools, for an mcp.call mission
         from greg import mcp_tools
         servers = {}
@@ -902,7 +928,7 @@ def _complete(transport, system: str, user: str) -> tuple[str, str, list, dict]:
 
 def model_route(text: str, ctx: PlannerContext, transport, *, repair_rounds: int = 1) -> dict:
     """Draft, vet, and give the model one bounded chance to fix concrete problems."""
-    prompt = _prompt(text, ctx)
+    prompt = _prompt(text, ctx, transport)
     origin = f"model:{transport.name}"
     attempts = []
     calls, spent = 0, 0.0           # every round costs, including drafts that are then repaired
@@ -936,7 +962,7 @@ def model_route(text: str, ctx: PlannerContext, transport, *, repair_rounds: int
                 result["attempts"] = attempts
             return result
         attempts.append({"why": result["why"], "problems": result.get("problems", [])})
-        prompt = (_prompt(text, ctx) + "\n\nYour previous draft cannot be accepted. Return a corrected mission "
+        prompt = (_prompt(text, ctx, transport) + "\n\nYour previous draft cannot be accepted. Return a corrected mission "
                   "JSON object only.\nPREVIOUS DRAFT:\n" + json.dumps(draft, sort_keys=True)[:30000]
                   + "\nPROBLEMS:\n" + "\n".join(["- " + result["why"]] + ["- " + p for p in result.get("problems", [])]))
     return result
@@ -992,6 +1018,11 @@ class _Counted:
 
 
 def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
+    """Draft from the founder's words, with what the founder has taught GREG shown beside the draft."""
+    return _with_teachings(_propose(text, ctx, transport=transport), text, ctx, transport)
+
+
+def _propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     """Cheapest sufficient route first. Returns a proposal; never signs or submits."""
     text = " ".join(str(text).split())
     if not text:

@@ -1134,6 +1134,17 @@
    "pin": "4ad9dd65b1aedd025802492cd330feff1745a38f8d21e25101eb64964088ba08"
   },
   {
+   "module": "greg/stopguard.py",
+   "qualname": "processes",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:greg guard run"
+   ],
+   "justification": "off Linux only: a constant `/bin/ps -A` read of the process table (constant environment, 10 s limit) that tells the stop guard which of the body's processes still exist; no caller supplies any part of it",
+   "pin": "62f078733bf1060ee6354375fc7f4816d334085afc4754d959b7e1f12697a92d"
+  },
+  {
    "module": "greg/ventures.py",
    "qualname": "_git_head",
    "callee": "subprocess.run",

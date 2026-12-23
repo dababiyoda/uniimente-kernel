@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uniimente.internal/contracts/decision-supersession.schema.json",
+  "title": "Decision supersession",
+  "description": "Kernel to organ: a decision that the organ's dependents rest on was revised; each dependent's required disposition. Checked in code by events/supersession_inbox.validate. Creates no authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "supersession_id",
+    "lineage",
+    "recipient",
+    "decision",
+    "superseded",
+    "reason",
+    "dependents",
+    "provenance",
+    "authority"
+  ],
+  "properties": {
+    "schema": {
+      "const": "uniimente-decision-supersession/1"
+    },
+    "supersession_id": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{32}$"
+    },
+    "lineage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recipient": {
+      "enum": [
+        "wealthmachine",
+        "daleobanks",
+        "pumpstation"
+      ]
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "revision",
+        "verdict",
+        "basis_digest"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "verdict": {
+          "type": "string"
+        },
+        "basis_digest": {
+          "type": "string"
+        },
+        "economics": {
+          "type": "object"
+        }
+      }
+    },
+    "superseded": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "verdict": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dependents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "disposition"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "disposition": {
+            "enum": [
+              "stands",
+              "corrected",
+              "withdrawn",
+              "cancelled",
+              "suspended",
+              "held_for_founder",
+              "zeroed",
+              "pending_founder",
+              "reconcile_required",
+              "revised"
+            ]
+          },
+          "replacement_text": {
+            "type": "string"
+          },
+          "amount_cents": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "consequences_sha256",
+        "decision_sha256"
+      ],
+      "properties": {
+        "consequences_sha256": {
+          "type": "string"
+        },
+        "decision_sha256": {
+          "type": "string"
+        },
+        "mission_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "authority": {
+      "type": "object",
+      "required": [
+        "authority_created",
+        "financial_authority"
+      ],
+      "properties": {
+        "authority_created": {
+          "const": false
+        },
+        "financial_authority": {
+          "const": false
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

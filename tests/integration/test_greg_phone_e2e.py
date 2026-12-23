@@ -214,3 +214,88 @@ def _open(page, port):
         return True
     except Exception:
         return False
+
+
+def test_the_phone_page_times_a_stop_to_its_confirmation_while_the_body_is_frozen(tmp_path):
+    """The number on the page is the phone's own: from the tap to the guard's confirmation, on one clock."""
+    from greg import stopguard
+    home, key = tmp_path / "body", tmp_path / "founder.pem"
+    greg(home, "init", "--read-root", str(tmp_path))
+    greg(home, "founder", "enroll", "--pubkey",
+         greg(home, "founder", "keygen", "--key", str(key), "--no-passphrase").stdout.strip())
+    greg(home, "guard", "init")
+    port, env = _free_port(), {**os.environ, "PYTHONPATH": str(ROOT)}
+    run = [sys.executable, "-m", "greg", "--home", str(home)]
+    quiet = {"cwd": ROOT, "env": env, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    body = subprocess.Popen([*run, "run", "--tick-seconds", "0.3"], **quiet)
+    procs = [body, subprocess.Popen([*run, "guard", "run"], **quiet),
+             subprocess.Popen([*run, "serve", "--port", str(port)], **quiet)]
+    try:
+        wait_for(lambda: heartbeat(home)["state"] == "RUNNING", what="a leased body")
+        with playwright.sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=CHROMIUM)
+            page = browser.new_context(**pw.devices["iPhone 13"]).new_page()
+            page.on("dialog", lambda dialog: dialog.accept())
+            wait_for(lambda: _open(page, port), what="phone page served")
+            page.wait_for_selector("body[data-ready=true]", timeout=20000)
+            greg(home, "device", "enroll", "--pubkey", page.text_content("#pubkey").strip(), "--label", "iphone",
+                 "--key", str(key), "--no-passphrase")
+            wait_for(lambda: events(home, "device.enrolled"), what="device delegation")
+            body.send_signal(signal.SIGSTOP)
+            page.click("#stop")
+            page.wait_for_selector("#note[data-stop-seconds]", timeout=60000)
+            seconds = float(page.get_attribute("#note", "data-stop-seconds"))
+            assert "Confirmed" in page.text_content("#note") and seconds < 60
+            assert body.wait(timeout=5) == -signal.SIGKILL and stopguard.view(home)["state"] == "CONFIRMED"
+            if os.environ.get("GREG_STOP_LATENCY"):
+                with open(os.environ["GREG_STOP_LATENCY"], "a") as fh:
+                    fh.write(json.dumps({"case": "phone page, frozen body", "tap_to_confirmed_seconds": seconds}) + "\n")
+            browser.close()
+    finally:
+        for proc in procs:
+            proc.kill()
+            proc.wait(timeout=10)
+
+
+def test_the_founder_teaches_sees_and_challenges_from_the_phone_page(tmp_path):
+    with _supervised_body(tmp_path) as (home, key, conf, port):
+        with playwright.sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=CHROMIUM)
+            page = browser.new_context(**pw.devices["iPhone 13"]).new_page()
+            page.on("dialog", lambda dialog: dialog.accept())
+            wait_for(lambda: _open(page, port), what="phone page served")
+            page.wait_for_selector("body[data-ready=true]", timeout=20000)
+            kinds = page.text_content("#enroll").split("--kinds ")[1].split(" ")[0]     # exactly what the page asks for
+            greg(home, "device", "enroll", "--pubkey", page.text_content("#pubkey").strip(), "--label", "iphone",
+                 "--kinds", kinds, "--key", str(key), "--no-passphrase")
+            wait_for(lambda: events(home, "device.enrolled"), what="device delegation")
+            greg(home, "mission", "new", "workspace-note", "--text", "a note", "--must-contain", "note",
+                 "--key", str(key), "--no-passphrase")
+            wait_for(lambda: events(home, "mission.observed"), what="evidence")
+
+            page.select_option("#saytype", "objective")
+            page.fill("#saytext", "Win one paid pilot. <b>Not markup.</b>")
+            page.click("#say")
+            page.wait_for_selector("#notes article", timeout=20000)
+            assert "objective: Win one paid pilot. <b>Not markup.</b>" in page.inner_text("#notes")
+            assert len(events(home, "mission.registered")) == 1, "an objective ran without the founder key"
+
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "wider than the screen"
+            page.click("#goals button:has-text('Evidence')", timeout=10000)
+            page.wait_for_selector("#goals article input", timeout=20000)
+            page.fill("#goals article input >> nth=0", "That check proves too little.")
+            page.click("#goals article button:has-text('Challenge') >> nth=0")
+            wait_for(lambda: events(home, "critique.recorded"), what="the challenge")
+            wait_for(lambda: _retry(page, "#learning", "That check proves too little."), what="the challenge on the page")
+            assert "$0" in page.inner_text("#budgets")
+
+            page.click("#notes button:has-text('Withdraw')")
+            wait_for(lambda: len(events(home, "founder.note")) == 2, what="the withdrawal")
+            wait_for(lambda: page.inner_text("#notes") == "", what="the note gone from the page")
+            browser.close()
+
+
+def _retry(page, selector, text):
+    page.click("#refresh")
+    page.wait_for_timeout(500)
+    return text in page.inner_text(selector)

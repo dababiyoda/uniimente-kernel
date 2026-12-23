@@ -136,11 +136,42 @@ def launchd_remote_plist(home: Path, python: str | None = None, port: int = 8765
     })
 
 
+GUARD_LABEL = "ai.uniimente.greg.guard"
+
+
+def _guard_unit(home: Path, platform: str, target_dir: Path | None) -> tuple[Path, bytes]:
+    """The stop guard's own supervisor entry: always restarted, and never a child of the body's."""
+    argv = [sys.executable, "-m", "greg", "--home", str(home), "guard", "run"]
+    out, err = home / "logs" / "guard.out.log", home / "logs" / "guard.err.log"
+    if platform == "macos":
+        return (target_dir or Path.home() / "Library" / "LaunchAgents") / f"{GUARD_LABEL}.plist", plistlib.dumps({
+            "Label": GUARD_LABEL, "ProgramArguments": argv, "WorkingDirectory": str(KERNEL_ROOT),
+            "EnvironmentVariables": {"PYTHONPATH": str(KERNEL_ROOT), "PYTHONDONTWRITEBYTECODE": "1"},
+            "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 1, "ProcessType": "Interactive",
+            "StandardOutPath": str(out), "StandardErrorPath": str(err)})
+    if platform == "linux":
+        return (target_dir or Path.home() / ".config" / "systemd" / "user") / "greg-guard.service", (
+            "[Unit]\nDescription=GREG stop guard\n\n[Service]\nType=simple\n"
+            f"WorkingDirectory={KERNEL_ROOT}\nEnvironment=PYTHONPATH={KERNEL_ROOT}\nExecStart={' '.join(argv)}\n"
+            "Restart=always\nRestartSec=1\nNoNewPrivileges=true\n\n[Install]\nWantedBy=default.target\n").encode()
+    if platform == "supervisord":
+        return (target_dir or home) / "supervisord-greg-guard.conf", (
+            f"[program:greg-guard]\ncommand={' '.join(argv)}\ndirectory={KERNEL_ROOT}\n"
+            f"environment=PYTHONPATH=\"{KERNEL_ROOT}\"\nautostart=true\nautorestart=true\nstartsecs=0\n"
+            f"stdout_logfile={out}\nstderr_logfile={err}\n").encode()
+    raise ValueError("platform must be macos, linux or supervisord")
+
+
 def install(home: Path, platform: str, *, target_dir: Path | None = None, remote: bool = False,
-            builder: str = "none") -> Path:
+            guard: bool = False, builder: str = "none") -> Path:
     """Write (but do not load) the supervisor file. Loading is a separate founder step."""
     home = Path(home)
     (home / "logs").mkdir(parents=True, exist_ok=True)
+    if guard:
+        target, data = _guard_unit(home, platform, target_dir)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        return target
     (home / "logs" / "greg-logs.rotate").write_text(log_rotate_config(home))
     if remote:
         if platform == "macos":
@@ -181,6 +212,6 @@ def install(home: Path, platform: str, *, target_dir: Path | None = None, remote
 def load_instructions(platform: str, path: Path) -> str:
     return {
         "macos": f"launchctl bootstrap gui/$(id -u) {path}   # stop: launchctl bootout gui/$(id -u) {path}",
-        "linux": "systemctl --user daemon-reload && systemctl --user enable --now greg-body.service",
+        "linux": "systemctl --user daemon-reload && systemctl --user enable --now " + path.name,
         "supervisord": f"supervisord -c <your supervisord.conf including {path}>",
     }[platform]

@@ -132,7 +132,16 @@ class Console:
         return planner.PlannerContext(read_roots=tuple(Path(r) for r in config["read_roots"]),
                                       capabilities=status(self.home)["capabilities"],
                                       workspace=self.layout.workspace, hosted=self._hosted(),
-                                      procedures=self._procedures())
+                                      procedures=self._procedures(), teachings=self._teachings())
+
+    def _teachings(self) -> list:
+        """What the founder has told GREG and not withdrawn (greg/founder_channel.py)."""
+        from greg import founder_channel
+        try:
+            with observe(self.home) as journal:
+                return founder_channel.notes(journal)
+        except FileNotFoundError:
+            return []
 
     def _procedures(self) -> dict:
         """The procedures the founder ratified whose evidence still stands (greg/sop.py runnable): the founder's
@@ -657,6 +666,12 @@ def home_parts(console: Console) -> dict:
                "Every morning tell me which of my pull requests are failing checks and what is stale.'></textarea>"
                "<p><button>Propose a mission</button> <span class=muted>Nothing runs until you review and sign."
                "</span></p></form></section>")
+    objectives = [n for n in console._teachings() if n["type"] == "objective"]
+    if objectives:
+        add("ask", "<section><h2>Objectives you set</h2><p class=muted>Said from your phone or with <code>greg "
+            "notes</code>. Each runs only after you sign its draft here.</p>" + "".join(
+                f"<p>{_e(n['text'])} " + _form(console, "/ask", {"text": n["text"]}, "Draft a mission", cls="secondary")
+                + "</p>" for n in objectives) + "</section>")
     if st["decisions_required"]:
         rows = []
         for r in st["decisions_required"]:

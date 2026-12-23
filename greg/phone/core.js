@@ -5,7 +5,7 @@
 const enc = new TextEncoder();
 
 export const COMMAND_PREFIX = "uniimente-greg-founder-command-v1\n";
-export const DEVICE_KINDS = ["DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP"];
+export const DEVICE_KINDS = ["DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "FOUNDER_NOTE"];
 
 export function hex(bytes) {
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");

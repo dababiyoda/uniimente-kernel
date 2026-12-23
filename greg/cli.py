@@ -235,6 +235,31 @@ def _drop(home: str, kind: str, body: dict, args) -> Path:
     return send_signed(home, key, kind, body, ttl=timedelta(hours=getattr(args, "ttl_hours", 24)))
 
 
+def _notes(home: str, args) -> str:
+    """List, add or act on what the founder told GREG. ``draft`` signs a mission only with the founder key."""
+    from greg import founder_channel, planner
+    from greg.console import Console
+    if args.action == "add":
+        if not args.text:
+            raise BodyError("say what GREG should know: greg notes add \"...\" --type preference --key <key>")
+        return str(_drop(home, "FOUNDER_NOTE", {"type": args.type, "text": args.text,
+                                                **({"revises": args.revises} if args.revises else {}),
+                                                **({"withdrawn": True} if args.withdraw else {})}, args))
+    with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+        standing = founder_channel.notes(journal)
+    if args.action == "list":
+        return json.dumps(standing, indent=1)
+    note = next((n for n in standing if n["note_id"] == args.text and n["type"] == "objective"), None)
+    if note is None:
+        raise BodyError("name a standing objective: greg notes list shows their ids")
+    proposal = planner.propose(note["text"], Console(home).context())
+    if not proposal.get("spec") or not args.key:
+        return json.dumps(proposal, indent=1, default=str)
+    from greg.missions import validate_mission
+    validate_mission(proposal["spec"])
+    return str(_drop(home, "MISSION", proposal["spec"], args))
+
+
 def _grant(home: str, args):
     """The CAPABILITY_GRANT body, each capability bound to the digest of the manifest this body holds for it."""
     from greg import method_grant
@@ -625,7 +650,7 @@ def main(argv=None) -> int:
     gv.add_argument("--ttl-hours", type=int, default=24)
 
     for name in ("mission", "decide", "critique", "pause", "resume", "stop", "attach", "detach", "lifecycle",
-                 "accept", "realize"):
+                 "accept", "realize", "notes"):
         q = sub.add_parser(name)
         q.add_argument("--key")
         q.add_argument("--no-passphrase", action="store_true")
@@ -647,6 +672,7 @@ def main(argv=None) -> int:
             q.add_argument("--wmi", help="venture-assessment: WealthMachineIntelligence checkout")
             q.add_argument("--manifest", help="venture-assessment: RailScout signal manifest (JSON)")
             q.add_argument("--source-root", help="venture-assessment: directory holding the manifest's sources")
+            q.add_argument("--packets", help="pilot-decision: folder of evidence packets (inside a read root)")
             q.add_argument("--daleobanks", help="organ-exchange: DALEOBANKS checkout")
             q.add_argument("--signal", help="organ-exchange: signal JSON file ({text, topic, ...}) inside a read root")
             q.add_argument("--standing", action="store_true",
@@ -679,6 +705,11 @@ def main(argv=None) -> int:
             q.add_argument("event_id"); q.add_argument("--text", default="accepted after morning review")
         if name == "decide":
             q.add_argument("request_id"); q.add_argument("answer"); q.add_argument("--reason", default="")
+        if name == "notes":    # what you told GREG; a note authorizes nothing (greg/founder_channel.py)
+            q.add_argument("action", choices=["list", "add", "draft"], nargs="?", default="list")
+            q.add_argument("text", nargs="?", help="add: what you want GREG to know; draft: an objective's note id")
+            q.add_argument("--type", choices=["objective", "preference", "principle"], default="preference")
+            q.add_argument("--revises", metavar="NOTE_ID"); q.add_argument("--withdraw", action="store_true")
         if name == "critique":
             q.add_argument("event_id"); q.add_argument("--verdict", required=True)
             q.add_argument("--evidence-type", required=True); q.add_argument("--text", required=True)
@@ -715,7 +746,7 @@ def main(argv=None) -> int:
     d = sub.add_parser("device", help="delegate a narrow, expiring key to a phone (founder-signed)")
     ds = d.add_subparsers(dest="device_cmd", required=True)
     de = ds.add_parser("enroll"); de.add_argument("--pubkey", required=True); de.add_argument("--label", required=True)
-    de.add_argument("--kinds", default="DECISION,CRITIQUE,BODY_PAUSE,BODY_RESUME,BODY_STOP")
+    de.add_argument("--kinds", default="DECISION,CRITIQUE,BODY_PAUSE,BODY_RESUME,BODY_STOP,FOUNDER_NOTE")
     de.add_argument("--days", type=int, default=30)
     dr = ds.add_parser("revoke"); dr.add_argument("device_key_id")
     dr.add_argument("--suspected-compromise", action="store_true",
@@ -778,6 +809,12 @@ def main(argv=None) -> int:
                                        "its next tick as data, never as a command")
     it.add_argument("--source", required=True); it.add_argument("--channel", required=True)
     it.add_argument("--file", help="read the content from this file instead of stdin")
+    gd = sub.add_parser("guard", help="the stop guard: a separate process without whose lease the body acts on nothing")
+    gds = gd.add_subparsers(dest="guard_cmd", required=True)
+    gdi = gds.add_parser("init", help="give this body a guard (local, once); restart the body afterwards")
+    gdi.add_argument("--directory", help="outside the body home (default: <home>.guard)")
+    gds.add_parser("run", help="watch, lease, enforce STOP and confirm it")
+    gds.add_parser("status", help="whether a STOP stands and whether it is confirmed")
     st = sub.add_parser("start", help="clear a persisted stop (local physical authority)")
     st.add_argument("--local", action="store_true", required=True)
     bks = sub.add_parser("black-start", help="read-only recovery core over a COPY of a body home: verifies the "
@@ -790,6 +827,8 @@ def main(argv=None) -> int:
                                                                                                   action="store_true")
     sub.add_parser("autonomy", help="read-only: the level each (capability, action class, target pattern, budget band) "
                                     "has earned from the ledger; it grants nothing")
+    sub.add_parser("scorecard", help="read-only: is GREG getting better at its job, and what became of each lesson; "
+                                     "what no record supports reads as unmeasured")
     pp = sub.add_parser("path", help="where GREG stands on its developmental path: active node, gate, exit evidence, horizons")
     pq = pp.add_mutually_exclusive_group()
     pq.add_argument("--node", help="read one node's own measurement (e.g. N6), even past where the path stops")
@@ -944,6 +983,7 @@ def main(argv=None) -> int:
     si = svs.add_parser("install"); si.add_argument("--platform", required=True, choices=["macos", "linux", "supervisord"])
     si.add_argument("--target-dir")
     si.add_argument("--remote", action="store_true", help="the phone channel (greg serve) instead of the body")
+    si.add_argument("--guard", action="store_true", help="the stop guard (greg guard run) instead of the body")
     si.add_argument("--builder", choices=["none", "claude-code", "models"], default="none",
                     help="let the installed body build and repair capabilities (spends only signed build budgets)")
     args = p.parse_args(argv)
@@ -1036,6 +1076,12 @@ def main(argv=None) -> int:
                                                         preauthorize_delivery=args.preauthorize_delivery,
                                                         standing=args.standing,
                                                         cadence_seconds=args.cadence_seconds or 3600)
+                elif args.target == "pilot-decision":
+                    if not args.packets:
+                        raise BodyError("pilot-decision needs --packets")
+                    spec = templates.pilot_decision(packets_dir=args.packets, standing=args.standing,
+                                                    preauthorize_delivery=args.preauthorize_delivery,
+                                                    cadence_seconds=args.cadence_seconds or 3600)
                 elif args.target == "organ-exchange":
                     missing = [f for f in ("daleobanks", "wmi", "signal") if not getattr(args, f)]
                     if missing:
@@ -1176,6 +1222,10 @@ def main(argv=None) -> int:
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 data = metrics.vepmc(journal) if args.cmd == "vepmc" else routing.routing_knowledge(journal)
             print(json.dumps(data, indent=1))
+        elif args.cmd == "scorecard":
+            from greg import scorecard
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                print(json.dumps(scorecard.scorecard(journal, home), indent=1))
         elif args.cmd == "autonomy":
             from greg import autonomy
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
@@ -1339,6 +1389,8 @@ def main(argv=None) -> int:
         elif args.cmd == "decide":
             print(_drop(home, "DECISION", {"request_id": args.request_id, "answer": args.answer,
                                            "reason": args.reason}, args))
+        elif args.cmd == "notes":
+            print(_notes(home, args))
         elif args.cmd == "critique":
             body = {"target_event_id": args.event_id, "verdict": args.verdict,
                     "evidence_type": args.evidence_type, "text": args.text}
@@ -1570,10 +1622,20 @@ def main(argv=None) -> int:
             dropped = drop_intake(home, source=args.source, channel=args.channel, content=content)
             print(json.dumps({"dropped": str(dropped), "authority": "none: data only, read on the body's next tick"},
                              indent=1))
+        elif args.cmd == "guard":
+            from greg import stopguard
+            try:
+                if args.guard_cmd == "run":
+                    return stopguard.Guard(home).run()
+                print(json.dumps(stopguard.init(home, args.directory) if args.guard_cmd == "init"
+                                 else stopguard.view(home), indent=1))
+            except stopguard.GuardError as exc:
+                raise BodyError(str(exc)) from exc
         elif args.cmd == "start":
+            from greg import stopguard
             stop = Layout(home).stop_file
             prior = stop.read_text() if stop.exists() else None
-            stop.unlink(missing_ok=True)
+            stopguard.lift(home)
             restart = ("launchctl kickstart gui/$(id -u)/" + service.LABEL if sys.platform == "darwin"
                        else "systemctl --user start greg-body.service")
             print(json.dumps({"cleared_stop": prior, "next": restart + "  (or start the supervisor unit)"}, indent=1))
@@ -1663,7 +1725,8 @@ def main(argv=None) -> int:
             print(json.dumps(report, indent=1, default=str))
         elif args.cmd == "run":
             if args.clear_stop:
-                Layout(home).stop_file.unlink(missing_ok=True)
+                from greg import stopguard
+                stopguard.lift(home)
             began = time.monotonic()
             stopped = Layout(home).stop_file.exists()        # before anything can fail, and before anything starts
 
@@ -1691,7 +1754,7 @@ def main(argv=None) -> int:
                       file=sys.stderr)
                 return end_stopped()
         elif args.cmd == "service":
-            target = service.install(Path(home), args.platform, remote=args.remote, builder=args.builder,
+            target = service.install(Path(home), args.platform, remote=args.remote, guard=args.guard, builder=args.builder,
                                      target_dir=Path(args.target_dir) if args.target_dir else None)
             print(json.dumps({"written": str(target), "loaded": False,
                               "to_load": service.load_instructions(args.platform, target)}, indent=1))

@@ -19,10 +19,24 @@ from pathlib import Path
 
 from greg import asks
 
-FIELDS = ("mission_id", "kind", "blocker", "why", "reconsider_when", "required_evidence", "required_authority",
+FIELDS = ("mission_id", "kind", "deficiency", "first_response", "blocker", "why", "reconsider_when", "required_evidence", "required_authority",
           "next_move", "since", "source_event")
 NONE = "none required: "
 SIGNER = "your key, or a device key you delegated {kind} to"
+
+
+# What is missing, and what GREG does about it before it asks anyone to build anything. Eight different deficiencies
+# need eight different responses; only two of them can ever end in new software.
+DEFICIENCIES = {
+    "knowledge": "find or observe the missing fact; ask only for what no authorized source holds",
+    "computational_competence": "search attached and library methods, then construct one over a qualified engine",
+    "software": "search what is installed, then what can be adapted or composed; build only what is left",
+    "operational_access": "wait and retry within the signed back-off; ask for access only if the way in is closed",
+    "human_expertise": "a qualified person does it; GREG prepares the materials and checks that the work exists",
+    "authority": "only the founder's signature changes this; no amount of work by GREG does",
+    "resources": "finish what fits the signed budget; ask for more with its expected effect",
+    "infeasible": "nothing to build: the constraints contradict each other or no answer exists; change the objective",
+}
 
 
 class BlockerError(ValueError):
@@ -189,20 +203,61 @@ TYPES = {"decision": _decision, "reconciliation": _reconciliation, "capability":
          "human_work": _human_work, "outage": _outage, "no_strategy": _no_strategy}
 
 
+def deficiency(b: dict, request: dict, *, infeasible: bool = False) -> str:
+    """Which of DEFICIENCIES this blocker is, from the typed facts the engine recorded with it."""
+    kind, ask = b.get("type"), request.get("kind")
+    if infeasible:
+        return "infeasible"
+    if kind == "capability":
+        from greg.genesis import is_cognition_deficit
+        if b.get("attach_candidates") or b.get("capability_id"):
+            return "authority"                      # a verified one exists; it waits for the founder's attach
+        return "computational_competence" if is_cognition_deficit(b.get("function") or "") else "software"
+    if kind in ("human_work", "outage", "reconciliation"):
+        return {"human_work": "human_expertise", "outage": "operational_access", "reconciliation": "knowledge"}[kind]
+    if request.get("resource") == "spend" or ask == "COMPUTE":
+        return "resources"
+    if ask in ("SENSOR_FAILURE", "BODY_AVAILABILITY"):
+        return "operational_access"
+    if ask == "HUMAN_WORK":
+        return "human_expertise"
+    return "knowledge" if ask == "NO_STRATEGY" or kind == "no_strategy" else "authority"
+
+
+def _proved_infeasible(journal, m) -> bool:
+    """The last word on a check this mission is blocked on is a solver's proof that nothing satisfies it."""
+    failing, seen = set(m.blocker.get("failing_checks") or ()), set()
+    for e in reversed(journal.replay("mission.observed")):
+        p = e.payload
+        if p.get("mission_id") != m.mission_id or p.get("check_id") in seen or not p.get("receipt"):
+            continue
+        seen.add(p.get("check_id"))
+        if p.get("passed") or (failing and p.get("check_id") not in failing):
+            continue
+        found = journal.ledger.find(p["receipt"])
+        out = ((found.payload.get("result") or {}).get("output") or {}) if found is not None else {}
+        answer = out.get("output") if isinstance(out.get("output"), dict) else out
+        if answer.get("solver_status") in ("INFEASIBLE", "UNSAT") and out.get("abstention_state", "NONE") == "NONE":
+            return True
+    return False
+
+
 def _unknown(m, b: dict, request: dict, state: str, held: bool) -> dict:
     unknown = f"unknown: blocker type {b.get('type')!r} is not one greg/missions.py resolves ({state})"
     return {"blocker": unknown, "why": _text(b.get("why")) or unknown, "reconsider_when": unknown,
             "required_evidence": unknown, "required_authority": unknown, "next_move": unknown}
 
 
-def typed(m, book, state: str, event, *, holds=(), lifted: str | None = None) -> dict:
+def typed(m, book, state: str, event, *, holds=(), lifted: str | None = None, infeasible: bool = False) -> dict:
     """One open blocker of mission ``m`` (its fold state), typed. ``state`` is the engine's own word on it
     (``_blocker_resolved``); ``event`` the ``mission.blocked`` fact that recorded it. ``holds``: the pauses in force
     over the mission (``active_constraint``'s ``paused_by``: the body's, then the mission's own), each with what
     lifts it. ``lifted``: why the next tick would lift this blocker, given only while a hold keeps that tick away."""
     b = m.blocker
     request = book.requests.get(b.get("request_id")) or {}
+    lack = deficiency(b, request, infeasible=infeasible)
     record = {"mission_id": m.mission_id, "kind": _text(b.get("type")) or "unknown",
+              "deficiency": lack, "first_response": DEFICIENCIES[lack],
               **TYPES.get(b.get("type"), _unknown)(m, b, request, state, bool(holds)),
               "since": event.occurred_at if event is not None else "not recorded: no mission.blocked fact holds it",
               "source_event": event.event_id if event is not None else "not recorded: no mission.blocked fact"}
@@ -284,8 +339,14 @@ def open_blockers(journal, *, home=None, engine=None, mission_id: str | None = N
         if lifted is not None and not holds:
             continue                        # the next tick lifts it
         event = next((e for e in reversed(blocked.get(mid, [])) if e.payload.get("blocker") == m.blocker), None)
-        out.append(typed(m, book, state, event, holds=holds, lifted=lifted))
+        out.append(typed(m, book, state, event, holds=holds, lifted=lifted,
+                         infeasible=(m.blocker.get("type") == "no_strategy" or request_kind(book, m) == "NO_STRATEGY")
+                         and _proved_infeasible(journal, m)))
     return out
+
+
+def request_kind(book, m) -> str | None:
+    return (book.requests.get(m.blocker.get("request_id")) or {}).get("kind")
 
 
 def section(journal, **kw) -> list[dict] | dict:

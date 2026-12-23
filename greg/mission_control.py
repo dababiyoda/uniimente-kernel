@@ -602,8 +602,8 @@ def _goals(console, p, form) -> str:
             + "<p class=muted>Exactly one node is operationally primary: the first whose exit evidence does not hold on this ledger.</p></section>"
             f"<section><h2>Persistent goals</h2>{_table(['Goal'], [[_e(json.dumps(g, default=str)[:300])] for g in p['goals']])}</section>"
             "<section><h2>Blocked goals</h2>" + (_table(
-                ["Mission", "Blocker", "Why", "Reconsidered when", "Evidence needed", "Authority needed", "Next move"],
-                [[_e(b["mission_id"]), _cls(b["kind"]) + " " + _e(b["blocker"])]
+                ["Mission", "What is missing", "Blocker", "Why", "Reconsidered when", "Evidence needed", "Authority needed", "Next move"],
+                [[_e(b["mission_id"]), _e(b["deficiency"].replace("_", " ") + ": " + b["first_response"]), _cls(b["kind"]) + " " + _e(b["blocker"])]
                  + [_e(b[k]) for k in ("why", "reconsider_when", "required_evidence", "required_authority", "next_move")]
                  for b in p["blockers"]]) if isinstance(p["blockers"], list) else
                 f"<p class=warn>{_e(p['blockers']['unavailable'])}: {_e(p['blockers']['error'])}</p>") + "</section>")

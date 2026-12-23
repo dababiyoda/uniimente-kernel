@@ -288,3 +288,23 @@ def test_a_renamed_repository_redirect_on_github_is_followed_with_the_token(monk
     status, data = briefs._https_json("https://api.github.com/repos/a/old/pulls", "ghp_supersecret")
     assert status == 200 and data == [{"number": 1}]
     assert [r["headers"].get("authorization") for r in web.seen] == ["Bearer ghp_supersecret"] * 2
+
+
+def test_a_rerun_check_supersedes_the_failure_it_repeats(monkeypatch):
+    """#361, 2026-12-12: an edited description started a new check suite, the receipt check failed in the
+    first suite and passed in the second, and the brief reported the green pull request as failing."""
+    runs = [{"id": 101, "name": "collaboration-receipt", "app": {"id": 15368}, "status": "completed",
+             "conclusion": "failure"},
+            {"id": 202, "name": "collaboration-receipt", "app": {"id": 15368}, "status": "completed",
+             "conclusion": "success"},
+            {"id": 150, "name": "tests", "app": {"id": 15368}, "status": "completed", "conclusion": "success"},
+            # same name from another app is a different check
+            {"id": 90, "name": "tests", "app": {"id": 7}, "status": "completed", "conclusion": "failure"},
+            # a later failure after a pass is still a failure
+            {"id": 300, "name": "lint", "app": {"id": 15368}, "status": "completed", "conclusion": "success"},
+            {"id": 301, "name": "lint", "app": {"id": 15368}, "status": "completed", "conclusion": "failure"}]
+    monkeypatch.setattr(briefs, "FETCH", lambda url, token: (200, {"total_count": len(runs), "check_runs": runs}))
+    code, tally = briefs._check_run_tally("acme/kernel", "a" * 40, None)
+    assert code == 200
+    assert tally["failing_names"] == ["lint", "tests"]
+    assert (tally["passed"], tally["failing"], tally["pending"]) == (2, 2, 0)

@@ -430,15 +430,16 @@
     "standing_reconciliation": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "consequence_inert"
-      ],
+      "minProperties": 1,
       "properties": {
         "consequence_inert": {
           "const": true
+        },
+        "idempotent_delivery": {
+          "const": true
         }
       },
-      "description": "Founder-signed standing mandate: an interrupted dispatch that the retained facts prove consequence-inert (greg.workers.inert_interruption_proof) is settled with its proof and retried once, at most twice per action. Anything else still asks the founder."
+      "description": "Founder-signed standing mandate: an interrupted dispatch that the retained facts prove consequence-inert (greg.workers.inert_interruption_proof) is settled with its proof and retried once, at most twice per action. idempotent_delivery: an interrupted consequence.propagate is settled as RECONCILED_REDELIVERABLE (what organs applied stays applied; each organ inbox deduplicates by supersession_id) and redelivered, at most twice per action. Anything else still asks the founder."
     },
     "value_per_check_usd": {
       "type": "number",

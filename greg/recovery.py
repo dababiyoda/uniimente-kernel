@@ -83,6 +83,12 @@ def restore_body(store, seed_address: str, home, *, clock=None) -> dict:
         d.mkdir(parents=True, exist_ok=True)
     os.chmod(layout.home, 0o700)
     _private_write(layout.witness_key, secrets.token_bytes(32))
+    guarded = bool(layout.read_config().get("stop_guard"))
+    if guarded:      # the guard stayed on the old machine. Still no lease and no action, until this machine has its own
+        config = layout.read_config()
+        config["stop_guard"]["restored"] = seed_address
+        layout.config.unlink()
+        _private_write(layout.config, json.dumps(config, indent=1).encode())
     with Body(layout.home, clock=clock) as body:
         now = body.clock()
         restore_id = "restore-" + secrets.token_hex(8)
@@ -115,6 +121,8 @@ def restore_body(store, seed_address: str, home, *, clock=None) -> dict:
         body.journal.record("body.paused", {"reason": RESTORE_HOLD, "restore_id": restore_id}, key=[restore_id, "hold"])
     return {**record, "restored_files": files["restored"], "recovery_seconds": round(time.monotonic() - started, 3),
             "needs_from_founder": [
+                *(["`greg guard init` and `greg guard run` on this machine: its stop guard did not travel, and the body "
+                   "acts on nothing until it has one"] if guarded else []),
                 "a founder-key BODY_RESUME issued after the restore (declares the original gone)",
                 "DEVICE_ENROLL again for each device still trusted",
                 "NODE_ENROLL again for each node still trusted",

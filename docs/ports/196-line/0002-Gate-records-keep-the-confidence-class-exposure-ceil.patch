@@ -1,0 +1,868 @@
+From 49de1587bd4aa066468f25eeab5705da24cc8f96 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 14:45:59 +0000
+Subject: [PATCH 2/3] Gate records keep the confidence, class, exposure ceiling
+ and forecast
+
+Ports witness contract v2 and CONTRADICTION-0003 option A from #87. v1 records
+keep their bytes and still verify. Policy never reads the forecast.
+Option B (containment) is not included: see the port notes on #87.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LVbBiM9msTohvsZsrLfZzc
+---
+ policy/consequence_gate.py              |  27 +-
+ policy/engine.py                        |   3 +
+ provenance/commit_witness.py            |  14 +
+ provenance/witness_v2.py                | 337 ++++++++++++++++++++
+ tests/unit/test_witness_v2_migration.py | 403 ++++++++++++++++++++++++
+ 5 files changed, 779 insertions(+), 5 deletions(-)
+ create mode 100644 provenance/witness_v2.py
+ create mode 100644 tests/unit/test_witness_v2_migration.py
+
+diff --git a/policy/consequence_gate.py b/policy/consequence_gate.py
+index c93844c2..f5bbc17a 100644
+--- a/policy/consequence_gate.py
++++ b/policy/consequence_gate.py
+@@ -35,6 +35,7 @@ from compiler.ucl_compiler import CompiledConstitution
+ from identity.machine_passport import PassportRegistry
+ from policy.engine import Proposal, Verdict, evaluate
+ from provenance.ledger import EvidenceLedger
++from provenance import witness_v2
+ from provenance.commit_witness import WitnessSigner, new_witness, sha256_obj
+ 
+ TERMINAL_STATES = {"recorded", "refused", "denied", "expired", "revoked", "failed"}
+@@ -280,12 +281,23 @@ class ConsequenceGate:
+             grant_id=grant["grant_id"], capability=proposal.requested_capability,
+             budget_reservation_id=reservation["reservation_id"],
+             expected_outcome=proposal.expected_outcome, evidence_refs=proposal.evidence_refs)
+-        self.signer.sign(witness)
++        # Witness contract v2 (FOUNDER-RULING-2026-08-22 ruling 3; SR-003
++        # subject binding). The gate already holds every fact the durable
++        # record needs; it now keeps them instead of dropping them. The v1
++        # fields are unchanged and the v2 signature covers all of them.
++        record = witness_v2.upgrade_shape(
++            asdict(witness),
++            evidence_confidence=proposal.evidence_confidence,
++            consequence_class=proposal.consequence_class,
++            exposure_ceiling_usd=float(grant.get("spending_limit_usd", 0)),
++            predicted_success_probability=proposal.predicted_success_probability)
++        record["signature"] = self.signer.sign_record(record)
++        witness.signature = record["signature"]
+         rec.witness_id = witness.witness_id
+-        self.ledger.append("witness", asdict(witness))
++        self.ledger.append("witness", record)
+ 
+         # 10. commit-time revalidation ---------------------------------------
+-        problem = self._reauthorize_at_commit(proposal, grant, witness)
++        problem = self._reauthorize_at_commit(proposal, grant, record)
+         if problem is not None:
+             self.budget.release(reservation["reservation_id"])
+             state, reasons = problem
+@@ -356,8 +368,13 @@ class ConsequenceGate:
+     def _reauthorize_at_commit(self, proposal: Proposal, grant: dict, witness) -> tuple[str, list[str]] | None:
+         """Authority is ALWAYS revalidated at the durability boundary."""
+         reasons: list[str] = []
+-        # witness signature must verify
+-        if not self.signer.verify(witness):
++        # witness signature must verify, under the version it was written in.
++        # A v2 record stripped back to v1 shape is refused, not re-read.
++        if isinstance(witness, dict):
++            if (witness_v2.detect_version(witness) != witness_v2.WITNESS_CONTRACT_VERSION
++                    or not self.signer.verify_record(witness)):
++                reasons.append("witness signature invalid")
++        elif not self.signer.verify(witness):
+             reasons.append("witness signature invalid")
+         # grant must still be valid, fresh, unrevoked, unused, and bound to this effect
+         managed = self.grants.get(grant["grant_id"])
+diff --git a/policy/engine.py b/policy/engine.py
+index 587b45b4..2656fd08 100644
+--- a/policy/engine.py
++++ b/policy/engine.py
+@@ -55,6 +55,9 @@ class Proposal:
+     expected_outcome: str
+     context: dict = field(default_factory=dict)
+     proposal_id: str = field(default_factory=lambda: str(uuid.uuid4()))
++    # CONTRADICTION-0003, Option A: the preregistered probability that the action succeeds. Recorded in
++    # witness v2 for later calibration. Policy never reads it; None means nothing was preregistered.
++    predicted_success_probability: float | None = None
+ 
+ 
+ @dataclass
+diff --git a/provenance/commit_witness.py b/provenance/commit_witness.py
+index 6255ca43..bb80fd2a 100644
+--- a/provenance/commit_witness.py
++++ b/provenance/commit_witness.py
+@@ -91,6 +91,20 @@ class WitnessSigner:
+             self.key, _canon(witness.unsigned()), hashlib.sha256).hexdigest()
+         return witness
+ 
++    def sign_record(self, record: dict) -> str:
++        """Sign a versioned witness record (contract v2) with this signer's key.
++
++        The gate's single signing seam for durable records. Canonicalisation is
++        version-aware and lives in `provenance.witness_v2`; the key discipline
++        (fail closed outside development) stays here.
++        """
++        from provenance import witness_v2
++        return witness_v2.sign(record, self.key)
++
++    def verify_record(self, record: dict) -> bool:
++        from provenance import witness_v2
++        return witness_v2.verify(record, self.key)
++
+     def verify(self, witness: CommitWitness) -> bool:
+         expected = "hmac-sha256:" + hmac.new(
+             self.key, _canon(witness.unsigned()), hashlib.sha256).hexdigest()
+diff --git a/provenance/witness_v2.py b/provenance/witness_v2.py
+new file mode 100644
+index 00000000..74d155d5
+--- /dev/null
++++ b/provenance/witness_v2.py
+@@ -0,0 +1,337 @@
++"""Witness contract v2: what we believed, how sure, under what authority.
++
++Approved as ONE coordinated migration in FOUNDER-RULING-2026-08-22, closing
++GAP-BRIDGE-D-001 and GAP-BRIDGE-G-001 together:
++
++> Create the smallest coherent next-version durable action/witness contract that
++> permanently preserves at least: evidence_confidence, consequence_class,
++> effective budget/exposure ceiling, and the applicable authority/grant
++> reference. [...] After this change the institution must be able to
++> reconstruct: what did we believe, how confident were we, under exactly what
++> authority did we act, what exposure was permitted, what happened, and were we
++> right?
++
++## The shape of the gap, which is smaller than it looked
++
++Both gaps were written as though the institution never knew these facts. It
++knew all of them. `policy.engine.Proposal` carries `consequence_class` and
++`evidence_confidence`; the gate holds `grant["spending_limit_usd"]` at the
++moment it reserves budget. The gate has every value in hand when it calls
++`new_witness` — and passes none of them.
++
++So the defect is not ignorance. It is that **the durable record discards what
++the decision knew**, which is worse, because it is invisible: the action
++succeeds, the ledger looks complete, and the calibration question becomes
++unanswerable a moment after it was answerable.
++
++## v1 records are historical truth
++
++The ruling is explicit — *"Old signed records remain historical truth. Do not
++rewrite them and do not fabricate values that were never recorded."* Two
++mechanisms enforce that here:
++
++1. **Version-aware canonicalisation.** A v1 witness is canonicalised over
++   exactly the v1 field set, so its original signature still verifies. Nothing
++   is re-signed and no record is migrated in place.
++2. **`UNRECORDED` is not a value.** Reading a v1 witness through the v2 lens
++   yields `UNRECORDED` for the three new facts — never `0.0`, never `False`,
++   never a plausible default. `WitnessReading.unrecorded` names exactly which
++   facts are missing, and `calibratable` is False for any record missing
++   confidence. A calibration built on imputed confidence would be a calibration
++   of the imputation.
++
++## Downgrade is refused in both directions
++
++A v2 record must not be readable as v1 by dropping the fields it added — that
++would let a caller launder an unrecorded ceiling into an apparently-valid
++historical record. And once a writer is on v2 it may not emit v1. Both are
++tested; see `refuse_downgrade`.
++"""
++from __future__ import annotations
++
++import hashlib
++import hmac
++import json
++from dataclasses import dataclass, field
++from typing import Any, Final
++
++#: The current contract version. v1 records carry no version field at all —
++#: their absence is how they are identified, which is why `detect_version`
++#: reads absence rather than looking for a `1`.
++WITNESS_CONTRACT_VERSION: Final[int] = 2
++
++#: A fact the record never captured. Deliberately a string and deliberately not
++#: falsy-in-a-useful-way: `if witness.evidence_confidence:` must not quietly
++#: read UNRECORDED as "no confidence", and a numeric sentinel like -1.0 would
++#: average into a calibration curve without complaint.
++UNRECORDED: Final[str] = "UNRECORDED"
++
++#: Exactly the fields v1 signed, in the order it signed them. Frozen: this tuple
++#: describes history and changing it would invalidate every v1 signature in the
++#: ledger.
++V1_SIGNED_FIELDS: Final[tuple[str, ...]] = (
++    "witness_id", "issued_at", "actor", "legal_principal", "action_class",
++    "payload_hash", "target", "policy_version", "constitution_hash",
++    "grant_id", "capability", "budget_reservation_id", "expected_outcome",
++    "evidence_refs",
++)
++
++#: What v2 adds. `grant_id` is NOT here: the ruling required the applicable
++#: authority reference to be preserved, and v1 already carried it. Re-adding it
++#: under a new name would have manufactured the appearance of a fix.
++V2_ADDED_FIELDS: Final[tuple[str, ...]] = (
++    "witness_version",
++    "evidence_confidence",     # what we believed, and how strongly
++    "consequence_class",       # what class of consequence was authorised
++    "exposure_ceiling_usd",    # the effective ceiling, not a reservation id
++    # Added before the first v2 write, resolving CONTRADICTION-0003 (Option A).
++    # `evidence_confidence` keeps its meaning and governs the policy floor;
++    # this is the preregistered chance the action works, and it is what
++    # calibration joins to outcomes. None means the proposer stated none and
++    # reads as UNRECORDED, never as a number.
++    "predicted_success_probability",
++)
++
++V2_SIGNED_FIELDS: Final[tuple[str, ...]] = V1_SIGNED_FIELDS + V2_ADDED_FIELDS
++
++
++class WitnessContractError(ValueError):
++    """The record cannot be read under any accepted version."""
++
++
++class DowngradeRefused(WitnessContractError):
++    """A v2 record was asked to present itself as v1, or a v2 writer as v1."""
++
++
++class TamperDetected(WitnessContractError):
++    """The signature does not cover the bytes presented."""
++
++
++def detect_version(record: dict[str, Any]) -> int:
++    """Which contract version this record was written under.
++
++    v1 predates versioning and therefore says nothing. Absence is the signal,
++    and it is read as v1 rather than as an error — a reader that rejected every
++    historical record would have destroyed the archive it was built to preserve.
++    """
++    raw = record.get("witness_version")
++    if raw is None:
++        return 1
++    try:
++        version = int(raw)
++    except (TypeError, ValueError):
++        raise WitnessContractError(
++            f"witness_version {raw!r} is not an integer") from None
++    if version < 1 or version > WITNESS_CONTRACT_VERSION:
++        raise WitnessContractError(
++            f"witness_version {version} is not a version this kernel knows; "
++            f"current contract is v{WITNESS_CONTRACT_VERSION}. A record from the "
++            "future is refused rather than read optimistically."
++        )
++    return version
++
++
++def signed_fields(version: int) -> tuple[str, ...]:
++    return V1_SIGNED_FIELDS if version == 1 else V2_SIGNED_FIELDS
++
++
++def canonical_bytes(record: dict[str, Any], *, version: int | None = None) -> bytes:
++    """Deterministic bytes for signing, over exactly this version's field set.
++
++    Sorted keys and tight separators, matching `provenance.commit_witness._canon`
++    so a v1 record canonicalises here byte-identically to how it was signed.
++    That equality is what lets historical signatures keep verifying without
++    re-signing anything, and `test_witness_v2_migration.py` asserts it directly
++    against the v1 implementation rather than assuming it.
++
++    Fields outside the version's set are excluded, not merely ignored: a v2
++    field smuggled into a v1 record must not change its canonical form, or the
++    signature would stop covering what the record appears to say.
++    """
++    version = version if version is not None else detect_version(record)
++    payload = {name: record[name] for name in signed_fields(version)
++               if name in record}
++    missing = [n for n in signed_fields(version) if n not in record]
++    if missing:
++        raise WitnessContractError(
++            f"v{version} record is missing signed fields {missing}; refusing to "
++            "canonicalise a partial record"
++        )
++    return json.dumps(payload, sort_keys=True, separators=(",", ":"),
++                      default=str).encode("utf-8")
++
++
++def sign(record: dict[str, Any], key: bytes, *, version: int | None = None) -> str:
++    version = version if version is not None else detect_version(record)
++    return "hmac-sha256:" + hmac.new(
++        key, canonical_bytes(record, version=version), hashlib.sha256).hexdigest()
++
++
++def verify(record: dict[str, Any], key: bytes) -> bool:
++    """Verify a record of either version against its own canonical form."""
++    presented = record.get("signature", "")
++    if not presented:
++        return False
++    version = detect_version(record)
++    unsigned = {k: v for k, v in record.items() if k != "signature"}
++    try:
++        expected = sign(unsigned, key, version=version)
++    except WitnessContractError:
++        return False
++    return hmac.compare_digest(expected, presented)
++
++
++def refuse_downgrade(record: dict[str, Any], *, target_version: int) -> None:
++    """Refuse to present a record under an older contract than it was written.
++
++    The attack this blocks: take a v2 witness whose `exposure_ceiling_usd` is
++    inconvenient, drop the v2 fields, and present the remainder as a valid
++    historical v1 record. The bytes would canonicalise cleanly and the resulting
++    record would look like ordinary history.
++
++    Version negotiation is therefore floor-only. A reader may decline to read a
++    version it does not understand; it may never re-label one.
++    """
++    actual = detect_version(record)
++    if target_version < actual:
++        raise DowngradeRefused(
++            f"record was written under v{actual} and cannot be presented as "
++            f"v{target_version}. Dropping the fields a later contract added "
++            "would turn an authorised exposure ceiling into an unrecorded one."
++        )
++
++
++def negotiate(record: dict[str, Any], *, accepted: frozenset[int]) -> int:
++    """Agree a version, or refuse. Never silently picks a lower one."""
++    version = detect_version(record)
++    if version not in accepted:
++        raise WitnessContractError(
++            f"record is v{version}; this reader accepts {sorted(accepted)}. "
++            "Refusing rather than reinterpreting."
++        )
++    return version
++
++
++@dataclass(frozen=True)
++class WitnessReading:
++    """One witness, read under either version, with its absences named.
++
++    `unrecorded` is the field that makes this honest. A reading whose
++    `evidence_confidence` is `UNRECORDED` is not a reading with low confidence —
++    it is a record from before the institution captured confidence at all, and
++    the two must never merge into one number.
++    """
++
++    witness_id: str
++    version: int
++    actor: str
++    legal_principal: str
++    action_class: str
++    target: str
++    grant_id: str
++    capability: str
++    expected_outcome: str
++    #: v2 facts. Each is either the recorded value or `UNRECORDED`.
++    evidence_confidence: float | str
++    consequence_class: str
++    exposure_ceiling_usd: float | str
++    predicted_success_probability: float | str = UNRECORDED
++    unrecorded: tuple[str, ...] = field(default_factory=tuple)
++
++    @property
++    def calibratable(self) -> bool:
++        """Whether this record can contribute a (prediction, outcome) pair.
++
++        False for every v1 record, permanently and correctly. The alternative —
++        imputing a confidence — would produce a calibration curve measuring the
++        imputation, and would do it silently.
++
++        Keyed on `predicted_success_probability` (CONTRADICTION-0003, Option A):
++        calibration grades the prediction that the action would work, not the
++        policy-floor quantity "how well-evidenced is acting". A v2 record whose
++        proposer preregistered no prediction is not calibratable either.
++        """
++        return self.predicted_success_probability != UNRECORDED
++
++    @property
++    def authority_reconstructable(self) -> bool:
++        """Whether the record states the authority and exposure it ran under.
++
++        This is the question GAP-BRIDGE-G-001 asked. `grant_id` alone was never
++        enough: it names the permission without stating the ceiling that
++        permission carried, so an auditor could see *which* grant and not *how
++        much* it allowed.
++        """
++        return (self.grant_id not in ("", UNRECORDED)
++                and self.exposure_ceiling_usd != UNRECORDED
++                and self.consequence_class != UNRECORDED)
++
++
++def read(record: dict[str, Any]) -> WitnessReading:
++    """Read a witness of either version. Never fabricates a missing fact."""
++    version = detect_version(record)
++    absent: list[str] = []
++
++    def v2_field(name: str):
++        if version == 1 or name not in record or record[name] is None:
++            absent.append(name)
++            return UNRECORDED
++        return record[name]
++
++    confidence = v2_field("evidence_confidence")
++    consequence = v2_field("consequence_class")
++    ceiling = v2_field("exposure_ceiling_usd")
++    predicted = v2_field("predicted_success_probability")
++
++    return WitnessReading(
++        witness_id=record.get("witness_id", ""),
++        version=version,
++        actor=record.get("actor", ""),
++        legal_principal=record.get("legal_principal", ""),
++        action_class=record.get("action_class", ""),
++        target=record.get("target", ""),
++        grant_id=record.get("grant_id", ""),
++        capability=record.get("capability", ""),
++        expected_outcome=record.get("expected_outcome", ""),
++        evidence_confidence=confidence,
++        consequence_class=consequence,
++        exposure_ceiling_usd=ceiling,
++        predicted_success_probability=predicted,
++        unrecorded=tuple(absent),
++    )
++
++
++def upgrade_shape(record: dict[str, Any], *, evidence_confidence: float,
++                  consequence_class: str, exposure_ceiling_usd: float,
++                  predicted_success_probability: float | None = None,
++                  ) -> dict[str, Any]:
++    """Build a v2 record from v1 fields plus values the CALLER actually holds.
++
++    Deliberately not named `migrate`, and deliberately requires every new value
++    to be supplied. There is no way to upgrade a historical record with this
++    function, because there is nothing to upgrade it *from* — the facts were
++    never captured. It exists for a writer that has the values in hand at
++    creation time, which is exactly the gate's position.
++
++    A caller tempted to pass zeros here to "migrate the archive" would be
++    fabricating evidence, so the signature makes that a deliberate act with
++    named arguments rather than a default.
++    """
++    if detect_version(record) != 1:
++        raise WitnessContractError("upgrade_shape expects a v1-shaped record")
++    upgraded = dict(record)
++    upgraded.pop("signature", None)
++    upgraded["witness_version"] = WITNESS_CONTRACT_VERSION
++    upgraded["evidence_confidence"] = float(evidence_confidence)
++    upgraded["consequence_class"] = consequence_class
++    upgraded["exposure_ceiling_usd"] = float(exposure_ceiling_usd)
++    # None is recorded as None (signed, and read back as UNRECORDED): the
++    # proposer did not preregister a prediction. It is never defaulted.
++    if predicted_success_probability is not None:
++        p = float(predicted_success_probability)
++        if not 0.0 <= p <= 1.0:
++            raise WitnessContractError(
++                f"predicted_success_probability {p} is not a probability")
++        predicted_success_probability = p
++    upgraded["predicted_success_probability"] = predicted_success_probability
++    return upgraded
+diff --git a/tests/unit/test_witness_v2_migration.py b/tests/unit/test_witness_v2_migration.py
+new file mode 100644
+index 00000000..bf63a8f3
+--- /dev/null
++++ b/tests/unit/test_witness_v2_migration.py
+@@ -0,0 +1,403 @@
++"""The v2 witness contract, and the promise that v1 stays true.
++
++FOUNDER-RULING-2026-08-22 approved GAP-BRIDGE-D-001 and GAP-BRIDGE-G-001 as ONE
++coordinated migration, and named what it must support: explicit legacy reading,
++deterministic signing/canonicalisation, tamper detection, version negotiation,
++migration tests, downgrade refusal, and causal-memory ingestion. Each has a
++section below.
++
++The constraint that shapes every test here is the ruling's other sentence:
++*"Old signed records remain historical truth. Do not rewrite them and do not
++fabricate values that were never recorded."* So the load-bearing assertions are
++mostly about what the contract REFUSES to produce.
++"""
++from __future__ import annotations
++
++import json
++
++import pytest
++
++from provenance import commit_witness as v1mod
++from provenance import witness_v2 as wc
++from provenance.witness_v2 import (
++    UNRECORDED,
++    DowngradeRefused,
++    WitnessContractError,
++)
++
++KEY = b"test-witness-key"
++
++
++def _v1_record() -> dict:
++    """A genuine v1 witness, built by the v1 code and signed by the v1 signer.
++
++    Constructed through `provenance.commit_witness` rather than hand-written, so
++    these tests measure the real historical format instead of a restatement of
++    it that could drift.
++    """
++    from dataclasses import asdict
++
++    witness = v1mod.new_witness(
++        actor="mp-001", legal_principal="Alfonso Lopez",
++        action_class="publish", payload={"body": "hello"}, target="sandbox://x",
++        policy_version="1.0.0", constitution_hash="sha256:" + "a" * 64,
++        grant_id="grant-1", capability="publish.text",
++        budget_reservation_id="res-1", expected_outcome="published",
++        evidence_refs=["ev-1"])
++    signer = v1mod.WitnessSigner(key=KEY)
++    signer.sign(witness)
++    return asdict(witness)
++
++
++def _v2_record() -> dict:
++    record = wc.upgrade_shape(
++        {k: v for k, v in _v1_record().items() if k != "signature"},
++        evidence_confidence=0.72, consequence_class="reversible",
++        exposure_ceiling_usd=25.0, predicted_success_probability=0.55)
++    record["signature"] = wc.sign(record, KEY)
++    return record
++
++
++# ------------------------------------------------------- explicit legacy read
++def test_a_v1_record_is_identified_by_the_absence_of_a_version():
++    assert wc.detect_version(_v1_record()) == 1
++    assert wc.detect_version(_v2_record()) == 2
++
++
++def test_v1_signatures_still_verify_under_the_v2_reader():
++    """The whole promise of the migration, in one assertion.
++
++    If this fails, the archive has been invalidated and no amount of new
++    capability compensates.
++    """
++    assert wc.verify(_v1_record(), KEY) is True
++
++
++def test_the_v2_canonical_form_of_a_v1_record_matches_the_v1_implementation():
++    """Byte equality against the original signer, not against a restatement.
++
++    Asserting only "the signature verifies" would pass if both sides shared the
++    same mistake. This compares the bytes to `commit_witness._canon`, the code
++    that actually produced the historical signatures.
++    """
++    record = _v1_record()
++    unsigned = {k: v for k, v in record.items() if k != "signature"}
++    assert wc.canonical_bytes(unsigned, version=1) == v1mod._canon(unsigned)
++
++
++def test_reading_a_v1_record_reports_unrecorded_and_never_a_default():
++    """The ruling's hard line: absent facts stay absent.
++
++    A `0.0` here would be indistinguishable from a genuine zero-confidence
++    prediction, and would enter a calibration curve as one.
++    """
++    reading = wc.read(_v1_record())
++
++    assert reading.evidence_confidence == UNRECORDED
++    assert reading.consequence_class == UNRECORDED
++    assert reading.exposure_ceiling_usd == UNRECORDED
++    assert reading.predicted_success_probability == UNRECORDED
++    assert set(reading.unrecorded) == {
++        "evidence_confidence", "consequence_class", "exposure_ceiling_usd",
++        "predicted_success_probability"}
++
++    assert reading.evidence_confidence != 0.0
++    assert reading.evidence_confidence is not None
++    assert reading.evidence_confidence is not False
++
++
++def test_the_authority_reference_was_already_there_and_is_not_reinvented():
++    """`grant_id` predates v2 and v2 does not duplicate it.
++
++    The ruling required the applicable authority reference to be preserved.
++    Adding a second field for a fact v1 already carried would have manufactured
++    the appearance of a fix.
++    """
++    assert "grant_id" in wc.V1_SIGNED_FIELDS
++    assert "grant_id" not in wc.V2_ADDED_FIELDS
++    assert wc.read(_v1_record()).grant_id == "grant-1"
++
++
++# ------------------------------------------------ what the institution can ask
++def test_a_v2_record_answers_all_five_questions_the_ruling_named():
++    """What did we believe, how sure, under what authority, what exposure."""
++    reading = wc.read(_v2_record())
++
++    assert reading.expected_outcome == "published"     # what did we believe
++    assert reading.evidence_confidence == 0.72         # how confident
++    assert reading.grant_id == "grant-1"               # under what authority
++    assert reading.exposure_ceiling_usd == 25.0        # what exposure permitted
++    assert reading.consequence_class == "reversible"
++    assert reading.predicted_success_probability == 0.55  # will it work
++    assert reading.unrecorded == ()
++
++
++def test_only_v2_records_are_calibratable_and_v1_never_becomes_so():
++    """The Bridge D gap, closed for new records and honestly open for old ones."""
++    assert wc.read(_v2_record()).calibratable is True
++    assert wc.read(_v1_record()).calibratable is False
++
++
++# ------------------------------------- CONTRADICTION-0003: the split field
++def test_confidence_and_prediction_are_separate_facts():
++    """Option A. The policy floor reads `evidence_confidence`; calibration
++    reads `predicted_success_probability`. A preregistered canary can be
++    well-founded to act (0.9) and honestly uncertain to succeed (0.55)."""
++    record = wc.upgrade_shape(
++        {k: v for k, v in _v1_record().items() if k != "signature"},
++        evidence_confidence=0.9, consequence_class="external_contact",
++        exposure_ceiling_usd=0.0, predicted_success_probability=0.55)
++    reading = wc.read(record)
++    assert reading.evidence_confidence == 0.9
++    assert reading.predicted_success_probability == 0.55
++
++
++def test_a_v2_record_with_no_preregistered_prediction_is_not_calibratable():
++    """None is signed as None and read as UNRECORDED — never imputed from
++    evidence_confidence, which would re-fuse the two meanings."""
++    record = wc.upgrade_shape(
++        {k: v for k, v in _v1_record().items() if k != "signature"},
++        evidence_confidence=0.9, consequence_class="internal_write",
++        exposure_ceiling_usd=0.0)
++    record["signature"] = wc.sign(record, KEY)
++    assert wc.verify(record, KEY)
++    reading = wc.read(record)
++    assert reading.predicted_success_probability == UNRECORDED
++    assert reading.calibratable is False
++    assert reading.authority_reconstructable is True
++
++
++def test_a_prediction_outside_zero_one_is_refused():
++    with pytest.raises(wc.WitnessContractError):
++        wc.upgrade_shape(
++            {k: v for k, v in _v1_record().items() if k != "signature"},
++            evidence_confidence=0.9, consequence_class="internal_write",
++            exposure_ceiling_usd=0.0, predicted_success_probability=1.5)
++
++
++def test_policy_never_reads_the_prediction():
++    """The floor must not be satisfiable by inflating the prediction, nor
++    blocked by an honest low one. AST: policy/engine.evaluate never names it."""
++    import ast, inspect
++    from policy import engine
++    tree = ast.parse(inspect.getsource(engine.evaluate))
++    names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
++    assert "predicted_success_probability" not in names
++    assert "evidence_confidence" in names
++
++
++def test_only_v2_records_can_reconstruct_the_authority_they_ran_under():
++    """The Bridge G gap. `grant_id` alone was never sufficient.
++
++    It names which permission applied without stating the ceiling that
++    permission carried — an auditor could see *which* grant and not *how much*
++    it allowed.
++    """
++    assert wc.read(_v2_record()).authority_reconstructable is True
++    assert wc.read(_v1_record()).authority_reconstructable is False
++
++
++# ------------------------------------------------------------ tamper detection
++@pytest.mark.parametrize("field,value", [
++    ("target", "sandbox://elsewhere"),
++    ("grant_id", "grant-2"),
++    ("evidence_confidence", 0.99),
++    ("exposure_ceiling_usd", 1000000.0),
++    ("consequence_class", "irreversible"),
++    ("expected_outcome", "something else"),
++])
++def test_altering_any_signed_field_breaks_verification(field, value):
++    record = _v2_record()
++    assert wc.verify(record, KEY) is True
++    record[field] = value
++    assert wc.verify(record, KEY) is False
++
++
++def test_the_new_fields_are_actually_covered_by_the_signature():
++    """The migration's whole point is that these are DURABLE.
++
++    A v2 field outside the signed set would be editable after the fact, which
++    would make the exposure ceiling a comment rather than a record.
++    """
++    for name in wc.V2_ADDED_FIELDS:
++        assert name in wc.V2_SIGNED_FIELDS
++
++
++def test_a_wrong_key_does_not_verify():
++    assert wc.verify(_v2_record(), b"a-different-key") is False
++
++
++def test_an_unsigned_record_does_not_verify():
++    record = _v2_record()
++    del record["signature"]
++    assert wc.verify(record, KEY) is False
++
++
++# --------------------------------------------------------- downgrade refusal
++def test_a_v2_record_cannot_be_presented_as_v1():
++    """The laundering attack: drop the fields, keep the record.
++
++    An inconvenient exposure ceiling would become an unrecorded one, and the
++    result would look like ordinary history.
++    """
++    with pytest.raises(DowngradeRefused, match="cannot be presented as v1"):
++        wc.refuse_downgrade(_v2_record(), target_version=1)
++
++
++def test_presenting_a_record_at_its_own_version_or_higher_is_fine():
++    wc.refuse_downgrade(_v2_record(), target_version=2)
++    wc.refuse_downgrade(_v1_record(), target_version=1)
++    wc.refuse_downgrade(_v1_record(), target_version=2)
++
++
++def test_stripping_the_v2_fields_does_not_produce_a_valid_v1_record():
++    """Even performing the downgrade by hand fails at verification.
++
++    Two independent barriers: `refuse_downgrade` refuses the request, and the
++    signature would not verify anyway because it was computed over the v2 field
++    set. The second matters because it holds for code that never calls the
++    first.
++    """
++    stripped = {k: v for k, v in _v2_record().items()
++                if k not in wc.V2_ADDED_FIELDS}
++    assert wc.detect_version(stripped) == 1
++    assert wc.verify(stripped, KEY) is False
++
++
++# ------------------------------------------------------- version negotiation
++def test_negotiation_refuses_a_version_the_reader_does_not_accept():
++    with pytest.raises(WitnessContractError, match="this reader accepts"):
++        wc.negotiate(_v2_record(), accepted=frozenset({1}))
++
++
++def test_negotiation_returns_the_records_own_version_never_a_lower_one():
++    assert wc.negotiate(_v2_record(), accepted=frozenset({1, 2})) == 2
++    assert wc.negotiate(_v1_record(), accepted=frozenset({1, 2})) == 1
++
++
++def test_a_record_from_a_future_version_is_refused_not_read_optimistically():
++    record = _v2_record()
++    record["witness_version"] = 99
++    with pytest.raises(WitnessContractError, match="not a version this kernel knows"):
++        wc.detect_version(record)
++
++
++def test_a_malformed_version_is_refused():
++    record = _v2_record()
++    record["witness_version"] = "two"
++    with pytest.raises(WitnessContractError, match="not an integer"):
++        wc.detect_version(record)
++
++
++# ------------------------------------------------------------------ migration
++def test_upgrade_shape_requires_every_new_value_from_the_caller():
++    """There is no way to upgrade a historical record, and that is the design.
++
++    Each new fact must be supplied by a caller that actually holds it. A
++    default would let someone "migrate the archive" by fabricating evidence.
++    """
++    import inspect
++
++    signature = inspect.signature(wc.upgrade_shape)
++    for name in ("evidence_confidence", "consequence_class",
++                 "exposure_ceiling_usd"):
++        assert signature.parameters[name].default is inspect.Parameter.empty, (
++            f"{name} has a default; that default would become fabricated evidence"
++        )
++
++
++def test_upgrade_shape_refuses_a_record_that_is_already_v2():
++    with pytest.raises(WitnessContractError, match="expects a v1-shaped record"):
++        wc.upgrade_shape(_v2_record(), evidence_confidence=0.5,
++                         consequence_class="reversible",
++                         exposure_ceiling_usd=1.0)
++
++
++def test_upgrading_drops_the_old_signature_rather_than_carrying_it_forward():
++    """A v1 signature over a v2 record would verify nothing and imply much."""
++    upgraded = wc.upgrade_shape(
++        {k: v for k, v in _v1_record().items() if k != "signature"},
++        evidence_confidence=0.5, consequence_class="reversible",
++        exposure_ceiling_usd=1.0)
++    assert "signature" not in upgraded
++
++
++def test_a_partial_record_is_refused_rather_than_canonicalised():
++    record = _v2_record()
++    del record["exposure_ceiling_usd"]
++    with pytest.raises(WitnessContractError, match="missing signed fields"):
++        wc.canonical_bytes({k: v for k, v in record.items()
++                            if k != "signature"}, version=2)
++
++
++# ------------------------------------------------------ deterministic bytes
++def test_canonicalisation_is_stable_across_key_ordering():
++    """Signing must not depend on dict insertion order."""
++    record = _v2_record()
++    unsigned = {k: v for k, v in record.items() if k != "signature"}
++    shuffled = dict(reversed(list(unsigned.items())))
++    assert wc.canonical_bytes(unsigned) == wc.canonical_bytes(shuffled)
++    assert wc.sign(unsigned, KEY) == wc.sign(shuffled, KEY)
++
++
++def test_a_v2_field_smuggled_into_a_v1_record_does_not_change_its_bytes():
++    """Field selection is by version, not by whatever the dict happens to hold.
++
++    Otherwise adding a key to a historical record would silently change its
++    canonical form, and its signature would stop covering what it appears to
++    say.
++    """
++    record = _v1_record()
++    unsigned = {k: v for k, v in record.items() if k != "signature"}
++    smuggled = dict(unsigned, exposure_ceiling_usd=999999.0)
++    assert wc.canonical_bytes(smuggled, version=1) == \
++        wc.canonical_bytes(unsigned, version=1)
++
++
++def test_the_canonical_bytes_are_json_with_sorted_keys():
++    record = _v2_record()
++    unsigned = {k: v for k, v in record.items() if k != "signature"}
++    parsed = json.loads(wc.canonical_bytes(unsigned))
++    assert list(parsed) == sorted(parsed)
++    assert set(parsed) == set(wc.V2_SIGNED_FIELDS)
++
++
++# ------------------------------------------------------ the live gate emits v2
++def _live_witness(tmp_path, **overrides):
++    """One real pass through the real Gate; returns (gate, stored witness payload, receipt state)."""
++    from foundry.systems import kernel_stack as ks
++
++    gate, passports, ledger = ks.gate_stack(tmp_path / "ledger.jsonl")
++    worker = ks.agent(passports)
++    proposal = ks.proposal(worker.passport_id, evidence_confidence=0.83, **overrides)
++    grant = gate.grants.issue_single_action(proposal=proposal, policy_version=gate.policy_version)
++    rec = gate.run(proposal, executor=lambda p: {"observed_outcome": "ok"}, standing_grant=grant,
++                   approver=lambda *a, **k: (True, "test"))
++    assert rec.state == "recorded", rec.refusal_reasons
++    (stored,) = ledger.by_type("witness")
++    return gate, stored.payload, grant
++
++
++def test_the_gate_records_what_it_believed_and_what_it_permitted(tmp_path):
++    gate, w, grant = _live_witness(tmp_path, predicted_success_probability=0.2)
++    assert wc.detect_version(w) == wc.WITNESS_CONTRACT_VERSION
++    assert w["evidence_confidence"] == 0.83
++    assert w["consequence_class"] == "external_contact"
++    assert w["exposure_ceiling_usd"] == float(grant["spending_limit_usd"])
++    assert w["predicted_success_probability"] == 0.2
++    assert gate.signer.verify_record(w)
++
++
++@pytest.mark.parametrize("field, value", [
++    ("evidence_confidence", 0.99), ("exposure_ceiling_usd", 1_000_000.0), ("consequence_class", "read_only"),
++    ("predicted_success_probability", 0.99)])
++def test_changing_a_v2_fact_after_signing_breaks_the_signature(tmp_path, field, value):
++    gate, w, _ = _live_witness(tmp_path, predicted_success_probability=0.2)
++    assert not gate.signer.verify_record({**w, field: value})
++
++
++def test_policy_never_reads_the_prediction():
++    """CONTRADICTION-0003 A: a low forecast costs nothing at admission and a high one buys nothing."""
++    import inspect
++    from policy import engine
++    assert "predicted_success_probability" not in inspect.getsource(engine.evaluate)

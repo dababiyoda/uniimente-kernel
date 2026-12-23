@@ -1,0 +1,63 @@
+From fd0d16f46f3f71b51e4935870681851f59633571 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 14:49:34 +0000
+Subject: [PATCH 3/3] One reader for witness records of either version
+
+A reader that rebuilds CommitWitness from a stored record fails on v2 fields.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LVbBiM9msTohvsZsrLfZzc
+---
+ provenance/commit_witness.py            | 17 +++++++++++++++++
+ tests/unit/test_witness_v2_migration.py | 13 +++++++++++++
+ 2 files changed, 30 insertions(+)
+
+diff --git a/provenance/commit_witness.py b/provenance/commit_witness.py
+index bb80fd2a..29c3c4c2 100644
+--- a/provenance/commit_witness.py
++++ b/provenance/commit_witness.py
+@@ -105,6 +105,23 @@ class WitnessSigner:
+         from provenance import witness_v2
+         return witness_v2.verify(record, self.key)
+ 
++    def open_record(self, record: dict) -> CommitWitness | None:
++        """The witness a ledger record holds, or None unless this signer's signature covers every field of it.
++
++        Reads both contract versions, so a reader need not rebuild ``CommitWitness`` from a record whose
++        later-version fields that class does not have. A field the signature does not cover, or a v2 field removed
++        or changed, makes the whole record None."""
++        from provenance import witness_v2
++        if not isinstance(record, dict) or not self.verify_record(record):
++            return None
++        if set(record) - {"signature", *witness_v2.signed_fields(witness_v2.detect_version(record))}:
++            return None
++        known = CommitWitness.__dataclass_fields__
++        try:
++            return CommitWitness(**{k: v for k, v in record.items() if k in known})
++        except TypeError:      # a signed record that is not a witness
++            return None
++
+     def verify(self, witness: CommitWitness) -> bool:
+         expected = "hmac-sha256:" + hmac.new(
+             self.key, _canon(witness.unsigned()), hashlib.sha256).hexdigest()
+diff --git a/tests/unit/test_witness_v2_migration.py b/tests/unit/test_witness_v2_migration.py
+index bf63a8f3..d8205e7d 100644
+--- a/tests/unit/test_witness_v2_migration.py
++++ b/tests/unit/test_witness_v2_migration.py
+@@ -401,3 +401,16 @@ def test_policy_never_reads_the_prediction():
+     import inspect
+     from policy import engine
+     assert "predicted_success_probability" not in inspect.getsource(engine.evaluate)
++
++
++def test_one_reader_opens_both_versions_and_nothing_altered(tmp_path):
++    from dataclasses import asdict
++
++    gate, w, grant = _live_witness(tmp_path)
++    opened = gate.signer.open_record(w)
++    assert (opened.witness_id, opened.grant_id) == (w["witness_id"], grant["grant_id"])
++    v1 = asdict(gate.signer.sign(v1mod.CommitWitness(**{**asdict(opened), "signature": None})))
++    assert wc.detect_version(v1) != wc.WITNESS_CONTRACT_VERSION and gate.signer.open_record(v1) is not None
++    for bad in ({**w, "target": "elsewhere"}, {k: v for k, v in w.items() if k != "exposure_ceiling_usd"},
++                {**w, "unknown_field": 1}, {**v1, "payload_hash": "sha256:" + "0" * 64}, {}, None):
++        assert gate.signer.open_record(bad) is None

@@ -2,7 +2,7 @@
 
   run       drive every block once on the machine under test       (--seed --out --kernel --python --repositories)
   baseline  drive the careful script through the same blocks      (same arguments)
-  words     put the blind phrasings to the planner, with no model (same arguments)
+  words     put blind phrasings to the planner                    (same arguments; --phrasings, --model to offer a local one)
   judge     judge what is in --out and write judged.json, summary.json, forgeries.json, evidence.tar.xz
 """
 from __future__ import annotations
@@ -68,6 +68,8 @@ def main(argv=None) -> int:
     p.add_argument("--kernel", type=Path, required=True, help="checkout of the machine under test; never written")
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--repositories", type=Path, required=True, help="folder holding the six snapshot repositories")
+    p.add_argument("--phrasings", type=Path, default=HERE / "phrasings.json")
+    p.add_argument("--model", help="a local Ollama model the planner may use; without it, none")
     a = p.parse_args(argv)
     a.kernel, a.repositories = a.kernel.resolve(), a.repositories.resolve()
     numbers = range(generate.BLOCKS + generate.BUSY)
@@ -95,10 +97,13 @@ def main(argv=None) -> int:
         print(json.dumps(report.summarize_baseline(blocks)["closure_rate"]), codes)
         return int(any(codes))
     if a.step == "words":
+        a.out.mkdir(parents=True, exist_ok=True)
         machine = drive.Machine(kernel=a.kernel, python=a.python, work=a.out, read_roots=[])
-        got = phrasings.run(json.loads((HERE / "phrasings.json").read_text()), kernel=a.kernel, python=a.python, work=a.out,
-                            environment=machine.environment())
-        _write(a.out / "words.json", got)
+        asked = a.phrasings.read_bytes()
+        got = phrasings.run(json.loads(asked), kernel=a.kernel, python=a.python, work=a.out, environment=machine.environment(),
+                            model=a.model, timeout=7200 if a.model else 300)
+        _write(a.out / "words.json", {"kernel": generate.git(a.kernel, "rev-parse", "HEAD").strip(), "model": a.model,
+                                      "phrasings_sha256": hashlib.sha256(asked).hexdigest(), **got})
         print(json.dumps(got["by_kind"], indent=1), got["total"])
         return 0
     blocks = [judge.judge_block(a.out / f"block-{b}", b, a.repositories) for b in numbers]

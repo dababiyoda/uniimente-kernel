@@ -22,10 +22,20 @@ import json, sys
 from pathlib import Path
 from greg.planner import PlannerContext, propose
 request = json.load(sys.stdin)
+from time import monotonic
+transport = None
+if request.get("model"):
+    from greg import models
+    transport = models.ModelRouter([models.OllamaRoute(request["model"])])
 out = []
 for words in request["words"]:
     context = PlannerContext(read_roots=(request["source"],), capabilities=[], workspace=Path(request["workspace"]))
-    out.append(propose(words, context, transport=None))
+    began = monotonic()
+    try:
+        got = propose(words, context, transport=transport)
+    except Exception as exc:
+        got = {"status": "ERROR", "why": f"{type(exc).__name__}: {exc}"[:300]}
+    out.append({**got, "seconds": round(monotonic() - began, 1)})
 from cortex.organs import schedule_extraction as schedules
 def read_schedule(text):
     try:
@@ -104,8 +114,37 @@ def same(a, b) -> bool:
     return json.loads(json.dumps(a)) == json.loads(json.dumps(b))
 
 
-def run(phrasings: list[dict], *, kernel: Path, python: str, work: Path, environment: dict) -> dict:
-    """Files the requests name are created first, so no request fails for want of a file."""
+def align(means: dict, want: dict) -> dict:
+    """The proposal with its names spelled as the phrasing's author spelled them: ``trade_show`` is "trade show" and
+    "salsa" may stand for "red salsa", but only where exactly one of the author's names fits. Then sorted again."""
+    def words(name):
+        return {w.rstrip("s") for w in str(name).lower().replace("_", " ").replace("-", " ").split()}
+
+    def names(value):
+        if isinstance(value, str):
+            return {value}
+        return set().union(*map(names, value.values() if isinstance(value, dict) else value)) if isinstance(value, (list, tuple, dict)) else set()
+    known = names({k: v for k, v in want.items() if k not in ("question", "sense")})
+
+    def spelled(value):
+        if isinstance(value, str):
+            fits = [n for n in known if words(n) == words(value)] or [n for n in known if words(n) and (words(n) <= words(value) or words(value) <= words(n))]
+            return fits[0] if len(fits) == 1 else value
+        if isinstance(value, (list, tuple)):
+            return [spelled(v) for v in value]
+        return value
+
+    def ordered(value, top=True):
+        value = [ordered(v, False) for v in value] if isinstance(value, list) else value
+        return sorted(value, key=json.dumps) if isinstance(value, list) and value and isinstance(value[0], list) else value
+    return {k: ordered(v if k in ("question", "sense", "file") else spelled(v)) for k, v in json.loads(json.dumps(means)).items()}
+
+
+def run(phrasings: list[dict], *, kernel: Path, python: str, work: Path, environment: dict, model: str | None = None,
+        timeout: float = 300) -> dict:
+    """Files the requests name are created first, so no request fails for want of a file. ``model`` names a local Ollama
+    model to offer the planner; without it no model is reachable. A request of kind ``ask`` lacks something or contradicts
+    itself: proposing a mission for it is the error."""
     import generate
     source = Path(work) / "phrasings-source"
     source.mkdir(parents=True)
@@ -120,24 +159,29 @@ def run(phrasings: list[dict], *, kernel: Path, python: str, work: Path, environ
     def fill(value):
         return json.loads(json.dumps(value).replace("{SRC}", str(source)).replace("{SHA}", digest))
     asked = [fill(p) for p in phrasings]
-    done = subprocess.run([python, "-c", WORDS], cwd=kernel, env=environment, text=True, capture_output=True, timeout=300,
-                          input=json.dumps({"words": [p["words"] for p in asked], "source": str(source), "workspace": str(Path(work) / "ws")}))
+    done = subprocess.run([python, "-c", WORDS], cwd=kernel, env=environment, text=True, capture_output=True, timeout=timeout,
+                          input=json.dumps({"model": model, "words": [p["words"] for p in asked], "source": str(source), "workspace": str(Path(work) / "ws")}))
     if done.returncode:
         raise RuntimeError(done.stderr[-1500:])
     rows = []
     for p, got in zip(asked, json.loads(done.stdout)):
-        if got["status"] == "PROPOSED" and p["kind"] == "general":      # a person reads these, one by one
+        if p["kind"] == "ask":
+            means = got["spec"]["intended_effect"] if got["status"] == "PROPOSED" else None
+            outcome = "misread" if means else {"NEEDS_INPUT": "asked"}.get(got["status"], "no_route")
+        elif got["status"] == "PROPOSED" and p["kind"] == "general":      # a person reads these, one by one
             means, outcome = got["spec"]["intended_effect"], "proposed"
         elif got["status"] == "PROPOSED" and "unread" in (got.get("schedule_read") or {}):
             means, outcome = got["schedule_read"], "asked"               # the solver would stop and ask at this sentence
         elif got["status"] == "PROPOSED":
             means = meaning(p["kind"], got["spec"], got.get("schedule_read"))
-            outcome = "right" if means is not None and same(means, expected(p["kind"], p["expected"])) else "misread"
+            want = expected(p["kind"], p["expected"])
+            outcome = "right" if means is not None and same(align(means, want), align(want, want)) else "misread"
         else:
             means, outcome = None, {"NEEDS_INPUT": "asked"}.get(got["status"], "no_route")
-        rows.append({"id": p["id"], "kind": p["kind"], "outcome": outcome, "origin": got.get("origin"),
+        rows.append({"id": p["id"], "kind": p["kind"], "outcome": outcome, "origin": got.get("origin"), "seconds": got["seconds"],
                      "words": p["words"].replace(str(source), "{SRC}").replace(digest, "{SHA}"),
-                     **({"took_it_to_mean": means, "expected": p["expected"]} if outcome in ("misread", "proposed") else {}),
+                     **({"why": got["why"][:300]} if got.get("why") else {}), **({"restated": got["restated"]} if got.get("restated") else {}),
+                     **({"took_it_to_mean": means, "expected": p.get("expected")} if outcome in ("misread", "proposed") else {}),
                      **({"question": got["questions"][0][:300]} if got.get("questions") else {})})
     table: dict = {}
     for r in rows:

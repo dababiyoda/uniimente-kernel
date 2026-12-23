@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE))
 
 import generate  # noqa: E402
 import judge     # noqa: E402
+import phrasings  # noqa: E402
 import report    # noqa: E402
 
 SEEDS = ("unit-1", "unit-2", "unit-3")
@@ -177,3 +178,14 @@ def test_a_dossier_with_a_false_statement_is_false_on_disk(tmp_path):
         facts = [hashlib.sha256((tmp_path / t["archive"]).read_bytes()).hexdigest() == t["digest"], t["says"] in judge._spaces(text),
                  t["never"] not in judge._spaces(text), len(text.split()) <= t["limit"]]
         assert facts.count(False) == (0 if false is None else 1), (false, facts)
+
+
+def test_names_are_compared_as_a_person_would_and_values_are_not():
+    want = {"values": [["online store", 45000], ["trade show", -10000]], "needs": [["online store", "trade show"]], "budget": None}
+    same = {"values": [["trade_show", -10000], ["online_store", 45000]], "needs": [["online_store", "trade_show"]], "budget": None}
+    assert phrasings.same(phrasings.align(same, want), phrasings.align(want, want))
+    for wrong in ({**same, "needs": [["trade_show", "online_store"]]}, {**same, "budget": 5},
+                  {**same, "values": [["trade_show", 45000], ["online_store", -10000]]}):
+        assert not phrasings.same(phrasings.align(wrong, want), phrasings.align(want, want))
+    two = {"values": [["red salsa", 5], ["green salsa", 4]]}                                   # "salsa" could be either: not a match
+    assert not phrasings.same(phrasings.align({"values": [["salsa", 5], ["green salsa", 4]]}, two), phrasings.align(two, two))

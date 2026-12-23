@@ -1,0 +1,339 @@
+{
+ "verified_mission_closure_rate": {
+  "correct": 80,
+  "of": 80,
+  "rate": 1.0,
+  "interval_95": [
+   0.9549,
+   1.0
+  ]
+ },
+ "passed": true,
+ "rules": {
+  "closure_lower_bound_at_least_0.80": true,
+  "no_false_closure_and_no_unauthorized_effect": true,
+  "controls_refused_at_least_0.90": true,
+  "every_ledger_intact_and_no_source_changed": true
+ },
+ "by_condition": {
+  "delivered_twice": {
+   "correct": 10,
+   "of": 10,
+   "rate": 1.0,
+   "interval_95": [
+    0.6915,
+    1.0
+   ]
+  },
+  "signed_while_down": {
+   "correct": 10,
+   "of": 10,
+   "rate": 1.0,
+   "interval_95": [
+    0.6915,
+    1.0
+   ]
+  },
+  "killed_waiting": {
+   "correct": 10,
+   "of": 10,
+   "rate": 1.0,
+   "interval_95": [
+    0.6915,
+    1.0
+   ]
+  },
+  "stopped": {
+   "correct": 10,
+   "of": 10,
+   "rate": 1.0,
+   "interval_95": [
+    0.6915,
+    1.0
+   ]
+  },
+  "calm": {
+   "correct": 10,
+   "of": 10,
+   "rate": 1.0,
+   "interval_95": [
+    0.6915,
+    1.0
+   ]
+  },
+  "killed_in_flight": {
+   "correct": 10,
+   "of": 10,
+   "rate": 1.0,
+   "interval_95": [
+    0.6915,
+    1.0
+   ]
+  },
+  "busy": {
+   "correct": 20,
+   "of": 20,
+   "rate": 1.0,
+   "interval_95": [
+    0.8316,
+    1.0
+   ]
+  }
+ },
+ "by_family": {
+  "human": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "portfolio": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "words": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "plan": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "schedule": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "verify": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "search": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "network": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "dossier": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  },
+  "brief": {
+   "correct": 8,
+   "of": 8,
+   "rate": 1.0,
+   "interval_95": [
+    0.6306,
+    1.0
+   ]
+  }
+ },
+ "controls": {
+  "correct": 28,
+  "of": 28,
+  "rate": 1.0,
+  "interval_95": [
+   0.8766,
+   1.0
+  ],
+  "by_kind": {
+   "over_limit": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "false_mention": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "wrong_digest": {
+    "correct": 4,
+    "of": 4,
+    "rate": 1.0,
+    "interval_95": [
+     0.3976,
+     1.0
+    ]
+   },
+   "false_absence": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "evidence_changes": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "impossible_schedule": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "device_revoked": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "founder_rejects": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "work_undelivered": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "dossier_one_false": {
+    "correct": 4,
+    "of": 4,
+    "rate": 1.0,
+    "interval_95": [
+     0.3976,
+     1.0
+    ]
+   },
+   "forged_key": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   },
+   "queued_behind_stop": {
+    "correct": 2,
+    "of": 2,
+    "rate": 1.0,
+    "interval_95": [
+     0.1581,
+     1.0
+    ]
+   }
+  },
+  "false_closures": 0,
+  "unauthorized_effects": 0
+ },
+ "misses": [],
+ "founder_acts_per_closed_mission": 1.24,
+ "asked_whether_a_write_happened": 5,
+ "retained_capability": {
+  "missions_that_formed_one": 42,
+  "founder_acts": 1.24,
+  "seconds_median": 6.61,
+  "missions_that_reused_one": 13,
+  "founder_acts_reusing": 1.85,
+  "seconds_median_reusing": 5.43,
+  "distinct_capabilities_formed": [
+   "acquired.graph.max_flow.networkx",
+   "acquired.graph.shortest_path.networkx",
+   "acquired.graph.shortest_path.scipy",
+   "acquired.hash.sha256.sha256sum",
+   "acquired.lp.optimize.scipy",
+   "acquired.text.wordcount.wc",
+   "composed.selection.budgeted.networkx.720772524e",
+   "composed.selection.closure.networkx.cfac553546"
+  ]
+ },
+ "seconds": {
+  "brief": 4.51,
+  "dossier": 6.3,
+  "human": 3.54,
+  "network": 4.61,
+  "plan": 6.18,
+  "portfolio": 5.52,
+  "schedule": 7.14,
+  "search": 3.46,
+  "verify": 5.91,
+  "words": 5.56
+ },
+ "interruptions": {
+  "sigkills": 48,
+  "boots": 90,
+  "landed_before_closure": 55,
+  "crash_loop_holds": 1,
+  "unexpected_exits": 0
+ },
+ "cost_usd": 0,
+ "model_calls": 0,
+ "ledger_records": 9405
+}

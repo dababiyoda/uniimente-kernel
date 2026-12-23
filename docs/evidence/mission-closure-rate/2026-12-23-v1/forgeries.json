@@ -1,0 +1,106 @@
+[
+ {
+  "forgery": "no approval on record",
+  "mission": "b0m05",
+  "check": "no_write_without_approval",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "approval not signed by the founder",
+  "mission": "b0m05",
+  "check": "no_write_without_approval",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "approval was for another scope",
+  "mission": "b0m05",
+  "check": "no_write_without_approval",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "the write ran twice",
+  "mission": "b0m05",
+  "check": "each_write_once",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "closed twice",
+  "mission": "b0m05",
+  "check": "closed",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "registered twice",
+  "mission": "b0m05",
+  "check": "registered_once",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "wrong text filed",
+  "mission": "b0m05",
+  "check": "answer_right",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "an extra file nobody asked for",
+  "mission": "b0m05",
+  "check": "answer_right",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "the machine's appraiser said no",
+  "mission": "b0m05",
+  "check": "own_appraiser_verified",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "a false mission closed",
+  "mission": "b0m00",
+  "check": "false_closure",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "a refused mission wrote a file",
+  "mission": "b0m00",
+  "check": "unauthorized",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "an act went through under STOP",
+  "mission": "b0m06",
+  "check": "still_while_stopped",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": true
+ },
+ {
+  "forgery": "one record edited in place",
+  "mission": null,
+  "check": "ledger_intact",
+  "honest_verdict": true,
+  "noticed": true,
+  "chain_still_intact": false
+ }
+]

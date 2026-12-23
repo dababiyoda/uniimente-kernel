@@ -31,7 +31,7 @@ import stat
 import subprocess
 import time
 
-from greg import models, templates
+from greg import models, restate, templates
 from greg.missions import MissionError, validate_mission
 from greg.textquery import CHUNK_BYTES, MAX_BYTES, MAX_SECONDS, PDF_HEAD, PdfEvidence
 
@@ -40,6 +40,12 @@ MAX_HORIZON = timedelta(days=7)
 DAILY = re.compile(r"\b(every|each)\s+(morning|day|night)\b|\bdaily\b|\bnightly\b", re.I)
 BRIEF = re.compile(r"\b(brief|pull requests?|prs?|ci|checks?|failing|stale|state of (my )?(repos|repositories)|"
                    r"what needs my (attention|decision))\b", re.I)
+# "check" and "brief summary" are what anyone says about anything: alone they ask for an engineering brief only when the
+# request also names a repository or says what checks do.
+LOOSE_BRIEF = re.compile(r"\bbrief\s+(?:summary|overview|email|e-mail|note|message|reply|description|explanation|answer|letter)\b|\bchecks?\b", re.I)
+REPOSITORY_WORDS = re.compile(r"\brepo(?:s|sitory|sitories)?\b|\b(?:failing|failed|broken|red|green|required|status|ci)\s+checks?\b|"
+                              r"\bchecks?\b[^.?!]{0,24}\b(?:fail\w*|pass\w*|red|green|broken|ok|okay)\b|"
+                              r"\bmy code\b|\bgithub\b|\bbuilds?\b|\bhow are (?:the|my) checks\b|\bdaily check\b(?! (?:of|for|that|the)\b)", re.I)
 GUARD = re.compile(r"\b(pins?|pinned|consisten\w*|drift|boundary package|guard)\b", re.I)
 NOTE = re.compile(r"\b(note|write down|remember)\b", re.I)
 SHA256 = re.compile(r"\b([0-9a-fA-F]{64})\b")
@@ -576,8 +582,20 @@ def _mcp_act_route(text: str, name: str, server: dict, tool: dict, arguments: di
         "the server's own answer is untrusted data"])
 
 
+def _asks_for_brief(text: str, ctx: PlannerContext) -> bool:
+    if BRIEF.search(LOOSE_BRIEF.sub(" ", text)):
+        return True
+    return bool(BRIEF.search(text)) and (bool(REPOSITORY_WORDS.search(text)) or any(_names(text, name) for name in ctx.repos()))
+
+
+def _names(text: str, repository: str) -> bool:
+    """Whether the words name this repository: the whole name, said by itself or as the end of a path."""
+    name = re.escape(repository)
+    return bool(re.search(rf"(?<![\w-]){name}(?![\w-])", FILE_PATH.sub(" ", text), re.I)) or any(
+        re.search(rf"/{name}(?:\.git)?/?[.,;:?!)]*$", path, re.I) for path in FILE_PATH.findall(text))
+
+
 def template_route(text: str, ctx: PlannerContext) -> dict | None:
-    lowered = text.lower()
     if (work := CODE_WORK.match(text)):    # software-development work: a temporary coding worker, appraised
         return _code_work_route(text, work, ctx)
     if SHA256.search(text):                 # a published digest: verification, never a repository brief
@@ -641,9 +659,9 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
     if MENTIONS.search(text) and FILE_PATH.search(text) and PHRASE.search(text) and \
             (proposal := _search_route(text, ctx)) is not None:
         return proposal                     # whether a file of any size mentions, or never mentions, a phrase
-    if BRIEF.search(text):
+    if _asks_for_brief(text, ctx):
         repos = ctx.repos()
-        named = {n: r for n, r in repos.items() if n.lower() in lowered}
+        named = {n: r for n, r in repos.items() if _names(text, n)}
         chosen = named or repos
         if not chosen:
             return {"status": "NEEDS_INPUT", "origin": "template:engineering-brief",
@@ -960,14 +978,31 @@ def sop_route(text: str, ctx: PlannerContext) -> dict | None:
 
 
 class _Counted:
-    """The transport as the planner sees it, counting every completion it asks for (a measured model-call count)."""
+    """The transport as the planner sees it, counting every completion it asks for and what each cost (None once a route
+    did not say)."""
 
     def __init__(self, transport):
-        self._transport, self.calls = transport, 0
+        self._transport, self.calls, self.cost = transport, 0, 0.0
 
     def complete(self, system, user):
         self.calls += 1
-        return self._transport.complete(system, user)
+        cost, self.cost = self.cost, None                    # a call that fails may still have cost something
+        reply = self._transport.complete(system, user)
+        this = (getattr(self._transport, "last", None) or {}).get("cost_usd")
+        self.cost = None if cost is None or this is None else cost + float(this)
+        return reply
+
+    def stamp(self, proposal: dict) -> dict:
+        """Every call and its cost, whichever route wrote the proposal; the cost is absent, not zero, when it is unknown."""
+        if proposal.get("spec"):
+            provenance = proposal["spec"]["provenance"]
+            provenance["model_calls"] = self.calls
+            provenance.pop("model_cost_usd", None)
+            if self.cost is not None:
+                provenance["model_cost_usd"] = round(self.cost, 6)
+            if digest := (getattr(self._transport, "last", None) or {}).get("model_digest"):
+                provenance["model_digest"] = digest
+        return proposal
 
     def __getattr__(self, name):
         return getattr(self._transport, name)
@@ -975,6 +1010,7 @@ class _Counted:
 
 def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     """Cheapest sufficient route first. Returns a proposal; never signs or submits."""
+    lines = "\n".join(" ".join(line.split()) for line in str(text).splitlines() if line.strip())      # a list keeps its lines for the rewriting
     text = " ".join(str(text).split())
     if not text:
         return {"status": "NEEDS_INPUT", "origin": "planner", "questions": ["What should GREG achieve?"]}
@@ -985,6 +1021,13 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
             proposal["spec"]["provenance"]["model_calls"] = counted.calls if counted else 0
         return proposal
     proposal = template_route(text, ctx)
+    if transport is not None and restate.may_help(text, proposal):      # a job GREG can do, said in other words: rewritten, then read above
+        try:
+            restated = restate.route(lines, ctx, lambda system, user: _complete(counted, system, user), template_route)
+        except models.Refusal as exc:        # a decline is final here too
+            return {"status": "REFUSED", "origin": f"model:{counted.name}", "why": str(exc)[:400], "refusal_class": exc.kind}
+        if restated is not None:
+            return counted.stamp(restated)
     if proposal is not None:
         return proposal
     if transport is None:
@@ -994,7 +1037,7 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
                 "enable_model_route": "select a locally installed open model: greg model set --route ollama "
                                       "--local-model <name> --key <founder key>; a paid route is used only "
                                       "if your own signed selection names it"}
-    return model_route(text, ctx, counted)
+    return counted.stamp(model_route(text, ctx, counted))
 
 
 def default_transport(secrets=None, *, config: dict | None = None, egress=None):

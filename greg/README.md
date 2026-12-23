@@ -227,6 +227,19 @@ python -m greg --home ~/.uniimente/greg decide <request_id> approve --key ~/.gre
 python -m greg --home ~/.uniimente/greg stop --local            # OS-level stop always works
 ```
 
+### Ordinary words
+
+`greg/planner.py` reads requests written in a controlled form without any model. When a model route exists and a request
+is not in that form, `greg/restate.py` asks the model to rewrite it into those same sentences: is this file intact or
+short enough, does it say a phrase, the shortest route, the most profitable plan or set of projects, the order of jobs on
+one machine, the state of a repository. The model's text is never trusted. GREG checks it without a model (no number,
+name, file or quoted phrase added or lost, no direction, limit or order of work turned round, nothing said about those
+things passed over), gives it one chance to correct a slip, and then its own parser reads it. What the sentences cannot
+say ("either one", "two hours longer", "by noon", "and email it") and what only the founder can settle come back as a
+question. The proposal shows "GREG read your words as: ...", to be read before signing: these checks look for known ways
+to go wrong, and are no proof that the reading is right. Signing, authority and budgets are unchanged. Each such request costs one
+or two extra model calls on whichever route the founder chose.
+
 ### Optional open-weight local cognition
 
 This uses the **same** `greg.models.ModelRouter` for mission proposals and
@@ -238,7 +251,11 @@ not install software, pull a model, sign into Ollama, enroll a key or spend mone
 Before creating a **new** body, disable Ollama's cloud features (Ollama's
 `~/.ollama/server.json`: `{"disable_ollama_cloud":true}`; restart Ollama).
 Confirm the model appears in `ollama list`, and that the local API is available
-on 127.0.0.1:11434. Choose a model that fits the actual hardware. Run:
+on 127.0.0.1:11434. Choose a model that fits the actual hardware. Ollama opens a
+model with 4,096 tokens of context on most computers. Rewriting ordinary words fits
+in that; drafting a whole mission needs about 7,000, and Ollama refuses it with "the
+prompt is longer than the context length". Start Ollama with
+`OLLAMA_CONTEXT_LENGTH=16384` to allow it. Run:
 
 ```bash
 python -m greg --home ~/.uniimente/greg init --read-root ~/src --deliver-root ~/GREG \

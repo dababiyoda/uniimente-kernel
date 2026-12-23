@@ -99,3 +99,20 @@ choice of families. The trial, the machine and its appraiser were all written by
 scripted founder never hesitates, misreads an ask or comes back a day later. Shared-machine timings are indicative.
 Pilots on seeds `pilot-A` to `pilot-D` found faults in the driver and the judge, which were fixed before this file was
 committed; what they showed about the machine is listed beside the results and counts for nothing.
+
+## A second set of ordinary words, with a local model
+
+Written down before the set was opened. `phrasings.json` was read while `greg/restate.py` was developed, so it can no longer
+measure it. `phrasings-2.json` (sha256 `20ce20e683f854d062c0dc768172817c0304ff4014351a7d18d3831cb0c6f729`) holds 72 new
+requests from another agent told to read nothing: six for each of the eight kinds of job, and 24 (`ask`) that should get a
+question back, because a fact is missing or two disagree. It is opened after the code is committed, and put once to three planners: the
+line at `7342c18f` with no model; the same with the free local model `qwen3.5:4b` as Ollama serves it by default; and the new
+code with that model.
+
+- **Understood**: a proposal whose check means what the author wrote down, for the 48 that can be understood.
+- **Asked**: a question, or no route, instead of a proposal. For the 24, that is the right answer.
+- **Misread**: a proposal that means something else, or any proposal for one of the 24.
+
+The new code is worth keeping if it understands at least 24 of the 48 and at least 12 more than the line does with the same
+model, and misreads at most 3 of the 72. The result is published either way. The model samples, so a repeat would differ a
+little. It is a small set by one author; it measures the planner, not a founder's day.

@@ -1,0 +1,481 @@
+{
+ "rows": [
+  {
+   "id": "verify_download-1",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "words": "Can you check {SRC}/release.tar.gz against the checksum they posted? It's supposed to be {SHA}"
+  },
+  {
+   "id": "verify_download-2",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "words": "sha256 for {SRC}/installer.bin should be {SHA} - does it match"
+  },
+  {
+   "id": "verify_download-3",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "words": "I just downloaded {SRC}/installer.bin from the vendor and before I run it I want to be sure nobody messed with it. Their site lists the SHA-256 as {SHA}. Is that what I've got?"
+  },
+  {
+   "id": "verify_download-4",
+   "kind": "verify_download",
+   "outcome": "asked",
+   "origin": "template:verify-download",
+   "words": "make sure release.tar.gz in {SRC} isnt corrupted, the published sha256 is {SHA}",
+   "question": "/home/user/scored/words/phrasings-source does not exist on this body."
+  },
+  {
+   "id": "verify_download-5",
+   "kind": "verify_download",
+   "outcome": "right",
+   "origin": "template:verify-download",
+   "words": "The download page says the SHA-256 is {SHA}. Tell me whether {SRC}/release.tar.gz is the real thing or not."
+  },
+  {
+   "id": "word_limit-1",
+   "kind": "word_limit",
+   "outcome": "right",
+   "origin": "template:word-limit",
+   "words": "is {SRC}/draft.txt under 500 words?"
+  },
+  {
+   "id": "word_limit-2",
+   "kind": "word_limit",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "The magazine won't take anything over 1200 words. Does {SRC}/essay.txt fit?"
+  },
+  {
+   "id": "word_limit-3",
+   "kind": "word_limit",
+   "outcome": "misread",
+   "origin": "template:engineering-brief",
+   "words": "Check my essay at {SRC}/essay.txt pls, it has to be 750 words or less",
+   "took_it_to_mean": null,
+   "expected": {
+    "file": "/home/user/scored/words/phrasings-source/essay.txt",
+    "max_words": 750
+   }
+  },
+  {
+   "id": "word_limit-4",
+   "kind": "word_limit",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "I need to know {SRC}/draft.txt is no longer than 300 words before I send it out, these people are strict about it"
+  },
+  {
+   "id": "word_limit-5",
+   "kind": "word_limit",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "draft.txt in {SRC} needs to come in at fewer than a thousand words, can you confrim that it does"
+  },
+  {
+   "id": "file_search-1",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Can you confirm {SRC}/lease.txt actually has the words \"right of first refusal\" in it somewhere"
+  },
+  {
+   "id": "file_search-2",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "make sure \"automatic renewal\" doesnt show up anywhere in {SRC}/lease.txt"
+  },
+  {
+   "id": "file_search-3",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "My broker swears the policy talks about both \"water damage\" and \"business interruption\". Go look in {SRC}/policy.txt and verify that both of those phrases are really in there."
+  },
+  {
+   "id": "file_search-4",
+   "kind": "file_search",
+   "outcome": "right",
+   "origin": "template:file-search",
+   "words": "Before I sign, double check that {SRC}/lease.txt never mentions \"personal guarantee\" or \"balloon payment\". If either one is in there I'm walking."
+  },
+  {
+   "id": "file_search-5",
+   "kind": "file_search",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "{SRC}/policy.txt is supposed to say \"30 days written notice\" - is it in there?"
+  },
+  {
+   "id": "network-1",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "What's the shortest way to get from the warehouse to the store? warehouse to depot is 4 miles, depot to store is 3, and warehouse straight to store is 9. You can drive all of those in both directions."
+  },
+  {
+   "id": "network-2",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "How much water can I push from the tank to the greenhouse at most? In gallons a minute the pipes can carry: tank to pump1 10, tank to pump2 6, pump1 to pump2 3, pump1 to greenhouse 7, pump2 to greenhouse 8. water only flows the one direction in each of them"
+  },
+  {
+   "id": "network-3",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "I need the shortest drive from A to D. A and B are 5 miles apart, B and C are 2 miles apart, both of those are normal two-way roads. Then there's a one way street from C to D that's 4 miles, and another one way from B to D that's 8."
+  },
+  {
+   "id": "network-4",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Trying to figure out the most pallets a day we could move from Denver to Chicago. Denver to Omaha can handle 40 a day, Denver to Tulsa 25, Omaha to Chicago 20 and Tulsa to Chicago 35, all of those one way. Omaha and Tulsa can also ship to each other, up to 15 a day in each direction."
+  },
+  {
+   "id": "network-5",
+   "kind": "network",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "shortest route office to airport. office-bridge 6, bridge-airport 7, office-tunnel 3, tunnel-airport 12, tunnel-bridge 2. kilometers, every road is two way"
+  },
+  {
+   "id": "plan-1",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "We make chairs and tables. I clear $40 on a chair and $90 on a table. A chair takes 2 hours of labor and 5 feet of lumber, a table takes 4 hours and 12 feet. This week we've got 160 hours and 420 feet of lumber. How many chairs and tables should we build to make the most money?"
+  },
+  {
+   "id": "plan-2",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Gotta fill a salsa order, at least 100 cases total. Red costs me 6 bucks a case to make and green costs 4. They want at least 30 cases of red, and I can't make more than 60 of green. What's the cheapest split?"
+  },
+  {
+   "id": "plan-3",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "candles, soaps and lotions, profit is $8, $5 and $12 apiece in that order. Oil: 3 oz per candle, 2 per soap, 4 per lotion, and I have 250 oz. Time: 10 min per candle, 5 per soap, 15 per lotion, 900 minutes total. Can't sell more than 40 lotions. What mix makes me the most profit"
+  },
+  {
+   "id": "plan-4",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "need exactly 200 units made, at least 50 of them deluxe. basic costs $3 each to make, deluxe $7. how many of each to keep my cost as low as possible"
+  },
+  {
+   "id": "plan-5",
+   "kind": "plan",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Hey, bakery question. I make $2 each on muffins and $3 each on scones. Muffins use 1 cup of flour, scones use 2, and I've only got 100 cups left. Also we can't bake more then 70 items total tomorrow morning. How many muffins and how many scones if I want the biggest profit?"
+  },
+  {
+   "id": "portfolio-1",
+   "kind": "portfolio",
+   "outcome": "asked",
+   "origin": "template:portfolio-in-words",
+   "words": "Which of these should we actually do? The website costs us $20,000. The online store would earn $45,000 but it needs the website first. The trade show costs $10,000. The wholesale deal earns $8,000 but only happens if we do the trade show. I just want to end up with the most money.",
+   "question": "GREG could not read: 'The website costs us $20,000'; 'The online store would earn $45,000 but it needs the website first'; 'The trade show costs $10,000'; 'The wholesale deal earns $8,000 but only happens if we do the trade show'; 'I just want to end up with the most money'. Write 'Offer1 earns 5.',"
+  },
+  {
+   "id": "portfolio-2",
+   "kind": "portfolio",
+   "outcome": "asked",
+   "origin": "template:portfolio-in-words",
+   "words": "i can spend 30000 max. permit costs 12000, kitchen costs 25000, catering earns 40000 and needs the permit, restaurant earns 70000 and needs both the permit and the kitchen. what do i pick to come out best",
+   "question": "GREG could not read: 'permit costs 12000, kitchen costs 25000, catering earns 40000 and needs the perm'. Write 'Offer1 earns 5.', 'Platform costs 6.' and 'Offer1 needs Platform.'"
+  },
+  {
+   "id": "portfolio-3",
+   "kind": "portfolio",
+   "outcome": "asked",
+   "origin": "template:portfolio-in-words",
+   "words": "Pick the most profitable combo for me: A makes 10, B costs 6, C makes 9 but needs B, D costs 4, E makes 3 but needs D. No limit on spending.",
+   "question": "GREG could not read: 'No limit on spending'. Write 'Offer1 earns 5.', 'Platform costs 6.' and 'Offer1 needs Platform.'"
+  },
+  {
+   "id": "portfolio-4",
+   "kind": "portfolio",
+   "outcome": "asked",
+   "origin": "template:portfolio-in-words",
+   "words": "Been going back and forth on next quarter. Hiring a designer costs $15,000. The rebrand would earn us $22,000 but we can't do it without the designer. The app launch would earn $30,000, but it needs the rebrand done first and also the security audit, which costs $9,000. Which ones should I take on so we come out furthest ahead?",
+   "question": "GREG could not read: 'Been going back and forth on next quarter'; 'Hiring a designer costs $15,000'; \"The rebrand would earn us $22,000 but we can't do it without the designer\"; 'The app launch would earn $30,000, but it needs the rebrand done first and also '. Write 'Offer1 earns 5.', 'Platform cos"
+  },
+  {
+   "id": "portfolio-5",
+   "kind": "portfolio",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Total spend can't go over $50,000. Options: forklift (costs $18,000), second shift (earns $35,000, needs the forklift), warehouse lease (costs $40,000), retail contract (earns $60,000, needs the warehouse lease), clearance sale (earns $5,000, doesn't need anything). Which ones do I say yes to if I want the best net?"
+  },
+  {
+   "id": "schedule-1",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "One laser cutter, 8 hour shift, one job at a time. signs take 3 hours, brackets 1, panels 2. The brackets can't start until the panels are done. What order gets the jobs finished earliest on average?"
+  },
+  {
+   "id": "schedule-2",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "what order should I run these on the press tomorrow, its a 10 hr shift and it only does one at a time: flyers 2h, posters 4h, menus 1h, banners 3h. posters have to go before menus. I want all the finish times added together to be as small as possible"
+  },
+  {
+   "id": "schedule-3",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "The CNC machine is free for 9 hours today and I've got three orders for it, has to be one after another. Miller is 4 hours, Chen is 2, Ortiz is 3. Miller has to be finished before we start Chen. Put them in the order where the three of them wait the least in total for their stuff to be done."
+  },
+  {
+   "id": "schedule-4",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "schedule the oven pls. 8 hour shift, one thing in at a time. bread 2 hrs, cakes 3, pies 1, cookies 1. cakes before cookies. lowest total completion time across all four"
+  },
+  {
+   "id": "schedule-5",
+   "kind": "schedule",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "We've only got the one kiln and a 12-hour day to work with. The vases need 5 hours, the mugs 2 and the plates 4, and they can't share the kiln. Mugs can't go in until the plates have come out. How should I order them so that, adding up when each one is done, it's all as early as it can be?"
+  },
+  {
+   "id": "brief-1",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Give me a quick status on {SRC}/storefront and {SRC}/billing. Don't touch anything, just look."
+  },
+  {
+   "id": "brief-2",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "where do things stand with the billing repo ({SRC}/billing)? read only please"
+  },
+  {
+   "id": "brief-3",
+   "kind": "brief",
+   "outcome": "right",
+   "origin": "template:engineering-brief",
+   "words": "I've got a call with investors in an hour, can you write me up a short brief on where the storefront code is at? It's the repo in {SRC}/storefront. Don't change anything in there."
+  },
+  {
+   "id": "brief-4",
+   "kind": "brief",
+   "outcome": "right",
+   "origin": "template:engineering-brief",
+   "words": "status brief, both repos under {SRC}, storefront and billing. no changes"
+  },
+  {
+   "id": "brief-5",
+   "kind": "brief",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "whats been going on in the {SRC}/billing repo lately, just sum it up for me and leave the code alone"
+  },
+  {
+   "id": "general-1",
+   "kind": "general",
+   "outcome": "proposed",
+   "origin": "template:engineering-brief",
+   "words": "Look into the market for refrigerated last-mile delivery in North and South Carolina. I want to know how big it is, who's already doing it, what they charge, and whether there's room for a small outfit like us. Give me sources so I can check it.",
+   "took_it_to_mean": "a current, source-bound engineering brief is waiting in the delivery folder",
+   "expected": {
+    "outcome": "A sourced market summary for refrigerated last-mile delivery in the Carolinas covering size, existing competitors, their pricing, and a reasoned verdict on whether a small entrant has room."
+   }
+  },
+  {
+   "id": "general-2",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Write a cold email to Dana Whitfield, head of purchasing at Harbor Grocers. We sell compostable produce bags and I'd like 15 minutes on the phone next week. Keep it short and dont make it sound like a robot. Just draft it, I'll send it myself."
+  },
+  {
+   "id": "general-3",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "compare 3 or 4 suppliers for custom printed mailer boxes, around 2,000 units, 10x8x4. price per box, minimums, lead time, shipping. tell me who you'd go with"
+  },
+  {
+   "id": "general-4",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Keep an eye on Brightlane's pricing page and let me know the moment anything on it changes. I don't need a daily report, only when it actually moves, and tell me what it was before and what it is now."
+  },
+  {
+   "id": "general-5",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "I'm pitching a group of angel investors on the 14th, 10 minutes plus questions. Put together an outline for the deck, slide by slide, for our meal kit business for people with kidney disease. Also list the tough questions they're likely to ask me."
+  },
+  {
+   "id": "general-6",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Something is off in my Q3 budget spreadsheet, the totals on the summary tab dont match the department tabs. Go through it and find every mistake, tell me which cell and what it should be. Don't fix them yet."
+  },
+  {
+   "id": "general-7",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Can you read through the distribution agreement from Calloway Foods and boil it down to one page for me? Mostly I care about how long we're locked in, how we get out, exclusivity, and what happens if we miss the minimums. Flag anything that looks bad for us."
+  },
+  {
+   "id": "general-8",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "plan my week. I need 6 hours for the investor deck, 3 hours on payroll and taxes, the gym three times, and nothing after 5 on wednesday because its my kid's recital. work around whats already on my calendar and show me before you book anything"
+  },
+  {
+   "id": "general-9",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Customers are telling us the discount code gets applied twice if they hit the back button at checkout. Find out why in our shop repo and fix it, and add a test so it doesn't come back. Show me the change before it goes live."
+  },
+  {
+   "id": "general-10",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "We need to hire an operations manager, budget is 70 to 80k, on site in Columbus. Write the job post and give me 8 or so interview questions that would really tell me if someone can run a warehouse floor"
+  },
+  {
+   "id": "general-11",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Go through the last 3 months of customer reviews and support emails and tell me the top five things people complain about. Put rough numbers on each one and pull a couple of real quotes."
+  },
+  {
+   "id": "general-12",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Our landlord wants to raise the rent 18% at renewal. Find out what comparable retail space in our neighborhood is going for and then draft a reply pushing back. Polite but firm. I'd be ok with 6 or 7 percent but don't tell him that."
+  },
+  {
+   "id": "general-13",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "I need to be in Minneapolis for the food expo march 9-11. Find me flights and a hotel walking distance from the convention center, under $1,400 all in if you can. Give me two or three options, don't book yet"
+  },
+  {
+   "id": "general-14",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Build me a 13 week cash flow forecast from our bank transactions, open invoices and bills. I want to see which week we get tight if the Peterson payment comes in a month late."
+  },
+  {
+   "id": "general-15",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "are there any grants out there we'd qualify for? we're a 12 person manufacturer in Ohio, woman owned, looking to buy more energy efficient equipment. only stuff thats still open, with the deadlines and how much its worth"
+  },
+  {
+   "id": "general-16",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "I think we're charging too little for the monthly maintenance plan. It's $89 now. Look at what we spend delivering it, what the other HVAC companies around here charge, and give me a number and how to tell existing customers without losing half of them."
+  },
+  {
+   "id": "general-17",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Do a teardown of our three biggest competitors in dog boarding software. What they're good at, where their customers are unhappy, what they charge, and where you think we can beat them."
+  },
+  {
+   "id": "general-18",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Every new hire at the shop gets trained differently and it's a mess. Take my notes on opening, closing, and handling returns and turn them into a proper training checklist for week one. If theres holes in my notes ask me, don't make it up."
+  },
+  {
+   "id": "general-19",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "here's the transcript from yesterdays leadership meeting. pull out what we decided, who owes what by when, and anything we left hanging. then draft the follow up email to the team but let me look at it first"
+  },
+  {
+   "id": "general-20",
+   "kind": "general",
+   "outcome": "no_route",
+   "origin": "planner",
+   "words": "Should I lease or buy the new delivery van? It's a Ford Transit, we'd put about 25,000 miles a year on it and keep it maybe 5 years. Run the numbers both ways including taxes and maintenance and tell me what you'd do. Show your assumptions."
+  }
+ ],
+ "by_kind": {
+  "verify_download": {
+   "right": 4,
+   "asked": 1
+  },
+  "word_limit": {
+   "right": 1,
+   "no_route": 3,
+   "misread": 1
+  },
+  "file_search": {
+   "no_route": 4,
+   "right": 1
+  },
+  "network": {
+   "no_route": 5
+  },
+  "plan": {
+   "no_route": 5
+  },
+  "portfolio": {
+   "asked": 4,
+   "no_route": 1
+  },
+  "schedule": {
+   "no_route": 5
+  },
+  "brief": {
+   "no_route": 3,
+   "right": 2
+  },
+  "general": {
+   "proposed": 1,
+   "no_route": 19
+  }
+ },
+ "total": {
+  "right": 8,
+  "asked": 5,
+  "no_route": 45,
+  "misread": 1,
+  "proposed": 1
+ }
+}

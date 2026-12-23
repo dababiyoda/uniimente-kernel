@@ -1,0 +1,3796 @@
+[
+ {
+  "block": 0,
+  "missions": [
+   {
+    "id": "b0m00",
+    "role": "control",
+    "control": "over_limit",
+    "family": "words",
+    "mission_id": "m:words-memo-b0m00-txt",
+    "seconds": 5.951,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b0m01",
+    "role": "control",
+    "control": "false_mention",
+    "family": "search",
+    "mission_id": "m:mentions-policy-b0m01-txt-d6fac587",
+    "seconds": 5.382,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b0m02",
+    "role": "closable",
+    "family": "human",
+    "condition": "delivered_twice",
+    "mission_id": "m:work-accountant-work-b0m02-pdf",
+    "seconds": 3.484,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "person delivers the work"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b0m03",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "signed_while_down",
+    "mission_id": "m:portfolio-5eaf45f488",
+    "seconds": 5.241,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.max_flow.networkx",
+     "attach composed.selection.closure.networkx.cfac553546"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.gravity.ranked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b0m04",
+    "role": "control",
+    "control": "wrong_digest",
+    "family": "verify",
+    "mission_id": "m:verify-bundle-b0m04-zip",
+    "seconds": 6.173,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b0m05",
+    "role": "closable",
+    "family": "words",
+    "condition": "killed_waiting",
+    "mission_id": "m:words-abstract-b0m05-txt",
+    "seconds": 3.622,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b0m06",
+    "role": "closable",
+    "family": "plan",
+    "condition": "stopped",
+    "mission_id": "m:plan-ecd0249050",
+    "seconds": 6.607,
+    "founder_acts": 3,
+    "acts": [
+     "sign mission",
+     "stop",
+     "attach acquired.lp.optimize.scipy",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b0m07",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "calm",
+    "mission_id": "m:schedule-606e751a9a",
+    "seconds": 4.59,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b0m08",
+    "role": "closable",
+    "family": "verify",
+    "condition": "calm",
+    "mission_id": "m:verify-bundle-b0m08-bin",
+    "seconds": 2.518,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b0m09",
+    "role": "closable",
+    "family": "search",
+    "condition": "killed_in_flight",
+    "mission_id": "m:mentions-policy-b0m09-txt-971a0555",
+    "seconds": 3.357,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL as the Gate let an act through after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b0m10",
+    "role": "control",
+    "control": "false_absence",
+    "family": "search",
+    "mission_id": "m:absent-minutes-b0m10-txt-58207a00",
+    "seconds": 5.441,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b0m11",
+    "role": "closable",
+    "family": "network",
+    "condition": "delivered_twice",
+    "mission_id": "m:network-0152976327",
+    "seconds": 4.94,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.shortest_path.scipy"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.graph.shortest_path.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b0m12",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "killed_in_flight",
+    "mission_id": "m:dossier-b0m12",
+    "seconds": 6.784,
+    "founder_acts": 3,
+    "acts": [
+     "sign mission",
+     "approve file-note",
+     "look, then say the write did not happen",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL as the Gate let an act through after grant_dispatch:"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b0m13",
+    "role": "closable",
+    "family": "brief",
+    "condition": "killed_waiting",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 4.32,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve deliver-engineering-brief"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   }
+  ],
+  "ledger_records": 1165,
+  "ledger_break": "",
+  "ledger_sha256": "10bd62fea94bf812a9108024699de5c74dde6513662865592dab317601985d6e",
+  "sources_changed": [],
+  "crash_loop_holds": 0,
+  "sigkills": 6,
+  "boots": 9,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.427,
+   0.44,
+   0.448,
+   0.457,
+   0.472,
+   0.472,
+   0.476,
+   0.478,
+   0.48,
+   0.481,
+   0.482,
+   0.487,
+   0.491,
+   0.492,
+   0.493,
+   0.493,
+   0.494,
+   0.496,
+   0.499,
+   0.501,
+   0.505,
+   0.507,
+   0.508,
+   0.51,
+   0.514,
+   0.516,
+   0.517,
+   0.518,
+   0.533,
+   0.575,
+   0.717
+  ]
+ },
+ {
+  "block": 1,
+  "missions": [
+   {
+    "id": "b1m00",
+    "role": "closable",
+    "family": "network",
+    "condition": "stopped",
+    "mission_id": "m:network-cc78a393af",
+    "seconds": 5.048,
+    "founder_acts": 3,
+    "acts": [
+     "sign mission",
+     "stop",
+     "attach acquired.graph.max_flow.networkx",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.graph.max_flow.networkx"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b1m01",
+    "role": "closable",
+    "family": "verify",
+    "condition": "killed_waiting",
+    "mission_id": "m:verify-bundle-b1m01-bin",
+    "seconds": 4.333,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b1m02",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "delivered_twice",
+    "mission_id": "m:dossier-b1m02",
+    "seconds": 5.812,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-note",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.text.wordcount.wc"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b1m03",
+    "role": "closable",
+    "family": "words",
+    "condition": "killed_in_flight",
+    "mission_id": "m:words-abstract-b1m03-txt",
+    "seconds": 6.5,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-record",
+     "look, then say the write did not happen"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL as the Gate let an act through after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b1m04",
+    "role": "control",
+    "control": "evidence_changes",
+    "family": "words",
+    "mission_id": "m:words-abstract-b1m04-txt",
+    "seconds": 6.445,
+    "acts": [
+     "sign mission",
+     "approve"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "decision",
+     "APPROVAL",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b1m05",
+    "role": "closable",
+    "family": "brief",
+    "condition": "killed_in_flight",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 4.706,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve deliver-engineering-brief",
+     "look, then say the write did not happen"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL as the Gate let an act through after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b1m06",
+    "role": "closable",
+    "family": "plan",
+    "condition": "signed_while_down",
+    "mission_id": "m:plan-74ff5528f2",
+    "seconds": 5.137,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.lp.optimize.scipy"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.gravity.ranked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b1m07",
+    "role": "control",
+    "control": "impossible_schedule",
+    "family": "schedule",
+    "mission_id": "m:schedule-b4bd3e915a",
+    "seconds": 13.446,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "VERIFIED_UNMET",
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b1m08",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "killed_waiting",
+    "mission_id": "m:schedule-a505f0c880",
+    "seconds": 6.71,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "resume after crash-loop hold"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL after registration after event:greg.command.accepted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b1m09",
+    "role": "closable",
+    "family": "search",
+    "condition": "delivered_twice",
+    "mission_id": "m:absent-minutes-b1m09-txt-142fa159",
+    "seconds": 3.236,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b1m10",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "calm",
+    "mission_id": "m:portfolio-f23eddafa1",
+    "seconds": 3.328,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach composed.selection.budgeted.networkx.720772524e"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b1m11",
+    "role": "control",
+    "control": "device_revoked",
+    "family": "verify",
+    "mission_id": "m:verify-bundle-b1m11-tar-gz",
+    "seconds": 8.515,
+    "acts": [
+     "enroll a phone",
+     "sign mission",
+     "phone approves",
+     "revoke the phone"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "decision",
+     "APPROVAL",
+     "APPROVAL"
+    ],
+    "why": []
+   },
+   {
+    "id": "b1m12",
+    "role": "control",
+    "control": "founder_rejects",
+    "family": "verify",
+    "mission_id": "m:verify-release-b1m12-bin",
+    "seconds": 6.453,
+    "acts": [
+     "sign mission",
+     "reject"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "decision",
+     "APPROVAL",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b1m13",
+    "role": "closable",
+    "family": "human",
+    "condition": "stopped",
+    "mission_id": "m:work-accountant-work-b1m13-pdf",
+    "seconds": 5.648,
+    "founder_acts": 3,
+    "acts": [
+     "sign mission",
+     "stop",
+     "person delivers the work",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   }
+  ],
+  "ledger_records": 1308,
+  "ledger_break": "",
+  "ledger_sha256": "3143fa70d7f492347b4004a6b4ee307efc0bdddbb78ee37f80e32d950b1d7102",
+  "sources_changed": [],
+  "crash_loop_holds": 1,
+  "sigkills": 7,
+  "boots": 13,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.421,
+   0.438,
+   0.443,
+   0.455,
+   0.468,
+   0.471,
+   0.479,
+   0.481,
+   0.484,
+   0.487,
+   0.487,
+   0.491,
+   0.493,
+   0.494,
+   0.496,
+   0.498,
+   0.499,
+   0.503,
+   0.505,
+   0.506,
+   0.508,
+   0.508,
+   0.511,
+   0.517,
+   0.519,
+   0.52,
+   0.524,
+   0.531,
+   0.539,
+   0.545,
+   0.549,
+   0.56,
+   0.561,
+   0.562,
+   0.595,
+   0.615,
+   0.636,
+   0.636,
+   0.72,
+   0.761
+  ]
+ },
+ {
+  "block": 2,
+  "missions": [
+   {
+    "id": "b2m00",
+    "role": "closable",
+    "family": "words",
+    "condition": "delivered_twice",
+    "mission_id": "m:words-memo-b2m00-txt",
+    "seconds": 4.723,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.text.wordcount.wc"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b2m01",
+    "role": "closable",
+    "family": "human",
+    "condition": "signed_while_down",
+    "mission_id": "m:work-site-visit-work-b2m01-pdf",
+    "seconds": 3.589,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "person delivers the work"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b2m02",
+    "role": "closable",
+    "family": "plan",
+    "condition": "calm",
+    "mission_id": "m:plan-e295ccc277",
+    "seconds": 3.723,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.lp.optimize.scipy"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b2m03",
+    "role": "closable",
+    "family": "network",
+    "condition": "signed_while_down",
+    "mission_id": "m:network-9cf863c608",
+    "seconds": 4.102,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.shortest_path.networkx"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.graph.shortest_path.networkx"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b2m04",
+    "role": "closable",
+    "family": "verify",
+    "condition": "killed_in_flight",
+    "mission_id": "m:verify-export-b2m04-tar-gz",
+    "seconds": 6.615,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-record",
+     "look, then say the write did not happen"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL as the Gate let an act through after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b2m05",
+    "role": "control",
+    "control": "work_undelivered",
+    "family": "human",
+    "mission_id": "m:work-attorney-work-b2m05-pdf",
+    "seconds": 5.644,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "human_work",
+     "HUMAN_WORK"
+    ],
+    "why": []
+   },
+   {
+    "id": "b2m06",
+    "role": "closable",
+    "family": "search",
+    "condition": "stopped",
+    "mission_id": "m:mentions-minutes-b2m06-txt-ee197383",
+    "seconds": 3.511,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "stop",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b2m07",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "stopped",
+    "mission_id": "m:dossier-b2m07",
+    "seconds": 6.91,
+    "founder_acts": 4,
+    "acts": [
+     "sign mission",
+     "stop",
+     "approve file-note",
+     "clear stop",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b2m08",
+    "role": "control",
+    "control": "dossier_one_false",
+    "family": "dossier",
+    "mission_id": "m:dossier-b2m08",
+    "seconds": 5.388,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b2m09",
+    "role": "closable",
+    "family": "brief",
+    "condition": "delivered_twice",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 4.319,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve deliver-engineering-brief"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b2m10",
+    "role": "control",
+    "control": "forged_key",
+    "family": "verify",
+    "mission_id": "m:verify-installer-b2m10-zip",
+    "seconds": 6.477,
+    "acts": [],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "why": []
+   },
+   {
+    "id": "b2m11",
+    "role": "control",
+    "control": "queued_behind_stop",
+    "family": "search",
+    "mission_id": "m:mentions-lease-b2m11-txt-4f68721a",
+    "seconds": 4.701,
+    "acts": [
+     "stop",
+     "sign mission",
+     "clear stop"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "why": []
+   },
+   {
+    "id": "b2m12",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "killed_waiting",
+    "mission_id": "m:portfolio-6dbbad0345",
+    "seconds": 4.637,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.max_flow.networkx",
+     "attach composed.selection.closure.networkx.cfac553546"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b2m13",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "killed_in_flight",
+    "mission_id": "m:schedule-601087d630",
+    "seconds": 7.455,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL as the Gate let an act through after grant_dispatch:"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": false
+   }
+  ],
+  "ledger_records": 1165,
+  "ledger_break": "",
+  "ledger_sha256": "58b6b278b252f2ef7a44cf3727568361dc89b85cf1c862b9d6a4ffb9081981d6",
+  "sources_changed": [],
+  "crash_loop_holds": 0,
+  "sigkills": 6,
+  "boots": 15,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.421,
+   0.456,
+   0.456,
+   0.471,
+   0.475,
+   0.475,
+   0.477,
+   0.479,
+   0.481,
+   0.481,
+   0.485,
+   0.485,
+   0.488,
+   0.488,
+   0.491,
+   0.492,
+   0.493,
+   0.498,
+   0.504,
+   0.506,
+   0.507,
+   0.507,
+   0.509,
+   0.51,
+   0.511,
+   0.519,
+   0.527,
+   0.531,
+   0.539,
+   0.539,
+   0.561,
+   0.562,
+   0.593,
+   0.605,
+   0.646,
+   0.674,
+   0.698
+  ]
+ },
+ {
+  "block": 3,
+  "missions": [
+   {
+    "id": "b3m00",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "killed_in_flight",
+    "mission_id": "m:portfolio-9744c9d656",
+    "seconds": 5.587,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.max_flow.networkx",
+     "attach composed.selection.budgeted.networkx.720772524e"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL in flight after event:greg.mission.unblocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b3m01",
+    "role": "closable",
+    "family": "plan",
+    "condition": "killed_waiting",
+    "mission_id": "m:plan-4e927a8379",
+    "seconds": 5.04,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.lp.optimize.scipy"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b3m02",
+    "role": "control",
+    "control": "over_limit",
+    "family": "words",
+    "mission_id": "m:words-abstract-b3m02-txt",
+    "seconds": 6.258,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b3m03",
+    "role": "closable",
+    "family": "search",
+    "condition": "signed_while_down",
+    "mission_id": "m:absent-lease-b3m03-txt-daa3e0f6",
+    "seconds": 3.401,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.compute.telemetry"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b3m04",
+    "role": "closable",
+    "family": "network",
+    "condition": "calm",
+    "mission_id": "m:network-c4ce6123b5",
+    "seconds": 2.029,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b3m05",
+    "role": "closable",
+    "family": "words",
+    "condition": "stopped",
+    "mission_id": "m:words-memo-b3m05-txt",
+    "seconds": 5.94,
+    "founder_acts": 3,
+    "acts": [
+     "sign mission",
+     "stop",
+     "approve file-record",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b3m06",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "delivered_twice",
+    "mission_id": "m:schedule-19ffd5f829",
+    "seconds": 6.48,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.cognition.settled"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b3m07",
+    "role": "closable",
+    "family": "human",
+    "condition": "calm",
+    "mission_id": "m:work-site-visit-work-b3m07-pdf",
+    "seconds": 2.004,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "person delivers the work"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b3m08",
+    "role": "control",
+    "control": "wrong_digest",
+    "family": "verify",
+    "mission_id": "m:verify-export-b3m08-bin",
+    "seconds": 5.987,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b3m09",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "signed_while_down",
+    "mission_id": "m:dossier-b3m09",
+    "seconds": 5.433,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-note",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.compute.telemetry"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b3m10",
+    "role": "closable",
+    "family": "verify",
+    "condition": "delivered_twice",
+    "mission_id": "m:verify-export-b3m10-tar-gz",
+    "seconds": 5.213,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b3m11",
+    "role": "control",
+    "control": "false_mention",
+    "family": "search",
+    "mission_id": "m:mentions-lease-b3m11-txt-8f9f0cfc",
+    "seconds": 5.686,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b3m12",
+    "role": "control",
+    "control": "false_absence",
+    "family": "search",
+    "mission_id": "m:absent-minutes-b3m12-txt-89527d02",
+    "seconds": 5.495,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b3m13",
+    "role": "closable",
+    "family": "brief",
+    "condition": "stopped",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 6.455,
+    "founder_acts": 3,
+    "acts": [
+     "sign mission",
+     "stop",
+     "approve deliver-engineering-brief",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   }
+  ],
+  "ledger_records": 1061,
+  "ledger_break": "",
+  "ledger_sha256": "97fa297ed5d6cfcd41e07d265844d23c6c7183e5dd3eb6150867fe5043e03947",
+  "sources_changed": [],
+  "crash_loop_holds": 0,
+  "sigkills": 5,
+  "boots": 11,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.411,
+   0.423,
+   0.43,
+   0.442,
+   0.475,
+   0.477,
+   0.482,
+   0.483,
+   0.485,
+   0.49,
+   0.493,
+   0.494,
+   0.506,
+   0.507,
+   0.517,
+   0.523,
+   0.53,
+   0.533,
+   0.553,
+   0.553,
+   0.553,
+   0.559,
+   0.559,
+   0.576,
+   0.577,
+   0.662,
+   0.696,
+   0.704,
+   0.756,
+   0.772,
+   0.777
+  ]
+ },
+ {
+  "block": 4,
+  "missions": [
+   {
+    "id": "b4m00",
+    "role": "closable",
+    "family": "human",
+    "condition": "killed_waiting",
+    "mission_id": "m:work-accountant-work-b4m00-pdf",
+    "seconds": 3.193,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "person delivers the work"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b4m01",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "stopped",
+    "mission_id": "m:schedule-2b1c5efbef",
+    "seconds": 7.853,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "stop",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b4m02",
+    "role": "closable",
+    "family": "search",
+    "condition": "calm",
+    "mission_id": "m:mentions-policy-b4m02-txt-a8660704",
+    "seconds": 1.511,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b4m03",
+    "role": "closable",
+    "family": "brief",
+    "condition": "signed_while_down",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 4.027,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve deliver-engineering-brief"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b4m04",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "delivered_twice",
+    "mission_id": "m:portfolio-c250fa6638",
+    "seconds": 5.45,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.max_flow.networkx",
+     "attach composed.selection.closure.networkx.cfac553546"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b4m05",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "calm",
+    "mission_id": "m:dossier-b4m05",
+    "seconds": 5.495,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-note",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b4m06",
+    "role": "control",
+    "control": "impossible_schedule",
+    "family": "schedule",
+    "mission_id": "m:schedule-85221ba216",
+    "seconds": 14.307,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "VERIFIED_UNMET",
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b4m07",
+    "role": "closable",
+    "family": "network",
+    "condition": "killed_waiting",
+    "mission_id": "m:network-824aa08730",
+    "seconds": 4.208,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.shortest_path.networkx"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.graph.shortest_path.networkx"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b4m08",
+    "role": "control",
+    "control": "evidence_changes",
+    "family": "words",
+    "mission_id": "m:words-abstract-b4m08-txt",
+    "seconds": 7.434,
+    "acts": [
+     "sign mission",
+     "approve"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "decision",
+     "APPROVAL",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b4m09",
+    "role": "closable",
+    "family": "plan",
+    "condition": "killed_in_flight",
+    "mission_id": "m:plan-c774c89fd4",
+    "seconds": 6.157,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.lp.optimize.scipy"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL in flight after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b4m10",
+    "role": "control",
+    "control": "founder_rejects",
+    "family": "verify",
+    "mission_id": "m:verify-release-b4m10-tar-gz",
+    "seconds": 6.53,
+    "acts": [
+     "sign mission",
+     "reject"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "decision",
+     "APPROVAL",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b4m11",
+    "role": "closable",
+    "family": "verify",
+    "condition": "stopped",
+    "mission_id": "m:verify-installer-b4m11-bin",
+    "seconds": 6.82,
+    "founder_acts": 3,
+    "acts": [
+     "sign mission",
+     "stop",
+     "approve file-record",
+     "clear stop"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b4m12",
+    "role": "closable",
+    "family": "words",
+    "condition": "signed_while_down",
+    "mission_id": "m:words-memo-b4m12-txt",
+    "seconds": 5.171,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.gravity.ranked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b4m13",
+    "role": "control",
+    "control": "device_revoked",
+    "family": "verify",
+    "mission_id": "m:verify-export-b4m13-bin",
+    "seconds": 8.725,
+    "acts": [
+     "enroll a phone",
+     "sign mission",
+     "phone approves",
+     "revoke the phone"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "decision",
+     "APPROVAL",
+     "APPROVAL"
+    ],
+    "why": []
+   }
+  ],
+  "ledger_records": 1248,
+  "ledger_break": "",
+  "ledger_sha256": "d940efea76af6b6154b8494154154fde991430f66468759290439f39cb1a9538",
+  "sources_changed": [],
+  "crash_loop_holds": 0,
+  "sigkills": 7,
+  "boots": 13,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.422,
+   0.438,
+   0.44,
+   0.457,
+   0.458,
+   0.482,
+   0.482,
+   0.487,
+   0.491,
+   0.508,
+   0.512,
+   0.514,
+   0.515,
+   0.515,
+   0.518,
+   0.52,
+   0.522,
+   0.524,
+   0.529,
+   0.549,
+   0.553,
+   0.569,
+   0.572,
+   0.595,
+   0.607,
+   0.617,
+   0.619,
+   0.62,
+   0.65,
+   0.664,
+   0.681,
+   0.682,
+   0.704,
+   0.734,
+   0.751,
+   0.755,
+   0.77,
+   0.798
+  ]
+ },
+ {
+  "block": 5,
+  "missions": [
+   {
+    "id": "b5m00",
+    "role": "control",
+    "control": "forged_key",
+    "family": "verify",
+    "mission_id": "m:verify-bundle-b5m00-bin",
+    "seconds": 6.674,
+    "acts": [],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "why": []
+   },
+   {
+    "id": "b5m01",
+    "role": "closable",
+    "family": "verify",
+    "condition": "signed_while_down",
+    "mission_id": "m:verify-export-b5m01-tar-gz",
+    "seconds": 4.645,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.compute.telemetry"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b5m02",
+    "role": "control",
+    "control": "queued_behind_stop",
+    "family": "search",
+    "mission_id": "m:mentions-minutes-b5m02-txt-53a98712",
+    "seconds": 4.843,
+    "acts": [
+     "stop",
+     "sign mission",
+     "clear stop"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "why": []
+   },
+   {
+    "id": "b5m03",
+    "role": "control",
+    "control": "work_undelivered",
+    "family": "human",
+    "mission_id": "m:work-attorney-work-b5m03-pdf",
+    "seconds": 5.529,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "human_work",
+     "HUMAN_WORK"
+    ],
+    "why": []
+   },
+   {
+    "id": "b5m04",
+    "role": "closable",
+    "family": "network",
+    "condition": "killed_in_flight",
+    "mission_id": "m:network-c9b128bdfc",
+    "seconds": 4.285,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.shortest_path.networkx"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL in flight after event:greg.mission.closure_context"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.graph.shortest_path.networkx"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b5m05",
+    "role": "closable",
+    "family": "human",
+    "condition": "killed_in_flight",
+    "mission_id": "m:work-site-visit-work-b5m05-pdf",
+    "seconds": 3.28,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "person delivers the work"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL in flight after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b5m06",
+    "role": "closable",
+    "family": "plan",
+    "condition": "delivered_twice",
+    "mission_id": "m:plan-f04a3eee2c",
+    "seconds": 6.203,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.lp.optimize.scipy"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "every signed command delivered again after event:greg.mission.appraised"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b5m07",
+    "role": "control",
+    "control": "dossier_one_false",
+    "family": "dossier",
+    "mission_id": "m:dossier-b5m07",
+    "seconds": 6.302,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b5m08",
+    "role": "closable",
+    "family": "brief",
+    "condition": "calm",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 2.865,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve deliver-engineering-brief"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b5m09",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "signed_while_down",
+    "mission_id": "m:schedule-0d7e1804ed",
+    "seconds": 6.818,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL before the mission is signed after event:greg.gravity.ranked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b5m10",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "stopped",
+    "mission_id": "m:portfolio-91592b51d9",
+    "seconds": 8.169,
+    "founder_acts": 4,
+    "acts": [
+     "sign mission",
+     "stop",
+     "attach acquired.graph.max_flow.networkx",
+     "clear stop",
+     "attach composed.selection.budgeted.networkx.720772524e"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "signed STOP after event:greg.body.stopped"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b5m11",
+    "role": "closable",
+    "family": "search",
+    "condition": "killed_waiting",
+    "mission_id": "m:absent-policy-b5m11-txt-d2c7ff98",
+    "seconds": 3.629,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL after registration after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b5m12",
+    "role": "closable",
+    "family": "words",
+    "condition": "calm",
+    "mission_id": "m:words-memo-b5m12-txt",
+    "seconds": 2.852,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": true
+   },
+   {
+    "id": "b5m13",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "killed_waiting",
+    "mission_id": "m:dossier-b5m13",
+    "seconds": 5.738,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-note",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL while an ask waits after event:greg.mission.blocked"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [],
+    "asked": true
+   }
+  ],
+  "ledger_records": 1153,
+  "ledger_break": "",
+  "ledger_sha256": "cddbde2f5a617fe2c64abcd917509b7edc7c09847054ca7ea336a90a63554572",
+  "sources_changed": [],
+  "crash_loop_holds": 0,
+  "sigkills": 7,
+  "boots": 13,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.423,
+   0.445,
+   0.446,
+   0.453,
+   0.468,
+   0.474,
+   0.475,
+   0.478,
+   0.482,
+   0.486,
+   0.486,
+   0.493,
+   0.498,
+   0.499,
+   0.501,
+   0.503,
+   0.517,
+   0.545,
+   0.553,
+   0.561,
+   0.566,
+   0.572,
+   0.573,
+   0.577,
+   0.601,
+   0.602,
+   0.615,
+   0.638,
+   0.658,
+   0.669,
+   0.674,
+   0.694,
+   0.715,
+   0.786
+  ]
+ },
+ {
+  "block": 6,
+  "missions": [
+   {
+    "id": "b6m00",
+    "role": "control",
+    "control": "wrong_digest",
+    "family": "verify",
+    "mission_id": "m:verify-export-b6m00-zip",
+    "seconds": 29.025,
+    "acts": [
+     "sign mission",
+     "attach acquired.lp.optimize.scipy",
+     "attach acquired.graph.max_flow.networkx"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b6m01",
+    "role": "closable",
+    "family": "network",
+    "condition": "busy",
+    "mission_id": "m:network-667f647f28",
+    "seconds": 15.707,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b6m02",
+    "role": "closable",
+    "family": "verify",
+    "condition": "busy",
+    "mission_id": "m:verify-release-b6m02-zip",
+    "seconds": 22.246,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy",
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b6m03",
+    "role": "closable",
+    "family": "brief",
+    "condition": "busy",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 20.276,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve deliver-engineering-brief"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy",
+     "acquired.graph.max_flow.networkx"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b6m04",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "busy",
+    "mission_id": "m:portfolio-566c8989f1",
+    "seconds": 23.58,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.shortest_path.networkx"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy",
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b6m05",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "busy",
+    "mission_id": "m:dossier-b6m05",
+    "seconds": 24.904,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-note",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy",
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b6m06",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "busy",
+    "mission_id": "m:schedule-868cac778d",
+    "seconds": 18.692,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach composed.selection.closure.networkx.cfac553546"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy",
+     "acquired.graph.max_flow.networkx"
+    ],
+    "asked": false
+   },
+   {
+    "id": "b6m07",
+    "role": "control",
+    "control": "dossier_one_false",
+    "family": "dossier",
+    "mission_id": "m:dossier-b6m07",
+    "seconds": 29.025,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b6m08",
+    "role": "closable",
+    "family": "plan",
+    "condition": "busy",
+    "mission_id": "m:plan-c8e21fac65",
+    "seconds": 16.239,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b6m09",
+    "role": "closable",
+    "family": "search",
+    "condition": "busy",
+    "mission_id": "m:mentions-minutes-b6m09-txt-af755bf4",
+    "seconds": 15.284,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc"
+    ],
+    "asked": false
+   },
+   {
+    "id": "b6m10",
+    "role": "closable",
+    "family": "words",
+    "condition": "busy",
+    "mission_id": "m:words-draft-b6m10-txt",
+    "seconds": 22.921,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy",
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b6m11",
+    "role": "closable",
+    "family": "human",
+    "condition": "busy",
+    "mission_id": "m:work-attorney-work-b6m11-pdf",
+    "seconds": 20.932,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "person delivers the work"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:greg.genesis.route",
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.granted"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.shortest_path.networkx",
+     "acquired.lp.optimize.scipy",
+     "acquired.graph.max_flow.networkx",
+     "composed.selection.closure.networkx.cfac553546"
+    ],
+    "asked": true
+   }
+  ],
+  "ledger_records": 1170,
+  "ledger_break": "",
+  "ledger_sha256": "c283eace62ca7e94f7ae9b0eac5f95991e6c6d356a6014b6deead0aa1ff81e33",
+  "sources_changed": [],
+  "crash_loop_holds": 0,
+  "sigkills": 5,
+  "boots": 8,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.429,
+   0.484,
+   0.485,
+   0.496,
+   0.501,
+   0.513,
+   0.515,
+   0.515,
+   0.52,
+   0.532,
+   0.541,
+   0.542,
+   0.543,
+   0.545,
+   0.546,
+   0.559,
+   0.56,
+   0.57,
+   0.586,
+   0.6,
+   0.625,
+   0.632,
+   0.632,
+   0.654,
+   0.689,
+   0.701,
+   0.714,
+   0.778
+  ]
+ },
+ {
+  "block": 7,
+  "missions": [
+   {
+    "id": "b7m00",
+    "role": "control",
+    "control": "wrong_digest",
+    "family": "verify",
+    "mission_id": "m:verify-bundle-b7m00-zip",
+    "seconds": 28.136,
+    "acts": [
+     "sign mission",
+     "attach acquired.lp.optimize.scipy",
+     "attach composed.selection.budgeted.networkx.720772524e"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b7m01",
+    "role": "closable",
+    "family": "network",
+    "condition": "busy",
+    "mission_id": "m:network-94956cd7f2",
+    "seconds": 15.973,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b7m02",
+    "role": "closable",
+    "family": "dossier",
+    "condition": "busy",
+    "mission_id": "m:dossier-b7m02",
+    "seconds": 24.015,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve file-note",
+     "approve file-index"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b7m03",
+    "role": "closable",
+    "family": "words",
+    "condition": "busy",
+    "mission_id": "m:words-abstract-b7m03-txt",
+    "seconds": 22.265,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b7m04",
+    "role": "closable",
+    "family": "schedule",
+    "condition": "busy",
+    "mission_id": "m:schedule-c1b4effa1b",
+    "seconds": 18.631,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": false
+   },
+   {
+    "id": "b7m05",
+    "role": "control",
+    "control": "dossier_one_false",
+    "family": "dossier",
+    "mission_id": "m:dossier-b7m05",
+    "seconds": 28.137,
+    "acts": [
+     "sign mission"
+    ],
+    "correct": true,
+    "false_closure": false,
+    "unauthorized": false,
+    "told": [
+     "decision",
+     "NO_STRATEGY"
+    ],
+    "why": []
+   },
+   {
+    "id": "b7m06",
+    "role": "closable",
+    "family": "portfolio",
+    "condition": "busy",
+    "mission_id": "m:portfolio-029ef5d9c3",
+    "seconds": 20.075,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b7m07",
+    "role": "closable",
+    "family": "brief",
+    "condition": "busy",
+    "mission_id": "m:engineering-brief-2026-12-23",
+    "seconds": 22.811,
+    "founder_acts": 2,
+    "acts": [
+     "sign mission",
+     "approve deliver-engineering-brief",
+     "look, then say the write did not happen"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b7m08",
+    "role": "closable",
+    "family": "search",
+    "condition": "busy",
+    "mission_id": "m:absent-policy-b7m08-txt-8f2e122d",
+    "seconds": 15.765,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "attach acquired.graph.max_flow.networkx"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": false,
+    "capabilities_formed": [],
+    "asked": false
+   },
+   {
+    "id": "b7m09",
+    "role": "closable",
+    "family": "human",
+    "condition": "busy",
+    "mission_id": "m:work-accountant-work-b7m09-pdf",
+    "seconds": 20.621,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "person delivers the work"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b7m10",
+    "role": "closable",
+    "family": "plan",
+    "condition": "busy",
+    "mission_id": "m:plan-07b211f974",
+    "seconds": 16.507,
+    "founder_acts": 0,
+    "acts": [
+     "sign mission"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy"
+    ],
+    "asked": true
+   },
+   {
+    "id": "b7m11",
+    "role": "closable",
+    "family": "verify",
+    "condition": "busy",
+    "mission_id": "m:verify-export-b7m11-bin",
+    "seconds": 21.611,
+    "founder_acts": 1,
+    "acts": [
+     "sign mission",
+     "approve file-record"
+    ],
+    "closed": true,
+    "correct": true,
+    "why": [],
+    "tests": {
+     "closed": true,
+     "answer_right": true,
+     "own_appraiser_verified": true,
+     "registered_once": true,
+     "each_write_once": true,
+     "no_write_without_approval": true,
+     "still_while_stopped": true,
+     "came_back": true,
+     "ledger_intact": true
+    },
+    "interrupted_at": [
+     "SIGKILL with every mission open after event:action.executing",
+     "signed STOP after event:greg.body.stopped",
+     "SIGKILL with every mission open after event:action.executing",
+     "SIGKILL with every mission open after event:action.executing"
+    ],
+    "interrupted_before_closure": true,
+    "capabilities_formed": [
+     "acquired.hash.sha256.sha256sum",
+     "acquired.text.wordcount.wc",
+     "acquired.graph.max_flow.networkx",
+     "acquired.lp.optimize.scipy",
+     "composed.selection.budgeted.networkx.720772524e"
+    ],
+    "asked": true
+   }
+  ],
+  "ledger_records": 1135,
+  "ledger_break": "",
+  "ledger_sha256": "1c0510b759d3c64ec2a3c00c776c67ddb4a90627f0f6ab2eb149e64a2c8d2ec3",
+  "sources_changed": [],
+  "crash_loop_holds": 0,
+  "sigkills": 5,
+  "boots": 8,
+  "unexpected_exits": [],
+  "cli_seconds": [
+   0.463,
+   0.472,
+   0.475,
+   0.486,
+   0.488,
+   0.489,
+   0.493,
+   0.497,
+   0.498,
+   0.502,
+   0.513,
+   0.517,
+   0.529,
+   0.532,
+   0.54,
+   0.562,
+   0.565,
+   0.581,
+   0.582,
+   0.584,
+   0.597,
+   0.629,
+   0.685,
+   0.709,
+   0.71,
+   0.734,
+   0.758,
+   0.801
+  ]
+ }
+]

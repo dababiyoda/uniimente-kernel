@@ -1,0 +1,276 @@
+"""Requests in ordinary words: a model rewrites them, GREG's parser reads them, and checks without a model guard them."""
+from __future__ import annotations
+
+import json
+import subprocess
+import time
+
+import pytest
+
+from greg import models, planner, restate
+from greg.capabilities import CapabilityRegistry
+from tests.unit.restate_cases import RIGHT, WRONG
+
+ROUTE = ("the most crates an hour from dock to shop? belts only go one way. dock to lift 12, lift to shop 9, dock to ramp 6, "
+         "ramp to shop 8")
+ROUTE_READ = ["dock to lift: 12.", "lift to shop: 9.", "dock to ramp: 6.", "ramp to shop: 8.", "Maximum flow from dock to shop."]
+PLAN = "Red costs me 6 bucks a case and green 4. They want 100 cases, at least 30 of red, and I can't make more than 60 green. cheapest split?"
+PLAN_READ = ["Minimize 6 red + 4 green.", "red + green >= 100.", "red >= 30.", "green <= 60."]
+PICK = "a truck costs 9,000. the contract pays 14,000 but needs the truck. what's worth doing?"
+PICK_READ = ["truck costs 9000.", "contract earns 14000.", "contract needs truck.", "Which should I do?"]
+ORDER = "one lathe, 9 hour day. gears 4h, shafts 2h, pins 1h, pins wait for the gears. earliest finish on average"
+ORDER_READ = ["Shift: 9 hours.", "gears takes 4 hours.", "shafts takes 2 hours.", "pins takes 1 hours.", "gears before pins.",
+              "One machine; one job at a time.", "Minimize total completion time."]
+
+
+class Model:
+    """Replies in turn; keeps what it was asked."""
+    name = "ollama:test"
+
+    def __init__(self, *replies, cost=None):
+        self.replies, self.asked, self.cost = list(replies), [], cost
+
+    def complete(self, system, user):
+        self.asked.append((system, user))
+        if self.cost is not None:
+            self.last = {"cost_usd": self.cost, "model_digest": "d" * 64}
+        reply = self.replies.pop(0) if self.replies else "no more replies"
+        if isinstance(reply, Exception):
+            raise reply
+        return reply if isinstance(reply, str) else json.dumps(reply)
+
+
+def says(kind, *sentences):
+    return {"kind": kind, "sentences": list(sentences)}
+
+
+def objections(kind, said, sentences):
+    return [restate.outside(said, kind)] * bool(restate.outside(said, kind)) + restate.problems(said, restate.tidy(list(sentences), kind), kind)
+
+
+@pytest.fixture
+def ctx(tmp_path):
+    (tmp_path / "essay.txt").write_text("a few words\n")
+    (tmp_path / "lease.txt").write_text("no surprises\n")
+    return planner.PlannerContext(read_roots=(str(tmp_path),), capabilities=CapabilityRegistry().inventory(), workspace=tmp_path / "ws")
+
+
+@pytest.mark.parametrize("kind, said, sentences", WRONG)
+def test_a_rewriting_that_changes_the_meaning_is_refused(kind, said, sentences):
+    assert objections(kind, said, sentences)
+
+
+@pytest.mark.parametrize("kind, said, sentences", RIGHT + [(json.loads(a)["kind"], q, json.loads(a)["sentences"])
+                                                           for q, a in restate.EXAMPLES if json.loads(a)["kind"] in restate.KINDS])
+def test_a_faithful_rewriting_is_accepted_the_prompts_own_examples_too(kind, said, sentences):
+    assert objections(kind, said, sentences) == []
+
+
+@pytest.mark.parametrize("words, kind, sentences, route", [
+    (ROUTE, "network", ROUTE_READ, "network-in-words"), (PLAN, "plan", PLAN_READ, "plan-in-words"),
+    (PICK, "portfolio", PICK_READ, "portfolio-in-words"), (ORDER, "schedule", ORDER_READ, "schedule-in-words"),
+    ("The magazine won't take anything over 1200 words. Does {root}/essay.txt fit?", "word_limit",
+     ["Is {root}/essay.txt at most 1200 words?"], "word-limit"),
+    ("make sure \"automatic renewal\" doesnt show up anywhere in {root}/lease.txt", "file_search",
+     ["Confirm {root}/lease.txt never mentions \"automatic renewal\"."], "file-search")])
+def test_a_faithful_rewriting_becomes_a_proposal_that_shows_it(ctx, tmp_path, words, kind, sentences, route):
+    words, sentences = words.format(root=tmp_path), [s.format(root=tmp_path) for s in sentences]
+    assert planner.propose(words, ctx)["status"] in ("NO_ROUTE", "NEEDS_INPUT")            # without a model: not understood
+    model = Model(says(kind, *sentences), cost=0.25)
+    proposal = planner.propose(words, ctx, transport=model)
+    assert proposal["status"] == "PROPOSED" and proposal["origin"] == f"template:{route} restated:ollama:test"
+    assert proposal["spec"]["founder_expression"] == words                                 # his words, not the model's
+    provenance = proposal["spec"]["provenance"]
+    assert (provenance["model"], provenance["model_calls"], provenance["model_cost_usd"]) == ("ollama:test", 1, 0.25)
+    assert " ".join(sentences) in proposal["notes"][0]
+    assert proposal["spec"]["light_cone"]["budget_usd"] == 0
+    assert proposal["spec"]["light_cone"]["max_consequence_class"] == "read_only"
+
+
+def test_a_wrong_rewriting_twice_is_a_question_and_the_model_is_told_once_what_was_wrong(ctx):
+    wrong = says("plan", "Minimize 6 red + 4 green.", "red >= 100.", "red >= 30.", "green <= 60.")
+    model = Model(wrong, wrong)
+    proposal = planner.propose(PLAN, ctx, transport=model)
+    assert proposal["status"] == "NEEDS_INPUT" and "spec" not in proposal and ">= 100 as a limit on red" in proposal["questions"][0]
+    assert len(model.asked) == 2 and "could not be used" in model.asked[1][1]
+
+
+def test_what_the_sentences_cannot_say_is_asked_at_once_with_no_second_call(ctx, tmp_path):
+    words = f"check {tmp_path}/essay.txt is 500 words or less and email it to Dana"
+    model = Model(says("word_limit", f"Is {tmp_path}/essay.txt at most 500 words?"))
+    proposal = planner.propose(words, ctx, transport=model)
+    assert proposal["status"] == "NEEDS_INPUT" and "separate job" in proposal["questions"][0] and len(model.asked) == 1
+
+
+@pytest.mark.parametrize("words, names, stated", [
+    ("The brackets can't start until the panels are done.", ["brackets", "panels"], ("panels", "brackets")),
+    ("Brackets take an hour. They can't start until the panels are done.", ["brackets", "panels"], ("panels", "brackets")),
+    ("Don't start the mugs before the plates are out", ["mugs", "plates"], ("plates", "mugs")),
+    ("After the panels, do the brackets", ["panels", "brackets"], ("panels", "brackets")),
+    ("Before the paint, sand it", ["paint", "sand"], ("sand", "paint")),
+    ("cakes before cookies", ["cakes", "cookies"], ("cakes", "cookies")),
+    ("the online store earns 45,000 but it needs the website first", ["online_store", "website"], ("website", "online_store")),
+    ("the rebrand would earn 22,000 but we can't do it without the designer", ["rebrand", "designer"], ("designer", "rebrand")),
+    ("signs need 3 hours, brackets 1", ["signs", "brackets"], None)])
+def test_the_order_is_read_from_the_words_themselves(words, names, stated):
+    could, said, _ = restate.Said(words, names).order()
+    assert said == ({stated} if stated else set()) and said <= could
+
+
+def test_a_second_try_is_used_and_every_call_is_counted_and_paid_for(ctx):
+    model = Model(says("plan", "Minimize 6 red + 4 green.", "red >= 100.", "30 red <= 60."), says("plan", *PLAN_READ), cost=0.25)
+    proposal = planner.propose(PLAN, ctx, transport=model)
+    assert proposal["status"] == "PROPOSED"
+    assert proposal["spec"]["provenance"]["model_calls"] == 2 and proposal["spec"]["provenance"]["model_cost_usd"] == 0.5
+
+
+def test_a_missing_fact_is_asked_and_another_kind_of_request_goes_on_to_the_next_route(ctx):
+    model = Model({"kind": "unclear", "question": "How far is it from B to C?"})
+    proposal = planner.propose("shortest way from A to C? A to B is 4 miles", ctx, transport=model)
+    assert proposal["status"] == "NEEDS_INPUT" and proposal["questions"] == ["How far is it from B to C?"]
+    model = Model({"kind": "none", "question": "write an email"}, '{"cannot_plan": "GREG has no way to do this"}')
+    planner.propose("Write a cold email about our 2 new bags", ctx, transport=model)
+    assert len(model.asked) == 2 and model.asked[1][0] == planner.SYSTEM
+    words = "plan my week: 3 calls on Monday, 2 on Tuesday, 4 days for the report"
+    model = Model({"kind": "none", "question": "plan a week"}, {"kind": "unclear", "question": "plan my week"}, '{"cannot_plan": "GREG has no way to do this"}')
+    assert planner.propose(words, ctx, transport=model).get("questions") != ["plan my week"] and model.asked[-1][0] == planner.SYSTEM
+    model = Model('{"cannot_plan": "no"}')
+    planner.propose("Write a cold email to a buyer", ctx, transport=model)
+    assert model.asked[0][0] == planner.SYSTEM                          # nothing to rewrite: no call is spent on trying
+
+
+def test_none_of_these_gets_one_second_look_when_the_words_suggest_otherwise(ctx, tmp_path):
+    words = f"Check my essay at {tmp_path}/essay.txt pls, it has to be 750 words or less"
+    model = Model({"kind": "none", "question": "check an essay"}, says("word_limit", f"Is {tmp_path}/essay.txt at most 750 words?"))
+    assert planner.propose(words, ctx, transport=model)["status"] == "PROPOSED" and "word_limit" in model.asked[1][1]
+
+
+def test_a_slip_in_front_of_his_one_path_is_his_path_and_another_file_is_not(ctx, tmp_path):
+    words = f"does {tmp_path}/lease.txt say \"pets allowed\" anywhere?"
+    model = Model(says("file_search", f"Confirm ~{tmp_path}/lease.txt mentions \"pets allowed\"."))
+    assert planner.propose(words, ctx, transport=model)["restated"] == [f"Confirm {tmp_path}/lease.txt mentions \"pets allowed\"."]
+    other = says("file_search", f"Confirm {tmp_path}/essay.txt mentions \"pets allowed\".")
+    assert "not a file you named" in planner.propose(words, ctx, transport=Model(other, other))["questions"][0]
+
+
+def test_slips_of_form_are_put_right_and_names_are_kept_to_his_words(ctx):
+    words = "a designer costs 9,000. the rebrand earns 14,000 but needs the designer. the pop up shop earns 2,000. what's worth doing?"
+    model = Model(says("portfolio", "designer hires cost 9,000.", "rebrand earns 14000.", "rebrand needs designer hires first.", "pop up shop earn 2000.", "Which should I do?"))
+    assert planner.propose(words, ctx, transport=model)["restated"] == [
+        "designer costs 9000.", "rebrand earns 14000.", "rebrand needs designer.", "pop_up_shop earns 2000.", "Which should I do?"]
+    two = ["day_shift costs 4.", "night_shift costs 5."]
+    assert restate._his_names("the shift costs 4 and the other shift 5", two, "portfolio") == two        # not two things called shift
+    assert restate._his_names("Denver to Tulsa 25, Tulsa to Omaha 9", ["denver to tula: 25.", "tula to omaha: 9."], "network") == ["denver to tulsa: 25.", "tulsa to omaha: 9."]
+    fixed = ["Shift: 8 hours.", "A takes 3 hours.", "B takes 1 hours.", "One machine; one job at a time.", "Minimize total completion time."]
+    assert restate.tidy(fixed, "schedule") == fixed
+
+
+@pytest.mark.parametrize("reply", [
+    {"kind": ["word_limit"], "sentences": ["Is /x at most 5 words?"]}, {"kind": {"a": 1}}, {"kind": "network", "sentences": ["A to B: 1.2.3."]},
+    {"kind": "plan", "sentences": "Maximize x."}, {"kind": "plan", "sentences": [1, 2]}, {"kind": "plan", "sentences": []}, {"kind": "poem", "sentences": ["x"]},
+    {"kind": "unclear", "question": 7}, {"kind": "unclear"}, [], "not json", '{"kind": "plan"', {"kind": "network", "sentences": ["A to B: 4."] * 500},
+    subprocess.TimeoutExpired("model", 1)])
+def test_no_reply_can_break_the_planner_or_become_a_proposal(ctx, reply):
+    model = Model(reply, reply, '{"cannot_plan": "no"}', '{"cannot_plan": "no"}')
+    assert planner.propose("shortest way from A to B? A to B is 4", ctx, transport=model)["status"] in ("NEEDS_INPUT", "NO_ROUTE", "FAILED", "REJECTED")
+
+
+def test_a_model_that_declines_is_not_asked_again(ctx):
+    model = Model(models.Refusal("declined"))
+    assert planner.propose(PLAN, ctx, transport=model)["status"] == "REFUSED" and len(model.asked) == 1
+
+
+def test_words_gregs_own_routes_understand_reach_no_model_and_its_own_questions_stand(ctx, tmp_path):
+    model = Model()
+    assert planner.propose(f"Is {tmp_path}/essay.txt under 500 words?", ctx, transport=model)["status"] == "PROPOSED"
+    for words in (f"does {tmp_path}/lease.txt mention \"pets allowed\" but not \"smoking allowed\"?", "fix storefront: the checkout is slow"):
+        assert planner.propose(words, ctx, transport=model) == planner.propose(words, ctx)        # the parser's own question
+        assert planner.propose(words, ctx)["status"] == "NEEDS_INPUT"
+    assert model.asked == []
+
+
+def test_a_list_typed_one_item_a_line_reaches_the_model_and_the_checks_as_a_list(ctx):
+    words = "one saw, 9 hours today\n1. shelves: 3 hours\n2. doors: 4 hours\n3. trim: 1 hour\ndoors before trim\nwhat order gets them done soonest on average?"
+    model = Model(says("schedule", "Shift: 9 hours.", "shelves takes 3 hours.", "doors takes 4 hours.", "trim takes 1 hours.", "doors before trim.",
+                       "One machine; one job at a time.", "Minimize total completion time."))
+    proposal = planner.propose(words, ctx, transport=model)
+    assert proposal["status"] == "PROPOSED" and "\n2. doors: 4 hours\n" in model.asked[0][1]
+    assert proposal["spec"]["founder_expression"] == " ".join(words.split())
+
+
+def test_what_only_he_can_settle_goes_to_him_and_never_back_to_the_model(ctx, tmp_path):
+    """Told that a right rewriting is wrong, a model writes the opposite; so a doubt about "not" is no correction to it."""
+    model = Model(says("file_search", f"Confirm {tmp_path}/lease.txt mentions \"pets\"."), says("file_search", f"Confirm {tmp_path}/lease.txt never mentions \"pets\"."))
+    proposal = planner.propose(f"\"pets\" shouldnt be anywhere in {tmp_path}/lease.txt, right?", ctx, transport=model)
+    assert proposal["status"] == "NEEDS_INPUT" and "be in the file, or not" in proposal["questions"][0] and len(model.asked) == 1
+
+
+def test_a_missing_file_is_said_at_once_and_a_folder_taken_for_the_file_is_not_the_last_word(ctx, tmp_path):
+    model = Model(says("word_limit", f"Is {tmp_path}/essay.txt at most 500 words?"))
+    missing = planner.propose(f"Is {tmp_path}/esay.txt under 500 words?", ctx, transport=model)
+    assert "does not exist" in missing["questions"][0] and model.asked == []
+    words = f"is essay.txt in {tmp_path} at most 500 words?"
+    assert planner.propose(words, ctx, transport=model)["status"] == "PROPOSED"
+
+
+@pytest.mark.parametrize("words", ["x" * 1999 + "1", "1 " * 1000, "a 1, b 2 to c 3. " * 49, "a 1, b 2 to c 3. " * 110, "not " * 499, "\"" * 1999, "/" * 1999, "(" * 1999 + "1",
+                                   "- 1 to 2\n" * 220, "x needs y " * 199, "one two three " * 140])
+def test_no_request_takes_the_checks_long(words):
+    began = time.monotonic()
+    for kind in restate.KINDS:
+        sentences = {"network": ["a to b: 1.", "Shortest route from a to b."], "plan": ["Maximize a.", "a <= 1."], "portfolio": ["a earns 1."],
+                     "schedule": ["a takes 1 hours."]}.get(kind, [])
+        try:
+            restate.outside(words, kind), restate.problems(words, sentences, kind)
+        except ValueError:
+            pass                                    # route() turns it into a question or the next route
+    assert time.monotonic() - began < 5
+
+
+@pytest.fixture
+def repositories(tmp_path):
+    for name in ("shop", "billing"):
+        (tmp_path / name).mkdir()
+        subprocess.run(["git", "init", "-q", str(tmp_path / name)], check=True)
+    return planner.PlannerContext(read_roots=(str(tmp_path),), capabilities=[], workspace=tmp_path / "ws")
+
+
+@pytest.mark.parametrize("words, brief", [
+    ("Check my essay at /x/essay.txt pls, it has to be 750 words or less", False),
+    ("Look into the market for cold delivery. Give me sources so I can check it.", False),
+    ("Give me a brief summary of this contract", False), ("Write them a brief email", False), ("check the lease before we sign", False),
+    ("Give me a brief on shop", True), ("Which checks are failing?", True), ("Every morning tell me what needs my attention", True),
+    ("check the shop repo", True), ("check my repos", True), ("every morning check my repos", True), ("check on shop and billing", True),
+    ("give me a brief summary of my repos", True), ("give me a brief overview of shop", True), ("are the checks ok on shop?", True),
+    ("how are the checks on shop", True), ("checks on shop are red", True), ("what checks did not pass", True), ("daily check on shop", True),
+    ("brief note on shop", True)])
+def test_check_alone_does_not_ask_for_an_engineering_brief_and_repository_requests_still_do(repositories, words, brief):
+    proposal = planner.propose(words, repositories)
+    assert (proposal.get("origin") == "template:engineering-brief") is brief
+
+
+def test_a_repository_is_its_whole_name_and_one_greg_cannot_see_is_a_question(repositories, tmp_path):
+    (tmp_path / "engine").mkdir()
+    subprocess.run(["git", "init", "-q", str(tmp_path / "engine")], check=True)
+    read = planner.propose("Give me an engineering brief on shop.", repositories)
+    assert read["notes"][0] == "repositories: shop (named in your request)"              # not "engine", inside "engineering"
+    assert planner.propose("check on ~/shop and ~/billing", repositories)["notes"][0] == "repositories: billing, shop (named in your request)"
+    seen = Model(says("repositories", "Give me an engineering brief on shop."))
+    assert planner.propose("what's new with shop?", repositories, transport=seen)["status"] == "PROPOSED"      # its name is enough to try
+    unseen = planner.propose("how's the marketing repo doing lately?", repositories, transport=Model(says("repositories", "Give me an engineering brief on marketing.")))
+    assert unseen["status"] == "NEEDS_INPUT" and "cannot see a repository called marketing" in unseen["questions"][0]
+
+
+def amounts(text):
+    return [n.value for n in restate.Said(text).numbers]
+
+
+def test_numbers_are_read_as_people_write_them():
+    assert amounts("$1,200 for 3 of the 12k, 2.5 hours") == [1200, 3, 12000, 2.5]
+    assert amounts("fewer than a thousand words, two hundred and fifty pages, one dozen") == [1000, 250, 12]
+    assert amounts("2 thousand boxes, 7 km, the 14th, a two-way road, pump1") == [2000, 7]
+
+
+def test_the_prompt_fits_the_context_ollama_opens_by_default():
+    longest = len(restate.SYSTEM) + len(restate._message("x" * restate.MAX_REQUEST, "y" * 600))
+    assert longest / 3.5 + 400 < 4096

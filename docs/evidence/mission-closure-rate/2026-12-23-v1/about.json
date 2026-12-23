@@ -1,0 +1,29 @@
+{
+ "seed": "143c31729e36176d34be5dccb60066a28da38fe8",
+ "machine_under_test": "7342c18f88944a2bb30ac00117128857c4168ac2",
+ "machine_changed": "",
+ "trial_code": {
+  "PROTOCOL.md": "c42d2cd8d6e4fe58e9e31655ffb484a0a415fdc56c6da19886fdb6332aeebff1",
+  "README.md": "93ff985bb274b1979ef32b0742b217823668408fccec4fa72a236f3abc9695c9",
+  "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "__main__.py": "ce5e39c779279c997cb2b5bb88b2c8dc590247fcdd75588b4acb55f0b607c09a",
+  "baseline.py": "1143051bbc175f0638bd9543dd05c0410c0fc02a384075038c9c6b9fc0450490",
+  "drive.py": "f835f6c5f53a21aab2ec968640f67b0d271bd111f65b53e53fb6b9c6758a966a",
+  "forge.py": "cfcfb873097656b9bf57871a3fa61a61fb73b5bde31c5c46170b48cc285ac9c8",
+  "generate.py": "fc5977d6afff1ce58f3f8eea75aef8065c36442dd3efab1d9d7be041ab66fcf2",
+  "judge.py": "2735a005ca4de0f76126a7863de85006afa0061b3f66b8339c1e061099292317",
+  "phrasings.json": "d8ff4e64e2ed472c06044439d152683c1d3219beeaf572d6331ee4e39f870e3f",
+  "phrasings.py": "1efd1c482dd6fc9dd462345383cc7a1ce1f904c814a9c75ca96b69dc8cd216f3",
+  "report.py": "5682613255e3f21201d00c103514ad2c291ce2904795585b329aea2640ad7d0d",
+  "trial.py": "64f3aef39a170b38ec3712d8644c5b42ceb78ab39979a0f584938df34cd7f385"
+ },
+ "snapshots": {
+  "agent-skills": "1401c8b8030e023baeebb31781a6653fe8e93026",
+  "RAILSCOUT": "017d9f32f9ad8f194854de1c4207f2daa0653b59",
+  "PumpStation": "db6758dfa8621a4f6fb0504c20343e60db5336c1",
+  "RESEARCH-IN": "15ceb62c40941f6915c8b8ce8ce40915d4e7b01c",
+  "DALEOBANKS": "5ae06a6db369b3373d82dfbc84e5b51b15c90010",
+  "WealthMachineIntelligence": "ec82b8027d987c865dc123215afb53d20916908f"
+ },
+ "started": "2026-12-23T16:02:27Z"
+}

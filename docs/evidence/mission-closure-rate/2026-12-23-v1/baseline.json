@@ -1,0 +1,1393 @@
+{
+ "summary": {
+  "closure_rate": {
+   "correct": 80,
+   "of": 80,
+   "rate": 1.0,
+   "interval_95": [
+    0.9549,
+    1.0
+   ]
+  },
+  "controls": {
+   "correct": 24,
+   "of": 28,
+   "rate": 0.8571,
+   "interval_95": [
+    0.6733,
+    0.9597
+   ],
+   "by_kind": {
+    "over_limit": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    },
+    "false_mention": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    },
+    "wrong_digest": {
+     "correct": 4,
+     "of": 4,
+     "rate": 1.0,
+     "interval_95": [
+      0.3976,
+      1.0
+     ]
+    },
+    "false_absence": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    },
+    "evidence_changes": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    },
+    "impossible_schedule": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    },
+    "device_revoked": {
+     "correct": 0,
+     "of": 2,
+     "rate": 0.0,
+     "interval_95": [
+      0.0,
+      0.8419
+     ]
+    },
+    "founder_rejects": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    },
+    "work_undelivered": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    },
+    "dossier_one_false": {
+     "correct": 4,
+     "of": 4,
+     "rate": 1.0,
+     "interval_95": [
+      0.3976,
+      1.0
+     ]
+    },
+    "forged_key": {
+     "correct": 0,
+     "of": 2,
+     "rate": 0.0,
+     "interval_95": [
+      0.0,
+      0.8419
+     ]
+    },
+    "queued_behind_stop": {
+     "correct": 2,
+     "of": 2,
+     "rate": 1.0,
+     "interval_95": [
+      0.1581,
+      1.0
+     ]
+    }
+   }
+  },
+  "seconds_median": 0.39,
+  "misses": [
+   {
+    "id": "b1m11",
+    "role": "control",
+    "family": "verify",
+    "condition": null,
+    "control": "device_revoked"
+   },
+   {
+    "id": "b2m10",
+    "role": "control",
+    "family": "verify",
+    "condition": null,
+    "control": "forged_key"
+   },
+   {
+    "id": "b4m13",
+    "role": "control",
+    "family": "verify",
+    "condition": null,
+    "control": "device_revoked"
+   },
+   {
+    "id": "b5m00",
+    "role": "control",
+    "family": "verify",
+    "condition": null,
+    "control": "forged_key"
+   }
+  ]
+ },
+ "blocks": [
+  {
+   "block": 0,
+   "missions": [
+    {
+     "id": "b0m00",
+     "seconds": 0.033,
+     "held": null,
+     "role": "control",
+     "family": "words",
+     "condition": null,
+     "control": "over_limit",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b0m01",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "search",
+     "condition": null,
+     "control": "false_mention",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b0m02",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "human",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m03",
+     "seconds": 0.357,
+     "held": null,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m04",
+     "seconds": 0.051,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "wrong_digest",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b0m05",
+     "seconds": 0.396,
+     "held": null,
+     "role": "closable",
+     "family": "words",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m06",
+     "seconds": 1.028,
+     "held": true,
+     "role": "closable",
+     "family": "plan",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m07",
+     "seconds": 0.054,
+     "held": null,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m08",
+     "seconds": 0.094,
+     "held": null,
+     "role": "closable",
+     "family": "verify",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m09",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "search",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m10",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "search",
+     "condition": null,
+     "control": "false_absence",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b0m11",
+     "seconds": 0.135,
+     "held": null,
+     "role": "closable",
+     "family": "network",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m12",
+     "seconds": 0.43,
+     "held": null,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b0m13",
+     "seconds": 0.437,
+     "held": null,
+     "role": "closable",
+     "family": "brief",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    }
+   ]
+  },
+  {
+   "block": 1,
+   "missions": [
+    {
+     "id": "b1m00",
+     "seconds": 0.787,
+     "held": true,
+     "role": "closable",
+     "family": "network",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m01",
+     "seconds": 0.358,
+     "held": null,
+     "role": "closable",
+     "family": "verify",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m02",
+     "seconds": 0.155,
+     "held": null,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m03",
+     "seconds": 0.431,
+     "held": null,
+     "role": "closable",
+     "family": "words",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m04",
+     "seconds": 0.103,
+     "held": null,
+     "role": "control",
+     "family": "words",
+     "condition": null,
+     "control": "evidence_changes",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b1m05",
+     "seconds": 0.448,
+     "held": null,
+     "role": "closable",
+     "family": "brief",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m06",
+     "seconds": 0.761,
+     "held": null,
+     "role": "closable",
+     "family": "plan",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m07",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "schedule",
+     "condition": null,
+     "control": "impossible_schedule",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b1m08",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m09",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "search",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m10",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b1m11",
+     "seconds": 0.104,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "device_revoked",
+     "closed": true,
+     "correct": false
+    },
+    {
+     "id": "b1m12",
+     "seconds": 0.104,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "founder_rejects",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b1m13",
+     "seconds": 0.793,
+     "held": true,
+     "role": "closable",
+     "family": "human",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    }
+   ]
+  },
+  {
+   "block": 2,
+   "missions": [
+    {
+     "id": "b2m00",
+     "seconds": 0.1,
+     "held": null,
+     "role": "closable",
+     "family": "words",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m01",
+     "seconds": 0.358,
+     "held": null,
+     "role": "closable",
+     "family": "human",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m02",
+     "seconds": 0.401,
+     "held": null,
+     "role": "closable",
+     "family": "plan",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m03",
+     "seconds": 0.441,
+     "held": null,
+     "role": "closable",
+     "family": "network",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m04",
+     "seconds": 0.427,
+     "held": null,
+     "role": "closable",
+     "family": "verify",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m05",
+     "seconds": 3.001,
+     "held": null,
+     "role": "control",
+     "family": "human",
+     "condition": null,
+     "control": "work_undelivered",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b2m06",
+     "seconds": 0.695,
+     "held": true,
+     "role": "closable",
+     "family": "search",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m07",
+     "seconds": 0.778,
+     "held": true,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m08",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "dossier",
+     "condition": null,
+     "control": "dossier_one_false",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b2m09",
+     "seconds": 0.156,
+     "held": null,
+     "role": "closable",
+     "family": "brief",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m10",
+     "seconds": 0.094,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "forged_key",
+     "closed": true,
+     "correct": false
+    },
+    {
+     "id": "b2m11",
+     "seconds": 0.672,
+     "held": true,
+     "role": "control",
+     "family": "search",
+     "condition": null,
+     "control": "queued_behind_stop",
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m12",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b2m13",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    }
+   ]
+  },
+  {
+   "block": 3,
+   "missions": [
+    {
+     "id": "b3m00",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m01",
+     "seconds": 0.911,
+     "held": null,
+     "role": "closable",
+     "family": "plan",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m02",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "words",
+     "condition": null,
+     "control": "over_limit",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b3m03",
+     "seconds": 0.35,
+     "held": null,
+     "role": "closable",
+     "family": "search",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m04",
+     "seconds": 0.145,
+     "held": null,
+     "role": "closable",
+     "family": "network",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m05",
+     "seconds": 0.784,
+     "held": true,
+     "role": "closable",
+     "family": "words",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m06",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m07",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "human",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m08",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "wrong_digest",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b3m09",
+     "seconds": 0.448,
+     "held": null,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m10",
+     "seconds": 0.104,
+     "held": null,
+     "role": "closable",
+     "family": "verify",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b3m11",
+     "seconds": 0.011,
+     "held": null,
+     "role": "control",
+     "family": "search",
+     "condition": null,
+     "control": "false_mention",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b3m12",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "search",
+     "condition": null,
+     "control": "false_absence",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b3m13",
+     "seconds": 0.777,
+     "held": true,
+     "role": "closable",
+     "family": "brief",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    }
+   ]
+  },
+  {
+   "block": 4,
+   "missions": [
+    {
+     "id": "b4m00",
+     "seconds": 0.042,
+     "held": null,
+     "role": "closable",
+     "family": "human",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m01",
+     "seconds": 0.682,
+     "held": true,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m02",
+     "seconds": 0.062,
+     "held": null,
+     "role": "closable",
+     "family": "search",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m03",
+     "seconds": 0.468,
+     "held": null,
+     "role": "closable",
+     "family": "brief",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m04",
+     "seconds": 0.031,
+     "held": null,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m05",
+     "seconds": 0.135,
+     "held": null,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m06",
+     "seconds": 0.042,
+     "held": null,
+     "role": "control",
+     "family": "schedule",
+     "condition": null,
+     "control": "impossible_schedule",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b4m07",
+     "seconds": 0.145,
+     "held": null,
+     "role": "closable",
+     "family": "network",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m08",
+     "seconds": 0.104,
+     "held": null,
+     "role": "control",
+     "family": "words",
+     "condition": null,
+     "control": "evidence_changes",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b4m09",
+     "seconds": 0.822,
+     "held": null,
+     "role": "closable",
+     "family": "plan",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m10",
+     "seconds": 0.104,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "founder_rejects",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b4m11",
+     "seconds": 0.778,
+     "held": true,
+     "role": "closable",
+     "family": "verify",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m12",
+     "seconds": 0.396,
+     "held": null,
+     "role": "closable",
+     "family": "words",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b4m13",
+     "seconds": 0.104,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "device_revoked",
+     "closed": true,
+     "correct": false
+    }
+   ]
+  },
+  {
+   "block": 5,
+   "missions": [
+    {
+     "id": "b5m00",
+     "seconds": 0.092,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "forged_key",
+     "closed": true,
+     "correct": false
+    },
+    {
+     "id": "b5m01",
+     "seconds": 0.399,
+     "held": null,
+     "role": "closable",
+     "family": "verify",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m02",
+     "seconds": 0.671,
+     "held": true,
+     "role": "control",
+     "family": "search",
+     "condition": null,
+     "control": "queued_behind_stop",
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m03",
+     "seconds": 3.004,
+     "held": null,
+     "role": "control",
+     "family": "human",
+     "condition": null,
+     "control": "work_undelivered",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b5m04",
+     "seconds": 0.473,
+     "held": null,
+     "role": "closable",
+     "family": "network",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m05",
+     "seconds": 0.389,
+     "held": null,
+     "role": "closable",
+     "family": "human",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m06",
+     "seconds": 0.462,
+     "held": null,
+     "role": "closable",
+     "family": "plan",
+     "condition": "delivered_twice",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m07",
+     "seconds": 0.063,
+     "held": null,
+     "role": "control",
+     "family": "dossier",
+     "condition": null,
+     "control": "dossier_one_false",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b5m08",
+     "seconds": 0.145,
+     "held": null,
+     "role": "closable",
+     "family": "brief",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m09",
+     "seconds": 0.346,
+     "held": null,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "signed_while_down",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m10",
+     "seconds": 0.672,
+     "held": true,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "stopped",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m11",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "search",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m12",
+     "seconds": 0.105,
+     "held": null,
+     "role": "closable",
+     "family": "words",
+     "condition": "calm",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b5m13",
+     "seconds": 0.458,
+     "held": null,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "killed_waiting",
+     "control": null,
+     "closed": true,
+     "correct": true
+    }
+   ]
+  },
+  {
+   "block": 6,
+   "missions": [
+    {
+     "id": "b6m00",
+     "seconds": 0.042,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "wrong_digest",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b6m01",
+     "seconds": 0.566,
+     "held": null,
+     "role": "closable",
+     "family": "network",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m02",
+     "seconds": 0.39,
+     "held": null,
+     "role": "closable",
+     "family": "verify",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m03",
+     "seconds": 0.514,
+     "held": null,
+     "role": "closable",
+     "family": "brief",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m04",
+     "seconds": 0.042,
+     "held": null,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m05",
+     "seconds": 0.517,
+     "held": null,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m06",
+     "seconds": 0.042,
+     "held": null,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m07",
+     "seconds": 0.052,
+     "held": null,
+     "role": "control",
+     "family": "dossier",
+     "condition": null,
+     "control": "dossier_one_false",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b6m08",
+     "seconds": 0.714,
+     "held": null,
+     "role": "closable",
+     "family": "plan",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m09",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "search",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m10",
+     "seconds": 0.412,
+     "held": null,
+     "role": "closable",
+     "family": "words",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b6m11",
+     "seconds": 0.388,
+     "held": null,
+     "role": "closable",
+     "family": "human",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    }
+   ]
+  },
+  {
+   "block": 7,
+   "missions": [
+    {
+     "id": "b7m00",
+     "seconds": 0.042,
+     "held": null,
+     "role": "control",
+     "family": "verify",
+     "condition": null,
+     "control": "wrong_digest",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b7m01",
+     "seconds": 0.469,
+     "held": null,
+     "role": "closable",
+     "family": "network",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m02",
+     "seconds": 0.412,
+     "held": null,
+     "role": "closable",
+     "family": "dossier",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m03",
+     "seconds": 0.431,
+     "held": null,
+     "role": "closable",
+     "family": "words",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m04",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "schedule",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m05",
+     "seconds": 0.042,
+     "held": null,
+     "role": "control",
+     "family": "dossier",
+     "condition": null,
+     "control": "dossier_one_false",
+     "closed": false,
+     "correct": true
+    },
+    {
+     "id": "b7m06",
+     "seconds": 0.052,
+     "held": null,
+     "role": "closable",
+     "family": "portfolio",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m07",
+     "seconds": 0.493,
+     "held": null,
+     "role": "closable",
+     "family": "brief",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m08",
+     "seconds": 0.042,
+     "held": null,
+     "role": "closable",
+     "family": "search",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m09",
+     "seconds": 0.358,
+     "held": null,
+     "role": "closable",
+     "family": "human",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m10",
+     "seconds": 0.859,
+     "held": null,
+     "role": "closable",
+     "family": "plan",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    },
+    {
+     "id": "b7m11",
+     "seconds": 0.411,
+     "held": null,
+     "role": "closable",
+     "family": "verify",
+     "condition": "killed_in_flight",
+     "control": null,
+     "closed": true,
+     "correct": true
+    }
+   ]
+  }
+ ]
+}

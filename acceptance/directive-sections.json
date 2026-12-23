@@ -5220,8 +5220,7 @@
       "greg/body.py"
      ],
      "evidence": [
-      "contract:BODY-SHUTDOWN",
-      "tests/integration/test_greg_function_detach_process.py::test_one_function_is_withdrawn_from_a_running_body_and_only_the_founder_returns_it"
+      "contract:BODY-SHUTDOWN"
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",

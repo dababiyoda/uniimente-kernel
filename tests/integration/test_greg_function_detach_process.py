@@ -19,8 +19,11 @@ The keys are per-test Ed25519 keys, not Alfonso's.
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 import signal
+import subprocess
+import sys
 import time
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -28,9 +31,16 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from greg.body import Body
 from greg.founder import sign_command
 from tests.greg_fixtures import drop, make_body, mission, note_check, workspace, write_strategy
-from tests.integration.test_greg_body_pause_process import events, start, stop, wait_for
+from tests.integration.test_greg_body_pause_process import events, stop, wait_for
 
+ROOT = Path(__file__).resolve().parents[2]
 CID = "fs.write"
+
+
+def start(home: Path, log: Path) -> subprocess.Popen:
+    return subprocess.Popen([sys.executable, "-m", "greg", "--home", str(home), "run", "--tick-seconds", "0.1"],
+                            cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)}, stdout=log.open("a"),
+                            stderr=subprocess.STDOUT)
 
 
 def writes(home: Path, mid: str) -> dict:

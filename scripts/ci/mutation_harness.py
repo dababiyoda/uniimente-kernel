@@ -1,12 +1,11 @@
 """Shared runner for mutation gates: each safeguard must fail its tests when removed.
 
 A gate script keeps its own literal ``MUTANTS`` list and calls :func:`run`.
-``scripts/repo_review.py`` does not read these lists today: its static reader
-expects a target path directly followed by its anchor, and here the mutant's
-name sits between them (written as a literal path, the target would make the
-reader take the name for the anchor and call it stale). For a gate that calls
-this runner a moved anchor is therefore reported by the gate's own run, as
-``STALE``, not by the unit suite.
+``scripts/repo_review.py`` reads these lists too, where the target and the
+anchor are literals, module constants or sums of those: a moved anchor then
+fails the unit suite (``tests/unit/test_repo_health_gates.py``) before the
+gate's own run reports it as ``STALE``. An anchor built any other way is
+reported only by the gate's own run.
 
 For each ``(target, name, old, new)`` mutant, in a scratch copy of the
 repository (never the working tree):
@@ -17,7 +16,8 @@ repository (never the working tree):
 * the mutant is caught only when the tests report a ``FAILED`` test in the
   named file; an import or collection error does not count.
 
-Exit status 1 if any mutant survives, errors or no longer applies.
+Exit status 1 if any mutant survives, errors or no longer applies, and when the list is empty (``NO_MUTANTS``): a gate
+that lists nothing proves nothing.
 
 Before any mutant the runner runs the named tests once, in full (without ``-x``), unmutated, in the same scratch copy.
 The tests that fail there must be none; if not, it prints ``BASELINE_FAILS`` and exits 1 without applying a mutant: a
@@ -119,7 +119,10 @@ def run(mutants: list[tuple[str, str, str, str]], tests: str, prefix: str, *,
     test that must then be the only failing one, unmutated, and a mutant is caught only when a *different* test of
     the file fails instead. Without it the named tests must pass unmutated. ``workers`` scratch copies run mutants at
     once (default :func:`default_workers`)."""
-    workers = max(1, min(workers or default_workers(), len(mutants) or 1))
+    if not mutants:
+        print("NO_MUTANTS: this gate lists nothing, so it proves nothing")
+        return 1
+    workers = max(1, min(workers or default_workers(), len(mutants)))
     planted = f"FAILED {tests}::{failing_first}" if failing_first else None
     lock = threading.Lock()
     with tempfile.TemporaryDirectory(prefix=prefix) as temp:

@@ -242,11 +242,12 @@ def test_the_founder_script_changes_nothing_without_apply(tmp_path):
         return done.stdout, log.read_text()
 
     said, called = go()
-    assert "Nothing was changed" in said and "-X" not in called and "pin" not in called
+    assert "Nothing was changed" in said and not any(word in called for word in ("-X", "pin", "graphql"))
     said, called = go("--apply")
     sent = [json.loads(line) for line in called.splitlines() if line.startswith("{")]
     rules = {s["name"]: [r["type"] for r in s["rules"]] for s in sent if "rules" in s}
     assert rules == {"Protect main": ["deletion", "non_fast_forward", "pull_request"],
                      "Protect the integration line": ["deletion", "non_fast_forward"]}
     assert len([s for s in sent if s.get("reviewers") == [{"type": "User", "id": 7}]]) == 4
+    assert called.count("graphql") == 1 and "Before your first edit" in called and "issue pin 554" in called
     assert "DELETE" not in called and called.count("-X POST") == 4 and called.count("-X PUT") == 4

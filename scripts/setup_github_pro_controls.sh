@@ -46,6 +46,17 @@ for repo in uniimente-kernel DALEOBANKS WealthMachineIntelligence RAILSCOUT; do
   fi
 done
 
+sop=$(dirname "$0")/../docs/collaboration/GITHUB_DEV_TEAM_SOP.md
+title="Dev-Team SOP: read this before any work"
+if [[ $'\n'$(gh api "repos/$owner/uniimente-kernel/discussions" --jq '.[].title')$'\n' == *$'\n'"$title"$'\n'* ]]; then
+  echo "uniimente-kernel: Discussion \"$title\" exists"
+else
+  echo "uniimente-kernel: post the SOP as a Discussion under Announcements"
+  [[ $apply != --apply ]] || gh api graphql -f repo="$(gh api "repos/$owner/uniimente-kernel" --jq .node_id)" \
+    -f category=DIC_kwDOTdTFV84DEh3J -f title="$title" -f body="$(tail -n +3 "$sop")" --jq .data.createDiscussion.discussion.url \
+    -f query='mutation($repo:ID!,$category:ID!,$title:String!,$body:String!){createDiscussion(input:{repositoryId:$repo,categoryId:$category,title:$title,body:$body}){discussion{url}}}'
+fi
+
 echo "uniimente-kernel: pin the Control Board (#554)"
 [[ $apply != --apply ]] || gh issue pin 554 --repo "$owner/uniimente-kernel"
 [[ $apply == --apply ]] || echo "Nothing was changed. Add --apply to make these changes."

@@ -14,7 +14,8 @@ Two measurements from the body ledger. GREG moves no money and allocates nothing
    closed N3 and they cost fewer founder interventions, less model spend or less time per verified
    outcome than the runs that taught it, with no run failing appraisal or being rejected.
 
-A venture whose trust floor is broken (``greg/trust_floors.py``) has no surplus figure, whatever it earned.
+A broken case's revenue comes off its venture's surplus, and a material breach leaves no surplus figure at all
+(``greg/trust_floors.py``).
 """
 from __future__ import annotations
 
@@ -150,7 +151,7 @@ def books(journal: Journal, now=None) -> list[dict]:
             row["why"] = "obligations or reserves are not fully funded; nothing is available to reinvest"
         out.append(row)
     from greg import trust_floors
-    return trust_floors.hold(out, trust_floors.floors(journal, now))
+    return trust_floors.hold(out, trust_floors.floors(journal, now), cases)
 
 
 def _per_outcome(rows: list, field: str):

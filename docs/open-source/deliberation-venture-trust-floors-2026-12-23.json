@@ -16,9 +16,21 @@
     "Harm is never averaged against profit"
    ],
    "disadvantages": [
-    "Two floors only; refunds, complaints and attention are not measured"
+    "Two floors only; refunds, complaints and attention are not measured",
+    "The equal-count rule for material is a default nobody has ruled on"
    ],
    "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "Any broken floor ends the claim (the first version of this PR)",
+   "description": "No surplus while one case is broken",
+   "advantages": [
+    "Simplest and strictest"
+   ],
+   "disadvantages": [
+    "One failure among many sound cases invalidates a sound venture"
+   ],
+   "revival_evidence": "The founder rules that no failure is tolerable"
   },
   {
    "name": "One weighted trust score",
@@ -120,7 +132,7 @@
    "claim": "Each part is load-bearing",
    "tier": "sandbox_execution",
    "reference": "scripts/ci/check_trust_floors_mutants.py",
-   "finding": "17 of 17 mutants caught"
+   "finding": "33 of 33 mutants caught"
   }
  ],
  "counterevidence": [
@@ -168,6 +180,11 @@
     "name": "One weighted trust score",
     "rejection_reason": "lets profit offset harm",
     "revival_evidence": "founder-signed exchange rates"
+   },
+   {
+    "name": "Any broken floor ends the claim",
+    "rejection_reason": "review of #506: one failure should affect the figure, not end a sound venture",
+    "revival_evidence": "a founder ruling that no failure is tolerable"
    }
   ]
  },
@@ -203,8 +220,14 @@
     "review_trigger": "#418 merges, or the first real paid case"
    }
   ],
-  "final_design": "greg/trust_floors.py computes both floors from the journal; books withholds surplus_for_reinvestment and keeps the earlier figure beside it; treasury objectives prints the vector.",
+  "final_design": "greg/trust_floors.py computes both floors from the journal. A broken case is always listed and its revenue comes off the surplus; a material one (marked trust, legal or safety by the founder, or broken cases at least as many as sound ones) leaves no surplus and ends N7 for either venture. The earlier figure stays beside it.",
   "residual_risks": [
+   {
+    "risk": "Material by count is a default, not a founder ruling",
+    "mitigation": "Stated in the module and the PR; one line changes it",
+    "owner": "session_013k41DnwrjzpXL33r3j9BgB",
+    "review_trigger": "the founder rules on it"
+   },
    {
     "risk": "Refund data arrives only with #418",
     "mitigation": "The floor reads it once #418 lands",
@@ -216,7 +239,7 @@
  },
  "dissent": {
   "present": false,
-  "handling": "No dissent recorded; no independent reviewer has read this yet.",
+  "handling": "Two sessions reviewed #506. Taken: the buyer's confirmation written by GREG, priced versus material, and the teaching venture. Open: a full refund does not yet clear a broken case.",
   "entries": []
  },
  "authority_impact": {

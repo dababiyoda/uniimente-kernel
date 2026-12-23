@@ -180,10 +180,11 @@ S11_GAPS = {
           "verification, one deficit, the founder's asks and the wait for his attach per function, not spend. The "
           "wait is this test's own founder answering at once: it shows the measure works, not how long Alfonso takes",
     "W8": "one pair of bodies and one small synthetic problem, not a rate. The gain is in what the answer cost "
-          "(deficits, qualifications, founder asks and signatures, waiting, turns), never in the answer: every arm "
+          "(deficits, qualifications, founder asks and signatures, turns), never in the answer: every arm "
           "returns the same optimum, and an exhaustive search outside GREG finds it in milliseconds. The fresh body "
-          "lacks the first one's whole history, not the capability alone. Its founder answers every ask within the "
-          "turn it is raised, so its wait is a few turns of a test clock and a lower bound. A founder who signs "
+          "lacks the first one's whole history, not the capability alone. Its founder answers every ask before the "
+          "next turn. No wait is compared: the fresh bodies run on a clock this test moves by hand, so their seconds "
+          "would restate its step times the turns and say nothing about real waiting. A founder who signs "
           "auto_attach with the mission is asked nothing on either body (a third arm, run here): against that simpler "
           "baseline only the deficits, the qualifications and the turns they take are saved. The later mission reads "
           "no organ, so having the same organs in reach shows an equal configuration, not an organ's contribution",
@@ -747,17 +748,17 @@ def check_reuse(home: Path, mid: str, later_id: str, attached: list) -> dict:
             "reuses": [{k: r[k] for k in ("capability_id", "function", "relation", "avoided")} for r in reuses]}
 
 
-# What one arm's body paid to answer the later mission; each is a count or a span on that body's own ledger.
-ARM_COSTS = ("deficits", "qualifications", "founder_asks", "founder_signatures", "blocked_seconds", "turns")
+# What one arm's body paid to answer the later mission; each is a count on that body's own ledger, never a time: a
+# fresh arm's seconds are this file's clock step times its turns (test_nothing_the_comparison_reads... below).
+ARM_COSTS = ("deficits", "qualifications", "founder_asks", "founder_signatures", "turns")
 
 
 def arm_facts(home: Path, mid: str) -> dict:
     """One arm of the section XXV comparison (behaviour 18), read from that body's own ledger and nothing else.
 
-    The retained arm runs in its own process on a fast clock and the control is ticked here, so nothing is compared in
-    wall time. A turn stamps one instant of the Body's clock: ``turns`` counts the distinct instants at which the
-    mission was observed or its deficits moved, and ``blocked_seconds`` runs from its first observation to its closure,
-    so a mission answered in the turn it is first observed waited 0.0 on either clock."""
+    The retained arm runs in its own process on a fast clock and the fresh ones are ticked here, so no time is read. A
+    turn stamps one instant of the Body's clock: ``turns`` counts the distinct instants at which the mission was
+    observed or its deficits moved."""
     from greg.body import observe
     from greg.capabilities import BUILTINS
     from provenance.ledger import sha256_json
@@ -767,10 +768,9 @@ def arm_facts(home: Path, mid: str) -> dict:
         mine = lambda kind: [p for _, p in rows(kind) if p.get("mission_id") == mid]                  # noqa: E731
         [(start, registered)] = [(n, p) for n, p in rows("mission.registered") if p["mission_id"] == mid]
         [(_, enrolled)] = rows("founder.enrolled")
-        seen, deficits, closed = mine("mission.observed"), mine("deficit.opened"), mine("mission.achieved")
+        seen, deficits = mine("mission.observed"), mine("deficit.opened")
         ids = {d["deficit_id"] for d in deficits}
         moved = deficits + [p for _, p in rows("deficit.resolved") if p["deficit_id"] in ids]
-        at = lambda p: datetime.fromisoformat(p["at"].replace("Z", "+00:00"))                         # noqa: E731
         facts = {"body_id": enrolled["body_id"], "founder_key_id": enrolled["key_id"],
                  "spec_sha256": sha256_json(registered["spec"]),
                  "missions_before": sum(n < start for n, _ in rows("mission.registered")),
@@ -781,17 +781,16 @@ def arm_facts(home: Path, mid: str) -> dict:
                  "deficits": len(deficits), "qualifications": sum(n > start for n, _ in rows("genesis.verified")),
                  "founder_asks": len(mine("decision.requested")),
                  "founder_signatures": sum(n > start and p["kind"] != "MISSION" for n, p in rows("command.accepted")),
-                 "blocked_seconds": (at(closed[0]) - at(seen[0])).total_seconds() if closed else None,
                  "turns": len({p["at"] for p in seen + moved})}
     last = T.compilations(home, mid.removeprefix("m:compiled-"))[-1]["receipt"]
     return {**facts, "state": last["state"], "method": last["method_or_composition_selected"],
             "staffed": (last.get("result") or {}).get("staffed")}
 
 
-def run_control(home: Path, key, later: dict, read_roots: list, max_turns: int = 8) -> dict:
+def run_control(home: Path, key, later: dict, read_roots: list, max_turns: int = 8, step: int = 31) -> dict:
     """A comparison arm: the signed later mission, same founder key and organs in reach, on a new body with no history,
-    run to its own verdict (an arm stopped early is a straw man). The founder answers each attach ask within the turn
-    it is raised and signs nothing unasked: the fastest founder a body can have, so the wait is a lower bound."""
+    run to its own verdict (an arm stopped early is a straw man). The founder answers each attach ask before the next
+    turn and signs nothing unasked; ``step`` is how far the clock moves between turns, and no cost may depend on it."""
     from greg.body import Body, init_body
     from greg.founder import public_bytes
     from tests.greg_fixtures import Clock, signed
@@ -812,7 +811,7 @@ def run_control(home: Path, key, later: dict, read_roots: list, max_turns: int =
                         answered.append(c["capability_id"])
                         T.drop_atomic(home, signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id":
                                                    c["capability_id"]}), f"2-attach-{len(answered)}.json")
-            clock.advance(31)
+            clock.advance(step)
     pytest.fail(f"the arm reached no verdict in {max_turns} turns; it is no baseline")
 
 
@@ -1468,3 +1467,17 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
         (out / "step-map.json").write_text(json.dumps(step_map, indent=1, default=str) + "\n")
         (out / "mission.json").write_text(json.dumps(spec, indent=1) + "\n")
 
+
+def test_nothing_the_comparison_reads_is_set_by_this_tests_own_clock(tmp_path):
+    """W8 compares what a body recorded. The fresh arms run on a clock this file moves by hand, so a figure that
+    followed its step would be this file's choice and no cost: only the body's own name may differ between the two."""
+    from greg import templates
+    from greg.founder import generate_founder_key, load_founder_key
+    from tests.integration.test_greg_mind_constructs_capability import STAFFING
+    fresh = {**STAFFING, "orders": STAFFING["orders"][:2]}
+    later = templates.compiled_question(problem_id=LATER_ID, data=fresh)
+    generate_founder_key(tmp_path / "founder.pem", None)
+    key = load_founder_key(tmp_path / "founder.pem", None)
+    slow, fast = (run_control(tmp_path / f"step-{n}", key, later, [tmp_path], step=n) for n in (31, 1))
+    answered_right("31 s", slow, best_staffing(fresh))
+    assert {**slow, "body_id": None} == {**fast, "body_id": None}

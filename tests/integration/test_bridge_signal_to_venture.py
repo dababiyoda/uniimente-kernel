@@ -37,6 +37,7 @@ WMI_BRIDGE, _ = CA.issue("spiffe://uniimente.internal/organ/wealthmachine/bridge
 
 def run(packet, assessment, **kw):
     kw.setdefault("sender_identity", DALEOBANKS_BRIDGE)
+    kw.setdefault("assessor_identity", WMI_BRIDGE)
     kw.setdefault("trust_bundle_pem", CA.trust_bundle)
     return _bridge_run(packet, assessment, **kw)
 
@@ -340,3 +341,21 @@ def test_a_verified_identity_carries_no_authority():
         headers, body, nonce_cache=transport.NonceCache(), trust_bundle_pem=CA.trust_bundle)
     for word in ("grant", "budget", "capabilit", "role", "approv", "may_"):
         assert not any(word in k for k in admitted), admitted
+
+
+@pytest.mark.parametrize("assessor", [None, DALEOBANKS_BRIDGE])
+def test_the_second_peer_must_prove_it_is_wealthmachine(assessor):
+    """Leg 3 was once admitted on a literal string. A missing identity and a
+    valid certificate for the wrong organ both stop the run there."""
+    result = run(wire_packet(), wire_assessment(), assessor_identity=assessor,
+                 resolver_answers=ANSWERS)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "assessment peer" in result.reason and result.assessment is None
+
+
+def test_a_foreign_ca_cannot_speak_as_wealthmachine():
+    impostor, _ = CertificateAuthority().issue(
+        "spiffe://uniimente.internal/organ/wealthmachine/bridge")
+    result = run(wire_packet(), wire_assessment(), assessor_identity=impostor,
+                 resolver_answers=ANSWERS)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED

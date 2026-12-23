@@ -1,0 +1,210 @@
+From 7f4b0294d559826d04b478eb4b5ee74981b387e3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 14:45:59 +0000
+Subject: [PATCH 1/3] DALEOBANKS signs its packet for the Kernel under a key
+ WealthMachine never holds
+
+WealthMachine needs a DALEOBANKS key to verify the packet, and HMAC lets a
+verifier forge (Founder Intent Ledger, 2026-10-23). DALEOBANKS now signs the
+same body a second time for the Kernel, and the Kernel refuses a packet
+without that signature before WealthMachine runs.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LVbBiM9msTohvsZsrLfZzc
+---
+ greg/organs.py                 | 57 ++++++++++++++++++++++++++--------
+ tests/unit/test_greg_organs.py | 48 +++++++++++++++++++++++++++-
+ 2 files changed, 91 insertions(+), 14 deletions(-)
+
+diff --git a/greg/organs.py b/greg/organs.py
+index 9c891591..bd74d450 100644
+--- a/greg/organs.py
++++ b/greg/organs.py
+@@ -28,9 +28,12 @@ two governed capabilities; it adds no transport, no ledger and no authority:
+     passed only through that child's environment and never written; no shared key exists. The
+     organs pin ``uniimente-kernel-boundaries`` at Kernel e7dc0cbc (founder decision 2026-10-23),
+     whose transport binds the key scope into the signature, and GREG refuses any message whose
+-    sender identity is not isolated. DALEOBANKS holds only its own key, so it cannot sign as
+-    WealthMachine. WealthMachine also holds DALEOBANKS's key, because it verifies the packet:
+-    HMAC lets a verifier forge, so ``key_holders`` states who could have signed each message.
++    sender identity is not isolated. DALEOBANKS holds only its own keys, so it cannot sign as
++    WealthMachine. WealthMachine holds one DALEOBANKS key, because it verifies the packet, and
++    HMAC lets a verifier forge; so DALEOBANKS signs the same body again for the Kernel under a
++    second key WealthMachine never holds, and the Kernel refuses the packet without it.
++    ``key_holders`` states who could have signed what the Kernel's verdict rests on. The Kernel
++    mints every key, so this separates the organs from each other, not from the Kernel.
+     An organ still on the shared-key pin (4999acff) is refused with that reason.
+ 
+ ``organ.status`` (read_only sensor, retry-safe)
+@@ -65,7 +68,7 @@ TARGET = "organ:" + PAIR
+ MAX_SEED = 2000
+ 
+ DALEOBANKS_STAGE = r'''
+-import asyncio, json, sys
++import asyncio, json, os, sys
+ from adapters import bridge_transport as bt
+ from db.session import get_db_session, init_db
+ from services.idea_refinery import IdeaRefinery
+@@ -83,7 +86,13 @@ wire = packet_to_wire(result["opportunity"])
+ body = json.dumps(wire, sort_keys=True).encode()
+ headers = bt.build_headers(body, identity="daleobanks", schema_version=wire.get("schema_version", "1.1"),
+                            idempotency_key=wire["id"], trace_id=sys.argv[2])
+-print(json.dumps({"body": body.decode(), "headers": headers}))
++# A second signature for the Kernel, under a key WealthMachine never holds. HMAC lets a verifier sign, so the
++# signature above cannot tell the Kernel whether DALEOBANKS or WealthMachine made the message.
++os.environ[bt.IDENTITY_KEY_ENV_PREFIX + "DALEOBANKS"] = os.environ.pop("GREG_DALEOBANKS_KERNEL_KEY")
++attested = bt.build_headers(body, identity="daleobanks", schema_version=wire.get("schema_version", "1.1"),
++                            idempotency_key=wire["id"], trace_id=sys.argv[2], recipient="kernel",
++                            operation="opportunity.attest")
++print(json.dumps({"body": body.decode(), "headers": headers, "kernel_headers": attested}))
+ '''
+ 
+ WEALTHMACHINE_STAGE = r'''
+@@ -263,12 +272,15 @@ def exchange(params: dict, ctx: InvocationContext) -> dict:
+     (store / "tmp").mkdir(parents=True, exist_ok=True)
+     # One key per organ, per invocation, only in that organ's environment, never written. No shared key: a
+     # message signed at shared scope (or by an organ on the one-key pin) cannot verify.
+-    keys = {"daleobanks": _secrets.token_hex(32), "wealthmachine": _secrets.token_hex(32)}
++    keys = {"daleobanks": _secrets.token_hex(32), "wealthmachine": _secrets.token_hex(32),
++            "daleobanks_kernel": _secrets.token_hex(32)}
+     base = {"HOME": str(store), "TMPDIR": str(store / "tmp"), "PERSIST_STORE": "false",
+             "LEDGER_PATH": str(store / "daleobanks-decision-ledger.jsonl"),
+             "DB_SNAPSHOT_PATH": str(store / "daleobanks-store.jsonl"), "PYTHONDONTWRITEBYTECODE": "1"}
+-    env = {"daleobanks": {**base, _key_env("daleobanks"): keys["daleobanks"]},
+-           # WealthMachine verifies DALEOBANKS's packet, so it holds that key too (see key_holders).
++    env = {"daleobanks": {**base, _key_env("daleobanks"): keys["daleobanks"],
++                          "GREG_DALEOBANKS_KERNEL_KEY": keys["daleobanks_kernel"]},
++           # WealthMachine verifies DALEOBANKS's packet, so it holds that key too. It never holds
++           # daleobanks_kernel, the key the Kernel's own check of DALEOBANKS rests on (see key_holders).
+            "wealthmachine": {**base, _key_env("daleobanks"): keys["daleobanks"],
+                              _key_env("wealthmachine"): keys["wealthmachine"]}}
+     # One trace per mission: a mission already bound to a trace (an earlier seed or an older ledger)
+@@ -320,8 +332,9 @@ def _key_env(organ: str) -> str:
+     return bt.IDENTITY_KEY_ENV_PREFIX + organ.upper()
+ 
+ 
+-# Who held the key each organ's messages were signed with (HMAC: any holder could have signed).
+-KEY_HOLDERS = {"daleobanks": ["daleobanks", "wealthmachine (verifies the packet)", "kernel"],
++# Who held the key the Kernel's verdict on each organ's message rests on (HMAC: any holder could have signed).
++# WealthMachine also holds a DALEOBANKS key, for its own check only; that key proves nothing to the Kernel.
++KEY_HOLDERS = {"daleobanks": ["daleobanks", "kernel"],
+                "wealthmachine": ["wealthmachine", "kernel"]}
+ _BRIDGE_ENV = (bt.SIGNING_KEY_ENV, *(_key_env(o) for o in bt.KNOWN_IDENTITIES))
+ 
+@@ -348,6 +361,21 @@ class _KernelKeys:
+                 os.environ[name] = value
+ 
+ 
++def _attested(message: dict, key: str, trace: str) -> None:
++    """DALEOBANKS made this exact body: its second signature verifies under the key only it and the Kernel hold.
++
++    Checked before WealthMachine runs and before anything is recorded."""
++    headers = message.get("kernel_headers")
++    if not isinstance(headers, dict):
++        raise bt.BridgeSecurityError("DALEOBANKS gave the Kernel no signature of its own")
++    if headers.get(bt.H_TRACE) != trace:
++        raise bt.BridgeSecurityError("DALEOBANKS attested another trace to the Kernel")
++    with _KernelKeys({"daleobanks": key}):
++        bt.verify_headers(headers, message["body"].encode(), nonce_cache=bt.NonceCache(),
++                          expected_sender="daleobanks", expected_recipient="kernel",
++                          expected_operation="opportunity.attest", require_isolated_identity=True)
++
++
+ def _exchange(ctx, roots, code, env, keys, seed, trace, deadline) -> dict:
+     dale, wmi = code["daleobanks"], code["wealthmachine"]
+     left = lambda: deadline - time.monotonic()                                      # noqa: E731
+@@ -371,14 +399,17 @@ def _exchange(ctx, roots, code, env, keys, seed, trace, deadline) -> dict:
+     _unchanged(wmi, "while DALEOBANKS ran")
+     _assigned(d, trace, "DALEOBANKS")
+     _wire(json.loads(d["body"]), "wire-opportunity-packet", "DALEOBANKS")
+-    w = _stage(roots["wealthmachine_python"], wmi["path"], WEALTHMACHINE_STAGE, stdin=d, env=env["wealthmachine"],
++    _attested(d, keys["daleobanks_kernel"], trace)
++    # WealthMachine gets the message addressed to it, not the Kernel's copy of the signature.
++    to_wmi = {"body": d["body"], "headers": d["headers"]}
++    w = _stage(roots["wealthmachine_python"], wmi["path"], WEALTHMACHINE_STAGE, stdin=to_wmi, env=env["wealthmachine"],
+                timeout=left(), confine=wmi["confine"], stop_check=ctx.stop_check)
+     _assigned(w, trace, "WealthMachine")
+     _wire(json.loads(w["body"]), "wire-venture-assessment", "WealthMachine")
+     request_body, answer_body = d["body"].encode(), w["body"].encode()
+     # Kernel-side verification under the organs' own keys: a forged, replayed, shared-scope or wrong-organ
+     # message raises here.
+-    with _KernelKeys(keys):
++    with _KernelKeys({organ: keys[organ] for organ in ("daleobanks", "wealthmachine")}):
+         cache = bt.NonceCache()
+         checks = [dict(headers=d["headers"], body=request_body, expected_sender="daleobanks",
+                        expected_operation="opportunity.evaluate"),
+@@ -397,7 +428,7 @@ def _exchange(ctx, roots, code, env, keys, seed, trace, deadline) -> dict:
+     # The re-derivation: a fresh WealthMachine process given DALEOBANKS's own signed message (its
+     # replay cache is its own). The Kernel never signs as an organ: with per-organ keys configured
+     # in the body, building headers here would forge DALEOBANKS's isolated identity.
+-    redo = _stage(roots["wealthmachine_python"], wmi["path"], WEALTHMACHINE_STAGE, stdin=d,
++    redo = _stage(roots["wealthmachine_python"], wmi["path"], WEALTHMACHINE_STAGE, stdin=to_wmi,
+                   env=env["wealthmachine"], timeout=left(), confine=wmi["confine"], stop_check=ctx.stop_check)
+     packet, original = json.loads(d["body"]), json.loads(w["body"])
+     again = _wire(json.loads(redo["body"]), "wire-venture-assessment", "WealthMachine (re-derivation)")
+diff --git a/tests/unit/test_greg_organs.py b/tests/unit/test_greg_organs.py
+index e21d8f37..8a8b85cc 100644
+--- a/tests/unit/test_greg_organs.py
++++ b/tests/unit/test_greg_organs.py
+@@ -357,6 +357,51 @@ def test_malformed_or_off_contract_organ_output_is_a_clean_refusal(tmp_path, jou
+     assert journal.replay("organ.") == []
+ 
+ 
++def attested(key, body, trace="t", **changes):
++    """A DALEOBANKS message with a Kernel signature made under ``key``, as its stage makes it."""
++    with organs._KernelKeys({"daleobanks": key}):
++        headers = bt.build_headers(body.encode(), **{"identity": "daleobanks", "schema_version": "1.1",
++                                                     "idempotency_key": "p1", "trace_id": trace, "recipient": "kernel",
++                                                     "operation": "opportunity.attest", **changes})
++    return {"body": body, "kernel_headers": headers}
++
++
++def test_wealthmachine_cannot_forge_what_daleobanks_attests_to_the_kernel():
++    """The gap in the 2026-10-23 ledger entry: WealthMachine holds a DALEOBANKS key to verify the packet, and HMAC
++    lets a verifier forge. A packet signed with that key, an edited body, another trace, the message meant for
++    WealthMachine and a missing signature are all refused; only the Kernel-only key is accepted."""
++    kernel_only, held_by_wealthmachine = "k" * 64, "w" * 64
++    organs._attested(attested(kernel_only, PACKET), kernel_only, "t")
++    refused = {"signature verification failed": [attested(held_by_wealthmachine, PACKET),
++                                                 {**attested(kernel_only, PACKET), "body": PACKET + " "}],
++               "another trace": [attested(kernel_only, PACKET, trace="elsewhere")],
++               "mismatch": [attested(kernel_only, PACKET, recipient="wealthmachine"),
++                            attested(kernel_only, PACKET, operation="opportunity.evaluate")],
++               "no signature of its own": [{"body": PACKET}]}
++    for why, messages in refused.items():
++        for m in messages:
++            with pytest.raises(bt.BridgeSecurityError, match=why):
++                organs._attested(m, kernel_only, "t")
++
++
++def test_live_wealthmachine_never_receives_the_kernel_key_or_signature(tmp_path, journal, monkeypatch):
++    """What each real stage is handed: DALEOBANKS two distinct keys, WealthMachine only the first."""
++    params, seen, real = live_organs(), [], organs._stage
++
++    def spy(python, cwd, code, *args, stdin=None, env, **kw):
++        seen.append((cwd.name, env, stdin))
++        return real(python, cwd, code, *args, stdin=stdin, env=env, **kw)
++
++    monkeypatch.setattr(organs, "_stage", spy)
++    out = organs.exchange({**params, "seed": SEED}, ctx(tmp_path, journal, roots=organ_roots(params)))
++    assert out["key_holders"]["daleobanks"] == ["daleobanks", "kernel"]
++    (dale, *wmi) = seen
++    secret = dale[1]["GREG_DALEOBANKS_KERNEL_KEY"]
++    assert [name for name, *_ in seen] == ["daleobanks", "wealthmachine", "wealthmachine"]
++    assert secret != dale[1]["UNIIMENTE_BRIDGE_KEY_DALEOBANKS"]
++    assert all(secret not in env.values() and set(stdin) == {"body", "headers"} for _, env, stdin in wmi)
++
++
+ def test_live_exchange_never_signs_as_an_organ_when_per_organ_keys_are_configured(tmp_path, journal, monkeypatch):
+     """Review finding: with UNIIMENTE_BRIDGE_KEY_DALEOBANKS in the body's environment, the Kernel signed
+     the re-derivation request as DALEOBANKS's isolated identity and the organ refused it. Expected:
+@@ -643,7 +688,8 @@ def test_each_organ_receives_only_the_keys_it_needs(tmp_path, journal, monkeypat
+     monkeypatch.setattr(organs, "_stage", stage)
+     with pytest.raises(CapabilityError, match="stop here"):
+         organs.exchange(git_checkouts(tmp_path), ctx(tmp_path, journal, roots=(tmp_path, Path("/usr/bin"))))
+-    assert seen == {"daleobanks": ["UNIIMENTE_BRIDGE_KEY_DALEOBANKS"]}
++    # its key for WealthMachine and its key for the Kernel; WealthMachine's side is checked on the live organs
++    assert seen == {"daleobanks": ["GREG_DALEOBANKS_KERNEL_KEY", "UNIIMENTE_BRIDGE_KEY_DALEOBANKS"]}
+     assert bt.SIGNING_KEY_ENV not in seen["daleobanks"]
+ 
+ 

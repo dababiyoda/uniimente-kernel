@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable
@@ -316,6 +317,148 @@ def _witness_v2_is_not_emitted() -> tuple[bool, str]:
                    "proposal's own confidence, class, prediction and the grant's ceiling")
 
 
+#: Internal call sites that cross a trust boundary and should eventually
+#: authenticate their peer. Enumerated rather than discovered, because "which
+#: edges need workload identity" is a judgement about the trust model and not
+#: something a file walk can infer. Adding an edge here is how a future session
+#: widens the obligation; removing one requires saying why it is not a boundary.
+_TRUST_EDGES = (
+    "bridges/signal_to_venture.py",
+    # Added 2026-12-15. Bridge F handshakes with both its peers from its first
+    # commit, so it enters the count adopted rather than as another gap.
+    "bridges/audience_to_business.py",
+    "bridges/venture_to_experiment.py",
+    "bridges/experiment_to_reality.py",
+    "bridges/reality_to_learning.py",
+    "bridges/workflow_to_capability.py",
+    "embassy/gate.py",
+)
+
+
+def _asymmetric_identity_is_only_one_edge_deep() -> tuple[bool, str]:
+    """#26 after adoption: how much of the internal graph authenticates?
+
+    The previous check asked whether ANY institutional module used
+    `identity.pki`. That question is now answered yes, permanently, and a check
+    that can never fail again is a check that has stopped measuring anything.
+
+    So the question moved to the one still open: adoption is one bridge deep.
+    This counts trust edges that authenticate against those that do not, and
+    closes only when every declared edge does. It will report open for a while,
+    which is correct — the alternative is a green row over an internal graph
+    that mostly still trusts by assumption.
+    """
+    adopted, missing = [], []
+    for relative in _TRUST_EDGES:
+        path = os.path.join(KERNEL_ROOT, relative)
+        if not os.path.isfile(path):
+            missing.append(f"{relative} (absent)")
+            continue
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            try:
+                tree = ast.parse(fh.read())
+            except SyntaxError:
+                missing.append(f"{relative} (unparseable)")
+                continue
+        uses = False
+        for node in ast.walk(tree):
+            modules: list[str] = []
+            if isinstance(node, ast.Import):
+                modules = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                modules = [node.module]
+            names = ([a.name for a in node.names]
+                     if isinstance(node, ast.ImportFrom) else [])
+            if (any(m.startswith("identity.pki") or m == "identity.mesh"
+                    for m in modules) or "bridge_identity" in names):
+                uses = True
+                break
+        (adopted if uses else missing).append(relative)
+
+    unauthenticated_hops = _declared_hops_without_a_handshake()
+
+    if not missing and not unauthenticated_hops:
+        return False, (f"every declared trust edge authenticates its peer "
+                       f"({len(adopted)}/{len(_TRUST_EDGES)}), and every "
+                       f"declared hop inside them handshakes")
+    detail = (f"{len(adopted)}/{len(_TRUST_EDGES)} declared trust edges "
+              f"authenticate their peer")
+    if missing:
+        detail += f"; still unauthenticated: {sorted(missing)}"
+    if unauthenticated_hops:
+        detail += (f"; declared hops with no handshake: "
+                   f"{sorted(unauthenticated_hops)}")
+    return True, detail
+
+
+#: Peer hops that must each run their own handshake, as
+#: `path -> (peer organ, ...)`. Re-pointed 2026-12-23 from channel handshakes to
+#: `bridge_identity.admit_peer`, which signs the message content itself.
+#:
+#: WHY THIS EXISTS, and it is the second time this probe has had to be made
+#: finer. The check above asks whether a FILE imports `identity.mesh`. On
+#: 2026-08-24 that reported `bridges/signal_to_venture.py` as adopted while its
+#: leg 3 handed the adapter the literal string `"wealthmachine"` — the module
+#: imported the mesh, authenticated its first peer, and trusted its second by
+#: assumption. A file-level check cannot see that, because a module with two
+#: boundaries and one handshake imports the mesh exactly as hard as a module
+#: with two handshakes.
+#:
+#: So the unit moved from the file to the hop. Enumerated, not discovered, for
+#: the same reason `_TRUST_EDGES` is: which boundaries need a handshake is a
+#: judgement about the trust model.
+#:
+#: An empty tuple means "this file crosses a boundary, but whose peers should
+#: hold declared workload identities has not been settled". That is a real
+#: state and not a pass: `embassy/gate.py` admits foreign MCP/A2A agents and
+#: `bridges/reality_to_learning.py` receives an outside observer's claim —
+#: neither peer is a declared internal service, so the internal mesh is not
+#: the mechanism, and saying so is more honest than enumerating hops that
+#: cannot exist. Settling those is open work, tracked by the file-level count
+#: above.
+_TRUST_HOPS: dict[str, tuple[str, ...]] = {
+    "bridges/signal_to_venture.py": ("daleobanks", "wealthmachine"),
+    "bridges/audience_to_business.py": ("daleobanks", "wealthmachine"),
+    "bridges/venture_to_experiment.py": (),
+    "bridges/experiment_to_reality.py": (),
+    "bridges/reality_to_learning.py": (),
+    "bridges/workflow_to_capability.py": (),
+    "embassy/gate.py": (),
+}
+
+
+def _declared_hops_without_a_handshake() -> list[str]:
+    """Declared hops with no matching `admit_peer` call."""
+    missing: list[str] = []
+    for relative, hops in _TRUST_HOPS.items():
+        if not hops:
+            continue
+        path = os.path.join(KERNEL_ROOT, relative)
+        if not os.path.isfile(path):
+            missing.extend(f"{relative}:{o} (file absent)" for o in hops)
+            continue
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            try:
+                tree = ast.parse(fh.read())
+            except SyntaxError:
+                missing.extend(f"{relative}:{o} (unparseable)" for o in hops)
+                continue
+        handshakes: set[str] = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else getattr(
+                func, "id", None)
+            if name != "admit_peer":
+                continue
+            # The organ is the literal argument that names the hop.
+            handshakes.update(a.value for a in node.args
+                              if isinstance(a, ast.Constant) and isinstance(a.value, str))
+        missing.extend(f"{relative}:{o}" for o in hops if o not in handshakes)
+    return missing
+
+
 def _routing_decision_is_untyped() -> tuple[bool, str]:
     """`RoutingDecision` has no schema in the canonical contract registry."""
     contracts = os.path.join(KERNEL_ROOT, "contracts")
@@ -384,28 +527,48 @@ def _no_genome_contract() -> tuple[bool, str]:
 
 
 def _no_module_loader() -> tuple[bool, str]:
-    """#13: the governed module loader of FBO 4.4 has no implementation.
+    """#13: the loader exists but its ACTIVE state gates nothing.
 
-    ChatGPT owns building it. Checking whether it exists is not building it,
-    and the founder's list should not carry an entry that has quietly closed.
+    Re-pointed 2026-12-15 when the loader was built. The first version asked
+    whether a loader package existed, which stopped measuring anything the day
+    it did. The open question is now adoption: does construction consult the
+    loader, so that a module which is not ACTIVE cannot be instantiated?
     """
-    candidates = [n for n in os.listdir(KERNEL_ROOT)
-                  if os.path.isdir(os.path.join(KERNEL_ROOT, n))
-                  and n.lower() in ("moduleloader", "module_loader", "loader")]
-    if not candidates:
+    loader_dir = os.path.join(KERNEL_ROOT, "loader")
+    if not os.path.isdir(loader_dir):
         return True, "no module-loader package exists at the repository root"
-    return False, f"a module loader now exists: {', '.join(candidates)}"
+    import inspect as _inspect
+
+    from capabilities.instantiate import instantiate
+    param = _inspect.signature(instantiate).parameters.get("loader")
+    if param is None:
+        return True, ("loader/ exists; capabilities/instantiate.py does not consult "
+                      "it, so ACTIVE gates no construction")
+    if param.default is None:
+        return True, ("instantiate() consults the loader only when a caller passes "
+                      "one; it is optional, so ACTIVE is not yet mandatory")
+    return False, "instantiate() requires the module loader"
 
 
-def _transport_is_in_memory_only() -> tuple[bool, str]:
-    """#24: the event transport has no durable implementation."""
-    events = os.path.join(KERNEL_ROOT, "events")
-    modules = sorted(n for n in os.listdir(events) if n.endswith(".py"))
-    durable = [n for n in modules
-               if any(k in n.lower() for k in ("sqlite", "postgres", "pg_", "broker"))]
-    if not durable:
-        return True, f"events/ holds {', '.join(modules)} — no durable backend"
-    return False, f"a durable transport now exists: {', '.join(durable)}"
+def _no_broker_adapter() -> tuple[bool, str]:
+    """#24: the stores behind EventTransport include no broker.
+
+    Re-pointed 2026-12-23 when the PostgreSQL store landed; before that it asked
+    for either. It reads the classes the events package defines.
+    """
+    import importlib
+
+    stores = set()
+    for name in sorted(os.listdir(os.path.join(KERNEL_ROOT, "events"))):
+        if name.endswith(".py") and name != "__init__.py":
+            module = importlib.import_module(f"events.{name[:-3]}")
+            stores |= {n for n, o in vars(module).items()
+                       if isinstance(o, type) and n.endswith("Transport")
+                       and n != "EventTransport"}
+    brokers = [n for n in stores if re.search("broker|kafka|nats|rabbit|redis", n, re.I)]
+    if not brokers:
+        return True, f"stores implementing EventTransport: {sorted(stores)}; none is a broker"
+    return False, f"a broker adapter now exists: {brokers}"
 
 
 def _egregore_is_disconnected() -> tuple[bool, str]:
@@ -447,6 +610,10 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # were rewritten to the residue (peers unmigrated; channel mTLS absent).
     # `_asymmetric_identity_is_not_adopted` is kept and tested so a regression
     # that drops the kernel-side adoption is caught.
+    # 2026-12-23: #26 is measured by breadth. #7's residue is peer parity.
+    (7, "Peer organs are not migrated", _no_external_reach),
+    (26, "Adoption is two bridges deep", _asymmetric_identity_is_only_one_edge_deep),
+    (30, "No emitted witness describes a real external effect", _no_verified_outcome),
     # #30 witness-v2 row retired 2026-12-15: the gate emits v2, the check
     # reported STALE, and the register entry was removed in the same change.
     # `_witness_v2_is_not_emitted` is kept and still tested, so a regression
@@ -458,15 +625,16 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # boundary and `tests/unit/test_routing_decision_contract.py` validates real
     # router output against it — including that an extra field fails, which is
     # what keeps it ONE contract rather than the first of two.
-    (37, "No marketplace. Bridge F has no implementation", _bridge_f_is_unimplemented),
+    (37, "Bridge F halts at payment", _no_external_reach),
     (39, "No account, ledger export, or reconciliation against a real balance",
      _no_external_reach),
     (55, "No restricted fund, no real obligation, no reconciliation", _no_external_reach),
     (54, "Depends on payments (#38), marketplaces (#37) and reputation (#41)",
      _commerce_dependencies_unbuilt),
-    (12, "No capability-genome contract schema types the genome", _no_genome_contract),
-    (13, "The governed module loader of FBO §4.4 does not exist", _no_module_loader),
-    (24, "In-memory only", _transport_is_in_memory_only),
+    # #12 genome-contract row retired 2026-12-15: the schema exists. The probe is
+    # kept above and asserted by test_capability_genome_contract.py.
+    (13, "The module loader is built and not mandatory", _no_module_loader),
+    (24, "No broker adapter", _no_broker_adapter),
 )
 
 #: The #48 egregore check was retired the same way #26 was: it reported the gap

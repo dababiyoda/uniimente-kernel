@@ -37,7 +37,9 @@ def make_proposal(actor_id, **kw):
         objective="test.objective", payload={"text": "hello governed world"}, target="sandbox:outbox",
         consequence_class="external_contact", evidence_confidence=0.9,
         evidence_refs=["sha256:" + "a" * 64], estimated_cost_usd=0.0,
-        requested_capability="draft.publish", expected_outcome="draft queued")
+        requested_capability="draft.publish", expected_outcome="draft queued",
+        context={"contained": True, "reversible": True, "observable": True,
+                     "killable": True, "proportionate": True})
     defaults.update(kw)
     return Proposal(**defaults)
 

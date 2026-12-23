@@ -54,7 +54,7 @@ def test_state_survives_restart_and_nothing_is_lost_or_invented(state):
         assert after["ledger"]["verified"]
         assert after["actions"] == before["actions"]
         assert after["escalations_awaiting_founder"] == before["escalations_awaiting_founder"]
-        assert after["ledger"]["records"] == before["ledger"]["records"] + 1  # one open record
+        assert after["ledger"]["records"] == before["ledger"]["records"] + 2  # the boot record and the open record
 
 
 def test_a_tampered_ledger_refuses_to_open(state):
@@ -201,6 +201,7 @@ def test_bridge_a_intake_lands_on_the_institution_ledger_with_isolated_identity(
     monkeypatch.setenv(transport.SIGNING_KEY_ENV, "alpha-test-key")
     ca = CertificateAuthority()
     sender, _ = ca.issue("spiffe://uniimente.internal/organ/daleobanks/bridge")
+    assessor, _ = ca.issue("spiffe://uniimente.internal/organ/wealthmachine/bridge")
     fixtures = os.path.join(os.path.dirname(os.path.dirname(__file__)), "fixtures")
     with open(os.path.join(fixtures, "synthetic_wire_opportunity_packet.json")) as fh:
         packet = json.load(fh)
@@ -208,6 +209,7 @@ def test_bridge_a_intake_lands_on_the_institution_ledger_with_isolated_identity(
         assessment = json.load(fh)
     with AlphaInstitution(state) as inst:
         result = inst.ingest_signal(packet, assessment, sender_identity=sender,
+                                    assessor_identity=assessor,
                                     trust_bundle_pem=ca.trust_bundle,
                                     resolver_answers={"governing_bottleneck": "buyer access"})
         assert result.completed, result.reason
@@ -218,3 +220,19 @@ def test_bridge_a_intake_lands_on_the_institution_ledger_with_isolated_identity(
         assert not refused.completed
     with AlphaInstitution(state) as inst:
         assert len(inst.cockpit()["intakes"]) == 2
+
+
+def test_a_kill_cannot_be_escaped_by_booting_the_directory_another_way(state):
+    """Both entry points use one ledger file, so both must honour the kill."""
+    import runtime
+    from alpha import institution
+    from runtime.__main__ import main
+
+    assert runtime.KILL_RECORD == institution.T_KILL
+    with AlphaInstitution(state) as inst:
+        inst.kill(by="operator", reason="stop")
+    with pytest.raises(runtime.BootRefused, match="was killed"):
+        runtime.InstitutionalRuntime.boot(state)
+    assert main([str(state)]) == 2
+    with AlphaInstitution(state) as inst:      # still legible, still dead
+        assert inst.cockpit()["killed"] is True

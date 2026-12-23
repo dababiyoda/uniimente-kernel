@@ -128,3 +128,97 @@ def verify_isolated(headers: dict, body: bytes, *, nonce_cache,
             f"{verified['identity']!r} (registered: {expected})")
     return {**verified, "identity_isolated": "true", "spiffe_id": peer.spiffe_id,
             "certificate_serial": str(peer.serial)}
+
+
+def admit_peer(body: bytes, organ: str, *, schema_version: str,
+               idempotency_key: str, sender_identity=None,
+               trust_bundle_pem: bytes | None = None,
+               revocations: RevocationList | None = None,
+               allow_shared_key_only: bool = False) -> dict:
+    """Admit one in-process peer message from `organ`, or raise.
+
+    The one admission every cross-organ hop uses. Isolated identity is the
+    default (FOUNDER-RULING-2026-08-22 #7/#26); shared-key-only is a named
+    opt-in and is reported as identity_isolated "false". A fresh nonce cache per
+    call: replay protection is real within the call, never shared across runs.
+    """
+    headers = transport.build_headers(body, identity=organ,
+                                      schema_version=schema_version,
+                                      idempotency_key=idempotency_key)
+    if sender_identity is not None and trust_bundle_pem is not None:
+        headers = attach_identity(headers, body, sender_identity)
+        return verify_isolated(headers, body, nonce_cache=transport.NonceCache(),
+                               trust_bundle_pem=trust_bundle_pem,
+                               revocations=revocations, expected_sender=organ)
+    if allow_shared_key_only:
+        return transport.verify_headers(headers, body, expected_sender=organ,
+                                        nonce_cache=transport.NonceCache())
+    raise transport.BridgeSecurityError(
+        "isolated sender identity required (no workload identity or trust "
+        "bundle supplied); shared-key-only admission must be requested "
+        "explicitly with allow_shared_key_only=True")
+
+
+def verify_mutual_identity(mesh, client_service: str, server_service: str, *,
+                           schema_version: str = transport.MIN_SCHEMA_VERSION,
+                           idempotency_key: str = "",
+                           trace_id: str | None = None) -> dict:
+    """Channel-level alternative to `admit_peer`: a mutual TLS handshake.
+
+    No live bridge calls this since 2026-12-23. Message signatures bind the
+    content and this does not, so they carry the bridges; it is kept, tested,
+    for the day a real channel exists.
+
+    Added 2026-08-23 under FOUNDER-RULING-2026-08-23 — the adoption half of
+    technologies #7 and #26. `identity/pki/` was built and tested a day earlier
+    and deliberately left unused; this is the call site that uses it.
+
+    Returns the same shape `verify_headers` returns, so a caller can move
+    between the two paths without reshaping its record. Two fields differ, and
+    they are the whole point:
+
+        identity_isolated : "true"   (the HMAC path can only ever say "false")
+        peer_spiffe_id    : the workload identity that actually authenticated
+
+    **Why the HMAC path can never say "true".** One shared secret both signs and
+    verifies, so every participant able to check a signature is able to forge
+    one. `X-Service-Identity` is a *claim* the holder makes about itself. Here
+    the SPIFFE ID comes from a chain-validated certificate whose private key
+    never leaves its own workload, so no peer can assert another's identity.
+
+    **`identity` stays the organ, not the workload.** The organ is what the
+    canonical packet records as `created_by` — the claim belongs to DALEOBANKS,
+    not to one of its processes — while `peer_spiffe_id` keeps the narrower fact
+    about which workload connected. Both travel; neither is inferred from the
+    other.
+
+    Raises `IdentityError` on any handshake failure, and does not fall back.
+    A transport that downgraded to the shared secret when the handshake failed
+    would make the strong path decorative.
+    """
+    _server_seen_by_client, client_seen_by_server = mesh.connect(
+        client_service, server_service)
+
+    if schema_version < transport.MIN_SCHEMA_VERSION:
+        raise transport.BridgeSecurityError(
+            f"schema version {schema_version} below minimum "
+            f"{transport.MIN_SCHEMA_VERSION} — downgrade rejected")
+
+    peer = client_seen_by_server
+    if peer.organ not in transport.KNOWN_IDENTITIES:
+        raise transport.BridgeSecurityError(
+            f"authenticated workload {peer.spiffe_id!r} maps to organ "
+            f"{peer.organ!r}, which is not a known bridge identity. A valid "
+            "certificate from the internal CA is proof of identity, never of "
+            "membership in this transport's peer set.")
+
+    return {
+        "identity": peer.organ,
+        "peer_spiffe_id": peer.spiffe_id,
+        "peer_serial": str(peer.serial),
+        "schema_version": schema_version,
+        "signed": "true",
+        "identity_isolated": "true",
+        "idempotency_key": idempotency_key,
+        "trace_id": trace_id or "",
+    }

@@ -148,10 +148,10 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _impl("evolution/capsule.py"),
         _test("tests/unit/test_evolution.py::test_tree_preserves_rejected_branches_with_revival_evidence"),
         _closure("evolution"),
+        _impl("provenance/artifacts.py"),
+        _test("tests/unit/test_provenance_stores.py::test_a_rollback_is_a_new_version"),
     ], [
-        "Capsules preserve lineage for evolution cycles only. There is no typed "
-        "versioned-artifact object covering the Constitution, policy, charters and "
-        "genomes as FBO §4.5 requires.",
+        "provenance/artifacts.py versions any artifact with ancestry, reason, evidence and rollback. No institutional artifact is kept in it yet: the Constitution, policy, charters and genomes are still versioned by git and by governance/integrity. Versions are attributed, not signed.",
     ], Owner.CHATGPT),
 
     _b(4, Rung.EXERCISED, Reality.IMPLEMENTED, [
@@ -159,10 +159,10 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _impl("provenance/ledger.py"),
         _test("tests/unit/test_provenance.py::test_persistence_roundtrip"),
         _closure("evidence_ledger"),
+        _impl("provenance/view.py"),
+        _test("tests/unit/test_provenance_stores.py::test_a_view_that_disagrees_with_the_chain_is_rebuilt"),
     ], [
-        "The append-only ledger is the only durable institutional store. No "
-        "Institutional State Fabric over a mature database, no materialized views, "
-        "no reconciliation workers (FBO §4.6).",
+        "The append-only ledger is the only durable institutional store. provenance/view.py is an indexed SQLite view over one ledger; there is no Institutional State Fabric across organs (FBO §4.6).",
     ], Owner.CHATGPT),
 
     _b(5, Rung.PROVEN, Reality.IMPLEMENTED, [
@@ -263,13 +263,10 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _impl("capabilities/genome.py"),
         _test("tests/unit/test_capabilities.py::test_unbounded_authority_refused"),
         _closure("capabilities"), _cap("kernel.genome_registry"),
+        _test("tests/unit/test_genome_registry_durable.py::test_a_registry_survives_a_restart"),
     ], [
-        "In-memory per process; nothing persists between runs.",
-        "None of the thirteen FBO §4.3 lifecycle states (DISCOVERED … QUARANTINED) "
-        "are represented; a genome is either registered or absent.",
-        "No dependency resolution, version ranges, incompatibility declarations, "
-        "attach/detach/migrate/rollback procedures, or benchmark history.",
-        "No capability-genome contract schema types the genome at its boundary.",
+        "Lifecycle, dependencies, versions and benchmarks persist and resolve. No genome in the institution uses them yet: none declares a dependency, and no benchmark has been recorded from a real run.",
+        "Procedures are prose for an operator; nothing executes or rehearses them.",
     ], Owner.CHATGPT),
 
     _b(13, Rung.PROVEN, Reality.IMPLEMENTED, [
@@ -279,9 +276,7 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _closure("linker"), _contract("organ-manifest"),
         _cap("kernel.institutional_linker"),
     ], [
-        "The governed module loader of FBO §4.4 does not exist: no inspect, install, "
-        "attach, activate, pause, shadow, compare, replace, rollback or detach "
-        "operations, and therefore no way to attach a capability without a code change.",
+        "The module loader is built and not mandatory: capabilities/instantiate.py refuses a non-ACTIVE module only when a caller passes a loader, and no caller is required to; whether every construction must pass through the loader is a founder decision. Lifecycle persists since 2026-12-23; module data does not.",
     ], Owner.CHATGPT),
 
     # Was the ladder's only UNSUPPORTED row: the arsenal named this technology and
@@ -322,13 +317,11 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         "durable store, so durability does not survive host loss.",
     ], Owner.CHATGPT),
 
-    _b(16, Rung.SKETCHED, Reality.IMPLEMENTED, [
+    _b(16, Rung.BUILT, Reality.IMPLEMENTED, [
         _spec("docs/release/canonical-v1/06-ci-two-run-record.md"),
         _impl(".github/workflows/canonical-ci.yml"),
+        _test("tests/unit/test_ci_gates.py::test_the_gate_catches_a_planted_fault"),
     ], [
-        "CI runs, but no test node asserts its behaviour: `scripts/ci/*.py` are "
-        "invoked by the workflow and never by the suite, so a broken gate would "
-        "not be caught by `python -m pytest`.",
         "No cross-repository CI covering the three organs together.",
     ], Owner.CLAUDE),
 
@@ -398,10 +391,10 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _impl("events/spine.py"),
         _test("tests/unit/test_events.py::test_ingest_is_idempotent"),
         _closure("events"), _cap("kernel.event_spine"),
+        _impl("events/flow.py"),
+        _test("tests/unit/test_event_flow.py::test_an_outage_does_not_dead_letter_the_queue"),
     ], [
-        "Idempotent inbox and mediated outbox exist. Dead-letter handling, circuit "
-        "breakers, backpressure, compensation across organs and reconciliation "
-        "workers — all named in FBO §4.8 — do not.",
+        "Dead letters, circuit breaker, backpressure and reconciliation exist as one-pass functions with no scheduler, and no bridge calls them: bridges still hand events over in process. Compensation across organs does not exist.",
     ], Owner.CHATGPT),
 
     _b(24, Rung.EXERCISED, Reality.IMPLEMENTED, [
@@ -409,9 +402,10 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _impl("events/spine.py"),
         _test("tests/unit/test_events.py::test_type_must_be_namespaced"),
         _closure("events"), _cap("kernel.event_spine"),
+        _impl("events/postgres_transport.py"),
+        _test("tests/unit/test_event_transport.py::test_publish_is_idempotent_by_event_id"),
     ], [
-        "In-memory only. The organ-neutral transport interface has no SQLite/file "
-        "implementation, no PostgreSQL outbox/inbox, and no broker adapter (FBO §4.9).",
+        "No broker adapter (FBO §4.9 marks it optional). In-memory, SQLite and PostgreSQL stores share one interface and one test suite; no bridge publishes through any of them, and no PostgreSQL server is configured.",
     ], Owner.CHATGPT),
 
     # NOT CLOSED. Two routers exist and the canonical one is a founder decision.
@@ -475,10 +469,16 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         # AMENDED 2026-12-15: per-service key isolation is adopted on the
         # kernel's live Bridge A path (message signatures); the residue is the
         # channel and the peers. Rung not moved here; rungs move by evidence.
-        "Per-service key isolation is adopted on the kernel's Bridge A path "
-        "(isolated identity required by default; foreign-CA, wrong-organ, "
-        "revoked and tampered senders refused). Channel mTLS is still not "
-        "called by any bridge, and neither peer organ signs with its own key.",
+        "Adoption is two bridges deep. Bridges A and F admit both peers by a "
+        "workload-key signature over the message, checked against the registry; "
+        "foreign-CA, wrong-organ, revoked and tampered senders are refused. The "
+        "embassy and Bridges B, C, D and G do not authenticate a peer. No bridge "
+        "runs channel mTLS, and neither peer organ signs with its own key.",
+        "Key custody remains unsolved for anything but in-process use. The CA "
+        "is constructed per mesh and holds its key in memory; there is no "
+        "persistence, no rotation schedule in operation, and no distribution "
+        "story. A mesh dies with the process, which is acceptable precisely "
+        "because nothing it authenticates crosses a process boundary.",
         "No network-level policy, and no network. The handshake is proven over "
         "in-memory BIOs; the transport half remains absent and founder-gated.",
         # CLOSED 2026-08-22 by `bridges/signal_to_venture.py`, which imports
@@ -494,17 +494,18 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _impl("discovery/service.py"),
         _test("tests/unit/test_capability_discovery.py::test_discovery_grants_no_access"),
         _closure("discovery"), _cap("kernel.capability_discovery"),
+        _impl("discovery/signed.py"),
+        _test("tests/unit/test_boundaries.py::test_an_organ_may_not_publish_another_organs_manifest"),
     ], [
-        "Discovery is in-process and read-only over local manifest files. There is "
-        "no RPC transport, no signed remote manifest publication, and no generated "
-        "typed service client (FBO §4.10).",
+        "Discovery is in-process over local manifest files. Manifests can be signed and verified (discovery/signed.py) but none is published. There is no RPC transport and no generated typed service client (FBO §4.10).",
     ], Owner.CHATGPT),
 
-    _b(28, Rung.BLUEPRINT, Reality.BLUEPRINT_ONLY, [
+    _b(28, Rung.BUILT, Reality.IMPLEMENTED, [
         _spec(f"{FBO}#4.10 Service Discovery and RPC"),
+        _impl("adapters/mcp_boundary.py"),
+        _test("tests/unit/test_boundaries.py::test_a_message_cannot_choose_its_own_authority"),
     ], [
-        "No MCP server, client, or boundary envelope. Inbound MCP traffic has no "
-        "path that turns it into a proposal rather than an instruction.",
+        "The boundary turns an inbound MCP call into a proposal the Gate decides. There is no MCP server or client, and no tool is bound; exposing one is an external surface that needs founder authorization.",
     ], Owner.CHATGPT),
 
     _b(29, Rung.EXERCISED, Reality.IMPLEMENTED, [
@@ -532,6 +533,16 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         # `governance.gap_audit._witness_v2_is_not_emitted`, which reported this
         # entry STALE. Removed as an authored change. Residue, not a gap: every
         # witness written before SR-003 stays v1 and reads UNRECORDED forever.
+        "No emitted witness describes a real external effect. The Gate emits "
+        "witness contract v2 — evidence_confidence, consequence_class, "
+        "exposure_ceiling_usd and predicted_success_probability, all under the "
+        "signature — and Bridge G now reads the exercised authority from the "
+        "action's own record instead of over-estimating from the actor's "
+        "standing passport. But every v2 record so far terminates in a test "
+        "executor, so `predicted_versus_realized` has no pair to score and "
+        "clean_verified_outcomes remains 0. Calibration is now POSSIBLE and "
+        "still UNPERFORMED, which is a different claim from the one this row "
+        "carried before.",
     ], Owner.FOUNDER),
 
     _b(31, Rung.BUILT, Reality.SIMULATED, [
@@ -604,14 +615,15 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         _test("tests/unit/test_provenance.py::test_tamper_detection"),
         _closure("evidence_ledger"), _contract("evidence"),
         _cap("kernel.evidence_ledger"),
+        _impl("provenance/content_store.py"),
+        _test("tests/unit/test_provenance_stores.py::test_damaged_content_is_refused"),
     ], [
-        "Content addressing covers ledger records only. Media, documents and "
-        "artifacts are not content-addressed.",
+        "Documents and artifacts can be content-addressed (provenance/content_store.py). Existing media and documents have not been moved into it.",
     ], Owner.CHATGPT),
 
     _b(37, Rung.BLUEPRINT, Reality.BLUEPRINT_ONLY, [
         _spec(f"{FBO}#6. Connect the Existing Disconnected Systems"),
-    ], ["No marketplace. Bridge F has no implementation."], Owner.FOUNDER),
+    ], ["No marketplace. Bridge F halts at payment: it runs every internal leg (authenticated signal, owned relationship, qualified evidence, authenticated opportunity, offer, governed validation) and stops, because no payment rail exists (#38); delivery and a verified customer outcome are unreachable."], Owner.FOUNDER),
 
     _b(38, Rung.EXERCISED, Reality.SIMULATED, [
         _spec(f"{FBO}#Bridge H: Revenue-to-Regeneration"),
@@ -667,22 +679,24 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         "language beyond UCL's deterministic compilation.",
     ], Owner.CHATGPT),
 
-    _b(44, Rung.BLUEPRINT, Reality.BLUEPRINT_ONLY, [
+    _b(44, Rung.BUILT, Reality.IMPLEMENTED, [
         _spec("observability/README.md"),
+        _impl("observability/__init__.py"),
+        _test("tests/unit/test_observability.py::test_no_payload_is_exported"),
     ], [
-        "observability/ contains a specification and no implementation. There is no "
-        "metric, trace, or log pipeline anywhere in the kernel.",
+        "Metrics, traces and logs are read from the kernel ledger on demand. Nothing collects, stores or alerts on them, and peer organs are not covered.",
     ], Owner.CHATGPT),
 
     _b(45, Rung.BLUEPRINT, Reality.BLUEPRINT_ONLY, [
         _spec(f"{FBO}#4.12 Containers, MicroVMs and WebAssembly"),
     ], ["No security event pipeline; nothing to feed it."], Owner.CHATGPT),
 
-    _b(46, Rung.BLUEPRINT, Reality.BLUEPRINT_ONLY, [
+    _b(46, Rung.BUILT, Reality.IMPLEMENTED, [
         _spec(f"{FBO}#4.6 Database Architecture"),
+        _impl("provenance/backup.py"),
+        _test("tests/integration/test_backup_drill.py::test_a_backup_restores_and_boots"),
     ], [
-        "No backup, no restore drill, no black-start recovery. The ledger persists "
-        "to one location with no independent copy.",
+        "Backup, restore and a restore drill exist and are run by hand. Nothing schedules them, no off-machine copy exists, and a restore can lose events recorded after the backup, including a kill.",
     ], Owner.CHATGPT),
 
     # --------------------------------------------------------------- 47-55

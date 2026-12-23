@@ -249,6 +249,11 @@ def test_crossing_the_boundary_did_not_raise_a_single_rung():
       named tests exercise. BUILT is exactly what the ladder awards for that,
       and the rung stops there: no closure module, no traffic.
 
+    2026-12-23: #16 SKETCHED -> BUILT (the suite now runs the CI gates, each
+    against a planted fault) and #28, #44, #46 BLUEPRINT -> BUILT (MCP boundary,
+    ledger telemetry, backup drill: code plus named tests, no closure module).
+    None rests on peer evidence.
+
     The peer-evidence claim this test exists to defend is unchanged: still no
     binding has been re-rated on the strength of a peer path. If a future edit
     changes these counts, the question to answer is which technology moved and
@@ -257,7 +262,7 @@ def test_crossing_the_boundary_did_not_raise_a_single_rung():
     from blueprint.critical_path import compute
 
     counts = {rung: len(ids) for rung, ids in compute().by_rung().items()}
-    assert counts == {"BLUEPRINT": 16, "SKETCHED": 1, "BUILT": 6,
+    assert counts == {"BLUEPRINT": 13, "SKETCHED": 0, "BUILT": 10,
                       "EXERCISED": 21, "PROVEN": 11, "HARDENED": 0,
                       "UNSUPPORTED": 0}, counts
 

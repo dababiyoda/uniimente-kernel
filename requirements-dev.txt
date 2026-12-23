@@ -1,5 +1,9 @@
 pyyaml>=6.0
 pytest>=8.0
+# Version ranges between capability genomes (capabilities/genome.py).
+packaging>=23.0
+# events/postgres_transport.py; its tests start a throwaway local server.
+psycopg[binary]>=3.1
 jsonschema>=4.20
 rfc3339-validator==0.1.4
 # Asymmetric workload identity (identity/pki/): X.509 issuance, rotation and

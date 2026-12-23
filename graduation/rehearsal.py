@@ -131,6 +131,11 @@ def rehearse(*, gate, actor: str, legal_principal: str, target: str,
         # honest prediction is recorded beside it for calibration only.
         evidence_confidence=containment_confidence()[0],
         predicted_success_probability=PACKET.preregistration.predicted_confidence,
+        # CONTRADICTION-0003 Option B. True of the REHEARSAL: an inert in-process
+        # executor against a `rehearsal:` target. The real canary earns these
+        # separately, against a real platform.
+        context={"contained": True, "reversible": True, "observable": True,
+                 "killable": True, "proportionate": True},
         evidence_refs=[f"graduation-packet:{PACKET.sealed[:16]}"],
         estimated_cost_usd=PACKET.budget_usd,
         requested_capability=PACKET.capability,

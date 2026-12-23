@@ -101,6 +101,7 @@ def instantiate(
     actor: str,
     legal_principal: str,
     standing_grant=None,
+    loader=None,
 ) -> Instantiation:
     """Construct one selected implementation, through the Consequence Gate.
 
@@ -114,6 +115,25 @@ def instantiate(
     from policy.engine import Proposal
 
     implementation = registry.get(capability, implementation_id)
+
+    # Module-loader gate (gap #13, 2026-12-15). When a loader is supplied, a
+    # module that is not ACTIVE in it may not be constructed: ACTIVE is the
+    # loader's statement that a named human authorised instantiation. Opt-in
+    # for now — no production code calls instantiate() yet, and whether EVERY
+    # construction must pass through the loader is a founder decision, recorded
+    # in the gap register rather than taken here.
+    if loader is not None:
+        try:
+            state = loader.state_of(implementation_id)
+        except KeyError:
+            raise InstantiationRefused(
+                f"{implementation_id!r} is not installed in the module loader",
+                reasons=("not installed in loader",)) from None
+        if state != "ACTIVE":
+            raise InstantiationRefused(
+                f"{implementation_id!r} is {state} in the module loader; only an "
+                f"ACTIVE module may be constructed",
+                reasons=(f"loader state {state}",))
 
     # Re-checked at construction time, not trusted from selection time. The
     # same discipline the Gate applies at its commit boundary: authority and

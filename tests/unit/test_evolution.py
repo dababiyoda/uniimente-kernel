@@ -145,7 +145,9 @@ def _replay(thresholds):
                      target="sandbox:outbox", consequence_class="external_contact",
                      evidence_confidence=conf, evidence_refs=["sha256:" + "a" * 64],
                      estimated_cost_usd=0.0, requested_capability="draft.publish",
-                     expected_outcome="queued")
+                     expected_outcome="queued",
+                     context={"contained": True, "reversible": True, "observable": True,
+                     "killable": True, "proportionate": True})
         g = gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
         rec = gate.run(p, standing_grant=g, executor=lambda pr: {"observed_outcome": "queued",
                                                "result_class": "positive"})

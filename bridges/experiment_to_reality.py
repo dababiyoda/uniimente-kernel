@@ -221,6 +221,15 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
                              experiment_id=compiled.experiment_id,
                              event_ids=tuple(events))
 
+    # The forecast may be preregistered in the spec or beside it. Two different
+    # numbers for one action means nobody preregistered anything.
+    in_spec = compiled.predicted_success_probability
+    if (in_spec is not None and predicted_success_probability is not None
+            and in_spec != predicted_success_probability):
+        raise ValueError("conflicting forecasts: the spec and the caller each "
+                         "preregistered a different success probability")
+    forecast = in_spec if in_spec is not None else predicted_success_probability
+
     # --- leg 4: the proposal, built from the narrowed authority --------------
     proposal = Proposal(
         actor=actor,
@@ -233,14 +242,17 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
         target=target,
         consequence_class=passport.get("consequence_class") or "internal_write",
         evidence_confidence=0.9,
+        # Passed through, never invented. `None` reaches the witness as
+        # UNRECORDED and the calibration join skips the action as *absent*
+        # rather than scoring it — the distinction CONTRADICTION-0003 insisted
+        # on. Before 2026-08-24 this line did not exist, so no committing path
+        # ever wrote a forecast and `predicted_versus_realized` gated on a
+        # field nothing populated.
+        predicted_success_probability=forecast,
         evidence_refs=[f"experiment:{compiled.experiment_id}"],
         estimated_cost_usd=granted,
         requested_capability=compiled.required_capabilities[0],
         expected_outcome=compiled.prediction,
-        # Calibration-only; policy never reads it (CONTRADICTION-0003).
-        # Passed beside the spec, not inside it: ExperimentSpec serialises into
-        # sealed experiment hashes, and a preregistration must not move a seal.
-        predicted_success_probability=predicted_success_probability,
     )
 
     events.append(_emit_kernel_fact(

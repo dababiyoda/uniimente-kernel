@@ -384,7 +384,11 @@ def governed_stack(line):
                     ratifier="synthetic-test", reason="Synthetic test only")
     proposal = line.propose_search(actor=actor.passport_id, legal_principal="alfonso_lopez",
                                    evidence_confidence=0.9,
-                                   evidence_refs=["sha256:" + "a" * 64])
+                                   evidence_refs=["sha256:" + "a" * 64],
+                                   # A loopback fixture server, nothing external.
+                                   containment={"contained": True, "reversible": True,
+                                                "observable": True, "killable": True,
+                                                "proportionate": True})
     # Synthetic fixture only. The production line has no grant-issuing operation.
     grant = gate.grants.issue_single_action(proposal=proposal, policy_version=gate.policy_version)
     return ledger, EventSpine(ledger), ratifier, pattern, gate, proposal, grant

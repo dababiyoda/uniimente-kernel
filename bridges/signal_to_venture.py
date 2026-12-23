@@ -38,6 +38,7 @@ import json
 from dataclasses import dataclass
 from enum import Enum
 
+from adapters import bridge_identity
 from adapters import bridge_transport as transport
 from adapters import daleobanks_opportunity as packet_adapter
 from adapters import wealthmachine_assessment as assessment_adapter
@@ -129,6 +130,7 @@ def run(wire_packet: dict, wire_assessment: dict, *,
         resolver_answers: dict | None = None,
         resolved_by: str = KERNEL,
         sender_identity=None,
+        assessor_identity=None,
         trust_bundle_pem: bytes | None = None,
         revocations=None,
         allow_shared_key_only: bool = False) -> BridgeRun:
@@ -147,29 +149,11 @@ def run(wire_packet: dict, wire_assessment: dict, *,
     body = json.dumps(wire_packet, sort_keys=True).encode()
     packet_id = wire_packet.get("id")
     try:
-        headers = transport.build_headers(
-            body, identity="daleobanks", schema_version=WIRE_SCHEMA_VERSION,
-            idempotency_key=str(packet_id or ""))
-        # A fresh cache per run, so replay protection is real within a traversal
-        # and never shared across unrelated ones.
-        #
-        # FOUNDER-RULING-2026-08-22 #7/#26: isolated asymmetric identity is the
-        # default. Shared-key-only admission is an explicit, named opt-in and
-        # is reported as identity_isolated "false" — never silently assumed.
-        if sender_identity is not None and trust_bundle_pem is not None:
-            from adapters import bridge_identity
-            headers = bridge_identity.attach_identity(headers, body, sender_identity)
-            admitted = bridge_identity.verify_isolated(
-                headers, body, nonce_cache=transport.NonceCache(),
-                trust_bundle_pem=trust_bundle_pem, revocations=revocations)
-        elif allow_shared_key_only:
-            admitted = transport.verify_headers(headers, body,
-                                                nonce_cache=transport.NonceCache())
-        else:
-            raise transport.BridgeSecurityError(
-                "isolated sender identity required (no workload identity or "
-                "trust bundle supplied); shared-key-only admission must be "
-                "requested explicitly with allow_shared_key_only=True")
+        admitted = bridge_identity.admit_peer(
+            body, "daleobanks", schema_version=WIRE_SCHEMA_VERSION,
+            idempotency_key=str(packet_id or ""), sender_identity=sender_identity,
+            trust_bundle_pem=trust_bundle_pem, revocations=revocations,
+            allow_shared_key_only=allow_shared_key_only)
     except (transport.BridgeSecurityError, ValueError, KeyError) as exc:
         return BridgeRun(completed=False, halted_at=Halt.TRANSPORT_REFUSED,
                          reason=f"transport refused the peer message: {exc}")
@@ -204,10 +188,27 @@ def run(wire_packet: dict, wire_assessment: dict, *,
         causal_parent=events[-1]))
 
     # --- leg 3: the second organ, same discipline ----------------------------
+    # Authenticated before it is read, exactly like leg 1. Fixed 2026-08-24, lost
+    # in the 2026-12-15 rewrite, restored 2026-12-23: WealthMachine was admitted
+    # on the literal string "wealthmachine".
+    try:
+        assessor = bridge_identity.admit_peer(
+            json.dumps(wire_assessment, sort_keys=True).encode(), "wealthmachine",
+            schema_version=WIRE_SCHEMA_VERSION,
+            idempotency_key=str(packet_id or ""), sender_identity=assessor_identity,
+            trust_bundle_pem=trust_bundle_pem, revocations=revocations,
+            allow_shared_key_only=allow_shared_key_only)
+    except (transport.BridgeSecurityError, ValueError, KeyError) as exc:
+        return BridgeRun(completed=False, event_ids=tuple(events),
+                         halted_at=Halt.TRANSPORT_REFUSED, signal=signal,
+                         reason=f"transport refused the assessment peer: {exc}")
+
     events.append(_ingest_peer_fact(
         spine, event_type="bridge.venture_assessment_received",
         origin=WEALTHMACHINE,
-        payload={"assessment_of": packet_id},
+        payload={"assessment_of": packet_id, "verified": True,
+                 "identity_isolated": assessor.get("identity_isolated"),
+                 "spiffe_id": assessor.get("spiffe_id")},
         causal_parent=events[-1]))
 
     try:

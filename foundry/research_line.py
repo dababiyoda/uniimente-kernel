@@ -141,15 +141,22 @@ class ResearchLine:
                 "source_limit": self.search.limit, "timeout": self.search.timeout,
                 "disclosure": "SearXNG forwards this query to configured external engines"}
 
-    def propose_search(self, *, actor, legal_principal, evidence_confidence, evidence_refs):
-        """Prepare data for upstream authorization; never issue a grant or passport."""
+    def propose_search(self, *, actor, legal_principal, evidence_confidence, evidence_refs,
+                       containment=None):
+        """Prepare data for upstream authorization; never issue a grant or passport.
+
+        A live query reaches third-party engines and cannot be recalled, so the
+        operator declares containment (CONTRADICTION-0003 Option B) or the Gate
+        refuses. Nothing here declares it on their behalf.
+        """
         return Proposal(
             actor=actor, legal_principal=legal_principal, action_class="research.search",
             objective="research-line:" + sha256_json(self.job), payload=self._search_effect(),
             target=self.search.base_url + "/search", consequence_class="external_contact",
             evidence_confidence=evidence_confidence, evidence_refs=list(evidence_refs),
             estimated_cost_usd=0.0, requested_capability="research.read",
-            expected_outcome="search results captured for review")
+            expected_outcome="search results captured for review",
+            context=dict(containment or {}))
 
     def _sources(self, state, params, *, gate=None, proposal=None, grant=None, approver=None):
         if self.fixture_results is not None:

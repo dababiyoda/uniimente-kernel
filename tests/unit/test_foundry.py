@@ -86,7 +86,12 @@ def test_unratified_company_cannot_publish(stack):
                         executor=LIVE, platform="platform:declared")
 
 
-def test_ratified_publish_crosses_gate(stack):
+CONTAINED = {"contained": True, "reversible": True, "observable": True,
+             "killable": True, "proportionate": True}
+
+
+def test_a_granted_publication_without_containment_is_refused(stack):
+    """A grant is not enough: Option B needs the declaration as well."""
     ledger, gate, actor = stack
     foundry = CompanyFoundry(ledger)
     h = foundry.submit_charter(make_charter(), make_territory(ledger=ledger))
@@ -95,6 +100,20 @@ def test_ratified_publish_crosses_gate(stack):
     grant = gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
     record = foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
                              executor=LIVE, platform="platform:declared", standing_grant=grant)
+    assert record.state == "refused"
+
+
+def test_ratified_publish_crosses_gate(stack):
+    ledger, gate, actor = stack
+    foundry = CompanyFoundry(ledger)
+    h = foundry.submit_charter(make_charter(), make_territory(ledger=ledger))
+    foundry.ratifier.decide(h, ratified=True, reason="human review")
+    proposal = foundry.prepare_publish(h, "entry", actor=actor.passport_id, platform="platform:declared",
+                                       containment=CONTAINED)
+    grant = gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
+    record = foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
+                             executor=LIVE, platform="platform:declared", standing_grant=grant,
+                             containment=CONTAINED)
     assert record.state == "recorded" and record.receipt_hash
 
 

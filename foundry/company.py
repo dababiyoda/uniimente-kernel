@@ -117,15 +117,22 @@ class CompanyFoundry:
 
     def publish(self, charter_hash: str, node_id: str, *, gate, actor: str,
                 executor, platform: str, estimated_cost_usd: float = 0.0,
-                approver=None, standing_grant=None):
+                approver=None, standing_grant=None, containment: dict | None = None):
         proposal = self.prepare_publish(charter_hash, node_id, actor=actor,
-            platform=platform, estimated_cost_usd=estimated_cost_usd)
+            platform=platform, estimated_cost_usd=estimated_cost_usd,
+            containment=containment)
         return gate.run(proposal, executor=executor, approver=approver,
                         standing_grant=standing_grant)
 
     def prepare_publish(self, charter_hash: str, node_id: str, *, actor: str,
-                        platform: str, estimated_cost_usd: float = 0.0):
-        """Proposal only: a ratified charter never manufactures effect authority."""
+                        platform: str, estimated_cost_usd: float = 0.0,
+                        containment: dict | None = None):
+        """Proposal only: a ratified charter never manufactures effect authority.
+
+        `containment` is the CONTRADICTION-0003 Option B declaration. It has no
+        default because only the caller arranging the publication knows whether
+        it is reversible; omitted, the Gate refuses.
+        """
         company = self.company(charter_hash)
         if not self.is_operational(charter_hash):
             raise FoundryError(f"charter {charter_hash[:16]}... not ratified; an unratified company does not speak")
@@ -148,5 +155,6 @@ class CompanyFoundry:
             evidence_refs=node.evidence_refs,
             estimated_cost_usd=estimated_cost_usd,
             requested_capability="media.publish",
-            expected_outcome="artifact live on declared account")
+            expected_outcome="artifact live on declared account",
+            context=dict(containment or {}))
         return proposal

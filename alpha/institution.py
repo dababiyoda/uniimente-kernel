@@ -5,7 +5,7 @@ persistent state across restart, one identity/contract spine, a Founder Cockpit,
 standing bounded mandates, reserved matters escalated, kill/refusal, and
 auditability. This module is that slice, built by composition only:
 
-- state       -> `provenance.ledger.EvidenceLedger` (file-backed hash chain);
+- state       -> `runtime.InstitutionalRuntime.boot` over the file-backed ledger;
                  every fact below is derived from the ledger on open, so a
                  restart loses nothing and adds nothing;
 - action      -> `policy.consequence_gate.ConsequenceGate` (the canonical
@@ -51,7 +51,7 @@ T_ESCALATED = "alpha.escalated"
 T_PROHIBITED = "alpha.refused_prohibited"
 T_GRANT = "alpha.grant_under_mandate"
 T_ACTION = "alpha.action"
-T_KILL = "alpha.kill"
+T_KILL = "alpha.kill"  # runtime.KILL_RECORD: every boot path honours it
 T_REFUSED_KILLED = "alpha.refused_killed"
 T_RESUME_REFUSED = "alpha.resume_refused"
 T_MANDATE_PROPOSED = "alpha.mandate_proposed"
@@ -142,30 +142,26 @@ class AlphaInstitution:
         ledger — e.g. a trailing kill — leaves a valid chain and cannot be
         detected from the directory alone. That limit is real and recorded;
         the anchor is the mechanism that closes it."""
-        from compiler.ucl_compiler import compile_constitution
-        from identity.machine_passport import PassportRegistry
-        from policy.consequence_gate import ConsequenceGate
-        from provenance.commit_witness import WitnessSigner
-        from provenance.ledger import EvidenceLedger
+        from runtime import BootRefused, InstitutionalRuntime
 
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.sandbox = (self.state_dir / self.SANDBOX_DIR).resolve()
         self.sandbox.mkdir(exist_ok=True)
-        self.compiled = compile_constitution(str(ROOT))
-        self.ledger = EvidenceLedger(self.compiled.constitution_hash,
-                                     str(self.state_dir / self.LEDGER_FILE),
-                                     expected_head=expected_head)
-        ok, why = self.ledger.verify_chain()
-        if not ok:
-            self.ledger.close()
-            raise RuntimeError(f"ledger chain does not verify: {why}")
-        # Development witness key, stated as such: a production key is a
-        # credential act and remains founder-gated.
-        self.signer = WitnessSigner(env="development")
-        self.passports = PassportRegistry()
-        self.gate = ConsequenceGate(compiled=self.compiled, passports=self.passports,
-                                    ledger=self.ledger, signer=self.signer)
+        # One boot path for the whole kernel: it checks the constitution, the
+        # chain, the anchor and the writer lock. The witness key is the
+        # development one; a production key is founder-gated. A killed directory
+        # opens for the cockpit only: every acting method checks `killed` first.
+        try:
+            self.runtime = InstitutionalRuntime.boot(
+                self.state_dir, expected_head=expected_head, inspect_killed=True)
+        except BootRefused as exc:
+            raise (exc.__cause__ or exc) from None
+        self.compiled = self.runtime.compiled
+        self.ledger = self.runtime.ledger
+        self.signer = self.runtime.signer
+        self.passports = self.runtime.passports
+        self.gate = self.runtime.gate
         self.actor = self.passports.issue(
             kind="agent", creator="alpha", owner_organ="kernel",
             legal_principal=LEGAL_PRINCIPAL, declared_capabilities=[CAPABILITY],

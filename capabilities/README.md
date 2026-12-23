@@ -70,3 +70,11 @@ Invariants:
 - A deficit authorizes nothing.
 
 Proof: `tests/unit/test_capability_router.py`.
+
+## Registry persistence and resolution (2026-12-23)
+
+`GenomeRegistry.resume(ledger)` rebuilds genomes, §4.3 lifecycle and benchmarks;
+`InstitutionalRuntime.boot` exposes it as `runtime.genomes`. A version is
+immutable once registered. Entering a serving state or leaving QUARANTINED needs
+a named human. `resolve(name, range)` picks compatible versions, dependencies
+first, using PEP 440 ranges. Tests: `tests/unit/test_genome_registry_durable.py`.

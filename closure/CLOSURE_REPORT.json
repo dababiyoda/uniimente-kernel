@@ -1,6 +1,6 @@
 {
-  "commit": "6399ae28a08688aa4f39462ede150dbaddcd7001",
-  "generated_at": "2026-08-22T07:44:51+00:00",
+  "commit": "ab37d8f806902611197140d19d2d4c699a013c3a",
+  "generated_at": "2026-12-23T14:30:47+00:00",
   "modules": {
     "advantage_foundry": {
       "complete": true,
@@ -95,6 +95,10 @@
       "open_closures": []
     },
     "proof": {
+      "complete": true,
+      "open_closures": []
+    },
+    "runtime": {
       "complete": true,
       "open_closures": []
     },

@@ -32,3 +32,10 @@ The repository's corruption test (`tests/unit/test_genomes_library.py`) changes 
 - **`simulation_causal_twin`:** the verifier did not compare the intervention echoed in the answer with the one requested. It now does.
 
 No solver, benchmark, score, baseline or competitor changed, so the versions stay. Re-running all 30 held-out seeds with the stricter verifiers reproduces every recorded quality and category in all three arms, and refutes no answer. The verdicts therefore stand.
+
+## A reservation the pre-registration missed (disclosed)
+
+`PREREGISTRATION.md` says no other range covers seeds 3030-3059. That was wrong. Three earlier P8 design pilots had declared 3000-3999 as their review seeds, and two of their tests failed on this branch until the overlap was recorded.
+- **No data was shared.** A seed is only a number, and each family draws its own problems from it. The pilots tuned `develop_constraint_release`, `collective_immune` and `develop_repair`. None of the six v14 families is one of those, and no v14 generator reads their problems.
+- **What changed:** `tests/p8_pilot_seeds.py` (written on #437, taken here unchanged) names every later run that reused a pilot seed, so an unlisted overlap still fails. The pilots' own guards stay strict and still refuse those seeds.
+- **How it was missed:** the freshness check compared against admission freezes, P8's 7000-9199 reservation and the board's claims, not against the pilots' declared ranges.

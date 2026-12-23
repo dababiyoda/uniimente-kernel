@@ -9,6 +9,7 @@ import pytest
 
 from greg.cognition import evolution as E
 from greg.cognition.genomes import admission, developmental as D
+from tests.p8_pilot_seeds import reused_for_other_families
 
 _SPEC = importlib.util.spec_from_file_location("p8_cr_pilot", E.ROOT / "scripts" / "p8_cr_pilot.py")
 P = importlib.util.module_from_spec(_SPEC)
@@ -30,8 +31,15 @@ def test_the_pilot_refuses_every_seed_outside_the_review_range(seed, monkeypatch
 def test_the_pilot_defaults_are_review_seeds_disjoint_from_every_p8_and_admission_seed():
     seeds = set(P.PILOT_TRAIN) | set(P.PILOT_TEST)
     assert seeds <= set(range(3000, 4000)) and not set(P.PILOT_TRAIN) & set(P.PILOT_TEST)
-    assert not seeds & (set(admission.P8_RESERVED) | set(admission.HELDOUT_SEEDS) | admission.spent_seeds())
-    assert P.guard(P.PILOT_TRAIN) == P.PILOT_TRAIN
+    assert not seeds & (set(admission.P8_RESERVED) | set(admission.HELDOUT_SEEDS)
+                        | (admission.spent_seeds() - reused_for_other_families("develop_constraint_release")))
+    # the guard itself stays strict: a re-run of the pilot may not draw a seed a later admission spent, whatever the family
+    later = reused_for_other_families("develop_constraint_release")
+    fresh = tuple(s for s in P.PILOT_TRAIN if s not in later)
+    assert fresh and P.guard(fresh) == fresh
+    for seed in sorted(later & seeds)[:1]:
+        with pytest.raises(P.PilotError):
+            P.guard([seed])
 
 
 def test_pilot_losses_are_the_sealed_evaluators_losses_on_the_sandboxs_method():

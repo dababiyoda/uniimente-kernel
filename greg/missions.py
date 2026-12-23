@@ -1120,6 +1120,9 @@ def pursued_checks(spec: dict) -> set:
     return {c["check_id"] for c in spec["success_checks"]}
 
 
+LAST_RESORT = 1e6        # above any real cost or value (dollars), and finite, so a routing record stays valid JSON
+
+
 def rank_key(s: dict, index: int, failing: set, manifest, record: dict | None, value_per_check_usd: float) -> tuple:
     """(-expected value, route rank, signed order, reliability): the order ``MissionEngine._pursue`` selects
     candidates in (most expected discrepancy closed per cost, structured routes before visual ones, then the
@@ -1129,6 +1132,12 @@ def rank_key(s: dict, index: int, failing: set, manifest, record: dict | None, v
     estimate = routing.reliability(record)
     expected = routing.score(gain=gain, reliability_estimate=estimate, cost_usd=float(s.get("cost_usd", 0.0)),
                              value_per_check_usd=value_per_check_usd)
+    if s.get("capability") == "worker.team" and (record or {}).get("outperformed"):
+        # Section 39: a team shape that lost its trial to a simpler form runs only after every other signed route.
+        # It is not refused: the founder signed it, and alone it still runs (greg/organizations.py).
+        from greg.organizations import team_shape
+        if team_shape(s.get("params") or {}) in record["outperformed"]:
+            return LAST_RESORT - expected, route, index, estimate
     return -expected, route, index, estimate
 
 

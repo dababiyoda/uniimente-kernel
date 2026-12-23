@@ -259,16 +259,25 @@
         "name": "measured lift of a temporary organization over one worker",
         "baseline": 0,
         "target": "> 0 on held-out missions",
-        "measured_by": null
+        "measured_by": "greg.path.organization_beats_simpler"
       },
       "exit_evidence": [
         "team with identities, leases, output contracts and independent evaluation beats the single-worker baseline",
+        "it also beats the same workers run as a fixed sequence, and a smaller team when it has three or more members",
         "the coordinator minted no authority"
       ],
       "evidence_source": "ledger",
-      "predicate": null,
-      "evidence_status": "unresolved",
-      "evidence_refs": [],
+      "predicate": "organization_beats_simpler",
+      "evidence_status": "verified_by_execution",
+      "evidence_refs": [
+        "tests/unit/test_greg_organizations.py",
+        "greg/organizations.py",
+        "greg/teams.py"
+      ],
+      "rehearsal": [
+        "tests/unit/test_greg_organizations.py::test_a_team_that_beats_every_simpler_form_closes_n5"
+      ],
+      "smallest_next_build": "done agent-side: `greg organizations trial FILE` signs one declared trial and `greg organizations list` gives its verdict; tests/unit/test_greg_organizations.py reaches N5's structural exit with scripted workers. Remains founder-only: a trial with real AI workers, whose spend you cap and sign",
       "durable_assets": [
         "a team record with identities, leases, output contracts and independent evaluation",
         "a dissolution record showing the coordinator minted no authority"
@@ -293,7 +302,8 @@
         "measured_by": "greg.path.human_work_shared"
       },
       "exit_evidence": [
-        "handoff, review and outcome recorded; human refusal honored as legitimate"
+        "handoff, review and outcome recorded; human refusal honored as legitimate",
+        "an AI worker's receipted part, accepted by a separate appraisal before the person was asked to build on it"
       ],
       "evidence_source": "external",
       "predicate": "human_work_shared",
@@ -304,7 +314,7 @@
         "greg/missions.py"
       ],
       "rehearsal": [
-        "tests/unit/test_greg_shared_work.py::test_a_named_person_agrees_delivers_is_reviewed_and_the_outcome_is_recorded"
+        "tests/unit/test_greg_shared_work.py::test_a_person_and_an_ai_worker_share_one_closure"
       ],
       "components": [
         "founder-signed shared-work mission naming the person, a contract or employment Alfonso arranges and pays, the deliverable and the acceptance terms (greg/templates.py shared_work)",
@@ -313,7 +323,7 @@
         "a refusal observed through declined_if is honored: the ask is withdrawn, the step is never asked again, Alfonso chooses the next move (greg/missions.py)",
         "GREG records the outcome; its own actions stay internal; Alfonso's acceptance attests the person and the relationship"
       ],
-      "smallest_next_build": "done agent-side: `greg mission new shared-work`; tests/unit/test_greg_shared_work.py reaches N6's structural exit on a booted, designated body and honors refusals; it moves the path only on a case signed at the founder tier. Remains founder-only: a real person, their consent, and the contract or employment you arrange and pay",
+      "smallest_next_build": "done agent-side: `greg mission new shared-work --ai-task ...`; tests/unit/test_greg_shared_work.py reaches N6's structural exit on a booted, designated body and honors refusals; it moves the path only on a case signed at the founder tier. Remains founder-only: a real person, their consent, and the contract or employment you arrange and pay",
       "durable_assets": [
         "one shared workflow record: handoff, review, outcome and an honored refusal"
       ],

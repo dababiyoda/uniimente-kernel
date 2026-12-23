@@ -505,8 +505,7 @@ def test_an_external_node_never_passes_on_its_ledger_predicate_alone(monkeypatch
     from greg import path as devpath
     data = copy.deepcopy(devpath.load())
     for node in data["nodes"]:
-        if node["id"] == "N5":                        # latent until N5 has a predicate; give it one here
-            node["predicate"] = "vepmc_at_least_one"
+        assert node["id"] != "N5" or node["predicate"] == "organization_beats_simpler"
     journal = type("J", (), {"replay": lambda self, *a: []})()
     for name in list(devpath.PREDICATES):
         monkeypatch.setitem(devpath.PREDICATES, name, lambda journal: {"met": True})
@@ -547,10 +546,10 @@ def test_greg_path_reads_a_later_node_and_says_where_the_path_stops(tmp_path, ca
     assert shown["measurement"]["met"] is False and shown["path_stops_at"] == "N1"
     assert "reported, not counted" in shown["on_the_path"]
     assert cli.main(["--home", str(home), "path", "--node", "N99"]) == 2
-    assert next(n for n in devpath.load()["nodes"] if n["id"] == "N5").get("predicate") is None
+    assert next(n for n in devpath.load()["nodes"] if n["id"] == "N8").get("predicate") is None
 
 
-def test_the_runbook_signs_with_the_installed_key_and_says_the_path_stops_at_n5():
+def test_the_runbook_signs_with_the_installed_key_and_says_where_the_path_stops():
     import re
     runbook = (Path(__file__).resolve().parents[2] / "greg/CHROMEBOOK_FIRST_MISSION.md").read_text()
     assert "~/greg-founder.pem" not in runbook and '$HOME/drafts/' not in runbook
@@ -558,7 +557,7 @@ def test_the_runbook_signs_with_the_installed_key_and_says_the_path_stops_at_n5(
     commands = [c for b in blocks for c in re.sub(r"\\\n\s*", " ", b).splitlines()]
     signing = [c for c in commands if re.match(r"\s*greg (mission new|sop ratify|sop run|treasury set)", c)]
     assert len(signing) >= 6 and all("--key ~/.greg-founder.pem" in c or "--print-only" in c for c in signing), signing
-    assert "`greg path` stops at N5" in runbook and "greg path --node N6" in runbook
+    assert re.search(r"`greg path`\s+stops at N8", runbook) and "greg path --node N6" in runbook
 
 
 # -- finding 13: an SOP run's signed text names the file the mission checks -------------------------

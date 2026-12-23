@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLACEMENTS = ROOT / "docs/collaboration/DEVELOPMENTAL-INHERITANCE-2026-09-30.json"
 PLACEMENT = "n1.vepmc_is_final_acceptance_not_build_gate"
 CORRECTION = "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN"
-PREDICATE_NODES = {"N1", "N2", "N3", "N4", "N6", "N7"}
+PREDICATE_NODES = {"N1", "N2", "N3", "N4", "N5", "N6", "N7"}
 
 
 def greg(*argv) -> tuple[int, str, str]:
@@ -70,7 +70,7 @@ def test_a_fresh_body_has_both_frontiers_at_n1_and_the_cli_prints_them(tmp_path)
     assert status["acceptance_frontier"]["status"] == devpath.ACCEPTANCE_AFTER_BUILD
     by_id = rows(status)
     assert by_id["N0"]["build"] == devpath.STRUCTURALLY_BUILT and by_id["N1"]["build"] == devpath.BUILD_OPEN
-    assert {i for i, r in by_id.items() if r["build"] == devpath.NO_PREDICATE} == {"N5", "N8", "N9", "N10"}
+    assert {i for i, r in by_id.items() if r["build"] == devpath.NO_PREDICATE} == {"N8", "N9", "N10"}
     assert status["structural_depth"] == 0 and status["built_ahead"] == []
     assert CORRECTION in status["sequencing"] and CORRECTION in devpath.load()["intent"]
 
@@ -144,6 +144,9 @@ def _structural_only(monkeypatch, names):
 
 def test_a_node_without_a_predicate_stops_the_build(monkeypatch):
     _structural_only(monkeypatch, list(devpath.PREDICATES))
+    data = devpath.load()                                # N5 as it was before it had a predicate, with N6 and N7 past it
+    next(n for n in data["nodes"] if n["id"] == "N5")["predicate"] = None
+    monkeypatch.setattr(devpath, "load", lambda *a: data)
     journal = object()                                   # the predicates are replaced; no ledger is read
     status = devpath.build_status(journal)
     by_id = rows(status)
@@ -165,7 +168,7 @@ def test_a_founder_tier_closure_moves_the_acceptance_frontier_and_never_past_the
         {"value": 1, "structural_value": 1}, structural=True, passed=["m:founder"], refused={}))
     status = devpath.build_status(object())
     assert status["achieved"] == ["N0", "N1"] and status["acceptance_frontier"]["id"] == "N2"
-    assert status["build_frontier"]["id"] == "N5" and rows(status)["N1"]["evidence_level"] == metrics.FOUNDER_TIER
+    assert status["build_frontier"]["id"] == "N8" and rows(status)["N1"]["evidence_level"] == metrics.FOUNDER_TIER
     assert [r["id"] for r in status["nodes"] if r["operationally_primary"]] == ["N2"]
 
 
@@ -173,7 +176,7 @@ def test_the_build_depth_counts_only_mutation_guarded_nodes(monkeypatch):
     _structural_only(monkeypatch, list(devpath.PREDICATES))
     monkeypatch.setattr(devpath, "mutation_guarded", lambda gate=None: {"N1", "N2", "N4"})
     status = devpath.build_status(object())
-    assert status["built"][-1] == "N4" and status["structural_depth"] == 2          # N3 unguarded stops the count
+    assert status["built"][-1] == "N7" and status["structural_depth"] == 2          # N3 unguarded stops the count
     assert [r["mutation_guarded"] for r in status["nodes"][:5]] == [False, True, True, False, True]
 
 
@@ -310,12 +313,12 @@ def test_the_acceptance_status_follows_the_acceptance_nodes_build(monkeypatch):
     assert (accept["id"], accept["status"]) == ("N1", devpath.ACCEPTANCE_PENDING)
     for name in devpath.PREDICATES:                                                # every predicate founder-tier
         monkeypatch.setitem(devpath.PREDICATES, name, lambda journal: devpath._tiered(
-            {"value": 1, "structural_value": 1}, structural=True, passed=["m:founder"], refused={}))
+            {"value": 1, "structural_value": 1, "external_evidence": ["c1"]}, structural=True, passed=["m:founder"], refused={}))
     status = devpath.build_status(object())
     accept = status["acceptance_frontier"]
-    assert (accept["id"], accept["build"], accept["status"]) == ("N5", devpath.NO_PREDICATE,
+    assert (accept["id"], accept["build"], accept["status"]) == ("N8", devpath.NO_PREDICATE,
                                                                  devpath.ACCEPTANCE_UNMEASURABLE)
-    assert status["achieved"] == ["N0", "N1", "N2", "N3", "N4"] and status["build_frontier"]["id"] == "N5"
+    assert status["achieved"] == ["N0", "N1", "N2", "N3", "N4", "N5", "N6", "N7"] and status["build_frontier"]["id"] == "N8"
 
 
 def test_a_repository_node_not_attested_achieved_stops_the_build(monkeypatch):

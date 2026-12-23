@@ -598,6 +598,7 @@
     "greg/models.py",
     "greg/organ_bridge.py",
     "greg/organ_exchange.py",
+    "greg/organizations.py",
     "greg/organs.py",
     "greg/patch_screen.py",
     "greg/path.json",

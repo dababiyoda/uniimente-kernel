@@ -17,11 +17,14 @@ import sys
 import pytest
 
 from greg import path as devpath
+from greg import workers
 from greg.body import Body
 from greg.missions import MissionError, validate_mission
 from greg.templates import shared_work
 from greg.metrics import NOT_FOUNDER_TIER
 from tests.greg_fixtures import TEST_PASSPHRASE, Clock, attest_founder_tier, drop, make_body, signed, workspace
+
+from tests.unit.test_greg_workers import ScriptedWorker, acceptance_envelope  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 REF = "WORK-DESIGN-THE-GREG-LOGO"
@@ -69,7 +72,7 @@ def tick(body, clock, ticks=3, advance=4000):
         clock.advance(1)
 
 
-def start(tmp_path, monkeypatch=None, *, founder_tier=False):
+def start(tmp_path, monkeypatch=None, *, founder_tier=False, **overrides):
     passphrase = TEST_PASSPHRASE if founder_tier else None
     home, key, body_id, _ = make_body(tmp_path, passphrase=passphrase)
     clock = Clock()
@@ -79,15 +82,16 @@ def start(tmp_path, monkeypatch=None, *, founder_tier=False):
     if founder_tier:                                          # as `greg founder attest` does, before the work is signed
         attest_founder_tier(home, Path(tmp_path) / "founder.pem", passphrase, monkeypatch)
     tick(body, clock, 1, 0)
-    spec = work_spec(home)
+    spec = work_spec(home, **overrides)
     drop(home, signed(key, body_id, "MISSION", spec, now=clock.now))
     tick(body, clock, 3, 0)
     return home, key, body_id, clock, body, spec["mission_id"], workspace(home, spec["mission_id"])
 
 
-@pytest.mark.parametrize("founder_tier", [False, True], ids=["test-key", "founder-tier-attested"])
-def test_a_named_person_agrees_delivers_is_reviewed_and_the_outcome_is_recorded(tmp_path, monkeypatch, founder_tier):
-    home, key, body_id, clock, body, mid, folder = start(tmp_path, monkeypatch, founder_tier=founder_tier)
+def test_a_named_person_agrees_delivers_is_reviewed_and_the_outcome_is_recorded(tmp_path):
+    """The person's case still closes and is accepted without an AI worker, but it is not section 58's human + AI team
+    closure, so it does not reach N6."""
+    home, key, body_id, clock, body, mid, folder = start(tmp_path)
     try:
         handoff = (folder / "handoff.md").read_text()
         assert REF in handoff and "Dana Reyes" in handoff and "You may decline" in handoff
@@ -116,22 +120,92 @@ def test_a_named_person_agrees_delivers_is_reviewed_and_the_outcome_is_recorded(
         assert not body.journal.replay("human.refusal_honored")
 
         before = devpath.human_work_shared(body.journal)
-        assert before["met"] is False and before["incomplete"][0]["missing"] == ["founder_accepted"]
+        assert before["met"] is False and before["incomplete"][0]["missing"] == [
+            "founder_accepted", "no_appraised_ai_worker_contribution"]
         drop(home, signed(key, body_id, "CRITIQUE", {"target_event_id": achieved.event_id, "verdict": "accept",
                                                      "evidence_type": "founder_judgment",
                                                      "text": "Dana is under contract; the logo is right"},
                           now=clock.now))
         tick(body, clock, 1, 0)
         after = devpath.human_work_shared(body.journal)
-        assert after["structurally_met"] is True and after["cases"] == [{"mission_id": mid, "person_steps": 2}]
+        assert after["structurally_met"] is False and not after["cases"]
+        assert after["incomplete"][0]["missing"] == ["no_appraised_ai_worker_contribution"]
+    finally:
+        body.close()
+
+
+PREPARE = {"ai_task": "Collect three logo directions with the reasons for each", "ai_provider": "ai-double"}
+
+
+class PreparingWorker(ScriptedWorker):
+    """A document-writing test double standing in for an AI worker; it never judges its own work."""
+    name = "ai-double"
+
+    def run(self, order, cwd):
+        self.objective = order.objective
+        return super().run(order, cwd)
+
+
+@pytest.mark.parametrize("founder_tier", [False, True], ids=["test-key", "founder-tier-attested"])
+def test_a_person_and_an_ai_worker_share_one_closure(tmp_path, monkeypatch, founder_tier):
+    worker = PreparingWorker({"preparation.md": "# Three directions\n\nA leaf, a loom, a lantern, and why.\n"}, cost=0.02)
+    monkeypatch.setitem(workers.PROVIDERS, "ai-double", worker)
+    home, key, body_id, clock, body, mid, folder = start(tmp_path, monkeypatch, founder_tier=founder_tier, **PREPARE)
+    try:
+        prepared = folder / "work-orders" / "ai-preparation" / "work" / "preparation.md"
+        assert "An AI worker prepares this first" in (folder / "handoff.md").read_text()
+        assert worker.calls == 0 and not prepared.exists()          # no money spent before the person agrees
+        (folder / "consent.txt").write_text(f"I, Dana Reyes, agree to {REF} as written.\n")
+        tick(body, clock, 6)
+        assert worker.calls == 1 and "Dana" not in worker.objective and prepared.is_file()
+        events = [(e.type, e.payload) for e in body.journal.replay("mission.observed") + body.journal.replay("decision.")]
+        assert [a["action_id"] for a in asks(body, mid)] == ["agree-terms", "do-the-work"], events
+        (folder / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        tick(body, clock)
+        (folder / "review.txt").write_text(f"ACCEPT {REF}\n")
+        tick(body, clock, 6)
+        [achieved] = [e for e in body.journal.replay("mission.achieved") if e.payload["mission_id"] == mid]
+        assert "preparation.md" in (folder / "outcome.md").read_text()
+        drop(home, signed(key, body_id, "CRITIQUE", {"target_event_id": achieved.event_id, "verdict": "accept",
+                                                     "evidence_type": "founder_judgment", "text": "good team"},
+                          now=clock.now))
+        tick(body, clock, 1, 0)
+        after = devpath.human_work_shared(body.journal)
+        assert after["cases"] == [{"mission_id": mid, "person_steps": 2, "ai_worker_steps": 1}], after["incomplete"]
+        assert after["structurally_met"] is True
         if founder_tier:
             assert after["met"] is True and after["evidence_level"] == "FOUNDER_TIER" and after["value"] == 1
         else:
             # Reason (#137 verifier): a closure signed with a test key never moves the founder's path.
             assert after["met"] is False and after["evidence_level"] == "STRUCTURAL_CANDIDATE"
             assert after["not_founder_tier"] == {mid: NOT_FOUNDER_TIER} and after["value"] == 0
+
+        # The deterministic script worker reasons about nothing: relabelled as the founder's AI worker, it is not one.
+        monkeypatch.setattr(devpath, "NOT_AI_WORKERS", ("script", "ai-double"))
+        [open_] = devpath.human_work_shared(body.journal)["incomplete"]
+        assert open_["missing"] == ["no_appraised_ai_worker_contribution"]
     finally:
         body.close()
+
+
+def test_ai_work_the_appraiser_rejects_never_reaches_the_person(tmp_path, monkeypatch):
+    monkeypatch.setitem(workers.PROVIDERS, "ai-double", PreparingWorker({"elsewhere.md": "not what was ordered\n"}))
+    home, key, body_id, clock, body, mid, folder = start(tmp_path, **PREPARE)
+    try:
+        (folder / "consent.txt").write_text(f"I, Dana Reyes, agree to {REF} as written.\n")
+        tick(body, clock, 6)
+        assert [a["action_id"] for a in asks(body, mid)] == ["agree-terms"]      # nothing to build on: not asked
+        assert "no_appraised_ai_worker_contribution" in devpath.human_work_shared(body.journal)["incomplete"][0]["missing"]
+    finally:
+        body.close()
+
+
+@pytest.mark.parametrize("override, message", [({"ai_task": " "}, "ai_task"),
+                                               ({"ai_task": "Prepare it the way dana reyes likes"}, "must not name the person"),
+                                               ({"ai_task": "Prepare", "acceptance": "Dana Reyes signs it"}, "must not name")])
+def test_an_ai_task_is_stated_and_never_names_the_person(tmp_path, override, message):
+    with pytest.raises(ValueError, match=message):
+        work_spec(tmp_path, **override)
 
 
 @pytest.mark.parametrize("stage", ["before_agreeing", "during_the_work"])

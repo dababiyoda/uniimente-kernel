@@ -481,7 +481,8 @@ RELATIONSHIPS = ("contract", "employment")
 
 
 def shared_work(*, task: str, person: str, relationship: str, function: str, deliverable: str, acceptance: str,
-                workspace_root: Path, horizon_days: float = 30) -> dict:
+                workspace_root: Path, horizon_days: float = 30, ai_task: str | None = None,
+                ai_provider: str = "claude-code", ai_budget_usd: float = 0.5) -> dict:
     """One piece of work done by Alfonso, GREG and a named person together (developmental node N6).
 
     GREG writes the handoff; the person agrees to the terms and does the work; Alfonso reviews
@@ -492,6 +493,11 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
     carrying the reference is honored as legitimate, so GREG withdraws its ask, never asks that
     step again in this mission and asks Alfonso how to proceed. That the person is real and the
     relationship lawful is attested by Alfonso's acceptance of the closure, not provable here.
+
+    ``ai_task`` adds an AI worker to the team (section 58's human + AI closure; without it N6 stays open). Once the
+    person has agreed, and never before, the worker prepares ``preparation.md`` under its own capped work order. A
+    separate appraisal accepts it before the person is asked to do their part, so the person builds on accepted work
+    and no money is spent on a declined case. The worker is not told the person's name.
     """
     if not asks_human_work(function) or function == "human.founder_review" \
             or not re.fullmatch(r"[a-z0-9_.-]{3,80}", function):
@@ -510,6 +516,11 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
         raise ValueError("task needs at least three letters or digits")
     mission_id, ref = f"m:shared-{slug}", f"WORK-{slug.upper()}"
     folder = Path(workspace_root) / mission_id.replace(":", "_")
+    ai = " ".join(str(ai_task).split()) if ai_task is not None else None
+    if ai is not None and not 0 < len(ai) <= 1000:
+        raise ValueError("ai_task is the AI worker's part of the work (1 to 1000 characters)")
+    if ai is not None and person.casefold() in f"{ai} {task} {acceptance}".casefold():
+        raise ValueError("task, acceptance and ai_task must not name the person: an AI worker is given them")
 
     def read(check_id, file, description, predicate):
         return {"check_id": check_id, "description": description,
@@ -524,7 +535,11 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
                "You may decline at any time before delivering. If you do, nothing more is asked of you for "
                "this work.\nGREG, Alfonso's software, wrote this handoff; it contacts and pays no one.\n")
     target = "person:" + (re.sub(r"[^a-z0-9]+", "-", person.lower()).strip("-")[:60] or "named")
-    return {
+    prepared = f"work-orders/{AI_ORDER}/work/{AI_OUTPUT}"
+    if ai is not None:
+        handoff += (f"\nAn AI worker prepares this first, after you agree: {ai}\nOnce it has been checked, you are asked "
+                    f"to work from it: {prepared} in the case folder. Correct it where it is wrong.\n")
+    spec = {
         "mission_id": mission_id,
         "founder_expression": f"Do {task} with {person} under a {relationship}; {name} is accepted when: {acceptance}",
         "intended_effect": "the work is agreed, delivered, reviewed by Alfonso and recorded, with the person free to "
@@ -565,8 +580,33 @@ def shared_work(*, task: str, person: str, relationship: str, function: str, del
         "light_cone": {"capabilities": ["fs.read", "fs.write"], "targets": ["fs:*", "workspace:*", "person:*"],
                        "max_consequence_class": "internal_write", "budget_usd": 0, "horizon": _horizon(horizon_days)},
     }
+    if ai is None:
+        return spec
+    steps = {s["action_id"]: s for s in spec["strategies"]}
+    spec["success_checks"].insert(2, {
+        "check_id": "ai_work_accepted", "description": f"{AI_OUTPUT} is accepted by a separate appraisal",
+        "sensor": {"capability": "worker.appraise", "params": {"order": AI_ORDER}, "target": f"work:{AI_ORDER}"},
+        "predicate": {"op": "equals", "field": "verdict", "value": "ACCEPTED"}})
+    spec["strategies"].insert(2, {
+        "action_id": "ai-prepare", "capability": "worker.commission", "target": f"work:{AI_ORDER}",
+        "params": {"order": AI_ORDER, "mode": "document", "provider": ai_provider,
+                   "objective": f"{ai}\n\nThis prepares the ground for: {task}. It will be judged by: {acceptance}. "
+                                f"Write it to {AI_OUTPUT}.",
+                   "acceptance": {"output": AI_OUTPUT, "max_changed_files": 1}, "allowed_paths": [AI_OUTPUT],
+                   "max_budget_usd": float(ai_budget_usd), "timeout_seconds": 900},
+        "cost_usd": float(ai_budget_usd), "advances": ["ai_work_accepted"], "requires": ["consent_recorded"],
+        "rationale": "an AI worker does its part once the person has agreed; a separate appraisal judges it"})
+    steps["do-the-work"]["requires"] = ["consent_recorded", "ai_work_accepted"]
+    steps["record-outcome"]["requires"].append("ai_work_accepted")
+    steps["record-outcome"]["params"]["content"] += f"An AI worker prepared {prepared}; it was appraised first.\n"
+    cone = spec["light_cone"]
+    cone["capabilities"] += ["worker.commission", "worker.appraise"]
+    cone["targets"].append(f"work:{AI_ORDER}")
+    cone["budget_usd"] = float(ai_budget_usd)
+    return spec
 
 
+AI_ORDER, AI_OUTPUT = "ai-preparation", "preparation.md"
 SHARED_WORK_FILES = ("handoff.md", "consent.txt", "review.txt", "outcome.md", "declined.txt")
 
 

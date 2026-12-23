@@ -104,6 +104,12 @@ def track_record(journal: Journal) -> dict[str, dict]:
     for event in current_outcomes(journal):
         if event.payload["verdict"] == "ineffective":
             record[event.payload.get("capability") or "?"]["ineffective"] += 1
+    if "worker.team" in record:
+        from greg import organizations
+        # Which team shapes a simpler form was retained over, by a founder-signed trial on this body (WU-04).
+        retained = organizations.outperformed(journal)
+        if retained:
+            record["worker.team"]["outperformed"] = retained
     return dict(record)
 
 

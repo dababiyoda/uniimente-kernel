@@ -335,6 +335,10 @@ ANSWER_ONLY_RECORDS = {
     "DEVICE_INTEGRITY_REVIEW": "Your answer is only recorded, and only your own key gives it. GREG undoes, re-runs and "
                                "revokes nothing: each listed effect keeps its receipt, and what the revocation voided "
                                "stays void whatever you answer.",
+    "HUMAN_BOTTLENECK": "Your answer is only recorded; GREG hires, pays, buys and builds nothing on it. Any hire, "
+                        "purchase or build is its own decision of yours.",
+    "RECURRING_BOTTLENECK": "Your answer is only recorded; GREG forms no company, nonprofit or institution, signs "
+                            "no agreement and spends nothing on it. Each form is your own act.",
 }
 
 
@@ -421,6 +425,16 @@ def surface(request: dict) -> dict:
             "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
             "wording_withheld", "answered", "unsigned_answer_recorded", "unsigned_answer_cause", "unsigned_answer_why")
     shown = {k: request[k] for k in keys if k in request}
+    if "resource" in request:
+        # Section 13: a resource ask is a consequential proposal. Its case is derived here and never recorded: the
+        # journal refuses a retained ask re-recorded with other content, so storing it would stop an upgraded body.
+        from greg import advantage
+        try:
+            shown["advantage"] = advantage.from_ask(request)
+            shown["advantage_summary"] = advantage.summary(shown["advantage"])
+        except (advantage.AdvantageCaseError, KeyError, TypeError, AttributeError, IndexError):
+            shown["advantage"] = None      # a malformed old ask still reaches the founder, and says it has no case
+            shown["advantage_summary"] = "none could be composed from this ask"
     if request.get("kind") in ANSWER_ONLY_RECORDS:
         shown["answer_effect"] = ANSWER_ONLY_RECORDS[request["kind"]]
     if request.get("kind") in NOT_ANSWERABLE:     # no Approve/Reject on any surface: the body refuses them

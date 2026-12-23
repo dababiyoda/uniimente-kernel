@@ -19,6 +19,11 @@ classes: RUNNABLE, NEEDS_FOUNDER_ATTACH, BLOCKED (with the missing dependency), 
 and SPENDS_MONEY (available, but needs a signed budget). A view with nothing to show says so and names
 what would fill it; nothing is invented to fill space.
 
+Founder mode (directive 26.A3 and 32, MU-B) adds the readiness ladder beside those classes: each capability's
+KNOWN, INSTALLED, CREDENTIALLED, GRANTED, EXERCISED or VERIFIED rung, computed cumulatively from retained evidence by
+``greg.capabilities.capability_readiness``, with a typed blocker for the first missing rung and its governed
+contract. Success there is capabilities VERIFIED, never the number of tools known.
+
 Writes stay where the console already puts them: founder-signed command files, and the same
 review-and-sign page for proposals. Mission Control adds no write path of its own.
 """
@@ -32,7 +37,7 @@ from greg.presentation import FOUNDER_FACING_NAME as NAME
 
 VIEWS = (("overview", "Overview"), ("command", "Command"), ("mind", "Mind"), ("body", "Body"), ("organs", "Organs"),
          ("goals", "Goal Chase"), ("ventures", "Ventures"), ("proof", "Proof & Memory"), ("authority", "Authority"),
-         ("night", "Night Shift"))
+         ("night", "Night Shift"), ("readiness", "Founder mode"))
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
 ADMISSION = KERNEL_ROOT / "docs/evidence/greg-genome-admission/2026-10-13-v1/results.json"
 REALITY = ("PROPOSED", "SIMULATED", "LOCAL-REAL", "EXPERIMENTALLY-VERIFIED", "FOUNDER-DEVICE-VERIFIED", "EXTERNALLY-VERIFIED")
@@ -237,8 +242,9 @@ def projection(console) -> dict:
         build_rows = [{"mission_id": payer.get(e.payload.get("deficit_id")), "cost_usd": e.payload.get("cost_usd")}
                       for kind in ("genesis.built", "genesis.unbuilt") for e in journal.replay(kind)]
         # A builder call the body died inside is charged at the ceiling it was given (Genesis._build_spend).
+        from greg.genesis import SETTLES_BUILD
         settled = {(e.payload["deficit_id"], e.payload.get("build"))
-                   for kind in ("genesis.built", "genesis.build_failed") for e in journal.replay(kind)}
+                   for kind in SETTLES_BUILD for e in journal.replay(kind)}
         build_rows += [{"mission_id": payer.get(e.payload["deficit_id"]), "cost_usd": e.payload.get("reserved_usd"),
                         "at_cap": True} for e in journal.replay("genesis.build_started")
                        if (e.payload["deficit_id"], e.payload.get("build")) not in settled]
@@ -246,6 +252,8 @@ def projection(console) -> dict:
         signed_pause = bool(toggles) and toggles[-1] == "greg.body.paused"
         from greg.body import crash_loop_hold
         hold = crash_loop_hold(journal)
+        from greg.capabilities import readiness_evidence
+        ladder_evidence = readiness_evidence(journal)      # MU-B: the readiness ladder's retained evidence
     morning = morning_projection(console.home)
     dossiers = []
     folder = console.deliver_root() / "first-mission"
@@ -289,7 +297,31 @@ def projection(console) -> dict:
         "blockers": morning["blockers"],    # greg/blockers.py section: the records, or why they could not be computed
     }
     out["costs"] = cost_rows(action_rows, out["missions"], out["rehearsals"], build_rows)
+    out["readiness"] = readiness_rows(caps, st, ladder_evidence)
     return out
+
+
+def readiness_rows(caps: list[dict], st: dict, evidence: dict) -> dict:
+    """Directive sections 26.A3 and 32 (MU-B): each capability's KNOWN..VERIFIED rung, computed from evidence by
+    ``greg.capabilities.capability_readiness``, with its typed blocker and governed contract; added to each row of
+    ``caps`` and summarised per rung. Credential handles are compared by name; no secret value is read."""
+    from greg.capabilities import BUILTINS, capability_readiness, governed_contract, readiness_summary, READINESS_RULES
+    held = st.get("secret_handles", [])
+    health = {c["capability_id"]: c.get("health") for c in st.get("capabilities", [])}
+    rows = []
+    for c in caps:
+        entry = BUILTINS.get(c["capability_id"])
+        if entry is None:                    # status lists only catalog manifests; anything else is shown as unknown
+            continue
+        manifest = entry[0]
+        r = capability_readiness(manifest, state=c.get("state") or "", health=health.get(c["capability_id"]),
+                                 held_handles=held, evidence=evidence)
+        c.update(readiness=r["readiness"], rungs=r["rungs"], readiness_blocker=r["blocker"],
+                 contract=governed_contract(manifest, state=c.get("state") or "", health=health.get(c["capability_id"]),
+                                            held_handles=held, failure=evidence.get("failures", {}).get(c["capability_id"])))
+        rows.append(r)
+    return {**readiness_summary(rows), "rules": READINESS_RULES,
+            "rows": [{"capability_id": r["capability_id"], "grant_live_in": r["grant_live_in"]} for r in rows]}
 
 
 # -- rendering ---------------------------------------------------------------------------------
@@ -374,7 +406,7 @@ def render_view(console, view: str, form) -> str:
             f" · {'founder key unlocked' if ident['signer'] else '<span class=warn>read-only (start with --key to sign)</span>'}"
             f"{' · <b class=warn>STOP file present</b>' if ident['stop'] else ''}{' · <b class=warn>paused</b>' if ident['pause'] or ident['paused'] else ''}{' · <b class=warn>held by the crash-loop breaker: ' + _e(ident['held']) + '</b>' if ident.get('held') else ''}</p>")
     body = {"overview": _overview, "command": _command, "mind": _mind_view, "body": _body_view, "organs": _organs,
-            "goals": _goals, "ventures": _ventures, "proof": _proof, "authority": _authority, "night": _night}[view](console, p, form)
+            "goals": _goals, "ventures": _ventures, "proof": _proof, "authority": _authority, "night": _night, "readiness": _founder_mode}[view](console, p, form)
     return head + _nav(view) + body
 
 
@@ -709,3 +741,52 @@ def _night(console, p, form) -> str:
     m = p["morning"]
     return ("<section><h2>Night Shift / Morning Tribunal</h2>" + _table(["Question", "Answer from the ledger"], [
         [_e(k.split("_", 1)[1].replace("_", " ")), f"<pre>{_e(json.dumps(v, indent=1, default=str)[:1500])}</pre>"] for k, v in m.items()]) + "</section>")
+
+
+def _founder_mode(console, p, form) -> str:
+    """Directive section 26: founder mode exposes capabilities by readiness with typed blockers, and beside them the
+    models, compute, security, evidence, decisions required, authority and system health this body records. Every
+    value is a projection; a rung is evidence, never a permission."""
+    from greg.capabilities import READINESS
+    r = p["readiness"]
+    caps = [c for c in p["capabilities"] if c.get("readiness")]
+    order = {k: i for i, k in enumerate(READINESS)}
+    live = {row["capability_id"]: row["grant_live_in"] for row in r.get("rows", [])}
+    rows = [[f"<code>{_e(c['capability_id'])}</code>", _cls(c["readiness"]),
+             _e(", ".join(live.get(c["capability_id"]) or []) or "none"),
+             _e((c.get("readiness_blocker") or {}).get("kind") or "none: VERIFIED on evidence"),
+             _e((c.get("readiness_blocker") or {}).get("who_acts") or ""),
+             _e(((c.get("readiness_blocker") or {}).get("why") or "")[:200]),
+             _e((c.get("readiness_blocker") or {}).get("next_move") or ""), _e(c["contract"]["health"][:120])]
+            for c in sorted(caps, key=lambda c: (-order[c["readiness"]], c["capability_id"]))]
+    ident, comp, mind = p["identity"], p["compute"] or {}, p["mind"]
+    blockers = p["blockers"] if isinstance(p["blockers"], list) else []
+    facts = [
+        ["Models", _e(f"{sum(mind.get('counts', {}).values())} intelligence genome(s) measured; "
+                      f"{len((p['cognition'] or {}).get('receipts', []))} cognitive receipt(s) on this body; "
+                      f"{len(p.get('refused_keys') or [])} model key(s) refused by a vendor")],
+        ["Compute", _e(f"{comp.get('system')} {comp.get('machine')}, {comp.get('cores')} cores, load ratio "
+                       f"{comp.get('load_ratio')}")],
+        ["Security", _e(f"ledger chain {'verified' if ident['chain_verified'] else 'FAILED'}; "
+                        f"{ident['founder_keys']} founder key(s); {len(p['devices'])} delegated device(s); "
+                        f"{len(p['quarantined'])} quarantined capability record(s)")],
+        ["Evidence", _e(f"{p['events']} retained event(s); {p['receipts']} Gate receipt(s); "
+                        f"{len(p['appraisals'])} appraisal(s)")],
+        ["Decisions required", _e(f"{len(p['decisions'])} waiting; {len(blockers)} typed mission blocker(s)")],
+        ["Authority", _e(f"{len(p['missions'])} signed mission envelope(s); {len(p.get('credentials') or [])} "
+                         "credential handle(s), names only")],
+        ["System health", _e(f"body {ident['background']}; stop file {'present' if ident['stop'] else 'absent'}; "
+                             f"{'paused' if ident['pause'] or ident['paused'] else 'not paused'}"
+                             + (f"; held: {ident['held']}" if ident.get("held") else ""))],
+    ]
+    return ("<section><h2>Capabilities by readiness</h2><p class=reality>Each rung is computed from retained evidence on "
+            "this body, cumulatively: " + "; ".join(f"<b>{_e(k)}</b>: {_e(v)}" for k, v in r["rules"].items())
+            + ". A rung never grants anything. GRANTED records that a signed light cone named the capability; the Live grant "
+            "column lists only missions whose cone is unexpired and not abandoned or superseded.</p><div class=grid>"
+            + "".join(f"<div class=stat><b>{r['at_least'][k]}</b>at least {_cls(k)}</div>" for k in READINESS)
+            + f"</div><p>Success here is <b>{r['success']}</b> capabilities {_e(r['success_rung'])}: {_e(r['rule'])}.</p>"
+            + _table(["Capability", "Readiness", "Live grant in", "Blocker", "Who acts", "Why", "Next move", "Health"], rows) + "</section>"
+            "<section><h2>The rest of founder mode</h2>" + _table(["", ""], facts)
+            + "<p class=muted>Goals and work: <a href=/mc/goals>Goal Chase</a>; typed mission blockers: Goal Chase; "
+            "accounts and permissions: <a href=/mc/authority>Authority</a>; evidence: <a href=/mc/proof>Proof &amp; "
+            "Memory</a>.</p></section>")

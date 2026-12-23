@@ -1,0 +1,18 @@
+tests/unit/test_greg_organ_correlation.py:339: AssertionError
+=========================== short test summary info ============================
+FAILED tests/unit/test_greg_organ_correlation.py::test_an_unreceipted_assessment_and_a_claim_never_completed_are_reported
+FAILED tests/unit/test_greg_organ_correlation.py::test_wealthmachines_own_record_of_the_assessment_reconciles_with_the_kernel_receipt
+FAILED tests/unit/test_greg_organ_correlation.py::test_an_organ_record_that_disagrees_with_the_receipt_is_a_contradiction[mission-has mission_id 'm:elsewhere']
+FAILED tests/unit/test_greg_organ_correlation.py::test_a_rewritten_or_missing_organ_state_is_a_contradiction
+FAILED tests/unit/test_greg_organ_correlation.py::test_wealthmachine_saying_no_stops_the_assessment
+FAILED tests/unit/test_greg_organ_correlation.py::test_an_organ_record_that_disagrees_with_the_receipt_is_a_contradiction[assessment-is not the one WealthMachine recorded]
+FAILED tests/unit/test_greg_organ_correlation.py::test_a_wealthmachine_without_a_receiving_interface_is_unreconciled_not_consistent
+FAILED tests/unit/test_greg_organ_correlation.py::test_each_publish_attempt_is_reported_as_the_organ_recorded_it_never_as_verified
+FAILED tests/unit/test_greg_organ_correlation.py::test_without_a_kernel_grant_nothing_is_correlated_and_the_receipt_says_why
+FAILED tests/unit/test_greg_organ_correlation.py::test_the_same_grant_is_assessed_once
+FAILED tests/unit/test_greg_organ_correlation.py::test_an_attempt_with_no_result_refusal_or_unknown_outcome_is_a_contradiction
+FAILED tests/unit/test_greg_organ_correlation.py::test_a_provider_acknowledgment_the_receipt_does_not_count_is_a_contradiction
+FAILED tests/unit/test_greg_organ_correlation.py::test_a_post_counted_while_the_organ_recorded_an_unknown_outcome_is_a_contradiction
+FAILED tests/unit/test_greg_organ_correlation.py::test_the_organs_content_check_reconciles_with_the_verify_receipt
+FAILED tests/unit/test_greg_organ_correlation.py::test_an_organ_content_check_of_other_content_is_a_contradiction
+15 failed in 29.82s

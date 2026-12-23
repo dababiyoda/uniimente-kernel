@@ -131,6 +131,7 @@ export function askTerms(r) {
   if ("malformed" in requested) lines.push("This scope is malformed: " + shownValue(requested.malformed));
   if (rest.length) lines.push("Authority requested: " + rest.map(([k, v]) => `${k}: ${shownValue(v)}`).join("; "));
   if (r.kind === "APPROVAL") lines.push(approvalCovers(r));
+  if (r.advantage_summary) lines.push("Advantage case (no score): " + r.advantage_summary);
   if (r.consequence_of_no_response) lines.push("If you do not answer: " + r.consequence_of_no_response);
   return lines;
 }

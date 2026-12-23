@@ -404,6 +404,16 @@ def surface(request: dict) -> dict:
             "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
             "wording_withheld", "answered", "unsigned_answer_recorded", "unsigned_answer_cause", "unsigned_answer_why")
     shown = {k: request[k] for k in keys if k in request}
+    if "resource" in request:
+        # Section 13: a resource ask is a consequential proposal. Its case is derived here and never recorded: the
+        # journal refuses a retained ask re-recorded with other content, so storing it would stop an upgraded body.
+        from greg import advantage
+        try:
+            shown["advantage"] = advantage.from_ask(request)
+            shown["advantage_summary"] = advantage.summary(shown["advantage"])
+        except (advantage.AdvantageCaseError, KeyError, TypeError, AttributeError, IndexError):
+            shown["advantage"] = None      # a malformed old ask still reaches the founder, and says it has no case
+            shown["advantage_summary"] = "none could be composed from this ask"
     if request.get("kind") in ANSWER_ONLY_RECORDS:
         shown["answer_effect"] = ANSWER_ONLY_RECORDS[request["kind"]]
     if request.get("kind") in NOT_ANSWERABLE:     # no Approve/Reject on any surface: the body refuses them

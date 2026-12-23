@@ -130,7 +130,7 @@ INFLATED = [
     ("docs/evidence/m3/run.json", {"reality": "FOUNDER-USED (not a container run)"}, "no declared evidence kind"),
     ("acceptance/extra.json", {"requirements": [{"tier": "EXTERNALLY_VERIFIED"}]}, "no declared evidence kind"),
     ("tests/evidence/n/summary.json", [{"reality_level": "PRODUCTION-AUTHORIZED"}], "no declared evidence kind"),
-    ("foundry/completion.yaml", "9:\n  state: COMPLETE\n  evidence_tier: FOUNDER_ACCEPTED\n", "no declared"),
+    ("foundry/completion.yaml", "9:\n  state: OUTSTANDING\n  evidence_tier: FOUNDER_ACCEPTED\n", "no declared"),
     ("greg/path.json", {"horizons": [{"id": "h1", "current_reality": "FOUNDER-USED on the Chromebook"}]}, "no decl"),
     # review round 1, F1/WU13-F1: a label followed by a comma, a dash, "as required" or "open" and a disclaimer
     ("docs/evidence/n1/run.json", {"reality": "FOUNDER-USED, not a rehearsal (Linux container, test key)"}, "container"),

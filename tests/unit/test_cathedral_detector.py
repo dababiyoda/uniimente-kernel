@@ -731,7 +731,9 @@ def test_the_cli_prints_what_the_module_computes(tmp_path):
     since = (datetime.now(timezone.utc) + timedelta(seconds=1)).replace(microsecond=0)
     until = since + 30 * DAY
     repo = busy_repo(tmp_path, until)
-    expected = detect(repo, home, since=since, until=until)
+    with observe(home) as journal:
+        expected = {**cathedral.detect(repo, journal=journal, since=since, until=until, body=str(home)),
+                    **json.loads(json.dumps(cathedral.ledger_findings(journal, since, until)))}
     span = ["--repo", repo, "--since", since.isoformat(), "--until", until.isoformat()]
     code, out, _ = greg("--home", tmp_path / "elsewhere", "cathedral", *span, "--body", home)
     assert code == 0 and json.loads(out) == expected

@@ -19,7 +19,9 @@ import pytest
 from acceptance import directive as d
 from acceptance import rank
 
-ATTACKED = ("S1.A2", "S3.A1", "S5.A1")          # the asks the #249 review closed by editing their coverage
+# Three open asks of the kind the #249 review closed by editing their coverage (S1.A2, S3.A1 and S5.A1 then; S7.A2
+# stands in for S1.A2, which is met since 2026-12-23).
+ATTACKED = ("S3.A1", "S5.A1", "S7.A2")
 PIN_PATH = d.PIN.relative_to(d.ROOT).as_posix()
 
 
@@ -201,9 +203,9 @@ def test_any_new_retirement_of_an_open_ask_is_the_founders(world, successor):
     head = copy.deepcopy(world[0])
     if successor == "S1.A9":
         next(s for s in head["sections"] if s["n"] == 1)["asks"].append(
-            {**copy.deepcopy(ask(head, "S1.A2")), "id": "S1.A9"})
-    ask(head, "S1.A2")["retired"] = {"superseded_by": successor}
-    problems = [p for p in ratchet(head, world) if p.startswith("ratchet: S1.A2")]
+            {**copy.deepcopy(ask(head, "S7.A2")), "id": "S1.A9"})
+    ask(head, "S7.A2")["retired"] = {"superseded_by": successor}
+    problems = [p for p in ratchet(head, world) if p.startswith("ratchet: S7.A2")]
     assert len(problems) == 1 and d.FOUNDER_AT_MERGE in problems[0]
 
 
@@ -219,11 +221,11 @@ def test_withdrawing_an_open_ask_by_a_record_is_refused(world):
 def test_re_pointing_or_reinstating_a_retirement_is_refused_and_an_unchanged_one_passes(world):
     """Review 1, findings 4 and 5."""
     base = copy.deepcopy(world[0])
-    ask(base, "S1.A2")["retired"] = {"superseded_by": "S3.A1"}
+    ask(base, "S7.A2")["retired"] = {"superseded_by": "S3.A1"}
     based = (base, world[1], world[2])
     repointed = copy.deepcopy(base)
-    ask(repointed, "S1.A2")["retired"] = {"superseded_by": "S1.A1"}
-    assert ids(ratchet(repointed, world, base=based)) == ["S1.A2"]
+    ask(repointed, "S7.A2")["retired"] = {"superseded_by": "S1.A1"}
+    assert ids(ratchet(repointed, world, base=based)) == ["S7.A2"]
     assert ratchet(copy.deepcopy(base), world, base=based) == []
     withdrawn = copy.deepcopy(world[0])
     ask(withdrawn, "S5.A1")["retired"] = {"record": "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json#x"}
@@ -245,7 +247,7 @@ def test_retiring_into_a_new_founder_only_ask_is_refused(world):
     head, pin = copy.deepcopy(world[0]), copy.deepcopy(d.load_map(d.PIN))
     targets = open_buildable(world)[:6]
     s1 = next(s for s in head["sections"] if s["n"] == 1)
-    s1["asks"].append({**copy.deepcopy(ask(head, "S1.A2")), "id": "S1.A99", "required_tier": "FOUNDER_ACCEPTED",
+    s1["asks"].append({**copy.deepcopy(ask(head, "S7.A2")), "id": "S1.A99", "required_tier": "FOUNDER_ACCEPTED",
                        "blocker": {"class": "FOUNDER_ONLY", "reason": "x"}})
     pin["asks"]["S1.A99"] = "FOUNDER_ONLY"
     for aid in targets:
@@ -257,12 +259,12 @@ def test_retiring_into_a_new_founder_only_ask_is_refused(world):
 def test_editing_a_retired_asks_evidence_closes_nothing(world):
     """Review 3, B1: a retired ask's declared evidence fed the check but not its status."""
     head = copy.deepcopy(world[0])
-    ask(head, "S1.A2")["retired"] = {"superseded_by": "S1.A1"}
-    ask(head, "S1.A2")["evidence"] = ["tests/unit/test_brand_new_evidence.py::test_it"]
+    ask(head, "S7.A2")["retired"] = {"superseded_by": "S1.A1"}
+    ask(head, "S7.A2")["evidence"] = ["tests/unit/test_brand_new_evidence.py::test_it"]
     tree = d.read_tree()
     found = ratchet(head, world, lambda p: "def test_it():\n    pass\n" if p.endswith("brand_new_evidence.py")
                     else tree(p))
-    assert ids(found) == ["S1.A2"]
+    assert ids(found) == ["S7.A2"]
 
 
 # -- new asks ---------------------------------------------------------------------------------------------------
@@ -283,7 +285,7 @@ def test_a_new_ask_is_pinned_buildable_and_meets_only_on_changed_evidence(world)
 def test_a_new_ask_may_not_be_retired_at_birth(world):
     head, pin = copy.deepcopy(world[0]), copy.deepcopy(d.load_map(d.PIN))
     next(s for s in head["sections"] if s["n"] == 1)["asks"].append(
-        {**copy.deepcopy(ask(head, "S1.A2")), "id": "S1.A97", "retired": {"superseded_by": "S1.A2"}})
+        {**copy.deepcopy(ask(head, "S7.A2")), "id": "S1.A97", "retired": {"superseded_by": "S7.A2"}})
     pin["asks"]["S1.A97"] = "BUILDABLE_NOT_BUILT"
     found = ratchet(head, world, pin=pin)
     assert ids(found) == ["S1.A97"] and "new and retired at once" in found[0]

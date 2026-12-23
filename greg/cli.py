@@ -1206,6 +1206,7 @@ def main(argv=None) -> int:
                     raise BodyError(f"no body ledger at {body_home}: nothing to read outcomes from")
                 with observe(body_home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                     data = cathedral.detect(repo, journal=journal, since=since, until=until, body=str(body_home))
+                    data.update(cathedral.ledger_findings(journal, since, until))
             print(json.dumps(data, indent=1))
         elif args.cmd == "rehearse":
             from greg import rehearsal

@@ -1387,6 +1387,8 @@ class Body:
             self.engine.background = Background(self._turn, clock=self.clock, stop_check=self._stop_flag)
             # A Genesis builder call (a coding agent, up to its timeout) leaves the turn the same way.
             self.engine.builds = OffTurnBuilds(clock=self.clock)
+            from greg import cathedral          # the constitution's kill conditions, evaluated and only reported
+            review = cathedral.Review()
             ticks = active = 0
             last_seen = None
             while True:
@@ -1417,6 +1419,9 @@ class Body:
                             compute.recommend(self.journal)
                             presence.recommend(self.journal, now=self.clock(),
                                                platform_hint="chromeos" if doctor.is_crostini() else None)
+                            review.ledger_conditions(self.journal, self.clock())
+                    with self._turn:
+                        review.poll(self.journal, self.clock())
                 with self._turn:
                     self._heartbeat("HELD" if result.get("held") else "PAUSED" if result.get("paused") else "RUNNING",
                                     result.get("missions") or self._working())

@@ -539,20 +539,21 @@
      "excerpt": "Tested does not mean real-world verified.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/claims.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified"
+      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
+      "tests/unit/test_status_claim_ladder.py::test_the_acceptance_records_are_held_to_what_their_evidence_computes",
+      "tests/unit/test_status_claim_ladder.py::test_a_path_status_above_its_references_is_refused",
+      "tests/unit/test_status_claim_ladder.py::test_a_foundry_state_or_tier_above_its_row_is_refused",
+      "tests/unit/test_status_claim_ladder.py::test_a_closure_level_is_held_to_the_ledgers_own_facts"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Enforced for missions, the completion contract and this map; no inflation guard reads the other machine-readable claims (foundry/completion.py, greg/metrics.py, path evidence_status) on one ladder",
-      "unit": "WU-13"
-     }
+     "coverage": "covered",
+     "note": "Built 2026-12-23. python -m acceptance.claims crosses the status words of greg/path.json, foundry/completion.yaml, the acceptance contract, this map and greg.metrics closures onto acceptance.LADDER and refuses one above what its own record cites (mutant gate in Canonical CI job 10). It computes ceilings from the kind of evidence cited; whether a cited test passes is the acceptance run's question, and prose documents stay with the lexical reader's limits."
     },
     {
      "id": "S1.A3",
@@ -4519,7 +4520,7 @@
   {
    "n": 55,
    "heading": "CATHEDRAL DETECTOR",
-   "status": "OPEN",
+   "status": "DONE",
    "asks": [
     {
      "id": "S55.A1",
@@ -4528,22 +4529,21 @@
      "owner_paths": [
       "constitution/constitution.ucl",
       "compiler/ucl_compiler.py",
-      "greg/cathedral.py"
+      "greg/cathedral.py",
+      "greg/body.py"
      ],
      "evidence": [
       "tests/unit/test_ucl_compiler.py",
       "tests/unit/test_cathedral_detector.py::test_activity_rising_while_outcomes_stay_flat_is_cathedral_and_the_detector_writes_nothing",
-      "tests/unit/test_cathedral_detector.py::test_the_build_phase_keeps_the_kill_condition_visible_beside_insufficient_history"
+      "tests/unit/test_cathedral_detector.py::test_the_build_phase_keeps_the_kill_condition_visible_beside_insufficient_history",
+      "tests/unit/test_kill_conditions.py::test_the_running_body_evaluates_both_conditions_on_its_schedule_and_only_reports",
+      "tests/unit/test_kill_conditions.py::test_a_finding_stops_and_asks_nothing_and_the_body_keeps_closing_missions",
+      "tests/unit/test_kill_conditions.py::test_section_55_outcomes_are_measured_or_say_what_is_missing"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "greg/cathedral.py evaluates the first clause of the cathedral kill condition (git activity against founder-tier outcomes on the founder's designated body); its report says to stop horizontal expansion, and it writes nothing and grants nothing. Still open: it runs only when someone calls greg cathedral; until a founder-designated body exists every real run is INSUFFICIENT_HISTORY, with CATHEDRAL as a conditional beside it; the second clause (the Kernel adds more cost than control) and section 55's outcomes outside the founder's ledger (venture revenue, external effect, founder usability) are not computed",
-      "unit": "WU-13"
-     },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('The cathedral kill condition is compiled but never evaluated') described the tree before greg/cathedral.py and tests/unit/test_cathedral_detector.py landed on this line (mutant gate in Canonical CI job 10). Limits: docs/evidence/cathedral-detector-2026-10-30/README.md."
+     "coverage": "covered",
+     "note": "Built 2026-12-23. The running Body evaluates the cathedral condition once a UTC day and self_authorization with each telemetry record, and the morning report shows what it found; a finding stops, pauses and asks nothing. Limits: until a founder-designated body exists every real run is INSUFFICIENT_HISTORY with CATHEDRAL as a conditional beside it; an installed body whose tree carries no full git history says the same; no external effect is observed on any ledger yet, so that outcome reads INSUFFICIENT_EVIDENCE. Detector limits: docs/evidence/cathedral-detector-2026-10-30/README.md."
     }
    ]
   },
@@ -4558,20 +4558,20 @@
      "excerpt": "Every major status claim must identify its strongest truthful evidence level.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/claims.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused"
+      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused",
+      "tests/unit/test_status_claim_ladder.py::test_every_source_is_on_the_one_ladder_and_this_tree_claims_nothing_above_its_evidence",
+      "tests/unit/test_status_claim_ladder.py::test_the_status_words_cross_totally_onto_the_ladder",
+      "tests/unit/test_reality_claims.py::test_the_repository_claims_stay_within_their_evidence"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Several partial ladders, each enforced in its own domain; no crosswalk or guard over all claims",
-      "unit": "WU-13"
-     }
+     "coverage": "covered",
+     "note": "Built 2026-12-23. python -m acceptance.claims crosses the status words of greg/path.json, foundry/completion.yaml, the acceptance contract, this map and greg.metrics closures onto acceptance.LADDER and refuses one above what its own record cites (mutant gate in Canonical CI job 10). It computes ceilings from the kind of evidence cited; whether a cited test passes is the acceptance run's question, and prose documents stay with the lexical reader's limits."
     },
     {
      "id": "S56.A2",
@@ -5252,21 +5252,22 @@
      "excerpt": "* increases infrastructure faster than outcomes;",
      "owner_paths": [
       "constitution/constitution.ucl",
-      "greg/cathedral.py"
+      "greg/cathedral.py",
+      "greg/body.py"
      ],
      "evidence": [
       "tests/unit/test_ucl_compiler.py",
-      "tests/unit/test_cathedral_detector.py::test_activity_rising_while_outcomes_stay_flat_is_cathedral_and_the_detector_writes_nothing"
+      "tests/unit/test_cathedral_detector.py::test_activity_rising_while_outcomes_stay_flat_is_cathedral_and_the_detector_writes_nothing",
+      "tests/unit/test_kill_conditions.py::test_the_running_body_evaluates_both_conditions_on_its_schedule_and_only_reports",
+      "tests/unit/test_kill_conditions.py::test_every_clause_of_the_constitutions_self_authorization_condition_is_evaluated",
+      "tests/unit/test_kill_conditions.py::test_each_self_authorization_clause_is_found_when_the_ledger_shows_it",
+      "tests/unit/test_kill_conditions.py::test_cost_with_no_recorded_control_is_found_and_any_control_leaves_it_undecided",
+      "tests/unit/test_kill_conditions.py::test_what_the_record_lacks_is_named"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "One clause of one kill condition is evaluated: greg/cathedral.py computes the cathedral condition's first clause (activity rising while founder-tier outcomes stay flat) when someone calls greg cathedral. Still open: its second clause and the self_authorization kill condition are compiled and never evaluated; nothing evaluates a kill condition on a schedule; until a founder-designated body exists every real run is INSUFFICIENT_HISTORY",
-      "unit": "WU-13"
-     },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('Kill conditions are compiled, never evaluated') described the tree before greg/cathedral.py landed on this line. Limits: docs/evidence/cathedral-detector-2026-10-30/README.md."
+     "coverage": "covered",
+     "note": "Built 2026-12-23. The running Body evaluates the cathedral condition once a UTC day and self_authorization with each telemetry record, and the morning report shows what it found; a finding stops, pauses and asks nothing. Limits: self_authorization reads what the ledger records, so NOT_FOUND never says no component can; cost against control has no common unit on the ledger, so that clause is decided only when the founder was asked and control changed nothing, and is INSUFFICIENT_EVIDENCE otherwise. Detector limits: docs/evidence/cathedral-detector-2026-10-30/README.md."
     }
    ]
   },
@@ -5543,17 +5544,18 @@
       "greg/cathedral.py"
      ],
      "evidence": [
-      "tests/unit/test_cathedral_detector.py::test_activity_rising_while_outcomes_stay_flat_is_cathedral_and_the_detector_writes_nothing"
+      "tests/unit/test_cathedral_detector.py::test_activity_rising_while_outcomes_stay_flat_is_cathedral_and_the_detector_writes_nothing",
+      "tests/unit/test_kill_conditions.py::test_the_running_body_evaluates_both_conditions_on_its_schedule_and_only_reports"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "As S55.A1: greg/cathedral.py evaluates the cathedral condition's first clause on request, and counts new documents among the activity it sets against founder-tier outcomes. Still open: nothing compares a document with the code that could have been built in its place; the detector runs only when someone calls greg cathedral; until a founder-designated body exists every real run is INSUFFICIENT_HISTORY",
+      "reason": "The running Body now evaluates the cathedral condition once a UTC day, new documents included among the activity it sets against founder-tier outcomes. Still open: nothing compares a document with the code that could have been built in its place. No git or ledger fact records that a decision was already clear when a document was written, so no test here can show it, and a count of documents is not that comparison",
       "unit": "WU-13"
      },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('As S55.A1: the cathedral kill condition is compiled but never evaluated') described the tree before greg/cathedral.py landed on this line. Limits: docs/evidence/cathedral-detector-2026-10-30/README.md."
+     "note": "Corrected 2026-12-23: the detector no longer runs only on request. Limits: docs/evidence/cathedral-detector-2026-10-30/README.md."
     },
     {
      "id": "S69.A10",

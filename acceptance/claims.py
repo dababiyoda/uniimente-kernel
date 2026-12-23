@@ -50,6 +50,14 @@ What fails (``scan``):
 3. a scanned file that cannot be read, nested too deep included: what cannot be read cannot be shown to stay within
    its evidence.
 
+4. a typed status claim (``status_claims``) sits above what the record's own references establish. The status words of
+   ``greg.path`` (``evidence_status``, ``attested``), ``foundry.completion`` (``state``, ``evidence_tier``), the
+   acceptance contract (``implementation``, ``integration``) and the directive map (``tier``, ``tests_tier``) are no
+   labels, so the lexical reader above cannot see them; each is crossed onto the same ladder, and its ceiling is
+   computed from the files and tests it cites (``reference_ceiling``), never from what it says. With ``--home`` the
+   closure levels ``greg.metrics`` reports for a body's ledger are held to that ledger's own facts
+   (``closure_claims``).
+
 A declared kind is the record's own declaration. The guard cannot verify it: it checks only that the claim stays
 under that kind's ceiling, that the reference points at something a reviewer can check and that the record does not
 describe a run the kind excludes. Whether the referenced record proves the kind is a reviewer's question.
@@ -59,6 +67,7 @@ and is still reported. An allowlist entry that no longer matches a violation fai
 
 It reads files and prints. It writes, grants, blocks and authorizes nothing.
 
+    python -m acceptance.claims --home H   # also the closure levels greg.metrics reports for the body at H
     python -m acceptance.claims            # JSON report; exit 1 on a violation, an unreadable file, a broken
                                            # crosswalk or a stale allowlist entry
 """
@@ -75,9 +84,11 @@ import unicodedata
 
 import yaml
 
-from acceptance import BEYOND_TESTS, LADDER, TEST_TIERS, rank
+from acceptance import BEYOND_TESTS, LADDER, TEST_TIERS, node_problem, rank, real_process_nodes
+from foundry.completion import STATES
 from greg import metrics
 from greg.mission_control import REALITY
+from greg.path import EVIDENCE_STATUS
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTIVE = ROOT / "docs" / "intent" / "sources" / "OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md"
@@ -153,6 +164,17 @@ SOP_CROSSWALK = {
     "PRODUCTION-AUTHORIZED": "COMMERCIAL_OUTCOME_VERIFIED", "PROPOSED": "INTENDED", "ASPIRATIONAL": "INTENDED",
 }
 NOT_RUNGS = ("BLOCKED",)
+# Status words that are not labels, crossed onto the same ladder (``status_claims``). "verified by execution" claims
+# what a passing run shows at least; "verified by inspection" that something is there to inspect; COMPLETE is
+# foundry.completion's "bounded local contract evidence" (tests and a reproduced record), PARTIAL that part is built.
+PATH_CROSSWALK = {"unresolved": "INTENDED", "asserted": "DESIGNED", "verified_by_inspection": "IMPLEMENTED",
+                  "verified_by_execution": "UNIT_VERIFIED"}
+PATH_ORDER = ("unresolved", "asserted", "verified_by_inspection", "verified_by_execution")
+# A repository-attested node was achieved on a branch: merged or reviewed is never a founder's or an external act.
+ATTESTED_CROSSWALK = {"ACHIEVED_ON_REVIEW_BRANCH": "UNIT_VERIFIED"}
+FOUNDRY_CROSSWALK = {"OUTSTANDING": "INTENDED", "PARTIAL": "IMPLEMENTED", "COMPLETE": "UNIT_VERIFIED"}
+CONTRACT_CROSSWALK = {"INTENDED": "INTENDED", "DESIGNED": "DESIGNED", "PARTIAL": "IMPLEMENTED",
+                      "IMPLEMENTED": "IMPLEMENTED", "INTEGRATED": "INTEGRATED"}
 LABEL_CROSSWALK = {"LIVE": "AUTHORIZED_LIVE", "FOUNDER-DEVICE": "FOUNDER_ACCEPTED"}
 # Verified on a named device: the founder's device, which no container or test is (read in any case, and as one label
 # when devices are listed with '/': "not MAC/Chromebook-verified").
@@ -229,6 +251,9 @@ def crosswalk_problems(levels: tuple | None = None, crosswalks: dict | None = No
     levels = directive_levels() if levels is None else levels
     crosswalks = {"directive section 56": (levels, DIRECTIVE_CROSSWALK), "greg.mission_control.REALITY":
                   (REALITY, REALITY_CROSSWALK), "greg.metrics": (METRICS_ORDER, METRICS_CROSSWALK),
+                  "greg.path evidence_status": (EVIDENCE_STATUS, PATH_CROSSWALK, False),
+                  "greg.path evidence_status, weakest first": (PATH_ORDER, PATH_CROSSWALK),
+                  "foundry.completion state": (tuple(reversed(STATES)), FOUNDRY_CROSSWALK),
                   "contracts/outcome.schema.json validation_status": (outcome_levels(), OUTCOME_CROSSWALK),
                   "docs/PROJECT_COGNITION_SOP.md reality labels": (
                       tuple(label for label in sop_levels() if label not in NOT_RUNGS), SOP_CROSSWALK, False)} \
@@ -698,6 +723,159 @@ def _load(path: Path):
     return documents[0] if len(documents) == 1 else documents
 
 
+# -- typed status claims: words that are not labels, each held to what its own record cites ------------------------
+
+RUN_RECORDS = ("verifier/runs/", "tests/evidence/")      # recorded runs: they show something executed, no more
+
+
+def reference_ceiling(refs, root: Path, registry: dict) -> tuple[str, str]:
+    """(rung, why): the highest rung of the ladder the cited files and tests can establish. A reference that names
+    nothing in this tree establishes nothing. Existence and kind only: whether a cited test passes is the run's
+    question (``python -m acceptance report``)."""
+    best = ("INTENDED", "it cites nothing in this tree")
+    for ref in [r for r in (refs if isinstance(refs, (list, tuple)) else [refs]) if isinstance(r, str) and r.strip()]:
+        relative = ref.partition("::")[0].partition("#")[0].strip()
+        if Path(relative).is_absolute() or ".." in Path(relative).parts or not (root / relative).exists():
+            continue
+        name = Path(relative).name
+        if relative.startswith("tests/") and name.startswith("test_") and name.endswith(".py"):
+            if node_problem(ref, root):
+                continue
+            found = ("BODY_VERIFIED", f"{ref} drives a real Body process") \
+                if real_process_nodes([ref], registry, root) else ("SANDBOX_VERIFIED", f"{ref} is a test, in-process")
+        elif relative.startswith(RUN_RECORDS):
+            found = ("UNIT_VERIFIED", f"{relative} is a recorded run")
+        elif name.lower().endswith((".md", ".txt")):
+            found = ("DESIGNED", f"{relative} is a document")
+        else:
+            found = ("IMPLEMENTED", f"{relative} exists")
+        best = max(best, found, key=lambda f: rank(f[0]))
+    return best
+
+
+def _status(source: str, pointer, field: str, value, crosswalk: dict, ceiling: tuple[str, str]) -> dict:
+    """One status claim on the ladder; ``why`` is set when it is refused."""
+    row = {"file": source, "pointer": _pointer(pointer), "field": field, "value": str(value)[:80], "claimed":
+           str(value)[:80], "rung": crosswalk.get(value) if isinstance(value, str) else None, "ceiling": ceiling[0]}
+    if row["rung"] is None:
+        row["why"] = f"{value!r} is no {field} this guard can place on the ladder ({sorted(crosswalk)})"
+    elif rank(row["rung"]) > rank(ceiling[0]):
+        row["why"] = f"{field} {value} claims {row['rung']}; its record establishes at most {ceiling[0]} ({ceiling[1]})"
+    return row
+
+
+def _rows(value) -> list[dict]:
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def _path_claims(data, root, registry) -> list[dict]:
+    out = []
+    for i, node in enumerate(_rows(data.get("nodes"))):
+        ceiling = reference_ceiling(node.get("evidence_refs"), root, registry)
+        for field, crosswalk in (("evidence_status", PATH_CROSSWALK), ("attested", ATTESTED_CROSSWALK)):
+            if node.get(field) is not None:
+                out.append(_status("greg/path.json", ("nodes", i, field), field, node[field], crosswalk, ceiling))
+    return out
+
+
+def _foundry_claims(data, root, registry) -> list[dict]:
+    out = []
+    for sid, row in data.items():
+        if not isinstance(row, dict):
+            continue
+        for where, entry in [((sid,), row)] + [((sid, "alternates", i), a)
+                                               for i, a in enumerate(_rows(row.get("alternates")))]:
+            cited = [r for key in ("tests", "implementation", "existing") for r in (entry.get(key) or [])] \
+                + [entry.get("module")]
+            ceiling = reference_ceiling(cited, root, registry)
+            if entry.get("state") == "COMPLETE" and not (
+                    entry.get("evidence") and (root / str(entry["evidence"])).is_file()):
+                ceiling = min(ceiling, ("IMPLEMENTED", "COMPLETE rests on a recorded result, and none is cited here"),
+                              key=lambda c: rank(c[0]))
+            for field, crosswalk in (("state", FOUNDRY_CROSSWALK), ("evidence_tier", dict(zip(LADDER, LADDER)))):
+                if entry.get(field) is not None:
+                    out.append(_status("foundry/completion.yaml", (*where, field), field, entry[field], crosswalk,
+                                       ceiling))
+    return out
+
+
+def _acceptance_claims(manifest: dict, contract: dict, doc: dict | None, root, registry) -> list[dict]:
+    """The contract's declared words and the directive map's tiers, against what their evidence computes statically."""
+    from acceptance import directive
+    computed = directive.evidence_report(manifest, contract, None)
+    out = []
+    for i, function in enumerate(contract["functions"]):
+        built = reference_ceiling(function.get("owner_paths"), root, registry)
+        # INTEGRATED says it is wired into the machine: one cited requirement whose tests run it there shows that. The
+        # function's own tier (its least-verified requirement) is computed by acceptance.contract_status, not claimed.
+        reached = [computed["missions"][mid]["requirements"][rid]["status"]
+                   for mid, _, rid in (ref.partition(".") for ref in function.get("evidence", []))]
+        shown = (max([r for r in reached if r in LADDER] or ["INTENDED"], key=rank),
+                 "the most any requirement it cites computes")
+        for field, ceiling in (("implementation", built), ("integration", shown)):
+            out.append(_status("acceptance/completion-contract.json", ("functions", i, field), field,
+                               function.get(field), CONTRACT_CROSSWALK, ceiling))
+    for i, section in enumerate((doc or {}).get("sections", [])):
+        for j, ask in enumerate(section.get("asks", [])):
+            tier = directive.ask_status(ask, computed, None)["tier"]
+            where = ("sections", i, "asks", j)
+            if ask.get("tier") in LADDER and tier in LADDER:            # BLOCKED claims no rung
+                out.append(_status("acceptance/directive-sections.json", (*where, "tier"), "tier", ask["tier"],
+                                   dict(zip(LADDER, LADDER)), (tier, "what its cited evidence computes")))
+            if ask.get("tests_tier") is not None:
+                out.append(_status("acceptance/directive-sections.json", (*where, "tests_tier"), "tests_tier",
+                                   ask["tests_tier"], dict(zip(LADDER, LADDER)),
+                                   reference_ceiling(directive.ask_nodes(ask), root, registry)))
+    return out
+
+
+def status_claims(root: Path | str = ROOT) -> list[dict]:
+    """Every typed status claim of this tree on ``acceptance.LADDER``: its rung, its ceiling, and ``why`` when it is
+    refused. A source the tree lacks claims nothing; one that cannot be read as its owner's shape is refused."""
+    root = Path(root)
+
+    def load(relative: str):
+        return _load(root / relative) if (root / relative).is_file() else None
+
+    out, registry = [], {}
+    try:
+        manifest = load("acceptance/missions.json")
+        registry = {e["file"]: e for e in (manifest or {}).get("body_process_tests", [])}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        manifest = None                                       # refused below, where its claims are read
+
+    def acceptance(contract):
+        return _acceptance_claims(manifest, contract, load("acceptance/directive-sections.json"), root, registry)
+
+    for relative, read in (("greg/path.json", lambda data: _path_claims(data, root, registry)),
+                           ("foundry/completion.yaml", lambda data: _foundry_claims(data, root, registry)),
+                           ("acceptance/completion-contract.json", acceptance)):
+        try:
+            data = load(relative)
+            out += read(data) if data is not None else []
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError, RecursionError) as exc:
+            out.append({"file": relative, "pointer": "/", "field": None, "value": None, "claimed": None, "rung": None,
+                        "ceiling": "INTENDED", "why": "its status claims cannot be read, so none is shown to stay "
+                                                      f"within its evidence: {type(exc).__name__}: {str(exc)[:160]}"})
+    return out
+
+
+def closure_claims(rows: list[dict], tiers: dict, source: str = "greg.metrics") -> list[dict]:
+    """The closure levels ``greg.metrics.vepmc`` reports, against the facts of the same row and the mission's own
+    ``greg.metrics.founder_tier``: every condition and no fixture evidence for any level at all, the founder tier for
+    FOUNDER_TIER. One level is one claim, and none is an external verification."""
+    out = []
+    for row in rows:
+        unmet = [c for c in metrics.CONDITIONS if not row.get(c)] + ["fixture_evidence"] * bool(row.get("fixture_evidence"))
+        tier = (tiers.get(row["mission_id"]) or {}).get("tier")
+        ceiling = ("INTENDED", f"unmet: {', '.join(unmet)}") if unmet else \
+            ("FOUNDER_ACCEPTED", "every condition, at the founder tier") if tier == metrics.FOUNDER_TIER else \
+            ("SANDBOX_VERIFIED", "every condition, and its mission is not at the founder tier")
+        out.append(_status(source, (row["mission_id"], "evidence_level"), "evidence_level", row.get("evidence_level"),
+                           METRICS_CROSSWALK, ceiling))
+    return out
+
+
 def scan(root: Path | str = ROOT, *, allowlist: dict | None = None) -> dict:
     """Every claim in the files ``scanned`` names, checked against its evidence kind; the guard fails when ``failing``
     is non-empty.
@@ -717,6 +895,9 @@ def scan(root: Path | str = ROOT, *, allowlist: dict | None = None) -> dict:
         for claim in found:
             claims += 1
             violations += [{"file": relative, "pointer": claim["pointer"], **v} for v in claim["violations"]]
+    statuses = status_claims(root)
+    read = {(v["file"], v["pointer"]) for v in violations}      # a tier that is a label too is refused once
+    violations += [row for row in statuses if "why" in row and (row["file"], row["pointer"]) not in read]
     failing, allowed, matched = [], [], set()
     for v in violations:
         key = (v["file"], v["pointer"], v["claimed"])
@@ -731,6 +912,7 @@ def scan(root: Path | str = ROOT, *, allowlist: dict | None = None) -> dict:
     return {"files": len(files), "claims": claims, "failing": ladder + failing + stale + unreadable,
             "violations": failing,
             "crosswalk_problems": ladder,
+            "status_claims": statuses,
             "allowlisted": allowed, "stale_allowlist": stale, "unreadable": unreadable,
             "ceilings": CEILINGS, "test_ceiling": TEST_CEILING,
             "rule": "a claim may not exceed what its declared evidence kind can establish; without a declared kind, "
@@ -741,10 +923,20 @@ def scan(root: Path | str = ROOT, *, allowlist: dict | None = None) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m acceptance.claims", description=__doc__.split("\n")[0])
     parser.add_argument("--root", default=str(ROOT), help="repository to read (default: this checkout)")
+    parser.add_argument("--home", help="also check the closure levels greg.metrics reports for the body at this home "
+                                       "(read-only)")
     args = parser.parse_args(argv)
     report = scan(args.root)
+    if args.home:
+        from greg.body import observe
+        with observe(args.home) as journal:
+            rows = closure_claims(metrics.vepmc(journal)["missions"], metrics.founder_tier(journal), args.home)
+        report["status_claims"] += rows
+        report["violations"] += [row for row in rows if "why" in row]
+        report["failing"] += [row for row in rows if "why" in row]
     print(json.dumps(report, indent=1, default=str))
-    print(f"{'FAIL' if report['failing'] else 'PASS'}: {report['claims']} claims in {report['files']} files; "
+    print(f"{'FAIL' if report['failing'] else 'PASS'}: {report['claims']} claims in {report['files']} files and "
+          f"{len(report['status_claims'])} typed status claims; "
           f"{len(report['crosswalk_problems'])} crosswalk problem(s), "
           f"{len(report['violations'])} violation(s), {len(report['allowlisted'])} allowlisted, "
           f"{len(report['stale_allowlist'])} stale allowlist entr(ies), {len(report['unreadable'])} unreadable",

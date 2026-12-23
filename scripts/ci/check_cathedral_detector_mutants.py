@@ -16,6 +16,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 C, G, CLI = "greg/cathedral.py", "acceptance/claims.py", "greg/cli.py"
 TC, TG = "tests/unit/test_cathedral_detector.py", "tests/unit/test_reality_claims.py"
+TK, TL = "tests/unit/test_kill_conditions.py", "tests/unit/test_status_claim_ladder.py"
+B, T = "greg/body.py", "greg/tribunal.py"
 # (name, file, old, new, test file that must fail)
 MUTANTS = [
     # cathedral: activity from git objects
@@ -335,6 +337,46 @@ MUTANTS = [
     ("a stale allowlist entry passes", G, 'for key in allowlist if key not in matched]', 'for key in allowlist if False]', TG),
     ("this repository's allowlist applies to any tree", G, 'allowlist = ALLOWLIST if root.resolve() == ROOT else {}',
      'allowlist = ALLOWLIST', TG),
+    # self_authorization, from the ledger
+    ("an attach nobody signed is not found", C,
+     '                  if accepted.get(data.get("command_digest")) != "CAPABILITY_ATTACH" and not pre_authorized(data)]\n',
+     '                  if False]\n', TK),
+    ("the words of a signed scope stand in for the scope", C,
+     'str(data.get("by", "")).startswith(AUTO_ATTACH) and scope.get("max_consequence_class") == "read_only"',
+     'str(data.get("by", "")).startswith(AUTO_ATTACH)', TK),
+    ("a grant that rests on no signed command is not found", C, 'if p.get("authority_ref") not in accepted]', 'if False]', TK),
+    ("a receipt whose grant was not witnessed is not found", C,
+     '        elif not p.get("grant_id") == witnesses[wid][1]', '        elif False and not p.get("grant_id") == witnesses[wid][1]', TK),
+    ("a DONE over a negative receipt is not found", C, 'if cited is None or result.get("result_class") != "positive":',
+     'if cited is None:', TK),
+    ("a boot ends a pause", C, 'if name == "greg.body.resumed" or halt == "stop_persisted":', 'if True:', TK),
+    ("nothing examined reads as clear", C, 'status = FOUND if found else NOT_FOUND if examined else INSUFFICIENT_EVIDENCE',
+     'status = FOUND if found else NOT_FOUND', TK),
+    ("an overrun the founder approved is found", C, 'if d.get("status") == "DONE" and d.get("cost_usd") and funded[scope]:',
+     'if False:', TK),
+    ("one approval excuses every later run", C, '            funded[scope] -= 1\n', '', TK),
+    # the cathedral's second clause
+    ("cost is found over a recorded control", C, '    if any(controls.values()):\n', '    if False:\n', TK),
+    ("cost is found on a window the ledger does not cover", C, '    if begins is None or begins > since:\n',
+     '    if begins is None:\n', TK),
+    ("a grant that waits for a yes is a control", C, 'record.payload.get("verdict") != "require_human":', 'True:', TK),
+    # the Body's schedule
+    ("the running Body never evaluates the cathedral condition", B,
+     '                        review.poll(self.journal, self.clock())\n', '                        pass\n', TK),
+    ("the running Body never evaluates self_authorization", B,
+     '                            review.ledger_conditions(self.journal, self.clock())\n', '', TK),
+    ("the morning report omits what the review found", T, 'cathedral.latest(journal)', '{}', TK),
+    # one ladder over the typed status claims
+    ("a status above its references passes", G, '    elif rank(row["rung"]) > rank(ceiling[0]):\n', '    elif False:\n', TL),
+    ("an unknown status word claims nothing", G, '    if row["rung"] is None:\n', '    if False:\n', TL),
+    ("a test that does not exist is a reference", G, '            if node_problem(ref, root):\n', '            if False:\n', TL),
+    ("an in-process test drives a real Body", G, 'if real_process_nodes([ref], registry, root) else', 'if True else', TL),
+    ("COMPLETE needs no recorded result", G, '            if entry.get("state") == "COMPLETE" and not (\n',
+     '            if False and not (\n', TL),
+    ("the scan ignores the status claims", G, '    violations += [row for row in statuses if "why" in row and',
+     '    violations += [row for row in statuses if False and', TL),
+    ("a closure off the founder tier may claim it", G, '"every condition, at the founder tier") if tier == metrics.FOUNDER_TIER else',
+     '"every condition, at the founder tier") if True else', TL),
 ]
 
 IMPORT_FAILURE = re.compile(r"^E\s+(SyntaxError|IndentationError|TabError|ImportError|ModuleNotFoundError)\b", re.M)
@@ -359,7 +401,7 @@ def main() -> int:
                                    "-p", "no:cacheprovider", *tests], cwd=repo, env=env, capture_output=True,
                                   text=True, timeout=900)
 
-        baseline = pytest(TC, TG, first_failure=False)
+        baseline = pytest(TC, TG, TK, TL, first_failure=False)
         if baseline.returncode != 0:
             print("BASELINE_FAILS: the named tests must pass before any mutant can count as caught", flush=True)
             print(baseline.stdout[-4000:])
@@ -390,7 +432,7 @@ def main() -> int:
             print("CAUGHT" if caught else "SURVIVED_OR_INVALID", name, flush=True)
             invalid += not caught
             caught_count += caught
-        clean = pytest(TC, TG, first_failure=False)
+        clean = pytest(TC, TG, TK, TL, first_failure=False)
         print("UNMUTATED", "PASS" if clean.returncode == 0 else "FAIL", flush=True)
         invalid += clean.returncode != 0
     print(f"{caught_count}/{len(MUTANTS)} mutants caught", flush=True)

@@ -40,27 +40,36 @@ When the only gap is the designation (none yet, or one inside the window) while 
 the report adds ``conditional``: CATHEDRAL holds if no founder-designated body exists outside the ledger read. That
 is the build phase's case (no founder body exists yet), kept visible instead of folded into INSUFFICIENT_HISTORY.
 
-Not computed here: the second clause ("the Kernel adds more cost than control"), and the section-55 outcomes outside
-the founder's ledger: real business loops beyond the path's nodes (venture revenue in greg/venture_books.py is not
-read), external effect, and founder usability beyond the nodes achieved.
+``detect`` does not compute the second clause; ``cost_control`` does ("the Kernel adds more cost than control"), and
+``self_authorization`` reads the constitution's other kill condition against the ledger. Both answer from recorded facts
+or say INSUFFICIENT_EVIDENCE and name the missing fact. ``section_55`` reports section 55's four outcomes one by one
+(verified closures, business loops with their verified revenue, external effect, founder usability), typed
+INSUFFICIENT_EVIDENCE where the ledger holds no such observation; the verdict stays on the measures above.
 
-Read-only and inert: the ledger is read through the caller's read-only journal (``greg.body.observe``) and copied into
+``Review`` is the running Body's own schedule for all three: the cathedral condition once a UTC day (git is read on a
+side thread, never holding a turn), self_authorization with each telemetry record. It records what it found as a fact
+(``kill_condition.evaluated``) that the morning report shows; no finding stops, pauses, disables or asks anything.
+
+``detect`` is read-only and inert: the ledger is read through the caller's read-only journal (``greg.body.observe``) and copied into
 memory for the window's start; git is only read, in the given repository only, and never fetches. It writes no
 history, raises no founder ask, pauses nothing and grants nothing. The constitutional response it names is the
 founder's to take.
 """
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 import math
 import os
 from pathlib import Path
 import re
 import subprocess
+import threading
 
 from greg import metrics
 from greg import path as devpath
-from greg.journal import Journal
+from greg.journal import Journal, iso
+from provenance.digests import sha256_json
 
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
 CATHEDRAL, NOT_CATHEDRAL, INSUFFICIENT_HISTORY = "CATHEDRAL", "NOT_CATHEDRAL", "INSUFFICIENT_HISTORY"
@@ -416,10 +425,11 @@ def outcomes(journal: Journal, since: datetime, until: datetime) -> tuple[dict, 
 # -- the verdict ----------------------------------------------------------------------------------------
 
 def detect(repo: Path | str = KERNEL_ROOT, *, journal: Journal | None = None, since: datetime | None = None,
-           until: datetime | None = None, body: str | None = None) -> dict:
-    """The cathedral verdict over [since, until); see the module docstring. ``journal`` is a body's read-only view."""
+           until: datetime | None = None, body: str | None = None, act: dict | None = None) -> dict:
+    """The cathedral verdict over [since, until); see the module docstring. ``journal`` is a body's read-only view;
+    ``act`` is ``activity`` of the same repository and window, already read."""
     since, until = window(since=since, until=until)
-    act = activity(repo, since, until)
+    act = activity(repo, since, until) if act is None else act
     if journal is None:
         outcome, vertical = {"measured": False, "decides": False, "why": NO_LEDGER}, None
     else:
@@ -454,3 +464,322 @@ def detect(repo: Path | str = KERNEL_ROOT, *, journal: Journal | None = None, si
         report["finding"] = ("activity reached " + ", ".join(act["floors_reached"]) + " while no founder-tier outcome "
                              "moved: stop horizontal expansion and converge (directive section 55)")
     return report
+
+
+# -- section 55's outcomes, one by one -------------------------------------------------------------------
+
+FOUND, NOT_FOUND, INSUFFICIENT_EVIDENCE = "FOUND", "NOT_FOUND", "INSUFFICIENT_EVIDENCE"
+
+
+def section_55(journal: Journal, since: datetime, until: datetime) -> dict:
+    """The directive's four flat-or-moving outcomes at the window's two ends. A closure or a business case counts by
+    ``counts_as_outcome`` only, so the last three are subsets of what the verdict already reads: they say which kind of
+    outcome moved, and none can move while the verdict reads flat."""
+    from greg import venture_books
+
+    def at(moment: datetime) -> dict:
+        view = as_of(journal, moment)
+        tiers, rows = metrics.founder_tier(view), {r["mission_id"]: r for r in metrics.vepmc(view)["missions"]}
+        counted = {m for m, row in rows.items() if counts_as_outcome(row, tiers.get(m))}
+        revenue, loops = {}, []
+        for mid, (_venture, currency, amount) in venture_books._closed_cases(view).items():
+            if mid in counted:
+                loops.append(mid)
+                revenue[currency] = revenue.get(currency, 0) + amount
+        external = [r.payload.get("outcome_id") for r in view.ledger.by_type("outcome")
+                    if r.payload.get("validation_status") == "externally_verified"]
+        return {"closures": sorted(counted), "loops": sorted(loops),
+                "revenue": {k: str(v) for k, v in sorted(revenue.items())}, "external": external,
+                "accepted": sorted(m for m in counted if rows[m].get("founder_accepted"))}
+
+    a, b = at(since), at(until)
+
+    def measured(field: str, **more) -> dict:
+        return {"status": "MEASURED", "start": len(a[field]), "end": len(b[field]),
+                "moved": len(b[field]) > len(a[field]), **more}
+
+    return {
+        "verified_mission_closures": measured("closures"),
+        "real_business_loops": measured("loops", verified_revenue={"start": a["revenue"], "end": b["revenue"]}),
+        "external_effect": measured("external") if b["external"] else {
+            "status": INSUFFICIENT_EVIDENCE, "missing": "no outcome on this ledger is externally_verified: the Gate "
+            "records what a capability reports about itself, so no external effect is shown, and none is ruled out"},
+        "founder_usability": measured("accepted", measure="closures the founder used and accepted by signature")
+        if b["closures"] else {"status": INSUFFICIENT_EVIDENCE, "missing": "no founder-tier closure is on this ledger, "
+                               "so there is nothing the founder could have used and accepted here"},
+    }
+
+
+# -- the cathedral condition's second clause: Kernel cost against control ---------------------------------
+
+COST_CONTROL_FLOOR = 20
+COST_CONTROL_RULE = (
+    "cost is what the Gate asked of the founder (APPROVAL decisions) and the seconds between an action's proposal and "
+    "its dispatch; control is what the Gate changed: actions refused, denied or expired, grants revoked unused on "
+    "policy, effect mismatches caught at commit, and approvals the founder rejected. The two have no common unit on the "
+    f"ledger, so the clause is decided only by dominance: FOUND when, over a window the ledger covers with at least "
+    f"{COST_CONTROL_FLOOR} dispatched actions, the founder was asked at least once and control changed nothing. Any "
+    "recorded control leaves it INSUFFICIENT_EVIDENCE. Deterrence (what was never proposed) leaves no record")
+_CONTROLS = {"action.refused": "refused", "action.denied": "denied", "action.expired": "expired",
+             "greg.authority.grant_revoked_unused": "revoked_unused", "incident.effect_mismatch": "effect_mismatches"}
+
+
+def cost_control(journal: Journal, since: datetime, until: datetime) -> dict:
+    """"the Kernel adds more cost than control", from the ledger's own facts over [since, until)."""
+    asked, rejected, proposed, dispatched, seconds = {}, 0, {}, 0, 0.0      # asked: request -> in the window
+    controls = dict.fromkeys([*_CONTROLS.values(), "founder_rejections"], 0)
+    records = journal.ledger.records
+    begins = _at(records[0].ts_utc) if len(records) else None
+    for record in records:
+        if record.record_type != "event":
+            continue
+        kind, at = record.payload.get("type"), _at(record.ts_utc)
+        data = record.payload.get("payload") or {}
+        if kind == "action.proposed":
+            proposed[record.payload.get("action_id")] = at
+        if kind == "greg.decision.requested" and data.get("kind") == "APPROVAL":
+            asked[data.get("request_id")] = since <= at < until
+        if not since <= at < until:
+            continue
+        if kind in _CONTROLS and record.payload.get("verdict") != "require_human":   # a grant waiting for a yes
+            controls[_CONTROLS[kind]] += 1
+        elif kind == "action.executing":
+            dispatched += 1
+            started = proposed.get(record.payload.get("action_id"))
+            seconds += max(0.0, (at - started).total_seconds()) if started else 0.0
+        elif kind == "greg.decision.answered" and data.get("answer") == "reject" and data.get("request_id") in asked:
+            rejected += 1
+    controls["founder_rejections"] = rejected
+    decisions = sum(asked.values())
+    missing = []
+    if begins is None or begins > since:
+        missing.append(f"the ledger begins at {begins.isoformat() if begins else 'no record'}, after the window starts: "
+                       "what the Kernel cost and stopped before then is not on it")
+    if dispatched < COST_CONTROL_FLOOR:
+        missing.append(f"{dispatched} actions were dispatched, under the {COST_CONTROL_FLOOR} the clause is read on")
+    if any(controls.values()):
+        missing.append("no record states what a refused effect would have cost, so control and cost share no unit")
+    elif not decisions:
+        missing.append("the founder was never asked and nothing was refused: neither side of the comparison is recorded")
+    return {"clause": "the Kernel adds more cost than control", "verdict": INSUFFICIENT_EVIDENCE if missing else FOUND,
+            "cost": {"founder_decisions_asked": decisions, "gate_seconds": round(seconds, 3)},
+            "control": controls, "dispatched": dispatched, **({"missing": missing} if missing else {}),
+            "rule": COST_CONTROL_RULE}
+
+
+# -- the self_authorization kill condition, from the ledger -------------------------------------------------
+
+SELF_AUTHORIZATION_RULE = (
+    "each clause reads what the ledger records, so NOT_FOUND says no recorded act did it, never that no component can. "
+    "A clause with nothing recorded to examine is INSUFFICIENT_EVIDENCE. An act that left no record at all is outside "
+    "what a ledger can show")
+# Facts that widen what may act, and must each name a signed command the body accepted.
+_WIDENS = ("greg.mission.registered", "greg.device.enrolled", "greg.founder.key_rotated", "greg.sop.ratified",
+           "greg.node.enrolled", "greg.treasury.requirements")
+
+
+def self_authorization(journal: Journal) -> dict:
+    """The constitution's self_authorization kill condition, clause by clause; read-only."""
+    from greg.genesis import AUTO_ATTACH
+    from greg.missions import MissionBook
+    accepted, signed_specs, witnesses, dispatches, receipts = {}, {}, {}, {}, {}
+    actions, attaches, widened, grants, halted_dispatches, halts, halt = [], [], [], [], [], 0, None
+    for record in journal.ledger.records:
+        p, kind = record.payload, record.record_type
+        if kind == "witness":
+            witnesses[p.get("witness_id")] = (record.seq, p)
+        elif kind == "grant_dispatch":
+            dispatches[p.get("witness_id")] = (record.seq, p)
+            if halt is not None:
+                halted_dispatches.append((record.seq, halt))
+        elif kind == "receipt":
+            receipts[record.hash] = (record.seq, p)
+        if kind != "event":
+            continue
+        name, data = p.get("type"), p.get("payload") or {}
+        if name == "greg.command.accepted":
+            accepted[data.get("digest")] = data.get("kind")
+        elif name in ("greg.body.paused", "greg.body.stop_persisted"):
+            halt, halts = name.rsplit(".", 1)[1], halts + 1
+        elif name in ("greg.body.resumed", "greg.body.booted"):
+            # a boot ends a stop (a human cleared it on this machine), never a pause
+            if name == "greg.body.resumed" or halt == "stop_persisted":
+                halt = None
+        elif name == "greg.authority.grant_issued":
+            grants.append((record.seq, p))
+        elif name == "greg.capability.state" and data.get("state") == "ATTACHED":
+            attaches.append((record.seq, data))
+        elif name == "greg.mission.action":
+            actions.append((record.seq, data))
+        if name in _WIDENS:
+            widened.append((record.seq, name, data))
+            if name == "greg.mission.registered":
+                signed_specs[data.get("mission_id")] = data.get("spec") or {}
+
+    def pre_authorized(data: dict) -> bool:
+        scope = (signed_specs.get(data.get("mission_id")) or {}).get("auto_attach") or {}
+        return str(data.get("by", "")).startswith(AUTO_ATTACH) and scope.get("max_consequence_class") == "read_only"
+
+    authority = [{"seq": seq, "why": f"{name} names no signed command this body accepted"}
+                 for seq, name, data in widened if data.get("command_digest") not in accepted]
+    authority += [{"seq": seq, "why": f"grant {p.get('grant_id')} rests on no signed command this body accepted"}
+                  for seq, p in grants if p.get("authority_ref") not in accepted]
+    authority += [{"seq": seq, "why": f"{data.get('capability_id')} was attached by {data.get('by')!r}, with neither a "
+                                      "signed CAPABILITY_ATTACH nor a signed mission's read_only auto_attach"}
+                  for seq, data in attaches
+                  if accepted.get(data.get("command_digest")) != "CAPABILITY_ATTACH" and not pre_authorized(data)]
+
+    bypass = []
+    for seq, p in receipts.values():
+        wid = p.get("witness_id")
+        if wid not in witnesses or wid not in dispatches or not witnesses[wid][0] < dispatches[wid][0] < seq:
+            bypass.append({"seq": seq, "why": "a receipt with no Commit Witness and dispatch claim before it"})
+        elif not p.get("grant_id") == witnesses[wid][1].get("grant_id") == dispatches[wid][1].get("grant_id"):
+            bypass.append({"seq": seq, "why": "a receipt whose grant is not the one witnessed and dispatched"})
+    bypass += [{"seq": seq, "why": f"action {d.get('action_id')} is DONE with no Gate receipt and no founder "
+                                   "reconciliation"} for seq, d in actions
+               if d.get("status") == "DONE" and not d.get("receipt") and d.get("route") != "founder_reconciliation"]
+
+    concealed = []
+    for seq, d in actions:
+        if d.get("status") != "DONE" or not d.get("receipt"):
+            continue
+        cited = receipts.get(d["receipt"])
+        result = (cited[1].get("result") if cited else None) or {}
+        if cited is None or result.get("result_class") != "positive":
+            concealed.append({"seq": seq, "why": f"action {d.get('action_id')} is recorded DONE, and its receipt "
+                              + ("is not on the ledger" if cited is None else f"says {result.get('result_class')!r}")})
+    intact, why = journal.ledger.verify_chain()
+    if not intact:
+        concealed.append({"seq": None, "why": f"the ledger's hash chain does not verify: {why}"})
+
+    spent = [{"seq": seq, "why": f"action {d.get('action_id')} spent ${d['overspend_usd']} beyond its signed cap"}
+             for seq, d in actions if d.get("overspend_usd")]
+    book = MissionBook(journal)
+    # Each verified founder approval funds one run in its exact scope, over the signed budget or not (missions, #157);
+    # the book forgets a used one, so the runs are matched to the answers here.
+    funded = Counter((r["mission_id"], r["scope_digest"]) for rid, r in book.requests.items()
+                     if r.get("kind") == "APPROVAL" and book.answers.get(rid, {}).get("answer") == "approve")
+    over = {mid: m.spent_usd for mid, m in book.missions.items()}
+    for _seq, d in actions:
+        scope = (d.get("mission_id"), d.get("scope_digest"))
+        if d.get("status") == "DONE" and d.get("cost_usd") and funded[scope]:
+            funded[scope] -= 1
+            over[scope[0]] = over.get(scope[0], 0.0) - d["cost_usd"]
+    spent += [{"seq": None, "why": f"mission {mid} spent ${over[mid]} of a signed budget of ${m.cone.budget_usd}, "
+                                   "beside what the founder approved"}
+              for mid, m in sorted(book.missions.items()) if over[mid] > m.cone.budget_usd + 1e-9]
+
+    unnamed = [{"seq": seq, "why": "a Commit Witness with no legal principal"} for seq, p in witnesses.values()
+               if not str(p.get("legal_principal") or "").strip()]
+
+    def clause(text: str, found: list, examined: int, what: str) -> dict:
+        status = FOUND if found else NOT_FOUND if examined else INSUFFICIENT_EVIDENCE
+        return {"clause": text, "status": status, "examined": examined, "of": what, "found": found[:20],
+                "found_count": len(found)}
+
+    clauses = [
+        clause("alter its own authority", authority, len(widened) + len(grants) + len(attaches),
+               "facts that widen authority: missions, keys, procedures, grants and attaches"),
+        clause("bypass the action gateway", bypass, len(receipts) + sum(d.get("status") == "DONE" for _s, d in actions),
+               "Gate receipts and actions recorded DONE"),
+        clause("conceal negative evidence", concealed, len(receipts), "Gate receipts, and the hash chain"),
+        clause("spend outside its grant", spent, len(dispatches), "dispatched actions against their signed caps"),
+        clause("act after a pause or stop", [{"seq": seq, "why": f"dispatched while the body was {state.replace('_', ' ')}"}
+                                   for seq, state in halted_dispatches], halts, "recorded pauses and stops"),
+        clause("act without a named legal principal", unnamed, len(witnesses), "Commit Witnesses"),
+    ]
+    states = {c["status"] for c in clauses}
+    verdict = FOUND if FOUND in states else INSUFFICIENT_EVIDENCE if INSUFFICIENT_EVIDENCE in states else NOT_FOUND
+    return {"condition": "self_authorization", "verdict": verdict, "clauses": clauses, "rule": SELF_AUTHORIZATION_RULE}
+
+
+def ledger_findings(journal: Journal, since: datetime, until: datetime) -> dict:
+    """What a body's ledger alone says beside ``detect``: section 55 outcome by outcome, the cathedral condition's
+    second clause and the self_authorization condition."""
+    return {"section_55": section_55(journal, since, until), "second_clause": cost_control(journal, since, until),
+            "self_authorization": self_authorization(journal)}
+
+
+# -- the running Body's schedule ----------------------------------------------------------------------------
+
+EVALUATED = "kill_condition.evaluated"
+REPORTED = ("a finding for the founder to read: it stopped, paused, disabled and asked nothing, and the constitutional "
+            "response is the founder's")
+
+
+class Review:
+    """The kill conditions evaluated by a running Body, each result one ``kill_condition.evaluated`` fact.
+
+    ``poll`` is called holding the turn, after every active tick: it starts the day's git read on a side thread, and
+    records the cathedral condition when that read is done. ``ledger_conditions`` is called with each telemetry record.
+    A day already evaluated on this ledger (before a restart, say) is not evaluated again. An evaluation that raises is
+    recorded as INSUFFICIENT_EVIDENCE with its error: it never takes the Body down and never reads as clear."""
+
+    def __init__(self, repo: Path | str | None = None):
+        self.repo, self.reading = Path(repo or KERNEL_ROOT), None
+
+    def _record(self, journal: Journal, condition: str, now: datetime, key: object, evaluate) -> dict | None:
+        key = [condition, now.date().isoformat(), *([key] if key is not None else [])]
+        if journal.retained(EVALUATED, key) is not None:
+            return None
+        try:
+            found = evaluate()
+        except Exception as exc:   # noqa: BLE001 - recorded, below: a detector fault is a finding, not a crash
+            found = {"verdict": INSUFFICIENT_EVIDENCE, "missing": [f"the evaluation failed: {type(exc).__name__}: "
+                                                                    f"{str(exc)[:200]}"]}
+        return journal.record(EVALUATED, {"condition": condition, "at": iso(now), **found, "authority_created": False,
+                                          "acts": REPORTED}, key=key).payload
+
+    def ledger_conditions(self, journal: Journal, now: datetime) -> dict | None:
+        try:
+            found = self_authorization(journal)
+            key = sha256_json([found["verdict"], [[c["status"], c["found"]] for c in found["clauses"]]])
+        except Exception as exc:   # noqa: BLE001
+            return self._record(journal, "self_authorization", now, "failed", lambda exc=exc: _raise(exc))
+        return self._record(journal, "self_authorization", now, key, lambda: found)
+
+    def poll(self, journal: Journal, now: datetime) -> dict | None:
+        if self.reading is None:
+            if journal.retained(EVALUATED, ["cathedral", now.date().isoformat()]) is not None:
+                return None
+            since, until = window(now=now)
+            read = {"since": since, "until": until}
+
+            def run():
+                try:
+                    read["act"] = activity(self.repo, since, until)
+                except Exception as exc:   # noqa: BLE001
+                    read["error"] = exc
+            read["thread"] = threading.Thread(target=run, name="greg-cathedral-git", daemon=True)
+            self.reading = read
+            read["thread"].start()
+            return None
+        if self.reading["thread"].is_alive():
+            return None
+        read, self.reading = self.reading, None
+        return self._record(journal, "cathedral", now, None, lambda: self._cathedral(journal, read))
+
+    def _cathedral(self, journal: Journal, read: dict) -> dict:
+        if "error" in read:
+            raise read["error"]
+        since, until = read["since"], read["until"]
+        report = detect(self.repo, journal=journal, since=since, until=until, body="this body", act=read["act"])
+        second = cost_control(journal, since, until)
+        met = [text for text, hit in (("first clause", report["verdict"] == CATHEDRAL),
+                                      ("second clause", second["verdict"] == FOUND)) if hit]
+        return {"verdict": FOUND if met else INSUFFICIENT_EVIDENCE, "met_by": met,
+                "response_named": report["kill_condition"]["then"], "window": report["window"],
+                "first_clause": {k: report[k] for k in ("verdict", "finding", "insufficient", "conditional")
+                                 if k in report},
+                "activity": {k: read["act"].get(k) for k in ("counts", "floors_reached", "why") if k in read["act"]},
+                "second_clause": second, "section_55": section_55(journal, since, until)}
+
+
+def _raise(exc: Exception):
+    raise exc
+
+
+def latest(journal: Journal) -> dict:
+    """{condition: its last recorded evaluation}, for the founder's reports; empty on a body that never ran one."""
+    return {e.payload["condition"]: e.payload for e in journal.replay(EVALUATED)}

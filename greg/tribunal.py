@@ -155,6 +155,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     report["goal_gravity"] = goal_gravity.morning_section(journal)
     from greg import blockers               # section 29: each open blocker, typed (what lifts it, who must act)
     report["blockers"] = blockers.section(journal, engine=engine)
+    from greg import cathedral              # sections 55 and 67: what the running body's kill-condition review found
+    report["kill_conditions"] = cathedral.latest(journal)
     report["report_digest"] = sha256_json(report)
     return report
 

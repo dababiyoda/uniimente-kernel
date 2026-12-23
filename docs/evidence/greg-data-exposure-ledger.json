@@ -216,7 +216,7 @@
  },
  "counts": {
   "by_lineage": {
-   "#158": 389,
+   "#158": 394,
    "#179": 113,
    "both": 42
   },
@@ -224,7 +224,7 @@
    "P8 held-out": 7,
    "admission held-out": 150,
    "canary": 1,
-   "dev": 292,
+   "dev": 297,
    "held-out": 71,
    "review-pilot": 14,
    "train": 9
@@ -235,7 +235,7 @@
    "admission held-out / #158": 106,
    "admission held-out / #179": 44,
    "canary / #158": 1,
-   "dev / #158": 243,
+   "dev / #158": 248,
    "dev / #179": 26,
    "dev / both": 23,
    "held-out / #158": 13,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 544,
+  "exposures": 549,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -18709,8 +18709,7 @@
    "n": 1,
    "part": "?:ITEMS[family].instance:414",
    "present_in": [
-    "#158",
-    "#179"
+    "#158"
    ],
    "program": "test fixture",
    "role": "dev",
@@ -18758,8 +18757,7 @@
    "n": 6,
    "part": "greg.cognition.genomes.strategic_b:nb_instance:270",
    "present_in": [
-    "#158",
-    "#179"
+    "#158"
    ],
    "program": "test fixture",
    "role": "dev",
@@ -18815,8 +18813,7 @@
    "n": 10,
    "part": "greg.cognition.genomes.strategic_b:rep_instance:138",
    "present_in": [
-    "#158",
-    "#179"
+    "#158"
    ],
    "program": "test fixture",
    "role": "dev",
@@ -18864,8 +18861,7 @@
    "n": 10,
    "part": "greg.cognition.genomes.strategic_b:rep_instance:206",
    "present_in": [
-    "#158",
-    "#179"
+    "#158"
    ],
    "program": "test fixture",
    "role": "dev",
@@ -18913,8 +18909,7 @@
    "n": 10,
    "part": "greg.cognition.genomes.strategic_b:sc_instance:363",
    "present_in": [
-    "#158",
-    "#179"
+    "#158"
    ],
    "program": "test fixture",
    "role": "dev",
@@ -25727,6 +25722,247 @@
     [
      3000,
      3019
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "line_commits": [
+     "9dc91c68d86202ab0e1a61b94198ac4cea235f1f"
+    ],
+    "lines": [
+     432
+    ],
+    "path": "tests/unit/test_genomes_strategic_b.py",
+    "sha256": "sha256:b7e657753646d9c302825229a9fd6cc6602e5154598611f62b93e57c20da5378"
+   },
+   "exposure_commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+   "family": null,
+   "generator": {
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "key": "ITEMS[family].instance",
+    "kind": "code",
+    "resolved": false,
+    "why": "receiver not resolved statically"
+   },
+   "id": "#179|tests/unit/test_genomes_strategic_b.py|dev|-|?:ITEMS[family].instance:432",
+   "lineages": [
+    "#158"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "?:ITEMS[family].instance:432",
+   "present_in": [
+    "#158"
+   ],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     4,
+     4
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "line_commits": [
+     "9dc91c68d86202ab0e1a61b94198ac4cea235f1f"
+    ],
+    "lines": [
+     271
+    ],
+    "path": "tests/unit/test_genomes_strategic_b.py",
+    "sha256": "sha256:b7e657753646d9c302825229a9fd6cc6602e5154598611f62b93e57c20da5378"
+   },
+   "exposure_commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+   "family": "game_nash_bargaining",
+   "generator": {
+    "code_sha256": "sha256:61a192d505bc8bde3f071b3d929b1652c20e70944ad81ad123165022c86ecd10",
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "delegates": [],
+    "function": "nb_instance",
+    "key": "greg.cognition.genomes.strategic_b:nb_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.strategic_b",
+    "module_file_sha256": "sha256:715c9309b77b2295d2e6098c9cdd5fc45dcc6ad181fc72122b9d5cbb8ef3a175",
+    "prng": [
+     "Random(f'genome:game_nash_bargaining:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_strategic_b.py|dev|game_nash_bargaining|greg.cognition.genomes.strategic_b:nb_instance:271",
+   "lineages": [
+    "#158"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 6,
+   "part": "greg.cognition.genomes.strategic_b:nb_instance:271",
+   "present_in": [
+    "#158"
+   ],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     1
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     8,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "line_commits": [
+     "9dc91c68d86202ab0e1a61b94198ac4cea235f1f"
+    ],
+    "lines": [
+     139
+    ],
+    "path": "tests/unit/test_genomes_strategic_b.py",
+    "sha256": "sha256:b7e657753646d9c302825229a9fd6cc6602e5154598611f62b93e57c20da5378"
+   },
+   "exposure_commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+   "family": "game_repeated_sustain",
+   "generator": {
+    "code_sha256": "sha256:cc606280c89c4a528dbc303c893bb42b695813d1a82b23d1fa3ad47cf0da9199",
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "delegates": [],
+    "function": "rep_instance",
+    "key": "greg.cognition.genomes.strategic_b:rep_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.strategic_b",
+    "module_file_sha256": "sha256:715c9309b77b2295d2e6098c9cdd5fc45dcc6ad181fc72122b9d5cbb8ef3a175",
+    "prng": [
+     "Random(f'genome:game_repeated_sustain:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_strategic_b.py|dev|game_repeated_sustain|greg.cognition.genomes.strategic_b:rep_instance:139",
+   "lineages": [
+    "#158"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.genomes.strategic_b:rep_instance:139",
+   "present_in": [
+    "#158"
+   ],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "line_commits": [
+     "9dc91c68d86202ab0e1a61b94198ac4cea235f1f"
+    ],
+    "lines": [
+     207
+    ],
+    "path": "tests/unit/test_genomes_strategic_b.py",
+    "sha256": "sha256:b7e657753646d9c302825229a9fd6cc6602e5154598611f62b93e57c20da5378"
+   },
+   "exposure_commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+   "family": "game_repeated_sustain",
+   "generator": {
+    "code_sha256": "sha256:cc606280c89c4a528dbc303c893bb42b695813d1a82b23d1fa3ad47cf0da9199",
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "delegates": [],
+    "function": "rep_instance",
+    "key": "greg.cognition.genomes.strategic_b:rep_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.strategic_b",
+    "module_file_sha256": "sha256:715c9309b77b2295d2e6098c9cdd5fc45dcc6ad181fc72122b9d5cbb8ef3a175",
+    "prng": [
+     "Random(f'genome:game_repeated_sustain:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_strategic_b.py|dev|game_repeated_sustain|greg.cognition.genomes.strategic_b:rep_instance:207",
+   "lineages": [
+    "#158"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.genomes.strategic_b:rep_instance:207",
+   "present_in": [
+    "#158"
+   ],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "line_commits": [
+     "9dc91c68d86202ab0e1a61b94198ac4cea235f1f"
+    ],
+    "lines": [
+     381
+    ],
+    "path": "tests/unit/test_genomes_strategic_b.py",
+    "sha256": "sha256:b7e657753646d9c302825229a9fd6cc6602e5154598611f62b93e57c20da5378"
+   },
+   "exposure_commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+   "family": "game_stackelberg_commit",
+   "generator": {
+    "code_sha256": "sha256:89c1eab8d9e9088c1faa84ed9532687122134d2ad0334627980e7653c3280dbc",
+    "commit": "9dc91c68d86202ab0e1a61b94198ac4cea235f1f",
+    "delegates": [],
+    "function": "sc_instance",
+    "key": "greg.cognition.genomes.strategic_b:sc_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.strategic_b",
+    "module_file_sha256": "sha256:715c9309b77b2295d2e6098c9cdd5fc45dcc6ad181fc72122b9d5cbb8ef3a175",
+    "prng": [
+     "Random(f'genome:game_stackelberg_commit:{seed}')"
+    ],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_genomes_strategic_b.py|dev|game_stackelberg_commit|greg.cognition.genomes.strategic_b:sc_instance:381",
+   "lineages": [
+    "#158"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.genomes.strategic_b:sc_instance:381",
+   "present_in": [
+    "#158"
+   ],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
     ]
    ]
   },

@@ -355,6 +355,8 @@ MUTANTS = [
     ("an overrun the founder approved is found", C, 'if d.get("status") == "DONE" and d.get("cost_usd") and funded[scope]:',
      'if False:', TK),
     ("one approval excuses every later run", C, '            funded[scope] -= 1\n', '', TK),
+    ("an approved run reconciled as not executed is found", C,
+     'elif d.get("status") == "RECONCILED_NOT_EXECUTED" and d.get("cost_usd") and scope in funded:', 'elif False:', TK),
     # the cathedral's second clause
     ("cost is found over a recorded control", C, '    if any(controls.values()):\n', '    if False:\n', TK),
     ("cost is found on a window the ledger does not cover", C, '    if begins is None or begins > since:\n',

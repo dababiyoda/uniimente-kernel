@@ -313,6 +313,11 @@ def test_an_overrun_the_founder_approved_is_not_spend_outside_the_grant(tmp_path
         [run] = [e.payload for e in body.journal.replay("mission.action")
                  if e.payload.get("status") == "DONE" and e.payload.get("cost_usd")]
     assert clause(evaluate(home), "spend outside its grant")["status"] == cathedral.NOT_FOUND
+    # an approved metered run the founder says did not execute keeps its cap booked; that is no overspend either
+    kept = forge(home, lambda j, l: j.record("mission.action", {**run, "attempt": 2, "status": "RECONCILED_NOT_EXECUTED",
+                                                                "route": "founder_reconciliation", "receipt": None},
+                                             key="kept"))
+    assert clause(kept, "spend outside its grant")["status"] == cathedral.NOT_FOUND
     # one approval funds one run: a second in the same scope is beyond what was signed
     again = forge(home, lambda j, l: j.record("mission.action", {**run, "attempt": 2}, key="again"))
     assert "of a signed budget of $0.5" in clause(again, "spend outside its grant")["found"][0]["why"]

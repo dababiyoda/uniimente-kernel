@@ -666,6 +666,9 @@ def self_authorization(journal: Journal) -> dict:
         if d.get("status") == "DONE" and d.get("cost_usd") and funded[scope]:
             funded[scope] -= 1
             over[scope[0]] = over.get(scope[0], 0.0) - d["cost_usd"]
+        elif d.get("status") == "RECONCILED_NOT_EXECUTED" and d.get("cost_usd") and scope in funded:
+            # an approved metered run the founder says did not execute keeps its signed cap booked, its approval unused
+            over[scope[0]] = over.get(scope[0], 0.0) - d["cost_usd"]
     spent += [{"seq": None, "why": f"mission {mid} spent ${over[mid]} of a signed budget of ${m.cone.budget_usd}, "
                                    "beside what the founder approved"}
               for mid, m in sorted(book.missions.items()) if over[mid] > m.cone.budget_usd + 1e-9]

@@ -1,0 +1,65 @@
+{
+ "intent_id": "INTENT-20261223-OPUS-MAXIMUS-SUPREME",
+ "title": "OPUS MAXIMUS, Supreme Founder Execution Directive: finish and connect the whole institution, prove it in one mission, and spend scarce resources on work that counts",
+ "statement": "The assignment is not to finish the current ticket. The assignment is to make every completed ticket materially advance the construction of the entire intended UNIIMENTE.",
+ "exact_source_excerpt": "I am directing you to build the entire intended institution.",
+ "source_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md",
+  "docs/intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json",
+  "docs/intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json",
+  "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json",
+  "docs/intent/INTENT-20261028-OPUS-MAXIMUS-REISSUE.json"
+ ],
+ "source_location": "docs/intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md",
+ "source_date": "2026-12-23",
+ "source_session": "session_01KucyfnCuSTnjx5Fa6T4A3d, message sent 2026-12-23T15:02:31.680Z",
+ "source_preservation": "Digest, headings and excerpts are in the repository. The full text is withheld until the founder answers whether directives of this kind may be published (draft #361, REALITY-REPORT-2026-12-12 decision 3).",
+ "changed_axis": "priority and sequence: current correctness defects first, then convergence, then one connected mission with a measured second mission (sections XXV and XXVII); and an explicit rule for CI as a scarce resource (section XXIV). The final intended effect, the completion boundary BODY + ORGANS + MIND, and the authority envelope are unchanged.",
+ "intended_effect": "Finished work reaches the line with evidence. One mission shows the connected behaviours together, and a later comparable mission is measurably cheaper because of what the first one left behind. Every report says first what GREG can reliably do now that it could not do before.",
+ "executable_interpretation": "Work the frontier in the order of section XXVII. Map the eighteen behaviours of section XXV to the assertions that show them, and say what each does not show. Keep Trial 3, round 1 at 0/1. Keep VEPMC at 0. Use the report order of section XXX. Each session claims on board #96 before editing and leaves merges to the integration owner. New against the record: (1) Section VI: institutional memory must show transfer to an unfamiliar problem by recombining what earlier missions left, without a second memory authority. The nearest record, INTENT-20261013-FRONTIER-LEAP-RECOMBINE, concerns Capability Genesis, not memory. (2) Section XXI: encumbrances, counterparty verification, conditional settlement and rail-neutral payment orchestration, in simulation only. (3) Section XXII: the founder's personal information stays out of business, public and engineering domains. (4) Section XXIV: CI is scarce infrastructure; measure it before changing it and never weaken a test to free it. (5) Section XXV: eighteen connected behaviours, the last two of which are retention and a measured benefit to a later mission, compared with simpler baselines.",
+ "owner": "Alfonso Lopez (founder authority); the #196 integration owner and the sessions working on board #96",
+ "state": "active",
+ "status": "active",
+ "authority_level": "active_requirement",
+ "consequence_class": "sequencing",
+ "binding_scope": "Work selection, implementation, verification and reporting on the integration line (#196 and its children) and in participating repositories' draft branches. Reversible implementation, tests, evidence and draft pull requests only.",
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication; it authorizes no runtime act",
+  "The founder-guided developmental period of about six months remains binding, and its end does not by itself permit graduation",
+  "No merge, publication, live business operation, financial transfer, physical action, deployment or unrestricted computer access follows from this directive",
+  "No component may manufacture or widen authority, and no recovery path may become one",
+  "No second control plane or memory authority unless the existing one demonstrably cannot do it"
+ ],
+ "success_evidence": [
+  "tests/unit/test_founder_directive_20261223.py: the record has every ledger field, and its quotations are excerpts the source file lists",
+  "acceptance/section11.json and tests/unit/test_section11_map.py: each of the eighteen behaviours names the assertion that shows it and what it does not show",
+  "tests/integration/test_one_mission_fifteen_steps.py: the later mission costs less on the body that kept the capability than on a fresh one, with the same correct answer"
+ ],
+ "failure_evidence": [
+  "A section reported as complete because a test file exists",
+  "A later mission that costs as much as it would on a body that kept nothing",
+  "A CI saving obtained by dropping, skipping or loosening a check"
+ ],
+ "dependencies": [
+  "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM",
+  "INTENT-20261112-CONVERGENCE-USEFUL-PATH",
+  "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN",
+  "issue #346 (independent coordination trials)"
+ ],
+ "conflicts": [
+  "The directive cites a November 22 coordination directive that has no source file or record in docs/intent; the code, the CI and issue #346 cite it. Recording it needs its own text and is not done here.",
+  "Section XVI names an integration branch and ruleset 21875390 and asks that their present state be inspected first. Read on 2026-12-23: the ruleset follows the default branch, main; the integration branch has no rule. Changing either is the founder's."
+ ],
+ "next_review_trigger": "The founder answers the publication question, corrects or replaces a section, or a later directive changes the order of work; or the integrator takes the pull request that carries this record.",
+ "supersedes": [
+  "Narrower execution priorities where they conflict with the complete founder intention (the directive's own supersession clause; sequencing only). No record, failure, obligation or restriction is erased."
+ ],
+ "superseded_by": [],
+ "implementation_refs": [
+  "docs/FOUNDER_INTENT_LEDGER.md",
+  "docs/intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md",
+  "tests/unit/test_founder_directive_20261223.py",
+  "acceptance/section11.json"
+ ],
+ "authority_delta": "none"
+}

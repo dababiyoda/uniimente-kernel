@@ -2,6 +2,19 @@
 
 # Founder Intent Ledger
 
+## Finish and connect the whole institution, and prove it in one mission — 2026-12-23
+
+`INTENT-20261223-OPUS-MAXIMUS-SUPREME` ([record](intent/INTENT-20261223-OPUS-MAXIMUS-SUPREME.json), [source](intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md)): the founder's "OPUS MAXIMUS, Supreme Founder Execution Directive" of 2026-12-23 in session `session_01KucyfnCuSTnjx5Fa6T4A3d`. It is chat intent evidence, not founder authentication. The source keeps its digest, 31 headings and excerpts; the full text waits for the founder's answer on publishing.
+
+- **The order of work (section XXVII):** correctness defects first, then convergence, then one connected mission, then retained competence shown on a later mission. "The next decisive product achievement must be an integrated mission, not another isolated subsystem."
+- **The proof (section XXV):** eighteen connected behaviours, ending in "A subsequent comparable mission benefits measurably from that retained competence." and "Compare against simpler baselines."
+- **CI (section XXIV):** "Treat CI as scarce institutional infrastructure." and "Preserve the canonical acceptance suite."
+- **New against the record:** transfer through recombined memory (VI), encumbrances and conditional settlement in simulation (XXI), and keeping the founder's personal information out of other domains (XXII).
+- **Kept as they are:** "Trial 3, round 1 remains historically recorded as 0/1 under its original predeclared acceptance criterion." "The approximately six-month founder-guided developmental period remains binding."
+- **Gap found:** the November 22 coordination directive it calls binding has no record in `docs/intent`.
+
+**Changed axis:** priority and sequence. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 
 `INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).

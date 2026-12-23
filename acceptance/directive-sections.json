@@ -2630,7 +2630,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Built and tested in #445 (evidence above); left open there because one change may close at most 5 asks and #445 already closes 8. Close it in a later change",
+      "reason": "Built and tested in #445 (evidence above); left open there because the founder's exception of 2026-12-23 names #445's eight other asks only. Close it in a later change",
       "unit": "WU-12"
      }
     },
@@ -2650,7 +2650,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Built and tested in #445 (evidence above); left open there because one change may close at most 5 asks and #445 already closes 8. Close it in a later change",
+      "reason": "Built and tested in #445 (evidence above); left open there because the founder's exception of 2026-12-23 names #445's eight other asks only. Close it in a later change",
       "unit": "WU-12"
      },
      "tests_tier": "BODY_VERIFIED"
@@ -3773,8 +3773,7 @@
      ],
      "evidence": [
       "tests/integration/test_greg_adversarial_machine.py",
-      "tests/unit/test_greg_resilience.py",
-      "tests/unit/test_greg_venture_trust_floor.py"
+      "tests/unit/test_greg_resilience.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
@@ -3782,7 +3781,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Built and tested in #445 (evidence above); left open there because one change may close at most 5 asks and #445 already closes 8. Close it in a later change",
+      "reason": "Local-gain-versus-whole is caught per strategy; ventures have no trust-floored objective vector",
       "unit": "S44-A"
      }
     },
@@ -4832,6 +4831,7 @@
      "excerpt": "For capability X, performing action class Y, against target Z, under budget B, what level of autonomy has evidence earned?",
      "owner_paths": [
       "autonomy/levels.py",
+      "greg/autonomy.py",
       "greg/sop.py"
      ],
      "evidence": [
@@ -4842,7 +4842,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "autonomy/levels.py is not on GREG's path; standing approvals do not regress after failure",
+      "reason": "greg/autonomy.py reports the earned level per tuple and withdraws a standing approval after a failed run. Still open: the running Body accepts no AUTONOMY_GRANT, and nothing enforces a grant's duration or a use limit (docs/collaboration/WU-09-AUTHORIZATION-REQUEST-2026-12-23.md)",
       "unit": "WU-09"
      }
     },

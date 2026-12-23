@@ -46,7 +46,7 @@ def _validator():
     return module
 
 
-SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules", ".venv", "venv"}
+SKIP_DIRS = {".claude", ".git", "__pycache__", ".pytest_cache", "node_modules", ".venv", "venv"}
 
 
 def _json_files() -> list[str]:

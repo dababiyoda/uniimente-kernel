@@ -494,8 +494,8 @@ def main(argv=None) -> int:
         q.add_argument("--no-passphrase", action="store_true")
         q.add_argument("--ttl-hours", type=int, default=24)
         if name == "mission":
-            q.add_argument("action", choices=["submit", "new"])
-            q.add_argument("target", help="mission JSON file (submit) or template name (new)")
+            q.add_argument("action", choices=["submit", "new", "show"])
+            q.add_argument("target", help="mission JSON file (submit, show) or template name (new)")
             q.add_argument("--repo", action="append", default=[], help="role=path (repo-guardian, integration-watch)")
             q.add_argument("--pin"); q.add_argument("--version", dest="pkg_version")
             q.add_argument("--cadence-seconds", type=int, default=None, help="standing missions (default per template)")
@@ -822,6 +822,16 @@ def main(argv=None) -> int:
         elif args.cmd == "founder" and args.founder_cmd == "enroll":
             with Body(home) as body:
                 print(json.dumps(body.enroll_founder(args.pubkey), indent=1))
+        elif args.cmd == "mission" and args.action == "show":
+            # What signing this mission file lets GREG do, its bounded retries and maximum exposure (Decision 1,
+            # 2026-12-15), shown before anything is signed. Reads the file only; signs and drops nothing.
+            from greg.missions import validate_mission
+            from greg.planner import authority_summary
+            from greg.capabilities import BUILTINS
+            spec = validate_mission(json.loads(Path(args.target).read_text()))
+            print(json.dumps({"mission_id": spec["mission_id"], "signing_lets_greg": authority_summary(
+                spec, [{"capability_id": cid, "consequence_class": m.consequence_class}
+                       for cid, (m, _) in BUILTINS.items()])}, indent=1))
         elif args.cmd == "mission":
             if args.action == "submit":
                 spec = json.loads(Path(args.target).read_text())
@@ -1452,7 +1462,7 @@ def main(argv=None) -> int:
                                              "your approval"}, indent=1))
         elif args.cmd == "mcp":
             from greg import mcp_tools
-            servers = mcp_tools.installed_servers(json.loads(Layout(home).config.read_text())["read_roots"])
+            servers = mcp_tools.installed_servers(Layout(home).read_config()["read_roots"])
             if args.tools:
                 for server in servers.values():
                     try:

@@ -494,16 +494,6 @@ def contamination(journal: Journal):
     return lookup
 
 
-def open_causes(journal: Journal, cause: str) -> dict[str, str]:
-    """cause_id -> the mission whose reading it impugns, for every recorded, not requalified correction of this class.
-
-    ``contained_receipts`` keeps one cause per receipt, so a reader that asks about one class reads this instead: an
-    older cause on the same receipt never hides it."""
-    requalified = _requalified_now(journal)
-    return {cid: c["root"]["mission_id"] for cid, c in _recorded(journal, "evidence.correction").items()
-            if c["class"] == cause and cid not in requalified}
-
-
 def contained_receipts(journal: Journal) -> dict:
     """receipt -> {cause, cause_id, event, path} for every recorded cause that impugns the measurement itself
     (REPLICATION_FAILED, APPRAISAL_REFUTED, FOUNDER_REJECTED) and is not requalified. A reader of settled outcomes

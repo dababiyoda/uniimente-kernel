@@ -744,13 +744,16 @@ def check_regressions(journal: Journal) -> dict[str, dict]:
                 if state == "CLOSED":
                     state = "OPEN"
                     transitions.append(("reopened", failed, passed))
-            elif state == "OPEN" and failed and at[e.event_id] > at[critique_event]:
+            elif at[e.event_id] < at[critique_event]:
+                if failed and failed["event_id"] != critique["target_event_id"]:
+                    failed = None      # fixed before the critique, and not the reading it criticizes
+            elif state == "OPEN" and failed:
                 state, passed = "CLOSED", {"event_id": e.event_id, "receipt": o.get("receipt"), "at": o["at"]}
                 transitions.append(("closed", failed, passed))
         out[regression_id] = {"critique_id": critique["critique_id"], "condition": condition, "state": state,
                               "failed": failed, "passed": passed, "transitions": transitions,
-                              **({"why_open": "the check has never measured a failure, so it does not show what you "
-                                              "criticized" if failed is None else
+                              **({"why_open": "the check has never measured a failure since what you criticized, so "
+                                              "it does not show it" if failed is None else
                                               "the check measured the failure and has not passed since"}
                                  if state == "OPEN" else {})}
     return out

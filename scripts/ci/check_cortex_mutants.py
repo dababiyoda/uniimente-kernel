@@ -132,7 +132,8 @@ GREG_MUTANTS = [
      "elif set(FORMAL_ENGINES) & set(selected) and limits.max_solver_calls < 1:", "elif False:"),
 ]
 # Founder correction 2026-10-01 (#144): open-source engines are supply, GREG's certificate is the control.
-OSS_TESTS = ["tests/unit/test_greg_genesis_qualified_before_register_crash.py",
+OSS_TESTS = ["tests/unit/test_greg_genesis_existing_project.py",
+             "tests/unit/test_greg_genesis_qualified_before_register_crash.py",
              "tests/unit/test_greg_open_source_genesis.py", "tests/unit/test_greg_linear_genesis.py",
              "tests/unit/test_greg_cognition.py"]
 # license qualification, document.text and the binary ceilings: their own group, so each mutant runs the tests that
@@ -155,6 +156,16 @@ OSS_MUTANTS = [
     ("changed package files survive restart", "greg/genesis.py",
      'if mechanisms.digest(dist, candidate.digest_paths)[0] != manifest.provenance.get("package_digest"):',
      "if False:"),
+    ("existing_project ignores registered capabilities that declare the operation", "greg/genesis.py",
+     'if operation in (profile.get("operations") or ()) and cid not in names:', "if False:"),
+    ("existing_project describes an absent capability instead of reporting it absent", "greg/genesis.py",
+     '                entry = {"capability_id": cid, "registered": False, "serves": False,\n'
+     '                         "why": "not registered on this body"}',
+     '                entry = {"capability_id": cid, "registered": True, "serves": False,\n'
+     '                         "why": notes.get(cid, "")}'),
+    ("existing_project replays the catalog's prose instead of the registry", "greg/genesis.py",
+     "        self._existing_project(function, spec, deficit_id)\n",
+     "        [self._route(deficit_id, \"existing_project\", f\"{c}: {w}\", c) for c, w in spec.get(\"project\", ())]\n"),
     ("repair re-admits the package that failed in service", "greg/genesis.py",
      '            if repair and repair.get("capability_id") == manifest.capability_id:',
      "            if False:"),

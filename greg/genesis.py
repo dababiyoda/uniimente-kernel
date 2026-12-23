@@ -2013,21 +2013,7 @@ class Genesis:
 
         Returns the attached manifest, None when one awaits the founder's attach, or False
         when no package qualified (the caller continues to the builder route)."""
-        noted = {cid for cid, _ in spec.get("project", ())}
-        for cid, why_not in spec.get("project", ()):
-            state = self.registry.state.get(cid) or "not registered on this body"
-            self._route(deficit_id, "existing_project", f"{cid} ({state}): {why_not}", cid)
-        # the body's own registry, queried by this function's input signature (acceptance C.G4): a registered
-        # capability that reads the same inputs is named with what it serves; only a certified answer qualifies
-        required = {k for k, kind in spec.get("inputs", {"edges": "list", "source": "str"}).items()
-                    if not str(kind).endswith("?")}
-        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):
-            manifest = self.registry.manifests.get(genome.name)
-            if manifest is None or genome.name in noted or manifest.function == function:
-                continue
-            self._route(deficit_id, "existing_project", f"{genome.name} ({self.registry.state[genome.name]}): "
-                        f"registered with this function's inputs {sorted(required)} but serves {manifest.function}; "
-                        f"only a certified {function} answer qualifies", genome.name)
+        self._existing_project(function, spec, deficit_id)
         for name, why in spec.get("same_engine", ()):
             self._route(deficit_id, "installed_package", f"{name}: {why}", None)
         for candidate in spec["candidates"]:
@@ -2099,6 +2085,75 @@ class Genesis:
             self._route(deficit_id, "installed_package", "acquired", manifest.capability_id)
             return self._attach(mission, manifest, deficit_id, now, offered)
         return False
+
+    def _existing_project(self, function, spec, deficit_id) -> list[dict]:
+        """Examine this body's own registered capabilities before any installed package (acceptance C.G4).
+
+        It reads the registry, not prose: every capability the catalog names for this function, plus every
+        registered capability whose cognitive profile declares the function's operation. Each is recorded with
+        its real state, operations, proof class and outputs, and with why it does or does not provide this
+        function. A capability registered for this exact function was already searched (attached, then
+        verified-but-detached); one under another name is reported, never invoked through an interface it does
+        not declare. The catalog's explanation is kept, labelled as the catalog's note."""
+        operation = function.rsplit(".", 1)[-1].rsplit(":", 1)[-1]
+        notes = dict(spec.get("project", ()))
+        names = list(notes)
+        for cid in sorted(self.registry.manifests):
+            profile = self.registry.manifests[cid].cognitive_profile or {}
+            if operation in (profile.get("operations") or ()) and cid not in names:
+                names.append(cid)
+        # the body's own registry, queried by this function's input signature as well: a registered capability
+        # that reads the same inputs is named with what it serves; only a certified answer qualifies
+        required = {k for k, kind in spec.get("inputs", {"edges": "list", "source": "str"}).items()
+                    if not str(kind).endswith("?")}
+        by_signature = {}
+        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):
+            manifest = self.registry.manifests.get(genome.name)
+            if manifest is None or genome.name in notes or manifest.function == function:
+                continue
+            by_signature[genome.name] = (f"registered with this function's inputs {sorted(required)} but serves "
+                                         f"{manifest.function}; only a certified {function} answer qualifies")
+            if genome.name not in names:
+                names.append(genome.name)
+        examined = []
+        for cid in names:
+            manifest = self.registry.manifests.get(cid)
+            if manifest is None:
+                entry = {"capability_id": cid, "registered": False, "serves": False,
+                         "why": "not registered on this body"}
+            else:
+                profile = manifest.cognitive_profile or {}
+                operations = list(profile.get("operations") or ())
+                outputs = sorted(manifest.outputs)
+                serves = manifest.function == function
+                if serves:
+                    why = "registered for this function; searched as attached or verified-but-detached"
+                elif operation in operations and spec["output_field"] in outputs:
+                    why = (f"declares {operation} and a {spec['output_field']!r} output under function "
+                           f"{manifest.function!r}; not invoked through an interface it does not declare")
+                elif cid in by_signature:
+                    why = by_signature[cid]
+                else:
+                    missing = [w for w, ok in ((f"operation {operation}", operation in operations),
+                                               (f"output {spec['output_field']!r}", spec["output_field"] in outputs))
+                               if not ok]
+                    why = f"function {manifest.function!r} lacks " + " and ".join(missing)
+                entry = {"capability_id": cid, "registered": True, "state": self.registry.state[cid],
+                         "function": manifest.function, "operations": operations,
+                         "proof_class": profile.get("proof_class"), "outputs": outputs, "serves": serves,
+                         "why": why}
+            if cid in notes:
+                entry["catalog_note"] = notes[cid]
+            examined.append(entry)
+            # a catalogued capability's route keeps the catalog's note beside its live state; the derived reason
+            # is in the genesis.existing_project record
+            state = entry.get("state", "not registered on this body")
+            self._route(deficit_id, "existing_project",
+                        f"{cid} ({state}): {notes[cid] if cid in notes else entry['why']}", cid)
+        self.journal.record("genesis.existing_project", {"deficit_id": deficit_id, "function": function,
+                                                        "operation": operation, "examined": examined},
+                            key=[deficit_id, "existing_project", sha256_json(examined)])
+        return examined
 
     def _recombine_route(self, mission, function, deficit_id, seed, repair, now):
         """Construct the function by certified reduction onto an engine GREG already trusts (RECOMBINE).

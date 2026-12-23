@@ -127,7 +127,7 @@
    "title": "Browser hands that run: Playwright install and CI, a method-level consequence gate, the action program protected from $from_action",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), program rank 10",
    "depends_on": [],
-   "closed_by": "branch claude/egregore-audit-consolidate-5sdzd9 (draft #445, child of #196): browser.session reaches the page only through a method allowlist (read and page input; consequential and unknown methods stop at AUTHORITY_BOUNDARY before Playwright is called); page and frame requests are gated to GET/HEAD, a page's WebSocket sends nothing after the first input, workers, WebRTC, WebTransport, beacons, kept-alive writes, leave-page handlers and Chromium's own reports are off, the browser's only way out is a proxy or relay for the signed origins, and it is closed for good before a credential is typed; $from_action fills only the value of a declared fill/type/select/expect_text step, refused at signing (validate_mission) and held at run time; tests/unit/test_greg_browser_consequence_gate.py in real Chromium in Canonical CI job 11 with GREG_REQUIRE_BROWSER=1; scripts/ci/check_browser_gate_mutants.py (20 mutants)"
+   "closed_by": "branch claude/egregore-audit-consolidate-5sdzd9 (draft #445, child of #196): browser.session reaches the page only through a method allowlist (read and page input; consequential and unknown methods stop at AUTHORITY_BOUNDARY before Playwright is called); the browser's only way out is a connection GREG holds outside it, for the signed origins: GREG ends TLS there, checks the site's certificate, and forwards only a GET or HEAD without a body, after the first input a WebSocket sends nothing but the browser's own keep-alive answers, and the connection is closed for good before a credential is typed; UDP (WebRTC, WebTransport) does not use it and is refused by the kernel on Linux or by the relay's namespace, and without either (macOS, no libseccomp) by a browser setting only, which the result's udp field states; $from_action fills only the value of a declared fill/type/select/expect_text step, refused at signing (validate_mission) and held at run time; tests/unit/test_greg_browser_consequence_gate.py in real Chromium in Canonical CI job 11 with GREG_REQUIRE_BROWSER=1; scripts/ci/check_browser_gate_mutants.py (24 mutants)"
   },
   {
    "id": "WU-11",
@@ -405,7 +405,7 @@
    "title": "Correction watch: re-verify delivered informational outputs and record append-only corrections",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 45 (unnamed there)",
    "depends_on": [],
-   "closed_by": "branch claude/egregore-audit-consolidate-5sdzd9 (draft #445, child of #196): a corrected delivered output holds every later step that would use it (bind, inline $from_action, sensor input) with a typed correction blocker until the correction is requalified, the input is produced again, or the founder approves that one step's own ask (void when it came from a device later revoked); settlement and competence withhold the outcomes a correction impugns (append-only invalidation with contained_by); `greg corrections watch` drafts a founder-signed, read-only, budget-0 watch that re-reads delivered claims' sources and records append-only SOURCE_CHANGED corrections; tests/unit/test_greg_correction_watch.py; scripts/ci/check_correction_watch_mutants.py (15 mutants)"
+   "closed_by": "branch claude/egregore-audit-consolidate-5sdzd9 (draft #445, child of #196): a corrected delivered output holds every later step that would use it (bind, inline $from_action, sensor input) with a typed correction blocker until the correction is requalified, the input is produced again, or the founder approves that one step's own ask (void when it came from a device later revoked); settlement and competence withhold the outcomes a correction impugns (append-only invalidation with contained_by); `greg corrections watch` drafts a founder-signed, read-only, budget-0 watch that re-reads delivered claims' sources and records append-only SOURCE_CHANGED corrections; tests/unit/test_greg_correction_watch.py; scripts/ci/check_correction_watch_mutants.py (17 mutants)"
   },
   {
    "id": "S45-B",
@@ -2726,7 +2726,10 @@
       "tests/unit/test_greg_browser_consequence_gate.py::test_each_step_records_the_page_methods_it_reached_and_only_those_its_op_allows",
       "tests/unit/test_greg_browser_consequence_gate.py::test_enter_in_a_post_form_is_refused_too",
       "tests/unit/test_greg_browser_consequence_gate.py::test_nothing_typed_leaves_past_the_request_gate",
-      "tests/unit/test_greg_browser_consequence_gate.py::test_the_browsers_own_reports_carry_nothing_a_page_was_given",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_no_limit_inside_the_page_is_what_stops_a_write",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_nothing_typed_leaves_beside_the_line",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_over_https_only_reads_reach_a_site_whose_certificate_holds",
+      "tests/unit/test_greg_browser_consequence_gate.py::test_the_line_forwards_one_read_and_nothing_after_it",
       "tests/unit/test_greg_browser_consequence_gate.py::test_every_program_op_reaches_only_allowlisted_read_or_input_methods",
       "tests/unit/test_greg_browser_consequence_gate.py::test_the_gate_refuses_consequential_and_unknown_methods_on_a_real_page",
       "tests/unit/test_greg_browser_consequence_gate.py::test_validation_refuses_an_op_that_would_reach_a_method_off_the_allowlist"

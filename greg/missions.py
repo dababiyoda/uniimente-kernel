@@ -3524,13 +3524,15 @@ class MissionEngine:
         return True, f"evidence correction {b.get('cause_id')} no longer holds this step's input (requalified by a " \
                      "later reading, or the input was produced again)"
 
-    def _other_route(self, m: MissionState, now: datetime) -> str | None:
-        """A signed strategy for a failing check that is not held and could be selected now, by ``_pursue``'s rules."""
-        passed = {cid for cid, o in m.observations.items() if (o or {}).get("passed")}
+    def _other_route(self, m: MissionState, now: datetime, failing: set) -> str | None:
+        """A signed strategy that is not held and could be selected now, by ``_pursue``'s rules. ``failing`` is what the
+        reading just made found; what it could not decide or measure is not pursued (as in ``_pass``)."""
+        pursued = failing - self.inconclusive - set(self.capability_faults) - set(self.sensor_errors)
+        unproven = failing | set(self.sensor_errors) | set(self.observed_failing)
         for s in m.spec["strategies"]:
             aid, outage = s["action_id"], m.transient.get(s["action_id"])
-            if aid not in m.failed and aid not in m.excluded and set(s["advances"]) - passed \
-                    and set(s.get("requires", [])) <= passed and not self._held(m, s) \
+            if aid not in m.failed and aid not in m.excluded and set(s["advances"]) & pursued \
+                    and not set(s.get("requires", [])) & unproven and not self._held(m, s) \
                     and retry.may_dispatch(s, m.attempts.get(aid, 0), now)[0] \
                     and not (outage is not None and instant(outage["retry_at"]) > now):
                 return aid
@@ -3549,7 +3551,7 @@ class MissionEngine:
             self.book.rebuild()
             m = self.book.missions[m.mission_id]
             resolved, why = self._blocker_resolved(m)
-            other = None if resolved else self._other_route(m, now)
+            other = None if resolved else self._other_route(m, now, failing)
             if other is not None:            # a held step never keeps another signed way from running
                 resolved, why = True, f"{other} can run and does not use the corrected output"
             if not resolved:

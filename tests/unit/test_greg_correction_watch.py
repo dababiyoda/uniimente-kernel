@@ -7,6 +7,8 @@ way to re-read a delivered claim's sources at a cadence).
 """
 from __future__ import annotations
 
+import pytest
+
 from datetime import timedelta
 import json
 
@@ -241,6 +243,42 @@ def test_a_held_step_never_keeps_another_signed_way_from_running(tmp_path):
         ticks(body, clock, 4)
         assert second.read_text() == "alpha by the other way"
         assert [r for r in correction_asks(body, "CORRECTED_INPUT") if r["mission_id"] == "m:alt"] == []
+    finally:
+        body.close()
+
+
+@pytest.mark.parametrize("why", ["a later rung", "a reading that could not decide"])
+def test_a_check_this_pass_does_not_pursue_never_wakes_a_held_step(tmp_path, monkeypatch, why):
+    """Review of #445: it counted as another way although this rung never selects it, so the mission blocked and
+    unblocked on every reading."""
+    import copy
+    body, key, body_id, clock, src, out = held_and_rejected(tmp_path)
+    try:
+        spec, second = copier(body.layout.home, src, "m:rungs")
+        later = copy.deepcopy(spec["strategies"][0])
+        later.pop("bind")
+        later.update(action_id="later", advances=["later"], requires=[])
+        later["params"].update(path="later.txt", content="later")
+        spec["strategies"].append(later)
+        first = [c["check_id"] for c in spec["success_checks"]]
+        spec["success_checks"].append(note_check("later", second.parent / "later.txt", "later"))
+        if why == "a later rung":
+            spec["closure"]["ladder"] = [first, ["later"]]
+        else:
+            from greg.missions import MissionEngine
+            observe = MissionEngine._observe
+
+            def undecided(self, m, now):
+                out = observe(self, m, now)
+                self.inconclusive |= {"later"} if m.mission_id == "m:rungs" else set()
+                return out
+            monkeypatch.setattr(MissionEngine, "_observe", undecided)
+        body.apply(signed(key, body_id, "MISSION", spec, now=clock.now))
+        ticks(body, clock, 16)
+        facts = [t for t in ("mission.blocked", "mission.unblocked")
+                 for e in body.journal.replay(t) if e.payload.get("mission_id") == "m:rungs"]
+        assert facts == ["mission.blocked"]
+        assert len([r for r in correction_asks(body, "CORRECTED_INPUT") if r["mission_id"] == "m:rungs"]) == 1
     finally:
         body.close()
 

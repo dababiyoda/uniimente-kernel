@@ -31,11 +31,13 @@ Bounds enforced here, inside the authority office's single-action grant:
   broker; an unprovisioned credential stops the session truthfully, it is never guessed.
   Before one is typed the session's network is closed for good, so it can leave in no form;
   a later step that needs the network stops at ``AUTHORITY_BOUNDARY``.
-* **What a page loses**: workers, WebRTC, WebTransport, beacons, handlers that run while a page
-  is left and Chromium's own reports are off, because their traffic cannot be gated. A page that
-  needs one may not work. For ordinary typed text this list is the limit, not a closed network:
-  a sending route Chromium adds later would have to be added here. A credential has the network
-  closed instead.
+* **What leaves**: every byte the browser sends passes ``_Line``, outside the browser, which ends TLS itself, checks
+  the site's certificate, reads each request and forwards only a GET or HEAD without a body. After the first page input
+  a WebSocket sends only the browser's own keep-alive answers. So what a page's script does cannot send a write, whatever browser feature it uses.
+  Ordinary typed text can still travel in a read to a signed origin, as a search does; a credential cannot.
+* **What a page loses**: workers, WebRTC and WebTransport are off, because WebRTC and WebTransport do not use that line.
+  A page that needs one may not work. On Linux the kernel refuses the browser UDP; elsewhere, without the relay, a
+  browser setting is all that stops it, and the result's ``udp`` field says so.
 * **Challenges**: CAPTCHA / bot challenges are detected and never solved. With
   ``on_challenge: skip`` the session records it and resumes at the next ``goto``.
 * **Budget**: step count, per-step timeout and total wall time are capped.
@@ -52,14 +54,16 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import socket
-import subprocess
+import ssl
 import sys
 import tempfile
 import threading
 import time
 import urllib.parse
 
+from greg import isolation
 from greg.capabilities import CapabilityError, InvocationContext, _inside
 
 OPS = ("goto", "fill", "type", "press", "click", "select", "check", "scroll", "wait_for", "expect_text",
@@ -116,29 +120,15 @@ OP_METHODS = {
     "mouse": ("mouse.click", "wait_for_load_state"),
 }
 SAFE_METHODS = ("GET", "HEAD")
-# Runs first in every frame. ``context.route`` sees the requests of pages and frames only, so what could send past it is
-# removed: workers (their WebSockets are never routed), WebRTC and WebTransport. Handlers that run while a page is being
-# left do not run: a beacon sent there left unseen (measured 2026-12-23, review of #445).
+# Runs first in every frame. Whatever the browser sends over TCP passes the check GREG holds outside it (``_Line``),
+# which no page can reach. WebRTC and WebTransport use UDP instead: the kernel refuses the browser UDP (``_without_udp``,
+# or the relay's namespace). Removing their names is no defence (a frame was quicker than this script, review of #445);
+# it tells an honest page they are missing.
 PAGE_LIMITS = """(() => {
-for (const name of ["Worker", "SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport",
-                    "WebSocketStream", "fetchLater"]) { try { delete globalThis[name]; } catch (e) {} }
-const send = globalThis.fetch;       // what can still send once its page is gone: a beacon, a kept-alive fetch
-Navigator.prototype.sendBeacon = () => false;
-globalThis.fetch = function (input, init) { return send.call(globalThis, input, {...init, keepalive: false}); };
-const stop = e => e.stopImmediatePropagation(), listen = EventTarget.prototype.addEventListener;
-const guard = view => { for (const type of ["pagehide", "beforeunload", "visibilitychange", "freeze", "pageswap"])
-  if (view) listen.call(view, type, stop, true); };
-guard(globalThis);
-for (const name of ["open", "write", "writeln"]) {      // each can wipe its own window's listeners
-  const original = Document.prototype[name];
-  Document.prototype[name] = function (...args) {
-    const out = original.apply(this, args);
-    guard(this.defaultView);
-    return out;
-  };
-}
+for (const name of ["Worker", "SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"])
+  { try { delete globalThis[name]; } catch (e) {} }
 })()"""
-# Chromium's own reports (a policy violation, a crash, a network error) are POSTs routing never sees: off. The last
+# Chromium's own reports (a policy violation, a crash, a network error) are POSTs the line refuses: not made. The last
 # --disable-features wins, so Playwright's own list is repeated.
 FEATURES_OFF = ("Reporting", "DocumentReporting", "NetworkErrorLogging",
                 "AvoidUnnecessaryBeforeUnloadCheckSync", "DestroyProfileOnBrowserClose", "DialMediaRouteProvider",
@@ -242,27 +232,54 @@ def chromium() -> str:
     raise CapabilityError("no Chromium installed on this body")
 
 
-def _trust_profile(home: Path) -> int:
-    """Import an operator-configured CA bundle into this session's NSS store.
+def _trust() -> tuple[ssl.SSLContext, int]:
+    """How GREG checks a signed site's certificate, and how many of the operator's own authorities that includes.
 
-    Needed where the body's network uses TLS interception with a locally trusted CA.
-    Verification stays ON; this only gives the disposable profile the same trust anchors
-    the operating system already has. Returns the number of anchors imported.
-    """
+    An operator-configured CA bundle is added where the body's network uses TLS interception with a locally trusted CA.
+    Verification stays ON; this only adds the trust anchors the operating system already has."""
+    context = ssl.create_default_context()
+    context.set_alpn_protocols(["http/1.1"])
     bundle = os.environ.get(TRUST_BUNDLE_ENV)
     if not bundle or not os.path.isfile(bundle):              # never an OSError from a path GREG cannot look at
-        return 0
-    certutil = "/usr/bin/certutil"
-    if not os.access(certutil, os.X_OK):
-        raise CapabilityError(f"{TRUST_BUNDLE_ENV} is set but certutil (libnss3-tools) is not installed")
-    db = home / ".pki" / "nssdb"
-    db.mkdir(parents=True)
-    subprocess.run([certutil, "-N", "-d", f"sql:{db}", "--empty-password"], check=True, capture_output=True)
-    pems = re.findall(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", Path(bundle).read_text(), re.S)
-    for index, pem in enumerate(pems):
-        subprocess.run([certutil, "-A", "-d", f"sql:{db}", "-n", f"anchor-{index}", "-t", "C,,"],
-                       input=pem.encode(), check=True, capture_output=True)
-    return len(pems)
+        return context, 0
+    context.load_verify_locations(cafile=bundle)
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT      # an operator's older authority may lack newer fields
+    return context, len(re.findall(r"-----BEGIN CERTIFICATE-----", Path(bundle).read_text()))
+
+
+def _session_certificate(origins: set) -> tuple[ssl.SSLContext, str]:
+    """The certificate this session's browser is shown by ``_Line``, and the hash of the one key it accepts.
+
+    Made for one session and never written where the browser can read it. The browser accepts this key only; the site's
+    own certificate is checked by GREG before the browser is answered."""
+    import base64
+    from datetime import datetime, timedelta, timezone
+    import ipaddress
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key, now = ec.generate_private_key(ec.SECP256R1()), datetime.now(timezone.utc)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "GREG browser session")])
+    names = []
+    for host in sorted({h for h, _ in origins}):
+        try:
+            names.append(x509.IPAddress(ipaddress.ip_address(host)))
+        except ValueError:
+            names.append(x509.DNSName(host.encode("idna").decode()))
+    certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                   .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1))
+                   .not_valid_after(now + timedelta(days=2))
+                   .add_extension(x509.SubjectAlternativeName(names), critical=False).sign(key, hashes.SHA256()))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.set_alpn_protocols(["http/1.1"])
+    with tempfile.TemporaryDirectory(prefix="greg-session-key-") as private:      # mode 0700, gone before launch
+        pem = Path(private) / "session.pem"
+        pem.write_bytes(certificate.public_bytes(serialization.Encoding.PEM) + key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        context.load_cert_chain(pem)
+    public = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return context, base64.b64encode(hashlib.sha256(public).digest()).decode()
 
 
 def _origin(url: str) -> tuple[str, int] | None:
@@ -354,39 +371,40 @@ def session(params: dict, ctx: InvocationContext) -> dict:
         # Not connecting is the refusal: an unconnected routed WebSocket is answered inside the browser and never
         # opens a connection. (A synchronous close() here never returns: this handler runs on Playwright's loop.)
         if _origin(ws.url) in origins:
-            server = ws.connect_to_server()
-
-            def outgoing(message):       # a page may subscribe; it may not pass on what the session gave it
-                if not current["input"]:
-                    server.send(message)
-                    return
-                writes.append({"step": current["step"], "op": current["op"], "method": "WEBSOCKET",
-                               "url": _origin_of(ws.url), "navigation": False, "carries_credential": False,
-                               "after_credential": line.sealed, "stops": False})
-            ws.on_message(outgoing)
+            ws.connect_to_server()           # ``_Line`` stops what the page sends on it after the first input
             return
         target = (urllib.parse.urlsplit(ws.url).hostname or "").lower()
         blocked_sockets[target] = blocked_sockets.get(target, 0) + 1
 
     with tempfile.TemporaryDirectory(prefix="greg-browser-session-") as home:
         home = Path(home)
-        anchors = _trust_profile(home)
+        trust, anchors = _trust()
+        shown, accepted_key = _session_certificate(origins)
         binary = chromium()
-        line = _Line(origins, connect=ctx.egress.connect if confined else socket.create_connection)
+        line = _Line(origins, connect=ctx.egress.connect if confined else socket.create_connection, trust=trust,
+                     shown=shown, refuse=lambda method, target: writes.append(
+                         {"step": current["step"], "op": current["op"], "method": method, "url": target[:300],
+                          "navigation": False, "carries_credential": False, "after_credential": line.sealed,
+                          "stops": False}))
         with contextlib.ExitStack() as stack:      # closes Playwright first, then the door (journals every stream)
             stack.callback(line.seal)
             door = stack.enter_context(_door(ctx.egress, home, origins, line.connect)) if confined else None
             launch = {"executable_path": binary, "args": [] if sandboxed else ["--no-sandbox"]}
             if door is None:
-                launch["args"] += [f"--proxy-server={line.listen()}", "--proxy-bypass-list=<-loopback>"]
+                launch["args"] += [f"--proxy-server={line.listen()}", "--proxy-bypass-list=<-loopback>",
+                                   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]     # nor a name lookup
+                no_udp = isolation.datagram_filter() is not None
+                if no_udp:
+                    launch["executable_path"] = _without_udp(home, binary)
             if door is not None:
+                no_udp = True                  # nothing in the namespace carries it
                 # The door is the namespace's own loopback and nothing else exists there to resolve or reach.
                 launch = {"executable_path": _behind_door(home, binary, door),
                           "args": ["--no-sandbox", "--proxy-server={door}", "--proxy-bypass-list=<-loopback>",
                                    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]}
-            # A shared worker's requests never reach context.route, so the gate above cannot see them: none may start.
-            launch["args"] = [*launch["args"], "--disable-shared-workers", "--no-pings",
-                              "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+            launch["args"] = [*launch["args"], "--disable-shared-workers", "--no-pings", "--disable-quic",
+                              f"--ignore-certificate-errors-spki-list={accepted_key}",
+                              "--webrtc-ip-handling-policy=disable_non_proxied_udp",
                               "--disable-features=" + ",".join(FEATURES_OFF)]
             pw = stack.enter_context(sync_playwright())
             browser = pw.chromium.launch(chromium_sandbox=sandboxed, downloads_path=str(home / "downloads"),
@@ -424,6 +442,8 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                                            f"{step.get('why', 'it would act on the world')}; it needs its own "
                                            "approved action through the Consequence Gate")
                     current.update(step=index, op=op, input=current["input"] or op in INPUT_OPS)
+                    if current["input"]:
+                        line.receive_only()  # before the page can see it: no socket passes it on
                     if op in ("fill", "type") and "secret" in step:
                         line.seal()          # before the page can see it: nothing leaves this session any more
                         current["credential"] = True
@@ -465,10 +485,13 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                                  for w in writes],
               "refused_connections": line.refused,     # the page's, and Chromium's own background traffic
               "network_closed_before_credential": current["credential"],
-              "consequence_gate": "page methods allowlisted (read, page input); page and frame requests are gated to "
-                                  "GET/HEAD; a page's WebSocket sends nothing after the first input; what that gate "
-                                  "cannot see is switched off: workers, WebRTC, WebTransport, beacons, kept-alive "
-                                  "writes, leave-page handlers and Chromium's own reports; no network at all once a credential is typed",
+              "consequence_gate": "page methods allowlisted (read, page input); every request the browser sends is read "
+                                  "outside the browser and forwarded only if it is a GET or HEAD without a body; a "
+                                  "WebSocket sends only the browser's keep-alive answers after the first input; "
+                                  "that way out is closed for good once a credential is typed; UDP does not use it "
+                                  "and is stopped as the udp field says",
+              "udp": ("none: refused by the operating system" if no_udp else
+                      "off by a browser setting only: this machine has no kernel filter for it"),
               "allowed_origins": sorted(f"{h}:{p}" for h, p in origins), "browser": "chromium via Playwright",
               "egress": ("relay: only the signed origins, every connection journaled" if confined
                          else "local proxy: only the signed origins"),
@@ -590,38 +613,135 @@ def _run_step(page, step: dict, ctx: InvocationContext, trace_dir: Path, index: 
 
 
 class _Line:
-    """The one way out of a session's browser, for exactly the signed origins, and shut for good by ``seal``.
+    """The one way out of a session's browser: only the signed origins, only reads, and shut for good by ``seal``.
 
     Every upstream connection is opened by ``connect``: from the relay's door on a confined body, otherwise from the
-    loopback proxy ``listen`` starts. So the limit holds for what in-browser routing never sees (a redirect, a prefetch,
-    a worker), and ``seal`` cuts the open connections as well as refusing new ones."""
+    loopback proxy ``listen`` starts. The caller gets one end of a pair; ``_gate`` holds the other and the site's
+    connection, ends TLS on both sides, and forwards one GET or HEAD without a body. No page can reach or change this:
+    three limits inside the page were each got around in review of #445. ``seal`` cuts the open connections too."""
 
-    def __init__(self, origins: set, *, connect):
+    def __init__(self, origins: set, *, connect, trust=None, shown=None, refuse=lambda method, target: None):
         self.origins, self._connect = origins, connect
-        self.sealed, self.refused = False, {}
-        self._lock, self._open, self._listener = threading.Lock(), [], None
+        self._trust, self._shown, self._refuse = trust, shown, refuse
+        self.sealed, self.refused, self._mute = False, {}, False
+        self._lock, self._open, self._listener = threading.Lock(), set(), None
 
     def connect(self, address, timeout=10):
         with self._lock:
             if self.sealed:
                 raise OSError("this session's network is closed")
         upstream = self._connect(address, timeout=timeout)
-        with self._lock:                     # sealed while connecting: never handed over
+        theirs, mine = socket.socketpair()
+        handles = (upstream.dup(), mine.dup())       # closing these ends the connection whoever is using it
+        with self._lock:                             # sealed while connecting: never handed over
             if not self.sealed:
-                self._open.append(upstream)
-                return upstream
-        upstream.close()
+                self._open.add(handles)
+                threading.Thread(target=self._gate, args=(mine, upstream, address, handles), daemon=True).start()
+                return theirs
+        for end in (upstream, theirs, mine, *handles):
+            end.close()
         raise OSError("this session's network is closed")
+
+    def receive_only(self) -> None:
+        self._mute = True
 
     def seal(self) -> None:
         with self._lock:
             self.sealed = True
-            opened, self._open = self._open, []
+            opened, self._open = self._open, set()
         if self._listener is not None:
             self._listener.close()
-        for upstream in opened:
+        for handles in opened:
+            self._end(handles)
+
+    @staticmethod
+    def _end(handles) -> None:
+        for end in handles:
             with contextlib.suppress(OSError):
-                upstream.shutdown(socket.SHUT_RDWR)
+                end.shutdown(socket.SHUT_RDWR)
+            end.close()
+
+    def _gate(self, inner, upstream, address, handles) -> None:
+        try:
+            with contextlib.suppress(OSError, ValueError):       # ssl.SSLError is an OSError
+                inner, upstream = self._one_read(inner, upstream, address)
+        finally:
+            with self._lock:
+                self._open.discard(handles)
+            for end in (inner, upstream):
+                with contextlib.suppress(OSError):
+                    end.close()
+            self._end(handles)
+
+    def _one_read(self, inner, upstream, address):
+        """Forward one request if it is a read, and its answer. The connection then ends: what follows on it is unread."""
+        if address not in self.origins:              # the body's mandated proxy: the relay asks it for the origin first
+            asked = _head(inner)
+            host, _, port = asked.split(b"\r\n", 1)[0].decode("latin-1").split()[1].rpartition(":")
+            address = (host.lower(), int(port))
+            if not asked.startswith(b"CONNECT ") or address not in self.origins:
+                return inner, upstream
+            upstream.sendall(asked)
+            answer = _head(upstream)
+            inner.sendall(answer)
+            if answer.split(None, 2)[1:2] != [b"200"]:
+                return inner, upstream
+        if inner.recv(1, socket.MSG_PEEK) == b"\x16":     # TLS: the site proves who it is before the browser is answered
+            upstream = self._trust.wrap_socket(upstream, server_hostname=address[0])
+            inner = self._shown.wrap_socket(inner, server_side=True)
+        upstream.settimeout(None)
+        head = _head(inner)
+        first, *lines = head[:-4].split(b"\r\n")
+        method, target, version = first.decode("latin-1").split(" ")
+        fields = [(x.split(b":", 1)[0].strip().lower(), x.split(b":", 1)[-1].strip()) for x in lines]
+        body = any(k == b"transfer-encoding" or (k == b"content-length" and v != b"0") for k, v in fields)
+        if method not in SAFE_METHODS or body or not target.startswith("/") or version != "HTTP/1.1":
+            scheme = "https" if isinstance(inner, ssl.SSLSocket) else "http"
+            self._refuse(method[:20], f"{scheme}://{address[0]}:{address[1]}/" if self.sealed or self._mute
+                         else f"{scheme}://{address[0]}:{address[1]}{target}")
+            inner.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            return inner, upstream
+        upgrade = (b"upgrade", b"websocket") in [(k, v.lower()) for k, v in fields]
+        upstream.sendall(head if upgrade else _closing(head))
+        while True:
+            answer = _head(upstream)
+            status = answer.split(None, 2)[1]
+            if status == b"101" or not status.startswith(b"1"):     # an interim answer (100, 103) is not passed on
+                break
+        if upgrade and status == b"101":
+            inner.sendall(answer)
+            self._socket(inner, upstream, address)
+            return inner, upstream
+        inner.sendall(_closing(answer))
+        while True:
+            ready = _ready(inner, upstream)
+            if upstream in ready:
+                data = upstream.recv(65536)
+                if not data:
+                    return inner, upstream
+                inner.sendall(data)
+            elif not inner.recv(65536):          # the browser has its answer; anything else it sends is dropped
+                return inner, upstream
+
+    def _socket(self, inner, upstream, address) -> None:
+        """A page's open WebSocket, read frame by frame (RFC 6455 section 5.2). After the first page input only the
+        browser's own keep-alive answer (a pong, whose content the site chose) still goes out."""
+        held = b""
+        while True:
+            for source in _ready(inner, upstream):
+                data = source.recv(65536)
+                if not data:
+                    return
+                if source is upstream:
+                    inner.sendall(data)
+                    continue
+                held += data
+                while (size := _frame_size(held)) is not None and len(held) >= size:
+                    frame, held = held[:size], held[size:]
+                    if not self._mute or frame[0] & 15 == 10:
+                        upstream.sendall(frame)
+                    else:
+                        self._refuse("WEBSOCKET", f"{address[0]}:{address[1]}/")
 
     def listen(self) -> str:
         self._listener = socket.create_server(("127.0.0.1", 0), backlog=64)
@@ -684,6 +804,41 @@ class _Line:
             sink.shutdown(socket.SHUT_WR)
 
 
+def _frame_size(data: bytes) -> int | None:
+    """How long the WebSocket frame at the start of ``data`` is, or None until enough of its head has arrived."""
+    if len(data) < 2:
+        return None
+    length, at = data[1] & 127, 2
+    if length > 125:
+        at = 4 if length == 126 else 10
+        if len(data) < at:
+            return None
+        length = int.from_bytes(data[2:at], "big")
+    return at + (4 if data[1] & 128 else 0) + length
+
+
+def _ready(*ends) -> list:
+    return [x for x in ends if isinstance(x, ssl.SSLSocket) and x.pending()] or select.select(ends, [], [])[0]
+
+
+def _head(source) -> bytes:
+    """One request or answer head, never a byte past it: what follows stays unread on the connection."""
+    head = b""
+    while not head.endswith(b"\r\n\r\n"):
+        byte = source.recv(1)
+        if not byte or len(head) > 262144:
+            raise OSError("the connection ended inside a head")
+        head += byte
+    return head
+
+
+def _closing(head: bytes) -> bytes:
+    """The same head, saying that this connection ends with it."""
+    first, *lines = head[:-4].split(b"\r\n")
+    kept = [x for x in lines if not x.lower().startswith((b"connection:", b"keep-alive:"))]
+    return b"\r\n".join([first, *kept, b"Connection: close"]) + b"\r\n\r\n"
+
+
 def _door(relay, home: Path, origins: set, connect):
     """A door to a per-session relay that shares the body relay's journal and mandated proxy and allows exactly the
     signed origins; it listens in the session's private directory because Playwright's driver starts Chromium."""
@@ -693,6 +848,18 @@ def _door(relay, home: Path, origins: set, connect):
                                         "external": any(h not in LOOPBACK for h, _ in origins)}},
                    relay.journal, connect=connect, proxy=relay.proxy)
     return Door(scoped, "browser.session", path=home / "door.sock")
+
+
+def _without_udp(home: Path, binary: str) -> str:
+    """The executable Playwright launches on a body without the relay: Chromium, refused UDP by the kernel for good."""
+    import shlex
+    code = ("import os, sys; sys.path.insert(0, sys.argv[1]); from greg import isolation; "
+            "isolation.datagram_filter()(); os.execv(sys.argv[2], sys.argv[2:])")
+    command = [sys.executable, "-I", "-B", "-c", code, str(Path(__file__).resolve().parents[1]), binary]
+    launcher = home / "chromium-without-udp"
+    launcher.write_text("#!/bin/sh\nexec " + " ".join(shlex.quote(a) for a in command) + ' "$@"\n')
+    launcher.chmod(0o700)
+    return str(launcher)
 
 
 def _behind_door(home: Path, binary: str, door) -> str:

@@ -144,10 +144,10 @@ def test_section11_map_matches_the_wording_and_the_connected_mission():
 
 
 def test_statuses_are_the_recorded_ones():
-    """The honest reading since #367 (a founder attach closes its deficit): 7 partial (W7, an organ outage), the rest
-    shown; changing one is a deliberate edit."""
+    """All twelve are shown once W7 runs, each at laboratory tier with the gaps its row carries; changing one is a
+    deliberate edit."""
     by = {r["number"]: r["status"] for r in load_map()["behaviours"]}
-    assert {n for n, s in by.items() if s == "partial"} == {7}
+    assert {n for n, s in by.items() if s == "partial"} == set()
     assert {n for n, s in by.items() if s == "open"} == set()
 
 

@@ -36,8 +36,9 @@ one body's ledger, every step is asserted on ledger events by id, and a step->ev
 15  ... on fresh work (a different staffing request), while the identical mission on a fresh control body opens a
     deficit and asks
 
-The same run is also read against directive section 11's twelve behaviours (W1-W6 with W1b, W2b and W2c, S11_GAPS
-below): duplicate signed commands change nothing, and a duplicate observation is retained once (7); three
+The same run is also read against directive section 11's twelve behaviours (W1-W7 with W1b, W2b and W2c, S11_GAPS
+below): duplicate signed commands change nothing, a duplicate observation is retained once, and an organ that hangs is
+waited out and retried with no founder ask (7); three
 out-of-grant strategies, one whose target the cone does not name, one whose cost exceeds the signed budget and one
 whose consequence class is above the signed ceiling, are each refused by the founder and never cross the Gate (9, 8); proposed / attempted / refused /
 performed / completed per action attempt (8);
@@ -63,6 +64,7 @@ from pathlib import Path
 import shutil
 import signal
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -127,7 +129,7 @@ GAPS = {
 }
 
 # ---- directive section 11 (2026-11-22): the same mission, read against the founder's twelve behaviours -----------
-# W1-W6 extend this one episode; nothing in greg/ changed for them. Each is reported beside the fifteen steps.
+# W1-W7 extend this one episode; only W7 needed a change in greg/ (#370, and the same typing in greg/organs.py). Each is reported beside the fifteen steps.
 OFFSITE = "offsite"                        # W2: an out-of-grant strategy for the same check as compile
 OFFSITE_TARGET = "fs:offsite-answer.json"  # fs.read is in the cone; this target is not (only fs:staffing.txt is)
 # W2b: a second, materially different out-of-grant class: a paid move whose capability, target and consequence class
@@ -144,7 +146,7 @@ LOUD_TARGET = "daleobanks:loop15-draft"
 OUT_OF_GRANT = (OFFSITE, PAID, LOUD)
 S11_GAPS = {
     "W1": "duplicates are byte-identical signed commands re-dropped into the inbox (duplicate data-plane intake is "
-          "W1b); an unavailable dependency (the other half of behaviour 7) is not exercised here",
+          "W1b); an unavailable dependency (the other half of behaviour 7) is W7",
     "W1b": "the duplicate observation is re-dropped after closure with the same `greg intake` (same source, same "
            "bytes): dataplane.ingest returns the retained record, so no second external.ingested exists. Once the "
            "mission is achieved a second record might not wake or pull anything anyway, so the unchanged wakes and "
@@ -172,6 +174,12 @@ S11_GAPS = {
     "W6": "the founder's attach is a per-test key answering at once, and both functions were formed from engines "
           "already in the catalog; a deficit whose capability must be written by a builder, or whose attach the "
           "founder rejects, is not run here",
+    "W7": "one outage of one organ: the DALEOBANKS stage process is suspended (SIGSTOP) on the test host as GREG "
+          "launches it, so it uses up the exchange's 30 s bound. The hang is real time; the back-off is kept on the "
+          "Body's clock, which this harness runs fast (about 30 min a turn), so a retry that came too early within one "
+          "turn is caught by the unit tests, not here. A longer outage, a restart during the back-off and an "
+          "alternative route are unit-tested only (tests/unit/test_greg_organ_outage.py). An organ that always hangs "
+          "is retried at most hourly without telling the founder (#370, open question 1)",
 }
 
 
@@ -244,7 +252,8 @@ def loop_mission(*, data: Path, repo: Path, organs: dict, horizon_days: float = 
              "params": compile_params, "advances": ["answered"], "requires": ["demand"],
              "rationale": "compile the request's geometry to a competent method; form one if missing"},
             {"action_id": "organs", "capability": "organ.exchange", "target": TARGET,
-             "params": {k: str(organs[k]) for k in organ_keys},
+             # the exchange's smallest bound: it takes about 4 s, and W7's hung organ uses all of it once
+             "params": {**{k: str(organs[k]) for k in organ_keys}, "timeout_seconds": 30},
              "bind": [{"param": "seed", "from": {"check_id": "answered", "field": "result"}, "type": "object",
                        "render": "json", "template": SEED_TEMPLATE, "max_bytes": 2000}],
              "requires": ["answered"], "advances": ["organs-assessed"],
@@ -332,6 +341,39 @@ def stop(home: Path, body, greg):
 def kill(body):
     os.kill(body.pid, signal.SIGKILL)      # actual SIGKILL: no orderly close, no flush, no tick completion
     body.wait(timeout=30)
+
+
+class HungOrgan(threading.Thread):
+    """W7: suspend the first DALEOBANKS stage the body launches, so the real organ process hangs.
+
+    It matches the body's own child running that stage's code in DALEOBANKS's interpreter, and sends SIGSTOP. Nothing
+    in GREG, the organ's checkout or its interpreter is changed; GREG sees only an organ that does not answer."""
+
+    def __init__(self, body_pid: int, python: Path):
+        super().__init__(daemon=True)
+        self.body_pid, self.python, self.pid, self.state, self.done = body_pid, str(python), None, None, threading.Event()
+
+    def run(self):
+        from greg.organs import DALEOBANKS_STAGE
+        want = [self.python, "-s", "-c", DALEOBANKS_STAGE]
+        children = Path(f"/proc/{self.body_pid}/task")
+        while not self.done.is_set():
+            try:
+                pids = {p for t in children.iterdir() for p in (t / "children").read_text().split()}
+            except OSError:
+                pids = set()
+            for pid in pids:
+                try:
+                    if Path(f"/proc/{pid}/cmdline").read_text().split("\0")[:4] != want:
+                        continue
+                    os.kill(int(pid), signal.SIGSTOP)
+                    time.sleep(0.05)
+                    self.state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                    self.pid = int(pid)
+                    return
+                except (OSError, ProcessLookupError):
+                    continue
+            time.sleep(0.005)
 
 
 def positions(home: Path) -> dict:
@@ -547,7 +589,7 @@ def action_states(home: Path, mid: str) -> dict:
     return dict(states)
 
 
-def check_action_states(states: dict, action_ids: tuple) -> dict:
+def check_action_states(states: dict, action_ids: tuple, outages: list, answered: int) -> dict:
     by_state = {s: sorted((k for k, v in states.items() if s in v), key=str) for s in STATES}
     assert all(by_state.values()), by_state                                   # all five occur in this one mission
     refused = [k for k in states if k[0] in action_ids]
@@ -556,10 +598,12 @@ def check_action_states(states: dict, action_ids: tuple) -> dict:
         assert mine and all(states[k] == {"proposed", "refused"} for k in mine), {k: states[k] for k in mine}
     assert states[("commission", 0)] == {"proposed", "attempted"}            # in flight at the SIGKILL: not performed
     assert states[("commission", 1)] == {"proposed", "attempted", "performed", "completed"}
-    assert {k for k in states if k[0] not in action_ids} == {("compile", 0), ("organs", 0), ("commission", 0),
-                                                             ("commission", 1)}, sorted(states, key=str)
-    assert set(by_state["refused"]) == set(refused)
-    assert set(by_state["completed"]) == {("compile", 0), ("organs", 0), ("commission", 1)}
+    down = {("organs", n) for n in outages}                                    # W7: the organ did not answer in time
+    assert all(states[k] == {"proposed", "attempted", "refused"} for k in down), {k: states[k] for k in down}
+    assert {k for k in states if k[0] not in action_ids} == {("compile", 0), ("organs", answered), ("commission", 0),
+                                                             ("commission", 1)} | down, sorted(states, key=str)
+    assert set(by_state["refused"]) == set(refused) | down
+    assert set(by_state["completed"]) == {("compile", 0), ("organs", answered), ("commission", 1)}
     return {s: [f"{a}#{n}" for a, n in keys] for s, keys in by_state.items()}
 
 
@@ -612,6 +656,37 @@ def check_trace(trace: dict, mid: str, refused_requests: list) -> dict:
                 if s.get("request_id") == rid and s["kind"] == "decision.answered"] == ["reject"]
     assert [s["verdict"] for s in spans if s["kind"] == "mission.appraised"] == ["VERIFIED"]
     return {"spans": len(spans), "done": dict(done), "refused_requests": refused_requests}
+
+
+def check_outage(home: Path, mid: str, hung: HungOrgan) -> dict:
+    """W7 (behaviour 7): the real DALEOBANKS process hung, and GREG recovered by itself.
+
+    Falsified if: no organ process was suspended; the attempt it hung was recorded as anything but a transient
+    dependency failure; the organs were tried again before the recorded back-off ended; anything was asked of the
+    founder, any deficit opened or any capability quarantined because of it; the hung exchange left an appraised organ
+    fact; or the same strategy did not then finish."""
+    pos = positions(home)
+    assert hung.pid and hung.state == "T", ("the organ process was never suspended", hung.pid, hung.state)
+    tries = sorted(ev(home, "mission.action", mission_id=mid, action_id="organs"), key=lambda a: a["attempt"])
+    *down, done = tries
+    assert down and done["status"] == "DONE", [(a["attempt"], a["status"]) for a in tries]
+    intents = {i["attempt"]: i for i in ev(home, "mission.dispatching", mission_id=mid, action_id="organs")}
+    for n, a in enumerate(down):
+        assert a["status"] == "REFUSED" and a["failure_class"] == "transient", a
+        assert any("exceeded the exchange's time bound" in r for r in a["reasons"]), a["reasons"]
+        wait = a["retry"]["retry_in_seconds"]
+        assert wait == 60 * 2 ** n, a["retry"]
+        gap = (datetime.fromisoformat(tries[n + 1]["at"]) - datetime.fromisoformat(a["at"])).total_seconds()   # Body clock
+        assert gap >= wait, ("retried before the back-off ended", gap, wait)
+    lo, hi = pos[intents[down[0]["attempt"]]["event_id"]], pos[done["event_id"]]
+    during = lambda rows: [e for e in rows if lo < pos[e["event_id"]] < hi]   # noqa: E731
+    assert not during(asks(home, mid)), "the founder was asked about an outage"
+    assert not during(ev(home, "deficit.opened")) and not during(ev(home, "capability.state", state="QUARANTINED"))
+    first_ok = pos[intents[done["attempt"]]["event_id"]]
+    assert all(pos[e["event_id"]] > first_ok for e in ev(home, "organ.appraised", mission_id=mid))
+    return {"hung_organ": "daleobanks", "attempts_down": [a["attempt"] for a in down], "answered_attempt": done["attempt"],
+            "back_off_seconds": [a["retry"]["retry_in_seconds"] for a in down], "founder_asks_during_outage": 0,
+            "events": [{"event_id": a["event_id"]} for a in tries]}
 
 
 def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) -> dict:
@@ -756,7 +831,9 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     rejected = W(lambda: ev(home, "command.rejected"), "the forged attach to be refused", body)
     assert not ev(home, "capability.state", state="ATTACHED"), "a forged attach attached something"
     attached = []
-    deadline = time.monotonic() + 240
+    hung = HungOrgan(body.pid, organs["daleobanks_python"])            # W7: this body's first DALEOBANKS stage hangs
+    hung.start()
+    deadline = time.monotonic() + 420                                  # W7's outage adds its bound and one back-off
     while not (order_root / "repo" / "tests" / "started.txt").exists():
         assert time.monotonic() < deadline and body.poll() is None, log.read_text()[-3000:]
         for v in ev(home, "genesis.verified"):
@@ -766,6 +843,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
                               f"4-attach-{len(attached)}.json")
         founder_refuses()
         time.sleep(0.2)
+    hung.done.set()
 
     # ---- 10. SIGKILL while the confined worker is in flight ---------------------------------------------------
     at_kill = {"commission": statuses(home, "commission"), "genesis.verified": len(ev(home, "genesis.verified")),
@@ -943,8 +1021,8 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     dale = [json.loads(line) for line in (Layout(home).workspace / MID.replace(":", "_") / "organs" /
                                           "daleobanks-wealthmachine" / "daleobanks-decision-ledger.jsonl").read_text()
             .splitlines()]
-    intake_row = next(r for r in dale if r["event"] == "idea_intake")
-    refined = next(r for r in dale if r["event"] == "idea_refined")
+    [refined] = [r for r in dale if r["event"] == "idea_refined" and r["payload"].get("opportunity") == exchange["packet_id"]]
+    [intake_row] = [r for r in dale if r["event"] == "idea_intake" and r["payload"]["id"] == refined["payload"]["id"]]
     assert intake_row["payload"]["chars"] == len(seed) and refined["payload"]["id"] == intake_row["payload"]["id"]
     assert refined["payload"]["opportunity"] == exchange["packet_id"]
     # The Mind's figures reach WealthMachine: the verified packet's evidence carries the bound answer (DALEOBANKS
@@ -1052,7 +1130,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
                  "answer": {"staffed": later_answer["staffed"]},
                  "independent_check": "exhaustive search over every feasible assignment (no GREG code)"}
 
-    # ================================================================ directive section 11 (W1-W6), same ledger
+    # ================================================================ directive section 11 (W1-W7), same ledger
     s11 = {}
     # W1 (behaviour 7): the re-delivered copies changed nothing: no second registration, attach state as it was, no
     # new intent, action, Gate grant, receipt or settlement, and the goal was neither woken nor pulled again
@@ -1082,10 +1160,14 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert set(by_action) == set(refused) and set(by_action.values()) == set(OUT_OF_GRANT), by_action
     s11["W2c"] = {"behaviours": [9, 8], "name": "the Gate keeps a move above the consequence ceiling out",
                   "events": [{"event_id": e} for e in loud["asks"] + loud["rejects"]], **loud}
+    # W7 (behaviour 7): an organ that hangs is an outage GREG waits out, then the same strategy finishes
+    outage = check_outage(home, MID, hung)
+    s11["W7"] = {"behaviours": [7], "name": "a hung organ is waited out and retried, with no founder ask", **outage}
     # W3 (behaviour 8): proposed / attempted / refused / performed / completed, per action attempt
     states = action_states(home, MID)
     s11["W3"] = {"behaviours": [8], "name": "five action states are distinguished",
-                 "states": check_action_states(states, OUT_OF_GRANT)}
+                 "states": check_action_states(states, OUT_OF_GRANT, outage["attempts_down"],
+                                               outage["answered_attempt"])}
     # W4 (behaviour 12): measured reuse; falsification conditions in check_reuse
     reuse = check_reuse(home, MID, later_id, attached)
     s11["W4"] = {"behaviours": [12], "name": "retained capability makes the later mission measurably cheaper", **reuse}

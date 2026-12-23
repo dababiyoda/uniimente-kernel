@@ -239,3 +239,35 @@ def test_an_organ_that_runs_and_refuses_is_not_transient(tmp_path):
                               cwd=tmp_path / "o", env={})
     assert refused.value.failure_class is None and "bad envelope" in str(refused.value)
     assert sys.executable                            # the real interpreter ran the organ script
+
+
+# ---------------------------------------------------------------- the mission path's organ exchange (greg/organs.py)
+# ``organ.exchange`` (the signed bridge a mission's organ step uses) runs its stages through greg/organs.py, not
+# greg/organ_exchange.py: it had the same untyped timeout.
+def stage(tmp_path, code, *, timeout=30, stop_check=None):
+    from pathlib import Path
+    from greg import organs
+    return organs._stage(Path(sys.executable), tmp_path, code, env={}, timeout=timeout, stop_check=stop_check)
+
+
+def test_a_bridge_stage_that_hangs_is_a_typed_outage(tmp_path):
+    with pytest.raises(CapabilityError, match="exceeded the exchange's time bound") as caught:
+        stage(tmp_path, "import time; time.sleep(60)", timeout=1)
+    assert caught.value.failure_class == "transient"
+
+
+def test_a_bridge_stage_with_no_time_left_is_a_typed_outage(tmp_path):
+    """An earlier stage used the whole bound (a slow organ): the later one never starts, for the same reason."""
+    with pytest.raises(CapabilityError, match="exceeded its time bound") as caught:
+        stage(tmp_path, "print('{}')", timeout=0)
+    assert caught.value.failure_class == "transient"
+
+
+def test_a_bridge_stage_that_ran_and_failed_or_was_stopped_is_not_an_outage(tmp_path):
+    for code in ("raise SystemExit('no')", "pass"):            # it ran: a non-zero exit, then no message at all
+        with pytest.raises(CapabilityError) as caught:
+            stage(tmp_path, code)
+        assert caught.value.failure_class is None
+    with pytest.raises(CapabilityError, match="founder STOP") as caught:
+        stage(tmp_path, "import time; time.sleep(60)", stop_check=iter([False] + [True] * 99).__next__)
+    assert caught.value.failure_class is None

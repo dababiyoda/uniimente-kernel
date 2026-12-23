@@ -4,6 +4,8 @@
 
 Each part of the rule, removed in a scratch copy, must make tests/unit/test_greg_organ_outage.py FAIL:
 - greg/organ_exchange.py types an organ timeout and an organ that cannot start as ``transient``;
+- greg/organs.py, the signed bridge a mission's organ step uses, types a stage that runs out of time the same way, and
+  never types a founder STOP as one;
 - greg/missions.py records the type on the action, keeps a transiently refused strategy out of ``m.failed``, waits
   out its back-off (no hammering), grows and caps the back-off, and waits instead of asking NO_STRATEGY;
 - greg/routing.py does not count an outage against the capability's track record.
@@ -15,6 +17,7 @@ from mutation_harness import run  # scripts/ci/mutation_harness.py: the shared l
 
 ROOT = Path(__file__).resolve().parents[2]
 ORGAN, MISSIONS, ROUTING = "greg/organ_exchange.py", "greg/missions.py", "greg/routing.py"
+BRIDGE = "greg/organs.py"
 TESTS = "tests/unit/test_greg_organ_outage.py"
 MUTANTS = [
     (ORGAN, "an organ timeout is an untyped refusal: the strategy fails for good",
@@ -22,6 +25,14 @@ MUTANTS = [
      'timed out after {ORGAN_TIMEOUT_SECONDS}s")'),
     (ORGAN, "an organ that cannot start escapes as an OSError, not a typed outage",
      "        except OSError as exc:\n", "        except ZeroDivisionError as exc:\n"),
+    (BRIDGE, "a hung bridge stage is an untyped refusal: the strategy fails for good",
+     "exceeded the exchange's time bound\",\n                              failure_class=\"transient\") from None",
+     "exceeded the exchange's time bound\") from None"),
+    (BRIDGE, "a stage left with no time is an untyped refusal",
+     'exceeded its time bound", failure_class="transient")', 'exceeded its time bound")'),
+    (BRIDGE, "a founder STOP reads as an outage and would be retried",
+     "process group was killed\") \\\n            from None",
+     "process group was killed\", failure_class=\"transient\") \\\n            from None"),
     (MISSIONS, "the action record drops the failure type: the fold cannot tell an outage from a refusal",
      '            record["failure_class"] = outcome.failure_class\n', ""),
     (MISSIONS, "a transient refusal fails the strategy like any other",

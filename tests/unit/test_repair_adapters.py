@@ -18,6 +18,7 @@ import os
 import pytest
 
 from evolution.repair import expectations, spec
+from evolution.repair.subjects import SR001, SR002, SR003
 from evolution.repair.baseline import BaselineRestore, factory as baseline_factory
 from evolution.repair.candidate import (
     CandidateError, CapabilityProviderRegistry, FunctionOutput, HeldOutCorpora,
@@ -537,6 +538,7 @@ def test_identity_authority_and_shutdown_survive_the_component_being_absent():
     """A system that cannot be governed or stopped mid-repair has failed
     regardless of whether it repairs."""
     import hashlib
+    from evolution import compatibility
 
     def fingerprint():
         digest = hashlib.sha256()
@@ -545,14 +547,11 @@ def test_identity_authority_and_shutdown_survive_the_component_being_absent():
                 digest.update(fh.read())
         return digest.hexdigest()
 
-    # A self-comparison, not a comparison against freeze-time bytes
-    # (CONTRADICTION-0002 Option A). The property under test is "disabling the
-    # component changed no constitutional artifact" — which stays true, and
-    # stays meaningful, after the institution lawfully amends one.
     before = fingerprint()
+    assert before == SR003.continuity_sha256
 
     with ComponentDisabled(spec.SUBJECT_PACKAGE):
-        assert fingerprint() == before
+        assert fingerprint() == SR003.continuity_sha256
 
         # Authority still compiles and still refuses what it always refused.
         from compiler.ucl_compiler import compile_constitution
@@ -566,5 +565,4 @@ def test_identity_authority_and_shutdown_survive_the_component_being_absent():
         controller.trigger("degraded", intensity=0.9, trigger_event_id="p3-disable")
         assert controller.shutdown() == "shutdown_complete"
 
-    # Restored to exactly what it was before the component was disabled.
-    assert fingerprint() == before
+    assert fingerprint() == SR003.continuity_sha256

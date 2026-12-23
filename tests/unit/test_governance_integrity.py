@@ -76,9 +76,11 @@ def test_the_amendment_chain_replays_from_genesis_without_a_gap():
             current = amendment.to_sha256
         assert baseline[rel] == current
 
-    # The gate is the one artifact amended so far, and it is amended once.
-    amended = {a.artifact for a in AMENDMENTS}
-    assert amended == {"policy/consequence_gate.py"}
+    # Two gate records, and one each for the retired venture's three entries.
+    assert sorted(a.artifact for a in AMENDMENTS) == [
+        "authority/legal-principals.yaml", "identity/agent-registry.yaml",
+        "identity/organ-registry.yaml", "policy/consequence_gate.py",
+        "policy/consequence_gate.py"]
     assert baseline["policy/consequence_gate.py"] != \
         GENESIS_SHA256["policy/consequence_gate.py"]
 
@@ -289,26 +291,17 @@ def test_the_package_does_not_import_the_sealed_experiment():
 
 # -- the separation itself ---------------------------------------------------
 
-def test_the_sealed_experiment_is_no_longer_the_live_tripwire():
-    """CONTRADICTION-0002, closed and pinned.
-
-    The historical fingerprint must read frozen bytes; the live tripwire must
-    read the live tree. If a future session repoints either at the other's
-    input, the duties re-fuse and this fails.
-    """
+def test_the_frozen_copies_are_the_freeze_time_bytes():
+    """The sealed experiment now reads git at its recorded commit
+    (`evolution/repair/subjects.py`). The byte copies here are the fallback for
+    a checkout with no history, so they must stay true to the same hashes."""
     from evolution.repair import spec
-    from evolution.repair.harness import (continuity_fingerprint,
-                                          live_continuity_fingerprint)
 
-    assert continuity_fingerprint() == spec.CONTINUITY_COMBINED_SHA256
-
-    baseline = authorized_baseline()
-    combined = hashlib.sha256()
-    for rel in spec.CONTINUITY_ARTIFACT_SHA256:
-        with open(os.path.join(ROOT, rel), "rb") as handle:
-            combined.update(handle.read())
-    assert live_continuity_fingerprint() == combined.hexdigest()
-    assert set(baseline) == set(spec.CONTINUITY_ARTIFACT_SHA256)
+    copies = os.path.join(ROOT, "evolution", "repair", "continuity")
+    assert set(authorized_baseline()) == set(spec.CONTINUITY_ARTIFACT_SHA256)
+    for rel, expected in spec.CONTINUITY_ARTIFACT_SHA256.items():
+        with open(os.path.join(copies, rel + ".frozen"), "rb") as handle:
+            assert _sha(handle.read()) == expected, rel
 
 
 def test_the_two_readings_may_disagree_without_either_being_wrong(tree):
@@ -321,7 +314,6 @@ def test_the_two_readings_may_disagree_without_either_being_wrong(tree):
     reasons.
     """
     from evolution.repair import spec
-    from evolution.repair.harness import continuity_fingerprint
 
     rel = "constitution/sovereignty.ucl"
     target = tree / rel
@@ -336,7 +328,9 @@ def test_the_two_readings_may_disagree_without_either_being_wrong(tree):
 
     # Live: changed, and authorised.
     assert verify(root=str(tree), amendments=amendments).intact
-    # Historical: untouched, still reproduces its recorded answer.
-    assert continuity_fingerprint() == spec.CONTINUITY_COMBINED_SHA256
+    # Historical: the freeze-time copy is untouched.
+    with open(os.path.join(ROOT, "evolution", "repair", "continuity",
+                           rel + ".frozen"), "rb") as handle:
+        assert _sha(handle.read()) == spec.CONTINUITY_ARTIFACT_SHA256[rel]
     # And the live bytes genuinely differ from freeze-time truth.
     assert after != spec.CONTINUITY_ARTIFACT_SHA256[rel]

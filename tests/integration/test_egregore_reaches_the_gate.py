@@ -99,8 +99,15 @@ def test_standing_cognition_reaches_the_canonical_gate_and_is_receipted(wired):
     chosen = runtime.selected_candidate(cycle)
     assert chosen is not None
 
+    # Since SR-001 the Gate never mints a grant. The test stands in for policy
+    # and issues a bounded single-action grant for the exact bound proposal;
+    # cognition itself still carries no authority (asserted below).
+    grant = gate.grants.issue_single_action(
+        proposal=bind_for_gate(chosen, actor=actor, legal_principal="alfonso_lopez"),
+        policy_version="1.0.0")
     record = submit_through_gate(
         gate, chosen, actor=actor, legal_principal="alfonso_lopez",
+        standing_grant=grant,
         executor=lambda p: {"observed_outcome": chosen.expected_outcome,
                             "result_class": "positive"})
 

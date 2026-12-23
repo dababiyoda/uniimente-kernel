@@ -98,13 +98,15 @@ def test_a_manifest_is_discovery_only_and_is_not_identity_registration(directory
     """Two registers, neither a subset of the other. Both states are reported."""
     rec = directory.identity_reconciliation()
 
-    assert rec["identity_registered"] == 8
+    # ivio_nemt was removed from the identity registry on main per founder
+    # directive (venture-specific content); the register now holds 7.
+    assert rec["identity_registered"] == 7
     assert rec["manifests_published"] == 5
     assert len(rec["both"]) == 3
 
     # Registered but invisible to the linker.
     unmanifested = {e["name"] for e in rec["registered_without_manifest"]}
-    assert {"railscout", "ivio_nemt", "personal_command",
+    assert {"railscout", "personal_command",
             "adversarial_intelligence", "portfolio_governor"} == unmanifested
 
     # Visible to the linker but not constitutionally recognized.

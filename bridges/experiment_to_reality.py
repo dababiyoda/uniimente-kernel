@@ -130,7 +130,9 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
         target: str | None = None,
         approver=None,
         standing_grant: dict | None = None,
-        kill_check=None) -> ExperimentRun:
+        authorizer=None,
+        kill_check=None,
+        predicted_success_probability: float | None = None) -> ExperimentRun:
     """Traverse Bridge C once.
 
     `measure` is the caller's instrument: it runs inside the gate's executor
@@ -219,6 +221,15 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
                              experiment_id=compiled.experiment_id,
                              event_ids=tuple(events))
 
+    # The forecast may be preregistered in the spec or beside it. Two different
+    # numbers for one action means nobody preregistered anything.
+    in_spec = compiled.predicted_success_probability
+    if (in_spec is not None and predicted_success_probability is not None
+            and in_spec != predicted_success_probability):
+        raise ValueError("conflicting forecasts: the spec and the caller each "
+                         "preregistered a different success probability")
+    forecast = in_spec if in_spec is not None else predicted_success_probability
+
     # --- leg 4: the proposal, built from the narrowed authority --------------
     proposal = Proposal(
         actor=actor,
@@ -237,7 +248,7 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
         # on. Before 2026-08-24 this line did not exist, so no committing path
         # ever wrote a forecast and `predicted_versus_realized` gated on a
         # field nothing populated.
-        predicted_success_probability=compiled.predicted_success_probability,
+        predicted_success_probability=forecast,
         evidence_refs=[f"experiment:{compiled.experiment_id}"],
         estimated_cost_usd=granted,
         requested_capability=compiled.required_capabilities[0],
@@ -263,6 +274,15 @@ def run(spec: ExperimentSpec, *, gate, passports, actor: str,
                 "metrics": {compiled.metric: value},
                 "validation_status": "internally_observed"}
 
+    # Since SR-001 the Gate consumes grants and never mints one: a proposal with
+    # no pre-existing grant is refused. The grant binds this exact objective and
+    # target, which only exist once the proposal is built, so a caller cannot
+    # pre-issue it blind. `authorizer` is the caller's authority (policy, or the
+    # founder through it) seeing the finished proposal and returning a grant or
+    # None. This bridge never issues one itself — it holds no issuer, and the
+    # AST guard forbids it from reaching one.
+    if standing_grant is None and authorizer is not None:
+        standing_grant = authorizer(proposal)
     record = gate.run(proposal, executor=_executor, approver=approver,
                       standing_grant=standing_grant)
 

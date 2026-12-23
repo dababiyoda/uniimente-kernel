@@ -262,13 +262,13 @@ def extract(ledger, action_id: str, *, passports, version: str = "1.0.0",
 #: exposure_ceiling_usd under the signature, and this bridge reads them when
 #: present. The gap is rewritten rather than closed because no v2 witness has
 #: been written yet — a contract nothing emits changes no reading.
+#: AMENDED 2026-12-15: the gate emits v2 (SR-003 subject binding), so new
+#: extractions use the exercised envelope. The residue is historical only.
 GAP_BRIDGE_G_001 = (
-    "Witness contract v2 records consequence_class and exposure_ceiling_usd, "
-    "and extract() prefers them. But policy/consequence_gate.py is a sealed "
-    "continuity artifact and still calls the v1 constructor, so every witness "
-    "in the ledger is v1 and every extraction falls back to the acting "
-    "identity's standing passport ceiling — an OVER-ESTIMATE, reported as "
-    "authority_source='actor_passport'. Adoption is blocked on "
-    "CONTRADICTION-0002; see "
-    "docs/deliberations/CONTRADICTION-0002-continuity-baseline.md."
+    "RESIDUAL (historical records only). The gate now emits witness v2 and "
+    "extract() uses the exercised consequence_class and exposure_ceiling_usd "
+    "(authority_source='witness'). Every witness written before the SR-003 "
+    "gate change is v1 and still falls back to the acting identity's standing "
+    "passport ceiling — an over-estimate, reported as "
+    "authority_source='actor_passport'. Those records are never rewritten."
 )

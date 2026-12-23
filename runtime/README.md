@@ -51,10 +51,12 @@ constructor.
 `boot` refuses rather than starting a degraded institution when:
 
 1. the chain does not re-verify (`EvidenceLedger` checks every link on load);
-2. the chain was written under a different constitution and no transition
-   record explains the move (`ConstitutionMismatch`);
+2. the chain was written under a different constitution. No record can move a
+   chain to new law; that waits for a separate authority decision (SR-001);
 3. the live constitution does not match the baseline `governance.integrity`
    replays — a silent constitutional edit.
+
+4. another live process holds the directory's writer lock.
 
 There is **no argument that skips check 3**, and
 `test_boot_has_no_argument_that_skips_the_constitution_check` pins its absence
@@ -78,8 +80,8 @@ silently discharges everything the mediator ever declined.
 **2. A durable chain silently adopted foreign law.** Opening a state directory
 with a different constitution hash appended new records under law the chain had
 never been checked against, while the genesis docstring claimed the chain was
-"bound to the exact doctrine that authorized it". Now `ConstitutionMismatch`,
-with `EvidenceLedger.adopt_constitution` as the recorded lawful path. An
+"bound to the exact doctrine that authorized it". Now refused
+at load, with no path past it since SR-001. An
 in-memory ledger dies with its process and can never be reopened under
 different law, which is why only a state directory made this reachable.
 
@@ -93,6 +95,9 @@ rather than renaming the Gate's records — those are already on disk in existin
 chains, and changing what a historical record is called rewrites what it meant.
 
 ## Adoption, and the migration backlog
+
+Bridges need `WEALTHMACHINE_SIGNING_KEY` set, even in-process: the shared
+transport refuses unsigned messages, and a rehearsal without it halts there.
 
 **Adopted.** `runtime/session.py` is a composition root that boots and does real
 work: `python -m runtime <state_dir> --rehearse` runs a full Bridge A traversal
@@ -179,7 +184,7 @@ stays open and correctly reports open.
   skips any of them; identities are re-issued rather than restored, so a restart
   cannot extend an expired authority.
 - **Failure modes**: `BootRefused` (bad ground — refuses to start),
-  `ConstitutionMismatch` from the ledger (chain written under other law),
+  including foreign law and a second live process on one directory,
   `ValueError` on a chain that fails re-verification. All refuse rather than
   degrade.
 - **Acceptance tests**: `tests/unit/test_institutional_runtime.py` (18 tests),

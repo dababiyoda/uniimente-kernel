@@ -34,16 +34,19 @@ asks for — `capability may recursively expand; authority may not`.
 
 ## Fail-closed boot
 
-`boot` refuses in three situations rather than starting a degraded institution:
+`boot` refuses in five situations rather than starting a degraded institution:
 
   * the state directory's chain does not verify (`EvidenceLedger` re-verifies
     every link on load, and raises rather than trusting the file);
-  * the chain was written under a different constitution and no transition
-    record explains the move (`ConstitutionMismatch`);
+  * the chain was written under a different constitution. The ledger supports
+    no transition record: moving a chain to new law is a separate authority
+    decision (SR-001), and nothing here performs it;
+  * the institution in this directory was killed (`python -m alpha kill`);
+  * another live process already holds this state directory's writer lock;
   * the live constitution does not match the authorised baseline replayed by
     `governance.integrity` — a silent constitutional edit.
 
-The third has no opt-out argument, on purpose. A `verify_constitution=False`
+The last has no opt-out argument, on purpose. A `verify_constitution=False`
 would be exactly the "founder exception because the check is inconvenient"
 mechanism the ruling prohibits. The lawful way past it is the one already
 exercised in this repository: record the amendment.
@@ -63,6 +66,10 @@ from dataclasses import dataclass, field
 __all__ = ["InstitutionalRuntime", "BootReport", "BootRefused"]
 
 LEDGER_FILENAME = "ledger.jsonl"
+
+#: Written by `alpha.institution` when anyone disarms the institution. Named here
+#: so no other way of opening the directory can overlook it.
+KILL_RECORD = "alpha.kill"
 
 
 class BootRefused(RuntimeError):
@@ -114,11 +121,18 @@ class InstitutionalRuntime:
 
     # ------------------------------------------------------------------ boot
     @classmethod
-    def boot(cls, state_dir, *, env: str = "development") -> "InstitutionalRuntime":
+    def boot(cls, state_dir, *, env: str = "development",
+             expected_head: str | None = None,
+             inspect_killed: bool = False) -> "InstitutionalRuntime":
         """Compose the institution over a durable state directory.
 
         Idempotent across processes: booting twice against the same directory
         resumes the same chain rather than starting a second one.
+
+        `expected_head` is a head kept outside the directory; a truncated or
+        forked chain is refused against it. `inspect_killed` opens a killed
+        directory for reading its record, and is for callers that refuse action
+        themselves (Alpha's cockpit). It resumes nothing.
         """
         from compiler.ucl_compiler import compile_constitution
         from events.spine import EventSpine
@@ -127,7 +141,7 @@ class InstitutionalRuntime:
         from memory.causal import CausalMemory
         from policy.consequence_gate import ConsequenceGate
         from provenance.commit_witness import WitnessSigner
-        from provenance.ledger import ConstitutionMismatch, EvidenceLedger
+        from provenance.ledger import EvidenceLedger, WriterConflict
 
         state_dir = os.fspath(state_dir)
         os.makedirs(state_dir, exist_ok=True)
@@ -151,14 +165,22 @@ class InstitutionalRuntime:
         # 2. The chain. Refuses a corrupted chain, and (since 2026-08-24) a
         #    chain written under different law.
         try:
-            ledger = EvidenceLedger(compiled.constitution_hash, path=path)
-        except ConstitutionMismatch as exc:
-            raise BootRefused(str(exc)) from exc
+            ledger = EvidenceLedger(compiled.constitution_hash, path=path,
+                                    expected_head=expected_head)
+        except WriterConflict as exc:
+            raise BootRefused(f"another process is running this institution: {exc}") from exc
         except ValueError as exc:                      # chain failed re-verification
             raise BootRefused(f"state directory {state_dir} is not trustworthy: {exc}") from exc
 
+        if ledger.by_type(KILL_RECORD) and not inspect_killed:
+            ledger.close()
+            raise BootRefused(
+                f"{state_dir} was killed. Resuming it is a founder act and no "
+                "authenticated founder path exists")
+
         chain_ok, chain_detail = ledger.verify_chain()
         if not chain_ok:                                # defence in depth
+            ledger.close()
             raise BootRefused(f"chain verification failed after load: {chain_detail}")
 
         # 3. Views over the chain. Each rebuilds; none is trusted from memory.
@@ -214,4 +236,10 @@ class InstitutionalRuntime:
         Not a kill switch and not a revocation — it is the closing bracket that
         makes the next boot's resume point explicit.
         """
-        return self.ledger.seal(sealed_by=sealed_by, reason=reason)
+        seal = self.ledger.seal(sealed_by=sealed_by, reason=reason)
+        self.close()
+        return seal
+
+    def close(self) -> None:
+        """Release the writer lock without sealing, as a crash would."""
+        self.ledger.close()

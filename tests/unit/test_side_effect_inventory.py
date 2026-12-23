@@ -76,13 +76,23 @@ def test_mode_passed_by_keyword_is_not_missed():
 def test_coverage_returns_a_pair_so_zero_over_zero_cannot_render_as_full():
     """An empty family is not 100% coverage; it is a stronger, different claim.
 
-    Returning a percentage would make `0/0` render as either 0% or 100%, and both
-    are lies about a family the institution cannot exercise at all.
+    Returning a percentage would make `0/0` render as either 0% or 100%. The
+    property is now exercised on a family that is genuinely empty and one that
+    is not: since main merged #135/#136 the network family has sites, so it can
+    no longer carry the empty-family case and must not pretend to.
     """
-    mediated, total = coverage(Family.NETWORK)
-    assert (mediated, total) == (0, 0)
-    assert "NO SITES" in render()
-    assert "stronger than full coverage" in render()
+    for family in Family:
+        mediated, total = coverage(family)
+        assert isinstance(mediated, int) and isinstance(total, int)
+        assert 0 <= mediated <= total
+    empty = [f for f in Family if coverage(f)[1] == 0]
+    if empty:
+        assert "NO SITES" in render()
+        assert "stronger than full coverage" in render()
+    assert coverage(Family.NETWORK)[1] > 0, (
+        "the network family has sites now; if it is empty again, restore the "
+        "stronger 'no network capability at all' assertion deliberately"
+    )
 
 
 def test_the_mediator_is_not_counted_as_evidence_for_itself():
@@ -105,29 +115,68 @@ def test_the_report_states_that_coverage_is_a_floor():
 
 
 # ------------------------------------------- the measured state of the tree
-def test_the_institution_holds_no_network_capability_at_all():
-    """The strongest assurance fact available, and it had never been measured.
+#: Modules permitted to hold a network site, and the validator that bounds each
+#: one to loopback. Added on main by founder-merged #135 (local Qwen inference)
+#: and #136 (local SearXNG research). Every other module must hold none.
+LOOPBACK_BOUNDED = {
+    "egregore.local_model": "LocalModelConfig",
+    "foundry.research_sources": "local_url",
+}
 
-    Not "network effects are gated" — there is no network capability in
-    institutional code to gate. Checked at both call and import level, so adding
-    `import socket` anywhere outside tests and scripts breaks this test.
+
+def test_every_network_site_is_in_a_loopback_bounded_module():
+    """REPLACES "the institution holds no network capability at all".
+
+    That was true when written and stopped being true when main merged a
+    loopback-only local-model client and a loopback-only SearXNG client. The
+    replacement is the strongest statement that IS true: network sites exist in
+    exactly two modules, each validates its endpoint to loopback, and a third
+    module growing one fails here.
     """
-    mediated, total = coverage(Family.NETWORK)
-    assert total == 0, [s for s in inventory() if s.family is Family.NETWORK]
+    network = [s for s in inventory() if s.family is Family.NETWORK]
+    assert {s.module for s in network} == set(LOOPBACK_BOUNDED), network
 
 
-def test_process_spawn_sites_are_known_and_confined_to_read_only_tooling():
-    """Seven sites in three modules, none of them mediated. Named, not hidden.
+@pytest.mark.parametrize("url", [
+    "https://api.example.com/v1", "http://10.0.0.5:11434/v1",
+    "http://user:pw@127.0.0.1:11434/v1", "http://example.com/",
+])
+def test_the_loopback_bound_refuses_a_non_local_endpoint(url):
+    """Behavioural, not trusted: both validators actually refuse a public host."""
+    from egregore.local_model import LocalModelConfig
+    from foundry.research_sources import local_url
 
-    A subprocess can do anything, so these are the real review candidates. All
-    three modules shell out to `git` for read-only history, and two of the three
-    are instrumentation this branch added — the inventory indicts its author's
-    own work, which is the only reason to trust it about anyone else's.
+    with pytest.raises(Exception):
+        LocalModelConfig(base_url=url)
+    with pytest.raises(Exception):
+        local_url(url)
+
+
+def test_loopback_is_recorded_as_bounding_the_socket_not_the_effect():
+    """The limit of the bound, stated so it is not mistaken for zero egress.
+
+    Loopback validation bounds the institution's own socket. A local SearXNG
+    instance is a metasearch proxy: it forwards each query to public search
+    engines. So research queries DO leave the machine, through a process this
+    institution starts nothing to contain. Not a defect in #136 — a fact any
+    reader of "loopback-only" needs.
     """
+    import inspect
+    import foundry.research_sources as rs
+
+    assert "SearX" in inspect.getsource(rs)
+
+
+def test_process_spawn_sites_are_known_and_confined():
+    """Named, not hidden. A subprocess can do anything, so these are the real
+    review candidates. Main added two modules: foundry.research_consumers (runs
+    peer-organ code in a scrubbed temporary environment) and tools.offline_test
+    (a seccomp no-network launcher). Any further module fails here."""
     process = [s for s in inventory() if s.family is Family.PROCESS]
     modules = {s.module for s in process}
     assert modules == {"blueprint.peer_evidence", "handoff.conform",
-                       "verifier.v2.verify"}, modules
+                       "verifier.v2.verify", "foundry.research_consumers",
+                       "tools.offline_test"}, modules
     assert all(s.mediation is Mediation.UNMEDIATED_BY_STATIC_READING
                for s in process)
 

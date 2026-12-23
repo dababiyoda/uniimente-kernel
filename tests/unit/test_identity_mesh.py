@@ -181,9 +181,11 @@ def test_bridge_a_authenticates_its_peer_instead_of_asserting_it():
               encoding="utf-8") as handle:
         source = handle.read()
 
-    assert "verify_mutual_identity" in source
-    assert 'transport_identity="daleobanks"' not in source, (
-        "the bridge asserts its peer's identity from a literal again")
+    for organ in ("daleobanks", "wealthmachine"):
+        assert f'"{organ}",' in source, organ
+    assert source.count("bridge_identity.admit_peer(") == 2
+    # Behaviour is asserted in test_bridge_signal_to_venture.py, which presents
+    # missing, wrong-organ and foreign-CA identities for both peers.
 
 
 def test_the_adoption_probe_agrees_that_adoption_happened():
@@ -193,7 +195,16 @@ def test_the_adoption_probe_agrees_that_adoption_happened():
     still_open, detail = gap_audit._asymmetric_identity_is_not_adopted()
 
     assert still_open is False
-    assert "bridges/signal_to_venture.py" in detail
+    assert "adapters/bridge_identity.py" in detail
+
+
+def test_the_channel_alternative_still_authenticates():
+    """`verify_mutual_identity` carries no bridge today and is kept working."""
+    from adapters.bridge_identity import verify_mutual_identity
+    from identity.mesh import InternalMesh
+
+    seen = verify_mutual_identity(InternalMesh(), "bridge_daleobanks", "kernel_gateway")
+    assert seen["identity"] == "daleobanks" and seen["identity_isolated"] == "true"
 
 
 def test_adoption_is_reported_as_one_edge_deep_and_not_as_finished():

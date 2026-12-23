@@ -23,7 +23,7 @@ import pytest
 
 from autonomy.levels import AutonomyAuthority, AutonomyTuple
 from loader import ModuleLoader
-from provenance.ledger import ConstitutionMismatch, EvidenceLedger
+from provenance.ledger import EvidenceLedger
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RECORD = os.path.join(ROOT, "docs", "deliberations",
@@ -32,7 +32,7 @@ RECORD = os.path.join(ROOT, "docs", "deliberations",
 #: Points where a consequential act is gated on a caller-asserted authoriser.
 #: Raising this number requires a founder ruling on the gap record, or a fifth
 #: mechanism has been added to an unstated convention.
-CALLER_ASSERTED_AUTHORITY_POINTS = 4
+CALLER_ASSERTED_AUTHORITY_POINTS = 3
 
 
 def _tuple() -> AutonomyTuple:
@@ -64,7 +64,6 @@ def test_the_count_of_keyword_gated_authority_points_has_not_grown():
 
     found = []
     for label, func in (
-            ("EvidenceLedger.adopt_constitution", EvidenceLedger.adopt_constitution),
             ("AutonomyAuthority.issue", AutonomyAuthority.issue),
             # Added 2026-12-15 with the governed module loader (gap #13).
             # Raised here in the same change, as this probe exists to force.
@@ -88,11 +87,6 @@ def test_every_counted_point_refuses_uniimente_as_the_authoriser():
     fixed one so a later change cannot quietly lose it while the other waits
     for a ruling.
     """
-    ledger = EvidenceLedger("sha256:" + "a" * 64)
-    with pytest.raises(ConstitutionMismatch, match="may not authorize its own"):
-        ledger.adopt_constitution("sha256:" + "b" * 64,
-                                  authorized_by="UNIIMENTE", reason="self")
-
     authority = AutonomyAuthority(EvidenceLedger("sha256:" + "0" * 64))
     with pytest.raises(ValueError, match="never creates authority"):
         authority.issue("agent-x", _tuple(), level=5, authorized_by="UNIIMENTE")
@@ -106,7 +100,7 @@ def test_the_gate_still_refuses_to_grant_its_own_external_authority():
     same convention arriving by a different route, and it is why the count
     above is not the whole story.
     """
-    from policy.consequence_gate import CONTAINED_CLASSES
+    from policy.engine import CONTAINED_CLASSES
 
     assert "external_contact" in CONTAINED_CLASSES
     assert "financial" in CONTAINED_CLASSES
@@ -119,13 +113,6 @@ def test_an_authorised_act_records_who_authorised_it():
     If the string were accepted and then dropped, the mechanism would have the
     cost of an authorisation check and none of its value.
     """
-    ledger = EvidenceLedger("sha256:" + "a" * 64)
-    record = ledger.adopt_constitution("sha256:" + "b" * 64,
-                                       authorized_by="Alfonso Lopez",
-                                       reason="ratified amendment")
-    assert record.payload["authorized_by"] == "Alfonso Lopez"
-    assert record.payload["from_hash"] == "sha256:" + "a" * 64
-
     durable = EvidenceLedger("sha256:" + "0" * 64)
     licence = AutonomyAuthority(durable).issue(
         "agent-x", _tuple(), level=5, authorized_by="Alfonso Lopez")

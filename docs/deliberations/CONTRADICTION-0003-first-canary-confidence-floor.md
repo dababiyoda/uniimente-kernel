@@ -1,10 +1,12 @@
 # CONTRADICTION-0003 — the confidence floor forbids an honest first canary
 
-**Status:** RESOLVED 2026-08-23 — Options A + B, ratified by
-`FOUNDER-RULING-2026-08-23`. The analysis below is preserved verbatim as it
-stood when the contradiction was open; §8 records what was applied.
+**Status:** RESOLVED (mechanism) 2026-12-15 — Option A applied under the
+founder's execution order ("CONTRADICTION-0002 → CONTRADICTION-0003 → Witness
+v2 live emission → ..."). Reading B is applied to CANARY-0001 and **requires
+founder ratification at the GO/NO-GO** — see §8.
+**Original status (2026-08-23):** open. Reported, not resolved.
 **Found:** 2026-08-23, by running CANARY-0001's rehearsal through the real Gate.
-**Required:** a founder decision. Policy floors are constitutional.
+**Requires:** a founder decision. Policy floors are constitutional.
 
 ---
 
@@ -125,56 +127,37 @@ The refusal is preserved as the finding.
 pins it, so if the floor or the prediction ever moves, the change is deliberate
 and visible rather than a quiet unblocking.
 
+## 8. Resolution (2026-12-15)
 
----
+**Option A — split the field. Applied.**
 
-## 8. Resolution (added 2026-08-23)
+- `policy.engine.Proposal.predicted_success_probability` (optional, default
+  `None`). `policy.engine.evaluate` never reads it — asserted by AST in
+  `test_policy_never_reads_the_prediction`.
+- Witness contract v2 carries it as a fifth added field, under the signature.
+  It was added *before the first v2 write*, so no v3 is needed.
+- `WitnessReading.calibratable` and Bridge D's join key on the prediction, not
+  on `evidence_confidence`. A v2 record with no preregistered prediction reads
+  `UNRECORDED` and is never imputed from the floor quantity.
+- Found while doing this: the join would have admitted the gate's own
+  `internally_observed` outcome (recorded by the actor) as a grade of the
+  actor's prediction. It now admits only `externally_verified` outcomes from
+  an observer other than the actor (`test_an_actor_cannot_grade_its_own_prediction`).
 
-**Options A + B applied together**, as recommended in §6 — A separates the
-quantities, B says what the floor is for once they are separate.
+**Reading B — what the floor reads for a preregistered canary. Applied to
+CANARY-0001, pending ratification.**
 
-**A — the split.** `predicted_success_probability` is a new field on `Proposal`
-and on Witness contract v2, added before v2 emitted a single durable record.
-That window was the founder's "cleanest versioned contract design" condition and
-it closed the moment the Gate started signing v2 witnesses, which happened in
-the same session. `policy.engine.evaluate` never reads it — asserted over the
-AST, because a single attribute access would re-fuse the two quantities while
-every behavioural test still passed.
+`graduation.packet.containment_confidence()` derives the floor input from ten
+checkable predicates over the packet (zero budget, zero ceiling, revocable
+kill switch, rollback, digest reconciliation, distinct external verifier,
+preregistered kill and falsification criteria, declared identity, not
+self-authorized). It is the fraction that hold — 1.00 today — and weakening
+the packet drops it under the floor again (hostile test). The prediction stays
+**0.55**; the floor stays **0.70**. Neither number moved.
 
-Calibration now keys on the prediction rather than on the admission confidence.
-Grading "we were justified in acting" against an outcome would have measured the
-institution's judgement about permission and called the difference forecast
-error.
+**What still stops CANARY-0001** (`graduation.packet.blockers()`): founder
+authorization (ruling 8), a live DALEOBANKS credential, a public network
+surface, and ratification of reading B. The rehearsal now halts at the gate
+for the right reason — *no pre-existing founder-issued grant* — not the floor.
 
-**B — what the floor protects.** External classes must now additionally declare
-`contained`, `reversible`, `observable`, `killable` and `proportionate`. Fails
-closed: an undeclared property is refused exactly like an absent one, and only
-literal `True` counts — `"yes"`, `1` and `"false"` are all refused.
-
-**Nothing was relaxed.** The floor is still 0.70. The sealed prediction is still
-0.55. The seal is unmoved. A proposal must now clear *more* than before, not
-less: the floor **and** five containment declarations **and** an external grant.
-
-**A third defect surfaced, and it is the important one.** With the confidence
-conflation removed, an honest first canary reached step 7 of the Gate for the
-first time — and the Gate **issued its own capability grant**. An external act
-was authorising itself. The evidence floor had been refusing these proposals
-earlier in the pipeline, so the missing check had never been reachable, and the
-two failures were indistinguishable from outside.
-
-`authorized` is one of the seven properties the ruling named. It is now enforced
-where it belongs: the Gate refuses to mint a grant for any consequence class
-that reaches outside. Internal effects may still be self-granted; the
-restriction is scoped to what leaves the institution.
-
-I had asserted, in this session, that `authorized` was "already enforced by the
-grant and identity checks". That was wrong, and was falsified within the hour by
-a test written to protect the canary. The correction is kept visible in
-`tests/unit/test_two_confidences.py` rather than tidied away, because the way it
-was found — removing one conflation exposed another — is the reusable part.
-
-**CANARY-0001 is unchanged in status.** The Gate now admits the *rehearsal*,
-which is consequence-inert by construction. `authorized_by` is `None`, no code
-path sets it, `proves_external_reality` returns a literal `False`, and CVO
-remains 0. Gate admission is not execution authorisation, and the GO/NO-GO
-remains the founder's.
+**Option C was not used.** No exception mechanism exists.

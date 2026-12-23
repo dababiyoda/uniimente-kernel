@@ -19,6 +19,12 @@ from bridges.audience_to_business import Halt
 from provenance.ledger import EvidenceLedger
 
 
+@pytest.fixture(autouse=True)
+def signing_key(monkeypatch):
+    from adapters.bridge_transport import SIGNING_KEY_ENV
+    monkeypatch.setenv(SIGNING_KEY_ENV, "bridge-f-key")
+
+
 def _signal(**kw):
     base = {"signal_id": "AUD-1", "segment": "independent clinics",
             "problem_statement": "intake paperwork takes 40 minutes per patient",
@@ -167,8 +173,8 @@ def test_bridge_f_through_the_durable_runtime_survives_a_restart(tmp_path):
     assert record.bridge == "F" and record.completed is False
     assert record.halted_at == "PAYMENT_UNAVAILABLE"
     ids = set(record.event_ids)
+    first.runtime.close()
     del first
-
     second = Session.open(str(tmp_path))
     assert ids <= {e["event_id"] for e in second.history()}
     assert second.runtime.ledger.verify_chain()[0]

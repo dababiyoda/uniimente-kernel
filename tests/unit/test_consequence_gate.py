@@ -31,18 +31,6 @@ def stack():
     return gate, passports, ledger, actor, compiled
 
 
-#: Every containment property, declared true because for this fixture each one
-#: genuinely is: the target is `sandbox:outbox`, the executor is in-process and
-#: inert, nothing leaves the process, and the whole effect vanishes with the
-#: test. Stated explicitly rather than defaulted — CONTRADICTION-0003 Option B
-#: fails closed, and a fixture that inherited these silently would be the first
-#: place the requirement stopped meaning anything.
-SANDBOX_CONTAINMENT = {
-    "contained": True, "reversible": True, "observable": True,
-    "killable": True, "proportionate": True,
-}
-
-
 def make_proposal(actor_id, **kw):
     defaults = dict(
         actor=actor_id, legal_principal="alfonso_lopez", action_class="draft.publish",
@@ -50,29 +38,16 @@ def make_proposal(actor_id, **kw):
         consequence_class="external_contact", evidence_confidence=0.9,
         evidence_refs=["sha256:" + "a" * 64], estimated_cost_usd=0.0,
         requested_capability="draft.publish", expected_outcome="draft queued",
-        context=dict(SANDBOX_CONTAINMENT))
+        context={"contained": True, "reversible": True, "observable": True,
+                     "killable": True, "proportionate": True})
     defaults.update(kw)
     return Proposal(**defaults)
 
 
-def granted(gate, proposal):
-    """Issue the grant outside the run, the way an authorised operator would.
-
-    Since CONTRADICTION-0003's authorization fix the Gate refuses to mint its
-    own grant for anything that reaches outside, so an external_contact test
-    that wants to exercise the pipeline has to supply one. That is the point:
-    authorising an external act is now a separate, visible step.
-    """
-    return gate.grants.issue_single_action(
-        proposal=proposal, policy_version=gate.policy_version)
-
-def _run_granted(gate, proposal, **kw):
-    """Run a proposal, supplying an externally issued grant when the class
-    requires one."""
-    from policy.engine import CONTAINED_CLASSES
-    if proposal.consequence_class in CONTAINED_CLASSES:
-        kw.setdefault("standing_grant", granted(gate, proposal))
-    return gate.run(proposal, **kw)
+def authorized_run(gate, proposal, *, executor, **kwargs):
+    """Synthetic fixture: authorization exists before entering the Gate."""
+    grant = gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
+    return gate.run(proposal, executor=executor, standing_grant=grant, **kwargs)
 
 
 GOOD = lambda p: {"observed_outcome": "draft queued", "result_class": "positive"}
@@ -82,7 +57,7 @@ GOOD = lambda p: {"observed_outcome": "draft queued", "result_class": "positive"
 
 def test_full_pipeline_reaches_recorded(stack):
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id), executor=GOOD)
+    rec = authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
     states = [t["state"] for t in rec.trajectory]
     assert rec.state == "recorded"
     assert states[0] == "proposed"
@@ -100,7 +75,7 @@ def test_full_pipeline_reaches_recorded(stack):
 def test_outcome_record_matches_contract(stack):
     import json, jsonschema
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id), executor=GOOD)
+    rec = authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
     schema = json.load(open(os.path.join(ROOT, "contracts", "outcome.schema.json")))
     jsonschema.validate(rec.outcome, schema)
 
@@ -135,27 +110,27 @@ def test_explain_states_law_and_reasons(stack):
 
 def test_no_identity_no_action(stack):
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal("spiffe://uniimente.internal/agent/ghost"), executor=GOOD)
+    rec = gate.run(make_proposal("spiffe://uniimente.internal/agent/ghost"), executor=GOOD)
     assert rec.state == "refused"
     assert any("identity" in r for r in rec.refusal_reasons)
 
 
 def test_unknown_legal_principal_refused(stack):
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id, legal_principal="PHANTOM_INC"), executor=GOOD)
+    rec = gate.run(make_proposal(actor.passport_id, legal_principal="PHANTOM_INC"), executor=GOOD)
     assert rec.state == "refused"
     assert any("legal principal" in r for r in rec.refusal_reasons)
 
 
 def test_uniimente_principal_refused(stack):
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id, legal_principal="UNIIMENTE"), executor=GOOD)
+    rec = gate.run(make_proposal(actor.passport_id, legal_principal="UNIIMENTE"), executor=GOOD)
     assert rec.state == "refused"
 
 
 def test_absolute_prohibition_refused(stack):
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id, action_class="physical_harm"), executor=GOOD)
+    rec = gate.run(make_proposal(actor.passport_id, action_class="physical_harm"), executor=GOOD)
     assert rec.state == "refused"
     assert any("absolutely prohibited" in r for r in rec.refusal_reasons)
 
@@ -172,8 +147,7 @@ def test_reserved_matter_requires_human_and_denial_is_terminal(stack):
 def test_reserved_matter_with_approval_proceeds(stack):
     gate, passports, ledger, actor, _ = stack
     p = make_proposal(actor.passport_id, action_class="material_debt")
-    rec = _run_granted(gate, p, executor=GOOD,
-                       approver=lambda pr, rs: (True, "alfonso approved"))
+    rec = authorized_run(gate, p, executor=GOOD, approver=lambda pr, rs: (True, "synthetic approval; not founder authentication"))
     assert rec.state == "recorded"
 
 
@@ -222,8 +196,6 @@ def test_effect_mismatch_is_hard_refusal_and_incident(stack):
 
 def test_budget_overflow_refused(stack):
     gate, passports, ledger, actor, _ = stack
-    # No standing grant on purpose: this refusal happens at evaluation, on
-    # missing budget authorization, before the capability step is reached.
     rec = gate.run(make_proposal(actor.passport_id, estimated_cost_usd=999.0), executor=GOOD)
     assert rec.state == "refused"
     assert any("cost" in r or "budget" in r for r in rec.refusal_reasons)
@@ -231,7 +203,7 @@ def test_budget_overflow_refused(stack):
 
 def test_weak_evidence_refused_for_external_contact(stack):
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id, evidence_confidence=0.3), executor=GOOD)
+    rec = gate.run(make_proposal(actor.passport_id, evidence_confidence=0.3), executor=GOOD)
     assert rec.state == "refused"
     assert any("evidence" in r for r in rec.refusal_reasons)
 
@@ -257,8 +229,8 @@ def test_executor_explosion_fails_closed_and_preserves_evidence(stack):
     gate, passports, ledger, actor, _ = stack
     def boom(p):
         raise RuntimeError("adapter exploded")
-    rec = _run_granted(gate, make_proposal(actor.passport_id), executor=boom)
-    assert rec.state == "failed"
+    rec = authorized_run(gate, make_proposal(actor.passport_id), executor=boom)
+    assert rec.state == "reconciliation_required"
     assert rec.incident == "executor_exception:RuntimeError"
     ok, _ = ledger.verify_chain()
     assert ok  # failure is on the chain; negative evidence kept
@@ -267,7 +239,7 @@ def test_executor_explosion_fails_closed_and_preserves_evidence(stack):
 def test_witness_proves_the_exact_sentence(stack):
     """This exact machine, entity, permission, law, evidence, result."""
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id), executor=GOOD)
+    rec = authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
     witness = [r for r in ledger.by_type("witness")][0].payload
     assert witness["actor"] == actor.passport_id              # this exact machine
     assert witness["legal_principal"] == "alfonso_lopez"      # this exact entity
@@ -275,18 +247,33 @@ def test_witness_proves_the_exact_sentence(stack):
     assert witness["constitution_hash"].startswith("sha256:") # this exact law
     assert witness["evidence_refs"]                           # this exact evidence
     assert witness["expected_outcome"] == "draft queued"      # this exact result
-    from provenance.commit_witness import CommitWitness
-    w = CommitWitness(**witness)
-    assert gate.signer.verify(w)                              # proof remains valid
+    assert witness["witness_version"] == 2                    # contract v2
+    assert witness["consequence_class"] == "external_contact"         # this exact class
+    assert witness["evidence_confidence"] == 0.9                       # how sure
+    assert witness["exposure_ceiling_usd"] is not None        # this exact exposure
+    assert gate.signer.verify_record(witness)                 # proof remains valid
 
 
 def test_witness_tamper_detected(stack):
     gate, passports, ledger, actor, _ = stack
-    rec = _run_granted(gate, make_proposal(actor.passport_id), executor=GOOD)
+    rec = authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
     witness = [r for r in ledger.by_type("witness")][0].payload
+    assert gate.signer.verify_record(witness)
     witness["expected_outcome"] = "forged outcome"
-    from provenance.commit_witness import CommitWitness
-    assert not gate.signer.verify(CommitWitness(**witness))
+    assert not gate.signer.verify_record(witness)
+
+
+def test_witness_v2_fields_are_signed_and_cannot_be_stripped(stack):
+    """The v2 facts are under the signature, and the record cannot be
+    laundered into an apparently-valid v1 record by dropping them."""
+    from provenance import witness_v2
+    gate, passports, ledger, actor, _ = stack
+    authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
+    witness = dict([r for r in ledger.by_type("witness")][0].payload)
+    raised = dict(witness, exposure_ceiling_usd=witness["exposure_ceiling_usd"] + 1000)
+    assert not gate.signer.verify_record(raised)
+    stripped = {k: v for k, v in witness.items() if k not in witness_v2.V2_ADDED_FIELDS}
+    assert not gate.signer.verify_record(stripped)
 
 
 def test_no_approver_pending_human_expires(stack):

@@ -39,6 +39,7 @@ Nothing here opens a socket, moves money, or contacts a person.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import Enum
 
@@ -46,6 +47,7 @@ from events.spine import Event, EventSpine
 from identity.pki.errors import IdentityError
 from provenance.ledger import EvidenceLedger
 
+from adapters import bridge_identity
 from adapters import bridge_transport as transport
 
 KERNEL = "spiffe://uniimente.internal/organ/constitutional-controller"
@@ -132,9 +134,11 @@ def run(signal: dict, opportunity: dict, offer: dict, *,
         # Called inline rather than through a helper: the hop probe reads each
         # (client, server) pair at its call site, and a helper would hide which
         # peer is actually being checked. Its first draft did exactly that.
-        transport.verify_mutual_identity(
-            mesh, "bridge_daleobanks", "kernel_gateway",
-            schema_version=WIRE_SCHEMA_VERSION, idempotency_key=signal_id)
+        bridge_identity.admit_peer(
+            json.dumps(signal, sort_keys=True).encode(), "daleobanks",
+            schema_version=WIRE_SCHEMA_VERSION, idempotency_key=signal_id,
+            sender_identity=mesh.identity_for("bridge_daleobanks"),
+            trust_bundle_pem=mesh.ca.trust_bundle, revocations=mesh.revocations)
     except (transport.BridgeSecurityError, IdentityError, ValueError, KeyError) as exc:
         return AudienceRun(False, Halt.TRANSPORT_REFUSED,
                            f"transport refused the audience peer: {exc}")
@@ -164,9 +168,11 @@ def run(signal: dict, opportunity: dict, offer: dict, *,
 
     # 4. the opportunity, authenticated
     try:
-        transport.verify_mutual_identity(
-            mesh, "bridge_wealthmachine", "kernel_gateway",
-            schema_version=WIRE_SCHEMA_VERSION, idempotency_key=signal_id)
+        bridge_identity.admit_peer(
+            json.dumps(opportunity, sort_keys=True).encode(), "wealthmachine",
+            schema_version=WIRE_SCHEMA_VERSION, idempotency_key=signal_id,
+            sender_identity=mesh.identity_for("bridge_wealthmachine"),
+            trust_bundle_pem=mesh.ca.trust_bundle, revocations=mesh.revocations)
     except (transport.BridgeSecurityError, IdentityError, ValueError, KeyError) as exc:
         return AudienceRun(False, Halt.TRANSPORT_REFUSED,
                            f"transport refused the opportunity peer: {exc}",

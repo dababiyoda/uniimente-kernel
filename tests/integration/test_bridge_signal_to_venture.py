@@ -21,9 +21,25 @@ from bridges.signal_to_venture import (
     BridgeRun,
     Halt,
     causal_chain,
-    run,
+    run as _bridge_run,
 )
+from identity.pki import CertificateAuthority, RevocationList
 from provenance.ledger import EvidenceLedger
+
+# One internal CA and one daleobanks bridge workload for the module. Isolated
+# asymmetric identity is Bridge A's default (FOUNDER-RULING-2026-08-22 #7/#26),
+# so every traversal below presents it unless a test is about its absence.
+CA = CertificateAuthority()
+DALEOBANKS_BRIDGE, DALEOBANKS_ISSUED = CA.issue(
+    "spiffe://uniimente.internal/organ/daleobanks/bridge")
+WMI_BRIDGE, _ = CA.issue("spiffe://uniimente.internal/organ/wealthmachine/bridge")
+
+
+def run(packet, assessment, **kw):
+    kw.setdefault("sender_identity", DALEOBANKS_BRIDGE)
+    kw.setdefault("assessor_identity", WMI_BRIDGE)
+    kw.setdefault("trust_bundle_pem", CA.trust_bundle)
+    return _bridge_run(packet, assessment, **kw)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
@@ -36,12 +52,12 @@ def signing_key(monkeypatch):
 
 
 def wire_packet() -> dict:
-    with open(os.path.join(FIXTURES, "wire_opportunity_packet.json")) as fh:
+    with open(os.path.join(FIXTURES, "synthetic_wire_opportunity_packet.json")) as fh:
         return json.load(fh)
 
 
 def wire_assessment() -> dict:
-    with open(os.path.join(FIXTURES, "wire_venture_assessment.json")) as fh:
+    with open(os.path.join(FIXTURES, "synthetic_wire_venture_assessment.json")) as fh:
         return json.load(fh)
 
 
@@ -247,90 +263,99 @@ def test_adapters_are_no_longer_imported_only_by_tests():
     assert any(p.startswith("bridges" + os.sep) for p in importers), importers
 
 
-# --- leg 3 authenticates too, and said so for a day before it did ------------
-
-def test_the_wealthmachine_peer_must_authenticate_before_its_assessment_is_read():
-    """The asymmetry found 2026-08-24, pinned so it cannot come back.
-
-    Leg 1 authenticated DALEOBANKS through the mesh and leg 2 passed the
-    resulting certificate-derived organ into the adapter. Leg 3 — commented
-    "the second organ, same discipline" — passed the literal string
-    `"wealthmachine"`. The adapter's own refusal message states the rule
-    ("identity comes from verified transport, never the payload"), and a
-    constant in the bridge is not the payload but is not verified transport
-    either. Nothing had authenticated WealthMachine, whose assessment is what
-    Bridge B and every downstream decision read.
-
-    Revocation is the cheapest honest way to make a real handshake fail: the
-    certificate is well-formed and correctly issued, and trust in it has been
-    withdrawn.
-    """
-    from identity.mesh import InternalMesh
-
-    mesh = InternalMesh()
-    workload = mesh.identity_for("bridge_wealthmachine")
-    mesh.revocations.revoke(workload.serial, reason="adversarial test")
-
-    result = run(wire_packet(), wire_assessment(), ledger=ledger(),
-                 resolver_answers=ANSWERS, resolved_by=KERNEL, mesh=mesh)
-
-    assert result.completed is False
-    assert result.halted_at is Halt.TRANSPORT_REFUSED
-    assert "assessment peer" in result.reason, (
-        "the halt must name which peer failed; leg 1 and leg 3 both raise "
-        "TRANSPORT_REFUSED and an operator has to tell them apart")
-
-
-def test_revoking_only_daleobanks_still_stops_the_run_at_leg_one():
-    """The two legs must fail independently, or one test covers both by luck."""
-    from identity.mesh import InternalMesh
-
-    mesh = InternalMesh()
-    mesh.revocations.revoke(mesh.identity_for("bridge_daleobanks").serial,
-                            reason="adversarial test")
-
-    result = run(wire_packet(), wire_assessment(), ledger=ledger(),
-                 resolver_answers=ANSWERS, resolved_by=KERNEL, mesh=mesh)
-
-    assert result.halted_at is Halt.TRANSPORT_REFUSED
-    assert "peer message" in result.reason, "this is leg 1's refusal, not leg 3's"
-
-
-def test_the_bridge_names_no_transport_identity_as_a_literal():
-    """Both organs must come off a certificate, not out of this file.
-
-    An AST check rather than a grep: the SPIFFE and organ constants at the top
-    of the module are legitimate (they label events), and what must never
-    happen is one of them — or a bare string — being handed to an adapter as
-    `transport_identity`.
-    """
-    import ast
-
-    path = os.path.join(ROOT, "bridges", "signal_to_venture.py")
-    tree = ast.parse(open(path, encoding="utf-8").read())
-
-    literals = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        for keyword in node.keywords:
-            if keyword.arg == "transport_identity" and isinstance(
-                    keyword.value, ast.Constant):
-                literals.append(keyword.value.value)
-
-    assert literals == [], (
-        f"transport_identity passed as a literal {literals}; it must be read "
-        f"from the authenticated certificate on every leg")
-
-
-def test_both_peers_are_recorded_as_verified():
-    """A reader of the chain should be able to see that each hop authenticated."""
+# ------------------------------------------- isolated identity (#7 / #26)
+def test_the_live_bridge_admits_only_an_isolated_identity_and_records_it():
     led = ledger()
     result = run(wire_packet(), wire_assessment(), ledger=led,
                  resolver_answers=ANSWERS, resolved_by=KERNEL)
     assert result.completed, result.reason
+    text = json.dumps([r.payload for r in led.records], default=str)
+    assert '"identity_isolated": "true"' in text
+    assert "spiffe://uniimente.internal/organ/daleobanks/bridge" in text
 
-    received = [r.payload for r in led.by_type("event")
-                if r.payload.get("type", "").endswith("_received")]
-    assert len(received) == 2, [p.get("type") for p in received]
-    assert all(p["payload"].get("verified") is True for p in received), received
+
+def test_no_identity_is_refused_by_default():
+    result = _bridge_run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "isolated sender identity required" in result.reason
+
+
+def test_shared_key_only_is_explicit_and_reported_as_not_isolated():
+    led = ledger()
+    result = _bridge_run(wire_packet(), wire_assessment(), ledger=led,
+                         resolver_answers=ANSWERS, allow_shared_key_only=True)
+    assert result.completed, result.reason
+    text = json.dumps([r.payload for r in led.records], default=str)
+    assert '"identity_isolated": "false"' in text
+
+
+def test_a_valid_certificate_for_another_organ_cannot_speak_as_daleobanks():
+    """The attack the shared key permitted: any holder could claim any
+    identity. A genuine WMI certificate is refused as daleobanks."""
+    result = _bridge_run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS,
+                         sender_identity=WMI_BRIDGE, trust_bundle_pem=CA.trust_bundle)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "may not speak as" in result.reason
+
+
+def test_a_certificate_from_a_foreign_ca_is_refused():
+    rogue = CertificateAuthority(common_name="Rogue CA")
+    impostor, _ = rogue.issue("spiffe://uniimente.internal/organ/daleobanks/bridge")
+    result = _bridge_run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS,
+                         sender_identity=impostor, trust_bundle_pem=CA.trust_bundle)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "isolated identity refused" in result.reason
+
+
+def test_a_revoked_workload_is_refused():
+    revoked = RevocationList()
+    revoked.revoke(DALEOBANKS_ISSUED.serial, reason="key compromise drill")
+    result = run(wire_packet(), wire_assessment(), resolver_answers=ANSWERS,
+                 revocations=revoked)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "revoked" in result.reason
+
+
+def test_a_tampered_identity_signature_is_refused():
+    from adapters import bridge_identity
+    body = b'{"id":"x"}'
+    headers = transport.build_headers(body, identity="daleobanks", schema_version="1.1")
+    signed = bridge_identity.attach_identity(headers, body, DALEOBANKS_BRIDGE)
+    # Same HMAC (body unchanged), but the identity signature is from another key.
+    other = bridge_identity.attach_identity(
+        transport.build_headers(body, identity="daleobanks", schema_version="1.1"),
+        body, DALEOBANKS_BRIDGE)
+    signed[bridge_identity.H_ID_SIGNATURE] = other[bridge_identity.H_ID_SIGNATURE]
+    with pytest.raises(transport.BridgeSecurityError, match="isolated identity refused"):
+        bridge_identity.verify_isolated(signed, body, nonce_cache=transport.NonceCache(),
+                                        trust_bundle_pem=CA.trust_bundle)
+
+
+def test_a_verified_identity_carries_no_authority():
+    from adapters import bridge_identity
+    body = b'{"id":"x"}'
+    headers = bridge_identity.attach_identity(
+        transport.build_headers(body, identity="daleobanks", schema_version="1.1"),
+        body, DALEOBANKS_BRIDGE)
+    admitted = bridge_identity.verify_isolated(
+        headers, body, nonce_cache=transport.NonceCache(), trust_bundle_pem=CA.trust_bundle)
+    for word in ("grant", "budget", "capabilit", "role", "approv", "may_"):
+        assert not any(word in k for k in admitted), admitted
+
+
+@pytest.mark.parametrize("assessor", [None, DALEOBANKS_BRIDGE])
+def test_the_second_peer_must_prove_it_is_wealthmachine(assessor):
+    """Leg 3 was once admitted on a literal string. A missing identity and a
+    valid certificate for the wrong organ both stop the run there."""
+    result = run(wire_packet(), wire_assessment(), assessor_identity=assessor,
+                 resolver_answers=ANSWERS)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED
+    assert "assessment peer" in result.reason and result.assessment is None
+
+
+def test_a_foreign_ca_cannot_speak_as_wealthmachine():
+    impostor, _ = CertificateAuthority().issue(
+        "spiffe://uniimente.internal/organ/wealthmachine/bridge")
+    result = run(wire_packet(), wire_assessment(), assessor_identity=impostor,
+                 resolver_answers=ANSWERS)
+    assert result.halted_at is Halt.TRANSPORT_REFUSED

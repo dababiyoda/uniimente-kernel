@@ -200,32 +200,22 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         # it did. Building a replacement is not adopting one, and recording it
         # as closed would be the kind of credit the founder ruled out for a
         # change that moves no integration boundary.
-        # AMENDED AGAIN 2026-08-23 under FOUNDER-RULING-2026-08-23, which
-        # required workload identities "actually adopted in the live internal
-        # bridges, not merely implemented beside them". Bridge A now
-        # authenticates its peer through `identity/mesh.py` and reads the organ
-        # off a chain-validated certificate; `governance.gap_audit` measures
-        # adoption and reports it closed. The previous text is preserved in the
-        # git history of this file and in AMENDMENT records, not restated here
-        # as though still true.
-        #
-        # What remains open is narrower and real. The HMAC path still EXISTS —
-        # `verify_headers` is unchanged and the peer repositories still speak
-        # it — so the shared secret is no longer the kernel bridge's identity
-        # mechanism, but it has not been removed and the organs have not
-        # migrated. That is a cross-repository change, not a kernel one.
-        "The peer repositories have not adopted isolated identity. Bridge A's "
-        "kernel side now authenticates with a per-workload key via "
-        "`identity/mesh.py`, and `identity_isolated` reads `true` on that leg "
-        "for the first time. But DALEOBANKS and WealthMachineIntelligence still "
-        "ship the shared-secret mirror, so any real cross-repository traffic "
-        "would fall back to `verify_headers` and its `identity_isolated: false`. "
-        "Parity is a change in two other repositories and is not claimed here.",
-        "The asymmetric transport still has no network. `mutual_tls` runs over "
+        # AMENDED 2026-12-15. Kernel side ADOPTED: `bridges/signal_to_venture.py`
+        # (Bridge A, the live cross-organ path) now requires isolated asymmetric
+        # identity by default through `adapters/bridge_identity.py`; shared-key-
+        # only admission is an explicit opt-in reported identity_isolated "false".
+        # `_asymmetric_identity_is_not_adopted` reported the old text STALE.
+        "Peer organs are not migrated. DALEOBANKS and WealthMachine still sign "
+        "and verify bridge messages with the shared WEALTHMACHINE_SIGNING_KEY "
+        "only; the kernel's isolated-identity layer (`adapters/bridge_identity.py`, "
+        "ECDSA over the SR-001 v2 context, SPIFFE ID bound to the registry) has "
+        "no peer implementation, so between real organs the identity is still a "
+        "CLAIMED identity until each peer signs with its own workload key.",
+        "Channel-level mTLS has no transport. `mutual_tls` runs over "
         "ssl.MemoryBIO: a real TLS 1.3 handshake with real chain validation and "
         "no socket, because the founder's standing constraints forbid opening a "
-        "network surface. Adoption means the in-process bridge authenticates "
-        "with an isolated key; no real peer has ever spoken it over a wire.",
+        "network surface. Message-level asymmetric identity IS live in-process; "
+        "no real peer has ever spoken either.",
         "Certificate distribution and key custody are unsolved. The CA is "
         "constructed in-process and `WorkloadIdentity.materialise()` writes the "
         "private key to a 0600 file inside a 0700 directory for the duration of "
@@ -483,19 +473,14 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
         # the PKI yet. The founder's instruction was to advance only what the
         # evidence earns and not to game the ladder, and passing tests are not
         # adoption.
-        # ADOPTED 2026-08-23 under FOUNDER-RULING-2026-08-23. The previous text
-        # read "NOT ADOPTED: no bridge, gate or organ calls `mutual_tls`, so the
-        # live trust boundary is unchanged." `bridges/signal_to_venture.py` now
-        # does, through `identity/mesh.py`, and the adoption probe names both.
-        # The gap is rewritten rather than deleted: what is still missing is a
-        # different and smaller thing than what was missing yesterday.
-        "Adoption is one bridge deep. `bridges/signal_to_venture.py` "
-        "authenticates its peer through `identity/mesh.py` with a per-workload "
-        "key, and the organ is read off a chain-validated certificate rather "
-        "than a literal. Every OTHER internal caller — the embassy, the event "
-        "spine, discovery, the remaining bridges — still runs without workload "
-        "authentication, so the trust boundary has moved on exactly one edge of "
-        "the graph.",
+        # AMENDED 2026-12-15: per-service key isolation is adopted on the
+        # kernel's live Bridge A path (message signatures); the residue is the
+        # channel and the peers. Rung not moved here; rungs move by evidence.
+        "Adoption is two bridges deep. Bridges A and F admit both peers by a "
+        "workload-key signature over the message, checked against the registry; "
+        "foreign-CA, wrong-organ, revoked and tampered senders are refused. The "
+        "embassy and Bridges B, C, D and G do not authenticate a peer. No bridge "
+        "runs channel mTLS, and neither peer organ signs with its own key.",
         "Key custody remains unsolved for anything but in-process use. The CA "
         "is constructed per mesh and holds its key in memory; there is no "
         "persistence, no rotation schedule in operation, and no distribution "
@@ -548,16 +533,12 @@ _BINDINGS: tuple[TechnologyBinding, ...] = (
     ], [
         "The Gate has never executed a real external effect. Every recorded "
         "traversal terminates in a test executor.",
-        # CLOSED 2026-08-23 under FOUNDER-RULING-2026-08-23. The gap text is
-        # replaced rather than deleted, so a reader sees what was true and what
-        # closed it. Previously: "The Gate does not emit witness contract v2 …
-        # blocked because policy/consequence_gate.py is a sealed continuity
-        # artifact." CONTRADICTION-0002 Option A unblocked the file; the Gate
-        # now passes all four v2 facts into `new_witness`.
-        #
-        # What remains open is narrower and is NOT the same gap: the emitted
-        # records exist, but no external action has produced one, so there is
-        # still nothing to calibrate against reality.
+        # CLOSED 2026-12-15. "The Gate does not emit witness contract v2" was
+        # listed here from 2026-08-22 (ruling 3). The gate now writes signed v2
+        # witnesses under the SR-003 subject binding, measured behaviourally by
+        # `governance.gap_audit._witness_v2_is_not_emitted`, which reported this
+        # entry STALE. Removed as an authored change. Residue, not a gap: every
+        # witness written before SR-003 stays v1 and reads UNRECORDED forever.
         "No emitted witness describes a real external effect. The Gate emits "
         "witness contract v2 — evidence_confidence, consequence_class, "
         "exposure_ceiling_usd and predicted_success_probability, all under the "

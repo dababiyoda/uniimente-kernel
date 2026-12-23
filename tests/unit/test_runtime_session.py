@@ -17,9 +17,15 @@ import os
 
 import pytest
 
+from adapters.bridge_transport import SIGNING_KEY_ENV
 from runtime import BootRefused
 from runtime.__main__ import main
 from runtime.session import FIXTURE_ASSESSMENT, FIXTURE_PACKET, Session
+
+
+@pytest.fixture(autouse=True)
+def signing_key(monkeypatch):
+    monkeypatch.setenv(SIGNING_KEY_ENV, "runtime-session-key")
 
 
 @pytest.fixture()
@@ -47,6 +53,7 @@ def test_a_full_traversal_is_readable_from_a_later_process(state_dir):
     assert traversal.completed
     ids = set(traversal.event_ids)
     first.close(sealed_by="alfonso", reason="end of session")
+    first.runtime.close()
     del first, traversal
 
     second = Session.open(state_dir)
@@ -67,11 +74,14 @@ def test_a_full_traversal_is_readable_from_a_later_process(state_dir):
 
 def test_evidence_accumulates_across_sessions_rather_than_resetting(state_dir):
     """Two rehearsals in two processes leave two traversals, not one."""
-    Session.open(state_dir).rehearse()
+    first = Session.open(state_dir)
+    first.rehearse()
+    first.runtime.close()
     second = Session.open(state_dir)
     assert second.runtime.report.events_replayed == 4
     second.rehearse()
 
+    second.runtime.close()
     third = Session.open(state_dir)
     assert third.runtime.report.events_replayed == 8
 
@@ -125,6 +135,13 @@ def _analysis():
     return tree, audit
 
 
+def _grant(session):
+    """The operator's grant. The session never issues one for itself."""
+    gate = session.runtime.gate
+    return lambda proposal: gate.grants.issue_single_action(
+        proposal=proposal, policy_version=gate.policy_version)
+
+
 def _chain(session):
     """A -> B -> C, each fed by the last, over one durable ledger."""
     tree, audit = _analysis()
@@ -136,7 +153,8 @@ def _chain(session):
         selection_reason="cheapest falsification per hour of founder attention",
         metric="verified_outcomes", baseline=0.0, threshold=1.0, direction="gte")
     c = session.traverse_experiment_to_reality(b.run.experiment,
-                                               measure=lambda spec: 1.0)
+                                               measure=lambda spec: 1.0,
+                                               authorizer=_grant(session))
     return a, b, c
 
 
@@ -166,6 +184,7 @@ def test_the_whole_chain_is_still_there_after_a_restart(state_dir):
     a, b, c = _chain(first)
     depth = len(first.runtime.ledger.records)
     receipt = c.run.receipt_hash
+    first.runtime.close()
     del first, a, b, c
 
     second = Session.open(state_dir)
@@ -233,6 +252,7 @@ def test_bridge_c_refuses_an_actor_that_a_previous_session_issued(state_dir):
         consequence_class="internal_write").passport_id
     assert first.runtime.passports.verify(issued)[0] is True
     spec = b.run.experiment
+    first.runtime.close()
     del first
 
     second = Session.open(state_dir)
@@ -250,6 +270,7 @@ def test_the_identity_mesh_is_re_minted_per_session(state_dir):
     anyone else's."""
     first = Session.open(state_dir)
     first_serial = first.mesh.identity_for("bridge_daleobanks").serial
+    first.runtime.close()
     del first
 
     second = Session.open(state_dir)
@@ -269,14 +290,14 @@ def test_one_mesh_is_shared_across_a_session_s_traversals(state_dir, monkeypatch
     seen = []
     original = bridge.run
     monkeypatch.setattr(bridge, "run",
-                        lambda *a, **kw: (seen.append(kw.get("mesh")), original(*a, **kw))[1])
+                        lambda *a, **kw: (seen.append(kw.get("sender_identity")), original(*a, **kw))[1])
 
     session = Session.open(state_dir)
     session.rehearse()
     session.rehearse()
 
     assert len(seen) == 2
-    assert seen[0] is seen[1] is session.mesh, (
+    assert seen[0] is seen[1] is session.mesh.identity_for("bridge_daleobanks"), (
         "each traversal must get the session's own mesh; a fresh one per "
         "traversal would re-mint every workload identity mid-session")
 
@@ -286,8 +307,10 @@ def test_a_session_refuses_the_same_ground_the_runtime_refuses(state_dir):
     from provenance.ledger import EvidenceLedger
 
     os.makedirs(state_dir, exist_ok=True)
-    EvidenceLedger("sha256:" + "f" * 64,
-                   path=os.path.join(state_dir, "ledger.jsonl")).append("witness", {})
+    foreign = EvidenceLedger("sha256:" + "f" * 64,
+                             path=os.path.join(state_dir, "ledger.jsonl"))
+    foreign.append("witness", {})
+    foreign.close()
 
     with pytest.raises(BootRefused):
         Session.open(state_dir)
@@ -320,8 +343,10 @@ def test_a_refused_boot_exits_louder_than_a_halt(state_dir, capsys):
     from provenance.ledger import EvidenceLedger
 
     os.makedirs(state_dir, exist_ok=True)
-    EvidenceLedger("sha256:" + "f" * 64,
-                   path=os.path.join(state_dir, "ledger.jsonl")).append("witness", {})
+    foreign = EvidenceLedger("sha256:" + "f" * 64,
+                             path=os.path.join(state_dir, "ledger.jsonl"))
+    foreign.append("witness", {})
+    foreign.close()
 
     assert main([state_dir]) == 2
     assert "BOOT REFUSED" in capsys.readouterr().err
@@ -356,3 +381,11 @@ def test_the_rehearsal_uses_committed_fixtures_not_invented_data():
     text = open(integration, encoding="utf-8").read()
     assert "wire_opportunity_packet.json" in text
     assert "wire_venture_assessment.json" in text
+
+
+def test_a_session_runs_no_experiment_without_a_grant(state_dir):
+    session = Session.open(state_dir)
+    _, b, _ = _chain(session)
+    refused = session.traverse_experiment_to_reality(b.run.experiment,
+                                                     measure=lambda spec: 1.0)
+    assert refused.halted_at == "GATE_REFUSED"

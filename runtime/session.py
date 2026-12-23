@@ -48,8 +48,8 @@ __all__ = ["Session", "FIXTURE_PACKET", "FIXTURE_ASSESSMENT"]
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _FIXTURES = os.path.join(_ROOT, "tests", "fixtures")
-FIXTURE_PACKET = os.path.join(_FIXTURES, "wire_opportunity_packet.json")
-FIXTURE_ASSESSMENT = os.path.join(_FIXTURES, "wire_venture_assessment.json")
+FIXTURE_PACKET = os.path.join(_FIXTURES, "synthetic_wire_opportunity_packet.json")
+FIXTURE_ASSESSMENT = os.path.join(_FIXTURES, "synthetic_wire_venture_assessment.json")
 
 
 @dataclass(frozen=True)
@@ -108,7 +108,11 @@ class Session:
 
         before = len(self.runtime.ledger.records)
         result = run(packet, assessment,
-                     ledger=self.runtime.ledger, mesh=self.mesh,
+                     ledger=self.runtime.ledger,
+                     sender_identity=self.mesh.identity_for("bridge_daleobanks"),
+                     assessor_identity=self.mesh.identity_for("bridge_wealthmachine"),
+                     trust_bundle_pem=self.mesh.ca.trust_bundle,
+                     revocations=self.mesh.revocations,
                      resolver_answers=answers or {"governing_bottleneck": "buyer access"},
                      resolved_by=KERNEL)
         return self._record("A", result, before,

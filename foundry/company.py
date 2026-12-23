@@ -117,16 +117,21 @@ class CompanyFoundry:
 
     def publish(self, charter_hash: str, node_id: str, *, gate, actor: str,
                 executor, platform: str, estimated_cost_usd: float = 0.0,
-                approver=None, containment: dict | None = None):
-        """Publish one node through the Gate.
+                approver=None, standing_grant=None, containment: dict | None = None):
+        proposal = self.prepare_publish(charter_hash, node_id, actor=actor,
+            platform=platform, estimated_cost_usd=estimated_cost_usd,
+            containment=containment)
+        return gate.run(proposal, executor=executor, approver=approver,
+                        standing_grant=standing_grant)
 
-        `containment` carries the CONTRADICTION-0003 Option B declaration —
-        contained, reversible, observable, killable, proportionate — and is
-        deliberately a caller argument with no default. This module cannot
-        honestly assert that a publication to an arbitrary `platform` is
-        reversible or observable; only the caller arranging the publication
-        knows. Omitting it is refused by the Gate, which is the correct
-        outcome for an undeclared external act.
+    def prepare_publish(self, charter_hash: str, node_id: str, *, actor: str,
+                        platform: str, estimated_cost_usd: float = 0.0,
+                        containment: dict | None = None):
+        """Proposal only: a ratified charter never manufactures effect authority.
+
+        `containment` is the CONTRADICTION-0003 Option B declaration. It has no
+        default because only the caller arranging the publication knows whether
+        it is reversible; omitted, the Gate refuses.
         """
         company = self.company(charter_hash)
         if not self.is_operational(charter_hash):
@@ -152,12 +157,4 @@ class CompanyFoundry:
             requested_capability="media.publish",
             expected_outcome="artifact live on declared account",
             context=dict(containment or {}))
-        # An external publication needs a grant issued outside this run
-        # (CONTRADICTION-0003, the `authorized` criterion). The foundry issues
-        # it explicitly here rather than letting the Gate mint its own, so the
-        # authorising step is visible in this file instead of invisible in the
-        # Gate.
-        grant = gate.grants.issue_single_action(
-            proposal=proposal, policy_version=gate.policy_version)
-        return gate.run(proposal, executor=executor, approver=approver,
-                        standing_grant=grant)
+        return proposal

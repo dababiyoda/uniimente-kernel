@@ -33,10 +33,10 @@ from typing import Callable, Any
 
 from compiler.ucl_compiler import CompiledConstitution
 from identity.machine_passport import PassportRegistry
-from policy.engine import CONTAINED_CLASSES, Proposal, Verdict, evaluate
+from policy.engine import Proposal, Verdict, evaluate
 from provenance.ledger import EvidenceLedger
+from provenance import witness_v2
 from provenance.commit_witness import WitnessSigner, new_witness, sha256_obj
-from provenance.witness_v2 import WITNESS_CONTRACT_VERSION
 
 TERMINAL_STATES = {"recorded", "refused", "denied", "expired", "revoked", "failed"}
 APPROVAL_TTL = timedelta(hours=72)          # pending_human expires after 72 hours
@@ -69,7 +69,8 @@ class ActionRecord:
 
 class BudgetOffice:
     """Budget reservations. Bounded authority over money: reservations are
-    explicit, per-grant, and released on any failure path."""
+    explicit and per-grant. Uncertain effects retain their reservation pending
+    reconciliation; definite pre-execution refusals can release it."""
 
     def __init__(self):
         self._reservations: dict[str, dict] = {}
@@ -217,6 +218,23 @@ class ConsequenceGate:
         if not ok:
             return self._refuse(rec, "refused", [f"identity: {why}"])
 
+        # A supplied object is not authority: resolve it against the existing
+        # issuer, validate its contract and bind actor/objective/target. No new
+        # issuer, credentials or founder authentication is introduced here.
+        if standing_grant is not None:
+            from adapters.contract_validation import validate_contract
+            try:
+                validate_contract(standing_grant, 'capability-grant')
+                managed = self.grants.get(standing_grant['grant_id'])
+                if managed is None or managed != standing_grant:
+                    raise ValueError('unregistered or altered grant')
+                if (managed['grantee'] != proposal.actor
+                        or managed['objective'] != proposal.objective
+                        or proposal.target not in managed.get('counterparties', [])):
+                    raise ValueError('grant actor/objective/target mismatch')
+            except (ValueError, KeyError, TypeError) as exc:
+                return self._refuse(rec, 'refused', [f'grant: {exc}'])
+
         # 3-5. legal principal + evidence + policy -----------------------
         eval_grant = self._eval_view(standing_grant) if standing_grant else None
         decision = evaluate(self.compiled, proposal, identity_ok=ok, grant=eval_grant, thresholds=self.evidence_thresholds)
@@ -237,28 +255,14 @@ class ConsequenceGate:
                 return self._refuse(rec, "refused", decision.reasons)
 
         # 7. capability ----------------------------------------------------
-        # An action that reaches outside may not be granted by the same run
-        # that proposes it. Self-issuance is fine for internal effects and is
-        # authority creation for external ones — "no component may authorize
-        # its own promotion or expand its own sovereignty".
-        #
-        # Found 2026-08-23 while discharging CONTRADICTION-0003 Option B, and
-        # found only because that remedy removed what was hiding it: the
-        # evidence floor had been refusing these proposals earlier in the
-        # pipeline, so no external_contact run had ever reached this line
-        # without a supplied grant. A floor was doing an authorization check's
-        # job, and the two failures looked identical from outside.
-        #
-        # `authorized` is one of the seven properties the founder's ruling
-        # named. This is where it is enforced.
-        if standing_grant is None and \
-                proposal.consequence_class in CONTAINED_CLASSES:
-            return self._refuse(rec, "refused", [
-                f"{proposal.consequence_class} requires a grant issued outside "
-                "this run; the Gate does not issue its own authority to act "
-                "externally"])
-        grant = standing_grant or self.grants.issue_single_action(
-            proposal=proposal, policy_version=self.policy_version)
+        # Extracted from #87: an external proposal cannot acquire its own
+        # missing authority merely by reaching this line. Unknown classes deny.
+        # A caller-supplied low consequence label cannot make an arbitrary
+        # injected executor harmless. The Gate consumes grants; it never fills
+        # in a missing one. Policy may issue bounded internal grants upstream.
+        if standing_grant is None:
+            return self._refuse(rec, 'refused', ['executor admission requires pre-existing grant'])
+        grant = standing_grant
         rec.grant_id = grant["grant_id"]
         self._transition(rec, "granted", {"grant_id": grant["grant_id"]})
 
@@ -270,38 +274,30 @@ class ConsequenceGate:
             return self._refuse(rec, "refused", [f"budget: {e}"])
 
         # 9. Commit Witness ---------------------------------------------------
-        # Emits Witness contract v2, authorised by FOUNDER-RULING-2026-08-23.
-        #
-        # The gap this closes was never that the values were unavailable: the
-        # Proposal has carried `consequence_class` and `evidence_confidence`
-        # all along, and the grant states the ceiling at the moment budget is
-        # reserved. The gate held all of them and dropped them, so the durable
-        # record could not answer "what did we believe, how strongly, under
-        # exactly what authority, and what exposure was permitted".
-        #
-        # `predicted_success_probability` rides along unchanged from the
-        # proposal, including when it is None. None means the action
-        # preregistered no forecast, the field is dropped from the signed
-        # payload, and the record reads back as UNRECORDED rather than as a
-        # prediction of zero.
         witness = new_witness(
             actor=proposal.actor, legal_principal=proposal.legal_principal,
             action_class=proposal.action_class, payload=proposal.payload, target=proposal.target,
             policy_version=self.policy_version, constitution_hash=self.compiled.constitution_hash,
             grant_id=grant["grant_id"], capability=proposal.requested_capability,
             budget_reservation_id=reservation["reservation_id"],
-            expected_outcome=proposal.expected_outcome, evidence_refs=proposal.evidence_refs,
-            witness_version=WITNESS_CONTRACT_VERSION,
+            expected_outcome=proposal.expected_outcome, evidence_refs=proposal.evidence_refs)
+        # Witness contract v2 (FOUNDER-RULING-2026-08-22 ruling 3; SR-003
+        # subject binding). The gate already holds every fact the durable
+        # record needs; it now keeps them instead of dropping them. The v1
+        # fields are unchanged and the v2 signature covers all of them.
+        record = witness_v2.upgrade_shape(
+            asdict(witness),
             evidence_confidence=proposal.evidence_confidence,
             consequence_class=proposal.consequence_class,
             exposure_ceiling_usd=float(grant.get("spending_limit_usd", 0)),
             predicted_success_probability=proposal.predicted_success_probability)
-        self.signer.sign(witness)
+        record["signature"] = self.signer.sign_record(record)
+        witness.signature = record["signature"]
         rec.witness_id = witness.witness_id
-        self.ledger.append("witness", asdict(witness))
+        self.ledger.append("witness", record)
 
         # 10. commit-time revalidation ---------------------------------------
-        problem = self._reauthorize_at_commit(proposal, grant, witness)
+        problem = self._reauthorize_at_commit(proposal, grant, record)
         if problem is not None:
             self.budget.release(reservation["reservation_id"])
             state, reasons = problem
@@ -312,13 +308,24 @@ class ConsequenceGate:
             return self._refuse(rec, state, reasons)
 
         # 11. execution --------------------------------------------------------
+        # Reserve a durable dispatch identity BEFORE invoking anything. An
+        # exception can mean an effect occurred: retain reservation and claim.
+        with self.ledger._lock:
+            claims = self.ledger.by_type('grant_dispatch')
+            if any(r.payload['proposal_id'] == proposal.proposal_id or
+                   r.payload['grant_id'] == grant['grant_id'] for r in claims):
+                self.budget.release(reservation['reservation_id'])
+                return self._refuse(rec, 'reconciliation_required', ['dispatch already claimed; no blind retry'])
+            self.ledger.append('grant_dispatch', {'proposal_id': proposal.proposal_id,
+                'grant_id': grant['grant_id'], 'witness_id': witness.witness_id,
+                'effect_digest': sha256_obj({'payload': proposal.payload, 'target': proposal.target,
+                                            'action_class': proposal.action_class})})
         self._transition(rec, "executing", {"witness_id": witness.witness_id})
         try:
             result = executor(proposal)
         except Exception as e:  # fail toward silence + preservation
-            self.budget.release(reservation["reservation_id"])
             rec.incident = f"executor_exception:{type(e).__name__}"
-            return self._refuse(rec, "failed", [f"executor raised {type(e).__name__}: {e}"])
+            return self._refuse(rec, "reconciliation_required", [f"executor raised {type(e).__name__}: {e}; outcome unknown"])
         self.budget.commit(reservation["reservation_id"])
         if self.grants.get_meta(grant["grant_id"]).get("single_use"):
             self.grants.mark_used(grant["grant_id"])
@@ -361,12 +368,19 @@ class ConsequenceGate:
     def _reauthorize_at_commit(self, proposal: Proposal, grant: dict, witness) -> tuple[str, list[str]] | None:
         """Authority is ALWAYS revalidated at the durability boundary."""
         reasons: list[str] = []
-        # witness signature must verify
-        if not self.signer.verify(witness):
+        # witness signature must verify, under the version it was written in.
+        # A v2 record stripped back to v1 shape is refused, not re-read.
+        if isinstance(witness, dict):
+            if (witness_v2.detect_version(witness) != witness_v2.WITNESS_CONTRACT_VERSION
+                    or not self.signer.verify_record(witness)):
+                reasons.append("witness signature invalid")
+        elif not self.signer.verify(witness):
             reasons.append("witness signature invalid")
         # grant must still be valid, fresh, unrevoked, unused, and bound to this effect
         managed = self.grants.get(grant["grant_id"])
-        g = managed or grant
+        if managed is None or managed != grant:
+            return 'refused', ['grant missing or altered at commit']
+        g = managed
         meta = self.grants.get_meta(g["grant_id"])
         if g.get("revoked"):
             reasons.append("revoked grant at commit")

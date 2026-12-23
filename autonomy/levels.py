@@ -139,7 +139,7 @@ class AutonomyAuthority:
         Honest limitation, stated rather than overclaimed: `authorized_by` is a
         caller-supplied string, so this makes a starting grant explicit,
         attributable and permanent, not unforgeable. It is the same shape as
-        `EvidenceLedger.adopt_constitution` and a caller issuing its own
+        `ModuleLoader.activate` and a caller issuing its own
         capability grant — process, not cryptography.
         """
         if level > MAX_GRANTABLE:

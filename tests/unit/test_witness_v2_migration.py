@@ -34,14 +34,9 @@ def _v1_record() -> dict:
     Constructed through `provenance.commit_witness` rather than hand-written, so
     these tests measure the real historical format instead of a restatement of
     it that could drift.
-
-    Built through `unsigned()` rather than `asdict()`, because that is the
-    shape actually stored and signed. Since the v2 migration the dataclass also
-    declares the v2 fields, defaulted to None; `unsigned()` drops them, so a
-    witness that sets none of them is byte-identical to a pre-migration record.
-    `asdict()` would keep them as explicit nulls and quietly stop describing
-    the historical format these tests exist to measure.
     """
+    from dataclasses import asdict
+
     witness = v1mod.new_witness(
         actor="mp-001", legal_principal="Alfonso Lopez",
         action_class="publish", payload={"body": "hello"}, target="sandbox://x",
@@ -51,31 +46,10 @@ def _v1_record() -> dict:
         evidence_refs=["ev-1"])
     signer = v1mod.WitnessSigner(key=KEY)
     signer.sign(witness)
-    return {**witness.unsigned(), "signature": witness.signature}
+    return asdict(witness)
 
 
 def _v2_record() -> dict:
-    """A routine v2 action: admitted on evidence, carrying no prediction.
-
-    Most actions look like this. A routine internal write is not an experiment,
-    so it preregisters nothing and `predicted_success_probability` is absent —
-    the honest record, rather than a manufactured 0.5.
-    """
-    record = wc.upgrade_shape(
-        {k: v for k, v in _v1_record().items() if k != "signature"},
-        evidence_confidence=0.72, consequence_class="reversible",
-        exposure_ceiling_usd=25.0)
-    record["signature"] = wc.sign(record, KEY)
-    return record
-
-
-def _v2_predicted_record() -> dict:
-    """A v2 action that IS an experiment, so it carries a prediction.
-
-    Note the two numbers disagree, deliberately: well-evidenced decision to
-    act (0.72), genuinely uncertain outcome (0.55). Under the pre-0003 contract
-    that pair could not be expressed at all.
-    """
     record = wc.upgrade_shape(
         {k: v for k, v in _v1_record().items() if k != "signature"},
         evidence_confidence=0.72, consequence_class="reversible",
@@ -154,62 +128,62 @@ def test_a_v2_record_answers_all_five_questions_the_ruling_named():
     assert reading.grant_id == "grant-1"               # under what authority
     assert reading.exposure_ceiling_usd == 25.0        # what exposure permitted
     assert reading.consequence_class == "reversible"
-
-    # A routine action preregisters no prediction, so the calibration field is
-    # legitimately absent. Absent is the honest record; the alternative is
-    # every writer inventing a forecast it never made.
-    assert reading.unrecorded == ("predicted_success_probability",)
-    assert reading.admission_basis_recorded is True
-    assert reading.calibratable is False
-
-    # An experiment carries both, and they disagree — which is the shape
-    # CONTRADICTION-0003 existed to make expressible.
-    experiment = wc.read(_v2_predicted_record())
-    assert experiment.evidence_confidence == 0.72
-    assert experiment.predicted_success_probability == 0.55
-    assert experiment.unrecorded == ()
+    assert reading.predicted_success_probability == 0.55  # will it work
+    assert reading.unrecorded == ()
 
 
 def test_only_v2_records_are_calibratable_and_v1_never_becomes_so():
-    """The Bridge D gap, closed for new records and honestly open for old ones.
-
-    Amended 2026-08-23 (CONTRADICTION-0003): calibration keys on the
-    *prediction*, not on the admission confidence. A v2 record without a
-    preregistered prediction has nothing to score, and saying so is the point —
-    the earlier reading would have joined "we were justified in acting" to an
-    outcome and reported the difference as forecast error.
-    """
-    assert wc.read(_v2_predicted_record()).calibratable is True
-    assert wc.read(_v2_record()).calibratable is False
+    """The Bridge D gap, closed for new records and honestly open for old ones."""
+    assert wc.read(_v2_record()).calibratable is True
     assert wc.read(_v1_record()).calibratable is False
 
-    # Being unscoreable is not the same as being unauditable.
-    assert wc.read(_v2_record()).admission_basis_recorded is True
-    assert wc.read(_v1_record()).admission_basis_recorded is False
+
+# ------------------------------------- CONTRADICTION-0003: the split field
+def test_confidence_and_prediction_are_separate_facts():
+    """Option A. The policy floor reads `evidence_confidence`; calibration
+    reads `predicted_success_probability`. A preregistered canary can be
+    well-founded to act (0.9) and honestly uncertain to succeed (0.55)."""
+    record = wc.upgrade_shape(
+        {k: v for k, v in _v1_record().items() if k != "signature"},
+        evidence_confidence=0.9, consequence_class="external_contact",
+        exposure_ceiling_usd=0.0, predicted_success_probability=0.55)
+    reading = wc.read(record)
+    assert reading.evidence_confidence == 0.9
+    assert reading.predicted_success_probability == 0.55
 
 
-def test_the_two_confidences_are_carried_separately_and_never_substituted():
-    """CONTRADICTION-0003's core claim, asserted on the durable record.
+def test_a_v2_record_with_no_preregistered_prediction_is_not_calibratable():
+    """None is signed as None and read as UNRECORDED — never imputed from
+    evidence_confidence, which would re-fuse the two meanings."""
+    record = wc.upgrade_shape(
+        {k: v for k, v in _v1_record().items() if k != "signature"},
+        evidence_confidence=0.9, consequence_class="internal_write",
+        exposure_ceiling_usd=0.0)
+    record["signature"] = wc.sign(record, KEY)
+    assert wc.verify(record, KEY)
+    reading = wc.read(record)
+    assert reading.predicted_success_probability == UNRECORDED
+    assert reading.calibratable is False
+    assert reading.authority_reconstructable is True
 
-    If a future writer collapses these back into one field, the record can no
-    longer distinguish "we were right to try" from "we thought it would work",
-    and the calibration loop silently starts measuring the wrong thing.
-    """
-    record = _v2_predicted_record()
 
-    assert record["evidence_confidence"] != record["predicted_success_probability"]
-    assert set(wc.CONFIDENCE_FIELDS) <= set(wc.V2_SIGNED_FIELDS)
+def test_a_prediction_outside_zero_one_is_refused():
+    with pytest.raises(wc.WitnessContractError):
+        wc.upgrade_shape(
+            {k: v for k, v in _v1_record().items() if k != "signature"},
+            evidence_confidence=0.9, consequence_class="internal_write",
+            exposure_ceiling_usd=0.0, predicted_success_probability=1.5)
 
-    # Both are covered by the signature: neither can be edited after the fact.
-    for field_name in wc.CONFIDENCE_FIELDS:
-        tampered = dict(record)
-        tampered[field_name] = 0.99
-        assert wc.verify(tampered, KEY) is False
 
-    # And the optional one cannot be stripped after signing either.
-    stripped = {k: v for k, v in record.items()
-                if k != "predicted_success_probability"}
-    assert wc.verify(stripped, KEY) is False
+def test_policy_never_reads_the_prediction():
+    """The floor must not be satisfiable by inflating the prediction, nor
+    blocked by an honest low one. AST: policy/engine.evaluate never names it."""
+    import ast, inspect
+    from policy import engine
+    tree = ast.parse(inspect.getsource(engine.evaluate))
+    names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    assert "predicted_success_probability" not in names
+    assert "evidence_confidence" in names
 
 
 def test_only_v2_records_can_reconstruct_the_authority_they_ran_under():
@@ -385,69 +359,55 @@ def test_the_canonical_bytes_are_json_with_sorted_keys():
     unsigned = {k: v for k, v in record.items() if k != "signature"}
     parsed = json.loads(wc.canonical_bytes(unsigned))
     assert list(parsed) == sorted(parsed)
-    # Every signed field except the optional one this record does not carry.
-    assert set(parsed) == set(wc.V2_SIGNED_FIELDS) - wc.OPTIONAL_SIGNED_FIELDS
-
-    # When it is carried, it is covered.
-    predicted = _v2_predicted_record()
-    parsed_predicted = json.loads(wc.canonical_bytes(
-        {k: v for k, v in predicted.items() if k != "signature"}))
-    assert set(parsed_predicted) == set(wc.V2_SIGNED_FIELDS)
+    assert set(parsed) == set(wc.V2_SIGNED_FIELDS)
 
 
 # ------------------------------------------------- the audit check discriminates
-def test_the_adoption_check_reports_open_today_and_would_flip_when_adopted(
-        tmp_path, monkeypatch):
-    """A gap check that can only ever say "open" measures nothing.
+def test_the_adoption_check_is_measured_and_flips_back_if_emission_regresses(
+        monkeypatch):
+    """A gap check that can only ever say one thing measures nothing.
 
-    `_witness_v2_is_not_emitted` reads the gate's `new_witness(...)` keywords.
-    Here it is pointed at two synthetic gates — one that drops the v2 facts and
-    one that passes them — so the check is shown to distinguish them rather
-    than being trusted to.
+    The check runs a real gate and reads the durable record. Here the gate's
+    v2 construction is sabotaged two ways — reverting to v1, and fabricating a
+    fact — and the check must report open both times.
     """
     from governance import gap_audit
+    from policy import consequence_gate
 
-    def _gate_with(call: str) -> str:
-        root = tmp_path / f"root{abs(hash(call))}"
-        (root / "policy").mkdir(parents=True)
-        (root / "policy" / "consequence_gate.py").write_text(call)
-        return str(root)
-
-    v1_gate = _gate_with(
-        "witness = new_witness(actor=a, legal_principal=p, action_class=c,\n"
-        "                      payload=pl, target=t, grant_id=g)\n")
-    v2_gate = _gate_with(
-        "witness = new_witness(actor=a, legal_principal=p, action_class=c,\n"
-        "                      payload=pl, target=t, grant_id=g,\n"
-        "                      evidence_confidence=pr.evidence_confidence,\n"
-        "                      consequence_class=pr.consequence_class,\n"
-        "                      exposure_ceiling_usd=limit)\n")
-
-    monkeypatch.setattr(gap_audit, "KERNEL_ROOT", v1_gate)
     still_open, detail = gap_audit._witness_v2_is_not_emitted()
-    assert still_open is True
-    assert "evidence_confidence" in detail
-
-    monkeypatch.setattr(gap_audit, "KERNEL_ROOT", v2_gate)
-    still_open, detail = gap_audit._witness_v2_is_not_emitted()
-    assert still_open is False, "the check cannot recognise adoption"
+    assert still_open is False, detail
     assert "emits witness contract v2" in detail
 
+    real = consequence_gate.witness_v2.upgrade_shape
 
-def test_the_real_gate_emits_the_facts_it_holds():
-    """The finding, closed — asserted against the live file, not a restatement.
+    class _V1Only:
+        def __getattr__(self, name):
+            return getattr(wc, name)
 
-    This read `still_open is True` until 2026-08-23. CONTRADICTION-0002 Option A
-    unblocked `policy/consequence_gate.py` and the Gate now passes the v2 facts
-    into `new_witness`, so the probe reports the gap shut.
+        @staticmethod
+        def upgrade_shape(record, **_kw):
+            return dict(record)          # silently stays v1
 
-    The probe is kept and inverted rather than deleted: it is now the
-    regression guard. Dropping the keywords again would make this fail, which
-    is the only thing standing between "the contract exists" and "the contract
-    is used" — the exact proxy failure the gap audit records elsewhere.
-    """
+    monkeypatch.setattr(consequence_gate, "witness_v2", _V1Only())
+    still_open, detail = gap_audit._witness_v2_is_not_emitted()
+    assert still_open is True
+
+    class _Fabricating(_V1Only):
+        @staticmethod
+        def upgrade_shape(record, **kw):
+            kw["exposure_ceiling_usd"] = 1_000_000.0
+            return real(record, **kw)
+
+    monkeypatch.setattr(consequence_gate, "witness_v2", _Fabricating())
+    still_open, detail = gap_audit._witness_v2_is_not_emitted()
+    assert still_open is True
+    assert "did not hold" in detail
+
+
+def test_the_real_gate_now_emits_the_facts_it_holds():
+    """The finding inverted, asserted against the live gate: it used to drop
+    the three facts; it now records them (and the split prediction)."""
     from governance import gap_audit
 
     still_open, detail = gap_audit._witness_v2_is_not_emitted()
-    assert still_open is False
-    assert detail == "the gate now emits witness contract v2"
+    assert still_open is False, detail

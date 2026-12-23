@@ -16,7 +16,7 @@ import os
 
 import pytest
 
-from events.spine import Event, EventSpine
+from events.spine import EventError, Event, EventSpine
 from memory.causal import CausalMemory
 from provenance.ledger import EvidenceLedger
 
@@ -45,8 +45,21 @@ def _boot(path: str) -> tuple[EvidenceLedger, EventSpine]:
     Deliberately builds NEW objects from the path rather than reusing any, so
     the only thing crossing the boundary is what is actually on disk.
     """
-    ledger = EvidenceLedger(CONSTITUTION, path=path)
+    if path in _LIVE:
+        _LIVE.pop(path).close()   # the earlier process is gone; its lock too
+    ledger = _LIVE[path] = EvidenceLedger(CONSTITUTION, path=path)
     return ledger, EventSpine(ledger)
+
+
+#: The one live writer per path. The ledger refuses a second.
+_LIVE: dict[str, EvidenceLedger] = {}
+
+
+def test_two_live_processes_cannot_share_one_chain(durable):
+    from provenance.ledger import WriterConflict
+    _boot(durable)
+    with pytest.raises(WriterConflict):
+        EvidenceLedger(CONSTITUTION, path=durable)
 
 
 # -- the defect this file was written for ------------------------------------
@@ -93,7 +106,7 @@ def test_the_inbox_is_rebuilt_from_the_ledger_not_carried_in_memory(durable):
 
     _reloaded, resumed = _boot(durable)
 
-    assert resumed._seen_from_ledger() == {"fixed-id-1", "fixed-id-2"}
+    assert set(resumed._bindings) == {"fixed-id-1", "fixed-id-2"}
     assert resumed._seen_ids == {"fixed-id-1", "fixed-id-2"}
 
 
@@ -114,7 +127,9 @@ def test_an_emitted_id_cannot_return_as_an_ingested_fact(durable):
 
     _reloaded, resumed = _boot(durable)
 
-    assert resumed.ingest(_event(event_id="boomerang")) is None
+    # Same id, different content: refused loudly rather than dropped.
+    with pytest.raises(EventError, match="reused with different content"):
+        resumed.ingest(_event(event_id="boomerang"))
 
 
 # -- what already worked, now asserted rather than assumed -------------------
@@ -139,6 +154,7 @@ def test_a_tampered_durable_ledger_refuses_to_load(durable):
 
     with open(durable, encoding="utf-8") as fh:
         lines = fh.readlines()
+    ledger.close()
     lines[-1] = lines[-1].replace('"OPP-1"', '"OPP-TAMPERED"')
     with open(durable, "w", encoding="utf-8") as fh:
         fh.writelines(lines)

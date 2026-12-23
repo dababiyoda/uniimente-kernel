@@ -17,6 +17,13 @@ from policy.consequence_gate import ConsequenceGate
 from provenance.commit_witness import WitnessSigner
 from provenance.ledger import EvidenceLedger
 
+def _authorize(gate):
+    """The test stands in for policy: it issues a bounded single-action grant
+    for the exact proposal the bridge built. Since SR-001 the Gate never mints
+    one, and the bridge holds no issuer, so authority has to come from here."""
+    return lambda p: gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -61,7 +68,7 @@ def test_an_experiment_cannot_grant_itself_a_capability_its_actor_lacks(stack):
     spec = make_spec(required_capabilities=["treasury.transfer"],
                      workflow="treasury.transfer")
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 1.0, ledger=ledger)
 
     assert run.completed is False
@@ -75,7 +82,7 @@ def test_an_experiment_cannot_budget_past_its_passport_ceiling(stack):
     gate, passports, ledger, actor = stack
     spec = make_spec(budget_usd=500.0)
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 1.0, ledger=ledger)
 
     assert run.halted_at is bridge.Halt.BUDGET_EXCEEDS_PASSPORT
@@ -93,7 +100,7 @@ def test_the_granted_budget_is_the_smaller_of_the_two_never_the_request(stack):
     gate, passports, ledger, actor = stack
     spec = make_spec(budget_usd=2.0)  # ceiling is 5.0
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 3.0, ledger=ledger)
 
     assert run.granted_budget_usd == 2.0  # the request, because it is smaller
@@ -132,7 +139,7 @@ def test_an_executor_reporting_success_below_threshold_does_not_resolve(stack):
     gate, passports, ledger, actor = stack
     spec = make_spec(baseline=0.0, threshold=10.0, direction="gte")
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 2.0, ledger=ledger)
 
     assert run.completed is True          # the action committed
@@ -146,7 +153,7 @@ def test_a_measurement_over_the_threshold_resolves(stack):
     gate, passports, ledger, actor = stack
     spec = make_spec(baseline=0.0, threshold=10.0, direction="gte")
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 11.0, ledger=ledger)
 
     assert run.resolved is True
@@ -159,9 +166,9 @@ def test_direction_lte_is_honoured_and_not_silently_treated_as_gte(stack):
     gate, passports, ledger, actor = stack
     spec = make_spec(baseline=100.0, threshold=50.0, direction="lte")
 
-    beats = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    beats = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                        measure=lambda s: 20.0, ledger=ledger)
-    misses = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    misses = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                         measure=lambda s: 80.0, ledger=ledger)
 
     assert beats.resolved is True
@@ -176,7 +183,7 @@ def test_a_refused_gate_yields_no_measurement_rather_than_a_failure(stack):
     passports.revoke(actor, reason="testing identity lapse", revoker="alfonso")
     spec = make_spec()
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 999.0, ledger=ledger)
 
     assert run.completed is False
@@ -194,7 +201,7 @@ def test_the_instrument_never_runs_when_the_gate_refuses(stack):
     def exploding_instrument(_spec):
         raise AssertionError("the instrument ran despite a refused gate")
 
-    run = bridge.run(make_spec(), gate=gate, passports=passports, actor=actor,
+    run = bridge.run(make_spec(), gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=exploding_instrument, ledger=ledger)
 
     assert run.halted_at is bridge.Halt.GATE_REFUSED
@@ -205,7 +212,7 @@ def test_an_uncompilable_experiment_never_reaches_the_gate(stack):
     gate, passports, ledger, actor = stack
     spec = make_spec(reversible=False)
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 1.0, ledger=ledger)
 
     assert run.halted_at is bridge.Halt.SPEC_DOES_NOT_COMPILE
@@ -219,7 +226,7 @@ def test_a_target_outside_the_sandbox_is_refused(stack):
     """The institution holds zero egress sites; any other target is a lie."""
     gate, passports, ledger, actor = stack
 
-    run = bridge.run(make_spec(), gate=gate, passports=passports, actor=actor,
+    run = bridge.run(make_spec(), gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 1.0, ledger=ledger,
                      target="https://api.example.com/v1/publish")
 
@@ -229,7 +236,7 @@ def test_a_target_outside_the_sandbox_is_refused(stack):
 
 def test_a_run_claims_nothing_about_the_outside_world(stack):
     gate, passports, ledger, actor = stack
-    run = bridge.run(make_spec(), gate=gate, passports=passports, actor=actor,
+    run = bridge.run(make_spec(), gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 11.0, ledger=ledger)
 
     assert run.reality == bridge.SIMULATED
@@ -243,7 +250,7 @@ def test_a_fired_kill_condition_is_recorded_beside_a_successful_commit(stack):
     gate, passports, ledger, actor = stack
     spec = make_spec(baseline=0.0, threshold=10.0, direction="gte")
 
-    run = bridge.run(spec, gate=gate, passports=passports, actor=actor,
+    run = bridge.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports, actor=actor,
                      measure=lambda s: 150.0, ledger=ledger,
                      kill_check=lambda measured: measured > 100)
 

@@ -37,15 +37,6 @@ def make_territory(*, ledger=None, weak=False, stale=False):
     return graph
 
 
-#: Containment declared (CONTRADICTION-0003 Option B). True of this harness:
-#: the executor is an in-process double and "platform:declared" is not a real
-#: platform.
-SANDBOX_CONTAINMENT = {
-    "contained": True, "reversible": True, "observable": True,
-    "killable": True, "proportionate": True,
-}
-
-
 def make_charter(**overrides):
     values = dict(
         name="evidence-company", persona="Synthetic Analyst",
@@ -92,8 +83,24 @@ def test_unratified_company_cannot_publish(stack):
     h = foundry.submit_charter(make_charter(), make_territory(ledger=ledger))
     with pytest.raises(FoundryError, match="unratified company"):
         foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
-                        executor=LIVE, platform="platform:declared",
-                        containment=SANDBOX_CONTAINMENT)
+                        executor=LIVE, platform="platform:declared")
+
+
+CONTAINED = {"contained": True, "reversible": True, "observable": True,
+             "killable": True, "proportionate": True}
+
+
+def test_a_granted_publication_without_containment_is_refused(stack):
+    """A grant is not enough: Option B needs the declaration as well."""
+    ledger, gate, actor = stack
+    foundry = CompanyFoundry(ledger)
+    h = foundry.submit_charter(make_charter(), make_territory(ledger=ledger))
+    foundry.ratifier.decide(h, ratified=True, reason="human review")
+    proposal = foundry.prepare_publish(h, "entry", actor=actor.passport_id, platform="platform:declared")
+    grant = gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
+    record = foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
+                             executor=LIVE, platform="platform:declared", standing_grant=grant)
+    assert record.state == "refused"
 
 
 def test_ratified_publish_crosses_gate(stack):
@@ -101,10 +108,23 @@ def test_ratified_publish_crosses_gate(stack):
     foundry = CompanyFoundry(ledger)
     h = foundry.submit_charter(make_charter(), make_territory(ledger=ledger))
     foundry.ratifier.decide(h, ratified=True, reason="human review")
+    proposal = foundry.prepare_publish(h, "entry", actor=actor.passport_id, platform="platform:declared",
+                                       containment=CONTAINED)
+    grant = gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
     record = foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
-                             executor=LIVE, platform="platform:declared",
-                        containment=SANDBOX_CONTAINMENT)
+                             executor=LIVE, platform="platform:declared", standing_grant=grant,
+                             containment=CONTAINED)
     assert record.state == "recorded" and record.receipt_hash
+
+
+def test_ratified_charter_is_not_an_external_grant(stack):
+    ledger, gate, actor = stack
+    foundry = CompanyFoundry(ledger)
+    h = foundry.submit_charter(make_charter(), make_territory(ledger=ledger))
+    foundry.ratifier.decide(h, ratified=True, reason="synthetic fixture")
+    record = foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
+        executor=lambda p: pytest.fail("unauthorized effect"), platform="platform:declared")
+    assert record.state == "refused"
 
 
 def test_edited_charter_loses_ratification(stack):
@@ -115,8 +135,7 @@ def test_edited_charter_loses_ratification(stack):
     foundry.company(h).charter.persona = "changed after ratification"
     with pytest.raises(FoundryError, match="edited charter"):
         foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
-                        executor=LIVE, platform="platform:declared",
-                        containment=SANDBOX_CONTAINMENT)
+                        executor=LIVE, platform="platform:declared")
 
 
 @pytest.mark.parametrize("graph,match", [
@@ -131,8 +150,7 @@ def test_weak_or_stale_nodes_cannot_publish(stack, graph, match):
     foundry.ratifier.decide(h, ratified=True, reason="human review")
     with pytest.raises(FoundryError, match=match):
         foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
-                        executor=LIVE, platform="platform:declared",
-                        containment=SANDBOX_CONTAINMENT)
+                        executor=LIVE, platform="platform:declared")
 
 
 def test_correction_and_retirement_are_preserved(stack):

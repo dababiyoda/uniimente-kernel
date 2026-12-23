@@ -174,10 +174,24 @@ def test_the_external_reach_check_is_tied_to_the_measured_egress_count():
     from assurance.side_effects import Family, inventory
 
     still_open, evidence = gap_audit._no_external_reach()
-    measured = [s for s in inventory(ROOT) if s.family is Family.NETWORK]
+    network = [s for s in inventory(ROOT) if s.family is Family.NETWORK]
+    # Loopback-bounded modules are excluded by construction and the
+    # exclusion is itself proven behaviourally in test_side_effect_inventory
+    # (each refuses a non-loopback URL). Everything else still counts.
+    measured = [s for s in network
+                if s.module not in gap_audit._LOOPBACK_BOUNDED_MODULES]
+    bounded = len(network) - len(measured)
 
     assert still_open is (len(measured) == 0)
     assert str(len(measured)) in evidence
+    assert str(bounded) in evidence, "the excluded sites must still be reported"
+
+
+def test_the_loopback_exclusion_cannot_hide_a_new_egress_module():
+    """The exclusion is a closed list, not a pattern. A module not on it that
+    grows a network site flips the check, whatever its name."""
+    assert gap_audit._LOOPBACK_BOUNDED_MODULES == frozenset(
+        {"egregore.local_model", "foundry.research_sources"})
 
 
 def test_the_importer_check_ignores_tests_and_scripts():
@@ -232,3 +246,28 @@ def test_no_check_confuses_a_rung_with_a_reality():
     assert "reality" in source
     assert "awarded_rung" not in source, (
         "this check must read the reality axis, not the rung")
+
+
+def test_the_kernel_side_identity_adoption_is_measured_not_assumed(tmp_path, monkeypatch):
+    """#7/#26 rows were retired when Bridge A adopted isolated identity. The
+    check is kept: it reports adopted today, and reports open again for a
+    tree where nothing outside the PKI package uses it."""
+    still_open, detail = gap_audit._asymmetric_identity_is_not_adopted()
+    assert still_open is False, detail
+
+    (tmp_path / "identity" / "pki").mkdir(parents=True)
+    (tmp_path / "identity" / "pki" / "ca.py").write_text("import cryptography\n")
+    (tmp_path / "adapters").mkdir()
+    (tmp_path / "adapters" / "bridge_transport.py").write_text("import hmac\n")
+    monkeypatch.setattr(gap_audit, "KERNEL_ROOT", str(tmp_path))
+    still_open, _ = gap_audit._asymmetric_identity_is_not_adopted()
+    assert still_open is True
+
+
+def test_bridge_a_requires_isolated_identity_by_default():
+    """Adoption on the live path, not merely an import somewhere."""
+    import inspect
+    from bridges import signal_to_venture as sv
+    params = inspect.signature(sv.run).parameters
+    assert params["allow_shared_key_only"].default is False
+    assert "bridge_identity" in inspect.getsource(sv.run)

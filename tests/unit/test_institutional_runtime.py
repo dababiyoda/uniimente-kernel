@@ -19,7 +19,7 @@ import pytest
 
 from events.spine import Event, EventSpine
 from policy.engine import Proposal
-from provenance.ledger import ConstitutionMismatch, EvidenceLedger
+from provenance.ledger import EvidenceLedger
 from runtime import BootRefused, InstitutionalRuntime
 
 SANDBOX_CONTAINMENT = {
@@ -86,7 +86,8 @@ def test_a_governed_action_survives_a_full_restart(state_dir):
     assert record.state == "recorded", record.refusal_reasons
     assert record.receipt_hash is not None
 
-    first.spine.ingest(_peer_event())
+    peer_event = _peer_event()
+    first.spine.ingest(peer_event)
     first.spine.outbox_stage(Event(
         type="external.draft_ready", source="spiffe://uniimente.internal/kernel/x",
         actor="kernel", payload={"draft": "queued"}, legal_principal="alfonso"))
@@ -96,6 +97,7 @@ def test_a_governed_action_survives_a_full_restart(state_dir):
     first.shutdown(sealed_by="alfonso", reason="end of session")
 
     # Nothing but the directory survives.
+    first.close()
     del first, record
 
     second = InstitutionalRuntime.boot(state_dir)
@@ -109,7 +111,7 @@ def test_a_governed_action_survives_a_full_restart(state_dir):
     ok, detail = second.ledger.verify_chain()
     assert ok, detail
     # the inbox
-    assert second.spine.ingest(_peer_event()) is None, "replay protection resumed"
+    assert second.spine.ingest(peer_event) is None, "replay protection resumed"
     # the outbox
     assert len(second.outstanding_deliveries) == 1
     assert second.outstanding_deliveries[0].type == "external.draft_ready"
@@ -120,6 +122,7 @@ def test_the_second_boot_reads_the_same_action_back_as_history(state_dir):
     first = InstitutionalRuntime.boot(state_dir)
     record = _run_one_governed_action(first)
     action_id = record.action_id
+    first.close()
     del first, record
 
     second = InstitutionalRuntime.boot(state_dir)
@@ -141,6 +144,7 @@ def test_boot_does_not_restore_identities(state_dir):
     first = InstitutionalRuntime.boot(state_dir)
     actor = _actor(first)
     assert first.passports.verify(actor.passport_id)[0] is True
+    first.close()
     del first
 
     second = InstitutionalRuntime.boot(state_dir)
@@ -153,6 +157,7 @@ def test_an_action_by_a_pre_restart_identity_is_refused(state_dir):
     """The consequence of the above, asserted rather than described."""
     first = InstitutionalRuntime.boot(state_dir)
     actor = _actor(first)
+    first.close()
     del first
 
     second = InstitutionalRuntime.boot(state_dir)
@@ -176,43 +181,31 @@ def test_boot_refuses_a_chain_written_under_a_different_constitution(state_dir):
     """
     os.makedirs(state_dir, exist_ok=True)
     path = os.path.join(state_dir, "ledger.jsonl")
-    EvidenceLedger("sha256:" + "f" * 64, path=path).append("witness", {"x": 1})
+    foreign = EvidenceLedger("sha256:" + "f" * 64, path=path)
+    foreign.append("witness", {"x": 1})
+    foreign.close()
 
-    with pytest.raises(BootRefused, match="anchored to"):
+    with pytest.raises(BootRefused, match="expected constitution mismatch"):
         InstitutionalRuntime.boot(state_dir)
 
 
-def test_the_lawful_path_past_a_constitutional_move_is_a_record(state_dir):
-    """Fail-closed with no way forward is a different bug. There is a way, and
-    it leaves a permanent, attributable trace."""
+def test_no_one_can_move_a_chain_to_new_law(state_dir):
+    """`adopt_constitution` was withdrawn when SR-001 merged: it accepted a
+    caller-supplied founder name. The ledger now refuses the record outright and
+    the move waits for an authenticated founder path."""
     first = InstitutionalRuntime.boot(state_dir)
-    real = first.compiled.constitution_hash
-    path = os.path.join(state_dir, "ledger.jsonl")
-    del first
+    assert not hasattr(first.ledger, "adopt_constitution")
+    with pytest.raises(ValueError, match="separate authority decision"):
+        first.ledger.append("constitution_transition",
+                            {"authorized_by": "Alfonso Lopez"})
 
-    ledger = EvidenceLedger(real, path=path)
-    ledger.adopt_constitution("sha256:" + "9" * 64,
-                              authorized_by="Alfonso Lopez",
-                              reason="hypothetical ratified amendment")
-    del ledger
 
-    # The chain now expects the amended constitution, so the live one is refused.
-    with pytest.raises(BootRefused, match="anchored to"):
+def test_a_second_live_process_is_refused(state_dir):
+    first = InstitutionalRuntime.boot(state_dir)
+    with pytest.raises(BootRefused, match="another process"):
         InstitutionalRuntime.boot(state_dir)
-
-    transitions = EvidenceLedger("sha256:" + "9" * 64, path=path).by_type(
-        "constitution_transition")
-    assert len(transitions) == 1
-    assert transitions[0].payload["from_hash"] == real
-    assert transitions[0].payload["authorized_by"] == "Alfonso Lopez"
-
-
-def test_uniimente_may_not_authorize_its_own_change_of_law(state_dir):
-    first = InstitutionalRuntime.boot(state_dir)
-    with pytest.raises(ConstitutionMismatch, match="may not authorize its own"):
-        first.ledger.adopt_constitution("sha256:" + "9" * 64,
-                                        authorized_by="UNIIMENTE",
-                                        reason="self-promotion")
+    first.close()
+    assert InstitutionalRuntime.boot(state_dir).report.resumed
 
 
 def test_boot_refuses_a_corrupted_chain(state_dir):
@@ -220,6 +213,7 @@ def test_boot_refuses_a_corrupted_chain(state_dir):
     first = InstitutionalRuntime.boot(state_dir)
     _run_one_governed_action(first)
     path = os.path.join(state_dir, "ledger.jsonl")
+    first.close()
     del first
 
     lines = open(path, encoding="utf-8").read().splitlines()
@@ -237,7 +231,11 @@ def test_boot_has_no_argument_that_skips_the_constitution_check():
     is asserted rather than trusted to review."""
     import inspect
     signature = inspect.signature(InstitutionalRuntime.boot)
-    assert set(signature.parameters) == {"state_dir", "env"}
+    assert set(signature.parameters) == {
+        "state_dir", "env",
+        "expected_head",    # only ever adds a refusal
+        "inspect_killed",   # skips the kill check, for the cockpit; not the law
+    }
 
 
 # ============================================ the gate/spine namespace collision
@@ -288,6 +286,7 @@ def test_a_staged_delivery_survives_a_restart(state_dir):
     first.spine.outbox_stage(Event(
         type="external.one", source="spiffe://uniimente.internal/kernel/x",
         actor="kernel", payload={}, legal_principal="alfonso"))
+    first.close()
     del first
 
     second = InstitutionalRuntime.boot(state_dir)
@@ -305,6 +304,7 @@ def test_a_refused_delivery_is_still_owed_after_a_restart(state_dir):
             actor="kernel", payload={}, legal_principal="alfonso"))
     first.spine.outbox_flush(mediator=lambda e: e.type == "external.sent")
     in_process = [e.type for e in first.spine._outbox]
+    first.close()
     del first
 
     second = InstitutionalRuntime.boot(state_dir)
@@ -317,6 +317,7 @@ def test_a_flushed_delivery_is_not_owed_twice(state_dir):
         type="external.sent", source="spiffe://uniimente.internal/kernel/x",
         actor="kernel", payload={}, legal_principal="alfonso"))
     first.spine.outbox_flush(mediator=lambda e: True)
+    first.close()
     del first
 
     assert InstitutionalRuntime.boot(state_dir).outstanding_deliveries == []
@@ -325,8 +326,8 @@ def test_a_flushed_delivery_is_not_owed_twice(state_dir):
 # ================================================================== the boot record
 def test_the_restart_itself_becomes_institutional_memory(state_dir):
     """A body that forgets it restarted has a gap in its own history."""
-    InstitutionalRuntime.boot(state_dir)
-    InstitutionalRuntime.boot(state_dir)
+    InstitutionalRuntime.boot(state_dir).close()
+    InstitutionalRuntime.boot(state_dir).close()
     third = InstitutionalRuntime.boot(state_dir)
 
     boots = [r.payload for r in third.ledger.by_type("event")
@@ -340,11 +341,12 @@ def test_booting_twice_resumes_one_chain_rather_than_starting_two(state_dir):
     first = InstitutionalRuntime.boot(state_dir)
     _run_one_governed_action(first)
     depth = len(first.ledger.records)
+    first.close()
     del first
 
     second = InstitutionalRuntime.boot(state_dir)
     assert len(second.ledger.records) == depth + 1        # +1 for its own boot record
-    assert os.listdir(state_dir) == ["ledger.jsonl"]
+    assert sorted(os.listdir(state_dir)) == ["ledger.jsonl", "ledger.jsonl.lock"]
 
 
 # ================================================================ adoption, counted
@@ -425,7 +427,8 @@ def test_the_migration_backlog_is_counted_not_asserted():
                 continue
             source = open(os.path.join(dirpath, name), encoding="utf-8",
                           errors="ignore").read()
-            if "EvidenceLedger(" in source:
+            # Bridges only: the other owners are file-backed services or a probe.
+            if rel.startswith("bridges/") and "EvidenceLedger(" in source:
                 own_ledger.append(rel)
             if "InstitutionalRuntime.boot" in source:
                 boots.append(rel)

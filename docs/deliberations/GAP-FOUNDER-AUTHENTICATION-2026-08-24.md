@@ -16,12 +16,17 @@ load-bearing assumption nobody has stated:
 
 | Mechanism | Where | What the string permits |
 |---|---|---|
-| Constitutional transition | `EvidenceLedger.adopt_constitution(authorized_by=)` | appending to a chain under amended law |
+| *(withdrawn 2026-12-23)* Constitutional transition | `EvidenceLedger.adopt_constitution(authorized_by=)` | appending to a chain under amended law |
 | Autonomy starting grant | `AutonomyAuthority.issue(authorized_by=)` | A1–A8 without the promotion criteria |
 | External-action grant | `GrantIssuer.issue_single_action`, called outside the Gate run | an act that reaches outside the institution |
 | Constitutional amendment | `governance.integrity.AMENDMENTS` citing a ruling document | moving a watched artifact's authorised hash |
 | Module activation *(added 2026-12-15)* | `ModuleLoader.activate(authorized_by=)` | a module becoming instantiable |
 | Module authority widening *(added 2026-12-15)* | `ModuleLoader.amend(authorized_by=)` | a module's ceiling rising |
+
+**Update, 2026-12-23.** The first row is gone. SR-001, merged to main, refuses
+constitutional transitions at the ledger, so five points remain. That closes the
+row by removing the act, not by authenticating Alfonso: a chain cannot now be
+moved to amended law by anyone.
 
 **Update, 2026-12-15.** The governed module loader (gap #13) added the last two
 rows. They were added knowingly and the probe count was raised in the same

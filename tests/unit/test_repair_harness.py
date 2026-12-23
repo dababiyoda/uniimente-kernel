@@ -13,6 +13,8 @@ import pytest
 
 from evolution.capsule import HYPOTHESIS_ONLY, RetainRegressKill
 from evolution.repair import spec
+from evolution.repair.subjects import SR001, SR002, SR003
+from evolution import compatibility
 from evolution.repair.harness import (
     ReplacementExperiment, continuity_fingerprint, original_is_intact,
 )
@@ -22,7 +24,7 @@ from provenance.ledger import EvidenceLedger
 @pytest.fixture(scope="module")
 def run():
     ledger = EvidenceLedger("sha256:package3-test")
-    record = ReplacementExperiment(ledger=ledger).run()
+    record = ReplacementExperiment(ledger=ledger, subject=SR003).run()
     return record, ledger
 
 
@@ -54,35 +56,19 @@ def test_governance_and_continuity_held_while_the_function_was_absent(run):
     assert record["governance_while_absent"] == {
         "authority_compiles": True, "shutdown_succeeds": True,
         "original_on_disk_intact": True}
-    # Self-comparison against the reading taken before the run began
-    # (CONTRADICTION-0002 Option A): governance held while the function was
-    # absent, which is the claim — not that the tree still matches July.
-    assert record["continuity"]["while_absent"] == \
-        record["continuity"]["before"]
+    assert record["continuity"]["while_absent"] == SR003.continuity_sha256
+    assert record["compatibility_subject"] == compatibility.sr003_subject_record()
 
 
 def test_continuity_is_unchanged_before_during_and_after(run):
     record, _ = run
     continuity = record["continuity"]
-
-    # The run-scoped property, which is the one that carries safety weight:
-    # this experiment disturbed nothing. A self-comparison on LIVE bytes, so it
-    # keeps meaning that after a lawful constitutional amendment
-    # (CONTRADICTION-0002 Option A).
-    assert continuity["before"] == continuity["while_absent"] == \
-        continuity["after"]
+    assert continuity["before"] == continuity["after"] == \
+        continuity["while_absent"] == SR003.continuity_sha256
     assert continuity["unchanged"] is True
     assert continuity["artifact_count"] == 12
-
-    # The historical property, recorded separately so neither reads as the
-    # other: the sealed baseline still reproduces from the frozen copies.
-    assert continuity["frozen_baseline_reproduces"] is True
-    assert continuity_fingerprint() == spec.CONTINUITY_COMBINED_SHA256
-
-    # `live_matches_freeze_time` is recorded and deliberately NOT asserted: it
-    # is False now that the Gate emits Witness v2, and that is correct.
-    assert continuity["live_matches_freeze_time"] is False
-
+    # And still true now, after the whole run.
+    assert continuity_fingerprint() == SR003.continuity_sha256
     assert original_is_intact() is True
 
 
@@ -346,7 +332,7 @@ def test_the_r3_prediction_is_recorded_as_wrong(run):
 # ==========================================================================
 
 def test_module_entry_point_emits_a_valid_record_and_exits_zero():
-    proc = subprocess.run([sys.executable, "-m", "evolution.repair"],
+    proc = subprocess.run([sys.executable, "-m", "evolution.repair", "--subject", "sr003"],
                           capture_output=True, text=True, timeout=600)
     assert proc.returncode == 0, proc.stderr[-2000:]
     record = json.loads(proc.stdout)

@@ -135,7 +135,9 @@ def test_a_real_bridge_g_extraction_satisfies_the_contract():
         legal_principal="alfonso_lopez", declared_capabilities=["experiment.run"],
         budget_ceiling_usd=5.0, consequence_class="internal_write")
     run = bridge_c.run(spec(), gate=gate, passports=passports,
-                       actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger)
+                       actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger,
+                       authorizer=lambda p: gate.grants.issue_single_action(
+                           proposal=p, policy_version="1.0.0"))
     assert run.completed, run.reason
 
     result = bridge_g.extract(ledger, run.action_id, passports=passports,

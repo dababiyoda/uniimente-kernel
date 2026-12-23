@@ -140,7 +140,11 @@ def test_a_naive_timestamp_is_refused(tmp_path):
                  json.dumps(_record(recorded_at="2026-08-20T12:00:00")))
     resolution = resolve(_ref("o.json"), root)
     assert not resolution.ok
-    assert "naive recorded_at" in resolution.detail
+    # With rfc3339-validator installed the schema's date-time format check
+    # refuses first; without it the resolver's own naive-timestamp check does.
+    # Either refusal is correct; both name recorded_at.
+    assert ("naive recorded_at" in resolution.detail
+            or ("recorded_at" in resolution.detail and "date-time" in resolution.detail)), resolution.detail
 
 
 def test_a_bad_evidence_hash_is_refused(tmp_path):

@@ -248,14 +248,13 @@ def test_an_external_action_cannot_be_granted_by_the_run_that_proposes_it(compil
                             "result_class": "positive"})
 
     assert record.state == "refused"
-    assert any("does not issue its own authority" in r
-               for r in record.refusal_reasons)
+    assert any("requires pre-existing grant" in r for r in record.refusal_reasons)
 
-    # Internal effects may still be self-granted: the restriction is scoped to
-    # what reaches outside, not applied to everything as a precaution.
+    # Since SR-001 this holds for internal effects too: the Gate consumes
+    # grants and never fills in a missing one, whatever the class says.
     internal = gate.run(
         _proposal(actor=actor.passport_id, consequence_class="internal_write",
                   evidence_confidence=0.9, context={}),
         executor=lambda p: {"observed_outcome": "queued",
                             "result_class": "positive"})
-    assert internal.state == "recorded"
+    assert internal.state == "refused"

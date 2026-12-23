@@ -135,8 +135,11 @@ def register_commercial_closures(registry: ClosureRegistry) -> ClosureRegistry:
     def foundry_technical():
         foundry, h, gate, _, actor = _foundry_stack()
         foundry.ratifier.decide(h, ratified=True, reason="closure check")
+        proposal = foundry.prepare_publish(h, "entry", actor=actor.passport_id, platform="platform:declared",
+                                 containment=SANDBOX_CONTAINMENT)
+        grant = gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
         record = foundry.publish(h, "entry", gate=gate, actor=actor.passport_id,
-                                 executor=LIVE, platform="platform:declared",
+                                 executor=LIVE, platform="platform:declared", standing_grant=grant,
                                  containment=SANDBOX_CONTAINMENT)
         return record.state == "recorded" and bool(record.receipt_hash), \
             "ratified company publishes through the full Gate pipeline"
@@ -225,7 +228,7 @@ def register_commercial_closures(registry: ClosureRegistry) -> ClosureRegistry:
         try:
             loop.take_payment(case.case_id, actor=actor.passport_id, executor=PAY,
                               evidence_confidence=0.5, evidence_refs=EVREF,
-                              containment=SANDBOX_CONTAINMENT)
+                          containment=SANDBOX_CONTAINMENT)
             return False, "weak-evidence payment happened"
         except CommercialLoopError:
             pass

@@ -86,18 +86,13 @@ class Proposal:
     requested_capability: str
     expected_outcome: str
     context: dict = field(default_factory=dict)
-    #: "How likely do we predict this achieves its preregistered outcome?"
-    #:
-    #: Added 2026-08-23 under CONTRADICTION-0003 Option A. **Never read by
-    #: `evaluate`** — asserted structurally by
-    #: `test_the_engine_never_reads_the_prediction_when_deciding`. It exists so
-    #: the durable record can carry a forecast for Bridge D to score, without
-    #: that forecast having to clear a policy floor.
-    #:
-    #: `None` for the majority of actions, which predict nothing because they
-    #: are not experiments. None means absent, never 0.5.
-    predicted_success_probability: float | None = None
     proposal_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    # CONTRADICTION-0003, Option A: the preregistered probability that the
+    # action succeeds. Recorded in witness v2 and used ONLY for calibration.
+    # Policy never reads it: the evidence floor governs `evidence_confidence`,
+    # read as confidence that acting is well-founded and contained. None means
+    # no prediction was preregistered.
+    predicted_success_probability: float | None = None
 
 
 @dataclass

@@ -158,6 +158,56 @@ AMENDMENTS: tuple[Amendment, ...] = (
             "amendment in the chain; the live tripwire caught the edit and "
             "required it."),
     ),
+    # Recorded 2026-12-23 while merging main. These changes were decided and
+    # merged elsewhere; this chain had not seen them. The records declare the
+    # move, they do not authorise it: the cited documents do.
+    Amendment(
+        artifact="authority/legal-principals.yaml",
+        from_sha256="bdbe881c32353ec3546c459f7250f2bc34b40b014e7fe661f36281c7b9af5061",
+        to_sha256="bff91ae68dcf54aed7e4021c30d5230a25b35a2167928ddd70842702a2bd732b",
+        authorization="docs/release/package-3/AMENDMENT-002-subject-binding.md",
+        date="2026-09-13",
+        reason=(
+            "Retired venture removed on main by d7c235ae (#103, founder "
+            "directive 2026-09-13). Entries deleted; no principal, agent "
+            "or organ gained authority."),
+    ),
+    Amendment(
+        artifact="identity/agent-registry.yaml",
+        from_sha256="5c8b7b4775299c2c3943a4e3432798b1f864fada0070f4a5f3699400d95cd7fd",
+        to_sha256="533e919e6c1cb918cfd249765f35ab24efc24729d79af804d09d96d65d45d20e",
+        authorization="docs/release/package-3/AMENDMENT-002-subject-binding.md",
+        date="2026-09-13",
+        reason=(
+            "Retired venture removed on main by d7c235ae (#103, founder "
+            "directive 2026-09-13). Entries deleted; no principal, agent "
+            "or organ gained authority."),
+    ),
+    Amendment(
+        artifact="identity/organ-registry.yaml",
+        from_sha256="7a78955247df0d8204959d0cbb38b05d6e49578e3c0a9f3f0f7d0c916fcebb40",
+        to_sha256="995810a39c21f7e8da811598fdd83e2fe07127c51656c9652d2283d98c3f1085",
+        authorization="docs/release/package-3/AMENDMENT-002-subject-binding.md",
+        date="2026-09-13",
+        reason=(
+            "Retired venture removed on main by d7c235ae (#103, founder "
+            "directive 2026-09-13). Entries deleted; no principal, agent "
+            "or organ gained authority."),
+    ),
+    Amendment(
+        artifact="policy/consequence_gate.py",
+        from_sha256="3b78eb2f4378dc3c99ada3215d24ceb9e04c675e33f0d538cb7a5e44e3cc1f0e",
+        to_sha256="f735b8e68909d76734f37924509dd08057458172bc0d557be816357b105dccbd",
+        authorization="docs/release/package-3/AMENDMENT-003-sr003-witness-v2.md",
+        date="2026-12-15",
+        reason=(
+            "Two lineages of the Gate met and the stricter one was kept: "
+            "SR-001 (b2f101a9, merged to main) plus witness v2 emission "
+            "(9504faf3). Every class now needs a pre-existing registered "
+            "grant, where this lineage required one only for external "
+            "classes; a raised executor is reconciliation_required, never "
+            "a retry."),
+    ),
 )
 
 

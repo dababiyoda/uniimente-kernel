@@ -98,7 +98,7 @@ def _inert_executor(published: list[dict]):
 
 
 def rehearse(*, gate, actor: str, legal_principal: str, target: str,
-             standing_grant=None) -> RehearsalResult:
+             standing_grant=None, authorizer=None) -> RehearsalResult:
     """Traverse CANARY-0001's path with the external act replaced.
 
     `target` must carry `REHEARSAL_PREFIX`. That check is not decoration: it is
@@ -106,6 +106,7 @@ def rehearse(*, gate, actor: str, legal_principal: str, target: str,
     the caller supplying the target is exactly who could get it wrong.
     """
     from policy.engine import Proposal
+    from graduation.packet import containment_confidence
 
     if not target.startswith(REHEARSAL_PREFIX):
         raise RehearsalRefused(
@@ -126,33 +127,27 @@ def rehearse(*, gate, actor: str, legal_principal: str, target: str,
                  "marker": REHEARSAL_MARKER},
         target=target,
         consequence_class=PACKET.consequence_class,
-        # CONTRADICTION-0003 Option A. Admission is governed by how
-        # well-evidenced the decision to act is; the sealed prediction rides
-        # along to be scored later and buys no permission. Before the split
-        # this line passed 0.55 into the floor and the Gate refused — correctly,
-        # on a number that was answering a different question.
-        evidence_confidence=PACKET.evidence_confidence,
-        predicted_success_probability=(
-            PACKET.preregistration.predicted_confidence),
+        # CONTRADICTION-0003, Option A: the floor reads containment; the
+        # honest prediction is recorded beside it for calibration only.
+        evidence_confidence=containment_confidence()[0],
+        predicted_success_probability=PACKET.preregistration.predicted_confidence,
+        # CONTRADICTION-0003 Option B. True of the REHEARSAL: an inert in-process
+        # executor against a `rehearsal:` target. The real canary earns these
+        # separately, against a real platform.
+        context={"contained": True, "reversible": True, "observable": True,
+                 "killable": True, "proportionate": True},
         evidence_refs=[f"graduation-packet:{PACKET.sealed[:16]}"],
         estimated_cost_usd=PACKET.budget_usd,
         requested_capability=PACKET.capability,
         expected_outcome="published",
-        # CONTRADICTION-0003 Option B. Each is true of the REHEARSAL, which is
-        # what this proposal is: an inert in-process executor against a
-        # `rehearsal:` target. The real canary would have to earn these
-        # separately, against a real platform, under a grant that does not yet
-        # exist.
-        context={
-            "contained": True,      # zero budget, zero ceiling, single-use grant
-            "reversible": True,     # nothing was published; nothing to undo
-            "observable": True,     # the inert executor records what it received
-            "killable": True,       # 15-minute TTL, revocable, shutdown supersedes
-            "proportionate": True,  # one bounded item against a structural unknown
-        },
     )
     reached.append("proposal compiled")
 
+    # As in Bridge C: the rehearsal never issues a grant. A caller may supply
+    # one (or an authorizer that obtains one from the gate's own registry);
+    # the target prefix check above still confines it to a rehearsal target.
+    if standing_grant is None and authorizer is not None:
+        standing_grant = authorizer(proposal)
     record = gate.run(proposal, executor=_inert_executor(published),
                       standing_grant=standing_grant)
     reached.append(f"gate reached state {record.state!r}")

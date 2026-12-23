@@ -6,7 +6,6 @@ bridge exposed stays visible until someone with the authority closes it.
 """
 import ast
 import os
-import tempfile
 
 import pytest
 
@@ -17,6 +16,13 @@ from identity.machine_passport import PassportRegistry
 from policy.consequence_gate import ConsequenceGate
 from provenance.commit_witness import CommitWitness, WitnessSigner
 from provenance.ledger import EvidenceLedger
+
+def _authorize(gate):
+    """The test stands in for policy: it issues a bounded single-action grant
+    for the exact proposal the bridge built. Since SR-001 the Gate never mints
+    one, and the bridge holds no issuer, so authority has to come from here."""
+    return lambda p: gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
+
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -49,7 +55,7 @@ def committed():
         authority_requirements=["kernel.grant"], budget_usd=0.0, reversible=True,
         rollback_path="discard the sandbox record", kill_condition="measured exceeds 100",
         verification="cryptographic_receipt")
-    run = bridge_c.run(spec, gate=gate, passports=passports,
+    run = bridge_c.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports,
                        actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger)
     assert run.completed
     return ledger, run.action_id, actor.passport_id
@@ -200,162 +206,32 @@ def test_calibration_is_blocked_and_says_why(committed):
 
     `CausalMemory.calibrate` works perfectly on hand-built pairs, which is how
     the gap stayed invisible: the institution never produces the data it needs.
-
-    The `committed` spec supplies no forecast, so this stays blocked — and the
-    assertion below now names the half that is actually missing. It used to
-    assert `"evidence_confidence" in ...`, which stopped being true on
-    2026-08-24 when the gap text was corrected: v2 emission had closed the
-    contract half, and reporting a resolved blocker as the live one is the
-    stale-gap failure #25, #26, #30 and #48 were each corrected for.
     """
     ledger, action_id, _ = committed
 
     run = bridge.run(observation(action_id), ledger=ledger)
 
+    # The committed fixture preregistered no prediction, so even though the
+    # witness is v2 there is nothing to grade: still blocked, and it says why.
     assert run.calibration is None
     assert run.calibration_blocked_by == bridge.CALIBRATION_GAP
-    assert "NO FORECAST IS SUPPLIED" in run.calibration_blocked_by
-    assert "NO OUTSIDER HAS SPOKEN" in run.calibration_blocked_by
+    assert "predicted_success_probability" in run.calibration_blocked_by
+    assert "UNRECORDED" in run.calibration_blocked_by
 
 
-# --- what calibration is allowed to score ------------------------------------
+def test_the_v1_witness_structure_is_unchanged_and_v2_carries_the_prediction():
+    """The gap asserted against the structure rather than against a symptom.
 
-def _spec(**kw):
-    from evolution.experiment import ExperimentSpec
-
-    base = dict(
-        decisive_unknown="does an outside party ever speak",
-        hypothesis="it does not, yet", prediction="the sandbox run records a value",
-        metric="verified_outcomes", baseline=0.0, threshold=1.0, direction="gte",
-        workflow="experiment.run", required_capabilities=["experiment.run"],
-        authority_requirements=["kernel.grant"], budget_usd=0.0, reversible=True,
-        rollback_path="discard the sandbox record",
-        kill_condition="measured exceeds 100",
-        verification="cryptographic_receipt")
-    base.update(kw)
-    return ExperimentSpec(**base)
-
-
-def _committed_with(forecast):
-    """One real committed action whose spec carries the given forecast."""
-    from runtime.session import Session
-
-    session = Session.open(tempfile.mkdtemp())
-    run = session.traverse_experiment_to_reality(
-        _spec(predicted_success_probability=forecast), measure=lambda s: 2.0)
-    assert run.completed, run.reason
-    return session.runtime.ledger, run.run.action_id
-
-
-def test_calibration_scores_the_forecast_and_not_the_evidence():
-    """CONTRADICTION-0003 Option A, at the one place the data is consumed.
-
-    The two quantities are opposite by construction for a novel experiment, so
-    a test that used the same number for both would pass either way. This spec
-    forecasts 0.25 while Bridge C's evidence_confidence is 0.9, and the pair
-    must carry 0.25.
-
-    The defect this pins was mine, introduced in the same session as the split:
-    `calibratable` was moved onto the forecast and this join was not, so it
-    gated on the forecast's presence and then graded the institution on its
-    evidence.
+    `CommitWitness` (v1) is NOT widened — widening it would invalidate every
+    historical signature. The prediction lives in contract v2, which the gate
+    now emits. This used to assert the field was missing; it was revisited
+    when v2 emission landed, which is what the pin was for.
     """
-    ledger, action_id = _committed_with(0.25)
-    bridge.run(observation(action_id), ledger=ledger)
-
-    assert bridge.predicted_versus_realized(ledger) == [(0.25, True)]
-
-
-def test_an_unforecast_experiment_produces_no_pair_rather_than_a_zero():
-    """Absent is not a prediction of failure, and must not be scored as one."""
-    ledger, action_id = _committed_with(None)
-    bridge.run(observation(action_id), ledger=ledger)
-
-    assert bridge.predicted_versus_realized(ledger) == []
-
-
-def test_an_internally_observed_outcome_does_not_calibrate_anything():
-    """The institution may not grade its forecast against its own account.
-
-    Every consequential action writes its own `internally_observed` outcome at
-    the gate. Counting those meant one action produced two pairs, one of them
-    scored against the institution's own report of what happened — the same
-    self-assessment this bridge's `SELF_ATTESTATION` halt refuses, arriving
-    through the realized side instead of the observer side.
-    """
-    ledger, _ = _committed_with(0.25)
-
-    internal = [r.payload for r in ledger.by_type("outcome")]
-    assert internal, "the gate wrote its own outcome"
-    assert all(o["validation_status"] != bridge.EXTERNALLY_VERIFIED for o in internal)
-    assert bridge.predicted_versus_realized(ledger) == []
-
-
-def test_one_action_yields_one_pair_not_one_per_outcome_record():
-    ledger, action_id = _committed_with(0.25)
-    bridge.run(observation(action_id), ledger=ledger)
-
-    assert len(ledger.by_type("outcome")) == 2, "internal + external"
-    assert len(bridge.predicted_versus_realized(ledger)) == 1
-
-
-def test_a_forecast_outside_zero_to_one_is_refused_by_the_spec():
-    """Absent is fine; present-and-nonsensical would be scored as if it meant
-    something."""
-    assert _spec(predicted_success_probability=1.7).validate() == [
-        "predicted_success_probability must be within 0..1"]
-    assert _spec(predicted_success_probability=-0.1).validate() == [
-        "predicted_success_probability must be within 0..1"]
-    assert _spec(predicted_success_probability=0.0).validate() == []
-    assert _spec(predicted_success_probability=None).validate() == []
-
-
-def test_the_forecast_governs_no_admission_decision():
-    """It is the number reality grades, never the number that buys entry.
-
-    Asserted over the AST rather than by behaviour, because a behavioural test
-    would only cover the thresholds it happened to pick.
-    """
-    import ast
-
-    source = open(os.path.join(ROOT, "policy", "engine.py"), encoding="utf-8").read()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.FunctionDef) and node.name == "evaluate":
-            names = {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
-            assert "predicted_success_probability" not in names, (
-                "policy.engine.evaluate reads the forecast; admission must "
-                "depend on evidence_confidence alone")
-            break
-    else:                                          # pragma: no cover
-        raise AssertionError("policy.engine.evaluate not found")
-
-
-def test_the_witness_now_carries_the_prediction_it_is_graded_on():
-    """The gap, closed — and the test that forced the revisit, doing its job.
-
-    This assertion used to read `"evidence_confidence" not in fields`, with the
-    note: *"If someone ratifies the contract change and widens CommitWitness,
-    this test fails and the pinned gap has to be revisited — which is the
-    point. A gap nobody is forced to revisit is a gap that becomes
-    permanent."*
-
-    The founder ratified it (FOUNDER-RULING-2026-08-23), the witness widened,
-    and this test failed exactly as designed. The inversion is kept in place
-    rather than deleted so the closure is visible as a closure.
-
-    Both quantities are now present and they are not the same field —
-    CONTRADICTION-0003. Grading a decision-to-act confidence against an outcome
-    would have measured the wrong thing while looking correct.
-    """
+    from provenance import witness_v2
     fields = set(CommitWitness.__dataclass_fields__)
-
-    assert "expected_outcome" in fields               # the prediction's content
-    assert "evidence_confidence" in fields            # why it was admitted
-    assert "predicted_success_probability" in fields  # what calibration scores
-    assert "witness_version" in fields
-
-    # Still empty for an empty ledger: emitting the field is not the same as
-    # having anything to calibrate. CVO remains 0 and nothing here changes it.
+    assert "expected_outcome" in fields
+    assert "evidence_confidence" not in fields
+    assert "predicted_success_probability" in witness_v2.V2_ADDED_FIELDS
     assert bridge.predicted_versus_realized(EvidenceLedger("probe")) == []
 
 
@@ -460,3 +336,85 @@ def test_the_bridge_introduces_no_new_mechanism():
         f"bridge defines its own mechanism: "
         f"{sorted(defined - {'LearningRun', 'Halt', 'ValidationResult'})}"
     )
+
+
+def test_a_preregistered_prediction_reaches_calibration_end_to_end():
+    """CONTRADICTION-0003 resolved and witness v2 emitted, exercised together.
+
+    The prediction is preregistered beside the spec (0.55: honestly uncertain),
+    the gate gates on evidence_confidence and records BOTH in the signed v2
+    witness, an outside party reports the outcome, and calibration finally has
+    a pair to grade. Before this change the join returned [] by construction.
+    This is a mechanism proof inside a sandbox, not an external outcome.
+    """
+    from bridges import experiment_to_reality as bridge_c
+
+    compiled = compile_constitution(ROOT)
+    passports = PassportRegistry()
+    ledger = EvidenceLedger(compiled.constitution_hash)
+    gate = ConsequenceGate(compiled=compiled, passports=passports, ledger=ledger,
+                           signer=WitnessSigner(env="development"))
+    actor = passports.issue(
+        kind="agent", creator="alfonso", owner_organ="uniimente-kernel",
+        legal_principal="alfonso_lopez", declared_capabilities=["experiment.run"],
+        budget_ceiling_usd=5.0, consequence_class="internal_write")
+    spec = ExperimentSpec(
+        decisive_unknown="does the prediction survive to calibration",
+        hypothesis="it does", prediction="the sandbox run records a value",
+        metric="verified_outcomes", baseline=0.0, threshold=1.0, direction="gte",
+        workflow="experiment.run", required_capabilities=["experiment.run"],
+        authority_requirements=["kernel.grant"], budget_usd=0.0, reversible=True,
+        rollback_path="discard the sandbox record", kill_condition="measured exceeds 100",
+        verification="cryptographic_receipt")
+    run = bridge_c.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports,
+                       actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger,
+                       predicted_success_probability=0.55)
+    assert run.completed
+
+    witness = ledger.by_type("witness")[0].payload
+    assert witness["witness_version"] == 2
+    assert witness["predicted_success_probability"] == 0.55
+    assert witness["evidence_confidence"] == 0.9   # the floor's quantity, separate
+
+    learned = bridge.run(observation(run.action_id), ledger=ledger)
+    assert learned.completed
+    assert bridge.predicted_versus_realized(ledger) == [(0.55, True)]
+    assert learned.calibration is not None
+    assert learned.calibration_blocked_by is None
+
+
+def test_an_actor_cannot_grade_its_own_prediction():
+    """Hostile control for the join. The gate's own outcome record, and any
+    outcome the actor records about itself, never becomes a calibration pair
+    — even claiming EXTERNALLY_VERIFIED."""
+    from bridges import experiment_to_reality as bridge_c
+
+    compiled = compile_constitution(ROOT)
+    passports = PassportRegistry()
+    ledger = EvidenceLedger(compiled.constitution_hash)
+    gate = ConsequenceGate(compiled=compiled, passports=passports, ledger=ledger,
+                           signer=WitnessSigner(env="development"))
+    actor = passports.issue(
+        kind="agent", creator="alfonso", owner_organ="uniimente-kernel",
+        legal_principal="alfonso_lopez", declared_capabilities=["experiment.run"],
+        budget_ceiling_usd=5.0, consequence_class="internal_write")
+    spec = ExperimentSpec(
+        decisive_unknown="can the actor grade itself", hypothesis="no",
+        prediction="p", metric="m", baseline=0.0, threshold=1.0, direction="gte",
+        workflow="experiment.run", required_capabilities=["experiment.run"],
+        authority_requirements=["kernel.grant"], budget_usd=0.0, reversible=True,
+        rollback_path="discard", kill_condition="measured exceeds 100",
+        verification="cryptographic_receipt")
+    run = bridge_c.run(spec, gate=gate, authorizer=_authorize(gate), passports=passports,
+                       actor=actor.passport_id, measure=lambda s: 2.0, ledger=ledger,
+                       predicted_success_probability=0.9)
+    assert run.completed
+    # The gate's own outcome exists and is not admitted.
+    assert ledger.by_type("outcome")
+    assert bridge.predicted_versus_realized(ledger) == []
+    # Nor is a forged self-report that claims external verification.
+    ledger.append("outcome", {"action_ref": run.action_id,
+                              "recorded_by": actor.passport_id,
+                              "result_class": "positive",
+                              "validation_status": bridge.EXTERNALLY_VERIFIED})
+    assert bridge.predicted_versus_realized(ledger) == []

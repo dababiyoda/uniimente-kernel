@@ -22,18 +22,6 @@ SANDBOX_CONTAINMENT = {
     "killable": True, "proportionate": True,
 }
 
-def _granted(gate, proposal):
-    """Issue the grant outside the run, as an authorised operator would.
-
-    Since CONTRADICTION-0003's authorization fix the Gate refuses to mint its
-    own grant for anything reaching outside, so these closure checks supply
-    one explicitly. That is the fix working: authorising an external act is a
-    separate, visible step.
-    """
-    return gate.grants.issue_single_action(
-        proposal=proposal, policy_version=gate.policy_version)
-
-
 
 def _compile():
     from compiler.ucl_compiler import compile_constitution
@@ -106,8 +94,7 @@ def build_registry() -> ClosureRegistry:
         r = PassportRegistry()
         # This check needs A VALID REGISTERED PRINCIPAL, not a specific venture.
         # alfonso_lopez is chosen deliberately and stated here; it is never a
-        # silent default. Previously this read IVIO_NEMT_LLC, which made a
-        # Venture Cell's legal entity the implicit default inside a core module.
+        # silent default.
         p = r.issue(kind="workflow", creator="c", owner_organ="o", legal_principal="alfonso_lopez",
                     declared_capabilities=[], budget_ceiling_usd=10, consequence_class="internal_write")
         d = r.to_dict(p.passport_id)
@@ -164,19 +151,22 @@ def build_registry() -> ClosureRegistry:
             requested_capability="draft.publish", expected_outcome="draft queued",
             context=dict(SANDBOX_CONTAINMENT))
 
+    def _synthetic_gate_run(gate, proposal, *, executor):
+        # Closure probe only: explicit fixture grant before Gate entry.
+        grant = gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
+        return gate.run(proposal, executor=executor, standing_grant=grant)
+
     def gate_technical():
         gate, passports, ledger, actor = _gate_stack()
-        p = _proposal(actor.passport_id)
-        rec = gate.run(p, standing_grant=_granted(gate, p),
-                       executor=lambda pr: {"observed_outcome": "draft queued", "result_class": "positive"})
+        rec = _synthetic_gate_run(gate, _proposal(actor.passport_id),
+                       executor=lambda p: {"observed_outcome": "draft queued", "result_class": "positive"})
         return rec.state == "recorded" and rec.receipt_hash is not None, \
             f"full pipeline to recorded; receipt {str(rec.receipt_hash)[:24]}..."
 
     def gate_authority():
         gate, passports, ledger, actor = _gate_stack()
-        p = _proposal(actor.passport_id)
-        rec = gate.run(p, standing_grant=_granted(gate, p),
-                       executor=lambda pr: {"observed_outcome": "draft queued", "result_class": "positive"})
+        rec = _synthetic_gate_run(gate, _proposal(actor.passport_id),
+                       executor=lambda p: {"observed_outcome": "draft queued", "result_class": "positive"})
         # tamper: revoke the grant after issue, replay must fail closed
         from policy.engine import Proposal
         p2 = _proposal(actor.passport_id)
@@ -188,9 +178,8 @@ def build_registry() -> ClosureRegistry:
 
     def gate_evidence():
         gate, passports, ledger, actor = _gate_stack()
-        p = _proposal(actor.passport_id)
-        gate.run(p, standing_grant=_granted(gate, p),
-                 executor=lambda pr: {"observed_outcome": "draft queued", "result_class": "positive"})
+        _synthetic_gate_run(gate, _proposal(actor.passport_id),
+                 executor=lambda p: {"observed_outcome": "draft queued", "result_class": "positive"})
         ok, msg = ledger.verify_chain()
         witnesses = len(ledger.by_type("witness")) == 1
         outcomes = len(ledger.by_type("outcome")) == 1
@@ -211,10 +200,9 @@ def build_registry() -> ClosureRegistry:
         # executor explosion -> failed, budget released, incident recorded, nothing concealed
         def boom(p):
             raise RuntimeError("adapter exploded")
-        p = _proposal(actor.passport_id)
-        rec = gate.run(p, standing_grant=_granted(gate, p), executor=boom)
+        rec = _synthetic_gate_run(gate, _proposal(actor.passport_id), executor=boom)
         ok, msg = ledger.verify_chain()
-        return rec.state == "failed" and rec.incident is not None and ok, \
+        return rec.state == "reconciliation_required" and rec.incident is not None and ok, \
             "failure preserved on-chain (negative evidence kept); fails toward silence, not external action"
 
     reg.register(ModuleClosures("consequence_gate", {
@@ -245,6 +233,7 @@ def build_registry() -> ClosureRegistry:
             l1 = EvidenceLedger("sha256:" + "0" * 64, path=path)
             l1.append("event", {"x": 1})
             head = l1.head
+            l1.close()
             l2 = EvidenceLedger("sha256:" + "0" * 64, path=path)  # reload + reverify
             return l2.head == head and l2.verify_chain()[0], "persisted ledger reloads and re-verifies"
 
@@ -393,7 +382,7 @@ def build_registry() -> ClosureRegistry:
             raise RuntimeError("adapter exploded")
         steps = [WorkflowStep(name="s1", run=lambda s: {"s1": 1},
                               compensate=lambda s: undone.append("s1")),
-                 WorkflowStep(name="s2", run=boom, max_retries=0)]
+                 WorkflowStep(name="s2", run=boom, max_retries=0, retry_safe=True)]
         wf = durable_workflow(spine, "wf-fail", steps, actor="alfonso",
                              legal_principal="alfonso_lopez")
         try:
@@ -660,8 +649,7 @@ def build_registry() -> ClosureRegistry:
                             evidence_confidence=c, evidence_refs=["sha256:" + "a" * 64],
                             estimated_cost_usd=0.0, requested_capability="draft.publish",
                             expected_outcome="q",
-                            context=dict(SANDBOX_CONTAINMENT)),
-                   "good" if c >= 0.8 else "weak")
+                            context=dict(SANDBOX_CONTAINMENT)), "good" if c >= 0.8 else "weak")
                   for c in (0.95, 0.9, 0.85, 0.8, 0.72, 0.71)]
         from policy.engine import evaluate
         main_d = [evaluate(compiled, p, identity_ok=True, grant=None) for p, _ in corpus]
@@ -814,7 +802,9 @@ def build_registry() -> ClosureRegistry:
         embassy, _, _ = _embassy_stack()
         p = embassy.present(foreign_id="mcp://a", origin="mcp",
                             declared_capabilities=["draft.publish"])
-        rec = embassy.request(p.passport_id, _guest_proposal(p.passport_id),
+        proposal = _guest_proposal(p.passport_id)
+        grant = embassy.gate.grants.issue_single_action(proposal=proposal, policy_version="1.0.0")
+        rec = embassy.request(p.passport_id, proposal, standing_grant=grant,
                               executor=lambda pr: {"observed_outcome": "queued",
                                                    "result_class": "positive"})
         return rec.state == "recorded", "guest admitted; read-only request flows through the gate"
@@ -1038,6 +1028,12 @@ def build_registry() -> ClosureRegistry:
             budget_ceiling_usd=5.0, consequence_class="internal_write")
         return gate, passports, ledger, actor.passport_id
 
+    def _probe_authorizer(gate):
+        # The probe stands in for policy: a grant is issued by the gate's own
+        # grant registry for the exact proposal, never by the bridge. Probes
+        # that test refusal (economic) deliberately pass no authorizer.
+        return lambda p: gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
+
     def _bridge_c_spec(**kw):
         from evolution.experiment import ExperimentSpec
         base = dict(decisive_unknown="u", hypothesis="h", prediction="p", metric="m",
@@ -1090,7 +1086,8 @@ def build_registry() -> ClosureRegistry:
         if not b.completed:
             return False, f"Bridge B halted at {b.halted_at}"
         c = bc.run(b.experiment, gate=gate, passports=passports, actor=actor,
-                   measure=lambda s: 2.0, ledger=ledger)
+                   measure=lambda s: 2.0, ledger=ledger,
+                   authorizer=_probe_authorizer(gate))
         if not (c.completed and c.receipt_hash):
             return False, f"Bridge C halted at {c.halted_at}"
 
@@ -1119,7 +1116,8 @@ def build_registry() -> ClosureRegistry:
         # And the learning loop cannot verify its own work either.
         from bridges import reality_to_learning as bd
         c = bc.run(_bridge_c_spec(), gate=gate, passports=passports, actor=actor,
-                   measure=lambda s: 11.0, ledger=ledger)
+                   measure=lambda s: 11.0, ledger=ledger,
+                   authorizer=_probe_authorizer(gate))
         selfie = bd.run({"action_id": c.action_id, "observer": actor,
                          "external_observation": "p", "result_class": "positive",
                          "validation_status": bd.EXTERNALLY_VERIFIED}, ledger=ledger)
@@ -1134,7 +1132,8 @@ def build_registry() -> ClosureRegistry:
         # The executor reports exactly the expected outcome; the metric does not
         # clear the threshold. Resolution follows the threshold, not the claim.
         run = bc.run(_bridge_c_spec(), gate=gate, passports=passports, actor=actor,
-                     measure=lambda s: 2.0, ledger=ledger)
+                     measure=lambda s: 2.0, ledger=ledger,
+                     authorizer=_probe_authorizer(gate))
         return run.completed and run.resolved is False, \
             "self-declared success is not a result; the threshold fixed before the run decides"
 
@@ -1175,8 +1174,7 @@ def build_registry() -> ClosureRegistry:
             legal_principal="alfonso_lopez", declared_capabilities=["draft.publish"],
             budget_ceiling_usd=5.0, consequence_class="external_contact")
         p = _proposal(actor.passport_id)
-        return rt.gate.run(p, standing_grant=_granted(rt.gate, p),
-                           executor=lambda pr: {"observed_outcome": "draft queued",
+        return _synthetic_gate_run(rt.gate, p, executor=lambda pr: {"observed_outcome": "draft queued",
                                                 "result_class": "positive"})
 
     def runtime_technical():
@@ -1186,7 +1184,7 @@ def build_registry() -> ClosureRegistry:
             first = _booted(tmp)
             record = _governed_action(first)
             receipt = record.receipt_hash
-            del first, record
+            first.close()
             second = _booted(tmp)             # every object discarded
             found = second.ledger.find(receipt) is not None
             ok, detail = second.ledger.verify_chain()
@@ -1203,7 +1201,7 @@ def build_registry() -> ClosureRegistry:
                 kind="agent", creator="alfonso", owner_organ="uniimente-kernel",
                 legal_principal="alfonso_lopez", declared_capabilities=["draft.publish"],
                 budget_ceiling_usd=5.0, consequence_class="external_contact")
-            del first
+            first.close()
             second = _booted(tmp)
             known, why = second.passports.verify(actor.passport_id)
         return known is False and why == "unknown_identity", \
@@ -1217,12 +1215,14 @@ def build_registry() -> ClosureRegistry:
         from runtime import BootRefused
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "ledger.jsonl")
-            EvidenceLedger("sha256:" + "f" * 64, path=path).append("witness", {"x": 1})
+            foreign = EvidenceLedger("sha256:" + "f" * 64, path=path)
+            foreign.append("witness", {"x": 1})
+            foreign.close()
             try:
                 _booted(tmp)
                 return False, "booted on a chain anchored to a different constitution"
             except BootRefused as exc:
-                return "anchored to" in str(exc), \
+                return "expected constitution mismatch" in str(exc), \
                     "a foreign-constitution chain is refused, not silently adopted"
 
     def runtime_economic():
@@ -1237,7 +1237,7 @@ def build_registry() -> ClosureRegistry:
                     type=name, source="spiffe://uniimente.internal/kernel/x",
                     actor="kernel", payload={}, legal_principal="alfonso"))
             first.spine.outbox_flush(mediator=lambda e: e.type == "external.sent")
-            del first
+            first.close()
             owed = [e.type for e in _booted(tmp).outstanding_deliveries]
         return owed == ["external.kept"], \
             "refused delivery still owed after restart; flushed one not owed twice"
@@ -1247,8 +1247,8 @@ def build_registry() -> ClosureRegistry:
         silent gaps between processes."""
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            _booted(tmp)
-            _booted(tmp)
+            _booted(tmp).close()
+            _booted(tmp).close()
             third = _booted(tmp)
             boots = [r.payload for r in third.ledger.by_type("event")
                      if r.payload.get("type") == "runtime.booted"]

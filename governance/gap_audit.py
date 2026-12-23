@@ -115,20 +115,41 @@ def _adapters_are_disconnected() -> tuple[bool, str]:
     return True, "adapters/ has no non-test importer"
 
 
+#: Modules whose network sites are validated to loopback endpoints. Added on
+#: main by founder-merged #135 (local Qwen inference) and #136 (local SearXNG).
+#: A loopback-bounded site cannot by itself connect a payment rail, a
+#: notarization service or a publisher, so it does not answer the question the
+#: gaps below ask. The bound is tested behaviourally in
+#: tests/unit/test_side_effect_inventory.py.
+_LOOPBACK_BOUNDED_MODULES = frozenset({"egregore.local_model",
+                                       "foundry.research_sources"})
+
+
 def _no_external_reach() -> tuple[bool, str]:
-    """Everything downstream of "this institution cannot reach anything".
+    """Everything downstream of "this institution cannot reach a counterparty".
 
     One measurement, cited by several gaps, because they are one fact: no
     payment rail, no notarization service and no publisher can be connected
-    while the egress site count is zero.
+    while no NON-LOOPBACK egress site exists.
+
+    AMENDED 2026-12-15. The check used to count every network site. When main
+    merged two loopback-only clients it reported 10 sites and flipped five gaps
+    to STALE — telling the founder payment, publishing, notarization and treasury
+    gaps had closed when not one counterparty had become reachable. That is the
+    proxy decay `_SUPERSEDED_ASYMMETRIC_PRIMITIVES` records, recurring, and in
+    the worse direction. It now excludes loopback-bounded modules and still
+    flips the moment any other module grows a network site.
     """
     from assurance.side_effects import Family, inventory
 
-    sites = [s for s in inventory(KERNEL_ROOT) if s.family is Family.NETWORK]
-    count = len(sites)
-    if count == 0:
-        return True, "network_egress: 0 sites — the institution cannot reach anything"
-    return False, f"network_egress: {count} site(s) now exist"
+    sites = [s for s in inventory(KERNEL_ROOT) if s.family is Family.NETWORK
+             and s.module not in _LOOPBACK_BOUNDED_MODULES]
+    bounded = sum(1 for s in inventory(KERNEL_ROOT) if s.family is Family.NETWORK
+                  and s.module in _LOOPBACK_BOUNDED_MODULES)
+    if not sites:
+        return True, (f"network_egress: 0 non-loopback sites ({bounded} loopback-"
+                      "bounded) — no counterparty is reachable")
+    return False, f"network_egress: {len(sites)} non-loopback site(s) now exist"
 
 
 def _no_verified_outcome() -> tuple[bool, str]:
@@ -233,40 +254,66 @@ def _asymmetric_identity_is_not_adopted() -> tuple[bool, str]:
 def _witness_v2_is_not_emitted() -> tuple[bool, str]:
     """GAP-BRIDGE-D-001 / G-001 after the migration: is v2 actually written?
 
-    The contract exists (`provenance/witness_v2.py`) and both bridges read it.
-    Whether the institution can answer "how confident were we, under what
-    exposure" depends entirely on whether the gate EMITS it — and the gate is a
-    sealed continuity artifact, so it still calls the v1 constructor.
-
-    Checked at the one place it can be settled: the `new_witness(...)` call in
-    `policy/consequence_gate.py`. If its keywords carry the v2 facts, the gap is
-    closed; if not, every witness in the ledger is v1 regardless of how complete
-    the contract module is. Deliberately not satisfied by the contract merely
-    existing — that is the proxy failure `_SUPERSEDED_ASYMMETRIC_PRIMITIVES`
-    records.
+    AMENDED 2026-12-15. This used to read the keywords of the gate's
+    `new_witness(...)` call — a proxy for emission. It is now measured: a
+    real gate, over a throwaway in-memory ledger, runs one internal_write
+    action with an inert executor, and the durable witness it wrote is read
+    back. Open unless that record is contract v2, its signature verifies, and
+    its v2 facts equal the values the proposal and grant actually held
+    (presence alone would accept fabricated values).
     """
-    gate = os.path.join(KERNEL_ROOT, "policy", "consequence_gate.py")
     try:
-        with open(gate, encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-    except OSError:
-        return True, "policy/consequence_gate.py is unreadable"
+        from compiler.ucl_compiler import compile_constitution
+        from identity.machine_passport import PassportRegistry
+        from policy.consequence_gate import ConsequenceGate
+        from policy.engine import Proposal
+        from provenance import witness_v2
+        from provenance.commit_witness import WitnessSigner
+        from provenance.ledger import EvidenceLedger
 
-    required = {"evidence_confidence", "consequence_class", "exposure_ceiling_usd"}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        name = node.func.id if isinstance(node.func, ast.Name) else (
-            node.func.attr if isinstance(node.func, ast.Attribute) else "")
-        if name != "new_witness":
-            continue
-        passed = {kw.arg for kw in node.keywords if kw.arg}
-        missing = sorted(required - passed)
-        if not missing:
-            return False, "the gate now emits witness contract v2"
-        return True, (f"the gate calls new_witness without {missing}; every "
-                      "witness in the ledger is v1 and reads as UNRECORDED")
-    return True, "no new_witness call found in the gate"
+        compiled = compile_constitution(KERNEL_ROOT)
+        passports = PassportRegistry()
+        ledger = EvidenceLedger(compiled.constitution_hash)
+        signer = WitnessSigner(env="development")
+        gate = ConsequenceGate(compiled=compiled, passports=passports,
+                               ledger=ledger, signer=signer)
+        actor = passports.issue(
+            kind="agent", creator="alfonso", owner_organ="uniimente-kernel",
+            legal_principal="alfonso_lopez", declared_capabilities=["audit.probe"],
+            budget_ceiling_usd=0.0, consequence_class="internal_write")
+        proposal = Proposal(
+            actor=actor.passport_id, legal_principal="alfonso_lopez",
+            action_class="audit.probe", objective="measure witness emission",
+            payload={"probe": True}, target="sandbox://gap-audit",
+            consequence_class="internal_write", evidence_confidence=0.81,
+            evidence_refs=["gap-audit"], estimated_cost_usd=0.0,
+            requested_capability="audit.probe", expected_outcome="probe",
+            predicted_success_probability=0.42)
+        grant = gate.grants.issue_single_action(proposal=proposal,
+                                                policy_version="1.0.0")
+        gate.run(proposal, executor=lambda p: {"observed_outcome": "probe"},
+                 standing_grant=grant)
+    except Exception as exc:  # an unrunnable probe proves nothing either way
+        return True, f"the emission probe could not run: {type(exc).__name__}: {exc}"
+
+    records = [r.payload for r in ledger.by_type("witness")]
+    if not records:
+        return True, "the probe action wrote no witness at all"
+    w = records[0]
+    if witness_v2.detect_version(w) != 2:
+        return True, ("the gate wrote a v1 witness; consequence_class, "
+                      "evidence_confidence and the exposure ceiling are dropped "
+                      "and every record reads as UNRECORDED")
+    if not signer.verify_record(w):
+        return True, "the gate wrote a v2-shaped witness whose signature does not verify"
+    expected = {"evidence_confidence": 0.81, "consequence_class": "internal_write",
+                "exposure_ceiling_usd": float(grant.get("spending_limit_usd", 0)),
+                "predicted_success_probability": 0.42}
+    wrong = {k: w.get(k) for k, v in expected.items() if w.get(k) != v}
+    if wrong:
+        return True, f"the gate wrote v2 with facts it did not hold: {wrong}"
+    return False, ("the gate emits witness contract v2: signed, with the "
+                   "proposal's own confidence, class, prediction and the grant's ceiling")
 
 
 #: Internal call sites that cross a trust boundary and should eventually
@@ -319,8 +366,10 @@ def _asymmetric_identity_is_only_one_edge_deep() -> tuple[bool, str]:
                 modules = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module:
                 modules = [node.module]
-            if any(m.startswith("identity.pki") or m == "identity.mesh"
-                   for m in modules):
+            names = ([a.name for a in node.names]
+                     if isinstance(node, ast.ImportFrom) else [])
+            if (any(m.startswith("identity.pki") or m == "identity.mesh"
+                    for m in modules) or "bridge_identity" in names):
                 uses = True
                 break
         (adopted if uses else missing).append(relative)
@@ -342,7 +391,8 @@ def _asymmetric_identity_is_only_one_edge_deep() -> tuple[bool, str]:
 
 
 #: Peer hops that must each run their own handshake, as
-#: `path -> ((client_service, server_service), ...)`.
+#: `path -> (peer organ, ...)`. Re-pointed 2026-12-23 from channel handshakes to
+#: `bridge_identity.admit_peer`, which signs the message content itself.
 #:
 #: WHY THIS EXISTS, and it is the second time this probe has had to be made
 #: finer. The check above asks whether a FILE imports `identity.mesh`. On
@@ -365,15 +415,9 @@ def _asymmetric_identity_is_only_one_edge_deep() -> tuple[bool, str]:
 #: the mechanism, and saying so is more honest than enumerating hops that
 #: cannot exist. Settling those is open work, tracked by the file-level count
 #: above.
-_TRUST_HOPS: dict[str, tuple[tuple[str, str], ...]] = {
-    "bridges/signal_to_venture.py": (
-        ("bridge_daleobanks", "kernel_gateway"),
-        ("bridge_wealthmachine", "kernel_gateway"),
-    ),
-    "bridges/audience_to_business.py": (
-        ("bridge_daleobanks", "kernel_gateway"),
-        ("bridge_wealthmachine", "kernel_gateway"),
-    ),
+_TRUST_HOPS: dict[str, tuple[str, ...]] = {
+    "bridges/signal_to_venture.py": ("daleobanks", "wealthmachine"),
+    "bridges/audience_to_business.py": ("daleobanks", "wealthmachine"),
     "bridges/venture_to_experiment.py": (),
     "bridges/experiment_to_reality.py": (),
     "bridges/reality_to_learning.py": (),
@@ -383,38 +427,34 @@ _TRUST_HOPS: dict[str, tuple[tuple[str, str], ...]] = {
 
 
 def _declared_hops_without_a_handshake() -> list[str]:
-    """Declared hops with no matching `verify_mutual_identity` call."""
+    """Declared hops with no matching `admit_peer` call."""
     missing: list[str] = []
     for relative, hops in _TRUST_HOPS.items():
         if not hops:
             continue
         path = os.path.join(KERNEL_ROOT, relative)
         if not os.path.isfile(path):
-            missing.extend(f"{relative}:{c}->{s} (file absent)" for c, s in hops)
+            missing.extend(f"{relative}:{o} (file absent)" for o in hops)
             continue
         with open(path, encoding="utf-8", errors="ignore") as fh:
             try:
                 tree = ast.parse(fh.read())
             except SyntaxError:
-                missing.extend(f"{relative}:{c}->{s} (unparseable)" for c, s in hops)
+                missing.extend(f"{relative}:{o} (unparseable)" for o in hops)
                 continue
-        handshakes: set[tuple[str, str]] = set()
+        handshakes: set[str] = set()
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else getattr(
                 func, "id", None)
-            if name != "verify_mutual_identity":
+            if name != "admit_peer":
                 continue
-            # (mesh, client, server, ...) — the two service names are the
-            # positional arguments that identify the hop.
-            names = [a.value for a in node.args
-                     if isinstance(a, ast.Constant) and isinstance(a.value, str)]
-            if len(names) >= 2:
-                handshakes.add((names[0], names[1]))
-        missing.extend(f"{relative}:{c}->{s}" for c, s in hops
-                       if (c, s) not in handshakes)
+            # The organ is the literal argument that names the hop.
+            handshakes.update(a.value for a in node.args
+                              if isinstance(a, ast.Constant) and isinstance(a.value, str))
+        missing.extend(f"{relative}:{o}" for o in hops if o not in handshakes)
     return missing
 
 
@@ -562,40 +602,22 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     (38, "No payment rail is connected", _no_external_reach),
     (49, "No company has published anything", _no_external_reach),
     (25, "No live traffic has routed through either router", _no_verified_outcome),
-    # Anchors re-pointed 2026-08-22 to measure adoption rather than the presence
-    # of a primitive, then AGAIN 2026-08-23 when adoption actually happened.
-    #
-    # `_asymmetric_identity_is_not_adopted` reported both rows STALE the moment
-    # `bridges/signal_to_venture.py` began authenticating through
-    # `identity/mesh.py`. Per the procedure #25, #26, #30 and #48 followed, the
-    # register was corrected in the same change and the anchors now track what
-    # is measurably still open — which is not adoption, and is not the same
-    # sentence with a weaker verb.
-    #
-    # #7 is now cross-repository parity: the kernel side is isolated, the peer
-    # repositories still ship the shared-secret mirror, and that is a change in
-    # two other repositories. Measured by the same external-reach probe that
-    # governs every other claim this institution cannot settle alone.
-    #
-    # #26 is now adoption BREADTH: one bridge authenticates, the rest of the
-    # internal graph does not. `_asymmetric_identity_is_only_one_edge_deep`
-    # counts the edges rather than asking whether any exist.
-    (7, "The peer repositories have not adopted isolated identity",
-     _no_external_reach),
-    (26, "Adoption is one bridge deep", _asymmetric_identity_is_only_one_edge_deep),
-    # The #30 witness-v2-emission check was retired 2026-08-23, the same way
-    # #25, #26 and #48 were: it reported the gap STALE, the register was
-    # corrected in the same change, and a check whose subject no longer exists
-    # would report ANCHOR LOST forever. The Gate now passes all four v2 facts
-    # into `new_witness`; `_witness_v2_is_not_emitted` is retained below as the
-    # regression probe and asserted directly by
-    # `tests/unit/test_witness_v2_migration.py::test_the_real_gate_emits_the_facts_it_holds`,
-    # so a future edit that drops the keywords still fails the build.
-    #
-    # #30's row now carries a NARROWER gap — no emitted witness describes a real
-    # external effect — which `_no_verified_outcome` already measures.
-    (30, "No emitted witness describes a real external effect",
-     _no_verified_outcome),
+    # Anchors re-pointed 2026-08-22 with the gap texts they track. Both rows
+    # measure adoption now, not the presence of a primitive — see
+    # `_asymmetric_identity_is_not_adopted`.
+    # #7 / #26 adoption rows retired 2026-12-15: Bridge A adopted isolated
+    # asymmetric identity, the check reported STALE, and both register entries
+    # were rewritten to the residue (peers unmigrated; channel mTLS absent).
+    # `_asymmetric_identity_is_not_adopted` is kept and tested so a regression
+    # that drops the kernel-side adoption is caught.
+    # 2026-12-23: #26 is measured by breadth. #7's residue is peer parity.
+    (7, "Peer organs are not migrated", _no_external_reach),
+    (26, "Adoption is two bridges deep", _asymmetric_identity_is_only_one_edge_deep),
+    (30, "No emitted witness describes a real external effect", _no_verified_outcome),
+    # #30 witness-v2 row retired 2026-12-15: the gate emits v2, the check
+    # reported STALE, and the register entry was removed in the same change.
+    # `_witness_v2_is_not_emitted` is kept and still tested, so a regression
+    # to v1 emission is caught by `test_witness_v2_migration.py`.
     # The #25 RoutingDecision-typing check was retired 2026-08-22, the same way
     # #26 and #48 were: it reported the gap STALE, the register was corrected in
     # the same change, and a check whose subject no longer exists would report
@@ -603,25 +625,14 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # boundary and `tests/unit/test_routing_decision_contract.py` validates real
     # router output against it — including that an extra field fails, which is
     # what keeps it ONE contract rather than the first of two.
-    # #37 re-pointed 2026-12-15: Bridge F now exists and halts at payment, so
-    # what is open is the external half — measured like every other claim the
-    # institution cannot settle alone. `_bridge_f_is_unimplemented` is kept as
-    # the regression probe.
     (37, "Bridge F halts at payment", _no_external_reach),
     (39, "No account, ledger export, or reconciliation against a real balance",
      _no_external_reach),
     (55, "No restricted fund, no real obligation, no reconciliation", _no_external_reach),
     (54, "Depends on payments (#38), marketplaces (#37) and reputation (#41)",
      _commerce_dependencies_unbuilt),
-    # The #12 genome-contract check was retired 2026-12-15, the same way #25,
-    # #26, #30 and #48 were: it reported the gap STALE once
-    # contracts/capability-genome.schema.json existed, the register was
-    # corrected in the same change, and a check whose subject no longer exists
-    # would report ANCHOR LOST forever. `_no_genome_contract` is kept as the
-    # regression probe; tests/unit/test_capability_genome_contract.py asserts
-    # the schema and CapabilityGenome.validate() agree on every rule. #12's
-    # other three gaps — persistence, lifecycle states, dependency resolution —
-    # are untouched and still open.
+    # #12 genome-contract row retired 2026-12-15: the schema exists. The probe is
+    # kept above and asserted by test_capability_genome_contract.py.
     (13, "The module loader is built and not mandatory", _no_module_loader),
     (24, "No PostgreSQL outbox/inbox and no broker adapter", _transport_is_in_memory_only),
 )

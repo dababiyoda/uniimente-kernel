@@ -151,6 +151,9 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     report["routing_knowledge"] = routing.routing_knowledge(journal)
     from greg import improvement
     report["learning"] = improvement.report(journal, journal.ledger)   # kept, rejected, reverted, expired
+    from greg import coherence, judgment   # forecasts beside asks, and the identity-coherence measures
+    report["judgment"] = {k: v for k, v in judgment.report(journal, now=now or utcnow()).items() if k != "rows"}
+    report["identity_coherence"] = coherence.report(journal, now=now or utcnow())
     from greg import goal_gravity          # persistent goals: what woke, what was asked, what is stopped
     report["goal_gravity"] = goal_gravity.morning_section(journal)
     from greg import blockers               # section 29: each open blocker, typed (what lifts it, who must act)

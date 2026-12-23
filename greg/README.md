@@ -201,6 +201,26 @@ suspending Chromebook; the heartbeat file is unsigned local evidence; nothing he
 | One command from a fresh clone to a designated, supervised Body 1 | `greg/chromebook/install.sh` composes doctor, init, keygen, enroll, service install and designate; idempotent; never sees the passphrase; ports #122's Python 3.11+ selection and durable `greg` command | `tests/unit/test_greg_chromebook_install.py` (container, no systemd; not run on ChromeOS) |
 | Verifier evidence names the tree it measured | `verifier/run_binding.py` (ported from #85) adds `head_commit` and `tracked_tree` to every run record | `tests/unit/test_run_record_head_binding.py` |
 
+## Whether GREG's advice holds up (2026-12-23)
+
+An APPROVAL ask now carries one forecast per answer: the chance that every success check the action advances is
+passing by the mission's horizon if you approve, and if you decline. It is sealed in the ask's own ledger record, so
+it always precedes your answer. Only the forecast for the answer you gave is graded, so a decline is graded as fully
+as an approval. It scores the forecast. It never claims your answer was right or wrong: the other one was not tried.
+
+    greg judgment                                   # forecasts, how they turned out, how many outside evidence graded
+    greg realize <request_id> --occurred yes --source external_record --note "carrier record 7" --key founder.pem
+    greg coherence                                  # identity-coherence measures, and which this ledger cannot support
+
+- The probabilities come from retained outcomes and name them. No history gives 50%, labelled so, and no position.
+- `internal` (GREG's own later observation) and `outside` (a signed report that declares an outside record or sensor,
+  which GREG does not verify) are scored apart. A `founder_reported` value is kept and never counted.
+- `greg coherence` computes three of the six measures `affect/identity-coherence.yaml` declares, one of them in part,
+  reports the other three as UNMEASURED, and raises the `sycophancy_loop` alert after ten straight agreements with
+  GREG's position in 30 days.
+
+`greg/judgment.py`, `greg/coherence.py`. Neither changes a scope digest, an approval, routing or autonomy.
+
 ## Using it (developer mode today)
 
 **Alfonso's Chromebook first-body route: [`CHROMEBOOK_FIRST_MISSION.md`](CHROMEBOOK_FIRST_MISSION.md).**

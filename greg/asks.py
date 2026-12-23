@@ -401,7 +401,7 @@ def surface(request: dict) -> dict:
     digest, never these."""
     keys = ("request_id", "kind", "mission_id", "action_id", "resource", "why_now", "recommendation",
             "expected_effect", "options", "alternatives", "uncertainty", "authority_requested", "bound_params",
-            "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
+            "compensation", "judgment", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
             "wording_withheld", "answered", "unsigned_answer_recorded", "unsigned_answer_cause", "unsigned_answer_why")
     shown = {k: request[k] for k in keys if k in request}
     if request.get("kind") in ANSWER_ONLY_RECORDS:

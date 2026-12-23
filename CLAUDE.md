@@ -12,10 +12,12 @@
 >    branch if it is yours or its author agrees. If not, open one branch, `repair/<number>`, as a draft pull request into
 >    that branch. Keep every branch, and name where each part came from.
 > 4. Read the [dev-team SOP](docs/collaboration/GITHUB_DEV_TEAM_SOP.md) before your first edit.
-> 5. Only the founder merges to `main`. A change to `constitution/`, `authority/`, `policy/consequence_gate.py`,
->    `.github/`, this file or another path in `.github/CODEOWNERS` waits for the founder on every branch.
+> 5. Only the founder merges to `main`. A change to `constitution/`, `authority/`, `policy/consequence_gate.py`, this file
+>    or another path in `.github/CODEOWNERS` waits for the founder on every branch. One exception: the integrator may
+>    merge `.github/` changes into the integration line under the collaboration protocol, as the SOP describes.
 > 6. This notice comes before older rules on where to start work: step 5 of `docs/CANONICAL_EXECUTION_ORDER.md`,
->    START_HERE on a new branch per work package, and the intake queue in the branch catalog. All other rules stand.
+>    START_HERE on a new branch per work package, the intake queue in the branch catalog, and `greg path --build`.
+>    All other rules stand.
 
 Read and obey, in this order:
 

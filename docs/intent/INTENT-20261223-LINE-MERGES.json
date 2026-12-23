@@ -1,0 +1,50 @@
+{
+  "intent_id": "INTENT-20261223-LINE-MERGES",
+  "title": "The integrator may merge .github/ changes into the integration line, under the collaboration protocol",
+  "statement": "The integrator may merge changes under .github/ into the integration line without asking the founder each time, following the founder's collaboration protocol.",
+  "exact_source_excerpt": "Yes keep in mind my collaboration protocol.",
+  "source_refs": [
+    "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23, after 18:35 UTC, answering two numbered questions put at 18:25 UTC",
+    "The question answered: 'May the integrator merge changes under .github/ into the integration line without asking you each time?'"
+  ],
+  "source_preservation": "The answer in full, with the question it answers.",
+  "owner": "Alfonso Lopez",
+  "state": "active",
+  "authority_level": "delegated_authority",
+  "binding_scope": "dababiyoda/uniimente-kernel, branch claude/greg-full-machine-completion-whgiee, paths under .github/ only. Not main, not another repository, not another locked path.",
+  "executable_interpretation": {
+    "may": "Merge a .github/ change into the line when its deliberation record is linked, someone who did not write it has reviewed it, and its tests passed on the merged result.",
+    "still the founder's, by the protocol's own rule that an authority change needs an explicit human decision": "A change that removes or weakens a check, gives a workflow more permissions or a secret, or lets pull-request code run with a token that can write.",
+    "other locked paths": "constitution/, authority/, policy/consequence_gate.py, AGENTS.md, CLAUDE.md and the rest of .github/CODEOWNERS wait for the founder on the line too. The question named .github/ only."
+  },
+  "constitutional_constraints": [
+    "Only the founder merges into main",
+    "A delegate cannot extend, copy or pass on this permission",
+    "Repetition of this record creates no further authority"
+  ],
+  "success_evidence": [
+    "A .github/ change on the line whose pull request links its deliberation record and an outside review"
+  ],
+  "failure_evidence": [
+    "A check disappears from the line and no founder decision names it",
+    "A .github/ change on the line with no deliberation record or no outside review"
+  ],
+  "dependencies": [
+    "docs/RECURSIVE_COLLABORATION_PROTOCOL.md",
+    "The integrator named on #196"
+  ],
+  "conflicts": [
+    "Issue #539 (a proposal, never active) keeps .github/ for the founder everywhere. This answer is newer and narrower: the line only, under the protocol. #539 stands for the rest",
+    "The batch of 2026-12-23 17:04 UTC changed three workflow files before this answer existed"
+  ],
+  "next_review_trigger": "The first .github/ change on the line that a reviewer says weakens a check; or #196 reaches main, when this permission ends with the line",
+  "supersedes": [],
+  "superseded_by": [],
+  "implementation_refs": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/collaboration/GITHUB_DEV_TEAM_SOP.md",
+    "docs/collaboration/deliberation-line-merge-authority-20261223.json"
+  ],
+  "authority_delta": "The integrator gains one permission, on one branch and one folder, under conditions. Nothing else changes."
+}

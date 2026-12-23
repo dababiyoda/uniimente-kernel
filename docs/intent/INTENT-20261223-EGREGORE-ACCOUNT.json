@@ -1,0 +1,48 @@
+{
+  "intent_id": "INTENT-20261223-EGREGORE-ACCOUNT",
+  "title": "The GitHub account Artificial-Egregore-Uniimente belongs to the egregore; it contributes and proposes",
+  "statement": "The account Artificial-Egregore-Uniimente was made for the egregore. It may contribute, and it may propose changes to the egregore itself. The founder intends wider access for it later.",
+  "exact_source_excerpt": "it can contribute and pitch to make chsnges to itself",
+  "source_refs": [
+    "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23, after 18:35 UTC, answering two numbered questions put at 18:25 UTC",
+    "Issue #539, step 1: 'may already serve, if it is yours'"
+  ],
+  "source_preservation": "An excerpt, copied with its spelling. The part about later access is summarised here, not quoted, because this repository is public and it concerns account access.",
+  "owner": "Alfonso Lopez",
+  "state": "active",
+  "authority_level": "active_requirement",
+  "binding_scope": "Who the account is, and that it contributes and proposes. Nothing here changes a permission, a key or a setting.",
+  "executable_interpretation": {
+    "contribute": "Open and update pull requests, comment, and review work it did not write.",
+    "pitch changes to itself": "Propose them as pull requests. It does not approve or merge its own proposal.",
+    "wider access later": "DEFERRED. Each widening is a separate founder decision with its own record. This record grants none."
+  },
+  "constitutional_constraints": [
+    "No component may authorize its own promotion or expand its own sovereignty",
+    "Intelligence never creates authority",
+    "Credentials and access grants are the founder's"
+  ],
+  "success_evidence": [
+    "A pull request opened by the account that the founder, or a reviewer who did not write it, decides on"
+  ],
+  "failure_evidence": [
+    "The account merges or approves a change it wrote",
+    "The account's access grows without a founder decision that names it",
+    "Today GitHub would let it merge into main: it has write access to the four repositories and no approval is required. GitHub's activity log shows six merges into main between September 10 and 18, 2026: three in the kernel, two in WealthMachineIntelligence, one in DALEOBANKS. Only the rule stops it"
+  ],
+  "dependencies": [
+    "Agents can work through this account only after the founder connects it where they run"
+  ],
+  "conflicts": [
+    "The SOP and the setup script first said every pull request comes from the founder's one account. That was wrong and is corrected"
+  ],
+  "next_review_trigger": "The founder connects the account for agents, or decides on any wider access",
+  "supersedes": [],
+  "superseded_by": [],
+  "implementation_refs": [
+    "docs/collaboration/GITHUB_DEV_TEAM_SOP.md",
+    "docs/collaboration/deliberation-line-merge-authority-20261223.json",
+    "https://github.com/dababiyoda/uniimente-kernel/issues/539"
+  ],
+  "authority_delta": "none"
+}

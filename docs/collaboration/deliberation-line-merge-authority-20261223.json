@@ -1,0 +1,322 @@
+{
+  "decision_id": "DELIB-LINE-MERGE-AUTHORITY-20261223",
+  "title": "Who may merge what into main and into the integration line, and what the egregore's account may do",
+  "problem": "The first version of the drain rules said every merge waits for the founder. Read as written, that stops the integrator, and the integration line is the only way work on GREG moves. It also said all agents share one account, which is false.",
+  "founder_intent_refs": [
+    "INTENT-20261223-LINE-MERGES",
+    "INTENT-20261223-EGREGORE-ACCOUNT"
+  ],
+  "baseline": "An integrator session merges into the line. START_HERE on the line describes that job, and no founder record granted it for .github/. About 80 pull requests went in on 2026-12-23 at 17:04 UTC, three workflow files among them.",
+  "alternatives": [
+    {
+      "name": "Founder approves every merge",
+      "description": "The first version's wording, kept.",
+      "advantages": [
+        "No delegated authority at all"
+      ],
+      "disadvantages": [
+        "About 100 open pull requests are based on the line; each would wait for one person",
+        "The founder has said routine work should not need repeated approval"
+      ],
+      "revival_evidence": "A .github/ change on the line weakens a check and nobody catches it"
+    },
+    {
+      "name": "Signed, limited merge grant enforced by a check (#539)",
+      "description": "One named identity, 7 days, 20 merges, size limits, a signed review and signed test record for each merge.",
+      "advantages": [
+        "Limits are enforced, not only written",
+        "Revocable by one signed line"
+      ],
+      "disadvantages": [
+        "Needs agents to work through a separate account first",
+        "Needs a check run by an identity agents do not control; none exists",
+        "Its own measurement: 209 of 312 pull requests were out of its reach"
+      ],
+      "revival_evidence": "Agents work through Artificial-Egregore-Uniimente, so GitHub can tell author, reviewer and founder apart"
+    },
+    {
+      "name": "Written permission for .github/ on the line, under the protocol",
+      "description": "The integrator may merge it with a linked deliberation record, an outside review and passing tests. Weakening a check or widening a workflow's power still goes to the founder.",
+      "advantages": [
+        "Matches the founder's answer",
+        "Needs no new tool"
+      ],
+      "disadvantages": [
+        "Relies on agents following it"
+      ],
+      "revival_evidence": "Chosen"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "Two rules contradict each other: the SOP forbids what the setup script and START_HERE assume.",
+    "advantages": [
+      "No change to review"
+    ],
+    "disadvantages": [
+      "A careful integrator stops; a careless one goes on without a rule"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "Record the answer as given: .github/, the line, the protocol. Do not stretch it to AGENTS.md or main.",
+      "material_concerns": [
+        "The question named .github/ only, and #548 also changes one line of AGENTS.md"
+      ],
+      "evidence_refs": [
+        "INTENT-20261223-LINE-MERGES"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "Keep one rule in one place. AGENTS.md and CLAUDE.md state it in a line and point to the SOP.",
+      "material_concerns": [
+        "START_HERE lives on the line and says more about the integrator; the two must not drift"
+      ],
+      "evidence_refs": [
+        "Outside review of #556 (3 reviewers and a checker, 2026-12-23)"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "A workflow file decides what counts as passing. Whoever may change it can make anything pass, so this permission is larger than it looks.",
+      "material_concerns": [
+        "A renamed or skipped job reads as success",
+        "An agent could write the change, the review and the merge from one account"
+      ],
+      "evidence_refs": [
+        "https://github.com/dababiyoda/uniimente-kernel/issues/539"
+      ],
+      "recommendation": "EXPERIMENT"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "The integrator can check three things quickly: a record is linked, a reviewer other than the author is named, the tests passed on the merged result.",
+      "material_concerns": [
+        "Full CI takes about 45 hours to reach a new commit today"
+      ],
+      "evidence_refs": [
+        "https://github.com/dababiyoda/uniimente-kernel/issues/554"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "Say plainly that GitHub enforces none of this. The founder should not believe he is protected where he is not.",
+      "material_concerns": [
+        "The egregore's account can merge into main today and did so six times in September"
+      ],
+      "evidence_refs": [
+        "Outside review of #556 (3 reviewers and a checker, 2026-12-23)"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The founder allows the integrator to merge .github/ changes into the line, under the protocol",
+      "tier": "primary_source",
+      "reference": "INTENT-20261223-LINE-MERGES",
+      "finding": "Answer to a direct question on 2026-12-23"
+    },
+    {
+      "claim": "The first wording would have stopped the integrator",
+      "tier": "model_output",
+      "reference": "Outside review of #556 (3 reviewers and a checker, 2026-12-23)",
+      "finding": "Reported by one reviewer and confirmed by a checker who read the same files"
+    },
+    {
+      "claim": "The egregore's account has write access to the four repositories",
+      "tier": "primary_source",
+      "reference": "GitHub collaborators API, 2026-12-23",
+      "finding": "Role 'write' in all four; it opened 13 of the 353 open pull requests; the activity log shows six merges into main in September"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Written rules are enough",
+      "tier": "primary_source",
+      "reference": "https://github.com/dababiyoda/uniimente-kernel/issues/554",
+      "finding": "At least six new pull requests were opened after the board said to open none"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "Work on GREG keeps reaching the line, no check is quietly weakened, and only the founder changes main.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The integrator can act without waiting",
+        "amplified_value": "The founder's time goes to main, authority and direction instead of workflow edits"
+      },
+      {
+        "id": "A2",
+        "statement": "Each .github/ change carries its reasons and an outside review",
+        "amplified_value": "A later reader can see why a check changed and who disagreed"
+      },
+      {
+        "id": "A3",
+        "statement": "The egregore's account is named",
+        "amplified_value": "It gives a route to rules GitHub can enforce: the founder can approve that account's pull requests, but not his own"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "Whoever edits a workflow can weaken the check that judges the edit",
+        "severity": "high",
+        "response_type": "governance",
+        "redesigned_response": "Removing or weakening a check stays the founder's decision"
+      },
+      {
+        "id": "D2",
+        "statement": "Author, reviewer and integrator may all be sessions of one account",
+        "severity": "high",
+        "response_type": "evidence",
+        "redesigned_response": "The pull request names the reviewing session and links its findings, so the claim can be checked"
+      },
+      {
+        "id": "D3",
+        "statement": "The permission could be read as covering other locked paths, or main",
+        "severity": "medium",
+        "response_type": "protective",
+        "redesigned_response": "The rule names one branch and one folder, and lists what is not covered"
+      },
+      {
+        "id": "D4",
+        "statement": "The egregore's account can merge into main, against its role of proposing",
+        "severity": "high",
+        "response_type": "governance",
+        "redesigned_response": "State the rule and the gap; offer the founder an enforced version once it has been tried"
+      }
+    ],
+    "comparisons": {
+      "baseline": "Same speed, but with no founder record behind it and no line on weakened checks",
+      "do_nothing": "Leaves two rules that contradict each other",
+      "simplest_viable_alternative": "This design: one sentence in the directive and one section in the SOP",
+      "strongest_competing_architecture": "#539's signed grant is stronger where it reaches, but cannot work until agents use a separate account",
+      "reversible_experiment": "The permission itself: it can be withdrawn by editing one line, and the line can be repaired by a revert"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Founder approves every merge",
+        "rejection_reason": "The founder answered otherwise",
+        "revival_evidence": "A weakened check reaches the line under this rule"
+      },
+      {
+        "name": "Require one approval on main now, with the founder's admin role exempt",
+        "rejection_reason": "It would hold the egregore's account to proposing, but it is untested on a personal repository, and a mistake would block the founder's own merges",
+        "revival_evidence": "A trial on one repository, RAILSCOUT, shows that the founder can still merge his own pull request and the other account cannot merge without him"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "The safeguards are words. The attack is an agent that writes a workflow change, has a second session of its own approve it, and calls it 'not weakening'.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "gaming",
+        "statement": "'Weakens a check' is a judgement, and the author will say no",
+        "strengthening_response": "The test is mechanical where it can be: a job, step, test path or gate that ran before and does not run after counts as removed, whatever the reason. Then it is the founder's"
+      },
+      {
+        "id": "W2",
+        "category": "bureaucracy",
+        "statement": "A full record for a comment typo in a workflow is waste",
+        "strengthening_response": "The protocol's lightweight level applies when no job, trigger, permission or test changes: scope, test evidence and rollback in the description are enough"
+      },
+      {
+        "id": "W3",
+        "category": "dependency",
+        "statement": "The whole line depends on one integrator session",
+        "strengthening_response": "The rule names the role on #196, not a session, so another session can take it over there"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "resolved",
+        "rationale": "Reserved to the founder, with W1's mechanical test",
+        "owner": "Integrator",
+        "review_trigger": "A reviewer and an author disagree on whether a check was weakened"
+      },
+      {
+        "disadvantage_id": "D2",
+        "outcome": "accepted",
+        "rationale": "GitHub cannot separate sessions of one account. Naming the reviewer makes a false claim findable, not impossible",
+        "owner": "Alfonso Lopez",
+        "review_trigger": "Agents start to work through the egregore's account"
+      },
+      {
+        "disadvantage_id": "D3",
+        "outcome": "resolved",
+        "rationale": "Scope is written in the directive, the SOP and the intent record",
+        "owner": "Release-manager session",
+        "review_trigger": "A merge into the line touches another locked path"
+      },
+      {
+        "disadvantage_id": "D4",
+        "outcome": "deferred",
+        "rationale": "The enforced version needs a trial first",
+        "owner": "Alfonso Lopez",
+        "review_trigger": "The setup script has been run once"
+      }
+    ],
+    "final_design": "Main: the founder. The line: the integrator, after a clean merge, passing tests on the merged result and a review by someone who did not write it. .github/ on the line: also a linked deliberation record, or the lightweight note when no job, trigger, permission or test changes. The founder decides when a job, step, test path or gate stops running, when a workflow gets more permissions or a secret, and for every other locked path. The egregore's account contributes and proposes; it does not approve or merge its own work.",
+    "residual_risks": [
+      {
+        "risk": "None of this is enforced by GitHub",
+        "mitigation": "Said in the SOP. The enforced version is offered as the next step",
+        "owner": "Alfonso Lopez",
+        "review_trigger": "Any breach, or the RAILSCOUT trial"
+      },
+      {
+        "risk": "A weakened check is missed",
+        "mitigation": "The weekly repository review and the gates' own tests; a revert on the line",
+        "owner": "Integrator",
+        "review_trigger": "A gate or job count drops between two heads of the line"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": true,
+    "handling": "Recorded, not outvoted. The founder's answer decides; the concern becomes a review trigger.",
+    "entries": [
+      {
+        "role": "Adversarial Reviewer",
+        "position": "EXPERIMENT, not RETAIN: treat the permission as a trial until agents have their own account",
+        "rationale": "The judge should not be edited by those it judges, even with a record",
+        "evidence_threshold": "Ten .github/ changes on the line with no job, step, test path or gate lost",
+        "owner": "Release-manager session",
+        "review_trigger": "The tenth such change, or the first loss"
+      }
+    ]
+  },
+  "authority_impact": {
+    "level": "constitutional",
+    "changes_authority": true,
+    "requires_authorized_human": true,
+    "approval_status": "approved",
+    "approver": "Alfonso Lopez"
+  },
+  "migration_plan": "The rules take effect on main when the founder merges #556. The integrator then merges main into the line and regenerates docs/CATALOG.md there. Until then the board carries the same rule.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Remove the .github/ sentence from the directive and the SOP",
+      "Mark INTENT-20261223-LINE-MERGES superseded",
+      "Revert any workflow change on the line that came in under it and should not have"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A check stops running on the line without a founder decision that names it",
+    "The permission is used for main or for another locked path",
+    "The egregore's account approves or merges a change it wrote"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "#196 reaches main, agents start to use the egregore's account, or a kill criterion is met"
+}

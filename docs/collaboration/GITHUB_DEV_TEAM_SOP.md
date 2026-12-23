@@ -47,16 +47,25 @@ In the other three repositories the daily job can write labels only after the fo
 ## Who merges
 
 - **Into `main`:** the founder.
-- **Into the integration line:** the integrator named on [#196](https://github.com/dababiyoda/uniimente-kernel/pull/196), after a clean merge, passing tests, and a review by someone who did not write the change. A change to a locked path waits for the founder here too.
-- **After the founder merges something into `main`,** the integrator merges `main` into the line, so both carry the same rules.
+- **Into the integration line:** the integrator named on [#196](https://github.com/dababiyoda/uniimente-kernel/pull/196). Three things first: a clean merge, passing tests on the merged result, and a review by someone who did not write the change. The pull request names that reviewer and links the findings.
+- **A `.github/` change into the line:** the integrator may merge it too (founder, 2026-12-23), under the [collaboration protocol](../RECURSIVE_COLLABORATION_PROTOCOL.md). The pull request links its deliberation record: five roles, alternatives, exactly two passes, dissent, rollback. If no job, trigger, permission or test changes, a short note of scope, test evidence and rollback is enough.
+- **Still the founder's, on every branch:** every other locked path. Also any workflow change after which a job, step, test path or gate no longer runs, that gives a workflow more permissions or a secret, or that lets pull-request code run with a token that can write.
+- **After the founder merges something into `main`,** the integrator merges `main` into the line and regenerates `docs/CATALOG.md`, so both carry the same rules.
+
+The reasons and the dissent are in [the decision record](deliberation-line-merge-authority-20261223.json).
+
+## The two accounts
+
+- **`dababiyoda`** is the founder's. Almost every agent session works through it today, so GitHub cannot tell those agents from the founder.
+- **`Artificial-Egregore-Uniimente`** is the egregore's own (founder, 2026-12-23). It contributes, and it proposes changes, including to the egregore itself. It does not approve or merge its own work. Any wider access is a separate founder decision.
+
+These rules rely on everyone keeping them. GitHub does not enforce them: CODEOWNERS only asks for a review, and both accounts could merge into `main` today.
 
 ## Only the founder
 
-Merging into `main`. Approving a change to a locked path. Ratifying `constitution/constitution.ucl`. Changing `policy/consequence_gate.py`. Setting `LIVE=true`. Spending money. Credentials. Contacting anyone outside. Closing someone else's pull request. Deleting a branch.
+Merging into `main`. Approving a change to a locked path, apart from `.github/` on the line as above. Ratifying `constitution/constitution.ucl`. Changing `policy/consequence_gate.py`. Setting `LIVE=true`. Spending money. Credentials. Contacting anyone outside. Closing someone else's pull request. Deleting a branch.
 
 Locked paths (`.github/CODEOWNERS`): `constitution/`, `authority/`, `policy/consequence_gate.py`, `.github/`, `AGENTS.md`, `CLAUDE.md`, this SOP, `scripts/github_alignment_engine.py` and `scripts/setup_github_pro_controls.sh`.
-
-These rules rely on everyone keeping them. Almost every pull request comes from the founder's own GitHub account, so GitHub cannot tell an agent from the founder there. CODEOWNERS only asks for a review; it does not require one.
 
 ## What each repository is for
 

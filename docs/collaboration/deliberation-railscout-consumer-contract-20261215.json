@@ -1,0 +1,258 @@
+{
+ "decision_id": "RAILSCOUT-CONSUMER-CONTRACT-20261215",
+ "title": "GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow runs the real RailScout appraiser without a skip",
+ "problem": "greg/ventures.py read about a dozen fields of RailScout's receipt with no contract: a missing field failed as a bare KeyError deep in the packet mapping, and a receipt for another manifest or edited after hashing was accepted. No CI job checked RailScout out, so the real-organ tests skipped everywhere (gaps G.G6, L.G2; inventory PR #463 lists the CI provisioning and consumer contract as buildable now).",
+ "founder_intent_refs": [
+  "Founder directive 2026-12-15 'OPUS MAXIMUS ABSOLUTUM', sections XII and XVII (chat, not authenticated)",
+  "Claim #96 comment 7745263681, lane B part 3"
+ ],
+ "baseline": "6cc647ac: venture.assess indexes the receipt directly; the real-organ tests skip unless GREG_TEST_RAILSCOUT is set, and no workflow sets it",
+ "alternatives": [
+  {
+   "name": "Field contract plus version-gated binding in greg/ventures.py, and a separate workflow (selected)",
+   "description": "railscout_receipt_problems names each field GREG reads; a railscout.appraisal/1 receipt must carry the sent manifest and a digest over both; a new workflow pins RAILSCOUT #9 and runs the real tests with GREG_REQUIRE_RAILSCOUT=1.",
+   "advantages": [
+    "Named refusal instead of KeyError",
+    "Binding checked without the organ",
+    "Real producer exercised on every PR"
+   ],
+   "disadvantages": [
+    "A pinned draft revision must be moved when RailScout merges"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Call RailScout's own verify() from GREG",
+   "description": "Import railscout.appraise.verify in the organ subprocess.",
+   "advantages": [
+    "Producer-side truth"
+   ],
+   "disadvantages": [
+    "verify() re-runs the appraisal, which the appraiser already does; it does not check the fields GREG reads; ties GREG to an unmerged API"
+   ],
+   "revival_evidence": "RailScout merges verify() as its public contract"
+  },
+  {
+   "name": "Add RailScout to Canonical CI job 8",
+   "description": "One more checkout in the existing job.",
+   "advantages": [
+    "One workflow"
+   ],
+   "disadvantages": [
+    "canonical-ci.yml is edited by about 30 open PRs"
+   ],
+   "revival_evidence": "canonical-ci.yml quiet, or the integrator folds this workflow in"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The real-organ tests keep skipping and a malformed receipt keeps failing as a KeyError.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "G.G6/L.G2's buildable part stays unbuilt"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Builds only the buildable part; G.G6 and L.G2 stay open because RAILSCOUT #9 is unmerged and merging it is the founder's.",
+   "material_concerns": [
+    "A CI pass against a draft pin must not read as closure"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    ".github/workflows/railscout-consumer.yml"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The contract lives in the one consumer (greg/ventures.py); no new capability, ledger or adapter. Unknown status stays a cap, not a breach.",
+   "material_concerns": [
+    "Undeclared-version receipts keep working (the existing stub and older receipts)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/ventures.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: missing field, wrong type, bool offset, dangling source id, empty sources, missing manifest, another manifest, edit after hashing, malformed digest, removal of either call site.",
+   "material_concerns": [
+    "Each has a test that fails without it; 13/13 mutants caught"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_railscout_contract.py",
+    "scripts/ci/check_railscout_contract_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Existing venture tests (23 passed) and the legacy-memo path are unchanged; the contract check in verify_delivery runs after the manifest read, so a legacy memo with no organs still reports the organ re-run.",
+   "material_concerns": [
+    "Pin to move on RailScout merge"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_ventures.py",
+    "tests/unit/test_greg_ventures_legacy_memo.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The real test shows GREG consumes RailScout's receipt from its own example packet; it is not evidence that RailScout's appraisals are true.",
+   "material_concerns": [
+    "Confined variant skipped here (no bubblewrap); it runs where the runner allows"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_railscout_contract.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The contract refuses what it targets",
+   "finding": "5 of 7 tests fail on 6cc647ac's greg/ventures.py; all pass here; 13/13 mutants caught",
+   "reference": "tests/unit/test_greg_railscout_contract.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The real producer meets the contract",
+   "finding": "With GREG_REQUIRE_RAILSCOUT=1 against RAILSCOUT PR #9 at 232f7242 and WMI ec82b80: 4 passed, 1 skipped (bubblewrap absent)",
+   "reference": ".github/workflows/railscout-consumer.yml",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The workflow runs on GitHub",
+   "finding": "Not observed yet; the workflow file is read by a unit test only",
+   "reference": "tests/unit/test_greg_railscout_contract.py",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A receipt GREG cannot consume is refused by name, a versioned receipt is bound to the manifest GREG sent, and the real producer is exercised on every PR.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Producer drift is caught at the boundary",
+    "amplified_value": "An organ upgrade fails loudly in CI, not in a founder's mission"
+   },
+   {
+    "id": "A2",
+    "statement": "Binding checked without re-running the organ",
+    "amplified_value": "The appraiser can refuse a forged stored receipt even when the organ checkout is gone"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The pin is a draft revision",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "The workflow says so and names the move to RailScout main on merge"
+   },
+   {
+    "id": "D2",
+    "statement": "Contract duplicates part of RailScout's own validation",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "It checks only what GREG reads, on GREG's side of the boundary"
+   }
+  ],
+  "selected_design": "railscout_receipt_problems in greg/ventures.py, called by assess and verify_delivery; railscout-consumer.yml",
+  "comparisons": {
+   "baseline": "Direct indexing; tests skip",
+   "do_nothing": "Skips continue",
+   "simplest_viable_alternative": "Wrap KeyError",
+   "strongest_competing_architecture": "Call RailScout verify()",
+   "reversible_experiment": "Revert removes the function, the call sites, the workflow and the tests"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Wrap KeyError",
+    "rejection_reason": "Names nothing and checks no binding",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "RailScout verify()",
+    "rejection_reason": "Unmerged API; does not check GREG's fields",
+    "revival_evidence": "RailScout merge"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for false closure, version spoofing and breaking existing consumers.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A producer could omit the version to skip the binding",
+    "strengthening_response": "Undeclared receipts still meet the full field contract; the binding is RailScout's claim to make, and the real producer is shown to make it"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A green workflow against a draft pin read as gap closure",
+    "strengthening_response": "No gap record is changed by this PR; G.G6 and L.G2 stay open"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "RailScout changes its receipt before merging",
+    "mitigation": "The pinned workflow fails by name when the pin moves",
+    "owner": "the #196 integrator",
+    "review_trigger": "RAILSCOUT #9 merging or changing head"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Only revision available",
+    "review_trigger": "RAILSCOUT #9 merged"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this lane",
+    "rationale": "Scoped to fields GREG reads",
+    "review_trigger": "A field GREG stops reading"
+   }
+  ],
+  "final_design": "Field contract and version-gated manifest binding on GREG's side, enforced in assess and verify_delivery; separate pinned workflow with GREG_REQUIRE_RAILSCOUT=1 and a 13-mutant gate.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: receipts that met GREG's reads before still pass; only receipts that would have raised KeyError or were mis-bound are refused.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert this PR's commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A legitimate RailScout receipt refused by the contract",
+  "The workflow passing with the real-organ test skipped"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "RAILSCOUT #9 merging or changing head; the integrator folding the workflow into Canonical CI"
+}

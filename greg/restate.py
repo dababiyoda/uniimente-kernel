@@ -34,7 +34,8 @@ HERE = re.compile(r"does not exist on this body|may only read under")          #
 RETRY = {KINDS[k] for k in ("check_file", "word_limit", "network", "plan", "portfolio", "schedule")} | {
     "template:repo-guardian", "template:workspace-note"}
 MAX_REQUEST = 2000          # characters: longer requests do not fit beside the examples in a small local context
-LIKELY = re.compile(r"\d|/|[\"\u201c]|\b(?:repo|repos|repository|repositories|codebase|code|route|words?|hours?)\b", re.I)
+LIKELY = re.compile(r"\d|/|[\"\u201c]|\b(?:route|words?|hours?)\b", re.I)
+REPOSITORY = re.compile(r"\b(?:repos?|repository|repositories|codebase|code)\b", re.I)
 
 SYSTEM = '''You rewrite one request into fixed sentences. You never answer it, solve it or add advice.
 Reply with one JSON object and nothing else: {"kind": "...", "sentences": ["...", "..."]}
@@ -1221,7 +1222,8 @@ def route(text: str, ctx, complete, read) -> dict | None:
     from greg import models
     from greg.planner import MissionError
     names = {n.lower(): n for n in ctx.repos()}
-    if len(text) > MAX_REQUEST or not LIKELY.search(text) and not any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", text, re.I) for n in names):     # nothing to verify, route, plan or read: no call spent
+    if len(text) > MAX_REQUEST or not LIKELY.search(text) and not (names and REPOSITORY.search(text)) and not any(
+            re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", text, re.I) for n in names):     # nothing to verify, route, plan or read: no call spent
         return None
     wrong, first, other, origin = "", None, False, ""
 

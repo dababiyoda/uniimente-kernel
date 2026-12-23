@@ -65,6 +65,12 @@ def normalize_lp(params: dict) -> dict:
     if not isinstance(params, dict):
         raise _invalid("parameters must be an object")
     variables = params.get("variables")
+    if isinstance(variables, dict):
+        # the Competency Compiler's form, {name: [lower, upper]} (cognition.optimization's model), read as the list
+        # form below: a compile request reaches this engine unchanged when the integer route refuses it
+        if not all(isinstance(b, list) and len(b) == 2 for b in variables.values()):
+            raise _invalid("each variable needs [lower, upper]")
+        variables = [{"name": n, "lower": b[0], "upper": b[1]} for n, b in variables.items()]
     if not isinstance(variables, list) or not 1 <= len(variables) <= MAX_VARIABLES:
         raise _invalid(f"1-{MAX_VARIABLES} variables required")
     names, lower, upper = [], [], []

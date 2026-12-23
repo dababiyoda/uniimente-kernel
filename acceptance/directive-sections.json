@@ -1638,7 +1638,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R3 and C.R6 are partial: the no-network clause rests on a UNIT-level socket probe, and the body-process rehearsal asserts no provenance fields"
+      "reason": "C.R3 and C.R6 are partial: the package route is not BODY_VERIFIED (C.G10), and missions.json still lists C.G12 (binary licenses not inspected) open, though #201 (bd7e3f9e) now records an installed binary's DEP-5 license where the body has dpkg"
      }
     },
     {
@@ -1931,7 +1931,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The chain rests on C.G7 (open): the oracle's order before any candidate is not yet shown on the line (#276)"
+      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (oracle order C.G7, appraiser audit C.G9, package and console attach C.G10)"
      }
     },
     {
@@ -1971,7 +1971,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R7 and C.R9 are partial: on the builder route the solution source sits in the test and the function-to-solution mapping is prewritten"
+      "reason": "C.R7 and C.R9 are partial: hostile attach-authorization controls are untested and the appraiser does not audit the genesis chain (C.G8, C.G9)"
      }
     },
     {
@@ -3221,7 +3221,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-HANDS rests on D.G7 (open): what a worker's lease does when its grant ends waits on the founder's lease decision"
+      "reason": "BODY-HANDS rests on partial requirements: one worker per mission, an empty lease assertion (D.G7), no multi-worker budget (D.G4)"
      }
     },
     {
@@ -3948,7 +3948,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-RECOVERY rests on H.G7 (open): supervision by systemd --user and launchd is not shown; both need a host this container is not"
+      "reason": "BODY-RECOVERY rests on H requirements partial at their tiers (H.3 SANDBOX only; H.G7, H.G12, H.G14)"
      }
     },
     {
@@ -4198,7 +4198,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-GENESIS rests on C.G7 (open): the oracle's order before any candidate (#276)"
+      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (C.G7, C.G9, C.G12)"
      }
     },
     {

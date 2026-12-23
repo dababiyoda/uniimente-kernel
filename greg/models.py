@@ -54,6 +54,7 @@ import re
 import shutil
 import subprocess
 
+from greg.model_keys import KEY_HANDLES
 
 # What a route failure means for routing. Only the refusal classes stop the router.
 SAFETY_REFUSAL = "safety_refusal"                    # the model declined (stop reason / refusal output)
@@ -718,6 +719,11 @@ class ModelRouter:
     def complete(self, system: str, user: str, *, budget_usd=None) -> dict:
         tried, spent = [], 0.0
         for route in self.order():
+            withdrawn = getattr(route, "withdrawn", None)
+            if withdrawn is not None and withdrawn():
+                tried.append({"route": route.name, "outcome": "withdrawn",
+                              "why": "its key was withdrawn: removed, replaced or expired since this route took it"})
+                continue
             remaining = None if budget_usd is None else budget_usd - spent
             at = self.clock().isoformat()
             try:
@@ -775,6 +781,16 @@ DEFAULT_ROUTE_ORDER: tuple = ()
 PAID_ROUTE_NAMES = frozenset(("anthropic", "openai", "claude-code"))
 
 
+def _withdrawal(usable, handle: str, before: str | None):
+    """Asked before each call: is the key this route holds still the one the founder stores?
+
+    The body rebuilds its routes on the turn after a key is withdrawn, but a build that is already running holds its
+    own copy of the router and makes several calls. ``before`` is the answer from before the route took the key; a key
+    from the host's own store has one only afterwards."""
+    held = before or usable(handle)
+    return lambda: usable(handle) != held
+
+
 def available_routes(secrets=None, *, config: dict | None = None, claude_budget_usd: float = 0.50,
                      egress=None) -> tuple:
     """Every model route this body can reach, in the founder's preference order.
@@ -800,7 +816,13 @@ def available_routes(secrets=None, *, config: dict | None = None, claude_budget_
             unavailable[name] = "no credential store"
             continue
         try:
-            routes.append(builders[name]())
+            handle = KEY_HANDLES.get(name)
+            usable = getattr(secrets, "usable", None) if handle else None        # a test double may have no answer
+            before = usable(handle) if usable else None
+            route = builders[name]()
+            if usable:
+                route.withdrawn = _withdrawal(usable, handle, before)
+            routes.append(route)
         except KeyError:
             unavailable[name] = "unknown route"
         except Exception as exc:   # missing key, SDK not installed, CLI absent

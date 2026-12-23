@@ -616,7 +616,7 @@ class Body:
 
     def _refresh_builder(self):
         """Replace the model adapter, never the mission engine, ledger or authority office."""
-        self._model_keys = self._usable_model_keys()
+        before = self._usable_model_keys()
         if self._builder_factory is not None:
             try:
                 config = {**self.config, "models": models.effective_route_config(self.config.get("models"), self.journal)}
@@ -627,6 +627,8 @@ class Body:
                 why = f"{type(exc).__name__}: {exc}"[:300]
                 self.builder = None
                 self.journal.record("genesis.builder", {"available": False, "why": why}, key=["unavailable", why])
+        # A key from the host's own store is known only once a route has taken it, so it is read after the build too.
+        self._model_keys = {handle: before[handle] or digest for handle, digest in self._usable_model_keys().items()}
         router = getattr(self.builder, "router", None)
         if router is not None and hasattr(router, "observe"):
             for event in self.journal.replay("model.route"):

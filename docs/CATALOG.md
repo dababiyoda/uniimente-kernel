@@ -13,7 +13,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 32 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
@@ -59,7 +59,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (21)
+### Other (22)
 
 | File | Date | Title |
 |---|---|---|
@@ -80,6 +80,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`FOUNDER_EFFECT_COMPILER.md`](FOUNDER_EFFECT_COMPILER.md) |  | Founder Effect Compiler Doctrine |
 | [`EGREGORE_V1_INTEGRATION_PROGRAM.md`](EGREGORE_V1_INTEGRATION_PROGRAM.md) |  | UNIIMENTE Egregore v1 — Canonical Integration Program |
 | [`DISCUSSIONS_SEED.md`](DISCUSSIONS_SEED.md) |  | GitHub Discussions seed — UNIIMENTE Project Cognition |
+| [`CREDENTIAL_WITHDRAWAL.md`](CREDENTIAL_WITHDRAWAL.md) |  | Taking a credential away from a running GREG |
 | [`BACKCAST_GPS.md`](BACKCAST_GPS.md) |  | Backcast GPS: UNIIMENTE Kernel |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) |  | UNIIMENTE Kernel: Architecture |
 | [`ADE1_GOVERNED_TRANSLATION.md`](ADE1_GOVERNED_TRANSLATION.md) |  | ADE-1 Governed Translation |

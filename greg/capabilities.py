@@ -204,6 +204,10 @@ LINUX_KEYRING = "/usr/bin/secret-tool"     # libsecret's client of the freedeskt
 HOST_STORE_SECONDS = 10                    # a locked store asks its owner to unlock it; nobody answers a service
 
 
+HOST_STORE_RECHECK_SECONDS = 60      # how long a key removed from the host's own store can still be used
+_monotonic = time.monotonic
+
+
 def host_store_lookup(service: str, name: str) -> list[str] | None:
     """The read-only lookup of one credential in this host's own credential store, or None where it has none."""
     if sys.platform == "darwin":
@@ -233,6 +237,7 @@ class SecretBroker:
 
     def __init__(self, path: Path, *, keychain_service: str = "uniimente.greg", audit=None):
         self.path, self.keychain_service, self.audit = Path(path), keychain_service, audit
+        self._host_seen: dict[str, tuple] = {}      # handle -> (digest or None, when), for values the host store gave
 
     def _file(self) -> dict:
         if not self.path.exists():
@@ -282,18 +287,35 @@ class SecretBroker:
 
     def usable(self, name: str) -> str | None:
         """A digest of the stored value while it may be used, None once it is removed or has expired. A process that
-        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only: a
-        Keychain item is not watched."""
+        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file is read
+        each time. A value this process took from the host's own store is looked up again there when the last lookup is
+        HOST_STORE_RECHECK_SECONDS old; until then a removal there is not seen. A store that does not answer is the
+        credential being unavailable, here as in ``inspect``. One never taken from that store is not looked up."""
         value, expires = self._file().get(name), self.bounds(name).get("expires_at")
-        if value is None or name == self.BOUNDS or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
+        if name == self.BOUNDS or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
             return None
-        return hashlib.sha256(value.encode()).hexdigest()
+        if value is not None:
+            return hashlib.sha256(value.encode()).hexdigest()
+        if name not in self._host_seen:
+            return None
+        digest, looked = self._host_seen[name]
+        if _monotonic() - looked < HOST_STORE_RECHECK_SECONDS:
+            return digest
+        return self._host_value(name, keep=True) and self._host_seen[name][0]
 
     def inspect(self, name: str) -> str:
         data = self._file()
         if name in data and name != self.BOUNDS:
             return data[name]
-        lookup = host_store_lookup(self.keychain_service, name)
+        value = self._host_value(name)
+        if value is None:
+            raise CapabilityError(f"credential {name!r} unavailable")
+        return value
+
+    def _host_value(self, name: str, *, keep: bool = False) -> str | None:
+        """One lookup in the host's own store. What it found is noted by digest only, for ``usable``; ``keep`` notes
+        that it found nothing, so a watched credential stays watched."""
+        lookup, value = host_store_lookup(self.keychain_service, name), None
         if lookup is not None:
             try:
                 proc = subprocess.run(lookup, stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -301,8 +323,11 @@ class SecretBroker:
             except (subprocess.TimeoutExpired, OSError, UnicodeDecodeError):
                 proc = None       # never the exception itself: it can carry what the store had printed
             if proc is not None and proc.returncode == 0 and proc.stdout.rstrip("\n"):
-                return proc.stdout.rstrip("\n")
-        raise CapabilityError(f"credential {name!r} unavailable")
+                value = proc.stdout.rstrip("\n")
+        if value is not None or keep:
+            self._host_seen[name] = (hashlib.sha256(value.encode()).hexdigest() if value is not None else None,
+                                     _monotonic())
+        return value
 
     def _record(self, outcome: str, name: str, hosts, use: dict | None, why: str | None = None) -> None:
         if self.audit is not None:

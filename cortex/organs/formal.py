@@ -23,8 +23,10 @@ DEPENDENCY_UNAVAILABLE; it never guesses.
 """
 from __future__ import annotations
 
+import math
 import re
 import time
+from fractions import Fraction
 from typing import Any, Mapping
 
 from ..contracts import Expenditure, OrganResult
@@ -119,7 +121,7 @@ class Spec:
                 raise FormalModelError(f"{name}: sort must be int, real or bool")
             self.variables[name] = sort
             if sort != "bool":
-                self.bounds[name] = (v.get("lo"), v.get("hi"))
+                self.bounds[name] = _range(name, sort, v.get("lo"), v.get("hi"))
         if not self.variables:
             raise FormalModelError("model declares no variables")
         self.obligations = {o["id"]: o.get("text", "") for o in model.get("obligations", [])}
@@ -151,8 +153,49 @@ class Spec:
         for w in self.satisfying + self.violating:
             if set(w) - set(self.variables):
                 raise FormalModelError(f"witness names unknown variables: {sorted(set(w) - set(self.variables))}")
+            for name, value in w.items():
+                _witness_value(name, self.variables[name], value)
         self.premises = list(model.get("premises", []))
         self.timeout_ms = int(model.get("timeout_ms", 5000))
+
+
+def _range(name: str, sort: str, lo, hi) -> tuple:
+    """The declared range, refused when it admits no value: that is a contradiction in the input, not a finding."""
+    for bound in (lo, hi):
+        if bound is not None and (isinstance(bound, bool) or not isinstance(bound, (int, float))
+                                  or not math.isfinite(bound)):
+            raise FormalModelError(f"{name}: bound {bound!r} is not a finite number")
+    if lo is not None and hi is not None and (math.ceil(lo) > math.floor(hi) if sort == "int" else lo > hi):
+        raise FormalModelError(f"{name}: its declared range [{lo}, {hi}] contains no {sort} value")
+    return (lo, hi)
+
+
+def _witness_value(name: str, sort: str, value) -> None:
+    """A witness is compared as given or refused; it is never rounded or cast to something the encoding can hold."""
+    if sort == "bool":
+        ok = isinstance(value, bool)
+    elif sort == "int":
+        ok = not isinstance(value, bool) and isinstance(value, (int, float)) and value == value // 1
+    else:
+        ok = not isinstance(value, bool) and isinstance(value, (int, float, str))
+        if isinstance(value, str):
+            Fraction(value)             # ValueError: rejected with the rest of the model
+    if not ok:
+        raise FormalModelError(f"witness value {value!r} is not a {sort}, which {name} is")
+
+
+CONTRADICTORY = "contradictory"
+NOT_ESTABLISHED = "not established"
+
+
+def contradiction_note(core) -> str:
+    return (f"the constraints contradict each other (core {core}): they would guarantee any property, so this "
+            "guarantee says nothing")
+
+
+def unestablished_note(why: str) -> str:
+    return (f"whether the constraints can all hold at once was not established ({why}); if they cannot, the "
+            "guarantee is empty")
 
 
 def _bound_text(bounds) -> str:
@@ -323,7 +366,7 @@ class FormalOrgan:
                 m = solver.model()
                 assignment = {k: self._value(z3, m.eval(env[k], model_completion=True)) for k in spec.variables}
                 answer = {"feasible": True, "model": assignment}
-                solver_out = {"status": "SAT", "model": assignment}
+                solver_out = {"status": "SAT", "model": assignment, **self._exact_values(z3, m, env)}
             elif res == z3.unsat:
                 core = sorted(str(t).replace("__track_", "") for t in solver.unsat_core())
                 answer = {"feasible": False, "unsat_core": core}
@@ -362,11 +405,29 @@ class FormalOrgan:
                 m = solver.model()
                 counter = {k: self._value(z3, m.eval(env[k], model_completion=True)) for k in spec.variables}
                 answer = {"entailed": False, "counterexample": counter}
-                solver_out = {"status": "SAT(negation)", "counterexample": counter}
+                solver_out = {"status": "SAT(negation)", "counterexample": counter,
+                              **self._exact_values(z3, m, env)}
             elif res == z3.unsat:
                 core = sorted(str(t).replace("__track_", "") for t in solver.unsat_core())
                 answer = {"entailed": True, "supporting_constraints": core}
                 solver_out = {"status": "UNSAT(negation)", "certificate": "unsat core of constraints", "unsat_core": core}
+                # Constraints that contradict each other entail everything. An agreed satisfying witness already
+                # shows they can hold together; otherwise it takes one more solve.
+                if any(w["kind"] == "satisfying" for w in witness_results):
+                    solver_out["premise_consistency"] = "a satisfying witness"
+                elif calls >= max_calls:
+                    solver_out["premise_consistency"] = NOT_ESTABLISHED
+                    warnings = warnings + [unestablished_note("solver-call budget")]
+                else:
+                    joint, res = check(domain, track=exprs)
+                    if res == z3.unsat:
+                        core = sorted(str(t).replace("__track_", "") for t in joint.unsat_core())
+                        return self._result("CONTESTED", None, spec, z3, started, calls, reverse, discrepancies,
+                                            warnings + [contradiction_note(core)], witness_results, cex,
+                                            {**solver_out, "premise_consistency": CONTRADICTORY, "unsat_core": core})
+                    solver_out["premise_consistency"] = "SAT" if res == z3.sat else NOT_ESTABLISHED
+                    if res != z3.sat:
+                        warnings = warnings + [unestablished_note(str(joint.reason_unknown()))]
             else:
                 return self._result(_unknown_state(solver),
                                     None, spec, z3, started, calls, reverse, discrepancies, warnings,
@@ -401,12 +462,14 @@ class FormalOrgan:
             return ("INCONCLUSIVE", "optimizer value contradicted: a strictly better feasible assignment exists")
         if res != z3.unsat:
             return (_unknown_state(certifier), str(certifier.reason_unknown()))
-        number = self._value(z3, value)
+        number, exact = self._value(z3, value), self._exact(z3, value)
         relation = "<" if sense == "minimize" else ">"
         answer = {"feasible": True, "optimal": True, "sense": sense, "objective": number, "model": assignment}
         solver_out = {"status": "OPTIMAL", "objective": number, "model": assignment,
-                      "certificate": f"no feasible assignment has objective {relation} {number}",
-                      "certificate_check": "UNSAT"}
+                      "certificate": f"no feasible assignment has objective {relation} {exact or number}",
+                      "certificate_check": "UNSAT",
+                      "exact": {k: e for k, e in {**{k: self._exact(z3, model.eval(env[k], model_completion=True))
+                                                     for k in spec.variables}, "objective": exact}.items() if e}}
         return ("OK", answer, solver_out)
 
     # ---------------------------------------------------------------- helpers
@@ -487,8 +550,27 @@ class FormalOrgan:
         if z3.is_int_value(v):
             return v.as_long()
         if z3.is_rational_value(v):
-            return float(v.numerator_as_long()) / float(v.denominator_as_long())
+            try:
+                return v.numerator_as_long() / v.denominator_as_long()
+            except OverflowError:
+                return str(v)           # beyond a float's range: the exact fraction itself
         return str(v)
+
+    @staticmethod
+    def _exact(z3, v) -> str | None:
+        """The exact value where the one shown is rounded (1/3, a root of 2), else None. A decimal that prints as
+        it was meant (0.1 for 1/10) is not rounded."""
+        if z3.is_rational_value(v):
+            exact = Fraction(v.numerator_as_long(), v.denominator_as_long())
+            try:
+                return None if Fraction(repr(float(exact))) == exact else str(exact)
+            except OverflowError:
+                return None             # shown as the exact fraction already
+        return v.sexpr() if z3.is_algebraic_value(v) else None
+
+    def _exact_values(self, z3, m, env) -> dict:
+        shown = {k: self._exact(z3, m.eval(e, model_completion=True)) for k, e in env.items()}
+        return {"exact": {k: e for k, e in shown.items() if e}}
 
     def _result(self, state, answer, spec, z3, started, calls, reverse, discrepancies, warnings,
                 witness_results, cex, solver_out) -> OrganResult:
@@ -514,7 +596,9 @@ class FormalOrgan:
         return OrganResult(
             organ_id=ORGAN_ID, organ_version=VERSION, state=state, answer=answer, proof=proof,
             assumptions=assumptions,
-            uncertainty="formally exact given the encoding; empirical correspondence "
+            uncertainty="formally exact given the encoding; " + (
+                f"shown rounded: {', '.join(sorted(solver_out['exact']))} (exact values in proof.solver.exact); "
+                if solver_out.get("exact") else "") + "empirical correspondence "
                         + ("unverified" if unverified else "rests on verified premises"),
             expenditure=Expenditure(seconds=time.perf_counter() - started, solver_calls=calls),
             dependencies=("solver:z3",), origin="solver",

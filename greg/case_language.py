@@ -529,11 +529,13 @@ class Reading:
                            silent=silent), {}
         values = [v["value"] for s in record["sources"].values() if s["state"] == "value" for v in s["values"]]
         if record["many"]:
-            self.steps += len(values)       # a list is copied and shown whole each time it is read
-            return values, {name: [_shown(v) for v in values]}
-        value = values[0] if values else None
-        self.steps += len(value) if isinstance(value, list) else 0
-        return value, {name: _shown(value)}
+            value, shown = values, [_shown(v) for v in values]
+        else:
+            value = values[0] if values else None
+            shown = _shown(value)
+        if isinstance(value, list):
+            self.steps += len(value)        # a list is shown whole each time it is read, and compared with item by item
+        return value, {name: shown}
 
     def _rows(self, name):
         """The table's rows by key, or Unknown when its document cannot say. An optional document not on file lists none."""
@@ -701,8 +703,6 @@ class Reading:
                     pairs.append((held is isinstance(op, ast.In), {**reads, f"{right.id} lists it": held}))
             else:
                 values, reads = self._strict([left, right], scope)
-                if isinstance(op, (ast.In, ast.NotIn)) and isinstance(values, list) and isinstance(values[1], list):
-                    self.steps += len(values[1])        # membership compares with every item
                 pairs.append((values if isinstance(values, Unknown) else
                               self._guard(lambda o=op, v=values: _compare(o, v[0], v[1])), reads))
             left = right

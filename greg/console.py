@@ -423,6 +423,8 @@ def _ask_details(r: dict) -> str:
                                          for o in r["options"]) + "</table>")
     if r.get("uncertainty"):
         parts.append("<span class=muted>Uncertainty: " + _e(r["uncertainty"]) + "</span>")
+    if r.get("advantage_summary"):
+        parts.append("<br><span class=muted>Advantage case (no score): " + _e(r["advantage_summary"]) + "</span>")
     for c in _attachable(r):
         mech = c.get("mechanism") or {}
         q = mech.get("qualification") or {}

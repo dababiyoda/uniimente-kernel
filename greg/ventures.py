@@ -24,6 +24,9 @@ identification-gated). The memo's revenue section is rendered only from those re
 no identified causal effect means an estimate is shown and no revenue conclusion is drawn.
 The appraiser re-derives the section and checks every receipt against the ledger.
 
+Third, the founder's section 13: each memo carries an inspectable AdvantageCase (``greg/advantage.py``) composed
+from these same inputs, with no score. The appraiser recomputes it, and refutes a memo whose case differs or is absent.
+
 Each organ runs from its own checkout (inside the body's read roots) in a separate
 Python process that receives no GREG secrets, keys or ledger. The appraiser
 re-renders the memo from the receipt and re-runs both organs to confirm the
@@ -43,10 +46,13 @@ import uuid
 
 from adapters.daleobanks_opportunity import VERDICT_RANK as VERDICT_RANK
 from adapters.daleobanks_opportunity import justified_verdict
+from greg import advantage
 from greg.capabilities import CapabilityError, InvocationContext, _inside
 
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
-RENDERER = "greg.ventures/one-greg-1"
+RENDERER = "greg.ventures/one-greg-2"
+# Memos receipted before the AdvantageCase existed: they carry none, render as they were receipted, and still verify.
+RENDERER_BEFORE_CASE = "greg.ventures/one-greg-1"
 ORGAN_TIMEOUT_SECONDS = 60
 NAMESPACE = uuid.UUID("2f0c6f86-3f1d-4b4e-9f2c-7a1e4c0d5b21")
 _GOVERNING_LAYERS = frozenset({"proof", "trust", "eligibility", "routing", "settlement", "coordination"})
@@ -387,6 +393,8 @@ def render(inputs: dict) -> str:
              f"- Requires your approval: yes. GREG executed nothing beyond reading sources and running both organs.",
              "", "## What would change the verdict", "", inputs["flip"], ""]
     lines += _render_revenue(inputs)
+    if "advantage" in inputs:
+        lines += advantage.render(inputs["advantage"])
     lines += ["## Governing transaction", "", appraisal["transaction"], "",
              f"Failure layer: {appraisal['failure']['layer']} — {appraisal['failure']['description']}", "",
              "## Evidence (source bytes verified; assertions not independently verified)", ""]
@@ -412,7 +420,7 @@ def render(inputs: dict) -> str:
               f"the wealthmachine identity; execution authority {inputs['canonical']['assessment_execution_authority']}",
               f"- Signal: manifest {inputs['manifest_sha256']}",
               *([f"- Economics: {inputs['economics_sha256'] or 'none stated'}"] if "economics_sha256" in inputs else []),
-              f"- Renderer {RENDERER}", ""]
+              f"- Renderer {inputs['renderer']}", ""]
     return "\n".join(lines)
 
 
@@ -484,6 +492,10 @@ def assess(params, ctx: InvocationContext) -> dict:
         # the economics the revenue section is computed from (None: none stated); a memo from other economics is
         # a different memo, delivered beside it, never in its place
         inputs["economics_sha256"] = params["economics_sha256"]
+    try:
+        inputs["advantage"] = advantage.from_venture(inputs)      # last: it reads every input above
+    except advantage.AdvantageCaseError as exc:
+        raise CapabilityError(f"no advantage case can be composed: {exc}") from None
     text = render(inputs)
     basis = inputs.get("economics_sha256")
     path = _deliver(text, ctx, f"venture-{receipt['receipt_sha256'][:16]}" + (f"-{basis[7:15]}" if basis else ""))
@@ -525,10 +537,12 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
     if not isinstance(output, dict) or "inputs" not in output:
         return False, "receipt does not retain the assessment inputs"
     inputs = output["inputs"]
-    if inputs.get("renderer") != RENDERER:
+    if inputs.get("renderer") not in (RENDERER, RENDERER_BEFORE_CASE):
         return False, f"assessed by {inputs.get('renderer')}; this appraiser re-derives {RENDERER} only"
     if inputs_digest(inputs) != output.get("inputs_digest"):
         return False, "retained inputs do not match their digest"
+    if ("advantage" in inputs) != (inputs["renderer"] == RENDERER):
+        return False, "the memo's advantage case is absent, or its renderer predates the case it carries"
     expected = render(inputs).encode("utf-8")
     path = Path(output["path"])
     if hashlib.sha256(expected).hexdigest() != output.get("sha256"):
@@ -554,6 +568,13 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
         if ledger is not None and not any(((r.payload.get("result") or {}).get("output") or {}).get("receipt_id")
                                           == receipt["receipt_id"] for r in ledger.by_type("receipt")):
             return False, f"the {role} receipt is not on the canonical ledger"
+    if "advantage" in inputs:
+        try:
+            composed = advantage.from_venture({k: v for k, v in inputs.items() if k != "advantage"})
+        except advantage.AdvantageCaseError as exc:
+            return False, f"no advantage case can be composed from the receipted inputs: {exc}"
+        if composed != inputs["advantage"]:
+            return False, "the advantage case is not the composition of the receipted inputs"
     paths = {k: Path(v) for k, v in inputs["paths"].items()}
     try:
         manifest_bytes = paths["manifest"].read_bytes()

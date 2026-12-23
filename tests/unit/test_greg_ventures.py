@@ -476,7 +476,7 @@ def test_without_economics_the_memo_states_no_revenue_figure_and_the_mission_is_
 def _minimal_inputs():
     appraisal = {"question": "q", "status": "NEEDS_EVIDENCE", "next_action": "n", "transaction": "t",
                  "failure": {"layer": "proof", "description": "d"}, "claims": [], "missing": [], "sources": []}
-    return {"renderer": ventures.RENDERER, "manifest_sha256": "0" * 64,
+    return {"renderer": ventures.RENDERER_BEFORE_CASE, "manifest_sha256": "0" * 64,
             "railscout": {"appraisal": appraisal, "receipt_sha256": "ab" * 32},
             "packet": {"id": "p"}, "assessment": {"go_no_go": "go", "opportunity_score": 0.5, "market_alignment": 0.5,
                                                   "risk_level": "low", "reasons": [], "cases": [], "validation_plan": []},

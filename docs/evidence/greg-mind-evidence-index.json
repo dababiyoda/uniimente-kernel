@@ -7253,6 +7253,58 @@
    "status": "NO_LIFT",
    "wins": 17
   },
+  "forecast_then_pack": {
+   "code": {
+    "closure_members": {
+     "greg/cognition/composition.py::OPERATION_STAGE_LATENCY_S": "sha256:2fcf62cc0e89147f2b849104bb0d124dfdc362927cceaf85412c09e1c8f458ac",
+     "greg/cognition/composition.py::PACK_HISTORY": "sha256:8abedff122c41faeb689afcd2e4f7eada201f89d28d1d7d7fc5f99089e568a20",
+     "greg/cognition/composition.py::PACK_MAX_JOBS": "sha256:aea1a4b81107865ce724fe496618c6c423a6a5537fdf902fb53730050dd4584b",
+     "greg/cognition/composition.py::PACK_MAX_PROBES": "sha256:8e6229f2a386ed06b1218b95549484c7cba37695d06a9939ce65c2240832ed3e",
+     "greg/cognition/composition.py::PACK_MAX_RUNNERS": "sha256:40e2a57ffdfaf3c152e94d02a5bc4ab28a6dddc6f2e20c1d61a8950bd317277c",
+     "greg/cognition/composition.py::_answered": "sha256:e371351dc852b0964d70b533ae63f45dce84e800d309e4d0578564e70a986d84",
+     "greg/cognition/composition.py::_forecast_then_pack": "sha256:8260f32bfa0d7ea6ac38fe5189ab05433c219eae55f4018c557fa56d36876a00",
+     "greg/cognition/composition.py::_op_summary": "sha256:a4492539a6200102c35c00ceb0a1e0c0f5bc6547ec6bed00f65c35c1f3a3fe16",
+     "greg/cognition/composition.py::_operation": "sha256:a13f69b04428f0e3a40e1665c39c3955cb87f34edc2bae2213c7d71fa3acb08e",
+     "greg/cognition/composition.py::_real": "sha256:9d2c0be2daa0eebe07e6ed1b4ab6c8efb01bddd0cfafbc24aaa6f651a52a1144",
+     "greg/cognition/composition.py::pack_request": "sha256:97bac85a4b55745b8f544622f1c03123db157f21731d5df8f6712920fd22037b",
+     "greg/cognition/composition.py::packing_loads": "sha256:2fc1ac14801a2588d7cbc7c367525c7203771475c3d8fba533e239cd5099a335",
+     "greg/cognition/contracts.py::CognitionError": "sha256:b9cae8a9ddca0ce5681fda257ad4abe7718319f96aceed33324f202273f9bbd1",
+     "greg/cognition/cortex.py::reason": "sha256:cdfc5e568776b12907346e581fcdd1b9ba9ce55e2d46e1d583ad9eed665b23da"
+    },
+    "closure_sha256": "sha256:113d8fd96dee28f880a5595db8d8c460cd462fb1e181cac6713d90267423db30",
+    "closure_unresolved": [],
+    "dispatched": {
+     "function": "_forecast_then_pack",
+     "path": "greg/cognition/composition.py",
+     "unresolved_updates": 0
+    },
+    "function": "greg/cognition/composition.py::_forecast_then_pack",
+    "recipe_entry_sha256": "sha256:7800db45f19059dd7f5c8164de3acd0cc2fdc13611a8e12611d22332c40442de",
+    "stage_closures": {
+     "adapter:_genome_solver": "sha256:b7495c95473ce2372082a5f18d518c61e1d99ca306756f2e58a3e084257621e1",
+     "adapter:run": "sha256:88fcab7a5faf3b23c0d0334f6b94626f131d68b06e9759f83949e32878e301ec",
+     "binpack_cpsat": "sha256:43a8e9787735391406eb2729b9a6b3ae655defffcdbcb642b908af822df7ed49",
+     "dispatch:SOLVERS": "sha256:c23c4382b10824f20a42dff821493fc5d24b63767185d26dcaacf5ed6f7d8b4c",
+     "forecast_quantile": "sha256:e43c24f06353fb719aebc10e4ecf5aec208819691ca822dd26c7c3ce5547eb9a"
+    }
+   },
+   "evidence": "docs/evidence/greg-composition-lift/2026-12-15-v7/index-record-v7.json#summary.F9",
+   "family": "F9",
+   "instances": {
+    "count": 60,
+    "sha256": "sha256:fe5135334e01eb2e1f39ef034f2d87d43a6c7670035582eaea2e56d682584417"
+   },
+   "lift": false,
+   "loses_to": [
+    "lpt_forecast"
+   ],
+   "losses": 22,
+   "p_one_sided": 0.23994383084916393,
+   "p_one_sided_as_recorded": 0.239944,
+   "prefer": "pack_only",
+   "status": "NO_LIFT",
+   "wins": 28
+  },
   "forecast_then_staff": {
    "code": {
     "closure_members": {
@@ -7953,6 +8005,16 @@
    "path": "docs/evidence/greg-composition-lift/2026-10-22-joined/results-joined-v1.json",
    "sha256": "sha256:3efde5d11d7c43442c96a0890bef3e1b1346125793a1a7d36592f977f51946a8",
    "source_commit": "8d81f342e57f7c1c956c47b10606e51327c7927a"
+  },
+  {
+   "path": "docs/evidence/greg-composition-lift/2026-12-15-v7/results-v7.json",
+   "sha256": "sha256:46f759cc7b23baaf70264005b117edb4f8867729e8cc3675053f88389cc06bb5",
+   "source_commit": "39ef195b82f1db71a56e3206b99bd386d970cfe9"
+  },
+  {
+   "path": "docs/evidence/greg-composition-lift/2026-12-15-v7/index-record-v7.json",
+   "sha256": "sha256:aaafc2a49e83143f81114dcdead05377a00613fb8e5d8e3be56623f555440371",
+   "source_commit": "39ef195b82f1db71a56e3206b99bd386d970cfe9"
   },
   {
    "path": "docs/evidence/greg-learned-routing/2026-10-07/results-v2.json",

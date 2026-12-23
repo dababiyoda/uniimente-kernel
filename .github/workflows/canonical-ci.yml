@@ -92,6 +92,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends dbus gnome-keyring libsecret-tools
           python -m pytest -q -rs tests/unit/test_greg_host_credential_store.py
           python scripts/ci/check_host_credential_store_mutants.py
+          python scripts/ci/check_credential_withdrawal_mutants.py
       - name: Release exclusions (uncleared third-party data never ships)
         run: python scripts/check_release_exclusions.py
       - name: Release exclusions on a tag's source archive
@@ -372,7 +373,6 @@ jobs:
         run: |
           python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py
           python scripts/ci/check_cognition_residual_mutants.py
-          python scripts/ci/check_credential_withdrawal_mutants.py
       - name: Seed Genome 120-case frozen engineering comparison
         run: python -m cortex.evaluation.seed_genome.run --out seed-genome-results.json
       - name: Migrated seed compatibility against original sealed cases

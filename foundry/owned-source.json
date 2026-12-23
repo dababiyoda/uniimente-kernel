@@ -10,6 +10,7 @@
     "acceptance/contract.schema.json",
     "acceptance/directive-asks.pin.json",
     "acceptance/directive-asks.pin.schema.json",
+    "acceptance/directive-line-audit.json",
     "acceptance/directive-sections.json",
     "acceptance/directive-sections.schema.json",
     "acceptance/directive.py",

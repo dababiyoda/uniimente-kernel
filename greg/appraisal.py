@@ -16,7 +16,12 @@ appraiser re-derives the result from retained bytes and from the world:
    bound to its signed strategy through the same Gate chain;
 5. every completed action the founder-signed cone does not admit (re-derived here, not taken from the
    engine's asks) ran only after an exact-scope approval carried by a re-verified founder DECISION, or
-   was pre-approved by the signed mission itself.
+   was pre-approved by the signed mission itself, re-admitted against the spend committed before it;
+6. that committed spend is re-derived from every action record in ledger order (an uncertain dispatch reserves
+   its signed cap; an unreceipted settlement books that cap when reconciled executed or when its capability is
+   metered), and a record that books otherwise refutes the closure (acceptance H.G12);
+7. every consequential Gate dispatch claim in the window is settled by its receipt or by a reconciliation that
+   names its grant and records what the founder signed (acceptance H.G14).
 
 The closure window runs from the mission's one registration (or, for a standing mission, its previous
 hold) to the selected closure; history outside it neither proves nor refutes this closure.
@@ -48,13 +53,14 @@ from greg.founder import _signing_bytes
 from greg.journal import Journal
 from greg.lightcone import LightCone
 from greg.missions import INSUFFICIENT, TRUE, evaluate_receipt, judge, judge_receipt, pre_approved, unanswered
-from greg.missions import host_stop, reads_answer
+from greg.missions import METERED_SPEND, disagreement, host_stop, reads_answer, reconciled_booking
+from greg import retry
 from provenance.ledger import EvidenceLedger, sha256_json
 
 REOBSERVABLE = {"fs.read", "fs.search", "fs.list", "git.inspect", "repo.pin_audit", "repo.integration_audit",
                 "brief.freshness", "memory.precedents", "artifact.inspect", "cognition.status", "foundry.query",
                 "pipeline.inspect", "worker.appraise", "browser.trace", "daleobanks.outcome", "organs.exchange_status",
-                "institution.appraise", "organ.status"}
+                "institution.appraise", "organ.status", "market.view", "market.settlement"}
 REOBSERVABLE.update(cid for cid in BUILTINS if cid.startswith("cognition.") and
                     cid not in ("cognition.semantic", "cognition.compose", "cognition.knowledge"))
 DELIVERING = {"brief.engineering": "greg.briefs", "venture.assess": "greg.ventures",
@@ -272,8 +278,8 @@ def _devices_before(journal: Journal, seq: dict, before: int) -> dict:
 
 
 def _decision_signed(journal: Journal, ledger, seq: dict, answer: dict, answer_seq: int, request_id: str,
-                     before: int) -> bool:
-    """The answer is carried by exactly one accepted DECISION approving this request, whose retained
+                     before: int, expected: str = "approve") -> bool:
+    """The answer is carried by exactly one accepted DECISION giving ``expected`` to this request, whose retained
     envelope re-verifies against a founder key, or a delegated device key allowed to sign DECISION,
     as the ledger stood when the answer was recorded."""
     commands = [e.payload for e in journal.replay("command.accepted")
@@ -283,7 +289,7 @@ def _decision_signed(journal: Journal, ledger, seq: dict, answer: dict, answer_s
     env = commands[0]["envelope"]
     body = env.get("body") or {}
     if (sha256_json(env) != answer.get("command_digest") or env.get("kind") != "DECISION"
-            or body.get("request_id") != request_id or body.get("answer") != "approve"):
+            or body.get("request_id") != request_id or body.get("answer") != expected):
         return False
     kid = env.get("founder_key_id")
     public = _founder_keys(journal, answer_seq, ledger).get(kid)
@@ -386,6 +392,94 @@ def _withheld(registry, cid: str) -> str | None:
     if why is None and (registry.manifests.get(cid) is not manifest or registry.adapters.get(cid) is not adapter):
         why = f"the adapter this body holds registered as {cid} is not the reviewed built-in the appraiser re-runs"
     return why
+
+
+# Acceptance C.G9. A formed capability (built, acquired, constructed, composed) has no reviewed code behind it: its
+# only authority is the chain Genesis recorded and the founder's scope or command that attached it. The appraiser
+# reads that chain itself, as of each receipt it rests on, and never trusts the registry's say-so. An ATTACHED state
+# with no accepted, re-verifiable founder authority behind it (a state set in memory and journaled by hand, a command
+# that was not signed, a mission scope that did not cover it) refutes the closure that used it.
+AUTO_ATTACHED = "founder-signed mission auto_attach (read_only)"   # greg/genesis.py AUTO_ATTACH and its engine variant
+
+
+def _envelope_signed(journal: Journal, ledger, seq: dict, command: dict, kind: str) -> bool:
+    """An accepted command of ``kind`` whose retained envelope re-verifies against a founder key enrolled before it
+    was accepted. MISSION and CAPABILITY_ATTACH are founder-key-only (greg/founder.py DEVICE_KINDS excludes them)."""
+    env = command.get("envelope")
+    if not isinstance(env, dict) or env.get("kind") != kind or sha256_json(env) != command.get("digest"):
+        return False
+    public = _founder_keys(journal, command["_seq"], ledger).get(env.get("founder_key_id"))
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public)).verify(bytes.fromhex(env["signature"]),
+                                                                          _signing_bytes(env))
+    except (InvalidSignature, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
+def _formed_attach_findings(journal: Journal, ledger, seq: dict, receipts: list) -> list[str]:
+    """Findings for every receipt (label, ledger record) served by a formed capability whose genesis chain or attach
+    authority the ledger does not show before that receipt. Built-ins are reviewed code and are not audited here."""
+    def at(e):
+        return seq.get(e.event_id, 1 << 60)
+
+    witnesses = {r.payload.get("grant_id"): r.payload for r in ledger.by_type("witness")}
+    registrations = journal.replay("capability.registered")
+    states = journal.replay("capability.state")
+    opened = {e.payload.get("deficit_id"): at(e) for e in journal.replay("deficit.opened")}
+    verified = [(e.payload, at(e)) for e in journal.replay("genesis.verified") if e.payload.get("passed") is True]
+    commands = [{**e.payload, "_seq": at(e)} for e in journal.replay("command.accepted")]
+    findings = []
+    for label, receipt in receipts:
+        if receipt is None or receipt.record_type != "receipt":
+            continue                                   # an unbound or missing receipt is another check's finding
+        cid = (witnesses.get(receipt.payload.get("grant_id")) or {}).get("capability")
+        if cid is None or cid in BUILTINS:
+            continue
+        before = receipt.seq
+        registered = [e for e in registrations if e.payload["manifest"]["capability_id"] == cid and at(e) < before]
+        if not registered:
+            findings.append(f"{label}: {cid} served it with no capability.registered before the receipt")
+            continue
+        registration = registered[-1]
+        deficit, manifest = registration.payload.get("deficit_id"), registration.payload["manifest"]
+        if deficit not in opened or not opened[deficit] < at(registration):
+            findings.append(f"{label}: {cid} was registered for no deficit opened before it")
+            continue
+        if not any(v.get("deficit_id") == deficit and (v.get("capability_id") == cid or (
+                str(v.get("capability_id", "")).startswith("built:")
+                and cid.endswith("." + v["capability_id"][len("built:"):][:12]))) and v_at < at(registration)
+                   for v, v_at in verified):
+            findings.append(f"{label}: {cid} has no passing genesis.verified under {deficit} before registration")
+            continue
+        last = [e for e in states if e.payload.get("capability_id") == cid and at(e) < before]
+        if not last or last[-1].payload.get("state") != "ATTACHED":
+            findings.append(f"{label}: {cid} was not ATTACHED by any recorded state change before the receipt")
+            continue
+        attach, attach_at = last[-1].payload, at(last[-1])
+        by = attach.get("by") or ""
+        if by == "founder command":
+            # Body.apply records the state change, then the command's acceptance: both precede the receipt
+            command = [c for c in commands if c.get("digest") == attach.get("command_digest") and c["_seq"] < before]
+            ok = (len(command) == 1 and _envelope_signed(journal, ledger, seq, command[0], "CAPABILITY_ATTACH")
+                  and (command[0]["envelope"].get("body") or {}).get("capability_id") == cid)
+            why = "its founder command is not an accepted, founder-signed CAPABILITY_ATTACH of it"
+        elif by.startswith(AUTO_ATTACHED):
+            signed = [c for c in commands if c.get("kind") == "MISSION" and c["_seq"] < attach_at
+                      and ((c.get("envelope") or {}).get("body") or {}).get("mission_id") == attach.get("mission_id")]
+            spec = signed[-1]["envelope"]["body"] if signed else {}
+            ok = (bool(signed) and _envelope_signed(journal, ledger, seq, signed[-1], "MISSION")
+                  and (spec.get("auto_attach") or {}).get("max_consequence_class") == "read_only"
+                  and manifest.get("consequence_class") == "read_only"
+                  and LightCone.from_dict(spec["light_cone"])._capability_inside(cid))
+            why = (f"mission {attach.get('mission_id')}'s signed scope does not pre-authorize a read-only "
+                   "auto_attach of it")
+        else:
+            ok, why = False, f"its attach ({by or 'no recorded authority'}) is neither a founder command nor a " \
+                             "signed mission auto_attach"
+        if not ok:
+            findings.append(f"{label}: {cid} was ATTACHED without founder authority: {why}")
+    return findings
 
 
 def _waited_on(journal: Journal, mid: str, closure_event: str | None) -> dict:
@@ -566,6 +660,12 @@ def appraise(request: dict) -> dict:
             # the receipt's kept output, or the whole output it kept in the body's artifact store, re-hashed here
             verdict, detail = judge_receipt(check["predicate"], receipt.payload["result"], artifacts)
             passed = verdict == TRUE
+            if unmet and disagreement(receipt.payload["result"].get("output")):
+                # GREG does not vote: a check two qualified intelligences disagree on closes on neither view, so a
+                # failure closure naming it would settle one view against the other, whichever route wrote it.
+                rederived = False
+                findings.append(f"{check['check_id']}: qualified intelligences disagree on this check; GREG keeps "
+                                "every view and does not vote, so it cannot close on it as a failure")
             if passed == unmet:
                 rederived = False
                 findings.append(f"{check['check_id']}: receipt bytes " + (
@@ -625,7 +725,8 @@ def appraise(request: dict) -> dict:
                                         deliver_root=Path(request["deliver_root"])
                                         if request.get("deliver_root") else None,
                                         journal=journal if cap in ("memory.precedents", "artifact.inspect", "worker.appraise", "daleobanks.outcome")
-                                        or cap.startswith(("cognition.", "pipeline.", "institution.", "organ.", "foundry.")) else None,
+                                        or cap.startswith(("cognition.", "pipeline.", "institution.", "organ.", "foundry.",
+                                                           "market.")) else None,
                                         mission_id=mid,
                                         artifact_root=Path(request["artifact_root"])
                                         if request.get("artifact_root") else None,
@@ -797,14 +898,73 @@ def appraise(request: dict) -> dict:
                            for e in journal.replay("mission.action")
                            if e.payload["mission_id"] == mid and e.payload["status"] == "UNCERTAIN"}
         by_id = {s["action_id"]: s for s in spec["strategies"]}
-        spent = 0.0
+        # Committed spend, re-derived in ledger order from every action record of this mission (acceptance H.G12),
+        # never read from the engine's fold: a DONE with its receipt books what it recorded (the provider's measured
+        # spend is the adapter's figure); an UNCERTAIN dispatch reserves its signed strategy cost until a later
+        # record of the same dispatch settles it; a settlement without a receipt books that cap when the founder
+        # said it executed, or when its capability is metered (greg.missions.METERED_SPEND, judged from the manifest
+        # retained before it) and nothing proves the run consequence-inert, and nothing otherwise. A record whose
+        # booking or reservation differs from that is a false account of the budget and refutes the closure; every
+        # DONE is re-admitted to the cone against the spend committed (booked plus reserved) before it, the figure
+        # the engine's own admission uses (greg/missions.py MissionState.committed_usd).
+        # A founder reconciliation books what its answer books for that dispatch (greg.missions.reconciled_booking,
+        # H.G4): where the interrupted run left a receipt, a provider report over the cap is booked as reported.
+        booked, reserving, interrupted = 0.0, {}, {}
+        spend_ok = True
+        standing = (spec.get("standing_reconciliation") or {}).get("consequence_inert") is True
         for event in journal.replay("mission.action"):
             action = event.payload
-            if action["mission_id"] != mid or action["status"] != "DONE" or seq[event.event_id] >= achieved_seq:
+            if action["mission_id"] != mid or seq[event.event_id] >= achieved_seq:
                 continue
             at_seq = seq[event.event_id]
-            in_window = registered_seq < at_seq
             strategy = by_id.get(action["action_id"])
+            cap = float(strategy.get("cost_usd", 0.0) or 0.0) if strategy else 0.0
+            recorded = float(action.get("cost_usd", 0.0) or 0.0)
+            slot = (action["action_id"], action.get("attempt"))
+            if action["status"] == "UNCERTAIN":
+                # as the fold reads it: the cap it recorded (reserved_usd; #184-era cost_reserved), else the signed cost
+                held = float(action["reserved_usd"]) if "reserved_usd" in action else (
+                    recorded if action.get("cost_reserved") else cap)
+                if abs(held - cap) > 1e-9:
+                    spend_ok = False
+                    findings.append(f"{action['action_id']}: an uncertain dispatch reserved ${held:.2f}, not its "
+                                    f"signed cap ${cap:.2f}")
+                reserving[slot] = cap
+                interrupted[slot] = action.get("receipt")
+                continue
+            worst = reserving.pop(slot, cap)
+            by_founder = action.get("route") == "founder_reconciliation"
+            settled = action["status"] in ("DONE", "RECONCILED_NOT_EXECUTED")
+            if settled and (by_founder or not action.get("receipt")):
+                manifest = _manifest_before(journal, seq, action.get("capability"), at_seq)
+                metered = manifest is not None and manifest.capability_id in METERED_SPEND
+                inert = (action.get("route") == "standing_reconciliation" and standing
+                         and action.get("mandate") == digest and (action.get("proof") or {}).get("holds") is True)
+                expected = worst if action["status"] == "DONE" or (metered and not inert) else 0.0
+                if (by_founder or action.get("route") == "retry_reconciliation") and manifest is not None:
+                    left = ledger.find(interrupted[slot]) if interrupted.get(slot) else None
+                    output = (left.payload.get("result") or {}).get("output") \
+                        if left is not None and left.record_type == "receipt" else None
+                    expected = reconciled_booking(
+                        manifest.capability_id,
+                        "reconcile_executed" if action["status"] == "DONE" else "reconcile_not_executed",
+                        worst, output)["cost_usd"]
+                if abs(recorded - expected) > 1e-9:
+                    spend_ok = False
+                    findings.append(
+                        f"{action['action_id']}: its settlement ({action['status']}) booked ${recorded:.2f}; the "
+                        f"re-derived booking is ${expected:.2f}" + (" (H.G4)" if by_founder else "") + (
+                            f" ({action.get('capability')} is metered: its provider may have spent its signed cap "
+                            "whether or not it executed)" if metered and action["status"] != "DONE" else ""))
+            elif action["status"] == "DONE":
+                expected = recorded
+            else:
+                expected = 0.0         # refused, unavailable: nothing ran to completion, nothing is booked
+            if action["status"] != "DONE":
+                booked += expected
+                continue
+            in_window = registered_seq < at_seq
+            spent = round(booked + sum(reserving.values()), 9)
             manifest = _manifest_before(journal, seq, action.get("capability"), at_seq)
             receipt = ledger.find(action["receipt"]) if action.get("receipt") else None
             grant = grants.get(receipt.payload.get("grant_id")) if receipt is not None else None
@@ -834,9 +994,87 @@ def appraise(request: dict) -> dict:
                         approvals_ok = False
                         findings.append(f"{action['action_id']}: dispatched under an approval that was void: the "
                                         "device key that signed it had been revoked before the dispatch")
-            spent += float(action.get("cost_usd", 0.0) or 0.0)
+            booked += expected
         checks["approval_boundaries_honored"] = approvals_ok
         checks["approval_boundary_encountered"] = approvals_seen > 0
+        # A reservation still open at the closure is unbooked, not misbooked: its dispatch claim is judged below.
+        checks["spend_rederived"] = spend_ok
+
+        # 5b. every consequential Gate dispatch claim of this mission inside the window is settled (H.G14): by a
+        # Gate receipt for its grant, or by a later action record that names its grant as the dispatch it settles. A
+        # founder reconciliation must record what the founder signed (reconcile_executed as DONE, reconcile_not_
+        # executed as RECONCILED_NOT_EXECUTED) for a request that names that grant; a standing reconciliation must
+        # carry the signed mandate and a proof that holds. Free read-only claims (sensor readings) are exempt: they
+        # cannot have changed the world or the budget.
+        claims_ok = True
+        mine = {gid for gid, g in grants.items() if g.get("authority_ref") == digest}
+        intents = {e.payload.get("proposal_id"): e.payload for e in journal.replay("mission.dispatching")
+                   if e.payload.get("mission_id") == mid}
+        witnessed = {r.payload.get("witness_id"): r.payload for r in ledger.by_type("witness") if r.seq < achieved_seq}
+        receipted = {r.payload.get("grant_id") for r in ledger.by_type("receipt") if r.seq < achieved_seq}
+        requested = {r.payload["request_id"]: r.payload for r in requests}
+        settlements = {}
+        for event in journal.replay("mission.action"):
+            action, at_seq = event.payload, seq[event.event_id]
+            if (action["mission_id"] != mid or not registered_seq < at_seq < achieved_seq
+                    or action["status"] == "UNCERTAIN" or not (action.get("reconciles") or {}).get("grant_id")):
+                continue
+            gid, route = action["reconciles"]["grant_id"], action.get("route")
+            if route == "founder_reconciliation":
+                rid = action["reconciles"].get("request_id")
+                ask = requested.get(rid) or {}
+                answer = answers.get(rid)
+                said = answer[0].get("answer") if answer else None
+                matches = {"reconcile_executed": "DONE", "reconcile_not_executed": "RECONCILED_NOT_EXECUTED"}
+                good = (ask.get("kind") == "RECONCILIATION" and (ask.get("authority_requested") or {}).get("grant_id")
+                        == gid and answer is not None and answer[1] < at_seq and matches.get(said) == action["status"]
+                        and _decision_signed(journal, ledger, seq, answer[0], answer[1], rid, at_seq, expected=said))
+                if not good:
+                    claims_ok = False
+                    findings.append(
+                        f"{action['action_id']}: recorded {action['status']} as the founder's reconciliation of grant "
+                        f"{gid}, but the founder's signed answer to that request is "
+                        + (said or "not retained") + (" for a request naming another dispatch"
+                                                      if ask and (ask.get("authority_requested") or {}).get("grant_id")
+                                                      != gid else ""))
+                    continue
+            elif route == "standing_reconciliation":
+                if not (action["status"] == "RECONCILED_NOT_EXECUTED" and standing and action.get("mandate") == digest
+                        and (action.get("proof") or {}).get("holds") is True):
+                    claims_ok = False
+                    findings.append(f"{action['action_id']}: a standing reconciliation of grant {gid} without the "
+                                    "signed mandate and a proof that holds")
+                    continue
+            elif route == "retry_reconciliation":
+                # The founder-signed bounded retry (greg/retry.py): GREG settles an interrupted attempt itself only
+                # under a retry block the founder signed on that very strategy, against this mission's command, and
+                # with a proof of non-execution that holds. An old signature without the block allows no retry.
+                signed_retry = retry.config(by_id.get(action["action_id"]) or {})
+                if not (action["status"] == "RECONCILED_NOT_EXECUTED" and signed_retry is not None
+                        and action.get("mandate") == digest and (action.get("proof") or {}).get("holds") is True):
+                    claims_ok = False
+                    findings.append(f"{action['action_id']}: a bounded-retry reconciliation of grant {gid} without "
+                                    "the founder-signed retry block, the signed mandate and a proof that holds")
+                    continue
+            else:
+                continue                  # only a reconciliation settles a claim without its receipt
+            settlements.setdefault(gid, []).append(action)
+        for record in ledger.by_type("grant_dispatch"):
+            claim = record.payload
+            gid = claim.get("grant_id")
+            if not registered_seq < record.seq < achieved_seq or gid not in mine or gid in receipted:
+                continue
+            cid = (witnessed.get(claim.get("witness_id")) or {}).get("capability")
+            manifest = _manifest_before(journal, seq, cid, record.seq)
+            intent = intents.get(claim.get("proposal_id")) or {}
+            cost = float((by_id.get(intent.get("action_id")) or {}).get("cost_usd", 0.0) or 0.0)
+            if manifest is not None and manifest.consequence_class == "read_only" and cost <= 0:
+                continue                  # a free read-only claim: nothing in the world or the budget to settle
+            if not settlements.get(gid):
+                claims_ok = False
+                findings.append(f"Gate dispatch claim of grant {gid} ({cid or 'unknown capability'}) is unsettled: "
+                                "no receipt, and no reconciliation names its grant")
+        checks["dispatch_claims_settled"] = claims_ok
 
         # 6. preconditions honored: a gated action ran only while every check it requires was
         # last observed passing, and that observation's receipt satisfies the predicate
@@ -858,10 +1096,21 @@ def appraise(request: dict) -> dict:
                     preconditions_ok = False
                     findings.append(f"{action['action_id']}: ran before {check_id} was observed passing")
         checks["preconditions_honored"] = preconditions_ok
+
+        # 7. formed capabilities authorized (acceptance C.G9): every receipt the closure rests on that a formed
+        # capability served shows its genesis chain and a founder-authorized attach before it
+        rested = [(e.payload["check_id"], ledger.find(e.payload["receipt"]) if e.payload.get("receipt") else None)
+                  for check in required_checks
+                  for e in [o for o in observations if o.payload["check_id"] == check["check_id"]][-1:]]
+        rested += [(a["action_id"], ledger.find(a["receipt"]) if a.get("receipt") else None) for a in actions]
+        attach_findings = _formed_attach_findings(journal, ledger, seq, rested)
+        checks["formed_capabilities_authorized"] = not attach_findings
+        findings.extend(attach_findings)
         required = ("chain_intact", "registered_once", "achieved_claimed", "closure_matches_signed_rule",
                     "founder_signature_verified", "closure_evidence_bound", "checks_rederived_from_receipts",
                     "world_reobserved", "exactly_once", "deliveries_bound_to_evidence",
-                    "approval_boundaries_honored", "preconditions_honored")
+                    "approval_boundaries_honored", "preconditions_honored", "spend_rederived",
+                    "dispatch_claims_settled", "formed_capabilities_authorized")
         # A check that is False only because of something not run, or read too late, speaks neither for nor against
         # the closure. Named here so that no reader has to guess it from the other fields.
         not_established = [name for name, held, left_open in (

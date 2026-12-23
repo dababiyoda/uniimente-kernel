@@ -428,6 +428,9 @@ def test_runs_are_ordered_by_where_they_ran_not_by_when_their_verdicts_landed(tm
                     "findings": ["the appraiser timed out (test)"], "appraiser": "separate process"}
         return real(self, mid, closure_event=closure_event)
     monkeypatch.setattr(Body, "appraise", unavailable_once)
+    # this case is about verdict order, not retry timing: the retry back-off (H.G7) is pinned in
+    # tests/unit/test_greg_appraisal_loop_bound.py, and moving the clock past it would re-run the standing mission
+    monkeypatch.setattr("greg.body.APPRAISAL_RETRY_SECONDS", 0)
     (ws / "c.txt").write_text("damaged" if refuted == "second" else "ok")
     run(home, clock, ticks=1)                      # the first hold judges nothing yet; the second is judged
     with Body(home) as body:

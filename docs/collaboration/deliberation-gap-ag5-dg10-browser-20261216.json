@@ -1,0 +1,275 @@
+{
+ "decision_id": "GAP-AG5-DG10-BROWSER-20261216",
+ "title": "A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_post chain runs end to end",
+ "problem": "#463 reclassified A.G5 and D.G10 as buildable: every component was local. A.G5: no Mission A requirement cited the phone e2e test, and nothing asserted that closing the phone page leaves the mission running. D.G10: the research_post composition (browser -> record-facts -> content worker -> DALEOBANKS verify -> publish request) was validated only structurally; its chain never ran in a test.",
+ "founder_intent_refs": [
+  "Founder directive 2026-12-15 (OPUS MAXIMUS ABSOLUTUM), sections XII and XVII",
+  "Wave-2 claim on #96, comment 7745263681",
+  "#463 dependency_analysis of A.G5 and D.G10 (acceptance/missions.json at c3747430)"
+ ],
+ "baseline": "c3747430 (#463 head): test_greg_phone_e2e.py approves a decision from the phone and stops the body, cited under no Mission A requirement; test_greg_bindings.py::test_research_post_is_one_mission_with_the_browser_to_worker_edge validates the research_post template's structure only",
+ "alternatives": [
+  {
+   "name": "New tests on the existing product path, no product change (selected)",
+   "description": "A.G5: a second supervised phone test that freezes the body across the approve tap and the full close of the phone UI, then observes a VERIFIED closure with no phone open and a stop from the reopened phone. D.G10: a Body test that runs research_post against a page served on loopback, a scripted worker that reads its inputs and a DALEOBANKS fixture root (optionally the organ itself). Cite both under the requirements; run the new file in CI job 11.",
+   "advantages": [
+    "Exercises the real Body, Gate, bridge and browser code unchanged",
+    "No new authority, ledger or mission plane"
+   ],
+   "disadvantages": [
+    "No product defect was found, so these demonstrate existing behaviour rather than repair it"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Only cite the existing phone test under A.R7/A.R8",
+   "description": "Leave the page-close obligation implied by the separate greg serve process.",
+   "advantages": [
+    "No new test"
+   ],
+   "disadvantages": [
+    "The gap's own next asks for the page-close assertion; the existing test never closes the page before the body acts"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Run D.G10 with a monkeypatched DALEOBANKS (_run replaced in-process)",
+   "description": "As test_greg_daleobanks_outcome_projection.py does.",
+   "advantages": [
+    "Faster"
+   ],
+   "disadvantages": [
+    "Skips the bridge's own interpreter subprocess, environment and organ ledger; the gap names a DALEOBANKS fixture root"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Run D.G10 as a real Body process under supervisord",
+   "description": "BODY tier instead of SANDBOX.",
+   "advantages": [
+    "Higher tier"
+   ],
+   "disadvantages": [
+    "A scripted worker double must be registered in the body process; the gap's next asks for the in-process pattern; the founder decision and BODY tier for Mission D are G8's subject"
+   ],
+   "revival_evidence": "D.G8 or a provider registry that a body process can load for tests"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A.G5 and D.G10 stay open although nothing outside the repository blocks them; the phone surface stays uncited for Mission A and the research_post chain unexercised.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Contradicts #463's reclassification and directive section XII"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Each gap's own components are the test: A.G5's three (host browser, citations, page-close assertion) and D.G10's (fixture page and Chromium, the chain assertions, DALEOBANKS verify on a fixture root).",
+   "material_concerns": [
+    "Chromium stands in for iOS Safari; Alfonso's phone stays A.G6 and K.G3"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_phone_e2e.py::test_closing_the_phone_after_its_approval_does_not_stall_the_mission",
+    "tests/integration/test_greg_research_post_chain.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No product module changes; the tests drive the canonical Body, MissionEngine, AuthorityOffice, ConsequenceGate, daleobanks_bridge and computer.session.",
+   "material_concerns": [
+    "The CI step for the new file is added as its own step before the job 11 test step, so #445's edit of that step's command line does not conflict"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    ".github/workflows/canonical-ci.yml"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked whether the tests can pass vacuously. A.G5: the body is SIGSTOPped before the tap and the test asserts, at the moment the UI is closed, that nothing is answered or appraised and the answer waits in the inbox, so the closure provably happens with no phone open. D.G10: three product mutants are killed (publish moved into the cone: no decision; outcome never known: BLOCKED; bind the wrong field: BLOCKED); a fourth (worker inputs left as the template's source) is equivalent, since research_post already passes facts.json as that source.",
+   "material_concerns": [
+    "No product mutant was found that couples delivery to the open page without also breaking the existing phone test; A.G5 is labelled newly demonstrated existing behaviour"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_research_post_chain.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Both files need Playwright and Chromium; without them they skip, and with GREG_REQUIRE_BROWSER=1 (CI job 11) they fail. Ran here with playwright 1.63.0 (CI's pin) and the pre-installed Chromium; no browser was downloaded.",
+   "material_concerns": [
+    "The real-organ variant of D.G10 runs only where UNIIMENTE_DALEOBANKS_ROOT is set; job 11 does not set it"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/browser_requirement.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Tiers stated narrowly: A.G5 BODY_VERIFIED (supervised real Body, per-test key, Chromium for Safari); D.G10 SANDBOX (in-process Body, scripted worker double, DALEOBANKS disarmed, nothing posted).",
+   "material_concerns": [
+    "No founder tier, no external verification, no publishing"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Closing the phone UI after its approval does not stall the mission",
+   "finding": "Body frozen across the tap and the close of page, context and browser; at close no decision.answered or mission.appraised and one signed file in the inbox; resumed, the same body pid reaches mission.appraised VERIFIED; the reopened phone (same key) stops it. 2 passed with GREG_REQUIRE_BROWSER=1.",
+   "reference": "tests/integration/test_greg_phone_e2e.py::test_closing_the_phone_after_its_approval_does_not_stall_the_mission",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The research_post chain runs from a real page to one publish decision and a known outcome",
+   "finding": "record-facts' binding from_receipt is operate-browser's receipt; facts.json equals the extracted object; the worker's only input is facts.json and it read those bytes; one APPROVAL for daleobanks.publish, never re-asked; after approve: BLOCKED_BY_DALEOBANKS dry run, publish_outcome_known true, ACHIEVED, appraisal VERIFIED. Passed on the fixture root and on DALEOBANKS 667439f.",
+   "reference": "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "These tests repair a defect",
+   "finding": "Both new tests pass on the unchanged product code at c3747430: the behaviour existed and was unproven. Fail-before is the open acceptance record and the absence of any test that runs it, not a failing product path.",
+   "reference": "acceptance/missions.json at c3747430 (A.G5, D.G10)",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "The phone surface is evidence for Mission A's founder decision and UI close, and the research_post composition is evidence for Mission D's typed browser-to-worker handoff.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The phone's page close is now a tested property",
+    "amplified_value": "Any future coupling of delivery to the open page fails CI job 11"
+   },
+   {
+    "id": "A2",
+    "statement": "The browser-to-worker handoff runs with no hand relay",
+    "amplified_value": "D.R2's last uncovered handoff kind except worker-to-worker"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The phone test takes about 20 seconds and needs supervisord",
+    "severity": "low",
+    "response_type": "governance",
+    "redesigned_response": "Runs only in job 11, beside the existing phone test, sharing its setup helper"
+   },
+   {
+    "id": "D2",
+    "statement": "The DALEOBANKS fixture root approves every draft",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "The Mind's appraisal still checks every sentence; the organ variant runs the real checks where a checkout is named"
+   }
+  ],
+  "selected_design": "Two new tests on the canonical path, cited under A.R7, A.R8, D.R1a and D.R2; one new job 11 step",
+  "comparisons": {
+   "baseline": "Phone test uncited; research_post structural only",
+   "do_nothing": "Both gaps open with nothing blocking them",
+   "simplest_viable_alternative": "Cite the existing phone test only",
+   "strongest_competing_architecture": "Run research_post in a supervised Body process",
+   "reversible_experiment": "Revert removes the tests, the CI step and the record changes"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Citation only",
+    "rejection_reason": "Does not assert the page close",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "In-process DALEOBANKS monkeypatch",
+    "rejection_reason": "Skips the bridge's interpreter subprocess",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for vacuous passes, ordering races, hidden relays and tier inflation.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "With a 0.3 s tick the body could close the mission before the page closes, making the close irrelevant",
+    "strengthening_response": "SIGSTOP across tap and close, with assertions at close time"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A worker double with fixed text would pass whatever input it got",
+    "strengthening_response": "The double drafts only from ./inputs and the test asserts it read exactly the mission's facts.json"
+   },
+   {
+    "id": "W3",
+    "category": "dependency",
+    "statement": "The new CI line would conflict with #445's edit of job 11's command",
+    "strengthening_response": "A separate step placed before that step"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "iOS Safari behaviour (storage eviction on close) differs from Chromium's persistent profile",
+    "mitigation": "Recorded under A.G6 and K.G3 (founder's phone)",
+    "owner": "the #196 integrator",
+    "review_trigger": "The founder's phone run"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Job 11 already runs the phone file",
+    "review_trigger": "Job 11 runtime over its 30-minute limit"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "The organ variant passed here on DALEOBANKS 667439f",
+    "review_trigger": "Job 11 naming a DALEOBANKS checkout"
+   }
+  ],
+  "final_design": "test_closing_the_phone_after_its_approval_does_not_stall_the_mission (BODY) and test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome (SANDBOX, fixture root or organ); A.G5 and D.G10 CLOSED with closed_by naming them; job 11 runs both.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: tests, records and one CI step.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits; A.G5 and D.G10 return to OPEN as #463 left them"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The phone test passing while a signed answer is delivered only while the page stays open",
+  "The chain test passing with a worker that did not read the mission's facts.json",
+  "Either gap's closed_by claiming a tier above its test"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "#463 merging or changing A.G5/D.G10, or job 11 changing its browser"
+}

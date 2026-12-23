@@ -21,6 +21,12 @@ import sys
 
 from greg.capabilities import CapabilityError
 
+# The token supervised_run puts in every supervised child's environment, so the lease's end finds processes that
+# left the worker's tree (greg/workers.py kill_worker_tree). Inside a bubblewrap envelope the worker has its own PID
+# namespace and dies with it, so the token stays on the bwrap process outside and is unset for what runs inside:
+# the worker sees no GREG environment.
+LEASE_MARKER = "GREG_WORKER_LEASE"
+
 
 class WorkerIsolationError(CapabilityError):
     """Pre-dispatch refusal; evidence contains the actual unavailable mechanism."""
@@ -138,7 +144,8 @@ def _bubblewrap_argv(binary: str, read_paths: list[Path], cwd: Path | None = Non
                     runtime: Path | None = None, *, network: bool = True,
                     symlinks: list[tuple[str, str]] = ()) -> list[str]:
     argv = [binary, "--unshare-user", "--unshare-pid", "--unshare-uts", "--unshare-ipc",
-            "--disable-userns", "--die-with-parent", "--new-session", "--cap-drop", "ALL"]
+            "--disable-userns", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+            "--unsetenv", LEASE_MARKER]
     if not network:
         argv.append("--unshare-net")
     if cwd is not None and runtime is not None:

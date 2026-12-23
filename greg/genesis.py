@@ -6,6 +6,9 @@ any candidate exists, then searches reality in resourcefulness order:
 
     1. an ATTACHED capability with that function            (use what exists)
     2. a VERIFIED, never explicitly detached capability     (attach in signed scope)
+       then, for a function with a founder-signed contract, a reconfiguration or composition of ATTACHED
+       read-only readers the mission's cone admits (one reader's field, or two chained), found through the
+       registry inventory and its GenomeRegistry by signature and judged on the contract (acceptance C.G4)
     3. installed commodity software on this body            (acquire)
        - an executable, or
        - an installed open-source package (DEPEND, greg/mechanisms.py): Mechanism Card
@@ -32,6 +35,13 @@ evidence, and the same search runs again as a new deficit generation. A rebuilt
 candidate must pass the same frozen oracle *and* run cleanly on the live input
 that broke its predecessor (replayed locally in isolation; never sent to a model).
 
+Failure corpus (directive S17.A1): the input that broke a formed capability is kept,
+by content, in the body's own store when the capability is quarantined
+(``genesis.failure_vector``). Every later candidate for that function, built or
+installed, in any mission and after any restart, must run cleanly on every kept
+input before it is registered. An input that cannot be kept is recorded with the
+reason; one whose stored bytes are damaged is reported unavailable, never dropped.
+
 Cognition deficits (directive 2026-10-07 section 24; section 31 item 14): when the
 Competency Compiler finds no method for a geometry it reports ``cognition.<class>:<sub>``
 with the inputs the request carries. Genesis then searches, simplest first:
@@ -57,7 +67,7 @@ settles like any method's.
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import hashlib
 import json
@@ -105,6 +115,11 @@ def _vectors_wordcount(seed: int):
                          for _ in range(rng.randint(0, 6)))
         cases.append({"name": f"case{index}.txt", "data": text.encode(), "expected": len(text.split())})
     return cases
+
+
+# What settles a started builder call (genesis.build_started): a candidate, a billed failure (its bill booked), or
+# a failure. Every reader of the build reservation uses this one set (Genesis, MissionBook, Mission Control, SOPs).
+SETTLES_BUILD = ("genesis.built", "genesis.unbuilt", "genesis.build_failed")
 
 
 @dataclass(frozen=True)
@@ -229,6 +244,11 @@ CATALOG["lp.optimize"] = {
     "certificate_error": linear.CertificateError, "runners": linear.RUNNERS, "follow_up": linear.follow_up_lp,
     "judge": linear.judge_lp, "probe": linear.probe_lp, "size": linear.size,
     "inputs": {"variables": "list", "objective": "dict", "constraints": "list"},
+    # a compile request for a continuous linear programme reaches this engine once formed and attached: the
+    # catalogued cognition.optimization reads the same inputs but takes integer models only
+    "signature": {"classes": ("optimization",), "required": ("variables", "objective", "constraints"),
+                  "optional": ()},
+    "evidence_type": "optimality_certificate",
     "baseline": ("none simple at this size: GREG's exact vertex enumeration is exponential and serves only as "
                  "the oracle", None, None),
     "project": [("cognition.optimization", "PR #140 op: integer CP-SAT models; no continuous optimum and no dual "
@@ -293,6 +313,16 @@ CONTROL_INPUTS = ("formalization_complete",)        # compiler-level flags carri
 # the request's, so an extra name never stops a fit, and a formed mechanism serves only an exact set of names, so an
 # extra name always does, exactly as in the compiler. SHOWN_NAME bounds only how a name is quoted in a route.
 MAX_INPUTS, SHOWN_NAME = 1000, 64
+
+
+def genomes_by_signature(genomes, inputs: dict) -> list:
+    """Genomes in ``genomes`` (a capabilities.genome.GenomeRegistry) whose required inputs are exactly ``inputs``'
+    keys (an optional input's type ends in ``?``), in registration order. A query of the library by interface,
+    never an instantiation. It lives here, not on GenomeRegistry, because capabilities/genome.py is frozen code of
+    the Cortex held-out evaluation (cortex/evaluation/run.py FROZEN_CODE, freeze-v0.2.3.json)."""
+    wanted = set(inputs)
+    return [g for g in genomes._genomes.values()
+            if {k for k, kind in g.interface.get("inputs", {}).items() if not str(kind).endswith("?")} == wanted]
 
 
 def is_cognition_deficit(function: str) -> bool:
@@ -662,6 +692,65 @@ def catalog_adapter(function: str, candidate: Candidate, binary: str, spec: dict
     return adapter
 
 
+# -- composition of attached capabilities (doctrine rung 2; acceptance C.G4) ----------------------------------------
+# A function with a founder-signed contract may already be served by what the body has: one ATTACHED read-only
+# reader whose output field answers the contract (reconfiguration), or two in a chain, the first's text handed to the
+# second as a file (composition). Only readers the mission's signed light cone admits are composed, so a composition
+# reaches nothing the mission could not already call; the composed capability still attaches only by the founder or
+# a signed read-only auto_attach.
+PIPELINE = "composed:pipeline:"            # provider prefix: a FORMED provider, restored from its recorded steps
+_MISSING = object()
+MAX_COMPOSE_READERS = 16                   # in-cone readers tried; two-step chains are at most this squared
+
+
+def _reader_inputs(manifest) -> set:
+    return {k for k, kind in manifest.inputs.items() if not str(kind).endswith("?")}
+
+
+def _same(got, expected) -> bool:
+    """Exact, typed equality: True is not 1 and 2.0 is not 2, as the contract's JSON says."""
+    return json.dumps(got, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def pipeline_adapter(steps: list, output_field: str, registry):
+    """Run recorded steps in order over one file: each step an ATTACHED capability with the exact manifest digest it
+    was qualified with; a middle step's text is handed to the next as a workspace file, removed afterwards."""
+
+    def adapter(params, ctx: InvocationContext):
+        for step in steps:
+            ok, why = registry.usable(step["capability_id"])
+            if not ok:
+                raise CapabilityError(f"capability refused: composed step {step['capability_id']} is not usable "
+                                      f"({why})")
+            if registry.manifests[step["capability_id"]].digest() != step["manifest_digest"]:
+                raise CapabilityError(f"capability refused: composed step {step['capability_id']} changed since "
+                                      "qualification; quarantine required")
+        current, scratch = params["path"], None
+        try:
+            for i, step in enumerate(steps):
+                cid = step["capability_id"]
+                out = registry.adapters[cid]({"path": current}, replace(ctx, manifest=registry.manifests[cid]))
+                if not isinstance(out, dict) or step["field"] not in out:
+                    raise CapabilityError(f"composed step {cid} returned no {step['field']!r}")
+                value = out[step["field"]]
+                if i == len(steps) - 1:
+                    return {output_field: value, "path": str(params["path"])}
+                if not isinstance(value, str):
+                    raise CapabilityError(f"composed step {cid} gave {step['field']!r} that is not text")
+                ctx.workspace.mkdir(parents=True, exist_ok=True)
+                if scratch is not None:
+                    scratch.unlink(missing_ok=True)
+                handle, name = tempfile.mkstemp(prefix=".composed-", suffix=".txt", dir=ctx.workspace)
+                os.close(handle)
+                scratch = Path(name)
+                scratch.write_text(value, encoding="utf-8")
+                current = str(scratch)
+        finally:
+            if scratch is not None:
+                scratch.unlink(missing_ok=True)
+    return adapter
+
+
 def _screen(candidate: Candidate, binary: str, examples: list) -> str | None:
     """Run one discovery template on the contract's public examples; None when it answers every one, else why not."""
     with tempfile.TemporaryDirectory(prefix="greg-discover-") as tmp:
@@ -712,12 +801,22 @@ def _snapshot(path: Path, workspace: Path) -> tuple[Path, str]:
         os.close(fd)
 
 
+UNRESOLVED = "unresolved"     # no package manager on this body says which package owns the binary, or its version
+
+
 def _binary_license(binary: str) -> dict:
     """What the OS package owning an installed binary declares, read from DEP-5 where the body has dpkg."""
     assessment = licensing.system_binary(binary)
     if assessment is None:
-        return {"license": "system package; license not readable on this body (no dpkg or no DEP-5 file)"}
-    return {"license": assessment["parts"][0]["expression"][:200], "license_assessment": assessment}
+        return {"license": "system package; license not readable on this body (no dpkg or no DEP-5 file)",
+                "package": UNRESOLVED, "package_version": UNRESOLVED, "license_source": UNRESOLVED}
+    package = assessment.get("package")
+    if not package:                                       # an assessment that names no package says nothing more
+        return {"license": assessment["parts"][0]["expression"][:200], "license_assessment": assessment,
+                "package": UNRESOLVED, "package_version": UNRESOLVED, "license_source": UNRESOLVED}
+    return {"license": assessment["parts"][0]["expression"][:200], "license_assessment": assessment,
+            "package": package, "package_version": licensing.installed_package_version(package) or UNRESOLVED,
+            "license_source": f"/usr/share/doc/{package}/copyright ({assessment['parts'][0]['basis']})"}
 
 
 def _companions(candidate: Candidate) -> dict:
@@ -939,6 +1038,9 @@ class Genesis:
             if origin.get("kind") == "composed":
                 self._restore_composed(cid, manifest, origin, state)
                 continue
+            if origin.get("kind") == "pipeline":
+                self._restore_pipeline(cid, manifest, origin, state)
+                continue
             binary = manifest.binaries[0]
             # the catalog's own candidate, so its companions (pdfimages beside pdftotext) run after a restart too;
             # the registration record keeps only the main binary's argv
@@ -977,6 +1079,76 @@ class Genesis:
                     "completed_at_restart": "the body stopped between the attach and this record"},
                     key=[data["deficit_id"], "resolved"])
                 resolved.add(data["deficit_id"])
+        self._resolve_founder_attached(at_restart=True)
+
+    def founder_attached(self, capability_id: str, now=None) -> list[str]:
+        """The founder's signed CAPABILITY_ATTACH of ``capability_id`` was just recorded at ``now`` (the Body's clock):
+        resolve each open deficit it clears (board #96 packet G1). Returns the deficit ids it resolved."""
+        return self._resolve_founder_attached(only=capability_id, now=now)
+
+    def _resolve_founder_attached(self, *, only: str | None = None, at_restart: bool = False,
+                                  now=None) -> list[str]:
+        """Record ``deficit.resolved`` for each open deficit a founder attach cleared (section 11, behaviour 5).
+
+        ``_attach`` records a resolution only for its own auto-attach. A capability formed for cognition, or one
+        outside the mission's auto_attach scope, waits for the founder's signed attach. That attach resumes the
+        mission, because ``resolve`` and ``serving`` see an attached capability, but it recorded no resolution, so
+        the deficit stayed open for good. A deficit is resolved here when all of these hold:
+
+        * it is open, was not requested by a goal (``goal_gravity`` resolves those itself), and its mission has not
+          ended (achieved, abandoned or superseded), so there is an original mission to resume;
+        * a capability that Genesis verified, offered or awaited for that deficit was attached by founder command
+          after the deficit opened, and is still ATTACHED and usable (the latest such attach is the one recorded);
+        * the deficit's need is now served (``serving``).
+
+        The resolution is dated at the attach on the Body's clock, the clock its deficit opened on, and the
+        ``[deficit_id, "resolved"]`` key keeps it to one record. A body killed between the attach and this record
+        completes it at restart; the Body's clock at the attach is not recorded, so that record is dated by the attach
+        record's emission time and says ``completed_at_restart`` (as ``_finish_attaches`` does)."""
+        opened = {e.payload["deficit_id"]: e for e in self.journal.replay("deficit.opened")}
+        resolved = {e.payload["deficit_id"] for e in self.journal.replay("deficit.resolved")}
+        # a mission that ended (achieved, or abandoned or superseded by the founder) has no original mission to resume
+        ended = {e.payload["mission_id"] for e in self.journal.replay("mission.achieved")} | {
+            e.payload["mission_id"] for e in self.journal.replay("mission.lifecycle")
+            if e.payload.get("state") in ("ABANDONED", "SUPERSEDED")}
+        waiting = {did: e for did, e in opened.items()
+                   if did not in resolved and not e.payload.get("requested_by_goal")
+                   and e.payload["mission_id"] not in ended}
+        if not waiting:
+            return []
+        attaches = [e for e in self.journal.replay("capability.state")
+                    if e.payload.get("by") == "founder command" and e.payload.get("state") == "ATTACHED"
+                    and (only is None or e.payload.get("capability_id") == only)
+                    and self.registry.state.get(e.payload.get("capability_id")) == "ATTACHED"
+                    and self.registry.usable(e.payload["capability_id"])[0]]
+        if not attaches:
+            return []
+        candidates: dict[str, set] = {}
+        for kind, field in (("deficit.awaiting_attach", "capability_id"), ("genesis.verified", "capability_id"),
+                            ("deficit.candidates", "candidates")):
+            for e in self.journal.replay(kind):
+                did = e.payload.get("deficit_id")
+                if did not in waiting or (kind == "genesis.verified" and e.payload.get("passed") is not True):
+                    continue
+                named = e.payload.get(field)
+                candidates.setdefault(did, set()).update(named if isinstance(named, list) else [named])
+        seq = {r.payload.get("event_id"): r.seq for r in self.journal.ledger.by_type("event")}
+        done = []
+        for did, opening in waiting.items():
+            deficit = opening.payload
+            attach = next((e for e in reversed(attaches) if e.payload["capability_id"] in candidates.get(did, ())
+                           and seq.get(e.event_id, -1) > seq.get(opening.event_id, -1)), None)
+            if attach is None or self.serving(deficit["mission_id"], deficit["function"]) is None:
+                continue
+            record = {"deficit_id": did, "capability_id": attach.payload["capability_id"],
+                      "mission_id": deficit["mission_id"], "resume": "original mission",
+                      "at": iso(now) if now is not None and not at_restart else attach.occurred_at,
+                      "by": "founder command", "command_digest": attach.payload.get("command_digest")}
+            if at_restart:
+                record["completed_at_restart"] = "the body stopped between the founder's attach and this record"
+            self.journal.record("deficit.resolved", record, key=[did, "resolved"])
+            done.append(did)
+        return done
 
     def _restored_state(self, cid, state, why, key):
         """The state a capability resumes in. Changed or missing pieces quarantine it, but never over the founder's
@@ -1030,6 +1202,22 @@ class Genesis:
         self.registry.register(manifest, recombine.composed_adapter(path, self.registry), state=self._restored_state(
             cid, state, why, [cid, "quarantine", origin["chain_digest"], why]))
 
+    def _restore_pipeline(self, cid, manifest, origin, state):
+        """A composition is trusted again only while every step is registered with the manifest it was qualified
+        with; the adapter re-checks each step's digest and attach state on every run as well."""
+        why = None
+        for step in origin["steps"]:
+            step_manifest = self.registry.manifests.get(step["capability_id"])
+            if step_manifest is None:
+                why = f"composed step {step['capability_id']} is no longer registered"
+            elif step_manifest.digest() != step["manifest_digest"]:
+                why = f"composed step {step['capability_id']} changed since qualification"
+            if why:
+                break
+        self.registry.register(manifest, pipeline_adapter(origin["steps"], origin["output_field"], self.registry),
+                               state=self._restored_state(cid, state, why,
+                                                          [cid, "quarantine", origin["pipeline_digest"], why]))
+
     # -- the loop -------------------------------------------------------------------
     def _deficit_for(self, mission_id: str, function: str):
         """The open deficit for (mission, function), else the id of the next generation.
@@ -1073,10 +1261,101 @@ class Genesis:
                                                      "mission_id": mission.mission_id, "incident": incident,
                                                      "at": iso(now)},
                                 key=[engine_id, "quarantine", incident])
+        self._record_failure_vector(mission, manifest, failure, params, incident, now)
         return self.resolve(mission=mission, function=manifest.function, now=now,
                             purpose=f"self-repair of {capability_id}",
                             repair={"capability_id": capability_id, "failure": failure[:300],
                                     "replay_path": params.get("path")})
+
+    # -- failure corpus: every input that broke a formed capability binds its later candidates (S17.A1) --------
+    def _record_failure_vector(self, mission, manifest, failure: str, params: dict, incident: str, now) -> None:
+        """Keep the input that broke ``manifest`` as a permanent regression vector for its function.
+
+        The bytes are copied into the body's content-addressed store at quarantine time, so the vector survives the
+        file changing, moving or leaving the read roots, and every later candidate for the function, in any mission
+        and after any restart, must run cleanly on it. Only the address and size enter the journal; the bytes never
+        reach a builder or a model. An input that cannot be kept is recorded with the reason, never silently
+        dropped."""
+        fact = {"function": manifest.function, "capability_id": manifest.capability_id, "incident": incident,
+                "failure": failure[:300], "mission_id": mission.mission_id, "at": iso(now)}
+        raw = (params or {}).get("path")
+        why = None
+        if not isinstance(raw, str) or not raw:
+            why = "the failing call named no input file"
+        else:
+            path = Path(raw).resolve()
+            if not any(path == r or r in path.parents for r in self.read_roots) or not path.is_file():
+                why = "the failing input is not a readable file inside the body's read roots"
+            else:
+                try:
+                    data = ArtifactStore._read_file(path, self.objects.max_object_bytes)
+                    address, _ = self.objects.put(data)
+                except CapabilityError as exc:
+                    why = f"the failing input could not be kept: {exc}"[:200]
+                else:
+                    fact.update({"input": address, "bytes": len(data)})
+        if why is not None:
+            fact.update({"input": None, "why_not_kept": why})
+        self.journal.record("genesis.failure_vector", fact, key=[manifest.function, "failure_vector", incident])
+
+    def failure_corpus(self, function: str) -> list[dict]:
+        """The kept breaking inputs for ``function``, one per distinct input, oldest first.
+
+        Each entry carries ``text`` (the bytes as the built harness reads them) and ``data`` (the raw bytes), or
+        ``unavailable`` with the reason when the stored bytes are missing or disagree with their address."""
+        corpus, seen = [], set()
+        for event in self.journal.replay("genesis.failure_vector"):
+            fact = event.payload
+            if fact.get("function") != function or not fact.get("input") or fact["input"] in seen:
+                continue
+            seen.add(fact["input"])
+            entry = {"input": fact["input"], "capability_id": fact["capability_id"], "incident": fact["incident"]}
+            try:
+                entry["data"] = self.objects.read(fact["input"])
+                entry["text"] = entry["data"].decode("utf-8", errors="replace")
+            except CapabilityError as exc:
+                entry["unavailable"] = str(exc)[:200]
+            corpus.append(entry)
+        return corpus
+
+    @staticmethod
+    def _corpus_report(corpus: list[dict], failures: list[dict]) -> dict:
+        return {"vectors": sum(1 for v in corpus if "unavailable" not in v),
+                "failures": failures,
+                "unavailable": [{"input": v["input"], "why": v["unavailable"]} for v in corpus if "unavailable" in v]}
+
+    def _run_corpus_built(self, path: Path, corpus: list[dict]) -> list[dict]:
+        """Run a built candidate on every kept breaking input; a vector it raises on is a failure."""
+        failures, batch, size = [], [], 0
+        runnable = [v for v in corpus if "text" in v]
+
+        def flush():
+            nonlocal batch, size
+            if not batch:
+                return
+            try:
+                results = builders.execute(path, [v["text"] for v in batch])
+            except subprocess.TimeoutExpired as exc:
+                builders.isolation_ready()      # raises (no verdict) only when the host cannot run either
+                results = [{"ok": False, "error": f"did not finish within {exc.timeout}s on a kept failure input "
+                                                  "while the host was healthy"}] * len(batch)
+            except CapabilityError as exc:
+                if exc.failure_class == "transient":
+                    raise
+                results = [{"ok": False, "error": str(exc)[:200]}] * len(batch)
+            for vector, result in zip(batch, results):
+                if not result.get("ok"):
+                    failures.append({"input": vector["input"], "broke": vector["capability_id"],
+                                     "error": str(result.get("error"))[:200]})
+            batch, size = [], 0
+
+        for vector in runnable:
+            if size + len(vector["text"]) > builders.MAX_INPUT * 2:
+                flush()
+            batch.append(vector)
+            size += len(vector["text"])
+        flush()
+        return failures
 
     # -- recovery: a quarantined capability earns back eligibility, never authority ------------
     def _quarantines(self, capability_id: str) -> list[dict]:
@@ -1358,6 +1637,9 @@ class Genesis:
                                           "builder", "founder"]
             elif spec is None and reduction is not None:
                 opened["search_order"] = ["attached", "verified_detached", "constructed", "builder", "founder"]
+            elif spec is None and contract is not None:
+                opened["search_order"] = ["attached", "verified_detached", "composition", "installed_software",
+                                          "builder", "founder"]
             if repair is not None:
                 opened["repair"] = repair
             if self._form_only:
@@ -1388,6 +1670,9 @@ class Genesis:
 
         if spec is None:
             if contract is not None:
+                found = self._composition_route(mission, function, contract, deficit_id, now)
+                if found is not False:
+                    return found
                 found = self._discovery_route(mission, function, contract, deficit_id, now)
                 if found is not False:
                     return found
@@ -1415,10 +1700,14 @@ class Genesis:
                 self._route(deficit_id, "installed_software", "founder-detached; explicit attach required",
                             manifest.capability_id)
                 continue
-            if self._recorded_qualification(deficit_id, manifest.capability_id) is not None:
+            prior = self._recorded_qualification(deficit_id, manifest.capability_id)
+            unregistered = prior is not None and prior["passed"] and manifest.capability_id not in self.registry.state
+            if prior is not None and not unregistered:
                 self._route(deficit_id, "installed_software", f"{candidate.binary_name} was verified earlier on this "
                             "deficit (recorded; not re-run)", manifest.capability_id)
                 continue
+            # Verified on this deficit but never registered (the body stopped between the two journal writes): the
+            # record names no binary hash, so the frozen oracle runs again before this binary is registered.
             try:
                 passed, report = self._verify(function, candidate, binary, seed, manifest)
             except CapabilityError as exc:
@@ -1426,10 +1715,27 @@ class Genesis:
                     self._route(deficit_id, "installed_software", f"{candidate.binary_name} not evaluated: host "
                                 f"outage ({str(exc)[:200]})", None)
                 raise
-            self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
-                                                     "passed": passed, "report": report,
-                                                     "verifier": "frozen oracle, independent of candidate"},
-                                key=[deficit_id, manifest.capability_id])
+            if unregistered:
+                # The re-verification is evidence about this exact binary: its own fact, keyed by the binary's hash,
+                # so the registered binary cites it and a failed re-run supersedes the earlier pass.
+                binary_sha256 = manifest.provenance["binary_sha256"]
+                self.journal.record("genesis.verified", {"deficit_id": deficit_id,
+                                                         "capability_id": manifest.capability_id,
+                                                         "passed": passed, "report": report,
+                                                         "binary_sha256": binary_sha256,
+                                                         "reverified_after": "qualified but not registered "
+                                                                             "(the body stopped between the writes)",
+                                                         "verifier": "frozen oracle, independent of candidate"},
+                                    key=[deficit_id, manifest.capability_id, "reverified", binary_sha256])
+                self._route(deficit_id, "installed_software", f"{candidate.binary_name} was verified earlier on this "
+                            f"deficit but not registered; re-verified: {'passed' if passed else 'failed'} "
+                            f"({len(report.get('failures', []))} failures)", manifest.capability_id)
+            else:
+                self.journal.record("genesis.verified", {"deficit_id": deficit_id,
+                                                         "capability_id": manifest.capability_id,
+                                                         "passed": passed, "report": report,
+                                                         "verifier": "frozen oracle, independent of candidate"},
+                                    key=[deficit_id, manifest.capability_id])
             if not passed:
                 self._route(deficit_id, "installed_software", f"{candidate.binary_name} failed verification", None)
                 continue
@@ -1653,8 +1959,21 @@ class Genesis:
 
         Returns the attached manifest, None when one awaits the founder's attach, or False
         when no package qualified (the caller continues to the builder route)."""
+        noted = {cid for cid, _ in spec.get("project", ())}
         for cid, why_not in spec.get("project", ()):
-            self._route(deficit_id, "existing_project", f"{cid}: {why_not}", cid)
+            state = self.registry.state.get(cid) or "not registered on this body"
+            self._route(deficit_id, "existing_project", f"{cid} ({state}): {why_not}", cid)
+        # the body's own registry, queried by this function's input signature (acceptance C.G4): a registered
+        # capability that reads the same inputs is named with what it serves; only a certified answer qualifies
+        required = {k for k, kind in spec.get("inputs", {"edges": "list", "source": "str"}).items()
+                    if not str(kind).endswith("?")}
+        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):
+            manifest = self.registry.manifests.get(genome.name)
+            if manifest is None or genome.name in noted or manifest.function == function:
+                continue
+            self._route(deficit_id, "existing_project", f"{genome.name} ({self.registry.state[genome.name]}): "
+                        f"registered with this function's inputs {sorted(required)} but serves {manifest.function}; "
+                        f"only a certified {function} answer qualifies", genome.name)
         for name, why in spec.get("same_engine", ()):
             self._route(deficit_id, "installed_package", f"{name}: {why}", None)
         for candidate in spec["candidates"]:
@@ -1687,23 +2006,32 @@ class Genesis:
                             manifest.capability_id)
                 continue
             prior = self._recorded_qualification(deficit_id, manifest.capability_id, card["package_digest"])
-            if prior is not None:
+            if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):
                 self._route(deficit_id, "installed_package", f"{candidate.distribution} "
                             f"{'qualified' if prior['passed'] else 'failed qualification'} earlier on this deficit "
                             "(recorded; not re-run)", manifest.capability_id)
                 continue
-            try:
-                passed, report = qualify_package(function, candidate, card, seed)
-            except CapabilityError as exc:
-                if exc.failure_class == "transient":
-                    self._route(deficit_id, "installed_package", f"{candidate.distribution} not evaluated: host "
-                                f"outage ({str(exc)[:200]})", None)
-                raise
-            self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
-                                                     "passed": passed, "report": report, "mechanism": card,
-                                                     "verifier": "frozen oracle and GREG certificate, independent of "
-                                                                 "the package"},
-                                key=[deficit_id, manifest.capability_id, card["package_digest"]])
+            if prior is not None:
+                # Qualified on this deficit with these exact pinned files, but never registered: the body stopped
+                # between the two journal writes. The recorded qualification stands (same package digest), so the
+                # package is registered from it, not skipped for a weaker candidate or the builder.
+                passed, report = True, prior["report"]
+                self._route(deficit_id, "installed_package", f"{candidate.distribution} qualified earlier on this "
+                            "deficit but was not registered (recorded; not re-run)", manifest.capability_id)
+            else:
+                try:
+                    passed, report = qualify_package(function, candidate, card, seed)
+                except CapabilityError as exc:
+                    if exc.failure_class == "transient":
+                        self._route(deficit_id, "installed_package", f"{candidate.distribution} not evaluated: host "
+                                    f"outage ({str(exc)[:200]})", None)
+                    raise
+                self.journal.record("genesis.verified", {"deficit_id": deficit_id,
+                                                         "capability_id": manifest.capability_id,
+                                                         "passed": passed, "report": report, "mechanism": card,
+                                                         "verifier": "frozen oracle and GREG certificate, independent "
+                                                                     "of the package"},
+                                    key=[deficit_id, manifest.capability_id, card["package_digest"]])
             if not passed:
                 self._route(deficit_id, "installed_package", f"{candidate.distribution} failed qualification", None)
                 continue
@@ -1747,7 +2075,7 @@ class Genesis:
                                                    "required (the founder may re-attach it)", manifest.capability_id)
             return False
         prior = self._recorded_qualification(deficit_id, manifest.capability_id)
-        if prior is not None:
+        if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):
             refusal = None if prior["passed"] else recombine.integration_refusal(prior.get("report"), earlier=True)
             verdict = "qualified" if prior["passed"] else "failed qualification"
             self._route(deficit_id, "constructed", refusal or f"{verdict} earlier on this deficit (recorded; not re-run)",
@@ -1761,14 +2089,24 @@ class Genesis:
                 self._route(deficit_id, "constructed", f"not evaluated: host outage ({str(exc)[:200]})",
                             manifest.capability_id)
             raise
+        # Qualified on this deficit but never registered (the body stopped between the two journal writes): the
+        # record does not name the engine it ran through, so the construction is qualified again through the engine
+        # attached now, and that run is kept as its own evidence beside the first.
+        requalified = prior is not None
+        runs = sum(1 for e in self.journal.replay("genesis.verified")
+                   if e.payload["deficit_id"] == deficit_id and e.payload["capability_id"] == manifest.capability_id)
         self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
                                                  "passed": passed, "report": report,
                                                  "mechanism": [r.card | {"reduction_id": r.reduction_id}
                                                                for r in path],
                                                  "verifier": "frozen brute-force oracle of the constructed function "
                                                              "and GREG's problem-level certificate, independent of "
-                                                             "the engine"},
-                            key=[deficit_id, manifest.capability_id, manifest.provenance["chain_digest"]])
+                                                             "the engine",
+                                                 **({"requalified": "qualified earlier on this deficit, never "
+                                                                    "registered; run again through engine "
+                                                                    + engine.digest()} if requalified else {})},
+                            key=[deficit_id, manifest.capability_id, manifest.provenance["chain_digest"],
+                                 *(["requalified", runs] if requalified else [])])
         if not passed:
             self._route(deficit_id, "constructed", "failed qualification"
                         if (refusal := recombine.integration_refusal(report)) is None else refusal,
@@ -1934,6 +2272,188 @@ class Genesis:
                     f"of {len(DISCOVERY_TEMPLATES)} templates installed and tried)", None)
         return False
 
+    def _composition_route(self, mission, function, contract, deficit_id, now):
+        """Reconfigure or compose what the body already has (doctrine rung 2; acceptance C.G4).
+
+        Queries the registry inventory and its GenomeRegistry for readers by signature (one required input,
+        ``path``), keeps the ATTACHED, usable, read-only, network-free ones the mission's signed cone admits, and
+        tries every single reader's output field, then every two-reader chain (the first's text handed to the second
+        as a file), on the contract's public examples, the shortest first. The first that answers them is qualified on
+        examples and held-out vectors through the adapter it will serve with, registered and attached under the usual
+        rules. Returns the attached manifest, None when it waits for the founder, False when nothing composes."""
+        public = [v for v in contract.get("examples", []) if isinstance(v.get("input_text"), str)]
+        held = [v for v in contract.get("held_out", []) if isinstance(v.get("input_text"), str)]
+        field = contract.get("output_field")
+        if not public or len(public) != len(contract.get("examples", [])) or not held \
+                or len(held) != len(contract.get("held_out", [])) or not field:
+            self._route(deficit_id, "composition", "the contract's vectors are not text inputs with a named output "
+                        "field; no composition can be tried on them", None)
+            return False
+        signature = {"path": "str"}
+        genomes = [g.name for g in genomes_by_signature(self.registry.genomes, signature)]
+        rows = {row["capability_id"]: row for row in self.registry.inventory()}
+        examined, readers = [], []
+        for cid in genomes:
+            manifest, row = self.registry.manifests.get(cid), rows.get(cid)
+            if manifest is None or row is None:
+                continue
+            why = (f"state {row['state']}" if row["state"] != "ATTACHED"
+                   else "serves this function itself" if manifest.function == function
+                   else "a composition itself" if manifest.provider.startswith(PIPELINE)
+                   else "a cognition capability" if manifest.function.startswith("cognition.")
+                   else f"consequence class {manifest.consequence_class}" if manifest.consequence_class != "read_only"
+                   else f"network {manifest.network}" if manifest.network != "none" or manifest.credentials
+                   else "outside the mission's signed light cone" if not mission.cone._capability_inside(cid)
+                   else None if self.registry.usable(cid)[0] else self.registry.usable(cid)[1])
+            examined.append({"capability_id": cid, "function": manifest.function, "state": row["state"],
+                             "inputs": dict(manifest.inputs), "outputs": dict(manifest.outputs),
+                             "manifest_digest": manifest.digest(), "eligible": why is None,
+                             **({"why_not": why} if why else {})})
+            if why is None and _reader_inputs(manifest) == set(signature):
+                readers.append(manifest)
+        readers = readers[:MAX_COMPOSE_READERS]
+        fingerprint = sha256_json({"examined": examined, "contract": [contract["examples"], contract["held_out"]]})
+        names = shown([r.capability_id for r in readers])
+        if any(e.payload["deficit_id"] == deficit_id and e.payload.get("selected") is None
+               and e.payload.get("inventory") == fingerprint for e in self.journal.replay("genesis.composition")):
+            self._route(deficit_id, "composition", f"no composition of the {len(readers)} in-cone attached readers "
+                        f"({', '.join(names) or 'none'}) answers the contract (searched earlier on this deficit; the "
+                        "inventory has not changed)", None)
+            return False
+        tried, selected = [], None
+        with tempfile.TemporaryDirectory(prefix="greg-compose-") as tmp:
+            tmp = Path(tmp)
+            cache = {}
+
+            def run(manifest, text):
+                key = (manifest.capability_id, text)
+                if key not in cache:
+                    path = tmp / f"in-{len(cache)}.txt"
+                    path.write_text(text, encoding="utf-8")
+                    ctx = InvocationContext(workspace=tmp, read_roots=(tmp,), secrets=None, manifest=manifest)
+                    try:
+                        out = self.registry.adapters[manifest.capability_id]({"path": str(path)}, ctx)
+                        cache[key] = out if isinstance(out, dict) else {}
+                    except CapabilityError as exc:
+                        if exc.failure_class == "transient":
+                            raise
+                        cache[key] = {}
+                    except Exception:  # a reader that fails on an input is evidence, not a crash
+                        cache[key] = {}
+                return cache[key]
+
+            def answers(chain, vectors):
+                for vector in vectors:
+                    text = vector["input_text"]
+                    for i, (manifest, out_field) in enumerate(chain):
+                        value = run(manifest, text).get(out_field, _MISSING)
+                        if value is _MISSING or (i < len(chain) - 1 and not isinstance(value, str)):
+                            return False
+                        text = value
+                    if not _same(text, vector["expected"]):
+                        return False
+                return True
+
+            def fields(manifest, text_only=False):
+                out = run(manifest, public[0]["input_text"])
+                return [k for k in sorted(out) if k != "path" and (not text_only or isinstance(out[k], str))]
+
+            chains = [[(r, f)] for r in readers for f in fields(r)]
+            chains += [[(a, fa), (b, fb)] for a in readers for fa in fields(a, text_only=True)
+                       for b in readers for fb in fields(b)]
+            for chain in chains:
+                label = " -> ".join(f"{m.capability_id}[{f}]" for m, f in chain)
+                if not answers(chain, public):
+                    tried.append({"chain": label, "result": "missed a public example"})
+                    continue
+                if not answers(chain, held):
+                    tried.append({"chain": label, "result": "answered the public examples, missed a held-out vector"})
+                    continue
+                tried.append({"chain": label, "result": "answers every contract vector"})
+                selected = chain
+                break
+        record = {"deficit_id": deficit_id, "function": function, "signature": signature,
+                  "genome_matches": len(genomes), "examined": examined,
+                  "readers": [r.capability_id for r in readers], "tried": tried[-64:], "chains_tried": len(tried),
+                  "inventory": fingerprint}
+        if selected is None:
+            self.journal.record("genesis.composition", {**record, "selected": None},
+                                key=[deficit_id, "composition", fingerprint])
+            self._route(deficit_id, "composition", f"no composition of the {len(readers)} in-cone attached readers "
+                        f"({', '.join(names) or 'none'}) answers the contract ({len(tried)} chains tried; registry "
+                        f"entries examined: {', '.join(shown([e['capability_id'] for e in examined])) or 'none'})",
+                        None)
+            return False
+        steps = [{"capability_id": m.capability_id, "field": f, "manifest_digest": m.digest(),
+                  "function": m.function} for m, f in selected]
+        digest = sha256_json({"function": function, "steps": steps, "output_field": field})
+        manifest = self._pipeline_manifest(function, contract, steps, digest, deficit_id)
+        if self.registry.state.get(manifest.capability_id) in ("DETACHED", "QUARANTINED"):
+            self.journal.record("genesis.composition", {**record, "selected": None},
+                                key=[deficit_id, "composition", fingerprint])
+            self._route(deficit_id, "composition", f"{manifest.capability_id} is "
+                        f"{self.registry.state[manifest.capability_id]}; not re-registered by composition",
+                        manifest.capability_id)
+            return False
+        adapter = pipeline_adapter(steps, field, self.registry)
+        vectors = public + held
+        failures = []
+        with tempfile.TemporaryDirectory(prefix="greg-compose-") as tmp:   # the serving adapter, end to end
+            tmp = Path(tmp)
+            ctx = InvocationContext(workspace=tmp / "work", read_roots=(tmp,), secrets=None, manifest=manifest)
+            for i, vector in enumerate(vectors):
+                path = tmp / f"case{i}.txt"
+                path.write_text(vector["input_text"], encoding="utf-8")
+                try:
+                    got = adapter({"path": str(path)}, ctx)[field]
+                except CapabilityError as exc:
+                    if exc.failure_class == "transient":
+                        raise
+                    failures.append({"case": i, "error": type(exc).__name__})
+                    continue
+                if not _same(got, vector["expected"]):
+                    failures.append({"case": i, "got": str(got)[:80], "expected": str(vector["expected"])[:80]})
+        report = {"cases": len(vectors), "failures": failures, "steps": [s["capability_id"] for s in steps]}
+        passed = not failures
+        self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
+                                                 "passed": passed, "report": report,
+                                                 "verifier": "founder-signed contract: public examples and held-out "
+                                                             "vectors, through the composed serving adapter"},
+                            key=[deficit_id, manifest.capability_id, digest])
+        self.journal.record("genesis.composition", {**record, "selected": manifest.capability_id if passed else None},
+                            key=[deficit_id, "composition", fingerprint])
+        if not passed:
+            self._route(deficit_id, "composition", f"{manifest.capability_id} failed qualification", None)
+            return False
+        manifest = self._pipeline_manifest(function, contract, steps, digest, deficit_id, report)
+        self.registry.register(manifest, adapter, state="VERIFIED")
+        self.journal.record("capability.registered", {
+            "manifest": manifest.to_dict(), "state": "VERIFIED", "deficit_id": deficit_id,
+            "origin": {"kind": "pipeline", "function": function, "steps": steps, "output_field": field,
+                       "pipeline_digest": digest}},
+            key=[manifest.capability_id, manifest.digest()])
+        kind = "reconfigured" if len(steps) == 1 else "composed"
+        self._route(deficit_id, "composition", f"{kind} and verified: " + " -> ".join(
+            f"{s['capability_id']}[{s['field']}]" for s in steps) + " (registry entries examined: "
+            + ", ".join(shown([e["capability_id"] for e in examined])) + ")", manifest.capability_id)
+        return self._attach(mission, manifest, deficit_id, now)
+
+    def _pipeline_manifest(self, function, contract, steps, digest, deficit_id, report=None) -> CapabilityManifest:
+        return CapabilityManifest(
+            capability_id=f"composed.{function}.{digest[7:19]}", version="1.0.0",
+            provider=PIPELINE + "+".join(s["capability_id"] for s in steps), function=function,
+            description=contract["description"][:300], route="internal", consequence_class="read_only",
+            inputs={"path": "str"}, outputs={contract["output_field"]: contract.get("returns", "value"),
+                                             "path": "str"},
+            target_prefix="fs:", filesystem="read-scoped", retry_safe=True, tests=(f"founder-oracle:{deficit_id}",),
+            strengthens=("capability_formation", "proof", "compounding"),
+            provenance={"mode": "COMPOSE" if len(steps) > 1 else "RECONFIGURE", "steps": steps,
+                        "pipeline_digest": digest, "deficit_id": deficit_id,
+                        "oracle": "founder-signed contract: public examples and held-out vectors",
+                        "builder": "none: composed from attached capabilities found in the registry",
+                        "license": "GREG code; each step keeps its own license (see its manifest)",
+                        **({"qualification": report} if report else {})})
+
     def _builder_route(self, mission, function, deficit_id, now, contract=None, repair=None, offered=None):
         """Commission the residual capability against the founder-frozen contract, verify, register."""
         if self._form_only:
@@ -1978,7 +2498,11 @@ class Genesis:
         # Repair: the builder learns that and how the predecessor failed, never the live input itself.
         feedback = ([f"a previously verified implementation failed in service ({repair['failure'][:160]}); "
                      "it must handle arbitrary real input without raising"] if repair else None)
-        replay = self._replay_text(repair)
+        # Every input that ever broke an implementation of this function binds this candidate (S17.A1). A repair
+        # recorded before the corpus existed still replays its live file, read now, as before.
+        corpus = self.failure_corpus(function)
+        replay = None if repair and any(v["capability_id"] == repair.get("capability_id") and "text" in v
+                                        for v in corpus) else self._replay_text(repair)
         self.store.mkdir(parents=True, exist_ok=True)
         try:
             builders.isolation_ready()          # an outage defers here, before any paid attempt
@@ -2044,15 +2568,18 @@ class Genesis:
                         built = done["value"]
                 except Exception as exc:  # the builder is untrusted; its failure is evidence
                     why = f"attempt {attempt} failed: {type(exc).__name__}: {exc}"[:300]
-                    self.journal.record("genesis.build_failed", {"deficit_id": deficit_id, "build": build,
-                                                                 "attempt": attempt,
-                                                                 "error": f"{type(exc).__name__}: {exc}"[:300]},
-                                        key=[deficit_id, "build_failed", build])
                     cost = getattr(exc, "cost_usd", None)
+                    # The bill is recorded first and settles the call itself (genesis.unbuilt carries its build):
+                    # recorded after genesis.build_failed, a kill between the two released the reservation at $0
+                    # and the restarted body paid for another call (merge review of e410977, acceptance H.G7).
                     if cost:   # billed although no candidate came back (e.g. a withheld substituted answer)
                         self.journal.record("genesis.unbuilt", {"deficit_id": deficit_id, "build": build,
                                                                 "attempt": attempt, "cost_usd": cost, "why": why,
                                                                 "at": iso(now)})
+                    self.journal.record("genesis.build_failed", {"deficit_id": deficit_id, "build": build,
+                                                                 "attempt": attempt,
+                                                                 "error": f"{type(exc).__name__}: {exc}"[:300]},
+                                        key=[deficit_id, "build_failed", build])
                     self._route(deficit_id, "builder", why, None)
                     break
                 spent += float(built.get("cost_usd") or 0.0)
@@ -2108,7 +2635,17 @@ class Genesis:
                 report["service_replay"] = {"passed": bool(replayed.get("ok")),
                                             "error": None if replayed.get("ok") else str(replayed.get("error"))[:200]}
                 passed = passed and bool(replayed.get("ok"))
-            elif repair:
+            if passed and corpus:
+                corpus_failures = self._run_corpus_built(path, corpus)
+                report["failure_corpus"] = self._corpus_report(corpus, corpus_failures)
+                if repair and replay is None:
+                    mine = [v for v in corpus if v["capability_id"] == repair.get("capability_id") and "text" in v]
+                    if mine:
+                        broke = [f for f in corpus_failures if f["input"] in {v["input"] for v in mine}]
+                        report["service_replay"] = {"passed": not broke,
+                                                    "error": broke[0]["error"] if broke else None}
+                passed = passed and not corpus_failures
+            if repair and "service_replay" not in report:
                 report["service_replay"] = {"passed": None, "error": "live input not replayable inside read roots"}
             self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": f"built:{digest}",
                                                      "passed": passed, "report": report,
@@ -2132,10 +2669,17 @@ class Genesis:
                                     key=[manifest.capability_id, manifest.digest()])
                 self._route(deficit_id, "builder", "built and verified", manifest.capability_id)
                 return self._attach(mission, manifest, deficit_id, now, offered)
-            if report.get("service_replay", {}).get("passed") is False and not problems and not public.get("failures"):
-                feedback = [f"your candidate passes the examples but raised on real input "
-                            f"({report['service_replay']['error']}); handle arbitrary text without raising"]
-                self._route(deficit_id, "builder", f"attempt {attempt} failed the service replay", None)
+            if (report.get("service_replay", {}).get("passed") is False
+                    or (report.get("failure_corpus") or {}).get("failures")) \
+                    and not problems and not public.get("failures"):
+                kept = (report.get("failure_corpus") or {}).get("failures") or []
+                error = (report.get("service_replay") or {}).get("error") or (kept[0]["error"] if kept else None)
+                # the builder learns the error, never the input itself
+                feedback = [f"your candidate passes the examples but raised on real input ({error}); handle "
+                            "arbitrary text without raising"]
+                self._route(deficit_id, "builder",
+                            f"attempt {attempt} failed the service replay" if not kept else
+                            f"attempt {attempt} failed {len(kept)} kept failure input(s) of this function", None)
                 continue
             feedback = problems or [f"input {json.dumps(contract['examples'][f['case']]['input_text'])[:200]} expected "
                                     f"{json.dumps(contract['examples'][f['case']]['expected'])} but got "
@@ -2206,12 +2750,14 @@ class Genesis:
         why = f"call {build} finished after {served_by} came to serve {function}; its candidate is not used"
         if "error" in done:
             exc = done["error"]
-            self.journal.record("genesis.build_failed", {"deficit_id": deficit_id, "build": build, "attempt": attempt,
-                                                         "error": f"{type(exc).__name__}: {exc}"[:300]},
-                                key=[deficit_id, "build_failed", build])
+            # The bill first, as on the turn: it settles the call itself, so a kill before genesis.build_failed keeps
+            # the call's spend booked (SETTLES_BUILD) instead of releasing its reservation at $0.
             if getattr(exc, "cost_usd", None):
                 self.journal.record("genesis.unbuilt", {"deficit_id": deficit_id, "build": build, "attempt": attempt,
                                                         "cost_usd": exc.cost_usd, "why": why, "at": iso(now)})
+            self.journal.record("genesis.build_failed", {"deficit_id": deficit_id, "build": build, "attempt": attempt,
+                                                         "error": f"{type(exc).__name__}: {exc}"[:300]},
+                                key=[deficit_id, "build_failed", build])
         else:
             built = done["value"]
             self.journal.record("genesis.built", {
@@ -2239,9 +2785,10 @@ class Genesis:
 
     def _build_spend(self, deficits: set) -> float:
         """What builds charged against the signed build budget of these deficits: each reported cost, and each
-        build that started and never settled (the body died inside the builder's call) at its reserved ceiling."""
+        build that started and never settled (the body died inside the builder's call) at its reserved ceiling. A
+        billed failure (genesis.unbuilt) settles its call with its bill, before its genesis.build_failed."""
         settled = {(e.payload["deficit_id"], e.payload.get("build"))
-                   for kind in ("genesis.built", "genesis.build_failed") for e in self.journal.replay(kind)}
+                   for kind in SETTLES_BUILD for e in self.journal.replay(kind)}
         # Reported: every billed call, a candidate (genesis.built) or none (genesis.unbuilt: billed and failed).
         reported = sum(e.payload.get("cost_usd") or 0.0 for kind in ("genesis.built", "genesis.unbuilt")
                        for e in self.journal.replay(kind) if e.payload["deficit_id"] in deficits)
@@ -2324,19 +2871,48 @@ class Genesis:
                     # image); reporting less than it read only costs it proofs of absence, so that is allowed
                     failures.append({"case": case["name"], "complete": output.get("complete"),
                                      "expected_complete": case["complete"]})
+            # Every input that broke an earlier implementation of this function must now run cleanly (S17.A1).
+            # It has no expected answer, only the failure it once caused; raising on it again fails the candidate.
+            corpus = self.failure_corpus(function)
+            corpus_failures = []
+            for index, vector in enumerate(v for v in corpus if "data" in v):
+                path = tmp / f"failure-vector-{index}"
+                path.write_bytes(vector["data"])
+                try:
+                    adapter({"path": str(path)}, ctx)
+                except subprocess.TimeoutExpired:
+                    raise CapabilityError(f"verifying {candidate.binary_name} timed out",
+                                          failure_class="transient") from None
+                except Exception as exc:  # the kept failure again: evidence, not a crash
+                    if isinstance(exc, CapabilityError) and exc.failure_class == "transient":
+                        raise
+                    corpus_failures.append({"input": vector["input"], "broke": vector["capability_id"],
+                                            "error": type(exc).__name__})
+        extra = {"failure_corpus": self._corpus_report(corpus, corpus_failures)} if corpus else {}
+        failures = failures + [{"case": "failure-vector:" + f["input"][7:19], "error": f["error"]}
+                               for f in corpus_failures]
         return (not failures, {"cases": len(vectors), "failures": failures, "isolation": "no-network subprocess",
+                               **extra,
                                "platform": sys.platform, "ceilings": ceilings(),
                                "companions": sorted((manifest.provenance.get("companions") or {}))})
+
+    def _await_attach(self, deficit_id: str, capability_id: str, why: str) -> None:
+        """One await per (deficit, capability): deficits are per (mission, function), so a second goal bound to the
+        same mission, or the mission's own resolve after a goal's, meets the await already recorded, whatever its
+        reason. The first reason stands; the capability still waits for one signed attach."""
+        key = [deficit_id, "await", capability_id]
+        if self.journal.retained("deficit.awaiting_attach", key) is None:
+            self.journal.record("deficit.awaiting_attach", {"deficit_id": deficit_id, "capability_id": capability_id,
+                                                            "why": why}, key=key)
 
     def _attach(self, mission, manifest: CapabilityManifest, deficit_id: str, now, offered: list | None = None):
         # Founder-signed pre-authorization only: read-only, and inside the cone. A capability formed for cognition
         # (directive section 24) is attached only by the founder's own command, never under a mission scope.
         # ``offered`` collects what a cognition search pass found for the founder. Never for a goal's request.
         if self._form_only:
-            self.journal.record("deficit.awaiting_attach", {
-                "deficit_id": deficit_id, "capability_id": manifest.capability_id,
-                "why": f"formed because goal {self._form_only[:23]} requires {manifest.function}; attaching is "
-                       "your signed CAPABILITY_ATTACH"}, key=[deficit_id, "await", manifest.capability_id])
+            self._await_attach(deficit_id, manifest.capability_id,
+                               f"formed because goal {self._form_only[:23]} requires {manifest.function}; attaching "
+                               "is your signed CAPABILITY_ATTACH")
             if offered is not None:
                 offered.append(manifest.capability_id)
             return None
@@ -2351,9 +2927,7 @@ class Genesis:
             why = ("a capability formed for cognition is attached only by the founder's own command" if cognition
                    else f"its license needs your decision before any attach: {license_why}" if not licensed
                    else "mission scope does not pre-authorize this attach")
-            self.journal.record("deficit.awaiting_attach", {"deficit_id": deficit_id,
-                                                            "capability_id": manifest.capability_id, "why": why},
-                                key=[deficit_id, "await", manifest.capability_id])
+            self._await_attach(deficit_id, manifest.capability_id, why)
             if offered is not None:
                 offered.append(manifest.capability_id)
             return None

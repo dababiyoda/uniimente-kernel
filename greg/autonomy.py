@@ -45,6 +45,7 @@ import math
 from greg.capabilities import BUILTINS
 from greg.journal import fact_id, iso
 from greg.missions import TERMINAL, blames_strategy
+from greg import routing
 from greg.routing import founder_reconciled
 
 LEVELS = ("SHADOW", "RECOMMENDER", "SUPERVISED_CANARY", "BOUNDED_AUTONOMY", "MANAGE_BY_EXCEPTION")
@@ -96,12 +97,14 @@ def failures(journal) -> list[dict]:
         mine[0].append(pos.get(e.event_id, -1))
         mine[1].append(e)
     out = []
-    for e in journal.replay("routing.outcome"):
+    # Each judged run once, by its current record, at the place it was first judged (a revision corrects the
+    # outcome; it does not move when the run was found ineffective).
+    for first, e in routing.outcome_chains(journal):
         p = e.payload
         run = by_receipt.get(p.get("receipt"))
         if p.get("verdict") == "ineffective" and run is not None \
                 and (run.payload["mission_id"], run.payload["action_id"]) == (p.get("mission_id"), p.get("action_id")):
-            out.append({"kind": "ineffective", "run": run, "evidence": e.event_id, "at": pos.get(e.event_id, -1),
+            out.append({"kind": "ineffective", "run": run, "evidence": e.event_id, "at": pos.get(first.event_id, -1),
                         "why": f"it executed and the check it advances still failed ({str(p.get('reason'))[:160]})"})
     out += _reconciled_ineffective(journal, pos, runs, own)
     for appraisal, (mid, verdict, start, closure, at) in _closure_windows(journal, pos).items():

@@ -162,8 +162,21 @@ def compare(rows, a, b, tol) -> dict:
             "p_better": round(sign_test(wins, losses), 6), "p_worse": round(sign_test(losses, wins), 6)}
 
 
+def decision_inputs(item) -> dict:
+    """Every parameter of ``item`` that ``decide`` reads besides the rows, recorded beside them in results.json so a
+    recorded status is re-derived from the record alone (``recompute_entry``)."""
+    return {"tolerance": item.tolerance, "standalone_decision": bool(item.genome.standalone_decision),
+            "competitor_deployable": bool(getattr(item, "competitor_deployable", True)),
+            "subregioned": bool(item.subregion)}
+
+
 def decide(item, rows) -> tuple[str, dict]:
-    tol = item.tolerance
+    return decide_rows(rows, decision_inputs(item))
+
+
+def decide_rows(rows, inputs: dict) -> tuple[str, dict]:
+    """The admission rule (``RULE``) on held-out ``rows`` and the genome's ``decision_inputs``."""
+    tol = inputs["tolerance"]
     stats = {}
     for arm in ("candidate", "baseline", "competitor"):
         cats = [r["arms"][arm]["category"] for r in rows]
@@ -175,13 +188,13 @@ def decide(item, rows) -> tuple[str, dict]:
     lat_c, lat_b, lat_k = c["median_seconds"], b["median_seconds"], k["median_seconds"]
     cheaper_than_baseline = vb["wins"] == vb["losses"] == 0 and lat_c * COST_RATIO <= lat_b
     beats_baseline = vb["p_better"] < ALPHA or cheaper_than_baseline
-    if not item.genome.standalone_decision:
+    if not inputs["standalone_decision"]:
         status = "COMPOSITION_ONLY"
     elif c["wrong"] > b["wrong"] or vb["p_worse"] < ALPHA:
         status = "REJECTED"
     elif not beats_baseline:
         status = "EXPERIMENTAL"
-    elif not getattr(item, "competitor_deployable", True):
+    elif not inputs["competitor_deployable"]:
         status = "DEFAULT_FOR_GEOMETRY"          # the best deployable method here; the oracle gap is reported
     elif vk["p_worse"] < ALPHA:
         status = "NICHE_CAPABILITY" if vk["wins"] > 0 else "SUPERSEDED"
@@ -194,13 +207,13 @@ def decide(item, rows) -> tuple[str, dict]:
     else:
         status = "NICHE_CAPABILITY"
     subregions = {}
-    if item.subregion:
+    if inputs["subregioned"]:
         for name in sorted({r["subregion"] for r in rows}):
             sub = [r for r in rows if r["subregion"] == name]
             subregions[name] = {"n": len(sub), "vs_baseline": compare(sub, "candidate", "baseline", tol),
                                 "vs_competitor": compare(sub, "candidate", "competitor", tol)}
     detail = {"arms": stats, "vs_baseline": vb, "vs_competitor": vk, "subregions": subregions}
-    if not getattr(item, "competitor_deployable", True):
+    if not inputs["competitor_deployable"]:
         detail["competitor_role"] = "reference upper bound (not deployable): gap reported, never superseding"
     return status, detail
 
@@ -369,12 +382,69 @@ def report_header(target: Path, frozen: dict) -> dict:
 
 
 def genome_entry(item, rows, status: str, detail: dict, canonical: dict) -> dict:
-    """One genome's entry in results.json: the decision and its detail (``decide``), the per-arm CPU diagnostics
-    (never an input to the decision), the canonical-path smoke and every held-out row."""
+    """One genome's entry in results.json: the decision and its detail (``decide``), the inputs the rule read
+    besides the rows (``decision_inputs``), the per-arm CPU diagnostics (never an input to the decision), the
+    canonical-path smoke and every held-out row. ``recompute_entry`` re-derives the status from this entry alone."""
     return {"intelligence_id": item.genome.intelligence_id, "layer": item.genome.layer,
             "version": item.genome.version, "baseline": item.genome.baseline, "competitor": item.genome.competitor,
-            "status": status, **detail, "diagnostics": diagnostics(rows), "canonical_path": canonical,
-            "heldout": rows}
+            "status": status, **detail, "decision_inputs": decision_inputs(item), "diagnostics": diagnostics(rows),
+            "canonical_path": canonical, "heldout": rows}
+
+
+def smoke_gate(status: str, canonical: dict) -> str:
+    """A genome whose canonical-path smoke failed, or was not structurally verified, is never DEFAULT."""
+    if canonical.get("verifier") not in ("STRUCTURALLY_VERIFIED", None) or canonical.get("state") == "SMOKE_FAILED":
+        return {"DEFAULT_FOR_GEOMETRY": "NICHE_CAPABILITY"}.get(status, status)
+    return status
+
+
+# The recorded rule texts and the one branch on which they differ. A run's results.json records the rule it
+# applied; v1 (2026-10-13) predates the clause for a non-deployable (oracle) competitor, so under its rule every
+# competitor could supersede or demote.
+NON_DEPLOYABLE_CLAUSE = "A competitor declared non-deployable"
+
+
+def recompute_entry(entry: dict, rule: str, item=None) -> tuple[str, dict, str]:
+    """Re-derive one results.json genome entry: ``decide_rows`` on its retained ``heldout`` rows, then
+    ``smoke_gate`` on its recorded canonical-path smoke, under the run's recorded ``rule``. Inputs come from the
+    entry's own ``decision_inputs`` ("recorded"); an entry written before they were recorded needs the genome's
+    library ``item`` ("library_today": today's parameters, so a parameter changed since the run shows as a
+    mismatch, never as a silent pass). Returns (status, detail, inputs_source)."""
+    if "decision_inputs" in entry:
+        inputs, source = dict(entry["decision_inputs"]), "recorded"
+    elif item is not None:
+        inputs, source = decision_inputs(item), "library_today"
+    else:
+        raise ValueError("entry carries no decision_inputs and no library item was given")
+    if rule != RULE and NON_DEPLOYABLE_CLAUSE not in rule:
+        inputs["competitor_deployable"] = True
+    elif rule != RULE:
+        raise ValueError("unknown admission rule text: recompute only under a rule this harness implements")
+    status, detail = decide_rows(entry["heldout"], inputs)
+    return smoke_gate(status, entry.get("canonical_path") or {}), detail, source
+
+
+RECOMPUTED = ("arms", "vs_baseline", "vs_competitor", "subregions", "competitor_role")
+
+
+def mismatch(entry: dict, status: str, detail: dict) -> list[str]:
+    """The recorded fields of ``entry`` that differ from a recomputation (status and every ``decide`` detail)."""
+    out = [] if entry.get("status") == status else ["status"]
+    return out + [k for k in RECOMPUTED if entry.get(k) != json.loads(json.dumps(detail.get(k)))]
+
+
+def recompute_run(run: Path) -> dict:
+    """Re-derive every genome status of one admission run from its results.json; nothing is written."""
+    report = json.loads((Path(run) / "results.json").read_text())
+    items, genomes, mismatches = library.executables(), {}, []
+    for family, entry in report["genomes"].items():
+        status, detail, source = recompute_entry(entry, report["rule"], items.get(family))
+        genomes[family] = {"status": status, "recorded": entry.get("status"), "inputs_source": source}
+        fields = mismatch(entry, status, detail)
+        if fields:
+            mismatches.append({"family": family, "fields": fields, "recomputed": status,
+                               "recorded": entry.get("status")})
+    return {"run": Path(run).name, "genomes": genomes, "mismatches": mismatches}
 
 
 def close_report(report: dict) -> dict:
@@ -408,6 +478,8 @@ def main(argv=None):
     ap.add_argument("--freeze", metavar="RUN_ID", help="freeze code and protocol for every library family")
     ap.add_argument("--run", metavar="RUN_ID", help="run the frozen held-out admission")
     ap.add_argument("--only", nargs="*", help="restrict --freeze to these families")
+    ap.add_argument("--recompute", metavar="RUN_ID",
+                    help="re-derive every recorded status of a run from its results.json (writes nothing)")
     ap.add_argument("--heldout-start", type=int, default=HELDOUT_SEEDS[0],
                     help="first of 30 fresh held-out seeds, recorded in the freeze (spent ranges are refused)")
     args = ap.parse_args(argv)
@@ -420,6 +492,12 @@ def main(argv=None):
         print(json.dumps({"family": args.dev, "partition": "dev", "status_if_heldout_matched": status,
                           **detail, "diagnostics": diagnostics(rows),
                           "host_load": {"start": start, "end": host_load()}}, indent=1))
+        return
+    if args.recompute:
+        out = recompute_run(EVIDENCE / args.recompute)
+        print(json.dumps(out, indent=1))
+        if out["mismatches"]:
+            raise SystemExit("RECOMPUTE_MISMATCH: a recorded status or detail differs from its re-derivation")
         return
     if args.freeze:
         target = EVIDENCE / args.freeze
@@ -441,7 +519,7 @@ def main(argv=None):
         print(manifest)
         return
     if not args.run:
-        raise SystemExit("--dev, --freeze or --run required")
+        raise SystemExit("--dev, --freeze, --run or --recompute required")
     target = EVIDENCE / args.run
     frozen = json.loads((target / "freeze.json").read_text())
     chosen = frozen["inputs"]["families"]
@@ -459,8 +537,7 @@ def main(argv=None):
             canonical = smoke(family, heldout[0])
         except Exception as exc:       # recorded, never hidden; a failing smoke blocks DEFAULT below
             canonical = {"state": "SMOKE_FAILED", "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
-        if canonical.get("verifier") not in ("STRUCTURALLY_VERIFIED", None) or canonical.get("state") == "SMOKE_FAILED":
-            status = {"DEFAULT_FOR_GEOMETRY": "NICHE_CAPABILITY"}.get(status, status)
+        status = smoke_gate(status, canonical)
         report["genomes"][family] = genome_entry(item, rows, status, detail, canonical)
         print(json.dumps({"family": family, "status": status, "vs_baseline": detail["vs_baseline"],
                           "vs_competitor": detail["vs_competitor"]}), flush=True)

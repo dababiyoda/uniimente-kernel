@@ -374,6 +374,28 @@ def _record_decision(journal: Journal, verdict: str, record: dict) -> dict:
     return record
 
 
+def _record_monitored(journal: Journal, cand: dict, case_id: str, brief_event_id: str, errs: dict, *,
+                      metrics: dict | None = None) -> None:
+    """The paired counterfactual on ONE later task after retention, kept as durable evidence.
+
+    A retained policy keeps being compared with the policy it replaced on every later case (exact replay of
+    receipted inputs for a preference lever, the replaced acquisition's shadow against independent observation
+    for an evidence lever). Before, that per-task comparison was written only when it caused a reversion, so a
+    winning retained change left no record of the gain it produced. Read-only: it decides nothing, changes no
+    policy and no authority; the reversion rule below still reads the same cases."""
+    journal.record("improvement.monitored", {
+        "candidate_id": cand["candidate_id"], "lever": cand["lever"], "case_id": case_id,
+        "brief_event_id": brief_event_id, "errors": errs, **({"metrics": metrics} if metrics else {}),
+        "gain": errs["restored"] - errs["retained"], "read_only": True, "authority_changed": False},
+        key=[cand["candidate_id"], case_id, "monitored"])
+
+
+def monitored(journal: Journal, candidate_id: str | None = None) -> list[dict]:
+    """Every recorded post-retention paired comparison, oldest first (optionally for one candidate)."""
+    return [d for d in _payloads(journal, "improvement.monitored")
+            if candidate_id is None or d["candidate_id"] == candidate_id]
+
+
 def _expire(journal: Journal, now: datetime, written: list):
     for cand in _proposals(journal):
         if cand["candidate_id"] in _decided(journal):
@@ -397,6 +419,9 @@ def _learn_preferences(journal: Journal, ledger, now: datetime, written: list):
         if "retained" in state:
             since = state["retained"]["decided_after_seq"]
             later = [c for c in cases if c["brief_seq"] > since]
+            for case in later:
+                _record_monitored(journal, cand, case["case_id"], case["brief_event_id"],
+                                  {"retained": errors(cand["policy"], case), "restored": errors(cand["replaces"], case)})
             if len(later) >= HELD_OUT_MIN:
                 kept = sum(errors(cand["policy"], c) for c in later)
                 prior = sum(errors(cand["replaces"], c) for c in later)
@@ -470,6 +495,11 @@ def _learn_evidence(journal: Journal, ledger, now: datetime, written: list):
         if "retained" in state:
             since = state["retained"]["decided_after_seq"]
             later = _acquisition_cases(journal, ledger, "replaced:" + cand["candidate_id"], since, set())
+            for case in later:
+                _record_monitored(journal, cand, case["brief_event_id"], case["brief_event_id"],
+                                  {"retained": evidence_score(case["production"]),
+                                   "restored": evidence_score(case["shadow"])},
+                                  metrics={"retained": case["production"], "restored": case["shadow"]})
             if len(later) >= HELD_OUT_MIN:
                 kept = sum(evidence_score(c["production"]) for c in later)
                 prior = sum(evidence_score(c["shadow"]) for c in later)
@@ -572,6 +602,7 @@ def learn(journal: Journal, ledger, now) -> list[dict]:
     _expire(journal, now, written)
     _learn_preferences(journal, ledger, now, written)
     _learn_evidence(journal, ledger, now, written)
+    _learn_strategies(journal, now, written)
     return written
 
 
@@ -694,4 +725,180 @@ def report(journal: Journal, ledger) -> dict:
             "proposed": ids("proposed"), "retained": ids("retained"), "rejected": ids("rejected"),
             "reverted": ids("reverted"), "expired": ids("expired"),
             "claims": _payloads(journal, "improvement.claim_checked"),
+            "monitored": monitored(journal),
             "no_candidate": len(journal.replay("improvement.no_candidate"))}
+
+
+# -- cross-mission strategy learning ----------------------------------------------------------------
+# A founder critique that excludes a strategy changes only that mission (``MissionEngine.exclude_strategy``).
+# Here the same critique becomes a SHADOW candidate for later missions: "try the alternatives before
+# strategies on capability C". It changes nothing until later, distinct missions judge it, and it never
+# removes a strategy, never overrides an exclusion, rule, scope or approval: it only reorders strategies the
+# mission's own selection already admits (``demotion_rank``).
+#
+# Seven epistemic classes are kept apart. The derivation evidence is the founder's critique (a
+# hypothesis about a strategy, class "founder_preference"); the evaluation evidence is later missions'
+# founder-signed outcomes (class "founder_reported_failure" when rejected). A command, binding rule,
+# objective measurement or demonstrated improvement is never inferred from the critique alone.
+STRATEGY_LEVER = "mission.strategy"
+STRATEGY_EPISTEMIC = {"derivation": "founder_preference", "evaluation": "founder_signed_outcomes",
+                      "is_truth": False}
+
+
+def strategy_family(spec: dict) -> str:
+    """The decision context a demotion is judged in: which capabilities the mission's strategies choose
+    between. A demotion retained in one family does not transfer to another without that family's own
+    held-out wins."""
+    caps = sorted({s.get("capability") or "action:" + s["action_id"] for s in spec.get("strategies", [])})
+    return "fam-" + sha256_json(caps)[7:19]
+
+
+def _strategy_history(journal: Journal) -> dict:
+    order = _order(journal)
+    missions = {}
+    for event in journal.replay("mission.registered"):
+        data = event.payload
+        missions.setdefault(data["mission_id"], {"spec": data["spec"], "seq": order[event.event_id],
+                                                 "attempts": [], "labels": {}, "achieved": None})
+    for event in journal.replay("mission.action"):
+        data = event.payload
+        m = missions.get(data.get("mission_id"))
+        if m is None or not data.get("capability"):
+            continue
+        if any(a["action_id"] == data["action_id"] for a in m["attempts"]):
+            continue                                   # one attempt per strategy: the first dispatch's order
+        m["attempts"].append({"action_id": data["action_id"], "capability": data["capability"],
+                              "seq": order[event.event_id]})
+    # Labels are founder-signed critiques of a dispatched strategy (greg/tribunal.py): "reject" or "accept".
+    # The latest one per strategy stands; a mission reaching its checks is not the founder's acceptance.
+    actions = {e.event_id: e.payload for e in journal.replay("mission.action")}
+    for event in journal.replay("critique.recorded"):
+        data = event.payload
+        target = actions.get(data.get("target_event_id"))
+        m = missions.get((target or {}).get("mission_id"))
+        if m is None or data.get("verdict") not in ("reject", "accept"):
+            continue
+        m["labels"][target["action_id"]] = {"rejected": data["verdict"] == "reject", "seq": order[event.event_id],
+                                            "critique_ref": data.get("critique_id")}
+    for event in journal.replay("mission.achieved"):
+        m = missions.get(event.payload.get("mission_id"))
+        if m is not None and m["achieved"] is None:
+            m["achieved"] = order[event.event_id]
+    for m in missions.values():
+        m["family"] = strategy_family(m["spec"])
+    return missions
+
+
+def _label(m: dict, attempt: dict | None):
+    """A founder-signed outcome of one attempted strategy: True rejected, False accepted, None unknown."""
+    label = m["labels"].get(attempt["action_id"]) if attempt is not None else None
+    return None if label is None else label["rejected"]
+
+
+def strategy_cases(journal: Journal, candidate: dict, history: dict | None = None) -> dict[str, list[dict]]:
+    """Held-out cases per family for one candidate: later missions, not derived from, registered after the
+    proposal, whose own selection ran a strategy on the demoted capability first. Baseline error: the
+    founder rejected that first strategy. Candidate error: the founder rejected the first strategy on
+    another capability, or (counted against the candidate) none ran although the mission settled: an
+    unobserved alternative is never credited."""
+    history = history if history is not None else _strategy_history(journal)
+    cap, derived = candidate["policy"]["demote"], set(candidate["derived_from"])
+    out = {}
+    for mid, m in history.items():
+        if mid in derived or m["seq"] <= candidate["_seq"] or not m["attempts"]:
+            continue
+        first = min(m["attempts"], key=lambda a: a["seq"])
+        if first["capability"] != cap:
+            continue                                   # the candidate would change nothing here
+        base = _label(m, first)
+        if base is None:
+            continue
+        alt = min((a for a in m["attempts"] if a["capability"] != cap), key=lambda a: a["seq"], default=None)
+        cand = _label(m, alt)
+        if cand is None and (alt is not None or m["achieved"] is None):
+            continue                                   # the alternative ran and awaits its label, or not settled
+        out.setdefault(m["family"], []).append({
+            "mission_id": mid, "baseline_action": first["action_id"], "baseline_rejected": base,
+            "alternative_action": alt and alt["action_id"],
+            "candidate_rejected": True if cand is None else cand,
+            "alternative_observed": cand is not None})
+    return out
+
+
+def _learn_strategies(journal: Journal, now: datetime, written: list):
+    history = _strategy_history(journal)
+    decided = _decided(journal)
+    proposals = _proposals(journal, STRATEGY_LEVER)
+    # Propose: one open candidate per capability; a new one only when new derivation missions exist.
+    rejected_by_cap = {}
+    for mid, m in history.items():
+        for action_id, label in m["labels"].items():
+            cap = next((a["capability"] for a in m["attempts"] if a["action_id"] == action_id), None)
+            if cap and label["rejected"]:
+                rejected_by_cap.setdefault(cap, set()).add(mid)
+    for cap, missions in sorted(rejected_by_cap.items()):
+        mine = [p for p in proposals if p["policy"]["demote"] == cap]
+        known = set().union(*(set(p["derived_from"]) for p in mine)) if mine else set()
+        if any(p["candidate_id"] not in decided for p in mine) or missions <= known:
+            continue
+        derived = sorted(missions)
+        cid = "strat-" + sha256_json({"demote": cap, "derived_from": derived})[7:23]
+        record = {"candidate_id": cid, "lever": STRATEGY_LEVER, "state": "SHADOW",
+                  "policy": {"demote": cap}, "replaces": {"demote": None}, "derived_from": derived,
+                  "behaviour_changed": f"in later missions, strategies on {cap} run after the admitted alternatives",
+                  "failure_addressed": "founder rejected a strategy on " + cap + " in " + ", ".join(derived),
+                  "evidence": {"derivation": sorted(l["critique_ref"] for mid in derived
+                                                    for l in history[mid]["labels"].values() if l["rejected"]),
+                               "epistemic": STRATEGY_EPISTEMIC},
+                  "scope": "per mission family (the set of capabilities its strategies choose between)",
+                  "evaluation": f">= {HELD_OUT_MIN} later distinct missions per family, not derived from; "
+                                "strictly fewer founder-rejected first strategies; a tie loses; an unobserved "
+                                "alternative counts against the candidate",
+                  "rollback": "founder revert, or the next regression; demotion only reorders, so removal "
+                              "restores the signed order",
+                  "cost": "no extra calls; one reordering per selection",
+                  "at": iso(now)}
+        journal.record("improvement.proposed", record, key=cid)
+        written.append(record)
+    # Evaluate: per family, once, when the family has enough held-out cases.
+    decided = _decided(journal)
+    for cand in _proposals(journal, STRATEGY_LEVER):
+        if cand["candidate_id"] in decided:
+            continue                                   # expired or reverted as a whole
+        for family, cases in sorted(strategy_cases(journal, cand, history).items()):
+            fid = f"{cand['candidate_id']}@{family}"
+            if fid in decided or len(cases) < HELD_OUT_MIN:
+                continue
+            base = sum(c["baseline_rejected"] for c in cases)
+            mine = sum(c["candidate_rejected"] for c in cases)
+            result = verdict(base, mine)
+            written.append(_record_decision(journal, result, {
+                "candidate_id": fid, "parent_id": cand["candidate_id"], "lever": STRATEGY_LEVER,
+                "policy": cand["policy"], "replaces": cand["replaces"], "family": family,
+                "decision": "RETAIN" if result == "retained" else "NO_IMPROVEMENT",
+                "current_errors": base, "candidate_errors": mine, "held_out": cases,
+                "applied": result == "retained", "at": iso(now),
+                "decided_after_seq": len(journal.replay())}))
+
+
+def strategy_demotions(journal: Journal) -> dict[str, set[str]]:
+    """{family: capabilities whose strategies run after the admitted alternatives}: retained, not reverted."""
+    decided = _decided(journal)
+    out = {}
+    for data in _payloads(journal, "improvement.retained"):
+        if data.get("lever") != STRATEGY_LEVER:
+            continue
+        state = {**decided.get(data["candidate_id"], {}), **decided.get(data.get("parent_id", ""), {})}
+        if "reverted" in state:
+            continue
+        cap, family = (data.get("policy") or {}).get("demote"), data.get("family")
+        if isinstance(cap, str) and isinstance(family, str):
+            out.setdefault(family, set()).add(cap)
+    return out
+
+
+def demotion_rank(spec: dict, strategy: dict, demotions: dict[str, set[str]]) -> int:
+    """0 or 1, sorted before every other rank component: 1 only for a strategy whose capability a retained
+    candidate demotes in this mission's family. It reorders; it never removes."""
+    cap = strategy.get("capability") or "action:" + strategy["action_id"]
+    return int(cap in demotions.get(strategy_family(spec), ()))

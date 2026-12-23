@@ -44,14 +44,22 @@ import asyncio, json, sys
 from services.ethics_guard import EthicsGuard
 from services.critic import Critic
 from services.prompt_firewall import PromptFirewall
+import importlib.util
 request = json.loads(sys.stdin.read())
 draft = open(request["draft"], encoding="utf-8").read()
 out = {"draft_chars": len(draft)}
-ethics = EthicsGuard().validate_text(draft)
-critic = Critic().analyze_quality(draft, content_type=request.get("content_type", "reply"))
-out["ethics"] = {"approved": ethics.approved, "reasons": ethics.reasons, "uncertainty": ethics.uncertainty_score}
-out["critic"] = {"blocking_issues": critic.blocking_issues, "quality_score": critic.quality_score}
-out["firewall"] = PromptFirewall().scan(draft)
+correlation = {"greg_mission": request["mission_id"], "greg_grant": request["grant_id"]}
+if importlib.util.find_spec("services.kernel_correlation") is not None:
+    # DALEOBANKS's own interface runs the same three checks and records them (content_verified) in its ledger.
+    from services.kernel_correlation import verify_prepared_content
+    out.update(verify_prepared_content(draft, content_type=request.get("content_type", "reply"),
+                                       metadata={k: v for k, v in correlation.items() if v}))
+else:
+    ethics = EthicsGuard().validate_text(draft)
+    critic = Critic().analyze_quality(draft, content_type=request.get("content_type", "reply"))
+    out["ethics"] = {"approved": ethics.approved, "reasons": ethics.reasons, "uncertainty": ethics.uncertainty_score}
+    out["critic"] = {"blocking_issues": critic.blocking_issues, "quality_score": critic.quality_score}
+    out["firewall"] = PromptFirewall().scan(draft)
 if request["action"] == "publish":
     from services.ledger import DecisionLedger, get_kill_switch
     from services.multiplexer import SocialMultiplexer
@@ -59,8 +67,14 @@ if request["action"] == "publish":
     mux = SocialMultiplexer()
     out["platforms"] = sorted(mux.enabled_platforms())
     ledger = DecisionLedger()
-    before = len(ledger.replay())
-    metadata = {"greg_mission": request["mission_id"], "greg_grant": request["grant_id"]}
+    # The organ's own chained record of who asked: written through DALEOBANKS's ledger API before its gate runs, so
+    # an observer can tie each publish_attempt that follows to the Kernel grant and the exact draft (acceptance E.G5).
+    import hashlib
+    ledger.record("greg_publish_request", {"greg_mission": request["mission_id"], "greg_grant": request["grant_id"],
+                                           "content_sha256": hashlib.sha256(draft.encode()).hexdigest(),
+                                           "chars": len(draft)})
+    start = before = len(ledger.replay()) - 1
+    metadata = dict(correlation)
     if request.get("daleobanks_grant"):
         metadata.update(capability_grant_id=request["daleobanks_grant"], draft_id=request["draft_id"])
     results = asyncio.run(mux.publish(draft, kind="post", metadata=metadata))
@@ -70,8 +84,11 @@ if request["action"] == "publish":
                              "capability_grant_id": (e.get("payload") or {}).get("capability_grant_id")}
                             for e in ledger.replay()[before:] if e.get("event") == "publish_gated"]
     ok = ledger.verify_chain()
+    # Every entry this publish call wrote (the attempt, its refusal or unknown outcome, each result), not a fixed
+    # number of the newest: what the receipt witnesses is exactly what this request caused the organ to record.
     out["ledger"] = {"path": ledger.path, "chain_ok": ok if isinstance(ok, bool) else ok[0],
-                     "tail": [{k: e.get(k) for k in ("seq", "event", "payload", "hash")} for e in ledger.replay()[-6:]]}
+                     "tail": [{k: e.get(k) for k in ("seq", "event", "payload", "hash")}
+                              for e in ledger.replay()[start:]]}
 print(json.dumps(out, default=str))
 '''
 
@@ -136,7 +153,8 @@ def _behind_door(argv: list, request: dict, env: dict, ctx: InvocationContext, *
     try:
         _backend(require_bubblewrap=True)
     except WorkerIsolationError as exc:
-        raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}") from None
+        raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}",
+                              failure_class="transient") from None   # isolation the host lacks is the host's
     identity, hosts = ctx.manifest.capability_id, tuple(ctx.manifest.egress_allowlist or ())
     scoped = Relay({identity: {"allow": [[h, 443] for h in hosts], "external": bool(hosts)}}, ctx.egress.journal,
                    connect=ctx.egress.connect, proxy=ctx.egress.proxy)
@@ -191,11 +209,24 @@ def verify(params: dict, ctx: InvocationContext) -> dict:
 
 
 def publish(params: dict, ctx: InvocationContext) -> dict:
-    """``daleobanks.publish``: one publish request through DALEOBANKS's own gate; truthful outcome."""
+    """``daleobanks.publish``: one publish request through DALEOBANKS's own gate; truthful outcome.
+
+    Narrowing only (acceptance E.G7): GREG asks DALEOBANKS only under a Kernel grant, and reports a post only when
+    that grant exists AND DALEOBANKS says it was armed. A live-looking result from a disarmed DALEOBANKS contradicts
+    the organ's own kill switch: it is kept as ``claimed_live`` evidence, never as ``published``."""
+    if not ctx.grant_id:
+        raise CapabilityError("daleobanks.publish runs only under a Kernel grant for this action; none was given, so "
+                              "DALEOBANKS was not asked")
     result = _run(params, ctx, "publish")
-    posted = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}
+    live = {k: v for k, v in result.get("results", {}).items() if not v["dry_run"]}
+    armed = result.get("kill_switch_armed") is True
+    posted = live if armed else {}
     gated = [g for g in result.get("publish_gated", []) or [] if isinstance(g, dict)]
-    if posted:
+    if live and not armed:
+        status, why = "ORGAN_CONTRADICTION", ("DALEOBANKS reported live platform identifiers while its kill switch "
+                                              "was disarmed; the claim is kept as claimed_live for review and is "
+                                              "not reported as a post")
+    elif posted:
         status, why = "PUBLISHED", "DALEOBANKS reported live platform identifiers"
     elif not result.get("kill_switch_armed"):
         status, why = "BLOCKED_BY_DALEOBANKS", ("DALEOBANKS kill switch is disarmed (LIVE=false): the request "
@@ -211,7 +242,8 @@ def publish(params: dict, ctx: InvocationContext) -> dict:
     else:
         status, why = "BLOCKED_BY_DALEOBANKS", ("armed and no gate recorded a refusal, yet every platform stayed in "
                                                 "dry-run (no platform credentials or client): nothing was posted")
-    return {"status": status, "why": why, "published": posted, "dry_run": result.get("results", {}),
+    return {"status": status, "why": why, "published": posted, "claimed_live": live if live and not armed else {},
+            "dry_run": result.get("results", {}),
             "publish_gated": gated,
             "platforms": result.get("platforms", []), "kill_switch_armed": result.get("kill_switch_armed"),
             "daleobanks_ledger": result.get("ledger"), "checks": {k: result[k] for k in ("ethics", "critic")},
@@ -261,7 +293,9 @@ def publish_status(params: dict, ctx: InvocationContext) -> dict:
         witnessed |= {e["hash"] for e in organ.get("tail") or [] if isinstance(e, dict) and e.get("hash")}
     present = _organ_hashes(ctx)
     last = bound[-1][1]
-    return {"requested": True, "outcome": "PUBLISHED" if last.get("status") == "PUBLISHED" else "BLOCKED_DRY_RUN",
+    outcome = {"PUBLISHED": "PUBLISHED", "ORGAN_CONTRADICTION": "CONTRADICTED"}.get(last.get("status"),
+                                                                                    "BLOCKED_DRY_RUN")
+    return {"requested": True, "outcome": outcome,
             "statuses": [o.get("status") for _, o in bound], "bound_receipts": [h for h, _ in bound],
             "unwitnessed_actions": unwitnessed,
             "organ_consistent": chains_ok and present is not None and witnessed <= present,

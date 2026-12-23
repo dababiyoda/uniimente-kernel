@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 212 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 219 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -25,7 +25,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
-| Elsewhere (`*.md`) | 84 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 85 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -186,15 +186,21 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (63)
+### Deliberation (five lenses, two passes) (69)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
+| [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
+| [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
+| [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
 | [`collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json`](collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json) | 2026-12-15 | A routing outcome is recorded once per execution; a material change supersedes it, wording churn does not |
 | [`collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json`](collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json) | 2026-12-15 | Goal Gravity retention on a GREG body references GREG's one registry, and a later goal's mission executes the retained i |
 | [`collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json`](collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json) | 2026-12-15 | Mission J: a retained capability is executed for a later goal (G5, partly) and learning is proven on a real Body process |
+| [`collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json`](collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json) | 2026-12-15 | Held-out acceptance cases judged by a parent that never runs the worker's code |
+| [`collaboration/deliberation-gap-i-g7-evaluator-sovereignty-20261215.json`](collaboration/deliberation-gap-i-g7-evaluator-sovereignty-20261215.json) | 2026-12-15 | Frozen pytest acceptance judged by a parent that never runs the worker's code |
 | [`collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json`](collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json) | 2026-12-15 | Mission G runs through a real greg run Body, with founder-approved synthetic settlement and #37 standing-exclusion learn |
+| [`collaboration/deliberation-gap-blocked-inventory-20261215.json`](collaboration/deliberation-gap-blocked-inventory-20261215.json) | 2026-12-15 | Each acceptance gap labelled 'cannot be built now' carries a per-gap dependency analysis that acceptance check enforces |
 | [`collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json`](collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json) | 2026-12-15 | Every recorded genome-admission status is re-derived from its retained rows and recorded rule inputs |
 | [`collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json`](collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json) | 2026-12-15 | One whole-machine Mission A harness with three failure injections on one supervised Body |
 | [`collaboration/deliberation-g1-founder-attach-resolves-20261215.json`](collaboration/deliberation-g1-founder-attach-resolves-20261215.json) | 2026-12-15 | A founder attach that clears a deficit records deficit.resolved with the original-mission resume |
@@ -326,10 +332,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/full-machine-verified-checkpoints-20261001.json`](collaboration/full-machine-verified-checkpoints-20261001.json) | 2026-10-01 |  |
 | [`collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json`](collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json) | 2026-09-30 |  |
 
-### Inventory, map and register (7)
+### Inventory, map and register (8)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md`](collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md) | 2026-12-15 | The 23 "blocked" acceptance gaps, one by one (2026-12-15) |
 | [`collaboration/CONTRIBUTOR-PAIN-POINTS-2026-11-05.md`](collaboration/CONTRIBUTOR-PAIN-POINTS-2026-11-05.md) | 2026-11-05 | Contributor pain points — register, 2026-11-05 |
 | [`collaboration/LOOP-15-MAP-2026-10-22.md`](collaboration/LOOP-15-MAP-2026-10-22.md) | 2026-10-22 | The 15-step loop on the joined tree (#196), 2026-10-22 |
 | [`collaboration/goal-gravity-concept-map-2026-10-13.json`](collaboration/goal-gravity-concept-map-2026-10-13.json) | 2026-10-13 |  |
@@ -1044,6 +1051,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md`](../tests/evidence/venture-case-convergence-2026-10-15/memo-randomized.md) | Venture assessment — Does the accessible source corpus justify building a custom proof-to-settlement substrate now? |
 | [`tools/README.md`](../tools/README.md) | tools/ |
 | [`tools/collaboration_protocol/README.md`](../tools/collaboration_protocol/README.md) | tools/collaboration_protocol/ |
+| [`tools/redteam/README.md`](../tools/redteam/README.md) | tools/redteam/ |
 | [`twins/README.md`](../twins/README.md) | twins |
 | [`verifier/README.md`](../verifier/README.md) | Verifier index (append-only) |
 | [`workflows/README.md`](../workflows/README.md) | workflows/ |

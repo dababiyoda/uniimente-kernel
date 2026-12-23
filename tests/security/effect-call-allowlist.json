@@ -1309,6 +1309,17 @@
    ],
    "justification": "the held-test parent (itself run by run_tests inside the appraisal's confinement) starts one child per test item with an isolated interpreter, an empty environment, only its two protocol pipes and stdout/stderr discarded; the child confines itself with Landlock (reads the runtime and the patched view, writes only its scratch, signal- and socket-scoped at ABI >= 6) before anything of the patched tree is importable and exits if it cannot",
    "pin": "82ff1e5b57e95b46ac8eb16632a4ca1de95883095cf007a5d21d295c56b15e4d"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "notify_desktop",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m greg.remote alerts --notify [--watch SECONDS]"
+   ],
+   "justification": "runs only the argv desktop_notifier builds (notify-send or osascript, found on PATH) with the alert's title, detail and action as arguments, no shell, a 15 s timeout and check=False; output is captured and only the return code is read; a person starts it with --notify",
+   "pin": "abb6b9f48a26bd65a0d7a94355c78deef1a634f655a09274396d67b94d56d110"
   }
  ],
  "known_unmediated": [
@@ -1677,6 +1688,22 @@
    "count": 1,
    "searches": "ambient PATH",
    "note": "macOS only: the ioreg found first on the body's (or the person's, for greg doctor) inherited PATH runs unconfined with that process's privileges; its output is reduced to a salted digest"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "desktop_notifier",
+   "program": "notify-send",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the notify-send found first on the PATH of the person running `python -m greg.remote alerts --notify`, unconfined, as that person, with the inherited environment; it is handed the alert text as arguments"
+  },
+  {
+   "module": "greg/remote.py",
+   "qualname": "desktop_notifier",
+   "program": "osascript",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "the osascript found first on the PATH of the person running `python -m greg.remote alerts --notify`, unconfined, as that person, with the inherited environment; it is handed the alert text as arguments"
   }
  ]
 }

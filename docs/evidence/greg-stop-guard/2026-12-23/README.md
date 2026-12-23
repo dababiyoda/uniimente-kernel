@@ -36,7 +36,7 @@ The 8 s cases are the grace period: a healthy Body gets 8 s to record what its w
 ## Tests
 
 - `tests/integration/test_greg_stop_guard.py` and `tests/integration/test_greg_phone_e2e.py`.
-- `scripts/ci/check_stop_guard_mutants.py` removes each safeguard in turn (17 of 17 caught by a failing real-process test); it is wired into Canonical CI.
+- `scripts/ci/check_stop_guard_mutants.py` removes each safeguard in turn (19 safeguards; a rerun after the merge caught 18. The miss was `adopt_orphans`, which the tests had caught only when an orphan appeared between two looks; a test with no race now catches it, checked by hand); it is wired into Canonical CI.
 
 ## Limits
 

@@ -73,6 +73,6 @@ def test_a_new_body_without_a_local_model_has_no_model_cognition(tmp_path, paid_
         body.close()
     assert "order" not in selected
     assert planner.default_transport(EveryKey(), config=selected) is None
-    proposal = planner.propose("invent something no template covers", NS(), transport=None)
+    proposal = planner.propose("invent something no template covers", NS(teachings=None), transport=None)
     assert proposal["status"] == "NO_ROUTE" and "paid route is used only" in proposal["enable_model_route"]
     assert paid_routes_would_work == []

@@ -176,6 +176,25 @@ def machine(tmp_path):
                 pass
 
 
+def test_a_worker_s_detached_child_belongs_to_the_body_once_its_parent_dies(machine):
+    """No race: the Body is frozen before the parent dies, so nothing but the kernel decides who gets the orphan."""
+    machine.guard()
+    body = machine.body()
+    logs = machine.work()
+    worker, orphan = (int(wait_for(log.read_text, "a line").split(None, 1)[0]) for log in logs)
+    os.kill(body.pid, signal.SIGSTOP)
+    os.kill(worker, signal.SIGKILL)
+
+    def ancestors(pid):
+        table, line = stopguard.processes(), []
+        while pid in table:
+            pid = table[pid][0]
+            line.append(pid)
+        return line
+    wait_for(lambda: worker not in ancestors(orphan), "the orphan's new parent", 5)
+    assert body.pid in ancestors(orphan), "the orphan left the Body's tree, where only a lucky look finds it"
+
+
 def test_a_guarded_body_moves_to_another_machine_and_finishes_its_mission_there_once(machine, tmp_path):
     """The computer is lost; the body comes back from its backup elsewhere, under a guard of that machine's own."""
     from foundry.systems import seed

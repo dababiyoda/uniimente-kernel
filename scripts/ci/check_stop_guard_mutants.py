@@ -3,7 +3,7 @@ import os
 
 from mutation_harness import run
 
-G, B, R = "greg/stopguard.py", "greg/body.py", "greg/remote.py"
+G, B, R, V = "greg/stopguard.py", "greg/body.py", "greg/remote.py", "greg/recovery.py"
 MUTANTS = [
     (G, "a STOP is latched before the lease can be renewed", 'latched=True, stop={', 'latched=False, stop={'),
     (G, "whatever outlives the grace period is killed",
@@ -30,7 +30,7 @@ MUTANTS = [
     (B, "the end of a lease ends running work", 'or self.layout.stop_file.exists() or not self._leased()',
      'or self.layout.stop_file.exists()'),
     (G, "only a restored body gets a second guard", 'and not config["stop_guard"].get("restored"):', 'and False:'),
-    ("greg/recovery.py", "a restored body can be given this machine's guard",
+    (V, "a restored body can be given this machine's guard",
      '        config["stop_guard"]["restored"] = seed_address\n', ''),
     (B, "a detached descendant stays the Body's", '            stopguard.adopt_orphans()\n', ''),
 ]

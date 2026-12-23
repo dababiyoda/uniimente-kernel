@@ -1391,11 +1391,26 @@ NETWORK_FLOW = re.compile(rf"^(?:maximum|max|most)\s+(?:flow|units|throughput|ca
                           rf"(?P<s>{NETWORK_NAME})\s+to\s+(?P<t>{NETWORK_NAME})$", re.I)
 
 
+def _one_spelling(names) -> None:
+    """Refuse one site written two ways: ``Store`` and ``store`` would be two places, and the proof about the
+    stated network (no plan exists, the sites cannot be joined) would be about a typing slip."""
+    seen = {}
+    for name in names:
+        if seen.setdefault(name.lower(), name) != name:
+            raise ValueError(f"{seen[name.lower()]!r} and {name!r} differ only in capitals; write one site one way")
+
+
+NETWORK_TREE = re.compile(r"^(?:cheapest|lowest[- ]cost|minimum|shortest)\s+(?:network|links|wiring|cabling|"
+                          r"roads|pipes)\s+(?:connecting|joining|to\s+connect|that\s+connects)\s+(?:all|every|"
+                          r"everything|all\s+(?:the\s+)?(?:sites|places|nodes|stops|towns|buildings))$", re.I)
+
+
 def read_network_words(text: str) -> tuple[str, dict]:
     """The controlled network language, read without a model. Unread sentences stop the plan.
 
     ``A to B: 4.`` is one direction, ``A and B: 4.`` both; a trailing unit word is allowed.
-    One question: ``Shortest route from A to C.`` or ``Maximum flow from A to C.``"""
+    One question: ``Shortest route from A to C.``, ``Maximum flow from A to C.`` or
+    ``Cheapest network connecting all sites.``"""
     sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
     edges, questions, unread = [], [], []
     for sentence in sentences:
@@ -1408,15 +1423,21 @@ def read_network_words(text: str) -> tuple[str, dict]:
             questions.append(("graph.shortest_path", ask["s"], ask["t"]))
         elif ask := NETWORK_FLOW.match(sentence):
             questions.append(("graph.max_flow", ask["s"], ask["t"]))
+        elif NETWORK_TREE.match(sentence):
+            questions.append(("graph.spanning_tree", None, None))
         else:
             unread.append(sentence)
     if unread:
         raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
                          + ". Write links as 'A to B: 4.' or 'A and B: 4.'")
     if len(questions) != 1 or not edges:
-        raise ValueError("state at least one link and exactly one question ('Shortest route from A to C.' or "
-                         "'Maximum flow from A to C.')")
+        raise ValueError("state at least one link and exactly one question ('Shortest route from A to C.', "
+                         "'Maximum flow from A to C.' or 'Cheapest network connecting all sites.')")
     function, source, target = questions[0]
+    if function == "graph.spanning_tree":                 # links have no direction in a network to build
+        _one_spelling(name for e in edges for name in e[:2])
+        return function, {"edges": [e for i, e in enumerate(edges)
+                                    if not (i and edges[i - 1] == [e[1], e[0], e[2]])]}
     if function == "graph.max_flow":
         if any(isinstance(e[2], float) for e in edges):
             raise ValueError("capacities for a maximum flow must be whole numbers")
@@ -1432,7 +1453,8 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
     pins it on a Mechanism Card (version, license, upstream, file digest), qualifies it
     against GREG's own oracle, and asks you to attach it unless this signed mission
     pre-authorizes a read-only attach. Every answer is accepted only on GREG's certificate
-    (shortest distances: feasible potentials; maximum flow: an equal-capacity cut).
+    (shortest distances: feasible potentials; maximum flow: an equal-capacity cut; cheapest
+    network: no link left out is cheaper than one it could replace).
     Read-only: nothing is routed, shipped or written.
     """
     if not text.strip() or len(text) > 4000:
@@ -1440,11 +1462,14 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
     function, params = read_network_words(text)
     digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
     step = {"function": function, "params": params, "target": f"cognition:network-{digest}"}
-    what = "shortest route" if function == "graph.shortest_path" else "maximum flow"
+    what = {"graph.shortest_path": "shortest route", "graph.max_flow": "maximum flow",
+            "graph.spanning_tree": "cheapest connecting network"}[function]
     spec = {
         "mission_id": f"m:network-{digest}",
         "founder_expression": text,
-        "intended_effect": f"the {what} for the stated network, with a certificate GREG checks itself",
+        "intended_effect": f"the {what} for the stated network, with a certificate GREG checks itself"
+                           + (", or the separate parts the stated links cannot join"
+                              if function == "graph.spanning_tree" else ""),
         "priority": 60, "closure": {"kind": "bounded"},
         "success_checks": [{"check_id": "certified-answer", "description": f"a {what} whose optimality GREG's own "
                             "certificate proves, independent of the engine that computed it",
@@ -1460,6 +1485,87 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
 
 
 TEMPLATES["network-in-words"] = network_in_words
+
+
+DELIVER_NAME = r"[A-Za-z][A-Za-z0-9_-]{0,31}"
+DELIVER_SUPPLY = re.compile(rf"^(?P<n>{DELIVER_NAME})\s+(?:sends|supplies|has|ships|makes)\s+(?P<q>\d+)(?:\s+[A-Za-z]+)?$",
+                            re.I)
+DELIVER_DEMAND = re.compile(rf"^(?P<n>{DELIVER_NAME})\s+(?:needs|wants|requires|takes)\s+(?P<q>\d+)(?:\s+[A-Za-z]+)?$",
+                            re.I)
+DELIVER_ARC = re.compile(rf"^(?P<a>{DELIVER_NAME})\s+to\s+(?P<b>{DELIVER_NAME})\s*[:,]?\s*(?:(?P<cap>\d+)"
+                         rf"(?:\s+[A-Za-z]+)?\s+)?at\s+\$?(?P<cost>-?\d+(?:\.\d+)?)(?:\s+(?:each|per\s+\w+))?$", re.I)
+DELIVER_GOAL = re.compile(r"^(?:(?:cheapest|lowest[- ]cost|least[- ]cost)\s+(?:delivery|shipping|plan|way\s+to\s+"
+                          r"(?:deliver|ship))|minimi[sz]e\s+(?:the\s+)?(?:shipping|delivery|transport)\s+cost)$", re.I)
+
+
+def read_delivery_words(text: str) -> dict:
+    """The controlled delivery language, read without a model. Unread sentences stop the plan.
+
+    ``Plant sends 30.`` and ``Store needs 20.`` state supplies and demands (they must balance);
+    ``Plant to Store: 40 at 4.`` is a route carrying at most 40 at 4 per unit (``Plant to Store at 4.``
+    has no limit, unless some route has a negative cost); one goal: ``Cheapest delivery.``"""
+    sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
+    supplies, arcs, goals, unread = {}, [], 0, []
+    for sentence in sentences:
+        if m := DELIVER_SUPPLY.match(sentence):
+            supplies[m["n"]] = supplies.get(m["n"], 0) + int(m["q"])
+        elif m := DELIVER_DEMAND.match(sentence):
+            supplies[m["n"]] = supplies.get(m["n"], 0) - int(m["q"])
+        elif m := DELIVER_ARC.match(sentence):
+            cost = float(m["cost"]) if "." in m["cost"] else int(m["cost"])
+            arcs.append([m["a"], m["b"], int(m["cap"]) if m["cap"] else None, cost])
+        elif DELIVER_GOAL.match(sentence):
+            goals += 1
+        else:
+            unread.append(sentence)
+    if unread:
+        raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
+                         + ". Write 'Plant sends 30.', 'Store needs 20.', 'Plant to Store: 40 at 4.'")
+    if goals != 1 or not arcs or not supplies:
+        raise ValueError("state supplies, demands, at least one route and exactly one goal ('Cheapest delivery.')")
+    _one_spelling([*supplies, *(name for a in arcs for name in a[:2])])
+    if any(a[2] is None for a in arcs) and any(a[3] < 0 for a in arcs):
+        # All supply at once is limit enough only while no loop of routes can pay for itself.
+        raise ValueError("a route that pays you (a negative cost) needs every route's limit stated: "
+                         "'Plant to Store: 40 at 4.'")
+    enough = sum(q for q in supplies.values() if q > 0)
+    return {"arcs": [[a, b, enough if cap is None else cap, cost] for a, b, cap, cost in arcs], "supplies": supplies}
+
+
+def delivery_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = False) -> dict:
+    """Least-cost delivery from supplies to demands, in plain controlled words, from an open-source engine.
+
+    The first such mission opens a CapabilityDeficit: genesis looks for an installed open-source
+    min-cost-flow engine (NetworkX, OR-Tools), pins it on a Mechanism Card, qualifies it against GREG's
+    brute-force oracle and asks you to attach it. A plan counts only if GREG's own certificate holds: no
+    rerouting is cheaper. If no plan can meet every demand, GREG proves it and names the sites whose
+    supply the routes cannot carry out. Read-only: nothing is shipped.
+    """
+    if not text.strip() or len(text) > 8000:
+        raise ValueError("a delivery plan of 1-8000 characters is required")
+    params = read_delivery_words(text)
+    digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
+    step = {"function": "flow.min_cost", "params": params, "target": f"cognition:deliver-{digest}"}
+    spec = {
+        "mission_id": f"m:deliver-{digest}",
+        "founder_expression": text,
+        "intended_effect": "the least-cost way to meet every stated demand from the stated supplies, with a "
+                           "certificate that no rerouting is cheaper, or a proof that no plan meets them",
+        "priority": 60, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": "certified-delivery", "description": "a least-cost delivery plan, or the "
+                            "impossibility of any, proved by GREG's own certificate, independent of the engine",
+                            "sensor": step, "predicate": {"op": "equals", "field": "certified", "value": True}}],
+        "strategies": [{"action_id": "solve", **step, "advances": ["certified-delivery"],
+                        "rationale": "compute with a qualified open-source engine (read-only)"}],
+        "light_cone": {"capabilities": ["acquired.flow.min_cost.*"], "targets": ["cognition:*"],
+                       "max_consequence_class": "read_only", "budget_usd": 0, "horizon": _horizon(horizon_days)},
+    }
+    if auto_attach:
+        spec["auto_attach"] = {"max_consequence_class": "read_only"}
+    return spec
+
+
+TEMPLATES["delivery-in-words"] = delivery_in_words
 
 
 PLAN_NAME = r"[A-Za-z][A-Za-z0-9_]{0,31}"

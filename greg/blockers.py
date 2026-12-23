@@ -186,12 +186,14 @@ def _outage(m, b: dict, request: dict, state: str, held: bool) -> dict:
 def _no_strategy(m, b: dict, request: dict, state: str, held: bool) -> dict:
     why = _text(b.get("why")) or "no strategy the mission may run"
     return {"blocker": f"no admissible strategy: {why}", "why": why,
-            "reconsider_when": f"every tick ({state})",
-            "required_evidence": _none(f"it is re-evaluated at every tick and holds while its cause holds ({why})"),
+            "reconsider_when": f"GREG re-checks at every tick (now: {state}); it lifts once every check's sensor is "
+                               "read-only",
+            "required_evidence": "every check of the mission names a sensor this body registers as read-only: GREG "
+                                 "never observes with a capability that could change what it looks at",
             "required_authority": f"a new founder-signed MISSION (your key) that removes the cause ({why}), "
                                   "superseding this one",
-            "next_move": "GREG re-observes at the next tick and blocks again while the cause holds; revise the "
-                         "mission or abandon it"}
+            "next_move": "sign a revised MISSION whose checks use read-only sensors, or abandon this one; nothing "
+                         "runs for it until then"}
 
 
 TYPES = {"decision": _decision, "reconciliation": _reconciliation, "capability": _capability,

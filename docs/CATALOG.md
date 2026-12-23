@@ -15,10 +15,10 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 260 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 266 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 532 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 544 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
@@ -351,10 +351,16 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/LINEAGE-AUDIT-20260930.json`](collaboration/LINEAGE-AUDIT-20260930.json) | 2026-09-30 |  |
 | [`collaboration/VALIDATION.md`](collaboration/VALIDATION.md) |  | Collaboration rollout validation |
 
-### Requirements and coverage (7)
+### Requirements and coverage (13)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/MIND-COVERAGE-2026-12-23.md`](collaboration/MIND-COVERAGE-2026-12-23.md) | 2026-12-23 | GREG Mind coverage, carried forward to 2026-12-23 |
+| [`collaboration/MIND-COVERAGE-2026-12-23.json`](collaboration/MIND-COVERAGE-2026-12-23.json) | 2026-12-23 |  |
+| [`collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.md`](collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.md) | 2026-12-23 | GREG Mind coverage, second step of 2026-12-23 |
+| [`collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.json`](collaboration/MIND-COVERAGE-2026-12-23-GRAVITY.json) | 2026-12-23 |  |
+| [`collaboration/MIND-COVERAGE-2026-12-18.md`](collaboration/MIND-COVERAGE-2026-12-18.md) | 2026-12-18 | GREG Mind coverage, carried forward to 2026-12-18 |
+| [`collaboration/MIND-COVERAGE-2026-12-18.json`](collaboration/MIND-COVERAGE-2026-12-18.json) | 2026-12-18 |  |
 | [`collaboration/MIND-COVERAGE-2026-12-15.md`](collaboration/MIND-COVERAGE-2026-12-15.md) | 2026-12-15 | GREG Mind coverage, carried forward to 2026-12-15 |
 | [`collaboration/MIND-COVERAGE-2026-12-15.json`](collaboration/MIND-COVERAGE-2026-12-15.json) | 2026-12-15 |  |
 | [`collaboration/MIND-COVERAGE-2026-10-21.md`](collaboration/MIND-COVERAGE-2026-10-21.md) | 2026-10-21 | GREG Mind coverage against the founder's specification, 2026-10-21 |
@@ -540,6 +546,9 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-mind-exercise/2026-12-23-gravity`](evidence/greg-mind-exercise/2026-12-23-gravity/README.md) | 3 | 2026-12-23 | The Mind used on GREG's integration bottleneck, second run of 2026-12-23 |
+| [`evidence/greg-mind-exercise/2026-12-23`](evidence/greg-mind-exercise/2026-12-23/README.md) | 3 | 2026-12-23 | The Mind exercised on GREG's own CI bottleneck, 2026-12-23 |
+| [`evidence/greg-genome-admission/2026-12-18-v11`](evidence/greg-genome-admission/2026-12-18-v11/README.md) | 5 | 2026-12-18 | Genome admission v11: the coverage-gap wave (2026-12-18) |
 | [`evidence/organ-observer-2026-12-15/pass-after.log`](evidence/organ-observer-2026-12-15/pass-after.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-observer-2026-12-15/mutants.log`](evidence/organ-observer-2026-12-15/mutants.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log`](evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log) | 1 | 2026-12-15 |  |
@@ -759,6 +768,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`evidence/oss-metabolism-201-fixes/LICENSE_EXPRESSIONS.md`](evidence/oss-metabolism-201-fixes/LICENSE_EXPRESSIONS.md) | 1 |  | License expression semantics: fixes to #201 (SPDX-1 to SPDX-7) |
 | [`evidence/oss-metabolism-201-fixes/BINARY_LICENSE_POLICY.md`](evidence/oss-metabolism-201-fixes/BINARY_LICENSE_POLICY.md) | 1 |  | Binary license policy: four options measured for founder decision D-LIC-2 |
 | [`evidence/greg-mind-evidence-index.json`](evidence/greg-mind-evidence-index.json) | 1 |  |  |
+| [`evidence/greg-data-exposure-samples.json`](evidence/greg-data-exposure-samples.json) | 1 |  |  |
 | [`evidence/greg-data-exposure-ledger.json`](evidence/greg-data-exposure-ledger.json) | 1 |  |  |
 | [`evidence/acceptance/README.md`](evidence/acceptance/README.md) | 1 |  | Acceptance runs |
 

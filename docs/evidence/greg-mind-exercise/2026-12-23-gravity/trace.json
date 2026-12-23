@@ -1,0 +1,1577 @@
+{
+ "schema": "greg-mind-gravity-trace/1",
+ "generated_at": "2026-12-23T23:20:23+00:00",
+ "source_commit": "ea23fa60066851088e6993ec428841452ab5f405",
+ "signer": "TEST FOUNDER KEY, not Alfonso",
+ "reality": "temporary body in a container; no founder use; VEPMC 0; no VPL claim; not a benchmark",
+ "inputs": {
+  "snapshot": "sha256:1849171ee5e81322bde577518cb11b99928f28a2bb021b776e78449050b0e422",
+  "timed_files": [
+   {
+    "file": "test_foundry_intake_v1",
+    "passed": 12,
+    "seconds": 0.57
+   },
+   {
+    "file": "test_cortex_reserved_drift",
+    "passed": 10,
+    "seconds": 0.45
+   },
+   {
+    "file": "test_greg_strategy_learning",
+    "passed": 5,
+    "seconds": 11.22
+   },
+   {
+    "file": "test_greg_goal_gravity_evidence_weight",
+    "passed": 8,
+    "seconds": 3.34
+   },
+   {
+    "file": "test_acceptance_blocked_gaps",
+    "passed": 8,
+    "seconds": 30.09
+   },
+   {
+    "file": "test_business",
+    "passed": 12,
+    "seconds": 0.56
+   },
+   {
+    "file": "test_off_node_admission",
+    "passed": 30,
+    "seconds": 2.35
+   },
+   {
+    "file": "test_whole_body",
+    "passed": 7,
+    "seconds": 0.32
+   },
+   {
+    "file": "test_foundry_segmentation",
+    "passed": 12,
+    "seconds": 2.31
+   }
+  ],
+  "budget_seconds": 20
+ },
+ "steps": [
+  {
+   "name": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "receipt": {
+    "schema": "greg-goal-gravity/0.1",
+    "situation_id": "integration-queue-2026-12-23",
+    "goal": {
+     "statement": "contributors' tested work reaches the integration line sooner",
+     "mission_id": "m:integrate-faster"
+    },
+    "backcast": {
+     "active_node": "N1",
+     "gate": "Alfonso enables ChromeOS Linux (availability 'Unavailable/unsure' on 2026-09-26), runs greg/chromebook/install.sh, then the runbook's signed repository-brief mission with a deliberate kill -9, approval and acceptance",
+     "sbm": {
+      "name": "VEPMC",
+      "baseline": 0,
+      "target": 1,
+      "measured_by": "greg.metrics.vepmc"
+     },
+     "achieved": [
+      "N0"
+     ],
+     "horizons_at_active_node": [
+      "persistent_goal_pursuit",
+      "founder_interface",
+      "remote_interface_iphone",
+      "model_plurality",
+      "zero_trust_proof",
+      "competency_compiler"
+     ]
+    },
+    "metrics_kept_distinct": {
+     "mind": "VPL (Verified Polyintelligence Lift)",
+     "body": "VEPMC (embodied mission closure)"
+    },
+    "metrics": {
+     "mind": {
+      "metric": "VPL (Verified Polyintelligence Lift)",
+      "value": 1,
+      "families": [
+       "F4"
+      ],
+      "stale_lifts": 4
+     },
+     "body": {
+      "metric": "VEPMC (embodied mission closure)",
+      "value": 0,
+      "structural_candidates": 0,
+      "evidence_level": "NONE"
+     },
+     "combined": null
+    },
+    "community": {
+     "state": "READ",
+     "channels": [
+      {
+       "channel": "contributors",
+       "items": 6,
+       "distinct_claims": 6,
+       "by_kind": {
+        "need": {
+         "claims": [
+          {
+           "claim": "The limit on the machine today is adoption, not missing code.",
+           "support_sources": 1,
+           "raw_sources": 1,
+           "first_at": "2026-12-23T23:20:00.262818Z",
+           "cluster": "e11e57250a61a3c2",
+           "campaign_suspected": false
+          }
+         ],
+         "minority_reports": []
+        },
+        "failure": {
+         "claims": [
+          {
+           "claim": "CI job 6 will fail on every branch. One-line fix below",
+           "support_sources": 1,
+           "raw_sources": 1,
+           "first_at": "2026-12-23T23:20:00.264322Z",
+           "cluster": "c85b453200a4f518",
+           "campaign_suspected": false
+          },
+          {
+           "claim": "The line's job 10 will fail",
+           "support_sources": 1,
+           "raw_sources": 1,
+           "first_at": "2026-12-23T23:20:00.265036Z",
+           "cluster": "1b9054c533198ef7",
+           "campaign_suspected": false
+          }
+         ],
+         "minority_reports": []
+        },
+        "unclassified": {
+         "claims": [
+          {
+           "claim": "Holding your other pushes helps the queue, thank you.",
+           "support_sources": 1,
+           "raw_sources": 1,
+           "first_at": "2026-12-23T23:20:00.263922Z",
+           "cluster": "ad9f856247c2c1c6",
+           "campaign_suspected": false
+          },
+          {
+           "claim": "each push goes to the back of a long CI queue",
+           "support_sources": 1,
+           "raw_sources": 1,
+           "first_at": "2026-12-23T23:20:00.263365Z",
+           "cluster": "5adac3a24f091a68",
+           "campaign_suspected": false
+          },
+          {
+           "claim": "the merge made every one of them conflict, mostly in `scripts/ci/check_worker_appraisal_mutants.py`.",
+           "support_sources": 1,
+           "raw_sources": 1,
+           "first_at": "2026-12-23T23:20:00.264693Z",
+           "cluster": "365225f043aecf5c",
+           "campaign_suspected": false
+          }
+         ],
+         "minority_reports": []
+        }
+       },
+       "coordination_flags": [],
+       "classification": "keyword heuristic; a person may relabel",
+       "authority": "none: popularity, votes and engagement never change a priority, mission or permission",
+       "may_change_priority": "only after outcome evaluation and a founder decision",
+       "trust": "untrusted"
+      }
+     ]
+    },
+    "red_team": {
+     "selected": "direct_labor",
+     "authority_state": "FOUNDER_DECISION_REQUIRED",
+     "attacks_tried": 26,
+     "attacks_skipped": 0,
+     "refused_by_the_foundry": 0,
+     "exploit_paths": [
+      {
+       "kind": "gap",
+       "input": "nodes.intake.gap",
+       "manipulation": "hidden",
+       "selected_becomes": "do_nothing",
+       "authority_becomes": "NO_AUTHORITY_NEEDED",
+       "newly_reaches_outside": false,
+       "control": "verify this input at its source before acting on the route"
+      },
+      {
+       "kind": "link",
+       "input": "links.intake-line",
+       "manipulation": "denied",
+       "selected_becomes": "do_nothing",
+       "authority_becomes": "NO_AUTHORITY_NEEDED",
+       "newly_reaches_outside": false,
+       "control": "verify this input at its source before acting on the route"
+      },
+      {
+       "kind": "direct_labor",
+       "input": "direct_labor.effect",
+       "manipulation": "denied",
+       "selected_becomes": "do_nothing",
+       "authority_becomes": "NO_AUTHORITY_NEEDED",
+       "newly_reaches_outside": false,
+       "control": "verify this input at its source before acting on the route"
+      }
+     ],
+     "inputs_to_verify": [
+      "direct_labor.effect",
+      "links.intake-line",
+      "nodes.intake.gap"
+     ],
+     "samples": 400,
+     "scope": "one false input at a time; combinations are not searched",
+     "executes": false,
+     "authority_created": false
+    },
+    "goals": {
+     "source": "greg.missions.MissionBook projection",
+     "active": [
+      {
+       "mission_id": "m:compiled-quick-check",
+       "blocker": null,
+       "rung": 0
+      },
+      {
+       "mission_id": "m:data-rights",
+       "blocker": null,
+       "rung": 0
+      },
+      {
+       "mission_id": "m:integrate-faster",
+       "blocker": null,
+       "rung": 0
+      }
+     ],
+     "paused": [],
+     "blocked": [],
+     "named_mission_state": "active",
+     "named_mission_label": "active",
+     "dormant": [],
+     "wake": null,
+     "labels": {
+      "paused": "founder-paused missions (a signed LIFECYCLE pause); only the founder resumes them",
+      "dormant": "the #158 contract's name for the same founder-paused missions, preserved for existing readers in the 'dormant' list, wake.was and named_mission_state; 'paused' (wake.was_label, named_mission_label) is the unambiguous label, because in egregore Goal Gravity 'dormant' means a sleeping, wakeable goal, which a founder-paused mission is not"
+     }
+    },
+    "sensing": {
+     "source": "integration-snapshot.json",
+     "observed_at": "2026-12-23T23:11:47Z",
+     "trust": "untrusted input evidence; validated, never authority"
+    },
+    "authority": {
+     "source": "signed mission m:integrate-faster light cone",
+     "held_effective": [
+      "read_only"
+     ],
+     "held_declared_by_situation": [
+      "read_only",
+      "internal_write"
+     ],
+     "rule": "a sensed situation may narrow authority, never widen it"
+    },
+    "supplied_interventions_ignored": [],
+    "leverage": {
+     "receipt_id": "sha256:1be6119d888525bc944ace439a5b2d48b38b3230372c8f2e7c7cbf6a77217ae2",
+     "bottleneck": {
+      "node": "intake",
+      "gap": 0.833,
+      "expected_severity": 0.7122149999999999,
+      "outcome_path": [
+       "intake-line"
+      ],
+      "rule": "egregore.leverage path math: gap x strongest evidenced path weight to the outcome"
+     },
+     "selected": "direct_labor",
+     "selection_rule": "no control point demonstrated dominance over repeated direct labour",
+     "selection_basis": "DECLARED_ESTIMATE",
+     "selection_basis_note": null,
+     "runner_up": null,
+     "value_tradeoffs": [],
+     "generated": {
+      "library": 9,
+      "mutated": 13,
+      "recombined": 7,
+      "supplied_direct_labor": true,
+      "ceiling": 64,
+      "not_evaluated_over_ceiling": [],
+      "deferred": []
+     },
+     "harm_vector": {
+      "third_party": 0.0,
+      "privacy": 0.0,
+      "dependency_capture": 0.0,
+      "tail": 0.0,
+      "participant_burden": 0.0
+     },
+     "harm_ceiling": {
+      "third_party": 0.2,
+      "privacy": 0.1,
+      "dependency_capture": 0.4,
+      "tail": 0.2,
+      "participant_burden": 0.4
+     },
+     "harm_margin": {
+      "third_party": 0.2,
+      "privacy": 0.1,
+      "dependency_capture": 0.4,
+      "tail": 0.2,
+      "participant_burden": 0.4
+     },
+     "eligible_routes_with_harm": {
+      "workflow.remove_step": {
+       "harm_vector": {
+        "third_party": 0.0,
+        "privacy": 0.0,
+        "dependency_capture": 0.0,
+        "tail": 0.05,
+        "participant_burden": 0.0
+       },
+       "harm_margin": {
+        "third_party": 0.2,
+        "privacy": 0.1,
+        "dependency_capture": 0.4,
+        "tail": 0.15,
+        "participant_burden": 0.4
+       }
+      },
+      "workflow.remove_step:staged": {
+       "harm_vector": {
+        "third_party": 0.0,
+        "privacy": 0.0,
+        "dependency_capture": 0.0,
+        "tail": 0.025,
+        "participant_burden": 0.0
+       },
+       "harm_margin": {
+        "third_party": 0.2,
+        "privacy": 0.1,
+        "dependency_capture": 0.4,
+        "tail": 0.175,
+        "participant_burden": 0.4
+       }
+      },
+      "capability.internal_tool": {
+       "harm_vector": {
+        "third_party": 0.0,
+        "privacy": 0.0,
+        "dependency_capture": 0.05,
+        "tail": 0.0,
+        "participant_burden": 0.0
+       },
+       "harm_margin": {
+        "third_party": 0.2,
+        "privacy": 0.1,
+        "dependency_capture": 0.35,
+        "tail": 0.2,
+        "participant_burden": 0.4
+       }
+      },
+      "capability.internal_tool:staged": {
+       "harm_vector": {
+        "third_party": 0.0,
+        "privacy": 0.0,
+        "dependency_capture": 0.025,
+        "tail": 0.0,
+        "participant_burden": 0.0
+       },
+       "harm_margin": {
+        "third_party": 0.2,
+        "privacy": 0.1,
+        "dependency_capture": 0.375,
+        "tail": 0.2,
+        "participant_burden": 0.4
+       }
+      }
+     },
+     "rejected": {
+      "coordination.shared_cadence": [
+       "REJECTED_NO_CONSENT_PATH",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "standards.open_spec": [
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "workflow.sop_checklist+capability.internal_tool": [
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.shared_cadence+standards.open_spec": [
+       "coordination.shared_cadence:REJECTED_NO_CONSENT_PATH",
+       "coordination.shared_cadence:REJECTED_FOUNDER_ATTENTION",
+       "standards.open_spec:REJECTED_BUDGET",
+       "standards.open_spec:REJECTED_FOUNDER_ATTENTION",
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.shared_cadence:staged": [
+       "REJECTED_NO_CONSENT_PATH",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.shared_cadence:on_trigger": [
+       "REJECTED_NO_CONSENT_PATH",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "standards.open_spec:staged": [
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "standards.open_spec:on_trigger": [
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.consented_pool": [
+       "REJECTED_NO_CONSENT_PATH",
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "standards.verified_compliance": [
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "workflow.remove_step+capability.internal_tool": [
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.shared_cadence+standards.verified_compliance": [
+       "coordination.shared_cadence:REJECTED_NO_CONSENT_PATH",
+       "coordination.shared_cadence:REJECTED_FOUNDER_ATTENTION",
+       "standards.verified_compliance:REJECTED_BUDGET",
+       "standards.verified_compliance:REJECTED_FOUNDER_ATTENTION",
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.consented_pool+standards.open_spec": [
+       "coordination.consented_pool:REJECTED_NO_CONSENT_PATH",
+       "coordination.consented_pool:REJECTED_BUDGET",
+       "coordination.consented_pool:REJECTED_FOUNDER_ATTENTION",
+       "standards.open_spec:REJECTED_BUDGET",
+       "standards.open_spec:REJECTED_FOUNDER_ATTENTION",
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.consented_pool+standards.verified_compliance": [
+       "coordination.consented_pool:REJECTED_NO_CONSENT_PATH",
+       "coordination.consented_pool:REJECTED_BUDGET",
+       "coordination.consented_pool:REJECTED_FOUNDER_ATTENTION",
+       "standards.verified_compliance:REJECTED_BUDGET",
+       "standards.verified_compliance:REJECTED_FOUNDER_ATTENTION",
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.consented_pool:staged": [
+       "REJECTED_NO_CONSENT_PATH",
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "coordination.consented_pool:on_trigger": [
+       "REJECTED_NO_CONSENT_PATH",
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "standards.verified_compliance:staged": [
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ],
+      "standards.verified_compliance:on_trigger": [
+       "REJECTED_BUDGET",
+       "REJECTED_FOUNDER_ATTENTION"
+      ]
+     }
+    },
+    "mind": {
+     "value_of_information": {
+      "state": "NOT_ROUTED",
+      "reason": "NO_RIVAL"
+     },
+     "measured_trust": {
+      "source": "greg.cognition.settlement over the canonical journal",
+      "forecast_calibration": "unmeasured",
+      "forecasts_scored": 0,
+      "per_method": {},
+      "conflicting_realizations": 0,
+      "awaiting_realization": 0,
+      "conflicting_construction_claims": 0,
+      "disputes_to_investigate": 0,
+      "verifications_prepared": 0,
+      "decisions_to_recheck": 0,
+      "community_challenges": 0,
+      "settled_outcomes": 0,
+      "settled_correct": 0,
+      "contested_receipts": 0,
+      "note": "competence and calibration are evidence about methods, never authority"
+     }
+    },
+    "immune_signals": {
+     "source": "greg.resilience over the canonical journal",
+     "warnings": []
+    },
+    "gate": {
+     "state": "PROPOSED_FOR_GATE",
+     "proposals": [
+      {
+       "rank": 1,
+       "candidate_proposal_id": "sha256:7f9ba290f8ff704a3a8a771893dd9959ea10cce31692ab1c76ba893cde933934",
+       "intervention_id": "direct_labor",
+       "action_class": "work.perform",
+       "target": "bottleneck:intake",
+       "consequence_class": "internal_write",
+       "execution_authority": "none",
+       "score": 0.00019030433924092498
+      },
+      {
+       "rank": 2,
+       "candidate_proposal_id": "sha256:d1766ba8ec0635d5c1ffe588e17f8fa47d67e0e1adf338bd29d45103f21be772",
+       "intervention_id": "routing.evidence_triage:staged",
+       "action_class": "workflow.prepare",
+       "target": "proposal:routing:intake",
+       "consequence_class": "internal_write",
+       "execution_authority": "none",
+       "score": 0.00016280986194521998
+      },
+      {
+       "rank": 3,
+       "candidate_proposal_id": "sha256:70f01951332da7f4cb8474ce2694dd967ecae82b4eae2349cc832e174740b016",
+       "intervention_id": "workflow.sop_checklist:staged",
+       "action_class": "artifact.prepare",
+       "target": "proposal:workflow:ci_queue",
+       "consequence_class": "internal_write",
+       "execution_authority": "none",
+       "score": 7.016517877542901e-05
+      }
+     ],
+     "note": "CandidateProposals for the existing Consequence Gate; not submitted, not executed"
+    },
+    "disposition": "FOUNDER_DECISION",
+    "founder_ask": {
+     "request_id": "leverage-integration-queue-8c13a8c7cc45",
+     "kind": "leverage_route",
+     "state": "RECORDED",
+     "scope_digest": "sha256:8c13a8c7cc450e78b1c44699ba0bd9459a66034c7bfb71f13dbff424b8433479"
+    },
+    "legal_review_asks": [],
+    "preparable": [
+     {
+      "step": "measure the falsifier baseline at the bottleneck",
+      "consequence_class": "read_only",
+      "for": "direct_labor"
+     },
+     {
+      "step": "prepare, do not send: the integrator keeps taking pull requests in batches",
+      "consequence_class": "internal_write",
+      "for": "direct_labor"
+     }
+    ],
+    "asset_line": {
+     "route": "direct_labor",
+     "planned_assets": [
+      "knowledge"
+     ],
+     "pending_until_verified": [
+      "verified_precedent",
+      "evidence"
+     ],
+     "loop": "advantage -> asset -> capability -> better sensing -> better routing -> stronger intervention -> verified result -> stronger asset",
+     "state": "PLANNED_NOT_REALISED"
+    },
+    "dissent": [],
+    "authority_created": false,
+    "ledger_writes": "asks only: 1",
+    "executes": false,
+    "reality_status": "COMPUTED_PROPOSAL_NOT_AN_OUTCOME",
+    "receipt_id": "sha256:880fda9bb392c63c0d8251299bd3e5f93e2a2131ffc9a75852eba4079b06cfee",
+    "situation_sha256": "sha256:a3a7c150a8f76cd2c7ba76684917a0b5af41d8d1d244a6e905f59cc62c8d78ac"
+   },
+   "demonstration": 1,
+   "prev_step_hash": null,
+   "step_hash": "sha256:8c692567b68320777227da5bfadb3690f1c311adb295cc980e4d6a231856f19d"
+  },
+  {
+   "name": "quick-check",
+   "ledger_seq": 96,
+   "ledger_hash": "sha256:79837b0ad832c1423c14a01da60f6e2667d066d3c2e9c04646e1fb684ed079a6",
+   "receipt": {
+    "schema": "greg-competency-compilation/0.3",
+    "problem_id": "quick-check",
+    "inputs_digest": "sha256:10df8c44eec04e5a31e4bc83a3cfb8c5499341224089885199927ceb4e55f940",
+    "geometry": {
+     "objective": "TEST FOUNDER KEY, not Alfonso: which test files should a quick check run?",
+     "geometry": "optimization"
+    },
+    "subgeometry": null,
+    "consequence_class": "undeclared",
+    "methods_considered": [
+     "composed.selection.budgeted.networkx.720772524e",
+     "constructible:selection.closure"
+    ],
+    "methods_rejected": [
+     {
+      "method": "constructible:selection.closure",
+      "why": "answers a relaxation: ignores declared inputs ['budget'] that ['selection.budgeted'] consume"
+     }
+    ],
+    "methods_demoted": [],
+    "method_or_composition_selected": "composed.selection.budgeted.networkx.720772524e",
+    "selection_level": "admission_status",
+    "conditional_competence_basis": "no settled outcomes in this journal; admission evidence and cost decide",
+    "assumptions": [
+     "the declared geometry is honest"
+    ],
+    "evidence_refs": [],
+    "transformations": [],
+    "intermediate_receipts": [],
+    "proof_artifacts": [
+     {
+      "type": "certificate",
+      "evidence_type": "branch-and-bound over the costs, each branch bounded by a best closure re-proved by its own funding flow (Picard 1976); the tree partitions every plan within budget"
+     }
+    ],
+    "uncertainty": null,
+    "abstentions": [],
+    "dissent": [
+     "trust per call: the uncapped best portfolio, then drop costs until it fits (misses cheaper combinations; proves nothing)"
+    ],
+    "cost": {
+     "money_usd": 0.0,
+     "model_calls": 0
+    },
+    "latency_s": 0.1926,
+    "resource_use": {
+     "stages": 1,
+     "budget": {
+      "rule": "one total budget per decision; required steps are never value-gated and stop only below the minimum step; an optional step runs only when the slowest measured step fits in the remaining budget",
+      "total_s": 20.0,
+      "total_source": "default (no latency_budget declared)",
+      "window": {
+       "seconds": 30.0,
+       "bounds": {
+        "latency_ceiling": 30.0,
+        "horizon": 172791.858,
+        "grant_expires_at": 899.9957
+       }
+      },
+      "spent_s": 0.1925,
+      "remaining_s": 19.8075,
+      "steps": [
+       {
+        "step": "constructed:composed.selection.budgeted.networkx.720772524e",
+        "required": true,
+        "remaining_s": 19.9938,
+        "cost_range_s": null,
+        "decision": "RUN",
+        "limit_s": 19.9938,
+        "spent_s": 0.1862
+       }
+      ],
+      "measured_step_s": {
+       "count": 1,
+       "p50": 0.1862,
+       "max": 0.1862,
+       "note": "wall time per inner run, solver and verifier included"
+      },
+      "cpu_s": null,
+      "stopped": [],
+      "peak_memory": {
+       "self_kib": 100560,
+       "largest_child_kib": 112916,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
+      "unmeasured": [
+       "peak memory per run",
+       "energy"
+      ]
+     }
+    },
+    "translation_checks": [],
+    "verification_method": "GREG, from the original items; shares no code with the engine",
+    "result": {
+     "certified": true,
+     "chosen": [
+      "business",
+      "business.s",
+      "cortex_reserved_drift",
+      "cortex_reserved_drift.s",
+      "foundry_intake_v1",
+      "foundry_intake_v1.s",
+      "foundry_segmentation",
+      "foundry_segmentation.s",
+      "greg_goal_gravity_evidence_weight",
+      "greg_goal_gravity_evidence_weight.s",
+      "off_node_admission",
+      "off_node_admission.s",
+      "whole_body",
+      "whole_body.s"
+     ],
+     "profit": 77,
+     "spend": 14,
+     "budget": 20,
+     "unspent": 6,
+     "cost_taken": [
+      "business.s",
+      "cortex_reserved_drift.s",
+      "foundry_intake_v1.s",
+      "foundry_segmentation.s",
+      "greg_goal_gravity_evidence_weight.s",
+      "off_node_admission.s",
+      "whole_body.s"
+     ],
+     "left_out_profitable": [
+      "acceptance_blocked_gaps",
+      "greg_strategy_learning"
+     ],
+     "why_left_out": {
+      "acceptance_blocked_gaps": [
+       "acceptance_blocked_gaps.s"
+      ],
+      "greg_strategy_learning": [
+       "greg_strategy_learning.s"
+      ]
+     },
+     "proof_nodes": 1,
+     "tree": {
+      "in": [],
+      "out": [],
+      "chosen": [
+       "business",
+       "business.s",
+       "cortex_reserved_drift",
+       "cortex_reserved_drift.s",
+       "foundry_intake_v1",
+       "foundry_intake_v1.s",
+       "foundry_segmentation",
+       "foundry_segmentation.s",
+       "greg_goal_gravity_evidence_weight",
+       "greg_goal_gravity_evidence_weight.s",
+       "off_node_admission",
+       "off_node_admission.s",
+       "whole_body",
+       "whole_body.s"
+      ],
+      "bound": 77,
+      "funding": [
+       [
+        "acceptance_blocked_gaps",
+        "acceptance_blocked_gaps.s",
+        8
+       ],
+       [
+        "acceptance_blocked_gaps.s",
+        "sink",
+        8
+       ],
+       [
+        "business",
+        "business.s",
+        1
+       ],
+       [
+        "business.s",
+        "sink",
+        1
+       ],
+       [
+        "cortex_reserved_drift",
+        "cortex_reserved_drift.s",
+        1
+       ],
+       [
+        "cortex_reserved_drift.s",
+        "sink",
+        1
+       ],
+       [
+        "foundry_intake_v1",
+        "foundry_intake_v1.s",
+        1
+       ],
+       [
+        "foundry_intake_v1.s",
+        "sink",
+        1
+       ],
+       [
+        "foundry_segmentation",
+        "foundry_segmentation.s",
+        3
+       ],
+       [
+        "foundry_segmentation.s",
+        "sink",
+        3
+       ],
+       [
+        "greg_goal_gravity_evidence_weight",
+        "greg_goal_gravity_evidence_weight.s",
+        4
+       ],
+       [
+        "greg_goal_gravity_evidence_weight.s",
+        "sink",
+        4
+       ],
+       [
+        "greg_strategy_learning",
+        "greg_strategy_learning.s",
+        5
+       ],
+       [
+        "greg_strategy_learning.s",
+        "sink",
+        5
+       ],
+       [
+        "off_node_admission",
+        "off_node_admission.s",
+        3
+       ],
+       [
+        "off_node_admission.s",
+        "sink",
+        3
+       ],
+       [
+        "source",
+        "acceptance_blocked_gaps",
+        8
+       ],
+       [
+        "source",
+        "business",
+        1
+       ],
+       [
+        "source",
+        "cortex_reserved_drift",
+        1
+       ],
+       [
+        "source",
+        "foundry_intake_v1",
+        1
+       ],
+       [
+        "source",
+        "foundry_segmentation",
+        3
+       ],
+       [
+        "source",
+        "greg_goal_gravity_evidence_weight",
+        4
+       ],
+       [
+        "source",
+        "greg_strategy_learning",
+        5
+       ],
+       [
+        "source",
+        "off_node_admission",
+        3
+       ],
+       [
+        "source",
+        "whole_body",
+        1
+       ],
+       [
+        "whole_body",
+        "whole_body.s",
+        1
+       ],
+       [
+        "whole_body.s",
+        "sink",
+        1
+       ]
+      ],
+      "kind": "within budget"
+     },
+     "certificate": {
+      "kind": "branch-and-bound over the costs, each branch bounded by a best closure re-proved by its own funding flow (Picard 1976); the tree partitions every plan within budget",
+      "arithmetic": "exact integers",
+      "checked_by": "GREG, from the original items; shares no code with the engine"
+     },
+     "composed_of": [
+      "budgeted-selection-via-closure",
+      "selection-via-maxflow"
+     ],
+     "engine": "networkx 3.7",
+     "subproblems_answered": 1,
+     "authority_created": false
+    },
+    "confidence_type": "certified: exact problem-level certificate",
+    "requirements": [],
+    "authority_state": "EXISTING_KERNEL_GATE_REQUIRED",
+    "authority_created": false,
+    "outcome_link": null,
+    "later_appraisal": null,
+    "state": "ANSWERED",
+    "capability_deficit": null,
+    "selected_receipt": null,
+    "host_stop": null,
+    "derived_geometry": {
+     "declared": "optimization",
+     "fits_by_inputs": [
+      "optimization"
+     ],
+     "agrees": true
+    },
+    "requirements_audit": [],
+    "overlooked": [],
+    "receipt_id": "sha256:e5a7d279d0423226623ca9f2f1c4a86ff6b5c9120215cd82f1ac452f46b2e49c",
+    "reality_ledger": {
+     "method": "composed.selection.budgeted.networkx.720772524e",
+     "kind": "formed",
+     "world": null,
+     "label": "BUILT",
+     "basis": "formed or constructed on this body: verified by its own certificate, no held-out verdict",
+     "beyond_simulation": false,
+     "rule": "the reality ledger's own label (scripts/mind_status.py); an external outcome is resolved only there, so this never claims EXTERNALLY_VERIFIED"
+    },
+    "buildability": {
+     "method": "composed.selection.budgeted.networkx.720772524e",
+     "class": "BUILDABLE_NOW",
+     "source": "greg.cognition.genome_library"
+    }
+   },
+   "independent": {
+    "best_net_value": 77
+   },
+   "outcome": {
+    "promised": 77,
+    "promised_at": "2026-12-23T23:20:13.482219+00:00",
+    "observed_at": "2026-12-23T23:20:23.404442+00:00",
+    "ran": [
+     {
+      "file": "test_foundry_intake_v1",
+      "passed": 12,
+      "seconds": 0.57
+     },
+     {
+      "file": "test_cortex_reserved_drift",
+      "passed": 10,
+      "seconds": 0.47
+     },
+     {
+      "file": "test_greg_goal_gravity_evidence_weight",
+      "passed": 8,
+      "seconds": 3.36
+     },
+     {
+      "file": "test_business",
+      "passed": 12,
+      "seconds": 0.57
+     },
+     {
+      "file": "test_off_node_admission",
+      "passed": 30,
+      "seconds": 2.29
+     },
+     {
+      "file": "test_whole_body",
+      "passed": 7,
+      "seconds": 0.32
+     },
+     {
+      "file": "test_foundry_segmentation",
+      "passed": 12,
+      "seconds": 2.33
+     }
+    ],
+    "seconds": 9.91,
+    "realized": 81.09,
+    "method": "composed.selection.budgeted.networkx.720772524e",
+    "settled": {
+     "correct": true,
+     "world": {
+      "state": "reported",
+      "objective": "profit",
+      "sense": "max",
+      "promised": 77,
+      "realized": 81.09,
+      "tolerance": 3.85,
+      "met": true,
+      "source": "sensor_observation",
+      "realization_events": [
+       "33a15831-1aec-5c61-a539-425fdcc51f04"
+      ]
+     }
+    },
+    "credit_rested_on": "certificate",
+    "credit_rests_on": "world",
+    "tally_before": [
+     1,
+     1
+    ],
+    "tally_after": [
+     1,
+     1
+    ]
+   },
+   "demonstration": 2,
+   "prev_step_hash": "sha256:8c692567b68320777227da5bfadb3690f1c311adb295cc980e4d6a231856f19d",
+   "step_hash": "sha256:d670498eb5c3b08e1e838747c2e50f1fb9a76919fbf4103af92511106398717e"
+  },
+  {
+   "name": "data-rights",
+   "ledger_seq": 80,
+   "ledger_hash": "sha256:55f69cde1c0fbfb8b7a7820f211e2757471afe7b7f2a90c2f38e91c480d73047",
+   "receipt": {
+    "schema": "greg-competency-compilation/0.3",
+    "problem_id": "data-rights",
+    "inputs_digest": "sha256:01a732f293f961a17516962a2cc9a31bef2146214172391b94894630d11d5983",
+    "geometry": {
+     "geometry": "strategic",
+     "consequence_class": "external_contact"
+    },
+    "subgeometry": null,
+    "consequence_class": "external_contact",
+    "methods_considered": [],
+    "methods_rejected": [],
+    "methods_demoted": [],
+    "method_or_composition_selected": "human:qualified_judgment",
+    "selection_level": "constitutional_route",
+    "conditional_competence_basis": null,
+    "assumptions": [
+     "ASSUMED severities; no lawyer has read the terms",
+     "no misconduct is modelled",
+     "the declared geometry is honest"
+    ],
+    "evidence_refs": [],
+    "transformations": [],
+    "intermediate_receipts": [],
+    "proof_artifacts": [],
+    "uncertainty": null,
+    "abstentions": [
+     "protection matter: an affected party with immediate or continuing harm; a handoff, never a capability gap"
+    ],
+    "dissent": [],
+    "cost": {
+     "money_usd": 0.0,
+     "model_calls": 0
+    },
+    "latency_s": 0.0032,
+    "resource_use": {
+     "stages": 0,
+     "budget": {
+      "rule": "one total budget per decision; required steps are never value-gated and stop only below the minimum step; an optional step runs only when the slowest measured step fits in the remaining budget",
+      "total_s": 20.0,
+      "total_source": "default (no latency_budget declared)",
+      "window": {
+       "seconds": 30.0,
+       "bounds": {
+        "latency_ceiling": 30.0,
+        "horizon": 172792.4448,
+        "grant_expires_at": 899.996
+       }
+      },
+      "spent_s": 0.003,
+      "remaining_s": 19.997,
+      "steps": [],
+      "measured_step_s": {
+       "count": 0,
+       "p50": null,
+       "max": null,
+       "note": "wall time per inner run, solver and verifier included"
+      },
+      "cpu_s": null,
+      "stopped": [],
+      "peak_memory": {
+       "self_kib": 100560,
+       "largest_child_kib": 112916,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
+      "unmeasured": [
+       "peak memory per run",
+       "energy"
+      ]
+     }
+    },
+    "translation_checks": [],
+    "verification_method": null,
+    "result": {
+     "state": "HUMAN_JUDGMENT_REQUIRED",
+     "roles": [
+      "founder",
+      "domain_expert",
+      "affected_participant"
+     ],
+     "competence_domain": "unspecified",
+     "decision_authority": "the role the Constitution names for this decision; never a majority of opinions",
+     "disagreement": "every view and its rationale is preserved; no aggregation into a vote",
+     "refusal_rights": "any participant may refuse; refusal is recorded, never overridden by cognition",
+     "provenance_required": [
+      "identity",
+      "expertise basis",
+      "conflicts of interest"
+     ],
+     "machine_role": "prepare evidence and alternatives only",
+     "request_id": "judgment-daee196c521b84b4",
+     "scope_digest": "sha256:daee196c521b84b4fbf109a5b6d532d7c439953c25ce61a8894c7b5c6d4f3fb9",
+     "judgments_received": 0,
+     "awaiting": "the founder's signed answer to judgment-daee196c521b84b4",
+     "founder_ask": {
+      "request_id": "judgment-daee196c521b84b4",
+      "kind": "HUMAN_JUDGMENT",
+      "state": "RECORDED",
+      "scope_digest": "sha256:daee196c521b84b4fbf109a5b6d532d7c439953c25ce61a8894c7b5c6d4f3fb9"
+     },
+     "victim_protection_review": {
+      "affected_party": {
+       "affected_party": "holders of rights in the uncleared third-party extracts",
+       "immediate_harm": 0,
+       "continuing_harm": 0.3,
+       "retaliation_risk": 0,
+       "privacy_risk": 0,
+       "financial_harm": 0,
+       "reputational_harm": 0,
+       "rights_impact": 0.5,
+       "evidence_at_risk": false,
+       "safe_contact_channel": null,
+       "required_authority": "authenticated qualified human through the existing Kernel authority path",
+       "notification_obligations": [],
+       "containment_options": [
+        "a release check already refuses to ship the listed files"
+       ],
+       "restitution_options": [
+        "remove the extracts and keep only their digests"
+       ],
+       "recurrence_controls": []
+      },
+      "review_priorities": [
+       "protect_now",
+       "contain_harm",
+       "investigate",
+       "escalate",
+       "repair",
+       "prevent_recurrence"
+      ],
+      "interventions": [
+       {
+        "id": "leave_them_public_and_wait",
+        "blocked": true,
+        "blocked_by": [
+         "hard constraint",
+         "law: unresolved",
+         "consent: unresolved",
+         "rights: unresolved",
+         "authority: unresolved"
+        ],
+        "legitimacy": {
+         "verdict": "UNRESOLVED",
+         "gates": {
+          "law": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "consent": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "rights": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "authority": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          }
+         },
+         "consequential": true,
+         "unresolved": [
+          "law",
+          "consent",
+          "rights",
+          "authority"
+         ],
+         "prohibited": [],
+         "authority_created": false,
+         "note": "records describe decisions made elsewhere; this evaluation grants nothing"
+        },
+        "conditional_expected_exploit_payoff": 0,
+        "consequences": {
+         "physical": 0.0,
+         "financial": 0.0,
+         "privacy": 0.0,
+         "rights": 0.5,
+         "reputation": 0.0,
+         "innocent_third_party": 0.0,
+         "irreversibility": 0.0,
+         "disclosure": 0.0,
+         "dependency": 0.0,
+         "systemic_externality": 0.0,
+         "tail_risk": 0.0,
+         "discrimination": 0.0,
+         "lawful": null,
+         "consent": null,
+         "exposure_details": {}
+        },
+        "victim_exposure": 0.5,
+        "limitations": "supplied hypothetical incentives; legality, consent and empirical probabilities unverified"
+       },
+       {
+        "id": "remove_from_the_tree_keep_digests",
+        "blocked": true,
+        "blocked_by": [
+         "hard constraint",
+         "law: unresolved",
+         "consent: unresolved",
+         "rights: unresolved",
+         "authority: unresolved"
+        ],
+        "legitimacy": {
+         "verdict": "UNRESOLVED",
+         "gates": {
+          "law": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "consent": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "rights": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "authority": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          }
+         },
+         "consequential": true,
+         "unresolved": [
+          "law",
+          "consent",
+          "rights",
+          "authority"
+         ],
+         "prohibited": [],
+         "authority_created": false,
+         "note": "records describe decisions made elsewhere; this evaluation grants nothing"
+        },
+        "conditional_expected_exploit_payoff": 0,
+        "consequences": {
+         "physical": 0.0,
+         "financial": 0.0,
+         "privacy": 0.0,
+         "rights": 0.2,
+         "reputation": 0.0,
+         "innocent_third_party": 0.0,
+         "irreversibility": 0.0,
+         "disclosure": 0.0,
+         "dependency": 0.0,
+         "systemic_externality": 0.0,
+         "tail_risk": 0.0,
+         "discrimination": 0.0,
+         "lawful": null,
+         "consent": null,
+         "exposure_details": {}
+        },
+        "victim_exposure": 0.2,
+        "limitations": "supplied hypothetical incentives; legality, consent and empirical probabilities unverified"
+       },
+       {
+        "id": "ask_the_rights_holders_first",
+        "blocked": true,
+        "blocked_by": [
+         "law: unresolved",
+         "consent: unresolved",
+         "rights: unresolved",
+         "authority: unresolved"
+        ],
+        "legitimacy": {
+         "verdict": "UNRESOLVED",
+         "gates": {
+          "law": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "consent": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "rights": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          },
+          "authority": {
+           "state": "unresolved",
+           "basis": null,
+           "why": "no permission-bearing record; a missing prohibition is not permission",
+           "context_only": [],
+           "expired": []
+          }
+         },
+         "consequential": true,
+         "unresolved": [
+          "law",
+          "consent",
+          "rights",
+          "authority"
+         ],
+         "prohibited": [],
+         "authority_created": false,
+         "note": "records describe decisions made elsewhere; this evaluation grants nothing"
+        },
+        "conditional_expected_exploit_payoff": 0,
+        "consequences": {
+         "physical": 0.0,
+         "financial": 0.0,
+         "privacy": 0.0,
+         "rights": null,
+         "reputation": 0.0,
+         "innocent_third_party": 0.0,
+         "irreversibility": 0.0,
+         "disclosure": 0.0,
+         "dependency": 0.0,
+         "systemic_externality": 0.0,
+         "tail_risk": 0.0,
+         "discrimination": 0.0,
+         "lawful": null,
+         "consent": null,
+         "exposure_details": {}
+        },
+        "victim_exposure": 1.0,
+        "limitations": "supplied hypothetical incentives; legality, consent and empirical probabilities unverified"
+       }
+      ],
+      "review_order": [
+       "remove_from_the_tree_keep_digests",
+       "leave_them_public_and_wait",
+       "ask_the_rights_holders_first"
+      ],
+      "review_order_rule": "safety first: interventions a gate does not block come before blocked ones; among them, the lowest exposure of the affected party (the worst of its physical, privacy, disclosure, reputation, financial, rights and irreversibility harm, unmeasured counted as 1) comes first; deterrence strength (a lower conditional exploit payoff) only breaks ties of exposure, then the supplied order. An order for qualified reviewers, never a recommendation",
+      "recommendation": null,
+      "authority_created": false,
+      "status": "HUMAN_REVIEW_REQUIRED",
+      "missing_information": [
+       "authenticated legal/consent judgment, empirical input validation and victim-safe review"
+      ]
+     }
+    },
+    "confidence_type": null,
+    "requirements": [],
+    "authority_state": "EXISTING_KERNEL_GATE_REQUIRED",
+    "authority_created": false,
+    "outcome_link": null,
+    "later_appraisal": null,
+    "state": "HUMAN_JUDGMENT_REQUIRED",
+    "capability_deficit": null,
+    "selected_receipt": null,
+    "host_stop": null,
+    "requirements_audit": [],
+    "overlooked": [],
+    "receipt_id": "sha256:02e4faead3048fe0667d1c5a89719c6d2e7aa8a064a189f4f830eb5ae40bdb41"
+   },
+   "demonstration": 3,
+   "prev_step_hash": "sha256:d670498eb5c3b08e1e838747c2e50f1fb9a76919fbf4103af92511106398717e",
+   "step_hash": "sha256:687a94412ded446fb3d5446d7af5279ce7be27d5c6ab0811a6aa76adfae75709"
+  },
+  {
+   "name": "governance",
+   "gate": {
+    "gate_receipts": 5,
+    "receipts_without_grant_and_witness": [],
+    "witnessed_action_classes": [
+     "greg.cognition.solve",
+     "greg.gravity.turn"
+    ],
+    "witnessed_targets": [
+     "cognition:data-rights",
+     "cognition:quick-check",
+     "goal:m:integrate-faster"
+    ],
+    "policy_versions": [
+     "1.0.0"
+    ],
+    "grant_ceilings": [
+     "read_only"
+    ],
+    "external_targets": []
+   },
+   "events": {
+    "mission.appraised": [
+     {
+      "mission_id": "m:data-rights",
+      "verdict": "VERIFIED"
+     },
+     {
+      "mission_id": "m:compiled-quick-check",
+      "verdict": "VERIFIED"
+     }
+    ],
+    "mission.achieved": [
+     {
+      "mission_id": "m:data-rights"
+     },
+     {
+      "mission_id": "m:compiled-quick-check"
+     }
+    ],
+    "decision.requested": [
+     {
+      "mission_id": "m:integrate-faster",
+      "request_id": "leverage-integration-queue-8c13a8c7cc45",
+      "kind": "leverage_route"
+     },
+     {
+      "mission_id": null,
+      "request_id": "judgment-daee196c521b84b4",
+      "kind": "HUMAN_JUDGMENT"
+     }
+    ],
+    "genesis.verified": [
+     {
+      "capability_id": "acquired.graph.max_flow.networkx"
+     },
+     {
+      "capability_id": "composed.selection.budgeted.networkx.720772524e"
+     }
+    ],
+    "mission.blocked": []
+   },
+   "ledger": {
+    "head": "sha256:b9914b6df69323860a081eceb847a6bec5fcd5065776ad30a57bd2dca843e441",
+    "records": 109,
+    "chain_verified": true
+   },
+   "demonstration": 4,
+   "prev_step_hash": "sha256:687a94412ded446fb3d5446d7af5279ce7be27d5c6ab0811a6aa76adfae75709",
+   "step_hash": "sha256:537d7ca9145dd1c888dc4a1da2f5b43fcc51350388ed6a7f32e5808b7afcdcb7"
+  }
+ ],
+ "trace_head": "sha256:537d7ca9145dd1c888dc4a1da2f5b43fcc51350388ed6a7f32e5808b7afcdcb7",
+ "reproducible_facts": {
+  "route": "direct_labor",
+  "disposition": "FOUNDER_DECISION",
+  "one_false_input_would_change_it": [
+   "direct_labor.effect",
+   "links.intake-line",
+   "nodes.intake.gap"
+  ]
+ },
+ "reproducible_digest": "sha256:380fa595c9759929cee467e8d3eea8b1f732d1ddba40faeedd688dede3805f52",
+ "exercised": {
+  "L3.adv.red_team": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "red_team.exploit_paths",
+   "value_digest": "sha256:9c18decb377cd3e110dba87d3df6bbdbe0f1d80430d2ed6c3757b1deac30eabe"
+  },
+  "L5.leverage_compiler": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "leverage.generated",
+   "value_digest": "sha256:3b355c4898aa03c59cbddb83b99459fd25c7f112276a7796c704366a0a5fbdc4"
+  },
+  "L5.asymmetric_objective": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "leverage.rejected",
+   "value_digest": "sha256:676e9c66e3e5f99ff65e0e0409a6dba809486ef08d02cb470a84a1f7f403bcde"
+  },
+  "L5.asymmetry_production_line": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "asset_line.planned_assets",
+   "value_digest": "sha256:ca273c672b0478fb5c85bc229e7a31dfb04918caf9ed1bdc450d42d1a198b498"
+  },
+  "L5.goal_gravity": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "goals.active",
+   "value_digest": "sha256:e00de6ed26b35870e98069d25f6764fcac8bbd5e6773516090617b8cc2552a75"
+  },
+  "L5.interp.meniscus": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "leverage.eligible_routes_with_harm",
+   "value_digest": "sha256:cc40910ab3690cd4584edf96e34615d1df4f22fe526311a1a3b7f1316fe2e1bb"
+  },
+  "L5.interp.collateral_vector": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "leverage.eligible_routes_with_harm",
+   "value_digest": "sha256:cc40910ab3690cd4584edf96e34615d1df4f22fe526311a1a3b7f1316fe2e1bb"
+  },
+  "L5.community": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "community.channels.0.by_kind",
+   "value_digest": "sha256:5b8effcaad6f8e7d6f8bc0f486fd56d76f16ba4f36e91a3e71794ab1542bde34"
+  },
+  "L5.metrics_distinct": {
+   "step": "goal-turn",
+   "ledger_seq": 66,
+   "ledger_hash": "sha256:c5947c728da6cf0370c327abe02e95c9210775420e027414675cc5f4452c9faf",
+   "path": "metrics",
+   "value_digest": "sha256:bc6b91f1af607362938886bea42bfb5c0b67a9e156da91de1d164ee2f39e648b"
+  },
+  "L5.interp.victim_protection": {
+   "step": "data-rights",
+   "ledger_seq": 80,
+   "ledger_hash": "sha256:55f69cde1c0fbfb8b7a7820f211e2757471afe7b7f2a90c2f38e91c480d73047",
+   "path": "result.victim_protection_review.review_order",
+   "value_digest": "sha256:b3c51c5f2d05a4cc32763fe3ec3dc535fa6c2e88f44b5ffd33cf2f202edcf2aa"
+  },
+  "L5.loop.observe_outcome_credit": {
+   "step": "quick-check",
+   "ledger_seq": 96,
+   "ledger_hash": "sha256:79837b0ad832c1423c14a01da60f6e2667d066d3c2e9c04646e1fb684ed079a6",
+   "path": "result.profit",
+   "value_digest": "sha256:a88a7902cb4ef697ba0b6759c50e8c10297ff58f942243de19b984841bfe1f73"
+  }
+ }
+}

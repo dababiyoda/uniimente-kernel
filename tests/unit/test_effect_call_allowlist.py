@@ -175,9 +175,6 @@ TOP_LEVEL = {"version", "purpose", "rule", "seeded_from", "wrappers", "path_look
 FINDINGS = frozenset({
     ("greg/body.py", "Body.appraise", "subprocess.run"),
     ("greg/compute.py", "memory_bytes", "subprocess.run"),
-    ("greg/licensing.py", "system_binary", "subprocess.run"),
-    ("greg/genesis.py", "_binary_license", "greg.licensing.system_binary"),
-    ("greg/licensing.py", "requalify_binary", "greg.licensing.system_binary"),
     ("tools/offline_test.py", "install_filter", "ctypes.util.find_library"),
 })
 # The worker envelope and every namespaced capability run under the file the body finds as ``bwrap``. While a lookup

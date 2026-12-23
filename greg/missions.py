@@ -1072,6 +1072,9 @@ class MissionState:
     # A persistent goal's pull (greg/goal_gravity.py) not yet served while the mission waits on an APPROVAL:
     # only ``observe_now`` sets it, so a mission no goal is bound to never has one.
     pull: str | None = None
+    # A goal's pull that came sooner than its rate limit allows, kept until it may be made (``defer_pull``): its
+    # cause and the time it falls due. The evidence behind it is never dropped.
+    owed_pull: dict | None = None
     # (action_id, attempt) -> worst-case USD of a dispatch whose completion is unknown (UNCERTAIN). It counts
     # against the signed budget until a founder reconciliation settles that one dispatch: executed books it as
     # spent, not executed releases it (except a metered run's, which is booked: its provider may have spent while it
@@ -1545,7 +1548,7 @@ class MissionBook:
         elif kind == "mission.lifecycle":
             m.paused = data["state"] == "PAUSED"
             if m.paused:              # a founder pause ends any goal pull; a later wake pulls afresh
-                m.pull = None
+                m.pull = m.owed_pull = None
             if data["state"] in ("ABANDONED", "SUPERSEDED"):
                 m.status = data["state"]
                 m.ended_command = data.get("command_digest")
@@ -1657,10 +1660,13 @@ class MissionBook:
             m.next_observe_at = data["next_observe_at"]
             if "cause" in data:       # a persistent goal pulled this observation forward (observe_now)
                 m.pull = data["next_observe_at"]
+                m.owed_pull = None    # that observation is later than the evidence an owed pull was for
+        elif kind == "mission.pull_deferred":
+            m.owed_pull = {"cause": data["cause"], "due": data["due"]}
         elif kind == "mission.prepared":
             m.pull = None             # the pull was served while the mission waited on the founder
         elif kind == "mission.pull_released":
-            m.pull = None             # released unserved: no open, unstopped goal binds the mission any more
+            m.pull = m.owed_pull = None   # released unserved: no open, unstopped goal binds the mission any more
         elif kind == "mission.strategy_excluded":
             m.excluded[data["action_id"]] = data["reason"]
         elif kind == "decision.requested":
@@ -2184,18 +2190,32 @@ class MissionEngine:
         an APPROVAL may be pulled, one pull pending at a time: it then re-observes and repairs its
         other checks inside its cone while the decision stays open (``_prepare``); the asked scope
         itself still runs only after a signed approve."""
+        if not self._pullable(mission_id, now):
+            return False
+        self.journal.record("mission.schedule", {"mission_id": mission_id, "next_observe_at": iso(now),
+                                                 "cause": str(cause)[:300]},
+                            key=[mission_id, "observe-now", str(cause)[:300]])
+        self.book.rebuild()
+        return True
+
+    def _pullable(self, mission_id: str, now: datetime) -> bool:
         self.book.rebuild()
         m = self.book.missions.get(mission_id)
         if m is None or m.status in TERMINAL or m.paused:
             return False
         if self._awaiting_approval(m):
-            if m.pull is not None:
-                return False
-        elif not m.next_observe_at or datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")) <= now:
+            return m.pull is None
+        return bool(m.next_observe_at) and datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")) > now
+
+    def defer_pull(self, mission_id: str, now: datetime, *, cause: str, due: datetime) -> bool:
+        """Keep a pull that came too soon after the last one until ``due`` (greg/goal_gravity.py rate-limits pulls).
+        One is owed at a time: the observation it leads to is later than all the evidence that arrived meanwhile.
+        A mission ``observe_now`` would not touch owes none. Timing only, like ``observe_now``."""
+        if not self._pullable(mission_id, now) or self.book.missions[mission_id].owed_pull is not None:
             return False
-        self.journal.record("mission.schedule", {"mission_id": mission_id, "next_observe_at": iso(now),
-                                                 "cause": str(cause)[:300]},
-                            key=[mission_id, "observe-now", str(cause)[:300]])
+        self.journal.record("mission.pull_deferred", {"mission_id": mission_id, "cause": str(cause)[:300],
+                                                      "due": iso(due), "at": iso(now)},
+                            key=[mission_id, "pull-deferred", str(cause)[:300]])
         self.book.rebuild()
         return True
 
@@ -2205,11 +2225,12 @@ class MissionEngine:
         while it waits on an APPROVAL it only waits, as a mission no goal is bound to does."""
         self.book.rebuild()
         m = self.book.missions.get(mission_id)
-        if m is None or m.pull is None:
+        if m is None or (m.pull is None and m.owed_pull is None):
             return False
-        self.journal.record("mission.pull_released", {"mission_id": mission_id, "pull": m.pull,
+        pull = m.pull if m.pull is not None else m.owed_pull["due"]
+        self.journal.record("mission.pull_released", {"mission_id": mission_id, "pull": pull,
                                                       "why": str(why)[:300], "at": iso(now)},
-                            key=[mission_id, "pull-released", m.pull])
+                            key=[mission_id, "pull-released", pull])
         self.book.rebuild()
         return True
 

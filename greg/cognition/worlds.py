@@ -29,6 +29,9 @@ GENOMES = {
     # natural data
     "forecast_quantile": (NATURAL, "M4 Weekly series sampled from a finite pool of recorded data, scored on their "
                                    "real continuations"),
+    "forecast_seasonal_quantile": (NATURAL, "(M4 Weekly admission series, origin) pairs inside the training splits, "
+                                            "sampled from a finite pool of recorded data, scored on their real "
+                                            "continuations"),
     # simulated worlds: truth is a hidden state, parameter or outcome of a seeded generator
     "basal_bandit": (SIMULATED, "seeded Bernoulli reward processes; truth is the generator's hidden arm means"),
     "mdl_model_select": (SIMULATED, "seeded noisy polynomial data; truth is the generator's hidden degree and a "

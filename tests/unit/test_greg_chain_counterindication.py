@@ -114,3 +114,47 @@ def test_the_limit_is_where_repeating_the_last_cycle_beats_the_forecaster_on_m4_
         (flagged if strength >= SEASONAL_LIMIT else other).append(err(point) > err(repeat))
     assert (len(flagged), sum(flagged)) == (16, 12)
     assert (len(other), sum(other)) == (225, 51)
+
+
+# ---------------------------------------------------------------- the seasonal genome answers what the screen refused
+def half_year(n=180, seed=4):
+    """A 26-step cycle on a slow trend with noise: a measured period (18-52) for the admitted seasonal genome."""
+    rnd = random.Random(seed)
+    return [round(200 + 0.2 * t + 40 * math.sin(2 * math.pi * t / 26) + rnd.gauss(0, 2), 2) for t in range(n)]
+
+
+def test_a_measured_seasonal_history_names_the_withheld_seasonal_genome():
+    r = allocate(half_year())                     # the seasonal family is registered but not attached
+    assert r["state"] == "STAGE_ABSTAINED" and r["answer"] is None
+    assert "CAPABILITY_DEFICIT" in r["reason"] and "cognition.forecast_seasonal_quantile" in r["reason"]
+    screen, = r["screens"]
+    # noise lifts the multiple 52 a hair above 26; routing reads the fundamental, and the genome gets the period its own
+    # admitted rule detects, exactly as it was admitted
+    assert screen["period"] in (26, 52) and screen["fundamental_period"] == 26
+    assert screen["routed_to"] == "forecast_seasonal_distribution"
+    assert r["stages"][0]["abstention_state"] == "CAPABILITY_DEFICIT"
+
+
+def test_once_attached_the_seasonal_genome_answers_both_recipes():
+    history = half_year()
+    registry = attached(*R2.EVAL_ATTACH, "cognition.forecast_seasonal_quantile")
+    r = reason({"problem_id": "supply:order", "chain": {"recipe": "forecast_then_allocate", "payload": {
+        "demand_histories": [{"name": "degreaser", "history": history, "over_cost": 4, "under_cost": 30}],
+        "newsvendor": {"capacity": 400, "weeks": 2, "scenarios": 5}}}}, registry=registry)
+    assert r["state"] == "ANSWERED", r.get("reason")
+    assert r["stages"][0]["method"] == "cognition.forecast_seasonal_quantile"
+    assert r["stages"][0]["verifier"] == "STRUCTURALLY_VERIFIED"
+    s = reason({"problem_id": "desk:staff", "chain": {"recipe": "forecast_then_staff", "payload": {
+        "arrival_histories": [{"block": "09:00", "history": history}], "staffing": dict(STAFFING)}}},
+        registry=attached("cognition.forecast_quantile", "cognition.queue_erlang", "cognition.forecast_seasonal_quantile"))
+    assert s["state"] == "ANSWERED" and s["stages"][0]["method"] == "cognition.forecast_seasonal_quantile"
+
+
+def test_a_short_cycle_misread_as_its_multiple_is_still_refused():
+    from greg.cognition.composition import fundamental_period, seasonality
+    rounded = [round(v * 2) for v in WEEKLY]      # whole counts: rounding lifts 21 a hair above 7
+    assert seasonality(rounded)[0] == 21
+    assert fundamental_period(rounded, *seasonality(rounded)) == 7
+    r = staff(rounded)
+    assert r["state"] == "STAGE_ABSTAINED" and "(period 7," in r["reason"] and "measured periods 18-52" in r["reason"]
+    assert not r["stages"]

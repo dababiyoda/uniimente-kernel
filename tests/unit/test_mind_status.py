@@ -40,7 +40,7 @@ SIMULATED_WORLDS = {"basal_bandit", "basal_breaker", "basal_kalman", "basal_pid"
                     "basal_bayes_filter", "causal_backdoor", "collective_market", "mech_vcg", "collective_flock",
                     "control_mpc", "develop_repair", "pid_simopt", "collective_quorum", "collective_immune",
                     "bayes_interval", "bootstrap_ci"}
-NATURAL = {"forecast_quantile"}                     # recorded M4 series and their real continuations
+NATURAL = {"forecast_quantile", "forecast_seasonal_quantile"}   # recorded M4 series and their real continuations
 MATHEMATICAL = {"flow_maxflow", "queue_erlang", "verify_modelcheck", "synth_cegis", "mc_importance", "game_minimax",
                 "dp_knapsack", "collective_aco", "info_experiment", "search_astar"}
 # Organ payload parts the cortex route policy sends to each organ (cortex/routing.py::_route_parts).

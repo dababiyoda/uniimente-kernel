@@ -117,8 +117,6 @@ ORGAN = {
                 entry["hash"] = hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
                 with open(self.path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(entry) + "\\n")
-            def record(self, event, payload=None):
-                return self.append(event, payload or {})
             def verify_chain(self):
                 prev = "0" * 64
                 for e in self.replay():

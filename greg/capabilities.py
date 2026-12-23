@@ -199,12 +199,29 @@ INTERPRETER = os.path.abspath(sys.executable)
 
 # -- secret broker ------------------------------------------------------------------
 
+MAC_KEYCHAIN = "/usr/bin/security"
+LINUX_KEYRING = "/usr/bin/secret-tool"     # libsecret's client of the freedesktop Secret Service (GNOME Keyring, KWallet)
+HOST_STORE_SECONDS = 10                    # a locked store asks its owner to unlock it; nobody answers a service
+
+
+def host_store_lookup(service: str, name: str) -> list[str] | None:
+    """The read-only lookup of one credential in this host's own credential store, or None where it has none."""
+    if sys.platform == "darwin":
+        return [MAC_KEYCHAIN, "find-generic-password", "-s", service, "-a", name, "-w"] \
+            if Path(MAC_KEYCHAIN).exists() else None
+    return [LINUX_KEYRING, "lookup", "service", service, "account", name] if Path(LINUX_KEYRING).exists() else None
+
+
 class SecretBroker:
     """Resolves named credential handles at call time only.
 
-    Backends: a mode-0600 JSON file inside the body (development) and, on macOS,
-    the login Keychain via /usr/bin/security (read-only lookup; Alfonso adds
-    items himself). A worker never receives the vault, only a handle it declared.
+    Backends: a mode-0600 JSON file inside the body (development), then the host's own store: on macOS the login
+    Keychain (``security``), on Linux the desktop session's Secret Service (``secret-tool``). The body only looks up
+    there; Alfonso adds and removes the items, on Linux with
+    ``secret-tool store --label=GREG service uniimente.greg account <handle>``, which asks for the value. The file
+    wins where both hold a handle, and ``greg secret list`` names the file's handles only. A store that is missing,
+    locked, silent or has no such item is the credential being unavailable. A worker never receives the vault, only
+    a handle it declared.
     """
 
     def __init__(self, path: Path, *, keychain_service: str = "uniimente.greg"):
@@ -244,11 +261,14 @@ class SecretBroker:
         data = self._file()
         if name in data:
             return data[name]
-        if sys.platform == "darwin" and Path("/usr/bin/security").exists():
-            proc = subprocess.run(["/usr/bin/security", "find-generic-password", "-s",
-                                   self.keychain_service, "-a", name, "-w"],
-                                  capture_output=True, text=True, timeout=10)
-            if proc.returncode == 0:
+        lookup = host_store_lookup(self.keychain_service, name)
+        if lookup is not None:
+            try:
+                proc = subprocess.run(lookup, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                      timeout=HOST_STORE_SECONDS)
+            except (subprocess.TimeoutExpired, OSError, UnicodeDecodeError):
+                proc = None       # never the exception itself: it can carry what the store had printed
+            if proc is not None and proc.returncode == 0 and proc.stdout.rstrip("\n"):
                 return proc.stdout.rstrip("\n")
         raise CapabilityError(f"credential {name!r} unavailable")
 

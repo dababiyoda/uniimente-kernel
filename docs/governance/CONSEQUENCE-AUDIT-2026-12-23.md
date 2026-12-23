@@ -12,7 +12,7 @@ code reading, not a proof: a path nobody noticed is not listed.
 | WealthMachineIntelligence | none found: the treasury only plans, and approval and no-execution are hard-coded | not applicable | yes | keep its manifest ceiling at `internal_write` |
 | RailScout | nothing: no executable code on `main` (drafts #9 and #13 add some) | not applicable | yes | declare consequences when code lands |
 | PumpStation | a demo server that stores wallet logins; it moves no funds | not applicable | yes | drafts #16 and #23 repair the login |
-| RESEARCH-IN | **three workflows deployed on merge**: Fly.io, Vercel production, `terraform apply` | whoever merged | **no**: a merge was a deployment | draft RESEARCH-IN #24 makes them manual. None has ever run |
+| RESEARCH-IN | **three workflows set to deploy on merge**: Fly.io, Vercel production, `terraform apply` | whoever merged | **no**: a merge was meant to be a deployment | draft RESEARCH-IN #24 makes them manual. None has ever run, and as written each would start and then fail at setup, so the risk was latent |
 | build-your-own-x | nothing: a reading library | not applicable | yes | none |
 
 The Foundry, Venture Cells and Goal Gravity live in the Kernel and propose through the same engine. A model's proposed

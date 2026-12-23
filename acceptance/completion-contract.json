@@ -132,7 +132,8 @@
    "authority": "Records evidence; grants nothing.",
    "missing_dependencies": [],
    "observed_failures": [
-    "Hot paths verify only new history; altered in-memory history can be served for up to 300 s (e2440a6 trade-off, founder decision pending); commit witnesses verify the whole chain"
+    "Hot paths verify only new history; altered in-memory history can be served for up to 300 s (e2440a6 trade-off, founder decision pending); commit witnesses verify the whole chain",
+    "A rewrite that re-hashes every later record is caught only by a witness kept outside the Body (greg/anchor.py verify_witness)"
    ],
    "recovery": "A torn final line is quarantined; history is re-verified on load.",
    "resources": "Incremental verification keeps per-append cost flat.",
@@ -636,15 +637,12 @@
    "authority": "Reads only.",
    "missing_dependencies": [],
    "observed_failures": [
-    "Costs are not shown at the real-process tier: every cost in the traced mission is $0 and the span cost is the same ledger field it is compared with; a nonzero cost through the trace is shown only by the Foundry audit's re-derived system-44 evidence (L1 partial)",
-    "At the real-process tier the Learning link is a tally: the run asserts the verified credit a VERIFIED appraisal gives, but routing.reliability never reads that credit, so it changes nothing that ranks the next mission; that the verdict changes ranking (a REFUTED appraisal lowers reliability) is shown only in-process (L3 partial)"
+    "The traced nine-link mission runs stand-in organs behind the real entry points (L gap G2); it is free, and a nonzero cost is traced on a separate mission charged by a stub provider (D gap G9)"
    ],
    "recovery": "Stateless.",
    "resources": "Offline.",
    "next_work": [
-    "Run the trace with the real organ checkouts (L gap G2)",
-    "Trace a mission with a nonzero signed cost on the real-process run and compare the span cost with the Gate's receipt (L1)",
-    "Show on a real Body process that a REFUTED appraisal of an act lowers the routing that ranks the next mission's strategies (L3)"
+    "Run the trace with the real organ checkouts (L gap G2)"
    ],
    "blocking": []
   }

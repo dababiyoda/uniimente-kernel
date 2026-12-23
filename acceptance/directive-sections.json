@@ -568,11 +568,7 @@
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R8 is partial: the deficit.resolved 'resume: original mission' record is asserted only in-process, not in a real Body process"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S1.A4",
@@ -612,11 +608,11 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "L.L3 is partial at BODY_VERIFIED: in the real-process run the Learning link is a tally (missions.json L.L3)"
+      "reason": "L.L3 is covered on a real process with stand-in organs behind the real entry points; the ask names the organs, and no run traces one mission through the real checkouts (L.G2)"
      }
     },
     {
@@ -669,7 +665,7 @@
       "mission:L.L3"
      ],
      "required_tier": "FOUNDER_ACCEPTED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "FOUNDER_ONLY",
@@ -2290,11 +2286,11 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "L.L3 is partial: at BODY tier the Learning link is a tally (J.G10)"
+      "reason": "L.L3 is covered on a real process with stand-in organs behind the real entry points; the ask names the organs, and no run traces one mission through the real checkouts (L.G2)"
      }
     },
     {
@@ -3034,7 +3030,7 @@
   {
    "n": 36,
    "heading": "ZERO TRUST / CRYPTOGRAPHIC EVIDENCE",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S36.A1",
@@ -3065,16 +3061,11 @@
       "greg/journal.py"
      ],
      "evidence": [
-      "contract:BODY-EVIDENCE",
-      "tests/unit/test_provenance.py"
+      "contract:BODY-EVIDENCE"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-EVIDENCE rests on I.I2, partial: only altered ledger history is refused in a real process"
-     }
+     "tier": "BODY_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S36.A3",
@@ -3125,19 +3116,15 @@
       "mission:L.L1"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "L.L1 is partial: cost tracing is not shown with a nonzero cost at BODY tier"
-     }
+     "tier": "BODY_VERIFIED",
+     "coverage": "covered"
     }
    ]
   },
   {
    "n": 37,
    "heading": "GOVERNED OBSERVABILITY",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S37.A1",
@@ -3148,17 +3135,11 @@
       "greg/cli.py"
      ],
      "evidence": [
-      "mission:L.L1",
-      "tests/unit/test_foundry_systems.py::test_observability_explains_a_real_greg_mission_and_why_a_metric_moved"
+      "mission:L.L1"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "L.L1 is partial at BODY tier (costs)"
-     }
+     "tier": "BODY_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S37.A2",
@@ -3809,12 +3790,8 @@
       "mission:B.B5"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "B.B5 is partial: epistemic-limit fields are not asserted in a real Body process (B.G6)"
-     }
+     "tier": "BODY_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S45.A5",
@@ -5647,7 +5624,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",

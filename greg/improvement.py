@@ -683,7 +683,7 @@ def _close_regressions(journal: Journal, cand: dict, decision: dict, held_out: l
 
 def _reopen_regressions(journal: Journal, cand: dict, now):
     for data in _payloads(journal, "critique.regression_closed"):
-        if data["candidate_id"] == cand["candidate_id"]:
+        if data.get("candidate_id") == cand["candidate_id"]:     # a check's closure (below) names no candidate
             journal.record("critique.regression_reopened", {
                 "regression_id": data["regression_id"], "candidate_id": cand["candidate_id"],
                 "why": "the change that closed it was reverted", "at": iso(now)},
@@ -699,6 +699,165 @@ def attention_close_condition(labels: dict) -> dict:
 def claim_close_condition() -> str:
     return (f"the claimed failure is independently reproduced and a retained acquisition policy missed strictly "
             f"fewer failing checks than the replaced one on {HELD_OUT_MIN} later independently observed briefs")
+
+
+# -- executable regression checks ---------------------------------------------------------------------
+# A founder-signed critique may carry a check in the form a mission's success check has: a read-only sensor and a
+# predicate over what it read. The Body measures it (MissionEngine.measure) and the retained readings alone decide:
+# it closes only on a pass observed AFTER the check was observed failing, and reopens on a later failure.
+
+CHECK_CADENCE_SECONDS = 3600
+CHECK_CADENCE_RANGE = (60, 30 * 24 * 3600)       # a mission's own closure.cadence_seconds range
+CHECK_HORIZON = timedelta(days=90)               # a check that names no horizon is measured this long
+CHECKS_PER_TICK = 8
+CHECK_CLOSE_CONDITION = {"kind": "fail_before_pass_after",
+                         "rule": "its check is observed failing on this body, and a later measurement passes; a later "
+                                 "failure reopens it. A check that has only ever passed does not demonstrate the "
+                                 "criticism and closes nothing"}
+
+
+def validate_check(engine, check, *, issued_at) -> dict:
+    """The check a critique signed, resolved to one attached read-only capability; ImprovementError otherwise.
+
+    Fail closed, before anything is recorded: anything a mission's success check could not say, a capability this
+    body cannot resolve to an attached read-only one, or a target it does not admit is refused here."""
+    from jsonschema import Draft202012Validator
+    from greg.founder import instant
+    from greg.lightcone import ScopeError
+    from greg.missions import MISSION_SCHEMA, exact_read_cone
+    if not isinstance(check, dict) or not {"sensor", "predicate"} <= set(check) \
+            or set(check) - {"sensor", "predicate", "cadence_seconds", "horizon"}:
+        raise ImprovementError("a regression check is {sensor, predicate} with optional cadence_seconds and horizon")
+    form = {"$defs": MISSION_SCHEMA["$defs"], **MISSION_SCHEMA["properties"]["success_checks"]["items"]}
+    problem = next(Draft202012Validator(form).iter_errors(
+        {"check_id": "regression", "description": "", "sensor": check["sensor"], "predicate": check["predicate"]}), None)
+    if problem is not None:
+        raise ImprovementError(f"regression check contract: {problem.message[:300]} at {list(problem.path)}")
+    sensor, predicate = check["sensor"], check["predicate"]
+    if ("capability" in sensor) == ("function" in sensor):
+        raise ImprovementError("a regression check's sensor names exactly one of capability or function")
+    if predicate["op"] not in ("exists", "absent") and "value" not in predicate:
+        raise ImprovementError(f"predicate op {predicate['op']!r} needs a value")
+    if predicate["op"] in ("gte", "lte", "count_gte") and type(predicate["value"]) not in (int, float):
+        raise ImprovementError(f"predicate op {predicate['op']!r} compares numbers: any reading would fail this one, "
+                               "which demonstrates nothing")
+    if _names_binding(sensor.get("params", {})):
+        raise ImprovementError("a regression check reads its own signed params; it binds no action's output")
+    cadence = check.get("cadence_seconds", CHECK_CADENCE_SECONDS)
+    if type(cadence) is not int or not CHECK_CADENCE_RANGE[0] <= cadence <= CHECK_CADENCE_RANGE[1]:
+        raise ImprovementError(f"cadence_seconds must be a whole number in {list(CHECK_CADENCE_RANGE)}")
+    signed_at = instant(issued_at)
+    try:
+        until = instant(check["horizon"]) if "horizon" in check else signed_at + CHECK_HORIZON
+    except ValueError as exc:
+        raise ImprovementError(f"regression check horizon: {exc}") from None
+    if until <= signed_at:
+        raise ImprovementError("a regression check's horizon must be after it was signed")
+    manifest, _, _ = engine._resolve(sensor)
+    if manifest is None:
+        raise ImprovementError(f"no attached capability serves {sensor.get('capability') or sensor.get('function')!r}")
+    if manifest.consequence_class != "read_only":
+        raise ImprovementError(f"{manifest.capability_id} is {manifest.consequence_class}; a regression check only reads")
+    resolved = {"capability": manifest.capability_id, "params": sensor.get("params", {}), "target": sensor["target"]}
+    try:
+        exact_read_cone(resolved, iso(until))
+        refused = engine.office.precheck(manifest, target=resolved["target"], params=resolved["params"])
+    except (ScopeError, ValueError) as exc:
+        raise ImprovementError(f"regression check scope: {exc}") from None
+    if refused is not None and refused[0] == "REFUSED":    # merely unavailable now is an unmeasured reading later
+        raise ImprovementError(refused[1])
+    return {"sensor": resolved, "predicate": predicate, "cadence_seconds": cadence, "horizon": iso(until)}
+
+
+def _names_binding(value) -> bool:
+    if isinstance(value, dict):
+        return "$from_action" in value or any(map(_names_binding, value.values()))
+    return isinstance(value, list) and any(map(_names_binding, value))
+
+
+def regression_checks(journal: Journal) -> dict[str, dict]:
+    """Every critique check and what its retained readings prove, folded in order:
+
+    NOT_MEASURED -> NOT_DEMONSTRATED (it has only passed) | FAILING -> CLOSED (a pass after a failure) -> FAILING ...
+    An UNMEASURED reading moves nothing. ``turns``: the closures and reopenings the readings imply."""
+    out = {}
+    for critique in _payloads(journal, "critique.recorded"):
+        regression = critique.get("regression") or {}
+        if "check" in regression:
+            out[regression["regression_id"]] = {
+                "regression_id": regression["regression_id"], "critique_id": critique["critique_id"],
+                "target_event_id": critique["target_event_id"], "command_digest": critique["command_digest"],
+                "check": regression["check"], "state": "NOT_MEASURED", "readings": 0, "last": None, "turns": []}
+    failed = {}
+    for event in journal.replay("critique.regression_measured"):
+        data = event.payload
+        row = out.get(data["regression_id"])
+        if row is None:
+            continue
+        seen = {"event_id": event.event_id, **{k: data[k] for k in ("reading", "receipt", "at", "detail")}}
+        row["readings"], row["last"] = row["readings"] + 1, seen
+        if data["reading"] == "FAILED":
+            if row["state"] == "CLOSED":
+                row["turns"].append(("reopened", seen, None))
+            if row["state"] != "FAILING":
+                failed[data["regression_id"]] = seen
+            row["state"] = "FAILING"
+        elif data["reading"] == "PASSED" and row["state"] == "FAILING":
+            row["state"] = "CLOSED"
+            row["turns"].append(("closed", seen, failed[data["regression_id"]]))
+        elif data["reading"] == "PASSED" and row["state"] == "NOT_MEASURED":
+            row["state"] = "NOT_DEMONSTRATED"
+    return out
+
+
+def run_regression_checks(journal: Journal, engine, now, due: dict, *, should_stop=None) -> list[dict]:
+    """Measure the checks that are due, oldest first, at most CHECKS_PER_TICK a tick; returns what it recorded.
+
+    ``due`` is the caller's (one process): a new process measures each check once, then at its cadence. A reading is
+    recorded only when it differs from the last one. A closure or reopening is derived from the retained readings, so
+    one a killed body never wrote is written on the next tick."""
+    from greg.founder import instant
+    written, checks = [], regression_checks(journal)
+    for row in checks.values():
+        written += _settle_check(journal, row)
+    ready = []
+    for rid, row in checks.items():
+        at, cadence = due.get(rid), timedelta(seconds=row["check"]["cadence_seconds"])
+        waits = at is not None and now < at <= now + cadence      # a clock set back never parks a check
+        if not waits and now < instant(row["check"]["horizon"]):
+            ready.append((at is not None, at or now, rid))
+    for _, _, rid in sorted(ready)[:CHECKS_PER_TICK]:
+        if should_stop is not None and should_stop():
+            break
+        row, check = checks[rid], checks[rid]["check"]
+        due[rid] = now + timedelta(seconds=check["cadence_seconds"])
+        target = next((e for e in journal.replay() if e.event_id == row["target_event_id"]), None)
+        subject = row["critique_id"]
+        # A check about a mission's work reads that mission's own workspace, as the mission's checks do.
+        reading = engine.measure(check["sensor"], check["predicate"], subject=subject,
+                                 workspace_of=(target.payload.get("mission_id") if target else None) or subject,
+                                 horizon=check["horizon"], command_digest=row["command_digest"], now=now)
+        if row["last"] is not None and row["last"]["reading"] == reading["reading"]:
+            continue
+        written.append(journal.record("critique.regression_measured", {
+            "regression_id": rid, "critique_id": subject, **reading, "sensor": check["sensor"]["capability"],
+            "at": iso(now)}, key=[rid, "reading", row["readings"]]).payload)
+        written += _settle_check(journal, regression_checks(journal)[rid])
+    return written
+
+
+def _settle_check(journal: Journal, row: dict) -> list[dict]:
+    """Write the closures and reopenings a check's readings imply and the ledger does not hold yet."""
+    written = []
+    for kind, reading, failed in row["turns"]:
+        key = [row["regression_id"], reading["event_id"], kind]
+        if journal.retained("critique.regression_" + kind, key) is None:
+            data = {"regression_id": row["regression_id"], "critique_id": row["critique_id"], "at": reading["at"]}
+            data |= ({"close_condition": CHECK_CLOSE_CONDITION, "proof": {"failed_before": failed,
+                      "passed_after": reading}, "authority_changed": False} if kind == "closed" else
+                     {"why": "its check was observed failing again", "observed": reading})
+            written.append(journal.record("critique.regression_" + kind, data, key=key).payload)
+    return written
 
 
 def report(journal: Journal, ledger) -> dict:

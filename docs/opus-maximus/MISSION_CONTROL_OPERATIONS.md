@@ -38,8 +38,20 @@ With it, GREG settles an interruption itself only when it can prove the action c
 greg console --key ~/.greg-founder.pem       # Mission Control; open the private link it prints
 greg status | greg decisions | greg morning  # read-only views
 greg decide <request_id> approve --key ~/.greg-founder.pem
+greg critique <event_id> --verdict reject --evidence-type objective_failure --text "..." \
+     --regression "what must not happen again" --check check.json --key ~/.greg-founder.pem
+greg review <review.digest from greg morning> --key ~/.greg-founder.pem   # the next report starts after this one
 greg vepmc                                   # stays 0 until a closure on this designated body that you accept
 ```
+
+`--check` takes a mission's success-check form, read-only sensors only:
+
+```json
+{"sensor": {"capability": "fs.read", "params": {"path": "/home/me/src/report.txt"}, "target": "fs:report.txt"},
+ "predicate": {"op": "contains", "field": "text", "value": "total:"}, "cadence_seconds": 3600}
+```
+
+The body measures it on that cadence (default one hour, for 90 days unless `horizon` says otherwise). The regression closes only when a pass follows an observed failure, and reopens if it fails again. A check that has only passed stays open, because it does not show the problem you described. A reading that could not be taken counts as neither. A signed review covers exactly the report you read; `greg morning --mark-reviewed` (stopped body only) still works and is recorded as unsigned.
 
 Mission Control answers five questions from retained events only: what is running, what is waiting for you, what it cost, what was proved, and what changed since yesterday. It was rendered at 1920, 1366 and 390 pixels wide in the ten-step proof.
 

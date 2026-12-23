@@ -26,7 +26,8 @@ There is one ledger per body and one mission engine. No organ, worker, model, ph
 | `MISSION` | Register a persistent mission; its body carries the light cone | Founder key |
 | `DECISION` | Answer one pending request, bound to its exact scope digest | Founder or an enrolled device |
 | `LIFECYCLE` | Pause, resume, supersede or abandon one mission | Founder or device |
-| `CRITIQUE` | Morning-tribunal critique of retained evidence | Founder or device |
+| `CRITIQUE` | Morning-tribunal critique of retained evidence; with a `check` (a read-only sensor and predicate) the body measures the regression and closes it only on a pass after an observed failure | Founder or device; a `check` needs the founder key |
+| `TRIBUNAL_REVIEWED` | The founder read the morning report with this `review.digest`; the next report starts after its last event | Founder key |
 | `CAPABILITY_ATTACH` / `CAPABILITY_DETACH` | Attach a verified capability under a ceiling, or detach it | Founder key |
 | `BODY_PAUSE` / `BODY_RESUME` / `BODY_STOP` | Body-wide pause, resume and stop | Founder or device |
 | `BODY_DESIGNATE` | Name this body as the intended first execution body | Founder key |

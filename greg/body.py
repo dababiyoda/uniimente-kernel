@@ -466,6 +466,7 @@ class Body:
         # (greg.background). The ledger, the Gate and the MissionBook are entered by one thread at a time.
         self._turn = threading.Lock()
         self.ledger = None
+        self._regressions_due = {}     # regression id -> when this process measures its check next
 
     # -- open / close ------------------------------------------------------------
     def open(self):
@@ -748,10 +749,13 @@ class Body:
                     **({"compile_receipt": payload["compile_receipt"]} if "compile_receipt" in payload else {}),
                     **({"met": payload["met"]} if "met" in payload else {})}
         if kind == "CRITIQUE":
-            record = tribunal.critique(self.journal, self.engine, body, digest)
+            record = tribunal.critique(self.journal, self.engine, body, digest, signer=principal,
+                                       issued_at=(envelope or {}).get("issued_at"))
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
             return record
+        if kind == "TRIBUNAL_REVIEWED":          # founder key only (DEVICE_KINDS excludes it)
+            return tribunal.reviewed(self.journal, body, digest, now or self.clock())
         if kind in ("CAPABILITY_ATTACH", "CAPABILITY_DETACH"):
             cid = body.get("capability_id")
             if cid not in self.registry.manifests:
@@ -1133,6 +1137,8 @@ class Body:
         from greg.cognition.settlement import reconcile as settle_cognition
         settle_cognition(self.journal)
         improvement.learn(self.journal, self.ledger, now)   # held-out evidence from this tick's briefs
+        improvement.run_regression_checks(self.journal, self.engine, now, self._regressions_due,
+                                          should_stop=self._stop_now)
         sop.propose(self.journal)
         disposition.propose(self.journal, now)    # proposals and asks only; the registry changes by founder command
         transport = (anchor.relay_transport(self.egress, self.layout.workspace / ".anchor")

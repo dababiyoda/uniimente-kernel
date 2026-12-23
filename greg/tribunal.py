@@ -8,11 +8,17 @@ Critique is a founder-signed command. It is appended as new evidence and never
 edits the reviewed record. It becomes, explicitly and traceably:
 
 * a binding strategy exclusion (policy correction the engine enforces), and/or
-* a regression obligation that stays open in every report until closed, and/or
+* a regression obligation that stays open in every report until closed; with a signed ``check`` the
+  Body measures it, and it closes only on a pass observed after a failure (greg/improvement.py), and/or
 * a preference note for future planning.
 
 "Alfonso disliked this" (founder_judgment) and "evidence shows this failed"
 (objective_failure) are different evidence types and are kept distinct.
+
+The cycle closes with a founder-signed TRIBUNAL_REVIEWED naming the report's ``review.digest``: a commitment to the
+retained history the report projected (every record up to its last event), which the running Body re-derives. What
+arrived after that report was made stays in the next one. ``greg morning --mark-reviewed`` still advances the window
+unsigned, from a stopped body, and is recorded as unsigned.
 """
 from __future__ import annotations
 
@@ -26,6 +32,17 @@ VERDICTS = ("reject", "accept", "note")
 
 class CritiqueError(ValueError):
     pass
+
+
+class ReviewError(ValueError):
+    pass
+
+
+def review_digest(journal: Journal, through: str) -> str:
+    """What a review signs: the last event the report projected, by its ledger record hash, which chains over
+    everything retained before it. Two reports over different history never share it."""
+    return sha256_json({"schema": "greg-tribunal-review/1", "through_event": through,
+                        "through_record": journal.event_hash(through)})
 
 
 def _window(journal: Journal):
@@ -72,6 +89,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
             closed.discard(e.payload["regression_id"])
     regressions = [c["regression"] for c in critiques if c.get("regression")
                    and c["regression"]["regression_id"] not in closed]
+    from greg import improvement
+    checks = improvement.regression_checks(journal)
     ok, chain = journal.ledger.verify_chain()
     status = {}
     if engine is not None:
@@ -85,11 +104,18 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     open_requests = asks.open_requests(all_events, counted=book.answers, uncounted=book.unverified, pending=pending)
     from greg import presence
     reviews = [e.payload for e in all_events if e.type == "greg.tribunal.reported"]
-    since = presence._t(reviews[-1]["at"]) if reviews and reviews[-1].get("at") else None
+    # presence is reported from where the last review ended, not from when it was signed: a gap between is unseen
+    ended = (reviews[-1].get("through_at") or reviews[-1].get("at")) if reviews else None
+    since = presence._t(ended) if ended else None
     usage = sop.model_usage(journal)
     report = {
         "reality_status": "RETAINED_EVIDENCE_PROJECTION",
-        "window": {"after_event": previous, "events": len(events)},
+        "window": {"after_event": previous, "events": len(events),
+                   "opened_by": None if not reviews else {"signed": reviews[-1].get("signed", False), "at": reviews[-1]["at"],
+                                                          "command_digest": reviews[-1].get("command_digest")}},
+        "review": None if not events else {
+            "digest": (reviewed := review_digest(journal, events[-1].event_id)), "through_event": events[-1].event_id,
+            "through_at": events[-1].occurred_at, "sign_with": f"greg review {reviewed} --key YOUR_FOUNDER_KEY"},
         # Asked first: a quiet night means nothing unless GREG was actually running.
         "q0_was_i_present": presence.summary(journal, now=now or utcnow(), since=since, heartbeat=heartbeat),
         "q1_goals_worked_on": [{"mission_id": mid, "intended_effect": missions[mid]["intended_effect"],
@@ -121,7 +147,9 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
                        "capabilities_reused": compounding.retained_reuse(journal)["reuses"],
                        "critiques_applied": [c["critique_id"] for c in critiques]},
         "q10_retain": sorted({a["capability"] for a in done if a.get("capability")}),
-        "q11_change": [{"regression_id": r["regression_id"], "description": r["description"]} for r in regressions],
+        "q11_change": [{"regression_id": r["regression_id"], "description": r["description"],
+                        **({"check": _check_view(checks[r["regression_id"]], now or utcnow())} if "check" in r else {})}
+                       for r in regressions],
         "q12_decisions_required": [asks.surface(r) for r in open_requests],
         "q13_tonight": [{"mission_id": mid, **st} for mid, st in status.items()
                         if st["status"] not in ("ACHIEVED", "ABANDONED", "SUPERSEDED")],
@@ -149,7 +177,6 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
                                         "next": where["next"], "pull_forward_seams": where["pull_forward_seams"]}
     report["appraisals"] = [e.payload for e in journal.replay("mission.appraised")]
     report["routing_knowledge"] = routing.routing_knowledge(journal)
-    from greg import improvement
     report["learning"] = improvement.report(journal, journal.ledger)   # kept, rejected, reverted, expired
     from greg import goal_gravity          # persistent goals: what woke, what was asked, what is stopped
     report["goal_gravity"] = goal_gravity.morning_section(journal)
@@ -159,23 +186,60 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     return report
 
 
+def _check_view(row: dict, now) -> dict:
+    from greg.founder import instant
+    last = row["last"]
+    return {"state": row["state"], "demonstrates_the_criticism": row["state"] == "FAILING",
+            "last_reading": last and {k: last[k] for k in ("reading", "at", "detail", "receipt")},
+            "measured_until": row["check"]["horizon"],
+            **({"expired": True} if now >= instant(row["check"]["horizon"]) else {})}
+
+
 def mark_reviewed(journal: Journal, report: dict) -> None:
-    events = journal.replay()
-    through = events[-1].event_id if events else None
-    journal.record("tribunal.reported", {"through_event": through, "report_digest": report["report_digest"],
-                                         "at": iso(utcnow())}, key=report["report_digest"])
+    """The unsigned review: whoever can run the stopped body's CLI advances the window to this report's last event."""
+    window, review = report["window"], report["review"] or {}
+    journal.record("tribunal.reported", {"through_event": review.get("through_event", window["after_event"]),
+                                         "through_at": review.get("through_at"), "signed": False,
+                                         "report_digest": report["report_digest"], "at": iso(utcnow())},
+                   key=report["report_digest"])
 
 
-def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
+def reviewed(journal: Journal, body: dict, command_digest: str, now) -> dict:
+    """Apply a founder-signed TRIBUNAL_REVIEWED: the next report starts after the last event of the report it names.
+
+    The digest must be one this body derives for a report ending inside the current window. A forged digest, one from
+    another body, and one of a report an earlier review already covered match nothing and are refused; nothing newer
+    than the report it names is ever marked."""
+    if set(body) != {"review_digest"} or not isinstance(body["review_digest"], str):
+        raise ReviewError("a review is exactly {review_digest}: the review.digest of the report you read")
+    prior = journal.retained("tribunal.reported", command_digest)
+    if prior is not None:        # this very command applied before its acceptance was written (a killed body)
+        return prior.payload
+    events, _ = _window(journal)
+    through = next((e for e in events if review_digest(journal, e.event_id) == body["review_digest"]), None)
+    if through is None:
+        raise ReviewError("no unreviewed report of this body has this digest: it is forged, from another body, or an "
+                          "earlier review already covers it; read `greg morning` again")
+    return journal.record("tribunal.reported", {
+        "through_event": through.event_id, "through_at": through.occurred_at, "signed": True,
+        "review_digest": body["review_digest"], "command_digest": command_digest, "at": iso(now)},
+        key=command_digest).payload
+
+
+def critique(journal: Journal, engine, body: dict, command_digest: str, *, signer: str = "founder",
+             issued_at: str | None = None) -> dict:
     """Apply a founder-signed critique without rewriting the criticized history."""
     required = {"target_event_id", "verdict", "evidence_type", "text"}
-    if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "attention", "failure_claim"}:
+    if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "attention", "failure_claim",
+                                                                 "check"}:
         raise CritiqueError("critique needs target_event_id, verdict, evidence_type, text")
     if body["verdict"] not in VERDICTS or body["evidence_type"] not in EVIDENCE_TYPES:
         raise CritiqueError("unknown verdict or evidence type")
     target = next((e for e in journal.replay() if e.event_id == body["target_event_id"]), None)
     if target is None:
         raise CritiqueError("critique must reference a retained event")
+    if body.get("exclude_strategy") and not target.payload.get("mission_id"):
+        raise CritiqueError("strategy exclusion needs a mission-bound target event")
     critique_id = "crit-" + command_digest[7:31]
     record = {"critique_id": critique_id, "target_event_id": target.event_id,
               "target_event_hash": journal.event_hash(target.event_id), "target_type": target.type,
@@ -203,14 +267,26 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
             raise CritiqueError("the reconciled brief has no retained inputs to label: its delivery was "
                                 "reconciled by the founder without a receipt")
         record["epistemic"] = {**epistemic, "is_truth": False}
+    check = None
+    if "check" in body:
+        if signer != "founder":     # it starts new observation, which a device may not do (MISSION is founder-key only)
+            raise CritiqueError("a critique with a check needs the founder key")
+        if epistemic or not body.get("regression"):
+            raise CritiqueError("a check belongs to a regression description, and not to brief labels or a failure "
+                                "claim: those close through their own held-out evidence")
+        try:
+            check = improvement.validate_check(engine, body["check"], issued_at=issued_at)
+        except (improvement.ImprovementError, ValueError) as exc:
+            raise CritiqueError(str(exc)) from exc
     if body.get("regression"):
-        condition = ("a test or check that fails on the criticized behavior" if not epistemic else
+        condition = (improvement.CHECK_CLOSE_CONDITION if check else
+                     "a test or check that fails on the criticized behavior" if not epistemic else
                      improvement.claim_close_condition() if "failure_claim" in epistemic
                      else improvement.attention_close_condition(record["attention"])
                      if any(record["attention"].values()) else "a test or check that fails on the criticized behavior")
         record["regression"] = {"regression_id": "reg-" + command_digest[7:23],
                                 "description": str(body["regression"])[:1000], "state": "OPEN",
-                                "close_condition": condition}
+                                "close_condition": condition, **({"check": check} if check else {})}
     journal.record("critique.recorded", record, key=critique_id)
     reverted = improvement.founder_revert(journal, record, target, utcnow())
     if reverted:
@@ -218,8 +294,6 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
     if body.get("exclude_strategy"):
         mission_id = target.payload.get("mission_id")
         action_id = target.payload.get("action_id") or body["exclude_strategy"]
-        if not mission_id:
-            raise CritiqueError("strategy exclusion needs a mission-bound target event")
         engine.exclude_strategy(mission_id, action_id, f"founder critique ({body['evidence_type']}): "
                                 + body["text"][:200], critique_id)
     return record

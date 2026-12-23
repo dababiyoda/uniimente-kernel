@@ -27,9 +27,11 @@ import os
 import dataclasses
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from glob import escape
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -151,6 +153,13 @@ def compensation_outside(cone: LightCone, compensate: dict, consequence_class: s
     Gate re-checks the whole cone when it runs (outside it, the founder decides an exact-scope APPROVAL)."""
     return cone.admits(capability=compensate["capability"], target=compensate["target"],
                        consequence_class=consequence_class, cost_usd=0.0, at=EPOCH)
+
+
+def exact_read_cone(sensor: dict, horizon: str) -> LightCone:
+    """The light cone of one signed read outside any mission: this capability at this literal target (a ``*`` in it
+    is a character, not a pattern), read-only, free, until ``horizon``."""
+    return LightCone(capabilities=frozenset({escape(sensor["capability"])}), targets=(escape(sensor["target"]),),
+                     max_consequence_class="read_only", budget_usd=0.0, horizon=horizon)
 
 
 def pre_approved(spec: dict, strategy: dict, manifest) -> bool:
@@ -1873,6 +1882,40 @@ class MissionEngine:
         self.book.rebuild()
 
     # -- timing and asks for a persistent goal bound to signed missions (greg/goal_gravity.py) ---
+    def measure(self, sensor: dict, predicate: dict, *, subject: str, workspace_of: str, horizon: str,
+                command_digest: str, now: datetime) -> dict:
+        """One read-only measurement of a founder-signed check that no mission runs (a critique's regression check).
+
+        The path a mission's sensor takes: this engine resolves the capability, AuthorityOffice admits it against a
+        light cone, the Gate dispatches and receipts it, and ``judge_receipt`` decides the predicate. The cone is
+        exactly what was signed: this capability, this literal target, ceiling read_only, no money, until
+        ``horizon``. Returns a ``reading``: PASSED or FAILED when the world was read, else UNMEASURED."""
+        unmeasured = lambda why, receipt=None: {"reading": "UNMEASURED", "detail": str(why)[:300], "receipt": receipt}
+        manifest, adapter, _ = self._resolve(sensor)
+        if manifest is None:
+            return unmeasured(f"sensor {sensor.get('capability')} is not attached on this body")
+        outcome = self.office.act(
+            mission_id=subject, cone=exact_read_cone(sensor, horizon), command_digest=command_digest,
+            manifest=manifest, adapter=adapter,
+            ctx=self._context(SimpleNamespace(mission_id=workspace_of), manifest), params=sensor.get("params", {}),
+            target=sensor["target"], cost_usd=0.0, expected_outcome="observation captured", evidence_refs=[],
+            # the ledger head moves with every measurement, so no receipt of an earlier one is read again
+            attempt=f"{self.journal.ledger.head}@{iso(now)}", spent_usd=0.0, approved_scopes=set())
+        if outcome.status != "DONE":
+            return unmeasured(f"sensor {outcome.status}: " + "; ".join(outcome.reasons), outcome.receipt_hash)
+        verdict, detail = judge_receipt(predicate, {"output": outcome.output,
+                                                    "output_artifact": outcome.output_artifact}, self.artifact_root)
+        why = unanswered(outcome.output)      # a Mind receipt with no answer: as in _observe, no reading of the world
+        if why and (verdict != TRUE or host_stop(outcome.output)
+                    or reads_answer(outcome.output, predicate.get("field", ""))):
+            return unmeasured(f"sensor inconclusive ({why}): {detail}", outcome.receipt_hash)
+        if isinstance(outcome.output, dict) and outcome.output.get("capability_fault") and verdict != TRUE:
+            return unmeasured(f"sensor inconclusive (capability fault): {detail}", outcome.receipt_hash)
+        if verdict not in (TRUE, FALSE):
+            return unmeasured(f"sensor inconclusive (incomplete evidence): {detail}", outcome.receipt_hash)
+        return {"reading": "PASSED" if verdict == TRUE else "FAILED", "detail": detail[:300],
+                "receipt": outcome.receipt_hash}
+
     def observe_now(self, mission_id: str, now: datetime, *, cause: str) -> bool:
         """Pull a mission's next read-only observation forward (a goal bound to it woke).
 

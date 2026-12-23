@@ -84,6 +84,10 @@
    "note": "Only test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch starts a process, and it skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name real organ checkouts (CI job 8 provides no RailScout, so CI skips it). The other tests in the file run in-process."
   },
   {
+   "file": "tests/integration/test_greg_critique_review_process.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_greg_device_revocation_process.py",
    "starts": "greg run"
   },

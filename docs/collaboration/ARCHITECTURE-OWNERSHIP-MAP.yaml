@@ -581,10 +581,11 @@ function_owner_records:
     canonical:
       - module: greg.improvement
         qualnames: [_close_regressions, _reopen_regressions, founder_revert, attention_close_condition,
-                    claim_close_condition]
+                    claim_close_condition, run_regression_checks, regression_checks]
     evidence:
       - "greg/tribunal.py critique opens a regression (state OPEN, with its close condition, from improvement.attention_close_condition or claim_close_condition)"
       - "greg/improvement.py writes critique.regression_closed and critique.regression_reopened, from two callers: learn (called from Body.tick) closes and reopens through _close_regressions and _reopen_regressions; founder_revert, which tribunal.critique calls on a founder-signed rejection of a retained improvement, reopens through _reopen_regressions"
+      - "greg/improvement.py run_regression_checks (called from Body.tick) measures a founder-signed critique's executable check and writes the same two events through _settle_check: closed only on a pass observed after an observed failure, reopened on a later failure (WU-12)"
       - "no other module writes those two events; greg/tribunal.py reads both and greg/resilience.py reads regression_closed"
     alternates: []
     distinct:
@@ -609,8 +610,8 @@ function_owner_records:
         qualnames: [regression_test]
         why: "writes the failing test a code repair must turn green"
     migration_path: >-
-      the program's WU-12 greg/regressions.py extends greg/improvement.py's close rule, or records itself here as an
-      ALTERNATE with its retirement condition
+      done for WU-12: the executable check extends greg/improvement.py's close rule in place, so no
+      greg/regressions.py and no ALTERNATE exists
     markers:
       - '_?(open|close|reopen)_regressions?(_[a-z0-9]+)*'
       - '_?regressions?_(open|close|closed|reopen|reopened|still_open)(_[a-z0-9]+)*'

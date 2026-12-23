@@ -9,6 +9,10 @@
     greg intake --source feed://ops --channel ops < note.txt   untrusted data for the running body (never a command)
     greg decide REQUEST_ID approve|reject --key K
     greg critique EVENT_ID --verdict reject --evidence-type founder_judgment --text ... --key K
+                  [--regression TEXT --check CHECK.json]   a read-only check the body measures; it closes the
+                                                    regression only on a pass after an observed failure
+    greg review REVIEW_DIGEST --key K         sign that you read the morning report with this review.digest;
+                                              the running body starts the next report after it
     greg pause|resume|stop --key K            (or: greg stop --local, touching STOP)
     greg run                                  the host loop (normally started by the supervisor)
     greg service install --platform macos|linux|supervisord [--remote]
@@ -480,7 +484,7 @@ def main(argv=None) -> int:
     cm.add_argument("--key"); cm.add_argument("--no-passphrase", action="store_true")
     cm.add_argument("--print-only", action="store_true")
 
-    for name in ("mission", "decide", "critique", "pause", "resume", "stop", "attach", "detach", "lifecycle",
+    for name in ("mission", "decide", "critique", "review", "pause", "resume", "stop", "attach", "detach", "lifecycle",
                  "accept", "realize"):
         q = sub.add_parser(name)
         q.add_argument("--key")
@@ -539,12 +543,16 @@ def main(argv=None) -> int:
             q.add_argument("event_id"); q.add_argument("--verdict", required=True)
             q.add_argument("--evidence-type", required=True); q.add_argument("--text", required=True)
             q.add_argument("--exclude-strategy", action="store_true"); q.add_argument("--regression")
+            q.add_argument("--check", help="with --regression: JSON file {sensor, predicate[, cadence_seconds, horizon]}, "
+                                           "the form a mission's success check has; read-only sensors only")
             q.add_argument("--missed", action="append", default=None,
                            help="brief label: a key the brief should have flagged (owner/repo#N or local:NAME)")
             q.add_argument("--noise", action="append", default=None,
                            help="brief label: a flagged key that was not worth your attention")
             q.add_argument("--claim-failing", action="append", default=None,
                            help="failure claim: owner/repo#N was failing and the brief missed it (GREG verifies it)")
+        if name == "review":
+            q.add_argument("review_digest", help="review.digest of the report you read (greg morning)")
         if name == "stop":
             q.add_argument("--local", action="store_true")
         if name in ("attach", "detach"):
@@ -1150,11 +1158,20 @@ def main(argv=None) -> int:
                 body["exclude_strategy"] = True
             if args.regression:
                 body["regression"] = args.regression
+            if args.check:
+                if not args.regression:
+                    raise BodyError("--check needs --regression TEXT: the regression this check decides")
+                try:
+                    body["check"] = json.loads(Path(args.check).expanduser().read_text())
+                except (OSError, ValueError) as exc:
+                    raise BodyError(f"cannot read the check {args.check}: {exc}") from None
             if args.missed is not None or args.noise is not None:
                 body["attention"] = {"missed": args.missed or [], "noise": args.noise or []}
             if args.claim_failing:
                 body["failure_claim"] = {"missed_failing": args.claim_failing}
             print(_drop(home, "CRITIQUE", body, args))
+        elif args.cmd == "review":
+            print(_drop(home, "TRIBUNAL_REVIEWED", {"review_digest": args.review_digest}, args))
         elif args.cmd in ("pause", "resume"):
             print(_drop(home, "BODY_" + args.cmd.upper(), {}, args))
         elif args.cmd == "stop":
@@ -1425,7 +1442,7 @@ def main(argv=None) -> int:
                         mark_reviewed(body.journal, report)
                 except WriterConflict:
                     raise BodyError("the body is running and owns the ledger; read the report without "
-                                    "--mark-reviewed, or accept/critique the closure (signed) instead")
+                                    "--mark-reviewed, then sign its review.digest: greg review DIGEST --key K")
             else:
                 report = morning_projection(home)
             print(json.dumps(report, indent=1, default=str))

@@ -5224,11 +5224,8 @@
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The per-function route exists and holds on a real Body: a founder-signed CAPABILITY_DETACH withdraws one function while the others run, across a restart, until the founder's CAPABILITY_ATTACH (2026-12-23). Still open: BODY-SHUTDOWN rests on Mission K requirements partial at BODY tier (K1 a stop arriving mid-tick, K2 a revoked grant or goal, K3 a stop ending running workers, K6 another worker)"
-     }
+     "coverage": "covered",
+     "note": "2026-12-23: pausing, stopping and removing are shown on a real Body process: the whole Body (BODY_PAUSE, BODY_STOP), one mission (LIFECYCLE), one goal (GOAL_CONTROL) and one function (CAPABILITY_DETACH, a running worker included), through Mission K's requirements K1 to K6."
     },
     {
      "id": "S67.A3",

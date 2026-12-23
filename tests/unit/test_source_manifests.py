@@ -16,7 +16,7 @@ from acceptance import __main__ as cli
 from acceptance import sources
 
 ROOT = Path(__file__).resolve().parents[2]
-LEGACY = 53                 # records times fields in acceptance/source-exceptions.json. Shrink-only: never raise it
+LEGACY = 45                 # records times fields in acceptance/source-exceptions.json. Shrink-only: never raise it
 COVERAGE = "docs/collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json"
 LEDGER = "docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json"
 SNAPSHOT = "docs/intent/sources/project-context-2026-11-12/manifest.json"
@@ -88,11 +88,23 @@ def test_a_new_ledger_record_without_the_older_fields_is_refused(tree):
 
 
 def test_an_exception_that_no_longer_describes_the_tree_is_refused(tree):
-    lacking = next(e for e in sources.exceptions() if e["field"] == "open questions")["records"][0]
-
     def edit(d):
-        next(r for r in d["records"] if r["source"] == lacking)["gaps"] = []
-    assert any("stale or widened exception" in p and "'open questions'" in p for p in change(tree, LEDGER, edit))
+        d["records"][0]["implementation_claims"] = ["now recorded"]
+    assert any("stale or widened exception" in p and "'claims'" in p for p in change(tree, LEDGER, edit))
+
+
+def test_an_exception_naming_a_record_that_is_repaired_is_refused(tree):
+    """No named exception is left in this repository; one listed later is held to exactly the records it names."""
+    def edit(d):
+        d["records"][0].pop("gaps"), d["records"][1].pop("gaps")
+    document = json.loads((tree / LEDGER).read_text())
+    names = [r["source"] for r in document["records"][:2]]
+    entry = {"manifest": LEDGER, "field": "open questions", "records": names, "reason": "a test"}
+    kept = [*sources.exceptions(), entry]
+    change(tree, LEDGER, edit)
+    assert sources.problems(tree, kept=kept) == []
+    change(tree, LEDGER, lambda d: d["records"][0].update(gaps=[]))
+    assert any("stale or widened exception" in p and "'open questions'" in p for p in sources.problems(tree, kept=kept))
 
 
 # -- what may be claimed read --------------------------------------------------------------------------------------------------

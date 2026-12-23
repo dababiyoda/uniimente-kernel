@@ -7,28 +7,6 @@
    "records": "all",
    "count": 45,
    "reason": "Built 2026-10-15 with a summary per source and no separate list of implementation claims"
-  },
-  {
-   "manifest": "docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json",
-   "field": "contradictions",
-   "records": [
-    "Catch Up Summary.txt",
-    "DOCTRINE.txt",
-    "For daleobanks helps w vitality.txt",
-    "UNIIMENTE Kernel Analysis.txt",
-    "Web3 Social Commerce Concept.txt"
-   ],
-   "reason": "The reader's card has no contradictions entry, so it does not say that none were found"
-  },
-  {
-   "manifest": "docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json",
-   "field": "open questions",
-   "records": [
-    "build a real, continuously operating autonomous entity (an-egregore-),.txt",
-    "continuously operating, compounding personal egregore.txt",
-    "What gives UNIIMENTE the “science-fiction” advantage.txt"
-   ],
-   "reason": "The reader's card has no gaps entry, so it does not say that none were found"
   }
  ]
 }

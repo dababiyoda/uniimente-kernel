@@ -1,0 +1,282 @@
+{
+  "decision_id": "W2-ROUTING-OUTCOME-SUPERSESSION-20261215",
+  "title": "A routing outcome is recorded once per execution; a material change supersedes it, wording churn does not",
+  "problem": "MissionEngine._record_routing_outcomes re-recorded greg.routing.outcome under the execution's fact identity [mission, action, receipt] on every tick with the latest observation's wording. A second, differently worded record raised EventError ('fact identity reused with different content') out of Body.tick and stopped a greg run Body (found by draft #435, G.G5). #435's repair keeps the first record and drops every later one, which also drops a materially changed outcome: when the check an execution is blamed for passes and another check it advances still fails, the retained record keeps blaming a check that passes. Founder directive 2026-12-15 section VII forbids deduplication that conceals a changed outcome, a contradiction or a later correction.",
+  "founder_intent_refs": [
+    "Founder directive 2026-12-15 'OPUS MAXIMUS ABSOLUTUM', sections VII, VIII, XVI",
+    "Wave-2 claim #96 comment 7745263681, lane F"
+  ],
+  "baseline": "6cc647ac: routing.outcome recorded every tick under [mission, action, receipt]; any change of wording or blamed check raises EventError and stops the Body. Draft #435 (10fcbd73): first record kept, every later change dropped.",
+  "alternatives": [
+    {
+      "name": "Explicit supersession by materiality (selected)",
+      "description": "routing.material = (verdict, capability, receipt, blamed check); identical or wording-only: nothing new; material change: a revision with supersedes=<prior event id>, keyed [mission, action, receipt, 'revision', prior]; routing and autonomy count only the current record of each execution.",
+      "advantages": [
+        "Nothing material is dropped",
+        "History is appended, never edited",
+        "Reuses the cognition.settled revision pattern",
+        "First records keep their original shape, so existing ledgers replay unchanged"
+      ],
+      "disadvantages": [
+        "Two readers (routing.track_record, autonomy.failures) change to read chain heads"
+      ],
+      "revival_evidence": "Selected"
+    },
+    {
+      "name": "#435: keep the first record only",
+      "description": "Skip any (action, receipt) already recorded.",
+      "advantages": [
+        "Smallest change",
+        "Stops the crash"
+      ],
+      "disadvantages": [
+        "Drops a moved blame; the retained record names a check that passes (shown by the moved-blame test against #435's code)"
+      ],
+      "revival_evidence": "Rejected by section VII"
+    },
+    {
+      "name": "Put the wording in the fact identity",
+      "description": "Key by a digest of the payload so every wording is a new fact.",
+      "advantages": [
+        "No crash"
+      ],
+      "disadvantages": [
+        "One execution counted ineffective once per wording, inflating routing penalties"
+      ],
+      "revival_evidence": "None"
+    },
+    {
+      "name": "Record evidence.correction through greg/corrections.py",
+      "description": "Route moved blames through the evidence-correction propagation.",
+      "advantages": [
+        "One correction vocabulary"
+      ],
+      "disadvantages": [
+        "corrections.py handles invalidated readings and delivered claims, not a judgment's revision; heavier and outside its causes"
+      ],
+      "revival_evidence": "If routing outcomes become delivered claims"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "A Body running a mission whose steps each move one check part way stops at the second blamed step.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "Body continuity broken (section XVI priority)"
+    ]
+  },
+  "roles": [
+    {
+      "role": "founder-intent steward",
+      "position": "Section VII is the test: identical once, a genuine change kept as an explicit correction, churn not mistaken for change.",
+      "material_concerns": [
+        "Materiality must be precise, not 'any byte'"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_greg_routing_outcome_supersession.py"
+      ]
+    },
+    {
+      "role": "systems architect",
+      "position": "One writer, one fact kind; revisions link by supersedes and causal_parent like cognition.settled. No second ledger.",
+      "material_concerns": [
+        "Readers must count chain heads or penalties double"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "greg/routing.py outcome_chains"
+      ]
+    },
+    {
+      "role": "adversarial reviewer",
+      "position": "Attacked with: wording churn, a moved blame, restart re-derivation, legacy ledgers without receipts, a truncated reason.",
+      "material_concerns": [
+        "A reason the regex cannot parse must not be deduplicated"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "scripts/ci/check_routing_outcome_mutants.py"
+      ]
+    },
+    {
+      "role": "operator and maintainer",
+      "position": "No migration: first-record payload unchanged; revisions are new facts.",
+      "material_concerns": [
+        "#435 carries a copy of the older repair in greg/missions.py"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "#435"
+      ]
+    },
+    {
+      "role": "evidence and welfare guardian",
+      "position": "Routing reliability now counts each execution once, by its current judgment.",
+      "material_concerns": [
+        "The 'at' of an autonomy failure stays where the run was first judged"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_greg_routing_outcome_supersession.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The crash reproduces on the base",
+      "finding": "Both Body tests raise EventError 'fact identity greg.routing.outcome reused with different content' on 6cc647ac; 4 of 4 new tests fail",
+      "reference": "tests/unit/test_greg_routing_outcome_supersession.py",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "#435's repair drops a material change",
+      "finding": "With #435's _record_routing_outcomes the moved-blame test keeps one record, blaming check a, which passes",
+      "reference": "tests/unit/test_greg_routing_outcome_supersession.py::test_a_moved_blame_is_kept_as_a_revision_that_supersedes_and_counts_once",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "Identical once, churn not a revision, change superseded and counted once, restart idempotent",
+      "finding": "4 of 4 pass; 10 of 10 mutants caught; related suites pass",
+      "reference": "scripts/ci/check_routing_outcome_mutants.py",
+      "tier": "sandbox_execution"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Every changed outcome is now a revision",
+      "finding": "Only the blamed check is parsed from the reason; a later passing check with no new blame records no withdrawal (the fold calls that drift, not a correction of the verdict)",
+      "reference": "greg/missions.py fold, mission.observed",
+      "tier": "primary_source"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "Routing outcomes are idempotent institutional facts that still carry genuine corrections.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The Body keeps running",
+        "amplified_value": "Mission G's greg run loop and any multi-step strategy"
+      },
+      {
+        "id": "A2",
+        "statement": "Corrections are traceable",
+        "amplified_value": "supersedes and causal_parent name the corrected record"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "Readers change to chain heads",
+        "severity": "medium",
+        "response_type": "evidence",
+        "redesigned_response": "track_record and autonomy.failures read routing.outcome_chains; mutants cover both"
+      },
+      {
+        "id": "D2",
+        "statement": "Overlap with #435's missions.py hunk",
+        "severity": "low",
+        "response_type": "governance",
+        "redesigned_response": "Recommend #435 drop its copy"
+      }
+    ],
+    "selected_design": "routing.material + routing.outcome_chains/current_outcomes; engine appends revisions",
+    "comparisons": {
+      "baseline": "crash",
+      "do_nothing": "crash",
+      "simplest_viable_alternative": "#435 first-record-only",
+      "strongest_competing_architecture": "evidence.correction propagation",
+      "reversible_experiment": "Revert restores the base reader and writer"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "first record only",
+        "rejection_reason": "conceals a material change",
+        "revival_evidence": "None"
+      },
+      {
+        "name": "wording in the key",
+        "rejection_reason": "double counting",
+        "revival_evidence": "None"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Re-attacked for double counting, unparseable reasons, legacy ledgers and restart.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "A truncated or foreign reason has no parsable check",
+        "strengthening_response": "Then the whole reason is material: never deduplicated away"
+      },
+      {
+        "id": "W2",
+        "category": "dependency",
+        "statement": "Legacy records without receipts could merge if grouped by key",
+        "strengthening_response": "Chains follow supersedes links only; unlinked records are each their own chain"
+      },
+      {
+        "id": "W3",
+        "category": "gaming",
+        "statement": "A revision could move when the run counts as failed",
+        "strengthening_response": "autonomy dates it at the first record"
+      }
+    ],
+    "residual_risks": [
+      {
+        "risk": "A check that later passes leaves the ineffective record standing",
+        "mitigation": "Existing fold semantics (drift); out of scope",
+        "owner": "routing owners",
+        "review_trigger": "A founder correction of drift semantics"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "resolved",
+        "owner": "this session",
+        "rationale": "Tested and mutant-gated",
+        "review_trigger": "Integrator review"
+      },
+      {
+        "disadvantage_id": "D2",
+        "outcome": "accepted",
+        "owner": "the #196 integrator",
+        "rationale": "#435 drops its hunk",
+        "review_trigger": "#435 rebase"
+      }
+    ],
+    "final_design": "Writer appends routing.outcome once per (mission, action, receipt) and a supersedes-linked revision only on a material change; readers count each chain's current record.",
+    "recommendation": "EXPERIMENT"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "None: first records keep their payload; revisions are new facts; ledgers without revisions read as before.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Revert this PR's commits"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "One execution counted ineffective more than once by routing",
+    "A materially changed blame not recorded",
+    "EventError from routing.outcome in any Body test"
+  ],
+  "decision": "EXPERIMENT",
+  "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+  "review_trigger": "#435 rebase, or a founder ruling on drift semantics"
+}

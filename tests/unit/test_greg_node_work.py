@@ -358,12 +358,14 @@ def test_n8_does_not_close_an_availability_decision_on_a_speed_benchmark(tmp_pat
     assert result["structurally_met"] is False and "does not measure that" in result["missing"][0]
 
 
-@pytest.mark.parametrize("seconds, evidence", [(0.01, "CONFIRMED_BY_BODY_CLOCK"), (60, "NODE_CLAIM_ONLY")])
+@pytest.mark.parametrize("seconds, evidence", [(4, "CONFIRMED_BY_BODY_CLOCK"), (6, "NODE_CLAIM_ONLY"),
+                                               (24, "NODE_CLAIM_ONLY")])
 def test_an_evaluation_says_whether_the_bodys_clock_confirms_the_speed(body, seconds, evidence):
-    """The body needed 5 x 0.01 s. An answer back within that is faster on the body's clock; one after a minute may
-    still be true, but only the node says so."""
+    """The body's fastest chain took 5 s. An answer back in 4 s is faster on the body's clock. One in 6 s may be too,
+    but only the node says so; nor does 24 s against five runs (25 s) prove it, for one chain is all the answer shows."""
     home, _, _, clock, node_key, _ = body
     own = steady_benchmark()
+    own["components_seconds"] = {**own["components_seconds"], "sha256_chain": [5.0] * RUNS}
     with journal_of(home, clock) as b:
         record = nodes.lease(b.journal, NODE, workload=own["workload"], runs=RUNS, before=own)
         receipt = nodes.perform(nodes.lease_for_node(record), node_key, measure=scaled(own, 0.25))

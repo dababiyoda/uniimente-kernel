@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 224 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -411,10 +411,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (55)
+### Other (56)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/FINDING-VERIFIER-KEEPS-THE-ANSWER-2026-12-23.md`](collaboration/FINDING-VERIFIER-KEEPS-THE-ANSWER-2026-12-23.md) | 2026-12-23 | Finding: a verifier must keep the answer, and a green branch says nothing about a line that moved (2026-12-23) |
 | [`collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md`](collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md) | 2026-11-12 | Dispositions and review-found defect classes, 2026-11-12 |
 | [`collaboration/CONTEXT-ROUTE-2026-11-12.md`](collaboration/CONTEXT-ROUTE-2026-11-12.md) | 2026-11-12 | Context route, source access and propagation receipt |
 | [`collaboration/ACCESS-BOUNDARY-2026-11-12.md`](collaboration/ACCESS-BOUNDARY-2026-11-12.md) | 2026-11-12 | Access boundary of this session, as inspected on 2026-11-12 (16:20-16:30 UTC) |

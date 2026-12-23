@@ -285,15 +285,17 @@ def evaluate(journal: Journal, lease_id: str, *, now: datetime | None = None) ->
         raise NodeWorkError("the lease has no admitted receipt to evaluate")
     verdict = compute.verify_improvement(record["before"], admitted["result"])
     # The one speed evidence that is not the node's word: a fresh workload answered, delivery included, in less time
-    # than the body itself needed for the same runs.
-    own = sum(compute._seconds(record["before"]))
+    # than the body's own fastest pass over the part the answer proves. The output proves the chain was computed once,
+    # not once per run, and nothing about the ledger or the spawn, so only one chain counts.
+    chain = (record["before"].get("components_seconds") or {}).get("sha256_chain") or [0]
+    own = min(chain)
     confirmed = 0 <= admitted["turnaround_seconds"] < own
     out = {"lease_id": lease_id, "node_id": record["node_id"], "enrollment_digest": record["enrollment_digest"],
            "receipt_digest": admitted["receipt_digest"], "verdict": verdict,
            "decision": RETAIN if verdict["verdict"] == "VERIFIED" else REGRESS,
            "before_basis": "MEASURED_ON_THIS_BODY", "after_basis": TIMING_BASIS,
            "timing_evidence": CLOCK_CONFIRMED if confirmed else NODE_CLAIM,
-           "turnaround_seconds": admitted["turnaround_seconds"], "body_seconds": round(own, 3), "at": iso(now)}
+           "turnaround_seconds": admitted["turnaround_seconds"], "body_chain_seconds": round(own, 6), "at": iso(now)}
     journal.record("node.evaluated", out, key=lease_id)
     return out
 

@@ -230,8 +230,11 @@ def _body_home(workspace: Path) -> Path:
 
 def _stage(python: Path, cwd: Path, code: str, *args, stdin=None, env: dict, timeout: float,
            confine: dict | None = None, stop_check=None) -> dict:
+    # An organ that uses up the exchange's time is a dependency outage (section 11, behaviour 7), typed transient where
+    # it happens as greg.organ_exchange does: the mission retries the strategy after a back-off instead of failing it.
+    # An organ that ran and failed, or a founder STOP, stays untyped.
     if timeout <= 0:
-        raise CapabilityError("the organ exchange exceeded its time bound")
+        raise CapabilityError("the organ exchange exceeded its time bound", failure_class="transient")
     try:
         proc = run_isolated([str(python), "-s", "-c", code, *args], cwd=cwd, isolate_network=True,
                             timeout=timeout, extra_env=env, confine=confine,
@@ -242,7 +245,8 @@ def _stage(python: Path, cwd: Path, code: str, *args, stdin=None, env: dict, tim
         raise CapabilityError("founder STOP ended the organ exchange; the stage's process group was killed") \
             from None
     except subprocess.TimeoutExpired:
-        raise CapabilityError(f"organ stage in {cwd.name} exceeded the exchange's time bound") from None
+        raise CapabilityError(f"organ stage in {cwd.name} exceeded the exchange's time bound",
+                              failure_class="transient") from None
     if proc.returncode:
         raise CapabilityError(f"organ stage in {cwd.name} failed: "
                               + proc.stderr.decode("utf-8", "replace")[-600:])

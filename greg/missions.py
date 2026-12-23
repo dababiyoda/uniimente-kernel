@@ -2422,11 +2422,11 @@ class MissionEngine:
                                  journal=self._ledger_reader() if manifest.capability_id in ("venture.assess",
                                                                                              "daleobanks.verify",
                                                                                              "worker.appraise")
-                                 # a case reads its request, earlier cases and its own receipts, and writes nothing
-                                 else self._event_reader() if manifest.capability_id in ("case.assess", "case.packet")
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
-                                                                       "organ.", "foundry.", "market.")) else None,
+                                                                       "organ.", "foundry.", "market."))
+                                 # a case reads its request, earlier cases and its own receipts, and writes nothing
+                                 else self._event_reader() if manifest.capability_id in ("case.assess", "case.packet") else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
                                  # eligibility view for the Mind, and for the evaluator that asks it
                                  capability_registry=self.registry if manifest.capability_id.startswith("cognition.")

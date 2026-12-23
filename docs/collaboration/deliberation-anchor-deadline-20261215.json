@@ -1,0 +1,273 @@
+{
+ "decision_id": "DELIB-20261215-ANCHOR-DEADLINE",
+ "title": "The RFC 3161 anchor call gets a wall-clock deadline; its interruptions are proven on a real Body (acceptance H.G7, anchor item)",
+ "problem": "greg/anchor.py _post passed TIMEOUT_SECONDS (10 s) to urllib, which bounds each socket operation, not the request. A TSA that answered one byte at a time held the call, which runs on the Body's main loop, for as long as it kept sending (reproduced: still blocked after 40 s; in a real Body process, no failure recorded within 60 s). The module promises that a TSA failure never blocks a mission. H.G7 also lacked a process-level proof for a hung TSA, one killed mid-response and a Body SIGKILLed mid-call.",
+ "founder_intent_refs": [
+  "INTENT-20261013-OPUS-MAXIMUS-MASTER-EXECUTION (acceptance H.G7, anchor item)",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "docs/FOUNDER_EFFECT_COMPILER.md: 'Make UNIIMENTE immortal' compiles to continuity across component failure, including independent witnesses of history"
+ ],
+ "baseline": "#196 6cc647ac: the unconfined path (_post) bounds each socket operation at 10 s; the confined path (relay_transport) is bounded by its subprocess timeout; no process test interrupts the anchor call.",
+ "alternatives": [
+  {
+   "name": "Proposed: run the exchange on a daemon thread joined with TIMEOUT_SECONDS; the thread checks a deadline and an abandoned flag at each chunk",
+   "description": "_post returns or raises within TIMEOUT_SECONDS of wall-clock time; the abandoned thread stops at its next chunk.",
+   "advantages": [
+    "The same total bound the confined path already has",
+    "No change to anchor_once, the record format or the confined path",
+    "Pure standard library"
+   ],
+   "disadvantages": [
+    "An abandoned thread lives until its next chunk; during a header drip, until http.client's header limits end it",
+    "A thread per attempt (at most one attempt per interval_minutes, minimum 5)"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "Route the unconfined path through the confined subprocess too",
+   "description": "Always use a child process with a timeout.",
+   "advantages": [
+    "One mechanism; the child is killed at the deadline"
+   ],
+   "disadvantages": [
+    "The confined child needs bubblewrap and the relay, which an unconfined body does not have",
+    "A process spawn per attempt"
+   ],
+   "revival_evidence": "confined egress becomes mandatory on every body"
+  },
+  {
+   "name": "Shrink the socket timeout as the deadline nears",
+   "description": "Reset the socket timeout before each read to the time left.",
+   "advantages": [
+    "No thread"
+   ],
+   "disadvantages": [
+    "http.client reads headers internally, where the socket timeout cannot be reset per read without reaching into private attributes"
+   ],
+   "revival_evidence": "a public per-request deadline in urllib or http.client"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A slow or hostile TSA can stall the Body's main loop (missions, heartbeats, founder commands) for as long as it keeps sending; H.G7's anchor item stays open.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Contradicts the module's promise that a TSA failure never blocks a mission",
+   "The configured TSA becomes a lever over the Body's liveness"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Keeps the independent time witness without letting it hold the Body; an anchor is still recorded only from a token verified against the pinned root.",
+   "material_concerns": [
+    "A shorter total bound could fail a slow but honest TSA"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_anchor_interrupt_process.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Change confined to _post and a new _exchange in greg/anchor.py; the effect-call allowlist entry is re-keyed to _exchange with its justification unchanged.",
+   "material_concerns": [
+    "A daemon thread in a module that previously had none"
+   ],
+   "evidence_refs": [
+    "greg/anchor.py",
+    "tests/security/effect-call-allowlist.json"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Attacked with a drip, a hang, a TSA SIGKILLed mid-response, a Body SIGKILLed mid-call and four mutants; three mutants caught, one equivalent (the post-loop size check still refuses).",
+   "material_concerns": [
+    "A header drip keeps the abandoned thread alive until http.client's limits end it"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_anchor_deadline.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "The failure reason now says the TSA gave no complete answer within the deadline; the next try waits interval_minutes as before.",
+   "material_concerns": [
+    "None material"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_anchor_interrupt_process.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "No record format changes; no anchor without a verified token in any interruption case.",
+   "material_concerns": [
+    "None material"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_anchor_interrupt_process.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A dripping TSA no longer holds the call",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_anchor_deadline.py",
+   "finding": "fails on 6cc647ac (still blocked after 7.5 s against a 1.5 s deadline); passes after"
+  },
+  {
+   "claim": "A real Body process keeps ticking and achieves a mission while the TSA drips; one failure is recorded",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_anchor_interrupt_process.py::test_a_dripping_tsa_does_not_hold_the_body_and_records_one_failure",
+   "finding": "on 6cc647ac no failure within 60 s; after: failure recorded, mission achieved, next query only after interval_minutes, then a verified anchor"
+  },
+  {
+   "claim": "A TSA killed mid-response and a Body killed mid-call never yield an anchor without a verified token",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_anchor_interrupt_process.py",
+   "finding": "passes before and after: the existing behaviour, now pinned at process level"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The per-operation timeout already bounded the call",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_anchor_deadline.py::test_a_tsa_that_never_answers_is_abandoned_at_the_deadline",
+   "finding": "true for a TSA that sends nothing, which is why that test passes before the fix; false for one that drips"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Whatever the configured TSA does, one anchor attempt costs the Body at most TIMEOUT_SECONDS, is recorded as a failure if it does not complete, and never yields an anchor without a verified token.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Total bound on the unconfined path, matching the confined path",
+    "amplified_value": "The configured TSA is no longer a lever over the Body's liveness"
+   },
+   {
+    "id": "A2",
+    "statement": "Interruptions proven on a real Body process with a real OpenSSL TSA",
+    "amplified_value": "H.G7's anchor item has executable evidence instead of a statement"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Abandoned thread survives during a header drip",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Bounded by http.client's header limits; at most one attempt per interval_minutes; recorded as a residual"
+   },
+   {
+    "id": "D2",
+    "statement": "A slow honest TSA (over 10 s) now fails",
+    "severity": "low",
+    "response_type": "protective",
+    "redesigned_response": "Same bound the confined path already applied; the failure is recorded and retried after interval_minutes"
+   }
+  ],
+  "comparisons": {
+   "baseline": "#196 6cc647ac: the unconfined path (_post) bounds each socket operation at 10 s; the confined path (relay_transport) is bounded by its subprocess timeout; no process test interrupts the anchor call.",
+   "do_nothing": "A slow or hostile TSA can stall the Body's main loop (missions, heartbeats, founder commands) for as long as it keeps sending; H.G7's anchor item stays open.",
+   "simplest_viable_alternative": "Per-read socket timeout reset: rejected, http.client reads headers internally.",
+   "strongest_competing_architecture": "Always use the confined subprocess: deferred, it needs confined egress on every body.",
+   "reversible_experiment": "This draft; reverted by its commit."
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Shrink the socket timeout per read",
+    "rejection_reason": "Cannot reach http.client's header reads without private attributes",
+    "revival_evidence": "a public per-request deadline in urllib"
+   },
+   {
+    "name": "Always use the confined subprocess",
+    "rejection_reason": "Requires bubblewrap and the relay on every body",
+    "revival_evidence": "confined egress becomes mandatory"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attack the strengthened design: a header drip; an oversized drip; an error raised inside the worker; a Body killed while the worker runs; a TSA that answers after the deadline.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "An error inside the worker could be lost",
+    "strengthening_response": "Every exception is handed back and re-raised (mutant caught)"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "An answer arriving after the deadline could be used",
+    "strengthening_response": "The caller has already raised and recorded the failure; the worker's late result is discarded"
+   },
+   {
+    "id": "W3",
+    "category": "other",
+    "statement": "The abandoned worker could keep reading a body drip",
+    "strengthening_response": "It checks the deadline and abandoned flag at each chunk (unit test; mutant caught)"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "Bounded and infrequent; the Body itself is not held",
+    "owner": "this workstream",
+    "review_trigger": "a measured thread leak on a real body"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "Matches the confined path's existing bound",
+    "owner": "this workstream",
+    "review_trigger": "a founder-configured TSA measured slower than 10 s"
+   }
+  ],
+  "final_design": "greg/anchor.py: _exchange (the request, read chunk by chunk with a deadline and abandoned check) on a daemon thread; _post joins it for TIMEOUT_SECONDS and raises AnchorError when it is still running.",
+  "residual_risks": [
+   {
+    "risk": "An abandoned thread lives through a header drip",
+    "mitigation": "http.client header limits; one attempt per interval_minutes",
+    "owner": "this workstream",
+    "review_trigger": "a measured leak"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No dissent recorded. Self-review by one session in five lenses, not independent review.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None; no record format changes.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; _post returns to per-operation timeouts only and the effect-call allowlist entry to _post"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "An anchor is recorded from a token that was not verified",
+  "One anchor attempt holds the Body longer than TIMEOUT_SECONDS plus one tick",
+  "A prompt TSA answer is refused or truncated"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
+ "review_trigger": "An independent review of this draft, or the first anchor against a real public TSA on a founder body"
+}

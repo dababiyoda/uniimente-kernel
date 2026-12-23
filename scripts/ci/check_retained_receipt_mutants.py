@@ -173,7 +173,10 @@ HISTORY_MUTANTS = [
      '                    outcome.status = "REFUSED"\n'),
     # a compensation the body did not record (_run_compensation, _dispatched_compensation)
     ("the Gate's record of a compensation is not read before its capability's state decides", "greg/missions.py",
-     '        if settled is not None:\n', '        if False:\n'),
+     '        settled = None if scope is None else self._dispatched_compensation(scope, aid, original)\n'
+     '        if settled is not None:\n',
+     '        settled = None if scope is None else self._dispatched_compensation(scope, aid, original)\n'
+     '        if False:\n'),
     ("a compensation whose capability is detached has no scope to look its dispatch up by", "greg/missions.py",
      '        known = manifest or self.registry.manifests.get(declared.get("capability"))\n',
      '        known = manifest\n'),

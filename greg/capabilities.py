@@ -383,7 +383,7 @@ class SecretBroker:
         return value
 
     def _host_copy(self, name: str) -> str | None:
-        """The value in the host's own store, or None."""
+        """The value in the host's own store (host_store_lookup: Keychain or Secret Service), or None."""
         lookup = host_store_lookup(self.keychain_service, name)
         if lookup is not None:
             try:

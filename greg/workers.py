@@ -215,8 +215,9 @@ def _descendants(root: int, table: dict[int, int]) -> set[int]:
 
 def _carrying(token: bytes, table: dict[int, int]) -> set[int]:
     """Processes whose environment carries this run's lease token: what a worker started that has since left its
-    process tree (a setsid'd and orphaned grandchild is reparented to init). One that scrubbed its environment and
-    left the tree is out of reach without a PID namespace (bubblewrap) or a cgroup: a stated limit."""
+    process tree. On Linux an orphan is reparented to the worker's leader while that lives (``_die_with_body`` makes it
+    a subreaper), so it stays in the tree. One that scrubbed its environment and outlived its leader, or whose leader
+    gave up being a subreaper, is out of reach without a PID namespace (bubblewrap) or a cgroup: a stated limit."""
     found = set()
     for pid in table:
         try:
@@ -237,15 +238,22 @@ def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[
     marker = f"{LEASE_MARKER}={token}".encode() if token else None
     killed: list[int] = []
     for _ in range(rounds):
-        table = _proc_table()
-        targets = (_descendants(root, table) | ({root} if root in table else set())
-                   | (_carrying(marker, table) if marker else set())) - me
-        if not targets:
+        # Freeze the whole tree before killing any of it: a leader killed first would hand its orphans to init, and a
+        # process forked between a scan and its parent's freeze is only found by scanning again.
+        frozen: set[int] = set()
+        for _scan in range(rounds):
+            table = _proc_table()
+            found = (_descendants(root, table) | ({root} if root in table else set())
+                     | (_carrying(marker, table) if marker else set())) - me - frozen
+            if not found:
+                break
+            for pid in found:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(pid, signal.SIGSTOP)
+            frozen |= found
+        if not frozen:
             break
-        for pid in targets:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(pid, signal.SIGSTOP)
-        for pid in targets:
+        for pid in frozen:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.kill(pid, signal.SIGKILL)
                 killed.append(pid)
@@ -635,7 +643,10 @@ def _die_with_body():
         pass
     if sys.platform.startswith("linux"):
         import ctypes
-        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)   # PR_SET_PDEATHSIG = 1, SIGKILL = 9
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.prctl(1, 9)                 # PR_SET_PDEATHSIG = 1, SIGKILL = 9
+        libc.prctl(36, 1, 0, 0, 0)       # PR_SET_CHILD_SUBREAPER = 36: a detached child is reparented to this leader,
+        #                                  not init, so kill_worker_tree still finds it by parent links; survives exec
 
 
 def _confined(cwd: Path, binary, read_files=()) -> tuple:
@@ -1283,7 +1294,8 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
     (``EVALUATOR_CONFIG``, ``EVALUATOR_RUNTIME``); the runner's own modules and any module an acceptance command runs
     with ``-m`` or loads with ``-p``; and a new module that shadows the standard library or the runner on the
     repository root, or also a top-level module of the repository on a directory pytest prepends to ``sys.path`` for
-    a test. It also lists every file that existed at the base and was modified, deleted or changed type when it is: a
+    a test; and a new ``__init__.py`` that makes a named test import another module in place of its own helper. It
+    also lists every file that existed at the base and was modified, deleted or changed type when it is: a
     script an acceptance command executes; a named file that is not Python (configuration, data, doctest text); a
     named test file, a test file inside a named directory, or any file in a named directory called ``test``,
     ``tests`` or ``testing``; or any file in such a test's directory (its helpers and data). A named Python file that
@@ -1373,10 +1385,34 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
                 return True
         return False
 
+    def provides(root, tree):
+        """The import names the files of ``tree`` give a ``sys.path`` directory."""
+        inside = [f[len(root) + 1 if root else 0:].split("/") for f in tree if not root or f.startswith(root + "/")]
+        return {p[0] if len(p) > 1 else _module_name(p[0], True) for p in inside
+                if _module_name(p[-1], True)} - {""}
+
+    def root_at(test, tree):
+        d = posixpath.dirname(test)
+        while d and d + "/__init__.py" in tree:
+            d = posixpath.dirname(d)
+        return d
+
+    # A new ``__init__.py`` beside a frozen test moves the directory pytest imports from. Where a module there answers
+    # to the name of one of the test's own helpers, the test runs on that module and not on the frozen helper.
+    moving = set()
+    for test in tests & base & after:
+        old, new = root_at(test, base), root_at(test, after)
+        if old != new and (provides(old, base) - {posixpath.basename(test)[:-3]}) & provides(new, after):
+            d = posixpath.dirname(test)
+            while d != new:
+                moving.add(d + "/__init__.py")
+                d = posixpath.dirname(d)
+
     replaced, shared = [], []
     for status, path in changes:
         existing = status in ("M", "D", "T")
         if (allowed(path, EVALUATOR_CONFIG) or allowed(path, EVALUATOR_RUNTIME) or module(path) or shadows(path)
+                or status == "A" and path in moving
                 or existing and (path in frozen or any(path.startswith(d + "/") for d in helper_dirs))):
             replaced.append(path)
         elif allowed(path, EVALUATOR_SHARED):
@@ -1914,8 +1950,13 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
 
             def confined_tests(tests, cwd, *, timeout):
                 # every acceptance run, including the evidence-strength runs, keeps the body's confinement
-                return run_tests(tests, cwd, timeout=timeout, stop_check=ctx.stop_check,
-                                 confinement=ctx.worker_confinement)
+                results = run_tests(tests, cwd, timeout=timeout, stop_check=ctx.stop_check,
+                                    confinement=ctx.worker_confinement)
+                if ctx.stop_check is not None and ctx.stop_check() and not all(t["passed"] for t in results):
+                    # The stop kills the run, so its failure says nothing about the work: no verdict, never REJECTED.
+                    raise CapabilityError("the body was stopped while the appraisal's tests ran; no verdict",
+                                          failure_class="transient")
+                return results
             with_tests = confined_tests(acceptance_commands(order["acceptance"], names), fresh, timeout=timeout)
             failed = [t for t in with_tests if not t["passed"]]
             if failed:

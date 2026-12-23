@@ -33,6 +33,7 @@
     greg gravity authorize g.json --supersedes GOAL --key K   replace an admitted goal (the old one is kept)
     greg gravity goals | greg gravity evidence GOAL   read-only; greg gravity control GOAL --kind stop_pushing --value true --key K
     greg cathedral [--days N | --since T] [--body [HOME]]   read-only: git activity against founder-tier outcomes
+    greg kill-conditions                      read-only: the self_authorization kill condition against this ledger
     greg --home COPY black-start [--out N.json]   read-only recovery core over a copied home; signs nothing
     greg compute status                       read-only: pressure, the sustained bottleneck, COMPUTE asks, step time
     greg compute benchmark --out B.json       a fixed workload in a scratch directory; writes B.json only
@@ -51,6 +52,7 @@ from urllib.parse import urlsplit
 import os
 from pathlib import Path
 import sys
+import time
 
 from greg import service
 from greg.body import (Body, BodyError, Layout, init_body, morning_projection, observe, send_signed,
@@ -590,6 +592,8 @@ def main(argv=None) -> int:
     ch.add_argument("holder", help="the package's holder.json")
     css.add_parser("calibration", help="read-only: forecast calibration from realized values bound to receipts, "
                                        "and forecasts/construction objectives still awaiting a realization")
+    css.add_parser("review", help="read-only: settled outcomes that contradict each other on one input, and methods "
+                                  "whose evidence is thin or absent")
     cm = css.add_parser("mission")
     cm.add_argument("--request", required=True, help="bounded cognition request JSON")
     cm.add_argument("--id", required=True, help="durable mission identity")
@@ -906,6 +910,9 @@ def main(argv=None) -> int:
     cd.add_argument("--until", help="window end, ISO 8601 (default: now)")
     cd.add_argument("--body", nargs="?", const="", default=None, metavar="HOME",
                     help="read outcomes from a body's ledger, read-only: the body at --home, or HOME")
+    sub.add_parser("kill-conditions", help="read-only: the constitution's self_authorization kill condition, clause by "
+                                           "clause, against this body's ledger, and the suspension in force; exit 3 "
+                                           "when a clause is violated")
     bl = sub.add_parser("blockers", help="read-only: each open mission blocker, typed: why, when it is reconsidered, "
                                          "the evidence and authority it needs, and the next move")
     bl.add_argument("--mission", default=None, help="only this mission's blocker")
@@ -1125,6 +1132,10 @@ def main(argv=None) -> int:
                     data = {"calibration": outcome_calibration(journal),
                             "awaiting_realization": awaiting_realization(journal),
                             "community_outcome_claims": community_outcome_claims(journal), "authority_created": False}
+            elif args.cognition_cmd == "review":
+                from greg.cognition.outcome_review import review
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = review(journal, registry_view(journal))
             elif args.cognition_cmd == "knowledge":
                 from greg.cognition.settlement import competence
                 from greg.cognition.cells import cells
@@ -1379,6 +1390,12 @@ def main(argv=None) -> int:
             from greg import blockers
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 print(json.dumps(blockers.open_blockers(journal, home=home, mission_id=args.mission), indent=1))
+        elif args.cmd == "kill-conditions":
+            from greg import kill_conditions
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                data = {**kill_conditions.evaluate(journal), "suspension": kill_conditions.suspension(journal)}
+            print(json.dumps(data, indent=1))
+            return 3 if data["met"] else 0
         elif args.cmd == "acceptance":
             from greg import acceptance, path_acceptance
             if args.node and not args.path:
@@ -1647,13 +1664,32 @@ def main(argv=None) -> int:
         elif args.cmd == "run":
             if args.clear_stop:
                 Layout(home).stop_file.unlink(missing_ok=True)
-            builder = None
-            if args.builder == "claude-code":
-                from greg.builders import ClaudeCodeBuilder
-                builder = ClaudeCodeBuilder()
-            elif args.builder == "models":
-                builder = _model_builder
-            return Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+            began = time.monotonic()
+            stopped = Layout(home).stop_file.exists()        # before anything can fail, and before anything starts
+
+            def end_stopped() -> int:
+                time.sleep(max(0.0, service.START_SECONDS + 0.5 - (time.monotonic() - began)))
+                return 0
+            try:
+                builder = None
+                if args.builder == "claude-code":
+                    from greg.builders import ClaudeCodeBuilder
+                    builder = ClaudeCodeBuilder()
+                elif args.builder == "models":
+                    builder = _model_builder
+                code = Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+                return end_stopped() if code == 0 and Layout(home).stop_file.exists() else code
+            except Exception as exc:
+                # A STOP that was there before the start holds whatever keeps the body from starting: a history that
+                # does not verify, a missing key, a broken configuration, an absent builder. The loop reads the STOP
+                # file only once all of that worked, so without this the process ends in error and its supervisor
+                # starts it again. A body that was running when it failed was not stopped: that stays an error.
+                if not stopped:
+                    raise
+                print(f"greg: stopped (STOP file). The runtime could not start either: {type(exc).__name__}: {exc}\n"
+                      f"greg: to examine this body, copy {home} and run greg --home COPY black-start",
+                      file=sys.stderr)
+                return end_stopped()
         elif args.cmd == "service":
             target = service.install(Path(home), args.platform, remote=args.remote, builder=args.builder,
                                      target_dir=Path(args.target_dir) if args.target_dir else None)

@@ -16,7 +16,7 @@ edits the reviewed record. It becomes, explicitly and traceably:
 """
 from __future__ import annotations
 
-from greg import anchor, asks, sop
+from greg import anchor, asks, compounding, sop, ventures
 from greg.journal import Journal, iso, utcnow
 from provenance.ledger import sha256_json
 
@@ -42,7 +42,7 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
                    pending=()) -> dict:
     events, previous = _window(journal)
     by = lambda kind: [e.payload for e in events if e.type == "greg." + kind]
-    all_events = journal.replay()
+    all_events, fresh = journal.replay(), {e.event_id for e in events}
     missions = {e.payload["mission_id"]: e.payload["spec"] for e in all_events if e.type == "greg.mission.registered"}
     touched = sorted({e.payload.get("mission_id") for e in events if e.payload.get("mission_id") in missions})
     actions = by("mission.action")
@@ -104,6 +104,7 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
         "q5_what_changed_in_reality": {
             "setpoints_reached": by("mission.setpoint"), "missions_achieved": by("mission.achieved"),
             "checks_passing": sorted({(o["mission_id"], o["check_id"]) for o in observations if o["passed"]}),
+            "venture_verdicts": [c for c in ventures.changes(journal) if c["event_id"] in fresh],
             "note": "changes are re-observed through read-only sensors; worker claims are not counted"},
         "q6_what_failed": failures + [{"deficit_route": r} for r in by("genesis.route")
                                       if "failed" in r["result"] or "cannot verify" in r["result"]]
@@ -116,6 +117,9 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
         "q9_learned": {"capabilities_acquired": by("deficit.resolved"), "sops_proposed": by("sop.proposed"),
                        "sops_awaiting_ratification": sop.awaiting_ratification(journal),
                        "sops_compounding": sop.trend(journal)["compounding"],
+                       # a later, different mission that used a capability an earlier one formed, and what that
+                       # earlier acquisition cost which the later mission did not pay (greg/compounding.py)
+                       "capabilities_reused": compounding.retained_reuse(journal)["reuses"],
                        "critiques_applied": [c["critique_id"] for c in critiques]},
         "q10_retain": sorted({a["capability"] for a in done if a.get("capability")}),
         "q11_change": [{"regression_id": r["regression_id"], "description": r["description"]} for r in regressions],
@@ -150,6 +154,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     report["learning"] = improvement.report(journal, journal.ledger)   # kept, rejected, reverted, expired
     from greg import goal_gravity          # persistent goals: what woke, what was asked, what is stopped
     report["goal_gravity"] = goal_gravity.morning_section(journal)
+    from greg import blockers               # section 29: each open blocker, typed (what lifts it, who must act)
+    report["blockers"] = blockers.section(journal, engine=engine)
     report["report_digest"] = sha256_json(report)
     return report
 

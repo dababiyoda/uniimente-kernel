@@ -1,0 +1,34 @@
+name: Collaboration receipt
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+  workflow_call:
+# contents: read is only for the checkout below. No credentials are kept; PR content is parsed as data, never executed.
+permissions:
+  contents: read
+jobs:
+  collaboration-receipt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # The validator comes from the same revision as this workflow file (the PR merge ref),
+      # as when it was inline here. Only the validator script is checked out.
+      - name: Check out the validator
+        if: github.repository == 'dababiyoda/uniimente-kernel'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/collaboration_receipt.py
+          sparse-checkout-cone-mode: false
+      # A workflow_call from another repository: checkout defaults to the caller's repository,
+      # so fetch the validator from the kernel's default branch.
+      - name: Check out the validator (cross-repository caller)
+        if: github.repository != 'dababiyoda/uniimente-kernel'
+        uses: actions/checkout@v4
+        with:
+          repository: dababiyoda/uniimente-kernel
+          persist-credentials: false
+          sparse-checkout: scripts/collaboration_receipt.py
+          sparse-checkout-cone-mode: false
+      - name: Validate declared handoff against PR revisions
+        run: python3 scripts/collaboration_receipt.py check --event "$GITHUB_EVENT_PATH"

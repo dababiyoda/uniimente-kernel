@@ -1,6 +1,8 @@
 """The hardware probe makes no enrollment claim and reports service absence honestly."""
 from types import SimpleNamespace
 
+import pytest
+
 from greg import doctor
 
 
@@ -88,3 +90,40 @@ def test_confined_egress_is_reported_unavailable_with_its_fix_when_a_probe_fails
     assert "bubblewrap" in report["fix"] and "libseccomp" in report["fix"]
     monkeypatch.setattr(doctor.platform, "system", lambda: "Darwin")
     assert doctor.confined_egress()["available"] is False
+
+
+def test_runbook_step_0_doctor_runs_on_a_stdlib_only_python():
+    """CHROMEBOOK_FIRST_MISSION.md step 0 runs ``python3 -m greg doctor --chromebook`` with the system python3, before
+    install.sh has installed any dependency. -S drops site-packages, so only the standard library is importable."""
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    repo = Path(__file__).resolve().parents[2]
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    stdlib_only = [sys.executable, "-S", "-B", "-m", "greg"]
+    control = subprocess.run(stdlib_only + ["status"], cwd=repo, env=env, capture_output=True, text=True, timeout=60)
+    assert control.returncode != 0 and "ModuleNotFoundError" in control.stderr   # the deps really are unimportable
+    for argv in (["doctor", "--chromebook"], ["--home", "/nonexistent-greg-home", "doctor", "--chromebook"]):
+        run = subprocess.run(stdlib_only + argv, cwd=repo, env=env, capture_output=True, text=True, timeout=120)
+        assert run.returncode in (0, 2), run.stderr
+        assert "Traceback" not in run.stderr
+        report = json.loads(run.stdout)
+        assert report["ready_for_linux_service"] is (run.returncode == 0) and "missing" in report
+
+
+@pytest.mark.parametrize("status, why", [
+    ({"available": False, "abi": None, "errno": 38}, "does not offer Landlock"),
+    ({"available": False, "abi": 2, "errno": None}, "older than 3"),
+    ({"available": False, "abi": None, "reason": "not Linux"}, "not Linux")])
+def test_a_machine_where_code_missions_cannot_close_is_told_before_installing(monkeypatch, status, why):
+    """The appraiser accepts a worker's code only where Landlock confines the frozen tests' re-run; the founder has to
+    know that before the first mission, not after it is stuck."""
+    from greg import isolation
+    monkeypatch.setattr(isolation, "available", lambda: status)
+    report = doctor.chromebook()["acceptance_isolation"]
+    assert report["code_missions_can_close"] is False and why in report["why"]
+    assert "other missions are unaffected" in report["effect"]
+    monkeypatch.setattr(isolation, "available", lambda: {"available": True, "abi": 6, "errno": None})
+    assert doctor.chromebook()["acceptance_isolation"] == {"code_missions_can_close": True, "mechanism": "Landlock ABI 6"}

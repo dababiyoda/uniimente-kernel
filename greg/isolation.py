@@ -132,8 +132,8 @@ def confine(root, public_files, *, list_code: bool = True):
     # A child started from a virtual environment reads <venv>/pyvenv.cfg first; without it startup falls
     # back to the base prefix and every confined Python child dies in ``site``. GREG's installers
     # (greg/chromebook/install.sh, the Mac runbook) always create one, unlike CI's toolcache Python.
-    # One grant: the exact public config file, read-only (both lineages fixed this; #168's resolve()
-    # comparison also covers a symlinked prefix).
+    # One grant: the exact public config file, read-only (both lineages fixed this, #168 and Track B's
+    # 59f22f03; #168's resolve() comparison also covers a symlinked prefix).
     if Path(sys.prefix).resolve() != Path(sys.base_prefix).resolve():
         venv_config = Path(sys.prefix).resolve() / "pyvenv.cfg"
         if venv_config.is_file():
@@ -154,12 +154,33 @@ def confine(root, public_files, *, list_code: bool = True):
                             "aarch64-linux-gnu/ld-linux*.so*"):
                 for path in base.glob(pattern):
                     grants[path.resolve()] = READ_FILE | EXECUTE
+    # landlock_restrict_self confines the calling thread (and what it later creates) only: a thread that already
+    # exists would keep unconfined access, so a multi-threaded caller is refused rather than half-confined.
+    threads = len(os.listdir("/proc/self/task"))
+    if threads != 1:
+        raise IsolationError(f"Landlock confines the calling thread only; {threads} threads exist (start numeric "
+                             f"libraries single-threaded, e.g. OPENBLAS_NUM_THREADS=1, before confining)")
     scoped = abi >= 6
     _restrict(libc, grants, scope=SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL if scoped else 0)
     return {"filesystem": "landlock", "abi": abi, "arbitrary_source": "refused",
             "scope": "published source/runtime read-only; staged store read/write",
             "repository_listing": "allowed" if list_code else "denied",
-            "signals": "scoped to the domain" if scoped else "unscoped (Landlock ABI < 6)"}
+            "signals": "scoped to the domain" if scoped else "unscoped (Landlock ABI < 6)",
+            "ipc_scopes": ["abstract_unix_socket", "signal"] if scoped else [], "threads": threads}
+
+
+def signal_scope(abi) -> int:
+    """``SCOPE_SIGNAL`` where the kernel has it (Landlock ABI >= 6), else 0.
+
+    A process GREG confines on a worker's behalf (the worker itself, or its patch's tests in GREG's acceptance run)
+    has the body's UID and, in supervised mode, no PID namespace: unscoped, it could SIGSTOP or SIGKILL the body and
+    freeze its timeout, founder STOP and budget handling. Scoped, it can signal only processes in its own Landlock
+    domain (its own children), never the body that supervises it (port of #184 2045e02c)."""
+    return SCOPE_SIGNAL if isinstance(abi, int) and abi >= 6 else 0
+
+
+def signals_record(scope: int) -> str:
+    return "scoped to the domain" if scope & SCOPE_SIGNAL else "unscoped (Landlock ABI < 6)"
 
 
 def restrict(grants, libc=None, *, scope: int = 0):
@@ -297,3 +318,40 @@ def worker_grants(workdir, *, binaries=(), read_files=()):
         grants[file] = grants.get(file, 0) | READ_FILE
     grants[workdir] = ALL_FS
     return grants
+
+
+class _Compare(ctypes.Structure):
+    _fields_ = [("arg", ctypes.c_uint), ("op", ctypes.c_int), ("a", ctypes.c_uint64), ("b", ctypes.c_uint64)]
+
+
+def host_socket_filter():
+    """A call that denies this process, and everything it starts, new local (AF_UNIX) sockets; None without libseccomp.
+
+    Landlock refuses the files of the keyring, an agent or a container engine but not a connection to their socket.
+    Connected pairs (``socketpair``) stay, since programs talk to their own children over them, and so does the network.
+    ``io_uring`` goes too: it can open a socket without the call this filter sees. Built here, in the parent; the child
+    only loads it, after ``no_new_privs``."""
+    import errno
+    try:
+        lib = ctypes.CDLL("libseccomp.so.2", use_errno=True)
+    except OSError:
+        return None
+    lib.seccomp_init.argtypes, lib.seccomp_init.restype = [ctypes.c_uint32], ctypes.c_void_p
+    lib.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]
+    lib.seccomp_rule_add_array.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_uint,
+                                           ctypes.POINTER(_Compare)]
+    lib.seccomp_load.argtypes = [ctypes.c_void_p]
+    context = lib.seccomp_init(0x7FFF0000)                                     # allow what no rule names
+    # The kernel reads the family as 32 bits (compare the low half: SCMP_CMP_MASKED_EQ = 7).
+    local = _Compare(0, 7, 0xFFFFFFFF, 1)                                      # AF_UNIX = 1
+    refuse = 0x00050000 | errno.EPERM
+    if not context or lib.seccomp_rule_add_array(context, refuse, lib.seccomp_syscall_resolve_name(b"socket"), 1,
+                                                 ctypes.byref(local)):
+        raise IsolationError("the filter for the host's local sockets cannot be built")
+    if lib.seccomp_rule_add_array(context, refuse, lib.seccomp_syscall_resolve_name(b"io_uring_setup"), 0, None):
+        raise IsolationError("the filter for the host's local sockets cannot be built")
+
+    def load():
+        if lib.seccomp_load(context) != 0:
+            raise IsolationError("the filter for the host's local sockets was not loaded")
+    return load

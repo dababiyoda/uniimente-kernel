@@ -1,0 +1,280 @@
+{
+ "decision_id": "G1-FOUNDER-ATTACH-RESOLVES-DEFICIT-20261215",
+ "title": "A founder attach that clears a deficit records deficit.resolved with the original-mission resume",
+ "problem": "Genesis recorded a deficit's resolution only for its own auto-attach. A capability formed for cognition, or one outside a mission's auto_attach scope, waits for the founder's signed CAPABILITY_ATTACH; that attach resumed the mission (resolve returns find_attached first, serving() lifts the blocker) but recorded no resolution, so the deficit stayed open for good and the closure never counted in greg/path.py genesis_closure.",
+ "founder_intent_refs": [
+  "Board #96 packet G1, comment 7720550841 (section 11 behaviour 5)",
+  "Claim #96 comment 7720641903"
+ ],
+ "baseline": "#196 691935aa: deficit.resolved recorded only by Genesis._attach (auto-attach) and _finish_attaches; a founder attach leaves the deficit open",
+ "alternatives": [
+  {
+   "name": "Genesis resolves on the founder's attach command (selected)",
+   "description": "body.py's CAPABILITY_ATTACH handler calls Genesis.founder_attached; restore completes one the body died before recording.",
+   "advantages": [
+    "Recorded in the same command as the attach",
+    "No per-tick cost"
+   ],
+   "disadvantages": [
+    "One call line in body.py outside the packet's file list"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Resolve inside Genesis.recover on every tick",
+   "description": "Scan open deficits for founder attaches each tick.",
+   "advantages": [
+    "genesis.py only"
+   ],
+   "disadvantages": [
+    "Every replay re-verifies the ledger chain each tick: recover deliberately returns early on a healthy body"
+   ],
+   "revival_evidence": "A cheap ledger index"
+  },
+  {
+   "name": "Resolve inside serving()",
+   "description": "Record when the blocker lifts.",
+   "advantages": [
+    "Exactly where the mission resumes"
+   ],
+   "disadvantages": [
+    "serving() is a query called from missions.py; a side effect there is hidden"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Leave compounding's attach-point fallback as the only record",
+   "description": "Readers infer the closure from capability.state.",
+   "advantages": [
+    "No change"
+   ],
+   "disadvantages": [
+    "Each reader re-derives it differently; path.py genesis_closure never counts it"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Founder-attached formations stay open deficits; N2 never counts them; each consumer keeps its own fallback.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Section 11 behaviour 5 unmet"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The packet's sentence is the test: recorded on a founder attach, with the original-mission resume, exactly once across restart.",
+   "material_concerns": [
+    "No resume is claimed for a mission that already ended"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_founder_attach_resolves_deficit.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Genesis stays the one owner of deficit resolution; body.py only tells it the attach happened.",
+   "material_concerns": [
+    "Goal-requested deficits stay with goal_gravity"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/genesis.py",
+    "greg/body.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: an attach Genesis never formed for the deficit, a candidate that cannot run while another method serves, an attach that leaves the need unserved, an attach after the mission ended, and a kill between attach and record.",
+   "material_concerns": [
+    "Each guard has a test that fails without it (five ablation mutants)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_founder_attach_resolves_deficit.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Consumers of deficit.resolved checked: path.py, compounding.py (C1 #365), gravity_genesis (#334).",
+   "material_concerns": [
+    "compounding.py counted founder attaches only on its attach route; one line keeps them counted"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_retained_capability_compounding.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "A live resolution is dated on the Body's clock, the clock the deficit opened on; a restart-completed one says so.",
+   "material_concerns": [
+    "blocked_seconds must not mix clocks"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_founder_attach_resolves_deficit.py::test_a_founder_attach_resolves_the_deficit_once_before_the_original_mission_closes"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A founder attach resolves the deficit once, before the mission closes",
+   "finding": "One deficit.resolved, by founder command, at the attach command's accepted_at, before mission.achieved; none added on restart",
+   "reference": "tests/unit/test_greg_founder_attach_resolves_deficit.py::test_a_founder_attach_resolves_the_deficit_once_before_the_original_mission_closes",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A kill between attach and record completes once at restart",
+   "finding": "Recorded at restore with completed_at_restart; one record after further restarts",
+   "reference": "tests/unit/test_greg_founder_attach_resolves_deficit.py::test_a_body_killed_between_the_attach_and_its_resolution_completes_it_once_on_restart",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Compounding still counts founder attaches",
+   "finding": "3 integration tests failed on d34bfc09 and pass at 109fc65a",
+   "reference": "tests/integration/test_greg_retained_capability_compounding.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Every reader agrees on the new record",
+   "finding": "Composed with #365 the two edits to compounding.py conflict; #365's side passes 57 tests and is the agreed resolution",
+   "reference": "#96 comment 7721257439",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A founder attach that clears a deficit leaves the ledger saying so, once, with the mission it resumes.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Founder-attached formations count as Genesis closures",
+    "amplified_value": "N2 and compounding see the Mind's constructions"
+   },
+   {
+    "id": "A2",
+    "statement": "One record replaces per-reader fallbacks",
+    "amplified_value": "#334 and C1 read the same fact"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "A call line in body.py outside the packet's file list",
+    "severity": "low",
+    "response_type": "governance",
+    "redesigned_response": "Named in the claim and the PR"
+   },
+   {
+    "id": "D2",
+    "statement": "Readers that inferred the closure from the attach change route",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "compounding.py counts by == founder command; integration tests cover it"
+   }
+  ],
+  "selected_design": "Genesis.founder_attached(cid, now) from the attach handler; _resolve_founder_attached from restore",
+  "comparisons": {
+   "baseline": "Resolution on auto-attach only",
+   "do_nothing": "Founder-attached deficits stay open",
+   "simplest_viable_alternative": "Per-tick scan in recover",
+   "strongest_competing_architecture": "Readers infer closures from capability.state",
+   "reversible_experiment": "Revert removes the record; readers fall back to the attach route"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Per-tick scan",
+    "rejection_reason": "Ledger replay each tick",
+    "revival_evidence": "A cheap index"
+   },
+   {
+    "name": "Side effect in serving()",
+    "rejection_reason": "Hidden write in a query",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for false resumes, misattributed capabilities, mixed clocks and double records.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "An attach after the mission ended claimed an original-mission resume",
+    "strengthening_response": "Ended missions (achieved, abandoned, superseded) are skipped"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "The live record was dated by emission time while its deficit opened on the Body's clock",
+    "strengthening_response": "Dated iso(now) from apply; restart completion keeps emission time and says so"
+   },
+   {
+    "id": "W3",
+    "category": "dependency",
+    "statement": "compounding.py read founder_attach false once a resolution existed",
+    "strengthening_response": "Counts resolutions by founder command"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "#334's fallback still counts an attach after a mission ended",
+    "mitigation": "#334 labels those closures apart from G1 rows",
+    "owner": "Genesis session 9BgB",
+    "review_trigger": "#334 switching to G1 rows"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "One call line, declared",
+    "review_trigger": "Integrator review"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Tested in tests/integration",
+    "review_trigger": "C1 #365 landing"
+   }
+  ],
+  "final_design": "Genesis records deficit.resolved {deficit_id, capability_id, mission_id, resume, at, by, command_digest} for each open, non-goal deficit of a running mission that a founder-attached, usable capability Genesis formed for it now serves; once by key; completed at restart.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a new record type of an existing event; older journals keep the attach-route reading.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits; readers fall back to the attach route"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A deficit.resolved naming a capability Genesis did not form for it",
+  "A resolution claiming a resume for an ended mission",
+  "Two resolution records for one deficit"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "#334 switching to G1 rows, or C1 #365 landing"
+}

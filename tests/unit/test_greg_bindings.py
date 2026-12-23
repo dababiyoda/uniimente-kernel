@@ -103,6 +103,42 @@ def test_binding_cycles_are_refused(tmp_path):
         validate_mission(spec)
 
 
+def cyclic(spec):
+    spec["strategies"][0]["bind"] = [edge(**{"from": {"action_id": "write-b", "field": "sha256"}})]
+    spec["strategies"][0]["params"].pop("content")
+    return spec
+
+
+BAD_EDGES = {
+    "unknown source": ("unknown or own",
+        lambda home: composed(home, edge=edge(**{"from": {"action_id": "nope", "field": "x"}}))[0]),
+    "own source": ("unknown or own",
+        lambda home: composed(home, edge=edge(**{"from": {"action_id": "write-b", "field": "x"}}))[0]),
+    "bound twice": ("also signed statically",
+        lambda home: composed(home, edge=edge(param="relative_path"))[0]),
+    "type mismatch": ("renders text",
+        lambda home: composed(home, edge=edge(type="object", template="x {value}"))[0]),
+    "cycle": ("cycle",
+        lambda home: cyclic(composed(home)[0])),
+}
+
+
+@pytest.mark.parametrize("case", sorted(BAD_EDGES))
+def test_a_running_body_refuses_a_signed_mission_with_a_bad_edge_and_dispatches_nothing(tmp_path, case):
+    """The founder's signature does not make a malformed edge runnable: the Body refuses it, names it, runs none of it."""
+    why, build = BAD_EDGES[case]
+    home, key, body_id, _ = make_body(tmp_path)
+    drop(home, signed(key, body_id, "MISSION", build(home)))
+    with Body(home, clock=Clock()) as body:
+        body.boot()
+        assert body.tick()["missions"] == []
+        [refused] = [e.payload for e in body.journal.replay("command.rejected")]
+        assert refused["reason"].startswith("MissionError") and why in refused["reason"], refused
+        assert "m:composed" not in body.engine.book.missions
+        assert body.journal.replay("mission.action") == [] and body.ledger.by_type("receipt") == []
+    assert not (workspace(home, "m:composed") / "a.txt").exists()
+
+
 def test_bound_values_are_typed_rendered_and_size_bounded():
     output = {"extracted": {"version": "5.1.0.0", "n": 3}, "flag": True}
     assert bound_value(edge(**{"from": {"action_id": "a", "field": "extracted.version"}}), output) == "5.1.0.0"
@@ -128,7 +164,35 @@ def test_research_post_is_one_mission_with_the_browser_to_worker_edge(tmp_path):
     facts = str((tmp_path / "workspace" / "m_research-z3-note" / "facts.json").resolve())
     assert by_id["record-facts"]["bind"][0]["from"] == {"action_id": "operate-browser", "field": "extracted"}
     assert by_id["draft-post"]["params"]["inputs"] == [facts] and by_id["draft-post"]["requires"] == ["facts_recorded"]
-    assert by_id["request-publish"]["requires"] == ["draft_verified"]
+    # The publish request also waits on the Task Fabric's evaluator asking the Mind about every sentence.
+    assert by_id["request-publish"]["requires"] == ["draft_verified", "draft_appraised"]
+    assert "worker.appraise" in spec["light_cone"]["capabilities"]
     # Publishing stays outside the cone: it stops for a founder decision.
     assert "daleobanks.publish" not in spec["light_cone"]["capabilities"]
     assert spec["light_cone"]["max_consequence_class"] == "internal_write"
+
+
+def test_venture_post_is_one_mission_over_three_organs_with_publish_outside_the_cone(tmp_path):
+    """Acceptance E.G3's mission shape (its real-organ run is tests/integration/test_greg_daleobanks_venture_mission.py):
+    venture.assess -> fs.write bound to the assessment's verdict only -> daleobanks.verify -> daleobanks.publish."""
+    from greg.templates import venture_post
+    signal = tmp_path / "signal"
+    signal.mkdir()
+    (signal / "manifest.json").write_text("{}")
+    for preauthorized in (True, False):
+        spec = venture_post(railscout_root=str(tmp_path / "rs"), wmi_root=str(tmp_path / "wmi"),
+                            manifest=str(signal / "manifest.json"), source_root=str(signal),
+                            daleobanks_root=str(tmp_path / "dbk"), preauthorize_internal=preauthorized)
+        validate_mission(spec)
+        by_id = {s["action_id"]: s for s in spec["strategies"]}
+        assert [s["capability"] for s in spec["strategies"]] == ["venture.assess", "fs.write", "daleobanks.publish"]
+        edge = by_id["write-post"]["bind"]
+        assert [e["from"] for e in edge] == [{"action_id": "assess-venture", "field": "verdict"}]
+        assert edge[0]["type"] == "string" and "content" not in by_id["write-post"]["params"]
+        assert by_id["write-post"]["requires"] == ["assessed"]
+        assert by_id["request-publish"]["requires"] == ["draft_verified"]
+        cone = spec["light_cone"]
+        assert "daleobanks.publish" not in cone["capabilities"], "publishing always stops for a founder decision"
+        assert ("venture.assess" in cone["capabilities"]) is preauthorized
+        assert ("fs.write" in cone["capabilities"]) is preauthorized
+        assert cone["max_consequence_class"] == ("internal_write" if preauthorized else "read_only")

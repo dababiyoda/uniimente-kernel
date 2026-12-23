@@ -5,8 +5,8 @@ hashes and row shape, so an edited verdict or summary would have passed. Here th
 held-out run and the per-family composition lift are recomputed by the same code that produced them, from the
 rows retained beside them, and must equal what was recorded; an edited copy is caught.
 
-Genome admission (docs/evidence/greg-genome-admission) retains only aggregates, not the per-seed rows its rule
-reads, so its statuses cannot be recomputed from the record; that is acceptance gap B.G9.
+Genome admission (docs/evidence/greg-genome-admission) statuses are recomputed in
+tests/unit/test_genome_admission_recompute.py (acceptance gap B.G9).
 """
 from __future__ import annotations
 

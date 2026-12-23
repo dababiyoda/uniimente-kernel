@@ -1,4 +1,6 @@
 # All 55 obligations remain active; COMPLETE is bounded local contract evidence, never full-machine completion.
+# evidence_tier names each COMPLETE row's level (acceptance/claims.py requires it). UNIT_VERIFIED is what a re-derived
+# exercise and unit tests establish; a row whose tests reach further raises it and cites them.
 1:
   acceptance:
   - Compiles policy, workflow, experiment and business-genome source into executable objects
@@ -16,6 +18,7 @@
     constitution itself stays with compiler/ucl_compiler.py. Business errors are located at the field the genome owner names.
   recovery: Stateless and deterministic; compiled objects are content-addressed (#36) and recompile identically from source.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 2:
@@ -33,6 +36,7 @@
     by design.'
   recovery: Stateless; a refused rule never runs.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 3:
@@ -50,6 +54,7 @@
   limitations: 'Per-mission workspace store; single machine (fcntl lock); no signed versions yet (planned with #7).'
   recovery: Refs move only by compare-and-swap; a crashed commit leaves the prior head valid; rollback is a new version.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 4:
@@ -69,6 +74,7 @@
   recovery: Migrations are checksummed and reversible; down migrations export removed rows and the next up restores them;
     the projection rebuilds from the journal.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 5:
@@ -87,6 +93,7 @@
   recovery: Replay after process restart rebuilds the projection; a tampered ledger refuses to open; duplicate emission
     is a no-op.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 6:
@@ -105,6 +112,7 @@
     configuration.
   recovery: Stateless verification; anchoring recovery is the external witness bundle (greg/anchor.py).
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 7:
@@ -121,6 +129,7 @@
   limitations: Ed25519 founder and device keys for GREG; inter-organ bridges still use shared-key HMAC; no X.509.
   recovery: Founder key rotation via signed command; device revocation takes effect on the next command.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 8:
@@ -140,12 +149,16 @@
   limitations: Enforced in-process by the Kernel gate and GREG's Authority Office, not by OS or network isolation.
   recovery: Revoked or used grants fail at commit; a refused proposal never reaches the executor.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 9:
   acceptance:
   - A capability is packaged into a reproducible OCI image with pinned inputs
   - The same capability runs identically from the image in a second environment
+  evidence: foundry/evidence/system-09.json
+  hosted_evidence: docs/evidence/foundry-09-oci/2026-10-23/hosted-run-39984114068.json
+  evidence_tier: SANDBOX_VERIFIED
   adopt:
   - OCI images
   - Docker
@@ -161,10 +174,16 @@
   interface: foundry.apply package; foundry.query inspect (system9); disposable hosted builder produces and runs OCI artifacts
   tests:
   - tests/unit/test_greg_oci.py
-  limitations: Digest-pinned restricted-rule capability context is packaged by the signed Body. Real paired OCI rebuild and
-    second-environment execution require the hosted evidence artifact; context creation alone is not completion. Full GREG
-    and organ dependency images and stronger general-code execution remain unfinished.
-  gap: 'Actual hosted OCI rebuild/run evidence pending for this delta; retain full-machine portability and general execution
+  limitations: Local evidence proves deterministic restricted-rule context packaging only and keeps image_built=false. Exact-head
+    hosted run 39984114068/job 120524216169 supplies the paired-image and second-environment evidence, but its archive and log
+    internals were not locally inspected. Full GREG and organ dependency images and stronger general-code execution remain unfinished.
+  recovery: Rebuild from reviewed owned bytes with foundry.apply package; inspect rejects changed or incomplete contexts. The hosted
+    proof removes its disposable builder in finally. Any later rebuild or behavior mismatch, or source drift, restores PARTIAL with
+    the failed criterion named; stale success is never reused and negative evidence is retained.
+  state_lineage: '2026-10-26: PARTIAL -> COMPLETE for the owned restricted-rule capability at SANDBOX_VERIFIED. Local system-09
+    evidence proves deterministic context packaging only (image_built=false); exact-head hosted run 39984114068/job 120524216169
+    proves the committed two-build/six-case proof returned success. Artifact and log internals were not locally inspected; see
+    hosted_evidence. The former PARTIAL gap is retained verbatim after this sentence: Actual hosted OCI rebuild/run evidence pending for this delta; retain full-machine portability and general execution
     obligations. Preserved foundry-55 lineage (#132, foundry/systems/containers.py): Implementation exists (pinned base by
     digest with mirror failover and digest verification, deterministic capability layer, OCI layout, securejoin unpacking,
     runc and gVisor runtime specs). In-session runs on 2026-09-30 before the pause: identical image digest across builds and
@@ -172,7 +191,7 @@
     OCI runtimes (runc/runsc as root) and sandbox escape probes in the development container was denied by the session''s
     safety classifier (containment escape). Resuming needs Alfonso''s explicit authorization for where these may run (e.g.
     CI only, or a dedicated VM). Non-privileged hardening 2026-10-14: containers.run refuses before building any command unless UNIIMENTE_PRIVILEGED_RUNTIME_HOST names this host (founder-approved dedicated host or CI only); root images are refused; extraction confinement is tested without privilege (tests/unit/test_foundry_containers_hardening.py). Dedicated-host specification: docs/collaboration/PRIVILEGED-RUNTIME-TEST-HOST-2026-10-14.md. Status 2026-10-16: location authorization received from the founder; earlier unvalidated groundwork preserved inactive in docs/evidence/validation-groundwork-2026-10-16/; validation not performed; further execution blocked by a safety restriction reported in this session.'
-  state: PARTIAL
+  state: COMPLETE
 10:
   acceptance:
   - Generated or third-party code runs under stronger-than-process isolation (microVM or gVisor-class)
@@ -217,6 +236,7 @@
   recovery: Modules are content-addressed by hash; tampered bytes, undeclared or forbidden imports and runaway loops (fuel)
     are refused or trapped.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 12:
@@ -237,6 +257,7 @@
   recovery: Detach never deletes versions; migrate keeps the prior version as the rollback target; registry state is written
     atomically.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 13:
@@ -255,6 +276,7 @@
   recovery: A plan is re-linked and hash-checked before running; a stage that breaks its output contract stops the run with
     nothing further executed.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 14:
@@ -276,6 +298,7 @@
   recovery: Audit is hash-chained and re-verified; store drift after execution is detected by reconcile; forks are content-addressed
     snapshots; promoted objects regress by versioned rollback.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 15:
@@ -291,6 +314,7 @@
   limitations: Linear step workflows; no parallel branches or timers beyond GREG mission cadence.
   recovery: Resume from ledger checkpoints without repeating finished steps; uncertain steps require reconciliation.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 16:
@@ -313,6 +337,7 @@
   recovery: A blocked stage stops promotion with its evidence recorded; a promoted rule is a new version with the prior
     one as its rollback.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 17:
@@ -329,6 +354,7 @@
   limitations: Lexical BM25 relevance, not semantic embeddings; outcomes must be supplied by the caller.
   recovery: Stateless; nothing to recover.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 18:
@@ -347,6 +373,7 @@
     nodes come from callers.
   recovery: Graph is rebuilt from the ledger on demand; the stored graph.json is a cache.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 19:
@@ -362,6 +389,7 @@
   limitations: Binary hypotheses with Beta beliefs and a single decision threshold; transition data supplied by caller.
   recovery: Stateless.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 20:
@@ -377,6 +405,7 @@
   limitations: Payments-style provider only; faults are scripted, not sampled from production traces.
   recovery: Stateless; each replay is deterministic.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 21:
@@ -392,6 +421,7 @@
   limitations: Directory state only; promotion is returned as a manifest, adoption is a separate authorized act.
   recovery: Forks never overwrite; the source is read-only; branches are discardable.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 22:
@@ -408,6 +438,7 @@
   limitations: Strategy dependencies and shock ranges are declared by the caller; not calibrated to market data.
   recovery: Stateless; seeded runs are reproducible.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 23:
@@ -423,6 +454,7 @@
   limitations: 'Sagas over the #20 provider interface; reconciliation requires the provider to expose its idempotency record.'
   recovery: Journaled steps resume after process death; permanent failure compensates completed steps in reverse.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 24:
@@ -438,6 +470,7 @@
   limitations: Single-host file-backed queue; one state file per topic (not for high throughput).
   recovery: Leases expire and redeliver; poison messages dead-letter with history; consumers are idempotent across restarts.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 25:
@@ -572,6 +605,7 @@
   recovery: Stale entries drop out after their TTL; older or replayed sequences are refused; re-keying an organ is refused
     (founder act).
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 28:
@@ -695,6 +729,7 @@
   limitations: Sandbox targets in the exercise; live external targets remain founder-authorized only.
   recovery: Executor failure fails closed to reconciliation_required with evidence kept; ledger chain verifies.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 31:
@@ -928,6 +963,7 @@
   limitations: Local filesystem only; no replication or garbage collection.
   recovery: Atomic rename writes; corruption is detected on read and by verify, never repaired silently.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 37:
@@ -1022,6 +1058,7 @@
   limitations: 'Single currency per book; records only: no payment rail, no tax logic.'
   recovery: Append-only hash-chained journal; a tampered journal refuses to load.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 40:
@@ -1037,6 +1074,7 @@
   limitations: Brier scoring and Vickrey procurement only; grid-checked best responses, not symbolic proofs.
   recovery: Stateless; simulates, never pays.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 41:
@@ -1053,6 +1091,7 @@
   limitations: Beta/normal-approximation lower bound; context granularity is caller-defined.
   recovery: Stateless; recomputed from evidence.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 42:
@@ -1071,6 +1110,7 @@
   recovery: Twin state persists across restarts; a drift alert refits to the recent window with a cooldown; shadow only,
     never acts.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 43:
@@ -1087,6 +1127,7 @@
   limitations: Models are hand-declared, not extracted from code; bounded to 200k states.
   recovery: Stateless; nothing to recover.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 44:
@@ -1104,6 +1145,7 @@
     not causal inference.
   recovery: 'Stateless over the ledger: recomputed from the journal at any time.'
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 45:
@@ -1122,6 +1164,7 @@
   recovery: 'Rules and incidents are versioned objects; a bad derived rule rolls back via #3; false positives are recorded,
     not deleted.'
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 46:
@@ -1138,6 +1181,7 @@
   recovery: Restore refuses a non-empty target and any tampered object; a restored GREG body passes chain verification and
     reboots.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 47:
@@ -1157,6 +1201,7 @@
     demand model behind the kill threshold is the observed channel conversion rate only.
   recovery: Stateless; refuses rather than guesses (missing, inadmissible, conflicting or unprofitable evidence).
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 48:
@@ -1175,6 +1220,7 @@
     only.
   recovery: Team state and journal persist atomically; dissolution is final and every later act is refused and journaled.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 49:
@@ -1372,6 +1418,7 @@
     by version in the manifest, not vendored.
   recovery: Rebuilds in a separate process must be byte-identical; the bundle runs from an empty directory.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py
 54:
@@ -1446,5 +1493,6 @@
   limitations: Bookkeeping only; no payment rail; USD books.
   recovery: Waterfall policy versioned (#3); postings mirrored to the hash-chained journal (#39) and reconciled to the cent.
   state: COMPLETE
+  evidence_tier: UNIT_VERIFIED
   tests:
   - tests/unit/test_foundry_systems.py

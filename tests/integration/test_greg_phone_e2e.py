@@ -6,10 +6,9 @@ The founder delegates that key from the CLI. The approval and the stop then come
 on the page. Nothing is simulated except the founder key (per test) and the browser engine
 (Chromium stands in for iOS Safari, which is not available here).
 """
-import glob
+from contextlib import contextmanager
 import json
 import os
-import shutil
 import signal
 import socket
 import subprocess
@@ -18,15 +17,20 @@ import sys
 import pytest
 
 from greg import service
+from greg.founder import accepted_body
+from tests.browser_requirement import chromium_path, playwright_api, require_browser
 from tests.integration.test_greg_body_supervised import (ROOT, SUPERVISORD, events, greg, heartbeat,
                                                          supervisor_endpoint, wait_for)
 
-playwright = pytest.importorskip("playwright.sync_api")
-CHROMIUM = os.environ.get("GREG_CHROMIUM") or next(
-    iter(sorted(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux/chrome"))
-         + [p for p in (shutil.which("chromium"), shutil.which("google-chrome")) if p]), None)
-pytestmark = pytest.mark.skipif(SUPERVISORD is None or CHROMIUM is None,
-                                reason="needs supervisord and a Chromium binary")
+playwright = playwright_api()
+CHROMIUM = chromium_path()
+pytestmark = pytest.mark.skipif(SUPERVISORD is None, reason="needs supervisord (requirements-dev)")
+
+
+@pytest.fixture(autouse=True)
+def _a_real_browser():
+    """A skip without Playwright or Chromium, a failure under GREG_REQUIRE_BROWSER=1 (tests/browser_requirement.py)."""
+    require_browser(playwright, CHROMIUM, "the phone page runs in Chromium")
 
 
 def _free_port():
@@ -35,7 +39,9 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def test_phone_page_approves_a_real_decision_and_stops_the_body(tmp_path):
+@contextmanager
+def _supervised_body(tmp_path):
+    """A supervised Body (tick 0.3 s) and its own `greg serve`; yields (home, founder key, supervisord.conf, port)."""
     home, key = tmp_path / "body", tmp_path / "founder.pem"
     greg(home, "init", "--read-root", str(tmp_path))
     greg(home, "founder", "enroll", "--pubkey",
@@ -56,6 +62,19 @@ def test_phone_page_approves_a_real_decision_and_stops_the_body(tmp_path):
                               cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         wait_for(lambda: heartbeat(home)["state"] == "RUNNING", what="body start")
+        yield home, key, conf, port
+    finally:
+        server.send_signal(signal.SIGTERM)
+        server.wait(timeout=10)
+        supervisor.send_signal(signal.SIGTERM)
+        try:
+            supervisor.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            supervisor.kill()
+
+
+def test_phone_page_approves_a_real_decision_and_stops_the_body(tmp_path):
+    with _supervised_body(tmp_path) as (home, key, conf, port):
         with playwright.sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=CHROMIUM)
             page = browser.new_context(**pw.devices["iPhone 13"]).new_page()
@@ -101,7 +120,8 @@ def test_phone_page_approves_a_real_decision_and_stops_the_body(tmp_path):
             assert note.read_text() == "approved from my phone"
             decision = [e for e in events(home, "command.accepted") if e["kind"] == "DECISION"]
             assert decision[0]["signer"] == "device:iphone" and decision[0]["channel"] == "inbox"
-            assert "teléfono" in decision[0]["body"]["reason"]
+            # the signed body lives in the record's envelope since e166308c (stored once); accepted_body reads it
+            assert "teléfono" in accepted_body(decision[0])["reason"]
 
             page.click("#refresh")
             page.wait_for_function("document.querySelector('#who').textContent.includes('device:iphone')")
@@ -119,14 +139,73 @@ def test_phone_page_approves_a_real_decision_and_stops_the_body(tmp_path):
                 "device_enrolled": events(home, "device.enrolled"), "decision": decision, "stop": stops,
                 "appraisal": appraisal, "private_key_export": exported, "supervisor": ctl.stdout.strip(),
                 "founder_key": "per-test Ed25519 key; NOT Alfonso"}, indent=1, ensure_ascii=False))
-    finally:
-        server.send_signal(signal.SIGTERM)
-        server.wait(timeout=10)
-        supervisor.send_signal(signal.SIGTERM)
-        try:
-            supervisor.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            supervisor.kill()
+
+
+def test_closing_the_phone_after_its_approval_does_not_stall_the_mission(tmp_path):
+    """Acceptance A.G5 (Mission A R7 and R8 on the phone surface). The phone-delegated key answers the real
+    approval boundary, then the whole phone UI closes: the page, its browser context and the browser process. The
+    body is frozen (SIGSTOP) from before the tap until after the close, so everything it does with that answer it
+    does with no phone open. It then pursues the goal unattended to a VERIFIED closure. Reopening the phone's profile
+    finds the same delegated key, which reads the result and stops the body."""
+    with _supervised_body(tmp_path) as (home, key, conf, port):
+        profile = tmp_path / "phone-profile"           # the phone's own storage: its key outlives a closed page
+        with playwright.sync_playwright() as pw:
+            phone = _phone(pw, profile)
+            page = phone.new_page()
+            page.on("dialog", lambda dialog: dialog.accept())
+            wait_for(lambda: _open(page, port), what="phone page served")
+            page.wait_for_selector("body[data-ready=true]", timeout=20000)
+            public_hex = page.text_content("#pubkey").strip()
+            greg(home, "device", "enroll", "--pubkey", public_hex, "--label", "iphone", "--key", str(key),
+                 "--no-passphrase")
+            wait_for(lambda: events(home, "device.enrolled"), what="device delegation")
+            greg(home, "mission", "new", "workspace-note", "--text", "finished after the phone closed",
+                 "--must-contain", "phone", "--key", str(key), "--no-passphrase")
+            request = wait_for(lambda: events(home, "decision.requested"), what="approval boundary")[0]
+            note = home.resolve() / "workspace" / "m_first-note" / "note.txt"
+
+            body_pid = heartbeat(home)["pid"]
+            os.kill(body_pid, signal.SIGSTOP)              # the body acts on nothing until the phone is gone
+            try:
+                page.click("#refresh")
+                card = f"article[data-request-id='{request['request_id']}']"
+                page.wait_for_selector(card, timeout=20000)
+                page.click(f"{card} button.approve")
+                wait_for(lambda: "delivered" in page.text_content("#note"), what="the phone delivered its answer")
+                page.close()
+                phone.close()                              # every page, the context and the browser process
+                assert not note.exists()
+                assert not events(home, "decision.answered") and not events(home, "mission.appraised")
+                assert len(list((home / "inbox").glob("*.json"))) == 1     # the signed answer waits in the inbox
+            finally:
+                os.kill(body_pid, signal.SIGCONT)
+
+            appraisal = wait_for(lambda: events(home, "mission.appraised"), what="closure with no phone open")[0]
+            assert appraisal["verdict"] == "VERIFIED", appraisal["findings"]
+            assert note.read_text() == "finished after the phone closed"
+            assert heartbeat(home)["pid"] == body_pid and heartbeat(home)["state"] == "RUNNING"
+            decision = [e for e in events(home, "command.accepted") if e["kind"] == "DECISION"]
+            assert len(decision) == 1 and decision[0]["signer"] == "device:iphone"
+            assert len(events(home, "decision.requested")) == 1          # never re-asked while it waited
+
+            phone = _phone(pw, profile)
+            page = phone.new_page()
+            page.on("dialog", lambda dialog: dialog.accept())
+            wait_for(lambda: _open(page, port), what="phone page reopened")
+            page.wait_for_selector("body[data-ready=true]", timeout=20000)
+            assert page.text_content("#pubkey").strip() == public_hex   # the same delegated key, not a new one
+            wait_for(lambda: "device:iphone" in page.text_content("#who"), what="the reopened phone signed in")
+            page.click("#stop")
+            wait_for(lambda: heartbeat(home)["state"] == "STOPPED", what="stop from the reopened phone")
+            stops = [e for e in events(home, "command.accepted") if e["kind"] == "BODY_STOP"]
+            assert stops and stops[0]["signer"] == "device:iphone"
+            phone.close()
+
+
+def _phone(pw, profile):
+    """Chromium with an iPhone 13 profile whose storage (IndexedDB, where the page keeps its key) lives in ``profile``."""
+    device = {k: v for k, v in pw.devices["iPhone 13"].items() if k != "default_browser_type"}
+    return pw.chromium.launch_persistent_context(str(profile), executable_path=CHROMIUM, **device)
 
 
 def _open(page, port):

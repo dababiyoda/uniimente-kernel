@@ -76,6 +76,17 @@ def verified_appraisals(journal: Journal) -> dict[str, str]:
             and all(event.payload.get("checks", {}).get(check) is True for check in REQUIRED_CHECKS)}
 
 
+def awaiting_appraisal(journal: Journal) -> set[str]:
+    """Missions whose latest appraisal is the appraiser's answer that it ran nothing for a capability that is not
+    ATTACHED (greg/body.py ``not_run_by_appraiser``). Such a closure is not yet appraised: it is appraised again when
+    the founder attaches the capability. It is not a failed appraisal, and no reader should word or count it as one."""
+    from greg.body import not_run_by_appraiser      # body imports this module; the verdict vocabulary lives there
+    latest = {}
+    for event in journal.replay("mission.appraised"):
+        latest[event.payload["mission_id"]] = event.payload
+    return {mid for mid, appraisal in latest.items() if not_run_by_appraiser(appraisal)}
+
+
 def closed_procedures(journal: Journal) -> dict[str, list]:
     from greg.missions import reconciled
     """mission_id -> ordered capabilities of receipted DONE actions for locally verified closures.
@@ -542,6 +553,127 @@ def instantiate(record: dict, slots: dict, *, now: datetime | None = None, horiz
     return validate_mission(spec)
 
 
+# -- the founder's words reach a ratified procedure ------------------------------------------------
+
+MIN_LITERAL_WORDS = 2       # a procedure whose expression is (almost) one slot could match any words
+
+
+def _expression_pattern(template: str, declared: dict, *, lazy: bool):
+    """A regular expression that reads the slot values back out of words rendered from ``template``.
+
+    None when the words cannot carry every declared slot: a slot that appears only as a basename, a builtin
+    (a mission id is never the founder's to say) or too few literal words to tell this procedure from any
+    other sentence."""
+    out, named, literal = [], set(), []
+    last = 0
+    for match in TOKEN.finditer(template):
+        literal.append(template[last:match.start()])
+        out.append(_literal(template[last:match.start()]))
+        token = match.group(0)
+        if token in ("{{", "}}"):
+            out.append(re.escape(token[0]))
+            literal.append(token[0])
+        elif match.group(1) is None or match.group(1) in BUILTIN_NAMES or match.group(1) not in declared:
+            return None
+        elif match.group(2):
+            out.append(r"[^/\s]+?")         # a basename: checked by the round trip, never read as the slot
+        elif match.group(1) in named:
+            out.append(f"(?P={match.group(1)})")
+        else:
+            named.add(match.group(1))
+            body = {"integer": r"-?\d+", "number": r"-?\d+(?:\.\d+)?"}.get(declared[match.group(1)]["type"],
+                                                                         ".+?" if lazy else ".+")
+            out.append(f"(?P<{match.group(1)}>{body})")
+        last = match.end()
+    literal.append(template[last:])
+    out.append(_literal(template[last:]))
+    if named != set(declared) or len(re.findall(r"[A-Za-z0-9]{2,}", "".join(literal))) < MIN_LITERAL_WORDS:
+        return None
+    return re.compile("".join(out), re.S)
+
+
+def _literal(text: str) -> str:
+    return r"\s+".join(re.escape(part) for part in re.split(r"\s+", text)) if text.strip() else \
+        (r"\s+" if text else "")
+
+
+def _typed(declared: dict, name: str, raw: str):
+    kind = declared[name]["type"]
+    if kind == "string":
+        return raw
+    if kind == "integer" and re.fullmatch(r"-?\d+", raw):
+        return int(raw)
+    if kind == "number" and re.fullmatch(r"-?\d+(?:\.\d+)?", raw):
+        return float(raw) if "." in raw else int(raw)
+    raise SopError(f"slot {name} takes a {kind}; the words give {raw!r}")
+
+
+def slots_from_words(record: dict, text: str) -> dict | None:
+    """The slot values when ``text`` is exactly the founder's expression of one run of this ratified procedure.
+
+    The procedure's signed runs taught how Alfonso words it: the workflow carries his expression with its
+    varying parts as slots. Words that render back to themselves exactly, through that expression, name one
+    run; nothing is guessed and no model reads them. None when they do not. SopError when they fit two ways."""
+    workflow = record.get("workflow") or {}
+    declared = workflow.get("slots") or {}
+    expression = (workflow.get("skeleton") or {}).get("founder_expression")
+    words = " ".join(str(text).split())
+    if isinstance(expression, str):          # the same words in every run: a procedure with nothing to fill
+        return {} if not declared and " ".join(expression.split()) == words else None
+    if not isinstance(expression, dict) or set(expression) != {"$format"}:
+        return None                          # the whole expression is one slot: it would match any words
+    readings = []
+    for lazy in (True, False):
+        pattern = _expression_pattern(expression["$format"], declared, lazy=lazy)
+        if pattern is None:
+            return None
+        match = pattern.fullmatch(words)
+        if match is None:
+            continue
+        try:
+            slots = {name: _typed(declared, name, match.group(name)) for name in declared}
+        except SopError:
+            continue
+        if " ".join(render(expression["$format"], slots).split()) != words:
+            continue                         # a basename or a repeated slot the words do not honour
+        readings.append(slots)
+    if not readings:
+        return None
+    if any(not _same(r, readings[0]) for r in readings):
+        raise SopError(f"these words fit procedure {record['procedure_id']} in more than one way: "
+                       + "; ".join(json.dumps(r, sort_keys=True) for r in readings))
+    return readings[0]
+
+
+def runnable(journal: Journal) -> dict[str, dict]:
+    """procedure_id -> {"record", "withheld"}: every ratified procedure, and why the planner may not run it.
+
+    A ratification is the founder's signed artifact, not a standing grant. The planner offers a run from it only
+    while its evidence still stands: every taught run is still locally appraised VERIFIED with the same steps, no
+    taught run or run from it was rejected by the founder, and no run from it failed its appraisal or ended. A
+    withheld procedure is planned again from scratch, at its old cost. Nothing here signs or registers a mission."""
+    proposals = {e.payload["procedure_id"]: e.payload for e in journal.replay("sop.proposed")}
+    current = closed_procedures(journal)
+    owners = {e.event_id: e.payload.get("mission_id") for e in journal.replay()}
+    rejected = {owners.get(e.payload["target_event_id"]) for e in journal.replay("critique.recorded")
+                if e.payload.get("verdict") == "reject"}
+    measured = {p["procedure_id"]: p for p in trend(journal)["procedures"]}
+    out = {}
+    for pid, rat in ratified(journal).items():
+        record, proposal, why = rat["record"], proposals.get(pid, {}), None
+        taught = proposal.get("missions", [])
+        if not record.get("workflow"):
+            why = "no workflow to run"
+        elif any(current.get(mid) != proposal.get("steps") for mid in taught):
+            why = "a run it was taught from is no longer appraised VERIFIED"
+        elif rejected.intersection(taught):
+            why = "you rejected a run it was taught from"
+        elif measured.get(pid, {}).get("sop_runs", {}).get("quality_failures"):
+            why = "a run from it failed its appraisal, was rejected or ended"
+        out[pid] = {"record": record, "withheld": why}
+    return out
+
+
 def instantiates(record: dict, spec: dict, *, registered_at: str | None = None) -> dict | None:
     """The slot values when ``spec`` is exactly one run of the ratified workflow; otherwise None.
 
@@ -584,6 +716,13 @@ def _mission_costs(journal: Journal) -> dict:
             if provenance.get("model_cost_usd") is None:
                 out[mid]["cost_known"] = False
             out[mid]["model_cost_usd"] += float(provenance.get("model_cost_usd") or 0.0)
+        elif type(provenance.get("model_calls")) is int and provenance["model_calls"] > 0:
+            # Any other drafting route counts the model calls the planner measured while drafting it (greg/planner.py
+            # propose); a route that made none records 0. A count is read, never implied by the origin's name.
+            out[mid]["model_calls"] += provenance["model_calls"]
+            if provenance.get("model_cost_usd") is None:
+                out[mid]["cost_known"] = False
+            out[mid]["model_cost_usd"] += float(provenance.get("model_cost_usd") or 0.0)
     deficits = {e.payload["deficit_id"]: e.payload["mission_id"] for e in journal.replay("deficit.opened")}
     for event in journal.replay("genesis.built"):
         mid = deficits.get(event.payload["deficit_id"])
@@ -595,11 +734,17 @@ def _mission_costs(journal: Journal) -> dict:
         if cost is None:
             out[mid]["cost_known"] = False
         out[mid]["model_cost_usd"] += float(cost or 0.0)
+    for event in journal.replay("genesis.unbuilt"):         # billed, and no candidate came back: a call all the same
+        mid = deficits.get(event.payload["deficit_id"])
+        if mid is not None:
+            out[mid]["model_calls"] += 1
+            out[mid]["model_cost_usd"] += float(event.payload.get("cost_usd") or 0.0)
     # A builder call the body died inside never reported its cost. Genesis charges it against the signed build
     # budget at the ceiling it was given (genesis.build_started, Genesis._build_spend); the measurement counts the
     # call at that reservation too, and says that what it really spent is unknown.
+    from greg.genesis import SETTLES_BUILD
     settled = {(e.payload["deficit_id"], e.payload.get("build"))
-               for kind in ("genesis.built", "genesis.build_failed") for e in journal.replay(kind)}
+               for kind in SETTLES_BUILD for e in journal.replay(kind)}
     for event in journal.replay("genesis.build_started"):
         mid = deficits.get(event.payload["deficit_id"])
         if mid is None or (event.payload["deficit_id"], event.payload["build"]) in settled:
@@ -632,6 +777,8 @@ def trend(journal: Journal) -> dict:
     latest = {}
     for event in journal.replay("mission.appraised"):
         latest[event.payload["mission_id"]] = event.payload.get("verdict")
+    for mid in awaiting_appraisal(journal):    # not yet appraised: neither a run that held quality nor one that failed
+        del latest[mid]
     owners = {e.event_id: e.payload.get("mission_id") for e in journal.replay()}
     rejected = {owners.get(e.payload["target_event_id"]) for e in journal.replay("critique.recorded")
                 if e.payload["verdict"] == "reject"}
@@ -744,16 +891,31 @@ def awaiting_ratification(journal: Journal) -> list[dict]:
             for p in (e.payload for e in journal.replay("sop.proposed")) if p["procedure_id"] not in done]
 
 
-def compounding_metrics(journal: Journal) -> dict:
+def compounding_metrics(journal: Journal, missions=None) -> dict:
+    """Engine actions, founder commands and decisions, and GREG's model calls per verified outcome.
+
+    Every count is over the verified missions themselves (``missions`` narrows them to one cohort, such as the
+    runs that taught a procedure or the runs from it), so a mission still open or refuted never dilutes or
+    inflates another's cost. Model calls are measured: the planner's own calls while drafting each mission and
+    every capability build for it (``_mission_costs``); a route that made none counts 0 because it made none."""
     achieved = {e.payload["mission_id"] for e in journal.replay("mission.achieved")}
     verified = achieved.intersection(verified_appraisals(journal))
+    if missions is not None:
+        verified.intersection_update(missions)
     outcomes = len(verified)
-    actions = sum(1 for e in journal.replay("mission.action") if e.payload["status"] == "DONE")
-    decisions = len(journal.replay("decision.requested"))
+    actions = sum(1 for e in journal.replay("mission.action")
+                  if e.payload.get("mission_id") in verified and e.payload["status"] == "DONE")
+    decisions = sum(1 for e in journal.replay("decision.requested") if e.payload.get("mission_id") in verified)
+    # What the founder had to do: sign the mission, then answer, pause, resume or exclude on it. One signed command
+    # each (a decision.answered row is applied only from a signed DECISION; lifecycle and exclusions are signed).
+    commands = sum(1 for e in journal.replay("mission.registered") if e.payload["mission_id"] in verified)
+    commands += sum(1 for kind in ("decision.answered", "mission.lifecycle", "mission.strategy_excluded")
+                    for e in journal.replay(kind) if e.payload.get("mission_id") in verified)
     costs = _mission_costs(journal)
     calls = sum(costs[mid]["model_calls"] for mid in verified)
     return {"verified_outcomes": outcomes,
             "actions_per_outcome": (actions / outcomes) if outcomes else None,
+            "founder_commands_per_outcome": (commands / outcomes) if outcomes else None,
             "founder_decisions_per_outcome": (decisions / outcomes) if outcomes else None,
             "model_calls_per_outcome": (calls / outcomes) if outcomes else None,
             "note": "null means no verified outcome yet; not zero cost and not infinite improvement"}

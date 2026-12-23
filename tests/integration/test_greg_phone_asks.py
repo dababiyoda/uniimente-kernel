@@ -13,11 +13,16 @@ import pytest
 
 from greg import asks, compute
 from greg.body import Body, status
+from tests.browser_requirement import require_browser
 from tests.greg_fixtures import make_body
-from tests.integration.test_greg_phone_e2e import CHROMIUM
+from tests.integration.test_greg_phone_e2e import CHROMIUM, playwright
 
-playwright = pytest.importorskip("playwright.sync_api")
-pytestmark = pytest.mark.skipif(CHROMIUM is None, reason="needs a Chromium binary")
+
+@pytest.fixture(autouse=True)
+def _a_real_browser():
+    """A skip without Playwright or Chromium, a failure under GREG_REQUIRE_BROWSER=1 (tests/browser_requirement.py)."""
+    require_browser(playwright, CHROMIUM, "the phone page runs in Chromium")
+
 PHONE = Path(__file__).resolve().parents[2] / "greg/phone"
 TYPES = {".html": "text/html", ".js": "text/javascript"}
 
@@ -84,7 +89,7 @@ def test_the_phone_shows_what_each_option_costs_and_never_the_withheld_plea(tmp_
         finally:
             browser.close()
     compute_card = next(text for rid, text in cards.items() if rid.startswith("req-compute-"))
-    assert "metered provider price" in compute_card and "Uncertainty: prices and workload growth" in compute_card
+    assert "metered provider price, unpriced" in compute_card and "Uncertainty: unpriced: no ROI claim" in compute_card
     assert "Expected effect: missions stop queueing" in compute_card and "undefined" not in compute_card
     plea_card = cards["req-plea"]
     assert "Please, I need you" not in plea_card and "wording was withheld (emotional_manipulation)" in plea_card

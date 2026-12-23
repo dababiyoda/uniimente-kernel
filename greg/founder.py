@@ -41,9 +41,12 @@ COMMAND_KINDS = (
     "CRITIQUE",           # morning-tribunal critique of retained evidence
     "CAPABILITY_ATTACH",  # attach a verified capability under a stated ceiling
     "CAPABILITY_DETACH",
+    "CAPABILITY_GRANT",   # attach a reviewed set of read-only methods for a bounded window (greg/method_grant.py)
+    "CAPABILITY_GRANT_REVOKE",  # end one such grant at once; founder key only, like the grant
     "BODY_PAUSE", "BODY_RESUME", "BODY_STOP",
     "BODY_DESIGNATE",  # founder names this body as the intended first execution body
     "NODE_ENROLL",        # admit another compute node with its own bounded identity
+    "NODE_REVOKE",        # end one node's current enrollment; founder key only, like NODE_ENROLL
     "SOP_RATIFY",         # promote an observed procedure into a reusable capability
     "MODEL_ROUTE_SET",    # replace cognition routes, not authority; founder key only
     "ROTATE_FOUNDER_KEY",
@@ -55,6 +58,7 @@ COMMAND_KINDS = (
     "REALIZATION",        # bind observed values to one retained forecast receipt: evidence only, no consequence
     "TREASURY_REQUIREMENTS",  # per-tier obligation and reserve amounts for one venture's books; moves no money
     "FOUNDER_TIER",       # the signing key attests passphrase custody; grants nothing (greg/metrics.py founder_tier)
+    "AUTONOMY_GRANT",     # start one exact autonomy tuple above A0 (autonomy/levels.py); founder key only
 )
 # FOUNDER_TIER's only body. The CLI signs it only from a passphrase-encrypted key file (``greg founder attest``,
 # and ``greg body designate`` when the key is protected), so the supported tools never sign it for a
@@ -64,11 +68,12 @@ COMMAND_KINDS = (
 FOUNDER_TIER_BODY = {"key_custody": "passphrase"}
 MAX_TTL = timedelta(days=7)
 # A device key (e.g. Alfonso's phone) is a delegation, never a second founder: it may only
-# answer, criticize, pause, resume or stop. Missions, goals, capabilities, key rotation and
-# device enrollment always need the founder key itself. GOAL_CONTROL is delegable only for
-# narrowing controls (greg/goal_gravity.py DEVICE_GOAL_CONTROLS): stop, lower, never, mute,
-# ask-before, forget, revoke a capability. Resuming, changing or revoking a goal needs the
-# founder key.
+# answer, criticize, pause, resume or stop. Missions, goals, capabilities, nodes (NODE_ENROLL,
+# NODE_REVOKE), key rotation and device enrollment always need the founder key itself, and the
+# verifier refuses a device any kind outside DEVICE_KINDS whatever its delegation record lists.
+# GOAL_CONTROL is delegable only for narrowing controls (greg/goal_gravity.py
+# DEVICE_GOAL_CONTROLS): stop, lower, never, mute, ask-before, forget, revoke a capability.
+# Resuming, changing or revoking a goal needs the founder key.
 DEVICE_KINDS = ("DECISION", "CRITIQUE", "LIFECYCLE", "BODY_PAUSE", "BODY_RESUME", "BODY_STOP", "GOAL_CONTROL")
 DEVICE_MAX_LIFETIME = timedelta(days=90)
 READ_SKEW = timedelta(seconds=60)
@@ -77,6 +82,20 @@ CLOCK_SKEW = timedelta(minutes=5)
 
 class FounderAuthError(ValueError):
     """Unauthenticated, replayed, expired or malformed founder interaction."""
+
+
+def accepted_body(payload):
+    """The signed body of one retained ``command.accepted``: its envelope's ``body``, the bytes the founder signed.
+
+    Records written before 2026-10-23 also carry a top-level ``body`` copy beside the envelope; a new record keeps
+    only the envelope (a 509 KB request was stored once more per copy). Either shape reads here, the envelope
+    first; a bare ``body`` counts only when a record has no envelope. Nothing here verifies a signature."""
+    if not isinstance(payload, dict):
+        return None
+    env = payload.get("envelope")
+    if isinstance(env, dict) and "body" in env:
+        return env["body"]
+    return payload.get("body")
 
 
 def spent_nonce(event_type: str, payload) -> str | None:
@@ -215,6 +234,19 @@ def sign_read(key: Ed25519PrivateKey, *, body_id: str, method: str, path: str,
             "X-Greg-Signature": key.sign(_read_bytes(body_id, method, path, at)).hex()}
 
 
+def signed_before_delegation(device: dict, issued: datetime) -> bool:
+    """True when ``device`` is a key delegated again after a revocation (it carries ``signed_not_before``) and a
+    command issued at ``issued`` predates that re-delegation, or the anchor is unreadable or absent (fail closed):
+    an old token never reactivates. One rule for the command path (FounderVerifier) and its re-derivation from the
+    ledger (greg.goal_gravity.founder_facts); greg.body.device_delegations says where the anchor comes from."""
+    if "signed_not_before" not in device:
+        return False
+    try:
+        return issued < instant(device["signed_not_before"])
+    except (TypeError, ValueError):
+        return True
+
+
 class FounderVerifier:
     """Verifies signed founder commands against the body's enrolled keys.
 
@@ -237,7 +269,7 @@ class FounderVerifier:
             raise FounderAuthError("founder key not enrolled or revoked")
         if now >= instant(device["expires_at"]):
             raise FounderAuthError("device delegation expired")
-        if kind is not None and kind not in device["kinds"]:
+        if kind is not None and (kind not in DEVICE_KINDS or kind not in device["kinds"]):
             raise FounderAuthError(f"device key may not sign {kind}; founder key required")
         return device["public_key"], "device:" + device["label"]
 
@@ -255,6 +287,10 @@ class FounderVerifier:
         public_hex, principal = self._public(kid, kind=None, now=now)
         if abs(instant(at) - now) > READ_SKEW:
             raise FounderAuthError("read signature too old or from the future")
+        device = self.devices.get(kid) if kid not in self.enrolled else None
+        if device and signed_before_delegation(device, instant(at)):
+            raise FounderAuthError("read signed before this device key's current delegation: nothing the key "
+                                   "signed before it was delegated again ever verifies")
         try:
             Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_hex)).verify(
                 bytes.fromhex(signature), _read_bytes(self.body_id, method, path, at))
@@ -287,7 +323,7 @@ class FounderVerifier:
             raise FounderAuthError("command expired or issued in the future")
         device = self.devices.get(envelope["founder_key_id"]) if envelope["founder_key_id"] not in self.enrolled \
             else None
-        if device and device.get("signed_not_before") and issued < instant(device["signed_not_before"]):
+        if device is not None and signed_before_delegation(device, issued):
             # An old token never reactivates: a key delegated again after a revocation verifies only what it
             # signed after the body recorded the new delegation (greg.body.device_delegations).
             raise FounderAuthError("signed before this device key's current delegation: nothing the key signed "

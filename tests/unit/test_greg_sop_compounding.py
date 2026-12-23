@@ -19,7 +19,7 @@ import sys
 import pytest
 
 from greg import path as devpath, planner, sop, templates
-from greg.body import Body
+from greg.body import Body, status
 from greg.missions import validate_mission
 from greg.tribunal import morning_report
 from greg.metrics import NOT_FOUNDER_TIER
@@ -322,6 +322,11 @@ def test_a_ratified_procedure_runs_without_a_model_or_an_approval_stop_and_close
             assert set(measured["not_founder_tier"].values()) == {NOT_FOUNDER_TIER}
         where = devpath.position(body.journal)      # N4 measured does not skip the path: N1 stays primary
         assert where["active"]["id"] == "N1" and "N4" not in where["achieved"]
+        # but the founder sees that it is met: measured ahead, not achieved. Joined with the founder-tier rule
+        # (#137): closures signed with a test key do not meet N4, so they are not shown as met ahead either.
+        ahead = [{"id": "N4", "title": next(n["title"] for n in devpath.load()["nodes"] if n["id"] == "N4")}]
+        assert where["met_ahead"] == (ahead if founder_tier else [])
+        assert status(home)["developmental_position"]["met_ahead"] == (["N4"] if founder_tier else [])
     finally:
         body.close()
 
@@ -394,6 +399,19 @@ def test_a_build_the_body_died_inside_is_measured_at_its_reservation_with_its_co
         metrics = morning_report(j)["metrics"]
     assert usage["model_calls"] == 2 and usage["model_cost_usd"] == pytest.approx(0.92)   # interrupted + reported
     assert usage["cost_known"] is False and metrics["model_cost_known"] is False
+
+
+def test_a_billed_build_that_returned_no_candidate_is_counted_in_the_missions_cost(tmp_path):
+    home, *_ = make_body(tmp_path)
+    with Body(home) as body:
+        j = body.journal
+        j.record("deficit.opened", {"deficit_id": "d-1", "mission_id": "m:built", "function": "f"}, key="d-1")
+        j.record("genesis.build_started", {"deficit_id": "d-1", "build": 1, "attempt": 1, "builder": "test-agent",
+                                           "reserved_usd": 0.40}, key=["d-1", "build_started", 1])
+        j.record("genesis.unbuilt", {"deficit_id": "d-1", "build": 1, "attempt": 1, "cost_usd": 0.25,
+                                     "why": "withheld"}, key=["d-1", "unbuilt", 1])
+        usage = sop.model_usage(j)
+    assert usage["model_calls"] == 1 and usage["model_cost_usd"] == pytest.approx(0.25)
 
 
 def test_the_cli_shows_ratifies_and_runs_a_procedure(tmp_path):

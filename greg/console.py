@@ -122,16 +122,24 @@ class Console:
         return {"status": state, "missions": missions, "vepmc": vepmc, "recent": recent, "deliveries": deliveries, "cognitive": cognitive}
 
     def deliver_root(self) -> Path:
-        config = json.loads(self.layout.config.read_text())
+        config = self.layout.read_config()
         return Path(config.get("deliver_root") or self.home / "deliveries")
 
     def context(self) -> planner.PlannerContext:
         if self.planner_context is not None:
             return self.planner_context
-        config = json.loads(self.layout.config.read_text())
+        config = self.layout.read_config()
         return planner.PlannerContext(read_roots=tuple(Path(r) for r in config["read_roots"]),
                                       capabilities=status(self.home)["capabilities"],
-                                      workspace=self.layout.workspace, hosted=self._hosted())
+                                      workspace=self.layout.workspace, hosted=self._hosted(),
+                                      procedures=self._procedures())
+
+    def _procedures(self) -> dict:
+        """The procedures the founder ratified whose evidence still stands (greg/sop.py runnable): the founder's
+        words that fit one are drafted from it, with no model call. Read only; a ratification grants nothing."""
+        from greg import sop
+        with observe(self.home, actor="spiffe://uniimente.internal/greg/console-sop-reader") as journal:
+            return {pid: r["record"] for pid, r in sop.runnable(journal).items() if r["withheld"] is None}
 
     def _hosted(self) -> dict:
         """The hosted MCP servers GREG holds a login or token for, as the founder's words may name them: public
@@ -177,7 +185,7 @@ class Console:
             revision = (events[-1].event_id if events else None, self._keys_stamp())
             if revision == self._route_revision:
                 return
-            base = json.loads(self.layout.config.read_text()).get("models")
+            base = self.layout.read_config().get("models")
             selected = effective_route_config(base, journal)
         replacement = self._held(self.transport_factory(selected))
         with self.lock:
@@ -192,7 +200,11 @@ class Console:
             return transport, []
         from greg import model_keys
         with observe(self.home, actor="spiffe://uniimente.internal/greg/console-model-reader") as journal:
-            model_keys.bench_refused(transport, [e.payload for e in journal.replay("model.route")])
+            routed = [e.payload for e in journal.replay("model.route")]
+            model_keys.bench_refused(transport, routed)
+            if hasattr(transport, "qualified"):   # a route the body already qualified is not probed again here
+                transport.qualified.update(p["qualification"] for p in routed
+                                           if p.get("outcome") == "qualified" and p.get("qualification"))
         if transport.routes:
             return transport, []
         return None, [name for name in transport.health]
@@ -286,6 +298,95 @@ def _page(title: str, body: str, *, refresh: bool = False) -> bytes:
             ).encode()
 
 
+def _number(v) -> str:
+    """JavaScript's String(n) for the double JSON.parse makes of ``v``, so the phone prints the same text."""
+    from decimal import Decimal
+    try:
+        f = float(v)
+    except OverflowError:                  # an integer past the largest double: JSON.parse makes it an infinity
+        return "Infinity" if v > 0 else "-Infinity"
+    if f != f or f in (float("inf"), float("-inf")):
+        return "NaN" if f != f else "Infinity" if f > 0 else "-Infinity"
+    if f == 0:
+        return "0"
+    _, digits, exponent = Decimal(repr(abs(f))).normalize().as_tuple()   # repr: the shortest round-trip digits
+    s, k = "".join(map(str, digits)), len(digits)
+    n = exponent + k                       # abs(f) = 0.s * 10**n (ECMA-262 Number::toString)
+    if k <= n <= 21:
+        text = s + "0" * (n - k)
+    elif 0 < n <= 21:
+        text = s[:n] + "." + s[n:]
+    elif -6 < n <= 0:
+        text = "0." + "0" * -n + s
+    else:
+        text = s[0] + ("." + s[1:] if k > 1 else "") + "e" + ("+" if n > 0 else "-") + str(abs(n - 1))
+    return ("-" if f < 0 else "") + text
+
+
+def _shown(v) -> str:
+    """One ask value as every answer surface prints it; greg/phone/core.js shownValue prints the same text."""
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return _number(v)
+    if isinstance(v, (list, tuple)):
+        return ", ".join(_shown(x) for x in v)
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{k}: {_shown(v[k])}" for k in sorted(v, key=str)) + "}"
+    return str(v)
+
+
+COVERS = "Approving covers this exact scope: "
+
+
+def approval_covers(r: dict) -> str:
+    """What approving one APPROVAL covers: the scope its digest binds (greg/authority.py scope_digest: mission,
+    capability, params, target, consequence class, cost, and a paid scope's spend state). Display only: the answer
+    binds the digest, never this text. greg/phone/core.js askTerms prints the same sentence."""
+    cost = (r.get("authority_requested") or {}).get("cost_usd")
+    p = r.get("bound_params")
+    parts = ([f"mission {r['mission_id']}"] if r.get("mission_id") else []) + \
+        ["the capability, target, consequence class and cost above"]
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
+        parts.append("the mission's spend and budget when it was asked (one paid approval funds one run)")
+    if isinstance(p, dict) and isinstance(p.get("json"), str):
+        whole = p.get("length") == len(p["json"])
+        size = _shown(p.get("length")) if whole else f"the first {len(p['json'])} of {_shown(p.get('length'))}"
+        parts.append(f"params {p['json']}{'' if whole else '…'} ({size} characters of canonical JSON, "
+                     f"{_shown(p.get('sha256'))})")
+    else:
+        parts.append("params: not recorded with this ask")
+    return COVERS + "; ".join(parts) + "." + asked_for(r)
+
+
+def is_compensation(r: dict) -> bool:
+    """Whether an APPROVAL's approve runs the compensation signed with its action (greg/missions.py
+    ``compensation``). Display only: nothing that decides authority reads it, and the answer binds the scope digest.
+    An ask recorded before the marker existed carries none, and ``_request`` never rewrites a recorded ask, so one
+    still open after an upgrade is read from its own record: only the two compensation APPROVAL sites write a
+    ``why_now`` that starts "compensation of <its action>:" with ``evidence.original_receipt``."""
+    if r.get("compensation") is True:
+        return True
+    if "compensation" in r or r.get("kind") != "APPROVAL" or not r.get("action_id"):
+        return False
+    evidence = r.get("evidence")
+    return (str(r.get("why_now") or "").startswith(f"compensation of {r['action_id']}:")
+            and isinstance(evidence, dict) and "original_receipt" in evidence)
+
+
+def asked_for(r: dict) -> str:
+    """The action an APPROVAL was asked for. A compensation ask's approve runs the compensation signed with that
+    action, never the action again (greg/missions.py ``compensation``), so it says so."""
+    if not r.get("action_id"):
+        return ""
+    return (f" Asked to compensate action {r['action_id']}." if is_compensation(r)
+            else f" Asked for action {r['action_id']}.")
+
+
 def _ask_details(r: dict) -> str:
     """Section 60 on the page: what each option costs and does, how sure GREG is, what it needs."""
     parts = []
@@ -326,31 +427,43 @@ def _ask_details(r: dict) -> str:
                                          for o in r["options"]) + "</table>")
     if r.get("uncertainty"):
         parts.append("<span class=muted>Uncertainty: " + _e(r["uncertainty"]) + "</span>")
+    if r.get("advantage_summary"):
+        parts.append("<br><span class=muted>Advantage case (no score): " + _e(r["advantage_summary"]) + "</span>")
     for c in _attachable(r):
         mech = c.get("mechanism") or {}
         q = mech.get("qualification") or {}
         source = (mech.get("upstream") or {}).get("source") or "upstream not declared"
         parts.append(f"<br><b>Verified candidate {_e(c['capability_id'])}</b>"
-                     + (f": {_e(mech.get('distribution'))} {_e(mech.get('version'))}, license {_e(mech.get('license'))}, "
+                     + (f": {_e(mech.get('distribution'))} {_e(mech.get('version'))}, license {_e(mech.get('license'))} "
+                        f"({_e((mech.get('license_assessment') or {}).get('verdict') or 'not assessed')}), "
                         f"{_e(source)}; qualified on {_e(q.get('cases'))} frozen cases with {_e(q.get('failures'))} "
                         f"failures; {_e(mech.get('competence'))}" if mech else ""))
-    reach = {k: v for k, v in (r.get("authority_requested") or {}).items()
+    requested = r.get("authority_requested") or {}
+    reach = {k: v for k, v in requested.items()
              if k in ("tool", "remote_server", "may_write", "may_reach", "credentials")}
+    if "malformed" in requested:     # first, so the reach list below never reads as a narrow reach
+        parts.append("<br><b>This scope is malformed:</b> " + _e(_shown(requested["malformed"])))
     if reach:
         # The approval is bound to this exact scope; show it before the founder answers (increment 20).
-        shown = lambda v: ", ".join(map(str, v)) if isinstance(v, list) else str(v)
         parts.append("<br><b>Approving lets it:</b><ul>"
                      + (f"<li>run <code>{_e(reach['tool'])}</code></li>" if "tool" in reach else "")
                      + (f"<li>on the remote server <code>{_e(reach['remote_server'])}</code></li>"
                         if "remote_server" in reach else "")
-                     + (f"<li>write: <code>{_e(shown(reach['may_write']))}</code> (nothing else)</li>"
+                     + (f"<li>write: <code>{_e(_shown(reach['may_write']))}</code> (nothing else)</li>"
                         if "may_write" in reach else "")
-                     + (f"<li>reach: {_e(shown(reach['may_reach']))}</li>" if "may_reach" in reach else "")
-                     + (f"<li>credentials: {_e(shown(reach['credentials']))}</li>" if "credentials" in reach else "")
+                     + (f"<li>reach: {_e(_shown(reach['may_reach']))}</li>" if "may_reach" in reach else "")
+                     + (f"<li>credentials: {_e(_shown(reach['credentials']))}</li>" if "credentials" in reach else "")
                      + "</ul>")
-    if r.get("resource"):
-        parts.append("<br><span class=muted>Authority needed: "
-                     + _e("; ".join(f"{k}: {v}" for k, v in r["authority_requested"].items())) + "</span>")
+    # Every key the ask requests: a withheld recommendation was the only other place most of it showed, and a key
+    # outside the reach list was dropped. Neither the reach list nor the malformed line above is repeated.
+    rest = {k: v for k, v in requested.items() if k not in reach and k != "malformed"}
+    if rest:
+        parts.append("<br><b>Authority requested:</b> "
+                     + _e("; ".join(f"{k}: {_shown(v)}" for k, v in rest.items())))
+    if r.get("kind") == "APPROVAL":
+        parts.append("<br><b>" + _e(COVERS) + "</b>" + _e(approval_covers(r)[len(COVERS):]))
+    if r.get("consequence_of_no_response"):
+        parts.append("<br><b>If you do not answer:</b> " + _e(r["consequence_of_no_response"]))
     return "".join(parts)
 
 
@@ -714,6 +827,10 @@ def render_proposal(console: Console, pid: str) -> bytes:
                f"<tr><th>Without asking</th><td>{'<br>'.join(_e(x) for x in summary['may_do_without_asking'])}</td></tr>"
                f"<tr><th>Must ask you first</th><td>{'<br>'.join(_e(x) for x in summary['must_ask_you_first']) or '—'}</td></tr>"
                f"<tr><th>Budget</th><td>${_e(summary['budget_usd'])}</td></tr>"
+               + "".join(f"<tr><th>Bounded retry</th><td>{_e(r['words'])}</td></tr>"
+                         for r in summary.get("bounded_retry", []))
+               + (f"<tr><th>Maximum exposure</th><td>${_e(summary['max_exposure_usd'])}</td></tr>"
+                  if "max_exposure_usd" in summary else "") +
                f"<tr><th>Mandate expires</th><td>{_e(summary['expires'])}</td></tr>"
                f"<tr><th>Never</th><td>{'<br>'.join(_e(x) for x in summary['never'])}</td></tr></table></section>")
     checks = "".join(f"<li><b>{_e(c['check_id'])}</b>: {_e(c['description'])} "

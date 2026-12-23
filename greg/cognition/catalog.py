@@ -50,6 +50,8 @@ for _family, _spec in _genome_families().items():
 SEED_FAMILIES = frozenset(("micro", "exact", "estimation", "formal", "optimization", "causal", "evidence", "semantic"))
 
 def initial_state(capability_id):
+    if capability_id.startswith("records.observe."):    # an outcome reader waits for the founder's attach
+        return "VERIFIED"
     family = capability_id.removeprefix("cognition.")
     return "VERIFIED" if capability_id.startswith("cognition.") and family in FAMILIES and family not in SEED_FAMILIES else "ATTACHED"
 
@@ -78,7 +80,7 @@ def profile(family):
 # capability: founder CAPABILITY_DETACH withholds the organ from cortex routing.
 # capability id -> (version, epistemic classes, deterministic, network, description)
 CORTEX_ENTRIES = {
-    "cognition.cortex": ("0.2.1", ("constraint_feasibility", "deductive", "optimization", "estimate", "causal",
+    "cognition.cortex": ("0.2.3", ("constraint_feasibility", "deductive", "optimization", "estimate", "causal",
                                    "prediction", "semantic", "strategic", "unresolved"), True, "egress-allowlist",
                          "Cortex router: geometry, hard eligibility, two formal engines, verifier, typed receipt"),
     "cognition.cortex.formal.z3": ("0.2.0", ("deductive", "constraint_feasibility", "optimization", "arithmetic"),

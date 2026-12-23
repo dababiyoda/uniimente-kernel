@@ -42,7 +42,7 @@ import sys
 import tempfile
 
 from greg.capabilities import CapabilityError, InvocationContext, _inside
-from greg.ventures import VERDICT_RANK, _git_head
+from greg.ventures import _git_head
 
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
 RENDERER = "greg.organ_exchange/one-greg-1"
@@ -209,14 +209,20 @@ def _organ(script: str, stdin: dict, *args: str, cwd: Path, env: dict, confined:
             try:
                 _backend(require_bubblewrap=True)
             except WorkerIsolationError as exc:
-                raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}") from None
+                raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}",
+                                      failure_class="transient") from None   # isolation the host lacks is the host's
             argv = namespace_argv(writable=[pycache, cwd], readonly=[a for a in args if Path(a).is_absolute()],
                                   chdir=cwd) + argv
         try:
             done = subprocess.run(argv, input=json.dumps(stdin),
                                   capture_output=True, text=True, timeout=ORGAN_TIMEOUT_SECONDS, cwd=cwd, env=full)
+        # An organ that hangs or cannot be started is a dependency outage (section 11, behaviour 7): typed
+        # transient here, where it happens, so the mission retries the strategy after a back-off instead of
+        # failing it. An organ that ran and exited non-zero answered: its refusal stays untyped and fails it.
         except subprocess.TimeoutExpired:
-            raise CapabilityError(f"organ timed out after {ORGAN_TIMEOUT_SECONDS}s") from None
+            raise CapabilityError(f"organ timed out after {ORGAN_TIMEOUT_SECONDS}s", failure_class="transient") from None
+        except OSError as exc:
+            raise CapabilityError(f"organ could not start: {exc.strerror or exc}", failure_class="transient") from None
     if done.returncode != 0:
         tail = done.stderr.strip().splitlines()
         raise CapabilityError("organ refused: " + (tail[-1] if tail else str(done.returncode)))
@@ -278,14 +284,9 @@ def _anchor(mission_id: str) -> str:
 
 
 def binding_verdict(engine_verdict: str, unresolved: list[str], evidence: list[str]) -> tuple[str, str]:
-    """A score may not outrun missing evidence (the rule greg.ventures applies to RailScout evidence)."""
-    gaps = list(unresolved) + ([] if evidence else ["evidence"])
-    if not gaps:
-        return engine_verdict, "every canonical packet field is evidenced; the venture engine verdict stands"
-    capped = min(engine_verdict, "needs_more_evidence", key=lambda v: VERDICT_RANK.get(v, 1))
-    if capped != engine_verdict:
-        return capped, f"unevidenced canonical fields ({', '.join(gaps)}) cap the engine's '{engine_verdict}'"
-    return capped, f"unevidenced canonical fields ({', '.join(gaps)}); engine verdict already no higher"
+    """A score may not outrun missing evidence (the same rule the venture memo applies)."""
+    from adapters.daleobanks_opportunity import justified_verdict
+    return justified_verdict(engine_verdict, unresolved, evidence)
 
 
 def _canonical(packet: dict, assessment: dict) -> dict:

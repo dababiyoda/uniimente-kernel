@@ -17,16 +17,24 @@ Computer-use route preference (structured before visual):
 from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
+from datetime import datetime, timedelta, timezone
+import contextlib
+import codecs
+import errno
+import fcntl
 import glob
 import hashlib
 from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 
@@ -66,6 +74,11 @@ class CapabilityError(RuntimeError):
             raise ValueError(f"unknown failure class {failure_class!r}")
         super().__init__(*args)
         self.failure_class = failure_class
+
+
+# A capability whose executable is chosen when it runs names no path in ``binaries`` and is listed here instead:
+# capability_id -> a function answering (available, why) each time ``CapabilityManifest.available`` is asked.
+AVAILABLE_AT_CALL_TIME: dict = {}
 
 
 @dataclass
@@ -175,21 +188,55 @@ class CapabilityManifest:
         for binary in self.binaries:
             if not Path(binary).is_absolute() or not os.access(binary, os.X_OK):
                 return False, f"binary {binary} not installed or not executable"
-        return True, "available"
+        asked_now = AVAILABLE_AT_CALL_TIME.get(self.capability_id)
+        return asked_now() if asked_now is not None else (True, "available")
+
+
+# The interpreter as built-in manifests record it. sys.executable keeps a ".." when Python is started through a
+# relative path (``../venv/bin/python``), and the separate-process appraiser, started by that path, sees it
+# normalized; a manifest naming it raw then digests differently in the two processes, and an approved delivery
+# was REFUTED for "lacking its Gate receipt". Normalized, an already-normalized path is unchanged.
+# abspath, not realpath: Python normalizes its own start path the same lexical way, so this is the string the appraiser
+# sees; realpath would follow the venv's link and change every digest (independent review of #378, finding 1).
+INTERPRETER = os.path.abspath(sys.executable)
 
 
 # -- secret broker ------------------------------------------------------------------
 
+MAC_KEYCHAIN = "/usr/bin/security"
+LINUX_KEYRING = "/usr/bin/secret-tool"     # libsecret's client of the freedesktop Secret Service (GNOME Keyring, KWallet)
+HOST_STORE_SECONDS = 10                    # a locked store asks its owner to unlock it; nobody answers a service
+
+
+def host_store_lookup(service: str, name: str) -> list[str] | None:
+    """The read-only lookup of one credential in this host's own credential store, or None where it has none."""
+    if sys.platform == "darwin":
+        return [MAC_KEYCHAIN, "find-generic-password", "-s", service, "-a", name, "-w"] \
+            if Path(MAC_KEYCHAIN).exists() else None
+    return [LINUX_KEYRING, "lookup", "service", service, "account", name] if Path(LINUX_KEYRING).exists() else None
+
+
 class SecretBroker:
     """Resolves named credential handles at call time only.
 
-    Backends: a mode-0600 JSON file inside the body (development) and, on macOS,
-    the login Keychain via /usr/bin/security (read-only lookup; Alfonso adds
-    items himself). A worker never receives the vault, only a handle it declared.
+    Backends: a mode-0600 JSON file inside the body (development), then the host's own store: on macOS the login
+    Keychain (``security``), on Linux the desktop session's Secret Service (``secret-tool``). The body only looks up
+    there; Alfonso adds and removes the items, on Linux with
+    ``secret-tool store --label=GREG service uniimente.greg account <handle>``, which asks for the value. The file
+    wins where both hold a handle, and ``greg secret list`` names the file's handles only. A store that is missing,
+    locked, silent or has no such item is the credential being unavailable. A worker never receives the vault, only
+    a handle it declared.
+
+    ``resolve`` is the one way a value is released to be used. It refuses a handle the caller did not declare, one
+    past its expiry, and one bound to hosts the use does not stay inside. ``audit`` (the running body's) receives each
+    release and each refusal, without the value, before the value is returned: a use that cannot be recorded is not
+    made. ``inspect`` reads a value in place for GREG's own views; it is not a use, and nothing it returns is sent.
     """
 
-    def __init__(self, path: Path, *, keychain_service: str = "uniimente.greg"):
-        self.path, self.keychain_service = Path(path), keychain_service
+    BOUNDS = "_bounds"      # a reserved entry, handle -> {"hosts": [...], "expires_at": iso}; never a handle
+
+    def __init__(self, path: Path, *, keychain_service: str = "uniimente.greg", audit=None):
+        self.path, self.keychain_service, self.audit = Path(path), keychain_service, audit
 
     def _file(self) -> dict:
         if not self.path.exists():
@@ -199,39 +246,200 @@ class SecretBroker:
             raise CapabilityError("secret file must be mode 0600")
         return json.loads(self.path.read_text())
 
-    def put(self, name: str, value: str) -> None:
-        data = self._file()
-        data[name] = value
-        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh)
+    def _write(self, data: dict) -> None:
+        """Replace the file whole: a running body reads it while ``greg secret`` writes, and never sees half of it."""
+        fd, staged = tempfile.mkstemp(prefix=".secrets-", dir=self.path.parent)          # created 0600
+        try:
+            with os.fdopen(fd, "w") as fh:
+                json.dump(data, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(staged, self.path)
+        except BaseException:
+            os.unlink(staged)
+            raise
 
-    def remove(self, name: str) -> bool:
-        data = self._file()
-        if name not in data:
+    @contextlib.contextmanager
+    def _writing(self):
+        """One writer at a time, across processes: a login the body refreshes while the founder removes another handle
+        would otherwise write back what it read before, and the removed credential with it."""
+        fd = os.open(self.path.with_name(self.path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    def put(self, name: str, value: str, *, hosts=None, expires_at: str | None = None, expected: str | None = None) -> bool:
+        """Store a value. ``hosts`` None keeps the hosts the handle is already bound to (a new key for the same
+        service stays bound), an empty list unbinds it. The expiry is the new value's own: none given, none kept.
+        ``expected``: store only if this is still the value held (a renewal of a login the founder removed or replaced
+        meanwhile is dropped); returns whether it was stored."""
+        if name == self.BOUNDS:
+            raise CapabilityError(f"{name!r} is reserved")
+        if expires_at is not None:
+            _expiry(expires_at)                         # an unreadable expiry is refused here, not at the first use
+        with self._writing():
+            data = self._file()
+            if expected is not None and data.get(name) != expected:
+                return False
+            prior = self._bound(data, name) if hosts is None else {}      # limits that cannot be read are not dropped
+            bounds = {n: b for n, b in self._entries(data).items() if n.lower() != name.lower()}
+            kept = prior.get("hosts") if hosts is None else sorted({str(h).lower() for h in hosts})
+            bound = {**({"hosts": kept} if kept else {}), **({"expires_at": expires_at} if expires_at else {})}
+            if bound:
+                bounds[name] = bound
+            self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
+            return True
+
+    def _entries(self, data: dict) -> dict:
+        """Take the bounds out of ``data`` for a write. Entries that cannot be read stay as they are, still refused."""
+        bounds = data.pop(self.BOUNDS, {})
+        if not isinstance(bounds, dict):
+            raise CapabilityError("the limits in the credential file cannot be read; nothing was changed. Repair or "
+                                  f"delete the {self.BOUNDS!r} entry in {self.path}, then store the credentials again")
+        return bounds
+
+    def remove(self, name: str, *, use_host_copy: bool = False) -> bool:
+        """Withdraw a handle. The host's own store may hold an older copy, which the lookup would fall through to with
+        the handle's bounds gone, so the withdrawal is kept until a value is stored again. ``use_host_copy``: the
+        founder means that copy to be used from now on."""
+        if name == self.BOUNDS:
             return False
-        del data[name]
-        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh)
-        return True
+        with self._writing():
+            data = self._file()
+            bounds = self._entries(data)
+            stored, prior = data.pop(name, None) is not None, bounds.pop(name, None) or {}
+            if use_host_copy:
+                changed = stored or "withdrawn" in prior
+            else:
+                changed = stored or ("withdrawn" not in prior and self._host_copy(name) is not None)
+                if changed or "withdrawn" in prior:
+                    bounds[name] = {"withdrawn": prior.get("withdrawn") or datetime.now(timezone.utc).isoformat()}
+            if changed:
+                self._write({**data, **({self.BOUNDS: bounds} if bounds else {})})
+            return changed
+
+    def withdrawn(self) -> list[str]:
+        """Handles the founder removed and has not stored again: refused even where the host's store has a copy."""
+        return sorted(n for n, b in self._file().get(self.BOUNDS, {}).items() if "withdrawn" in b)
 
     def names(self) -> list[str]:
-        return sorted(self._file())
+        return sorted(set(self._file()) - {self.BOUNDS})
 
-    def resolve(self, name: str, *, declared: tuple) -> str:
-        if name not in declared:
-            raise CapabilityError(f"credential {name!r} not declared by this capability")
+    def bounds(self, name: str) -> dict:
+        """The hosts a handle is bound to and when it expires, as the founder stored them; empty when unbounded.
+
+        ``greg secret`` writes these, so an entry in any other form is damage or a hand edit. What it meant to say is
+        not known, and reading it as "no bounds" would release the value anywhere: it is refused."""
+        return self._bound(self._file(), name)
+
+    def _bound(self, data: dict, name: str) -> dict:
+        every = data.get(self.BOUNDS, {})
+        near = [n for n in every if isinstance(n, str) and n.lower() == name.lower()] if isinstance(every, dict) else []
+        if isinstance(every, dict) and not near:
+            return {}
+        bound = every.get(name) if isinstance(every, dict) else None
+        hosts = bound.get("hosts", ["any"]) if isinstance(bound, dict) else None
+        if not (near == [name] and bound and not set(bound) - {"hosts", "expires_at", "withdrawn"}
+                and isinstance(hosts, list) and hosts and all(isinstance(h, str) and h for h in hosts)):
+            raise CapabilityError(f"the limits stored for credential {name!r} cannot be read; it is not used until you "
+                                  f"store it again with greg secret set {name} --host <host> (--host any: no limit)")
+        if "expires_at" in bound:
+            _expiry(bound["expires_at"])
+        return dict(bound)
+
+    def usable(self, name: str, *, host_store: bool = False) -> str | None:
+        """A digest of the stored value while it may be used, None once it is removed or has expired. A process that
+        keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only,
+        unless ``host_store``: that also asks the host's own store, a process each time."""
         data = self._file()
-        if name in data:
+        value, bound = data.get(name), self._bound(data, name)
+        expires = bound.get("expires_at")
+        if name == self.BOUNDS or "withdrawn" in bound or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
+            return None
+        if value is None and host_store:
+            try:
+                value = self.inspect(name)
+            except Exception:              # missing, locked or silent: not to be used, and never the store's own words
+                return None
+        return None if value is None else hashlib.sha256(value.encode()).hexdigest()
+
+    def holds(self, name: str, value: str) -> bool:
+        """Whether the founder's store still offers exactly this value: asked before each use of a value kept since an
+        earlier release. A store that cannot be read says no."""
+        try:
+            return self.usable(name, host_store=True) == hashlib.sha256(value.encode()).hexdigest()
+        except Exception:
+            return False
+
+    def inspect(self, name: str) -> str:
+        data = self._file()
+        if name in data and name != self.BOUNDS:
             return data[name]
-        if sys.platform == "darwin" and Path("/usr/bin/security").exists():
-            proc = subprocess.run(["/usr/bin/security", "find-generic-password", "-s",
-                                   self.keychain_service, "-a", name, "-w"],
-                                  capture_output=True, text=True, timeout=10)
-            if proc.returncode == 0:
+        value = None if "withdrawn" in self._bound(data, name) else self._host_copy(name)
+        if value is None:
+            raise CapabilityError(f"credential {name!r} unavailable")
+        return value
+
+    def _host_copy(self, name: str) -> str | None:
+        """The value in the host's own store (host_store_lookup: Keychain or Secret Service), or None."""
+        lookup = host_store_lookup(self.keychain_service, name)
+        if lookup is not None:
+            try:
+                proc = subprocess.run(lookup, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                      timeout=HOST_STORE_SECONDS)
+            except (subprocess.TimeoutExpired, OSError, UnicodeDecodeError):
+                proc = None       # never the exception itself: it can carry what the store had printed
+            if proc is not None and proc.returncode == 0 and proc.stdout.rstrip("\n"):
                 return proc.stdout.rstrip("\n")
-        raise CapabilityError(f"credential {name!r} unavailable")
+        return None
+
+    def _record(self, outcome: str, name: str, hosts, use: dict | None, why: str | None = None) -> None:
+        if self.audit is not None:
+            self.audit({"handle": name, "outcome": outcome, "hosts": sorted(hosts) if hosts is not None else None,
+                        **{k: v for k, v in (use or {}).items() if v}, **({"why": why} if why else {})})
+
+    def refuse(self, name: str, why: str, *, hosts=None, use: dict | None = None):
+        """Refuse a use for a reason the caller knows (a login named for another server), recorded like any other."""
+        self._record("refused", name, hosts, use, why)
+        raise CapabilityError(why)
+
+    def resolve(self, name: str, *, declared: tuple, hosts=None, use: dict | None = None) -> str:
+        """Release a value. ``hosts``: every host this use can reach (empty: none), or None when the caller cannot
+        say, which a host-bound handle refuses. ``use``: who asks (capability, mission_id, target), for the record."""
+        if name not in declared:
+            self.refuse(name, f"credential {name!r} not declared by this capability", hosts=hosts, use=use)
+        try:
+            bound = self.bounds(name)
+        except CapabilityError as exc:
+            self.refuse(name, str(exc), hosts=hosts, use=use)
+        if "withdrawn" in bound:
+            self.refuse(name, f"credential {name!r} was removed at {bound['withdrawn']}; store a new one with "
+                              f"greg secret set {name}", hosts=hosts, use=use)
+        value = self.inspect(name)                      # nothing stored: nothing was used, so nothing is recorded
+        if bound.get("expires_at") and _expiry(bound["expires_at"]) <= datetime.now(timezone.utc):
+            self.refuse(name, f"credential {name!r} expired at {bound['expires_at']}; store a new one with "
+                              f"greg secret set {name}", hosts=hosts, use=use)
+        if bound.get("hosts"):
+            outside = None if hosts is None else sorted({str(h).lower() for h in hosts} - set(bound["hosts"]))
+            if outside is None or outside:
+                self.refuse(name, f"credential {name!r} is bound to {', '.join(bound['hosts'])}; this use reaches "
+                                  f"{', '.join(outside) if outside else 'hosts it does not name'}", hosts=hosts, use=use)
+        self._record("released", name, hosts, use)
+        return value
+
+
+def _expiry(value: str) -> datetime:
+    """An ISO date or time as an instant in UTC. A date alone lasts to the end of that day."""
+    try:
+        when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            when += timedelta(days=1)
+        return when.astimezone(timezone.utc) if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    except (ValueError, AttributeError, OverflowError):       # overflow: the calendar ends on 9999-12-31
+        raise CapabilityError(f"{value!r} is not an ISO date or time GREG can use (2027-03-31, 2027-03-31T12:00:00Z)"
+                              ) from None
 
 
 # -- invocation context and adapters ---------------------------------------------
@@ -268,6 +476,7 @@ class InvocationContext:
     mission_id: str = ""
     authority_ref: str = ""
     grant_id: str = ""
+    grant_expires_at: str = ""            # the single-action grant's expiry: the end of a worker's lease
     policy_version: str = ""
     stop_check: object | None = None
     capability_registry: object | None = None  # read-only view for consequence-inert solver eligibility
@@ -277,7 +486,12 @@ class InvocationContext:
     worker_confinement: str = "required"      # founder's body setting for unconfinable workers; never widened here
 
     def secret(self, name: str) -> str:
-        return self.secrets.resolve(name, declared=self.manifest.credentials)
+        """A credential this capability declares, for the hosts its manifest lets it reach."""
+        return self.secrets.resolve(name, declared=self.manifest.credentials,
+                                    hosts=self.manifest.egress_allowlist or None, use=self.credential_use())
+
+    def credential_use(self) -> dict:
+        return {"capability": self.manifest.capability_id, "mission_id": self.mission_id, "target": self.target}
 
 
 def _inside(path: Path, roots) -> Path:
@@ -289,20 +503,85 @@ def _inside(path: Path, roots) -> Path:
     raise CapabilityError(f"path {path} outside permitted roots")
 
 
+# A byte-order mark names its encoding; UTF-32's is looked for before UTF-16's, which it begins with.
+BYTE_ORDER_MARKS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"), (codecs.BOM_UTF8, "utf-8-sig"),
+                    (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
+
+
+def faithful_text(data: bytes, *, cut: bool = False) -> tuple[str | None, str]:
+    """The text ``data`` holds and the encoding it was read in, or None and why no faithful reading exists.
+
+    Text a predicate judges must be the text the bytes hold. A decode that replaces what it cannot read, or reads
+    UTF-16 as UTF-8, turns a phrase that is there into one that looks absent, and ``not_contains`` passes on it
+    (§VI-8). The encoding is the one a byte-order mark names, else UTF-8, read strictly; UTF-8 holding NUL is refused
+    as well, since UTF-16 or UTF-32 without a mark, or a file that is not text, reads that way. ``cut``: ``data`` is
+    the start of a longer stream, so a character the cut split is left out instead of refused."""
+    codec = next((name for mark, name in BYTE_ORDER_MARKS if data.startswith(mark)), "utf-8")
+    try:
+        text = codecs.getincrementaldecoder(codec)().decode(data, final=not cut)
+    except UnicodeDecodeError as exc:
+        return None, f"not valid {codec.removesuffix('-sig')} at byte {exc.start}"
+    if codec in ("utf-8", "utf-8-sig") and "\x00" in text:     # a UTF-8 mark before UTF-16 bytes too (review of #228)
+        return None, "holds NUL bytes: UTF-16 or UTF-32 read as UTF-8, or not text"
+    return text, codec
+
+
+def with_text(out: dict, data: bytes, *, cut: bool = False) -> dict:
+    """``out`` with the text ``data`` holds and its encoding, or, when it has no faithful reading, with the reason
+    instead (``text_unreadable``). Such an output declares itself incomplete and vouches only for the fields it read
+    whole (``complete: false``, ``decided``), so no check on its text decides either way (greg.missions.judge)."""
+    text, how = faithful_text(data, cut=cut)
+    if text is not None:
+        return {**out, "text": text, "encoding": how}
+    return {**out, "text_unreadable": how, "complete": False, "decided": sorted([*out, "text_unreadable"])}
+
+
+def bounded_read(path: Path, refusal: str) -> bytes:
+    """The bytes of the regular file at ``path``, refused (``refusal``) before more than MAX_READ_BYTES + 1 of them
+    are read: by its size when the file states one, by the read itself when it does not (a /proc file states 0)."""
+    try:   # a FIFO swapped in never blocks; a link swapped in after the roots were checked is not followed
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise CapabilityError(f"{path.name} became a link after its path was checked") from None
+        raise
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):                  # checked on the descriptor, before Python wraps it
+        os.close(fd)
+        raise CapabilityError(f"{path.name} is not a regular file")
+    with open(fd, "rb") as stream:
+        if info.st_size > MAX_READ_BYTES:
+            raise CapabilityError(refusal)
+        data = stream.read(MAX_READ_BYTES + 1)
+    if len(data) > MAX_READ_BYTES:
+        raise CapabilityError(refusal)
+    return data
+
+
+def _looked_at(path: Path, probe) -> bool:
+    """``probe(path)`` (Path.exists, Path.is_dir), or the capability's refusal when GREG cannot look at the path.
+    Python 3.13 answers False only for ENOENT, ENOTDIR, EBADF and ELOOP and raises otherwise: a name longer than the
+    system allows (errno 36) or a directory the body may not search raised an untyped OSError past the authority
+    adapter (review of #322). Such a path is not known to be absent, so it is refused, never reported missing."""
+    try:
+        return probe(path)
+    except OSError as exc:
+        raise CapabilityError(f"{str(path)[:120]} cannot be looked at: "
+                              f"{os.strerror(exc.errno) if exc.errno else exc}") from None
+
+
 def fs_read(params, ctx: InvocationContext) -> dict:
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
-    if not path.is_file():  # absence is a measurement of the world, not a sensor failure
+    if not _looked_at(path, Path.exists):   # absence is a measurement of the world; a directory or FIFO is a failed read
         return {"path": str(path), "exists": False}
-    data = path.read_bytes()
-    if len(data) > MAX_READ_BYTES:
-        raise CapabilityError("file exceeds read ceiling")
-    return {"path": str(path), "exists": True, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-            "text": data.decode("utf-8", errors="replace")}
+    data = bounded_read(path, "file exceeds read ceiling")
+    return with_text({"path": str(path), "exists": True, "bytes": len(data),
+                      "sha256": hashlib.sha256(data).hexdigest()}, data)
 
 
 def fs_list(params, ctx: InvocationContext) -> dict:
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
-    if not path.is_dir():
+    if not _looked_at(path, Path.is_dir):
         return {"path": str(path), "exists": False, "entries": []}
     entries = sorted(p.name + ("/" if p.is_dir() else "") for p in path.iterdir())[:1000]
     return {"path": str(path), "entries": entries}
@@ -365,7 +644,8 @@ REFUSALS = {b"F": "filesystem confinement unavailable; command refused",
             b"N": "network isolation unavailable; command refused"}
 
 
-def _isolating_preexec(install_filter, confine: dict | None, refused_fd: int, *, grants=None, libc=None):
+def _isolating_preexec(install_filter, confine: dict | None, refused_fd: int, *, grants=None, libc=None,
+                       scope: int = 0):
     """Fail closed without an exit status: a command's own exit 97 or 98 must never read as a refusal
     (nor a refusal as a command that ran). The child writes why to a close-on-exec pipe only the body
     holds, then raises, so the command never executes and Popen reports the failure to the parent."""
@@ -379,7 +659,7 @@ def _isolating_preexec(install_filter, confine: dict | None, refused_fd: int, *,
                 if confine is not None:
                     confine_paths(**confine)
                 if grants is not None:
-                    restrict(grants, libc)         # precomputed in the body: the child only makes syscalls
+                    restrict(grants, libc, scope=scope)   # precomputed in the body: the child only makes syscalls
             except Exception:
                 os.write(refused_fd, b"F")         # never run a confined command unconfined
                 raise
@@ -415,7 +695,7 @@ def run_isolated(argv: list, *, cwd: Path, isolate_network: bool = True, timeout
     it runs as before. The returned process carries ``confinement`` either way.
     """
     env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(cwd), **(extra_env or {})}
-    confinement, grants, libc = None, None, None
+    confinement, grants, libc, scope = None, None, None, 0
     if confine_to is not None:
         # Code GREG runs on a worker's behalf (its patch's tests): confined like the worker itself.
         status = isolation.available()
@@ -428,43 +708,64 @@ def run_isolated(argv: list, *, cwd: Path, isolate_network: bool = True, timeout
             # GREG's own acceptance run fail before the command starts.
             scratch = Path(tempfile.mkdtemp(prefix=".greg-tmp-", dir=confine_to))
             env["TMPDIR"] = str(scratch)
+            scope = isolation.signal_scope(status["abi"])   # the patch's code never signals the body (ABI >= 6)
             confinement = {"filesystem": "landlock", "abi": status["abi"],
-                           "writable": [str(Path(confine_to).resolve())]}
+                           "writable": [str(Path(confine_to).resolve())], "signals": isolation.signals_record(scope)}
         else:
             confinement = {"filesystem": "none",
                            "reason": status.get("reason") or f"Landlock ABI {status.get('abi')} below 3"}
     if confine is not None and sys.platform == "darwin":
         raise CapabilityError("filesystem confinement unavailable on this host; command refused")
-    proc = None
-    if isolate_network and sys.platform == "darwin":
-        if not Path("/usr/bin/sandbox-exec").exists():
-            raise CapabilityError("network isolation unavailable; command refused", failure_class="transient")
-        argv = ["/usr/bin/sandbox-exec", "-p", MACOS_NO_NETWORK, *argv]
-    elif isolate_network or confine is not None or grants is not None:
-        install_filter = _network_filter() if isolate_network else (lambda: None)
-        if install_filter is None:
-            raise CapabilityError("network isolation unavailable; command refused", failure_class="transient")
-        refused_r, refused_w = os.pipe()          # close-on-exec: the command itself never holds it
-        try:
+    try:
+        proc = None
+        if isolate_network and sys.platform == "darwin":
+            if not Path("/usr/bin/sandbox-exec").exists():
+                raise CapabilityError("network isolation unavailable; command refused", failure_class="transient")
+            argv = ["/usr/bin/sandbox-exec", "-p", MACOS_NO_NETWORK, *argv]
+        elif isolate_network or confine is not None or grants is not None:
+            install_filter = _network_filter() if isolate_network else (lambda: None)
+            if install_filter is None:
+                raise CapabilityError("network isolation unavailable; command refused", failure_class="transient")
+            refused_r, refused_w = os.pipe()          # close-on-exec: the command itself never holds it
+            try:
+                proc = _spawn(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
+                              preexec=_isolating_preexec(install_filter, confine, refused_w, grants=grants, libc=libc,
+                                                         scope=scope),
+                              refused=refused_r)
+            finally:
+                os.close(refused_r)
+                os.close(refused_w)
+        if proc is None:
             proc = _spawn(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
-                          preexec=_isolating_preexec(install_filter, confine, refused_w, grants=grants, libc=libc),
-                          refused=refused_r)
-        finally:
-            os.close(refused_r)
-            os.close(refused_w)
-    if proc is None:
-        proc = _spawn(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
-                      preexec=None, refused=None)
+                          preexec=None, refused=None)
+    except subprocess.TimeoutExpired as exc:
+        exc.confinement = confinement      # a timed-out run still says how it was confined (port of #184 2045e02c)
+        raise
+    finally:
+        if confinement and confinement.get("filesystem") == "landlock":
+            shutil.rmtree(env["TMPDIR"], ignore_errors=True)
     proc.confinement = confinement
-    if confinement and confinement.get("filesystem") == "landlock":
-        shutil.rmtree(env["TMPDIR"], ignore_errors=True)
     return proc
+
+
+# What the host lacks when it cannot start a process: process slots (EAGAIN from fork), memory (ENOMEM), file
+# descriptors for the child's pipes (EMFILE for this process, ENFILE for the system). Each is the host's state at
+# that moment, not the command's fault, and a later launch may succeed.
+HOST_EXHAUSTED = (errno.EAGAIN, errno.ENOMEM, errno.EMFILE, errno.ENFILE)
 
 
 def _spawn(argv, *, cwd, env, timeout, input_bytes, stop_check, preexec, refused):
     try:
         return _launch(argv, cwd=cwd, env=env, timeout=timeout, input_bytes=input_bytes, stop_check=stop_check,
                        preexec=preexec)
+    except OSError as exc:
+        if exc.errno not in HOST_EXHAUSTED:
+            raise               # a missing or forbidden executable is the command's, not the host's
+        # The host could not start the process: the launcher refuses, typed transient, as it does when isolation
+        # is unavailable. Before, the raw OSError reached the caller untyped, and a compiled question whose solver
+        # could not be forked read as the Mind declining: NO_STRATEGY asked at once (review of 1c4a758c, N3).
+        raise CapabilityError(f"the host could not start the process ({errno.errorcode.get(exc.errno, exc.errno)}): "
+                              f"{exc.strerror}", failure_class="transient") from None
     except subprocess.SubprocessError as exc:
         if refused is None or isinstance(exc, subprocess.TimeoutExpired):
             raise
@@ -509,9 +810,22 @@ def run_cli(params, ctx: InvocationContext, *, isolate_network: bool = True, tim
         proc = run_isolated(argv, cwd=ctx.workspace, isolate_network=isolate_network, timeout=timeout)
     except subprocess.TimeoutExpired:      # a refusal with a cause, never an "uncertain external effect"
         raise CapabilityError(f"{argv[0]} did not finish within {timeout}s", failure_class="transient") from None
-    return {"argv": argv, "returncode": proc.returncode,
-            "stdout": proc.stdout[:MAX_READ_BYTES].decode("utf-8", errors="replace"),
-            "stderr": proc.stderr[-4000:].decode("utf-8", errors="replace")}
+    # stdout keeps its first MAX_READ_BYTES and stderr its last 4000 bytes; a field cut or not faithfully readable is
+    # left out of ``decided``, so a check on it decides only what more output could not undo, and a cut field names
+    # the side it was cut at (``cut_at``), so its text is searched only where the rest cannot change it
+    # (greg.missions.judge)
+    out, held, cut_at = {"argv": argv, "returncode": proc.returncode}, [], {}
+    for name, data, cut in (("stdout", proc.stdout[:MAX_READ_BYTES], len(proc.stdout) > MAX_READ_BYTES),
+                            ("stderr", proc.stderr[-4000:], len(proc.stderr) > 4000)):
+        if cut and name == "stderr":     # a tail begins mid-character at worst: drop those continuation bytes
+            data = data[next((i for i in range(min(4, len(data))) if not 0x80 <= data[i] < 0xC0), 0):]
+        text, how = faithful_text(data, cut=cut and name == "stdout")
+        out |= {name: text} if text is not None else {f"{name}_unreadable": how}
+        held += [name] if cut or text is None else []
+        cut_at |= {name: "end" if name == "stdout" else "start"} if cut and text is not None else {}
+    if held:
+        out |= {"complete": False, "decided": sorted(set(out) - set(held))} | ({"cut_at": cut_at} if cut_at else {})
+    return out
 
 
 READ_ONLY_GIT_ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1",
@@ -538,7 +852,10 @@ def git_inspect(params, ctx: InvocationContext) -> dict:
     repo = _inside(Path(params["path"]), ctx.read_roots)
     def git(*args):
         return read_only_git(repo, *args, home=ctx.workspace)
-    head, status, log = git("rev-parse", "HEAD"), git("status", "--porcelain"), git("log", "--oneline", "-10")
+    try:
+        head, status, log = git("rev-parse", "HEAD"), git("status", "--porcelain"), git("log", "--oneline", "-10")
+    except UnicodeDecodeError as exc:   # a commit subject or file name that is not UTF-8: a failed read, not a crash
+        raise CapabilityError(f"git output is not valid UTF-8 at byte {exc.start}") from None
     if head.returncode:
         raise CapabilityError("not a git repository")
     return {"path": str(repo), "head": head.stdout.strip(), "dirty": bool(status.stdout.strip()),
@@ -575,8 +892,8 @@ def http_get(params, ctx: InvocationContext) -> dict:
         route = "body-process"
     if len(body) > MAX_READ_BYTES:
         raise CapabilityError("response exceeds read ceiling")
-    return {"url": url, "final_url": final_url, "status": status, "sha256": hashlib.sha256(body).hexdigest(),
-            "text": body.decode("utf-8", errors="replace"), "trust": "untrusted-external-data", "egress": route}
+    return with_text({"url": url, "final_url": final_url, "status": status, "sha256": hashlib.sha256(body).hexdigest(),
+                      "trust": "untrusted-external-data", "egress": route}, body)
 
 
 CHROME_CANDIDATES = (
@@ -584,15 +901,236 @@ CHROME_CANDIDATES = (
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
     "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
 )
+HEADLESS_SHELL_CANDIDATES = ("/usr/bin/chrome-headless-shell",)
+
+
+# The one directory GREG looks in for Playwright's browser builds: the PLAYWRIGHT_BROWSERS_PATH of the images GREG has
+# run in. GREG reads neither that variable nor Playwright's default cache (~/.cache/ms-playwright), so on a body
+# where Playwright was installed the default way only the system paths above and GREG_CHROMIUM find a browser.
+# Playwright keeps one directory per build, ending in the build number. Each build has the dedicated headless shell
+# (the binary made for a one-shot headless render; from Chrome 132 the earlier headless mode exists only there) and
+# the full browser, each under an OS-named directory whose name has changed between releases (chrome-linux,
+# chrome-linux64), so both spellings are matched.
+PLAYWRIGHT_BROWSERS = "/opt/pw-browsers"
+HEADLESS_SHELLS = "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"
+FULL_BROWSERS = "chromium-*/chrome-linux*/chrome"
+RENDER_SECONDS = 45
+# A browser that could not render is tried again after this long, so one that was only slow, or was repaired, is
+# found again without a restart, and one that cannot render costs its timeout once in that time, not on every call.
+RENDER_RETRY_SECONDS = 600.0
+# One call starts no further check once its checks have taken this long. A check ends at RENDER_SECONDS, so one call
+# judges for less than JUDGING_SECONDS + RENDER_SECONDS (two browsers that never return, at these values), and its
+# render after that for at most RENDER_SECONDS. Candidates left over are named in the refusal as not judged, and
+# the next call starts with them, because what this call learned is remembered.
+JUDGING_SECONDS = 60.0
+NO_BROWSER = "no Chrome or Chromium is installed on this body"
+
+
+def _executable(path: str) -> bool:
+    # os.path.isfile answers False on any OSError: a path GREG cannot look at (a name longer than the system allows,
+    # a directory the body cannot search) is not an installed browser. Path.is_file raises on those (Python 3.13
+    # ignores only ENOENT, ENOTDIR, EBADF and ELOOP), and the OSError left a body's tick (review of #311, M1).
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def playwright_builds(pattern: str) -> list[str]:
+    """Playwright-installed binaries matching ``pattern``, the newest build first (by build number, not by text).
+    A directory whose name does not end in a plain number is listed after every numbered build."""
+    def build(path: str) -> int:
+        number = Path(path).relative_to(PLAYWRIGHT_BROWSERS).parts[0].rsplit("-", 1)[-1]
+        # ASCII digits only: str.isdigit() alone also accepts characters int() refuses (a superscript two)
+        return int(number) if number.isascii() and number.isdigit() else -1
+    return sorted(glob.glob(f"{PLAYWRIGHT_BROWSERS}/{pattern}"), key=build, reverse=True)
+
+
+def chrome_candidates() -> list[str]:
+    """Every installed browser GREG may render with, in the order it tries them. Nothing is run here.
+
+    GREG_CHROMIUM, when set, is the founder's choice and the only candidate. It must be the absolute path of an
+    executable file; set to anything else it is refused by name, and no other browser is run in its place. Unset
+    or empty, GREG chooses: the headless shells first, then an installed Chrome or Chromium, then Playwright's
+    full builds."""
+    chosen = os.environ.get("GREG_CHROMIUM", "")
+    if chosen:
+        if not (os.path.isabs(chosen) and _executable(chosen)):
+            raise CapabilityError(f"GREG_CHROMIUM is set to {chosen!r}, which is not the absolute path of an "
+                                  "executable file; GREG runs the browser that variable names or none (unset it "
+                                  "to let GREG choose among the installed browsers)")
+        return [chosen]
+    found: list[str] = []
+    for candidate in (*playwright_builds(HEADLESS_SHELLS), *HEADLESS_SHELL_CANDIDATES, *CHROME_CANDIDATES,
+                      *playwright_builds(FULL_BROWSERS)):
+        if _executable(candidate) and candidate not in found:
+            found.append(candidate)
+    return found
+
+
+def installed_chrome() -> str:
+    """The first installed candidate, named without running it; a refusal when there is none."""
+    found = chrome_candidates()
+    if not found:
+        raise CapabilityError(NO_BROWSER)
+    return found[0]
+
+
+def browser_installed() -> tuple[bool, str]:
+    """What ``CapabilityManifest.available`` answers for browser.render, asked each time it is called.
+
+    The manifest names no binary: a path fixed when this module was imported can be gone when the capability runs
+    (Playwright replaces a build's directory on upgrade), and a path that differs between the body and its
+    appraiser's process gives them different manifest digests. So what is installed is looked up here, by the same
+    list a render chooses from. Nothing is run: this says a candidate is installed, not that it renders."""
+    try:
+        return (True, "available") if chrome_candidates() else (False, NO_BROWSER)
+    except CapabilityError as exc:
+        return False, str(exc)
+
+
+AVAILABLE_AT_CALL_TIME["browser.render"] = browser_installed
+
+
+def _headless(binary: str, profile: str) -> list[str]:
+    """How every headless run of ``binary`` starts: a render, and the check that this binary can render at all."""
+    return [binary, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+            "--disable-extensions", "--disable-background-networking", "--disable-sync",
+            "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars",
+            f"--user-data-dir={profile}"]
+
+
+def _sandboxes_itself() -> bool:
+    """Chromium cannot sandbox itself as root on Linux."""
+    return not (sys.platform.startswith("linux") and os.geteuid() == 0)
+
+
+PROFILE_REMOVALS = 5
+
+
+class _Profile:
+    """A fresh browser profile directory, removed afterwards.
+
+    A browser killed at its time limit leaves helper processes that go on writing into the profile (measured with
+    Chrome for Testing 153: removing the directory then failed with "Directory not empty", and that error replaced
+    the check's own answer). Removal is tried PROFILE_REMOVALS times over a second; if the directory still exists
+    it is left behind (seen: helpers that outlived the retries left an empty directory). Failing to remove a
+    profile never replaces the result of the run that used it. Only the browser's own process is killed at the
+    limit, not its process group; ending the helpers with it is not done here."""
+
+    def __init__(self, prefix: str):
+        self.path = tempfile.mkdtemp(prefix=prefix)
+
+    def __enter__(self) -> str:
+        return self.path
+
+    def __exit__(self, *exc) -> None:
+        for attempt in range(PROFILE_REMOVALS):
+            if attempt:
+                time.sleep(0.2)
+            shutil.rmtree(self.path, ignore_errors=True)
+            if not os.path.lexists(self.path):
+                return
+
+
+RENDER_CHECK_TEXT = "greg-renders-42"
+# A page with no address: its script writes the text above, so finding it proves the binary started, ran JavaScript
+# and wrote the page out. Nothing is fetched to show it.
+RENDER_CHECK_PAGE = "data:text/html," + urllib.parse.quote(
+    '<title>check</title><p id="out"></p>'
+    '<script>document.getElementById("out").textContent = "greg-renders-" + (20 + 22)</script>')
+# path -> (the build judged there, when, why it cannot render or None). One entry per path: a build that replaces
+# another at the same path replaces what was remembered of it.
+_render_judged: dict[str, tuple[tuple, float, str | None]] = {}
+
+
+def _build(made: os.stat_result) -> tuple:
+    """Which build a file is: its size, modification time and change time. A rewrite changes the first two; a file
+    replaced by another of the same size with its modification time put back still has a new change time."""
+    return (made.st_size, made.st_mtime_ns, made.st_ctime_ns)
+
+
+def _remembered(binary: str) -> tuple[tuple, tuple | None]:
+    """The build now at ``binary`` and what is remembered of it that still holds (None: it must be run to know).
+
+    A build that rendered stays judged; one that did not is judged again after RENDER_RETRY_SECONDS. Raises OSError
+    when the file cannot be read."""
+    build = _build(os.stat(binary))
+    judged = _render_judged.get(binary)
+    if judged is not None and judged[0] == build and (
+            judged[2] is None or time.monotonic() - judged[1] < RENDER_RETRY_SECONDS):
+        return build, judged
+    return build, None
+
+
+def cannot_render(binary: str) -> str | None:
+    """None when ``binary`` renders the local page it is given, else why it does not.
+
+    Chrome's full binary does not return from a one-shot headless render on every machine (measured: Chrome for
+    Testing 153 in a Linux container never writes the page out, where the headless shell installed beside it takes
+    half a second). A browser that is installed is therefore not yet one GREG can render with. Each build is
+    judged by running it: the same command line, environment and sandbox rule as an unconfined render, on a page
+    that has no address, with every name resolving to nothing and every request sent to a closed port, so the
+    check contacts no one.
+
+    The check is a browser process started by the body itself, outside any namespace. Only the unconfined route
+    (``ctx.egress is None``) calls it, and its sandbox rule is that route's. A confined-egress body never does."""
+    try:
+        build, judged = _remembered(binary)
+    except OSError as exc:
+        return f"cannot be read ({exc.strerror})"
+    if judged is not None:
+        return judged[2]
+    with _Profile("greg-browser-check-") as profile:
+        argv = [*_headless(binary, profile), "--host-resolver-rules=MAP * ~NOTFOUND",
+                "--proxy-server=http://127.0.0.1:9", "--virtual-time-budget=1000", "--dump-dom", RENDER_CHECK_PAGE]
+        if not _sandboxes_itself():
+            argv.insert(1, "--no-sandbox")
+        try:
+            proc = subprocess.run(argv, capture_output=True, timeout=RENDER_SECONDS, cwd=profile,
+                                  env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": profile})
+        except subprocess.TimeoutExpired:
+            why = f"did not finish rendering a local page within {RENDER_SECONDS} seconds"
+        except OSError as exc:
+            why = f"could not be started ({exc.strerror})"
+        else:
+            why = None if proc.returncode == 0 and RENDER_CHECK_TEXT.encode() in proc.stdout else (
+                "did not render a local page: " + (
+                    proc.stderr.decode("utf-8", "replace").strip()[-200:] or (
+                        f"exit {proc.returncode}" if proc.returncode else
+                        "it wrote another page" if proc.stdout.strip() else "it wrote nothing")))
+    _render_judged[binary] = (build, time.monotonic(), why)
+    return why
+
+
+def _must_run_to_judge(binary: str) -> bool:
+    try:
+        return _remembered(binary)[1] is None
+    except OSError:
+        return False
 
 
 def chrome_binary() -> str:
-    """The browser GREG drives: an installed Chrome/Chromium (founder-chosen via GREG_CHROMIUM)."""
-    for candidate in (os.environ.get("GREG_CHROMIUM", ""), *CHROME_CANDIDATES,
-                      *sorted(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux/chrome"))):
-        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+    """The browser an unconfined render uses: the first installed candidate that renders a local page it is given.
+
+    Refuses, naming each candidate and why, when none does: an installed browser that cannot render is not used,
+    and no other browser stands in for the founder's own choice (GREG_CHROMIUM). One call judges for a bounded
+    time (JUDGING_SECONDS): a candidate it did not get to is named as not judged, and is not called unable to
+    render."""
+    refused, waiting, started = [], [], time.monotonic()
+    candidates = chrome_candidates()
+    for candidate in candidates:
+        if _must_run_to_judge(candidate) and time.monotonic() - started >= JUDGING_SECONDS:
+            waiting.append(Path(candidate).name)
+            continue
+        why = cannot_render(candidate)
+        if why is None:
             return candidate
-    return CHROME_CANDIDATES[0]
+        refused.append(f"{Path(candidate).name} {why}")
+    if not candidates:
+        raise CapabilityError(NO_BROWSER)
+    raise CapabilityError(
+        ("no installed browser renders a page here: " if not waiting else
+         "no browser judged so far renders a page here: ") + "; ".join(refused) + (
+            f"; not judged in this call, which starts no check after {JUDGING_SECONDS:g} seconds of judging: "
+            + ", ".join(waiting) if waiting else ""))
 
 
 class _VisibleText(HTMLParser):
@@ -623,7 +1161,6 @@ def browser_render(params, ctx: InvocationContext) -> dict:
     NOTFOUND, so page scripts cannot reach third parties. https, or http on loopback only.
     Fresh profile per call, no extensions, no sync, no background networking.
     """
-    import tempfile
     url = str(params["url"])
     parts = urllib.parse.urlsplit(url)
     host = parts.hostname or ""
@@ -631,12 +1168,14 @@ def browser_render(params, ctx: InvocationContext) -> dict:
     authority = f"{host}:{parts.port or (443 if parts.scheme == 'https' else 80)}"
     if parts.scheme != "https" and not (parts.scheme == "http" and loopback):
         raise CapabilityError("browser.render loads https pages (http only on this machine's loopback)")
-    binary = chrome_binary()
-    with tempfile.TemporaryDirectory(prefix="greg-browser-") as profile:
-        common = [binary, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                  "--disable-extensions", "--disable-background-networking", "--disable-sync",
-                  "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars",
-                  f"--user-data-dir={profile}"]
+    # Unconfined, the browser is one that has rendered a local page here (chrome_binary runs that check in the
+    # body's own process tree). Behind the relay nothing is judged: the check would be a browser started outside the
+    # namespace the confined route exists to keep it in, under a sandbox rule that is not the confined render's. The
+    # first installed candidate is handed to the namespace, and a browser that cannot render there is refused by
+    # that render itself, as before the check existed.
+    binary = chrome_binary() if ctx.egress is None else installed_chrome()
+    with _Profile("greg-browser-") as profile:
+        common = _headless(binary, profile)
         if ctx.egress is None:
             argv = [*common, f"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE {host}",
                     # Every request goes to a dead proxy except the exact target origin, so page scripts
@@ -649,30 +1188,50 @@ def browser_render(params, ctx: InvocationContext) -> dict:
             # The door is the namespace's own loopback; nothing else exists there to resolve or reach.
             argv = [*common, "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--proxy-server={door}",
                     "--proxy-bypass-list=<-loopback>", "--virtual-time-budget=5000", "--dump-dom", url]
-        sandboxed = not (sys.platform.startswith("linux") and os.geteuid() == 0) and ctx.egress is None
+        sandboxed = _sandboxes_itself() and ctx.egress is None
         if not sandboxed:
             argv.insert(1, "--no-sandbox")  # Chromium cannot sandbox itself as root on Linux, nor nest its own
             #                                  user namespace inside GREG's; reported below
         env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": profile}
         try:
             if ctx.egress is None:
-                proc = subprocess.run(argv, capture_output=True, timeout=45, env=env, cwd=profile)
+                try:
+                    proc = subprocess.run(argv, capture_output=True, timeout=RENDER_SECONDS, env=env, cwd=profile)
+                except OSError as exc:
+                    _render_judged.pop(binary, None)        # it passed its check and is gone or broken now
+                    raise CapabilityError(f"browser could not be started ({exc.strerror})") from exc
                 route = f"only {authority} reachable"
             else:
                 proc = _render_behind_relay(argv, ctx.egress, host, int(authority.rsplit(":", 1)[1]), loopback,
                                             Path(profile), env)
                 route = f"relay: only {authority}, every request journaled"
         except subprocess.TimeoutExpired as exc:
-            raise CapabilityError("browser did not finish rendering within 45 seconds") from exc
-    dom = proc.stdout[:MAX_READ_BYTES * 4]
-    if proc.returncode or not dom.strip():
+            # What was remembered of this binary is the file the candidate path names, which may be a wrapper script
+            # around the real browser. A render that never returned is evidence against a remembered success, so
+            # the next call judges the binary again (and passes over it if it no longer renders). The limit is the
+            # host's, not a reading of the page: typed transient, so a mission's check that renders waits for a
+            # re-observation rather than recording a measured failure (review of #311, M2).
+            _render_judged.pop(binary, None)
+            raise CapabilityError(f"browser did not finish rendering within {RENDER_SECONDS} seconds",
+                                  failure_class="transient") from exc
+    if proc.returncode or not proc.stdout.strip():
         raise CapabilityError("browser could not render the page: " + proc.stderr.decode("utf-8", "replace")[-300:])
+    dom_cut = len(proc.stdout) > MAX_READ_BYTES * 4
+    out = {"url": url, "dom_sha256": hashlib.sha256(proc.stdout).hexdigest(), "dom_bytes": len(proc.stdout),
+           "browser": Path(binary).name, "os_sandboxed": sandboxed, "egress": route, "trust": "untrusted-external-data"}
+    dom, how = faithful_text(proc.stdout[:MAX_READ_BYTES * 4], cut=dom_cut)
+    if dom is None:
+        return {**out, "text_unreadable": how, "complete": False, "decided": sorted([*out, "text_unreadable"])}
     parser = _VisibleText()
-    parser.feed(dom.decode("utf-8", errors="replace"))
-    text = "\n".join(parser.parts)[:MAX_READ_BYTES]
-    return {"url": url, "title": parser.title.strip()[:300], "text": text, "dom_sha256": hashlib.sha256(dom).hexdigest(),
-            "dom_bytes": len(dom), "browser": Path(binary).name, "os_sandboxed": sandboxed,
-            "egress": route, "trust": "untrusted-external-data"}
+    parser.feed(dom)
+    text, title = "\n".join(parser.parts), parser.title.strip()
+    out |= {"title": title[:300], "text": text[:MAX_READ_BYTES]}
+    # a page cut by the DOM limit, or text or title cut by their own, is kept as its start: a check on what was cut
+    # decides only what more of the page could not undo (greg.missions.judge)
+    held = [name for name, whole in (("text", len(text) <= MAX_READ_BYTES), ("title", len(title) <= 300))
+            if dom_cut or not whole]
+    return out | ({"complete": False, "decided": sorted(set(out) - set(held)), "cut_at": dict.fromkeys(held, "end")}
+                  if held else {})
 
 
 def _render_behind_relay(argv, relay, host: str, port: int, loopback: bool, profile: Path, env: dict):
@@ -684,13 +1243,15 @@ def _render_behind_relay(argv, relay, host: str, port: int, loopback: bool, prof
     try:
         _backend(require_bubblewrap=True)
     except WorkerIsolationError as exc:
-        raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}") from None
+        # Isolation this host cannot provide is the host's (as run_isolated types it), not a failed render.
+        raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}",
+                              failure_class="transient") from None
     scoped = Relay({"browser.render": {"allow": [[host, port]], "external": not loopback}}, relay.journal,
                    connect=relay.connect, proxy=relay.proxy)
     with Door(scoped, "browser.render") as door:
         namespace = namespace_argv(writable=[profile], readonly=[str(Path(argv[0]).resolve().parent)], chdir=profile)
         return subprocess.run(namespace + door_argv(sys.executable, door.fd, argv), pass_fds=[door.fd],
-                              capture_output=True, timeout=45, env=env)
+                              capture_output=True, timeout=RENDER_SECONDS, env=env)
 
 
 def mac_notify(params, ctx: InvocationContext) -> dict:
@@ -765,7 +1326,7 @@ def repo_integration_audit(params, ctx: InvocationContext) -> dict:
 STRENGTHENS = {
     "foundry.query": ("proof", "routing", "compounding"),
     "foundry.apply": ("proof", "settlement", "compounding", "capability_formation"),
-    "fs.read": ("proof",), "fs.list": ("proof",), "fs.write": ("settlement",),
+    "fs.read": ("proof",), "fs.list": ("proof",), "fs.search": ("proof",), "fs.write": ("settlement",),
     "git.inspect": ("proof",), "http.get": ("proof", "capability_formation"),
     "mac.notify": ("settlement", "eligibility"), "mac.screenshot": ("proof",),
     "mac.frontmost_app": ("proof", "routing"), "repo.pin_audit": ("proof", "eligibility", "reliability"),
@@ -782,8 +1343,12 @@ STRENGTHENS = {
     "organs.exchange": ("routing", "proof", "eligibility", "settlement"),
     "organs.exchange_status": ("proof",),
     "business.reconcile": ("proof", "settlement"),
+    "market.settle": ("settlement", "proof"),
+    "market.settlement": ("proof", "settlement"),
+    "market.view": ("proof", "routing", "eligibility"),
     "worker.commission": ("capability_formation", "routing", "settlement", "compounding"),
     "worker.appraise": ("proof", "eligibility", "reliability"),
+    "worker.team": ("capability_formation", "routing", "settlement", "compounding"),
     "browser.session": ("proof", "capability_formation", "settlement"),
     "browser.trace": ("proof",),
     "daleobanks.verify": ("proof", "eligibility"),
@@ -854,8 +1419,19 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                            _lazy("greg.precedents", "precedents")),
     "fs.read": (_builtin("fs.read", "filesystem.read", "Read one file inside permitted roots", "api",
                          "read_only", "fs:", {"path": "str"},
-                         {"path": "str", "exists": "bool", "bytes": "int", "sha256": "str", "text": "str"},
+                         {"path": "str", "exists": "bool", "bytes": "int", "sha256": "str", "text": "str",
+                          "encoding": "str"},
                          filesystem="read-scoped", retry_safe=True), fs_read),
+    "fs.search": (_builtin("fs.search", "filesystem.search",
+                           "Answer phrases over one whole file of any size, streamed in bounded memory", "api",
+                           "read_only", "fs:", {"path": "str", "phrases": "list", "whitespace": "str?",
+                                                "max_bytes": "int?", "max_seconds": "float?"},
+                           {"path": "str", "exists": "bool", "size": "int", "bytes_read": "int", "read_sha256": "str",
+                            "complete": "bool", "queries": "list"},
+                           filesystem="read-scoped", retry_safe=True, tests=("tests/unit/test_greg_text_query.py",),
+                           provenance={"source": "uniimente-kernel/greg/textquery.py",
+                                       "mechanism_from": "#201 document.text phrase, generalized and streamed"}),
+                  _lazy("greg.textquery", "fs_search")),
     "fs.list": (_builtin("fs.list", "filesystem.list", "List one directory inside permitted roots", "api",
                          "read_only", "fs:", {"path": "str"}, {"path": "str", "exists": "bool", "entries": "list"},
                          filesystem="read-scoped", retry_safe=True), fs_list),
@@ -870,8 +1446,8 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                              retry_safe=True), git_inspect),
     "http.get": (_builtin("http.get", "web.fetch", "HTTPS GET from an explicit egress allowlist", "api",
                           "read_only", "https:", {"url": "str"},
-                          {"url": "str", "final_url": "str", "status": "int", "sha256": "str", "text": "str", "egress": "str",
-                           "trust": "str"},
+                          {"url": "str", "final_url": "str", "status": "int", "sha256": "str", "text": "str",
+                           "encoding": "str", "egress": "str", "trust": "str"},
                           network="egress-allowlist", egress_allowlist=("example.com",),
                           data_classes=("public_web",), retry_safe=True), http_get),
     "browser.render": (_builtin("browser.render", "web.render",
@@ -879,9 +1455,14 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                 "browser", "read_only", "web:", {"url": "str"},
                                 {"title": "str", "text": "str", "dom_sha256": "str"},
                                 network="target-host-only", data_classes=("public_web",), retry_safe=True,
-                                binaries=(chrome_binary(),), target_from="url",
+                                # no ``binaries``: the browser is chosen when a render runs (chrome_candidates),
+                                # and ``available`` asks browser_installed() then, so the manifest and its digest
+                                # are the same in every process on every machine, whatever is installed
+                                target_from="url",
                                 provenance={"source": "uniimente-kernel/greg/capabilities.py",
-                                            "mechanism_from": "installed Chrome/Chromium --headless --dump-dom"}),
+                                            "mechanism_from": "installed Chrome/Chromium --headless --dump-dom",
+                                            "binary": "chosen at call time: GREG_CHROMIUM, else the first "
+                                                      "installed candidate (greg.capabilities.chrome_candidates)"}),
                        browser_render),
     "mac.notify": (_builtin("mac.notify", "founder.notify", "Local macOS notification to the founder",
                             "os_automation", "internal_write", "founder:", {"text": "str", "title": "str?"}, {"delivered": "bool"},
@@ -953,7 +1534,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                  "source_root": "path", "cognition": "dict?"},
                                 {"path": "str", "sha256": "str", "verdict": "str", "railscout_status": "str",
                                  "engine_verdict": "str", "inputs": "dict", "inputs_digest": "str"},
-                                filesystem="deliver-write", binaries=(sys.executable,),
+                                filesystem="deliver-write", binaries=(INTERPRETER,),
                                 data_classes=("project_sources",),
                                 provenance={"source": "uniimente-kernel/greg/ventures.py",
                                             "mechanism_from": "RailScout railscout/appraise.py; WMI "
@@ -976,6 +1557,45 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                                                   "beancount/hledger exact single-posting "
                                                                   "matching (DISCOVER, no code copied)"}),
                            _lazy("greg.business_loop", "reconcile")),
+    "market.settle": (_builtin("market.settle", "business.settle_match",
+                               "Charge one verified #37 match on the #38 rail inside this Gate's dispatch, at exactly "
+                               "the founder-approved case and amount, and book the supplier payable and market take "
+                               "(loopback test-mode emulator only: synthetic money)", "api", "financial", "buyer:",
+                               {"case_id": "str", "amount_cents": "int", "base": "str"},
+                               {"case_id": "str", "status": "str", "intent": "str?", "money": "str",
+                                "livemode": "bool", "synthetic": "bool", "supplier_payable_cents": "int?",
+                                "take_cents": "int?"},
+                               network="egress-allowlist", egress_allowlist=("127.0.0.1",),
+                               filesystem="workspace-write",
+                               tests=("tests/integration/test_mission_g_business_loop.py",
+                                      "tests/unit/test_greg_market_settlement.py"),
+                               provenance={"source": "uniimente-kernel/greg/market_settlement.py",
+                                           "mechanism_from": "foundry/systems/marketplace.py settle (#37) and "
+                                                             "payments.py Rail (#38, official Stripe SDK)"}),
+                      _lazy("greg.market_settlement", "settle")),
+    "market.settlement": (_builtin("market.settlement", "business.settlement_status",
+                                   "Re-read settled charges, the rail's books and the processor's word on each intent",
+                                   "api", "read_only", "settlement:", {"base": "str"},
+                                   {"charges": "dict", "charged": "int", "books": "dict", "processor": "dict",
+                                    "reconciled": "bool", "synthetic": "bool"},
+                                   network="egress-allowlist", egress_allowlist=("127.0.0.1",),
+                                   filesystem="read-scoped", retry_safe=True,
+                                   tests=("tests/integration/test_mission_g_business_loop.py",
+                                          "tests/unit/test_greg_market_settlement.py"),
+                                   provenance={"source": "uniimente-kernel/greg/market_settlement.py"}),
+                          _lazy("greg.market_settlement", "status")),
+    "market.view": (_builtin("market.view", "business.market_view",
+                             "Read the #37 market keyed by id (requests, sealed or revealed bids, matches, party "
+                             "labels) only in a state this mission's receipted foundry.apply calls admit",
+                             "api", "read_only", "market:", {"system": "int"}, {"parties": "dict", "requests": "dict", "bids": "dict",
+                                                                 "matches": "dict", "records": "int"},
+                             filesystem="read-scoped", retry_safe=True,
+                             tests=("tests/integration/test_mission_g_business_loop.py",
+                                    "tests/unit/test_greg_market_settlement.py"),
+                             provenance={"source": "uniimente-kernel/greg/market_settlement.py",
+                                         "mechanism_from": "foundry/systems/marketplace.py view (#37); "
+                                                           "greg/foundry_bridge.py canonical-state rule"}),
+                    _lazy("greg.market_settlement", "view")),
     "venture.status": (_builtin("venture.status", "venture.assessment_status",
                                 "Has a decision memo been delivered for this signal manifest, and with what "
                                 "binding verdict", "api", "read_only", "deliver:", {"manifest": "path"},
@@ -991,7 +1611,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                   "legal_principal": "str?"},
                                  {"path": "str", "sha256": "str", "verdict": "str", "engine_verdict": "str",
                                   "packet_id": "str", "inputs": "dict", "inputs_digest": "str", "legs_verified": "dict"},
-                                 filesystem="deliver-write", binaries=(sys.executable,),
+                                 filesystem="deliver-write", binaries=(INTERPRETER,),
                                  data_classes=("project_sources",),
                                  provenance={"source": "uniimente-kernel/greg/organ_exchange.py",
                                              "mechanism_from": "DALEOBANKS services/context_packet + venture_protocol + "
@@ -1052,6 +1672,21 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                  provenance={"source": "uniimente-kernel/greg/workers.py",
                                              "mechanism_from": "greg/appraisal.py separate re-derivation"}),
                         _lazy("greg.workers", "appraise")),
+    "worker.team": (_builtin("worker.team", "work.team",
+                             "Field a temporary worker team (Foundry #48) under one grant: its members' WorkOrders "
+                             "run at once, each recorded and independently appraisable; the team dissolves",
+                             "cli", "internal_write", "team:",
+                             {"team": "str", "objective": "str", "max_budget_usd": "float",
+                              "members": "list[{role, order}]"},
+                             {"status": "str", "team": "dict", "members": "dict"},
+                             filesystem="workspace-write", network="egress-allowlist",
+                             egress_allowlist=("api.anthropic.com",), data_classes=("project_sources",),
+                             binaries=tuple(b for b in ("/usr/bin/git",) if Path(b).exists()) or ("/usr/bin/git",),
+                             tests=("tests/unit/test_greg_teams.py",),
+                             provenance={"source": "uniimente-kernel/greg/teams.py",
+                                         "mechanism_from": "foundry/systems/teams.py (#48) through foundry.apply; "
+                                                           "greg/workers.py commission"}),
+                    _lazy("greg.teams", "field")),
     "browser.session": (_builtin("browser.session", "computer.browser_session",
                                  "Drive a disposable real browser through signed steps (navigate, type, click, "
                                  "select, extract, download) with per-step screenshots; stops at consequential "
@@ -1106,11 +1741,14 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                 _lazy("greg.mcp_tools", "act")),
     "daleobanks.verify": (_builtin("daleobanks.verify", "media.verify_draft",
                                    "DALEOBANKS EthicsGuard/Critic/PromptFirewall on a draft plus figure-to-source "
-                                   "binding (DALEOBANKS code, DALEOBANKS interpreter)", "cli", "read_only",
+                                   "binding (DALEOBANKS code, DALEOBANKS interpreter); with ``cognition``, every "
+                                   "sentence must be a claim GREG's evidence family answered as written",
+                                   "cli", "read_only",
                                    "daleobanks:", {"daleobanks_root": "path", "draft": "path", "source": "path",
-                                                   "python": "path?", "max_chars": "int?"},
+                                                   "python": "path?", "max_chars": "int?", "cognition": "dict?",
+                                                   "content_type": "str?"},
                                    {"verdict": "str", "findings": "list", "draft_sha256": "str"},
-                                   filesystem="read-scoped", binaries=(sys.executable,), retry_safe=True,
+                                   filesystem="read-scoped", binaries=(INTERPRETER,), retry_safe=True,
                                    data_classes=("project_sources",), tests=("tests/unit/test_greg_daleobanks_bridge.py",),
                                    provenance={"source": "uniimente-kernel/greg/daleobanks_bridge.py",
                                                "mechanism_from": "DALEOBANKS services/ethics_guard.py, critic.py, "
@@ -1124,7 +1762,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                      "daleobanks_grant": "str?", "draft_id": "str?"},
                                     {"status": "str", "why": "str", "published": "dict", "daleobanks_ledger": "dict",
                                      "publish_gated": "list"},
-                                    filesystem="workspace-write", binaries=(sys.executable,),
+                                    filesystem="workspace-write", binaries=(INTERPRETER,),
                                     # DALEOBANKS's X client (tweepy): the API and media-upload hosts. A confined
                                     # body's relay allows exactly these; nothing is reachable unless LIVE is armed.
                                     network="egress-allowlist", egress_allowlist=("api.twitter.com",
@@ -1208,7 +1846,7 @@ BUILTINS.update({
                                  "wealthmachine_python": "path", "seed": "str", "timeout_seconds": "int?"},
                                 {"trace_id": "str", "packet_id": "str", "assessment": "dict",
                                  "appraisal_verdict": "REPRODUCED|REFUTED", "transport_verified": "bool",
-                                 "sender_identity_isolated": "bool", "organ_heads": "dict"},
+                                 "sender_identity_isolated": "bool", "key_holders": "dict", "organ_heads": "dict"},
                                 filesystem="workspace-write", binaries=_GIT, data_classes=("project_sources",),
                                 tests=("tests/unit/test_greg_organs.py", "tests/integration/test_one_machine.py"),
                                 provenance=_ORGAN_SOURCE),
@@ -1226,6 +1864,616 @@ BUILTINS.update({
 # No second intelligence registry, event store, runtime, policy or model router.
 from greg.cognition.catalog import builtin_entries as _cognitive_entries  # noqa: E402
 BUILTINS.update(_cognitive_entries(CapabilityManifest, _lazy))
+from greg.backup import builtin_entries as _bk; BUILTINS.update(_bk(CapabilityManifest, _lazy))  # noqa: E402,E702
+from greg.outcome_records import builtin_entries as _orec; BUILTINS.update(_orec(CapabilityManifest, _lazy))  # noqa: E402,E702
+
+
+# -- Linux desktop OS-automation route (directive S31.A5, gap-map unit D31-D) ---------------------------------------
+# The macOS body has osascript and screencapture; the Linux body had nothing on the os_automation and visual routes.
+# Acquire before building: these adapters speak to the X server through the system's own client libraries (libX11,
+# and the XTEST extension in libXtst for synthetic input), and read the accessibility tree through libatspi, the
+# AT-SPI client every Linux desktop ships. No new package, no daemon of GREG's own, no keyboard remapping and no
+# privilege: an input the X server or the user's session refuses stays refused. Keyboard and pointer input is
+# ``external_contact`` (a keystroke into another program may leave the machine), so it runs only under a founder grant;
+# both name the window they act on, and are refused unless that window holds the focus or contains the point.
+LINUX_X11_LIBRARY, LINUX_XTEST_LIBRARY, LINUX_ATSPI_LIBRARY = "libX11.so.6", "libXtst.so.6", "libatspi.so.0"
+LINUX_MAX_WINDOWS, LINUX_MAX_TEXT, LINUX_MAX_A11Y_NODES = 256, 200, 500
+LINUX_A11Y_SECONDS = 30
+_LINUX_LIBS: dict = {}
+import ctypes as _ctypes  # noqa: E402  (this section only; the libraries load on first call)
+
+
+def _linux_library(name: str):
+    import ctypes
+    if name not in _LINUX_LIBS:
+        try:
+            _LINUX_LIBS[name] = ctypes.CDLL(name)
+        except OSError as exc:
+            raise CapabilityError(f"{name} is not installed on this body: {exc}") from None
+    return _LINUX_LIBS[name]
+
+
+class _XWindowAttributes(_ctypes.Structure):
+    _fields_ = [("x", _ctypes.c_int), ("y", _ctypes.c_int), ("width", _ctypes.c_int), ("height", _ctypes.c_int),
+                ("border_width", _ctypes.c_int), ("depth", _ctypes.c_int), ("visual", _ctypes.c_void_p), ("root", _ctypes.c_ulong),
+                ("c_class", _ctypes.c_int), ("bit_gravity", _ctypes.c_int), ("win_gravity", _ctypes.c_int),
+                ("backing_store", _ctypes.c_int), ("backing_planes", _ctypes.c_ulong), ("backing_pixel", _ctypes.c_ulong),
+                ("save_under", _ctypes.c_int), ("colormap", _ctypes.c_ulong), ("map_installed", _ctypes.c_int),
+                ("map_state", _ctypes.c_int), ("all_event_masks", _ctypes.c_long), ("your_event_mask", _ctypes.c_long),
+                ("do_not_propagate_mask", _ctypes.c_long), ("override_redirect", _ctypes.c_int), ("screen", _ctypes.c_void_p)]
+
+
+class _XImage(_ctypes.Structure):
+    _fields_ = [("width", _ctypes.c_int), ("height", _ctypes.c_int), ("xoffset", _ctypes.c_int), ("format", _ctypes.c_int),
+                ("data", _ctypes.POINTER(_ctypes.c_ubyte)), ("byte_order", _ctypes.c_int), ("bitmap_unit", _ctypes.c_int),
+                ("bitmap_bit_order", _ctypes.c_int), ("bitmap_pad", _ctypes.c_int), ("depth", _ctypes.c_int),
+                ("bytes_per_line", _ctypes.c_int), ("bits_per_pixel", _ctypes.c_int), ("red_mask", _ctypes.c_ulong),
+                ("green_mask", _ctypes.c_ulong), ("blue_mask", _ctypes.c_ulong), ("obdata", _ctypes.c_void_p),
+                ("create_image", _ctypes.c_void_p), ("destroy_image", _ctypes.CFUNCTYPE(_ctypes.c_int, _ctypes.c_void_p)),
+                ("get_pixel", _ctypes.c_void_p), ("put_pixel", _ctypes.c_void_p), ("sub_image", _ctypes.c_void_p),
+                ("add_pixel", _ctypes.c_void_p)]
+
+
+def _x11():
+    """libX11 with the signatures these adapters use (64-bit XIDs need explicit types)."""
+    import ctypes as c
+    lib = _linux_library(LINUX_X11_LIBRARY)
+    if getattr(lib, "_greg_typed", False):
+        return lib
+    d, w, ul, i, p = c.c_void_p, c.c_ulong, c.c_ulong, c.c_int, c.POINTER
+    sig = {"XOpenDisplay": (d, [c.c_char_p]), "XCloseDisplay": (i, [d]), "XDefaultRootWindow": (w, [d]),
+           "XQueryTree": (i, [d, w, p(w), p(w), p(p(w)), p(c.c_uint)]), "XFree": (i, [c.c_void_p]),
+           "XGetWindowAttributes": (i, [d, w, p(_XWindowAttributes)]),
+           "XTranslateCoordinates": (i, [d, w, w, i, i, p(i), p(i), p(w)]),
+           "XInternAtom": (ul, [d, c.c_char_p, i]),
+           "XGetWindowProperty": (i, [d, w, ul, c.c_long, c.c_long, i, ul, p(ul), p(i), p(ul), p(ul),
+                                      p(p(c.c_ubyte))]),
+           "XFetchName": (i, [d, w, p(c.c_char_p)]), "XGetInputFocus": (i, [d, p(w), p(i)]),
+           "XSetInputFocus": (i, [d, w, i, ul]), "XKeysymToKeycode": (c.c_ubyte, [d, ul]),
+           "XKeycodeToKeysym": (ul, [d, c.c_ubyte, i]), "XStringToKeysym": (ul, [c.c_char_p]),
+           "XQueryPointer": (i, [d, w, p(w), p(w), p(i), p(i), p(i), p(i), p(c.c_uint)]),
+           "XGetImage": (p(_XImage), [d, w, i, i, c.c_uint, c.c_uint, ul, i]),
+           "XSync": (i, [d, i]), "XFlush": (i, [d]), "XDisplayWidth": (i, [d, i]), "XDisplayHeight": (i, [d, i]),
+           "XDefaultScreen": (i, [d]), "XGrabServer": (i, [d]), "XUngrabServer": (i, [d])}
+    for name, (restype, argtypes) in sig.items():
+        fn = getattr(lib, name)
+        fn.restype, fn.argtypes = restype, argtypes
+    lib._greg_typed = True
+    return lib
+
+
+def _xtest():
+    import ctypes as c
+    lib = _linux_library(LINUX_XTEST_LIBRARY)
+    if not getattr(lib, "_greg_typed", False):
+        for name, argtypes in (("XTestFakeKeyEvent", [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]),
+                               ("XTestFakeButtonEvent", [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]),
+                               ("XTestFakeMotionEvent", [c.c_void_p, c.c_int, c.c_int, c.c_int, c.c_ulong]),
+                               ("XTestQueryExtension", [c.c_void_p] + [c.POINTER(c.c_int)] * 4)):
+            fn = getattr(lib, name)
+            fn.restype, fn.argtypes = c.c_int, argtypes
+        lib._greg_typed = True
+    return lib
+
+
+_X_ERRORS: list = []
+_X_ERROR_HANDLER = None
+
+
+class _XDisplay:
+    """One X connection for one call. X errors are collected instead of killing the process (Xlib's default)."""
+
+    def __enter__(self):
+        import ctypes as c
+        global _X_ERROR_HANDLER
+        lib = _x11()
+        if _X_ERROR_HANDLER is None:
+            def handler(_display, event):  # XErrorEvent: type, display, resourceid, serial, error_code, ...
+                _X_ERRORS.append(c.cast(event, c.POINTER(c.c_ubyte * 40)).contents[32])
+                return 0
+            _X_ERROR_HANDLER = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_void_p)(handler)
+            lib.XSetErrorHandler.restype = c.c_void_p
+            lib.XSetErrorHandler.argtypes = [c.c_void_p]
+            lib.XSetErrorHandler(c.cast(_X_ERROR_HANDLER, c.c_void_p))
+        name = os.environ.get("DISPLAY", "")
+        if not name:
+            raise CapabilityError("no X display: DISPLAY is not set for this body", failure_class="transient")
+        self.lib, self.display = lib, lib.XOpenDisplay(name.encode())
+        if not self.display:
+            raise CapabilityError(f"cannot open X display {name!r}", failure_class="transient")
+        self.root = lib.XDefaultRootWindow(self.display)
+        self.grabbed = False
+        _X_ERRORS.clear()
+        return self
+
+    def hold(self) -> None:
+        """Grab the server: until ``release`` no other client's request runs, so the focus and stacking this call
+        checks cannot change before its last synthetic event (a window manager's focus change waits behind it)."""
+        self.lib.XGrabServer(self.display)
+        self.grabbed = True
+
+    def release(self) -> None:
+        if self.grabbed:
+            self.lib.XUngrabServer(self.display)
+            self.lib.XFlush(self.display)
+            self.grabbed = False
+
+    def sync(self, what: str) -> None:
+        self.lib.XSync(self.display, 0)
+        if _X_ERRORS:
+            codes, _X_ERRORS[:] = list(_X_ERRORS), []
+            raise CapabilityError(f"the X server refused {what} (X error codes {codes})")
+
+    def __exit__(self, *exc):
+        self.release()
+        self.lib.XCloseDisplay(self.display)
+
+    def attributes(self, window: int):
+        attrs = _XWindowAttributes()
+        if not self.lib.XGetWindowAttributes(self.display, window, attrs):
+            _X_ERRORS.clear()
+            raise CapabilityError(f"window {window:#x} does not exist on this display")
+        _X_ERRORS.clear()
+        return attrs
+
+    def origin(self, window: int) -> tuple[int, int]:
+        import ctypes as c
+        x, y, child = c.c_int(), c.c_int(), c.c_ulong()
+        self.lib.XTranslateCoordinates(self.display, window, self.root, 0, 0, x, y, child)
+        return x.value, y.value
+
+    def name(self, window: int) -> str:
+        import ctypes as c
+        utf8 = self.lib.XInternAtom(self.display, b"UTF8_STRING", 0)
+        net_name = self.lib.XInternAtom(self.display, b"_NET_WM_NAME", 0)
+        kind, fmt, count, after, data = c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong(), c.POINTER(c.c_ubyte)()
+        if (self.lib.XGetWindowProperty(self.display, window, net_name, 0, 1024, 0, utf8, kind, fmt, count, after,
+                                        data) == 0 and data and count.value):
+            text = bytes(data[:count.value]).decode("utf-8", "replace")
+            self.lib.XFree(data)
+            return text
+        if data:
+            self.lib.XFree(data)
+        legacy = c.c_char_p()
+        if self.lib.XFetchName(self.display, window, c.byref(legacy)) and legacy.value is not None:
+            text = legacy.value.decode("latin-1")
+            self.lib.XFree(legacy)
+            return text
+        return ""
+
+    def window_list(self) -> list[int]:
+        """The window manager's client list (EWMH) when one runs, else the root's mapped children."""
+        import ctypes as c
+        clients = self.lib.XInternAtom(self.display, b"_NET_CLIENT_LIST", 1)
+        if clients:
+            kind, fmt, count, after, data = (c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong(),
+                                             c.POINTER(c.c_ubyte)())
+            if (self.lib.XGetWindowProperty(self.display, self.root, clients, 0, 4096, 0, 33, kind, fmt, count,
+                                            after, data) == 0 and data and fmt.value == 32):
+                ids = list(c.cast(data, c.POINTER(c.c_ulong))[:count.value])
+                self.lib.XFree(data)
+                return ids
+            if data:
+                self.lib.XFree(data)
+        root, parent, children, n = c.c_ulong(), c.c_ulong(), c.POINTER(c.c_ulong)(), c.c_uint()
+        if not self.lib.XQueryTree(self.display, self.root, root, parent, children, n):
+            raise CapabilityError("XQueryTree failed on the root window")
+        ids = list(children[:n.value]) if children else []
+        if children:
+            self.lib.XFree(children)
+        return [w for w in ids if self.attributes(w).map_state == 2]  # IsViewable
+
+    def describe(self, window: int) -> dict:
+        attrs = self.attributes(window)
+        x, y = self.origin(window)
+        return {"window": window, "name": self.name(window), "x": x, "y": y, "width": attrs.width,
+                "height": attrs.height, "viewable": attrs.map_state == 2}
+
+    def focus(self) -> int:
+        import ctypes as c
+        window, revert = c.c_ulong(), c.c_int()
+        self.lib.XGetInputFocus(self.display, window, revert)
+        return window.value
+
+    def contains(self, ancestor: int, window: int) -> bool:
+        import ctypes as c
+        for _ in range(64):
+            if window == ancestor:
+                return True
+            if window in (0, 1, self.root):    # None, PointerRoot, the root itself
+                return False
+            root, parent, children, n = c.c_ulong(), c.c_ulong(), c.POINTER(c.c_ulong)(), c.c_uint()
+            if not self.lib.XQueryTree(self.display, window, root, parent, children, n):
+                return False
+            if children:
+                self.lib.XFree(children)
+            window = parent.value
+        return False
+
+    def xtest(self):
+        import ctypes as c
+        lib = _xtest()
+        a, b, m, n = c.c_int(), c.c_int(), c.c_int(), c.c_int()
+        if not lib.XTestQueryExtension(self.display, a, b, m, n):
+            raise CapabilityError("the X server does not offer the XTEST extension; synthetic input refused")
+        return lib
+
+
+def _linux_window_param(params) -> int:
+    value = params.get("window")
+    try:
+        window = int(value, 0) if isinstance(value, str) else int(value)
+    except (TypeError, ValueError):
+        raise CapabilityError("window must name one X window id (from linux.windows)") from None
+    if window <= 0:
+        raise CapabilityError("window must name one X window id (from linux.windows)")
+    return window
+
+
+def linux_windows(params, ctx: InvocationContext) -> dict:
+    """List the desktop's top-level windows: id, title, geometry; and which one holds the keyboard focus."""
+    with _XDisplay() as x:
+        rows = [x.describe(w) for w in x.window_list()[:LINUX_MAX_WINDOWS]]
+        focus = x.focus()
+        for row in rows:
+            row["focused"] = x.contains(row["window"], focus)
+        x.sync("the window listing")
+    return {"windows": rows, "count": len(rows), "truncated": len(rows) == LINUX_MAX_WINDOWS, "focus": focus}
+
+
+_SPECIAL_KEYS = {"\n": "Return", "\t": "Tab", " ": "space"}
+_MODIFIERS = {"ctrl": "Control_L", "control": "Control_L", "shift": "Shift_L", "alt": "Alt_L", "super": "Super_L"}
+
+
+def _keysym(x, name: str) -> int:
+    keysym = x.lib.XStringToKeysym(name.encode())
+    if not keysym:
+        raise CapabilityError(f"unknown key name {name!r}")
+    return keysym
+
+
+def _char_keysym(char: str) -> int:
+    if char in _SPECIAL_KEYS:
+        return {"\n": 0xff0d, "\t": 0xff09, " ": 0x20}[char]
+    code = ord(char)
+    if 0x20 < code < 0x7f or 0xa0 <= code <= 0xff:
+        return code                                # Latin-1 keysyms equal their code points
+    if code > 0xff:
+        return 0x01000000 | code                   # X11 Unicode keysym
+    raise CapabilityError(f"control character {code:#x} cannot be typed")
+
+
+def _keystrokes(x, keysym: int, label: str) -> list[tuple[int, bool]]:
+    """(keycode, shifted) for one keysym on the current keyboard map; never remaps the keyboard."""
+    keycode = x.lib.XKeysymToKeycode(x.display, keysym)
+    if not keycode:
+        raise CapabilityError(f"{label!r} is not on this keyboard's map; GREG does not remap the keyboard")
+    if x.lib.XKeycodeToKeysym(x.display, keycode, 0) == keysym:
+        return [(keycode, False)]
+    if x.lib.XKeycodeToKeysym(x.display, keycode, 1) == keysym:
+        return [(keycode, True)]
+    raise CapabilityError(f"{label!r} needs a modifier this route does not press")
+
+
+def linux_keyboard(params, ctx: InvocationContext) -> dict:
+    """Type ``text`` (or press one ``key`` chord such as ``ctrl+l``) into ``window``, only while it holds the focus.
+
+    ``focus: true`` asks the X server to give ``window`` the focus first; the check still runs afterwards, so a window
+    manager that keeps the focus elsewhere means nothing is typed."""
+    window = _linux_window_param(params)
+    text, chord = params.get("text"), params.get("key")
+    if (text is None) == (chord is None):
+        raise CapabilityError("give exactly one of text or key")
+    if text is not None and (not isinstance(text, str) or not text or len(text) > LINUX_MAX_TEXT):
+        raise CapabilityError(f"text must be 1..{LINUX_MAX_TEXT} characters")
+    with _XDisplay() as x:
+        x.attributes(window)
+        if params.get("focus"):
+            x.lib.XSetInputFocus(x.display, window, 2, 0)   # RevertToParent, CurrentTime
+            x.sync(f"focusing window {window:#x}")
+        x.hold()   # from the focus check to the last key event no other client runs: the focus cannot move between
+        focus = x.focus()
+        if not x.contains(window, focus):
+            raise CapabilityError(f"window {window:#x} does not hold the keyboard focus ({focus:#x} does); nothing "
+                                  "was typed")
+        xtest, shift = x.xtest(), x.lib.XKeysymToKeycode(x.display, _keysym(x, "Shift_L"))
+        if chord is not None:
+            parts = [p.strip() for p in str(chord).split("+") if p.strip()]
+            if not parts or len(parts) > 4:
+                raise CapabilityError("key must be one key, optionally with up to three modifiers (ctrl+shift+t)")
+            held = [x.lib.XKeysymToKeycode(x.display, _keysym(x, _MODIFIERS[m.lower()])) if m.lower() in _MODIFIERS
+                    else None for m in parts[:-1]]
+            if None in held:
+                raise CapabilityError(f"unknown modifier in {chord!r}; use ctrl, shift, alt or super")
+            (keycode, shifted), = _keystrokes(x, _keysym(x, parts[-1]), parts[-1])
+            sequence = [(keycode, shifted, held)]
+        else:
+            sequence = [(k, s, []) for ch in text for (k, s) in _keystrokes(x, _char_keysym(ch), ch)]
+        for keycode, shifted, held in sequence:
+            down = list(held) + ([shift] if shifted else [])
+            for mod in down:
+                xtest.XTestFakeKeyEvent(x.display, mod, 1, 0)
+            xtest.XTestFakeKeyEvent(x.display, keycode, 1, 0)
+            xtest.XTestFakeKeyEvent(x.display, keycode, 0, 0)
+            for mod in reversed(down):
+                xtest.XTestFakeKeyEvent(x.display, mod, 0, 0)
+        x.sync("the synthetic key events")
+        x.release()
+    return {"window": window, "keystrokes": len(sequence), "typed": text if text is not None else None,
+            "chord": chord}
+
+
+def linux_pointer(params, ctx: InvocationContext) -> dict:
+    """Move the pointer to (x, y) inside ``window`` (window coordinates) and optionally click ``button`` 1-3."""
+    window = _linux_window_param(params)
+    try:
+        px, py = int(params["x"]), int(params["y"])
+    except (KeyError, TypeError, ValueError):
+        raise CapabilityError("x and y must be integers in window coordinates") from None
+    button = params.get("button")
+    try:
+        clicks = int(params.get("clicks", 1))
+    except (TypeError, ValueError):
+        raise CapabilityError("clicks must be an integer 1..3") from None
+    if button is not None and (isinstance(button, bool) or button not in (1, 2, 3)):
+        raise CapabilityError("button must be 1 (left), 2 (middle) or 3 (right)")
+    if not 1 <= clicks <= 3:
+        raise CapabilityError("clicks must be 1..3")
+    with _XDisplay() as x:
+        x.hold()   # from the geometry and stacking checks to the click no other client runs: nothing can move above
+        attrs = x.attributes(window)
+        if not (attrs.map_state == 2 and 0 <= px < attrs.width and 0 <= py < attrs.height):
+            raise CapabilityError(f"({px}, {py}) is not inside viewable window {window:#x} "
+                                  f"({attrs.width}x{attrs.height}); the pointer was not moved")
+        ox, oy = x.origin(window)
+        xtest = x.xtest()
+        xtest.XTestFakeMotionEvent(x.display, -1, ox + px, oy + py, 0)
+        x.sync("the pointer motion")
+        import ctypes as c
+        # Descend the stacking from the root along the windows under the pointer: the click is on ``window`` only
+        # when that path passes through it (a window manager's frame around it is on the path, a window above is not).
+        hit, under, arrived = False, x.root, None
+        for _ in range(64):
+            root, child, rx, ry, wx, wy, mask = (c.c_ulong(), c.c_ulong(), c.c_int(), c.c_int(), c.c_int(),
+                                                 c.c_int(), c.c_uint())
+            x.lib.XQueryPointer(x.display, under, root, child, rx, ry, wx, wy, mask)
+            arrived = arrived or (rx.value, ry.value)
+            if not child.value or child.value == under:
+                break
+            under = child.value
+            if under == window:
+                hit = True
+                break
+        if arrived != (ox + px, oy + py):
+            raise CapabilityError("the pointer did not arrive where it was sent; no click was made")
+        if button is not None:
+            if not hit:
+                raise CapabilityError(f"another window covers ({px}, {py}) of {window:#x}; no click was made")
+            for _ in range(clicks):
+                xtest.XTestFakeButtonEvent(x.display, button, 1, 0)
+                xtest.XTestFakeButtonEvent(x.display, button, 0, 0)
+            x.sync("the synthetic click")
+        x.release()
+    return {"window": window, "root_x": ox + px, "root_y": oy + py, "button": button,
+            "clicks": clicks if button is not None else 0, "on_window": hit}
+
+
+def _png(width: int, height: int, rows) -> bytes:
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
+    raw = b"".join(b"\x00" + row for row in rows)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def linux_screenshot(params, ctx: InvocationContext) -> dict:
+    """Capture the screen, or one ``window``, as a PNG in the mission workspace (24-bit TrueColor displays)."""
+    import ctypes as c
+    ctx.workspace.mkdir(parents=True, exist_ok=True)
+    out = _inside(ctx.workspace / params.get("name", "screen.png"), (ctx.workspace,))
+    with _XDisplay() as x:
+        if params.get("window") is not None:
+            drawable = _linux_window_param(params)
+            attrs = x.attributes(drawable)
+            if attrs.map_state != 2:
+                raise CapabilityError(f"window {drawable:#x} is not viewable; nothing to capture")
+            width, height = attrs.width, attrs.height
+        else:
+            drawable = x.root
+            screen = x.lib.XDefaultScreen(x.display)
+            width, height = x.lib.XDisplayWidth(x.display, screen), x.lib.XDisplayHeight(x.display, screen)
+        image = x.lib.XGetImage(x.display, drawable, 0, 0, width, height, 0xffffffff, 2)   # AllPlanes, ZPixmap
+        if not image:
+            _X_ERRORS.clear()
+            raise CapabilityError("the X server returned no image (window obscured or off-screen?)")
+        try:
+            img = image.contents
+            masks = (img.red_mask, img.green_mask, img.blue_mask)
+            if img.bits_per_pixel != 32 or masks != (0xff0000, 0xff00, 0xff) or img.byte_order != 0:
+                raise CapabilityError(f"unsupported pixel layout ({img.bits_per_pixel} bpp, masks "
+                                      f"{[hex(m) for m in masks]}, byte order {img.byte_order}); nothing written")
+            data = c.string_at(img.data, img.bytes_per_line * img.height)
+            rows = []
+            for y in range(img.height):
+                line = data[y * img.bytes_per_line:y * img.bytes_per_line + 4 * img.width]
+                rgb = bytearray(3 * img.width)
+                rgb[0::3], rgb[1::3], rgb[2::3] = line[2::4], line[1::4], line[0::4]
+                rows.append(bytes(rgb))
+        finally:
+            image.contents.destroy_image(c.cast(image, c.c_void_p))
+    png = _png(width, height, rows)
+    out.write_bytes(png)
+    return {"path": str(out), "sha256": hashlib.sha256(png).hexdigest(), "width": width, "height": height,
+            "window": drawable}
+
+
+def _atspi_tree(max_depth: int, max_nodes: int) -> dict:
+    """Walk the AT-SPI desktop: name, role and children of each accessible, breadth-bounded. Runs in a child."""
+    import ctypes as c
+    lib = _linux_library(LINUX_ATSPI_LIBRARY)
+    glib, gobject = _linux_library("libglib-2.0.so.0"), _linux_library("libgobject-2.0.so.0")
+    acc, err = c.c_void_p, c.POINTER(c.c_void_p)
+    lib.atspi_init.restype = c.c_int
+    lib.atspi_set_timeout.argtypes = [c.c_int, c.c_int]
+    lib.atspi_get_desktop.restype, lib.atspi_get_desktop.argtypes = acc, [c.c_int]
+    for name in ("atspi_accessible_get_name", "atspi_accessible_get_role_name"):
+        getattr(lib, name).restype, getattr(lib, name).argtypes = c.c_void_p, [acc, err]
+    lib.atspi_accessible_get_child_count.restype = c.c_int
+    lib.atspi_accessible_get_child_count.argtypes = [acc, err]
+    lib.atspi_accessible_get_child_at_index.restype = acc
+    lib.atspi_accessible_get_child_at_index.argtypes = [acc, c.c_int, err]
+    glib.g_free.argtypes, gobject.g_object_unref.argtypes = [c.c_void_p], [c.c_void_p]
+    glib.g_error_free.argtypes = [c.c_void_p]
+    if lib.atspi_init() not in (0, 1):
+        raise CapabilityError("AT-SPI could not start: no accessibility bus is reachable")
+    lib.atspi_set_timeout(5000, 15000)
+    failures: list = []
+
+    def call(fn, *args):
+        error = c.c_void_p()
+        value = fn(*args, c.byref(error))
+        if error.value:
+            message = c.cast(c.cast(error, c.POINTER(c.c_void_p))[1], c.c_char_p).value  # GError.message
+            failures.append((message or b"").decode("utf-8", "replace")[:200])
+            glib.g_error_free(error)
+            return None
+        return value
+
+    def text(fn, node) -> str:
+        raw = call(fn, node)
+        if not raw:
+            return ""
+        value = c.string_at(raw).decode("utf-8", "replace")
+        glib.g_free(raw)
+        return value
+
+    desktop = lib.atspi_get_desktop(0)
+    if not desktop:
+        raise CapabilityError("AT-SPI returned no desktop: the accessibility registry is not running")
+    nodes, queue = [], [(desktop, 0, None)]
+    while queue and len(nodes) < max_nodes:
+        node, depth, parent = queue.pop(0)
+        count = call(lib.atspi_accessible_get_child_count, node)
+        row = {"id": len(nodes), "parent": parent, "depth": depth,
+               "name": text(lib.atspi_accessible_get_name, node),
+               "role": text(lib.atspi_accessible_get_role_name, node), "children": count or 0}
+        nodes.append(row)
+        if depth < max_depth:
+            for index in range(min(count or 0, max_nodes)):
+                child = call(lib.atspi_accessible_get_child_at_index, node, index)
+                if child:
+                    queue.append((child, depth + 1, row["id"]))
+        gobject.g_object_unref(node)
+    for node, _, _ in queue:
+        gobject.g_object_unref(node)
+    if failures and len(nodes) == 1 and not nodes[0]["role"]:
+        raise CapabilityError("the accessibility registry did not answer: " + failures[0])
+    return {"nodes": nodes, "truncated": bool(queue), "errors": failures[:20]}
+
+
+def linux_accessibility(params, ctx: InvocationContext) -> dict:
+    """Read the AT-SPI accessibility tree (applications, windows, controls: name and role), depth- and size-bounded.
+
+    The walk runs in a child process so a silent accessibility bus costs a timeout, never a stuck body."""
+    try:
+        max_depth = int(params.get("max_depth", 6))
+        max_nodes = int(params.get("max_nodes", LINUX_MAX_A11Y_NODES))
+    except (TypeError, ValueError):
+        raise CapabilityError("max_depth and max_nodes must be integers") from None
+    if not (0 <= max_depth <= 20 and 1 <= max_nodes <= LINUX_MAX_A11Y_NODES):
+        raise CapabilityError(f"max_depth must be 0..20 and max_nodes 1..{LINUX_MAX_A11Y_NODES}")
+    script = ("import json, sys\nfrom greg.capabilities import CapabilityError, _atspi_tree\ntry:\n"
+              "    print(json.dumps(_atspi_tree(int(sys.argv[1]), int(sys.argv[2]))))\n"
+              "except CapabilityError as exc:\n    print(json.dumps({'refused': str(exc)}))\n")
+    try:
+        proc = subprocess.run([sys.executable, "-c", script, str(max_depth), str(max_nodes)], cwd=str(KERNEL_ROOT),
+                              capture_output=True, text=True, timeout=LINUX_A11Y_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise CapabilityError(f"the accessibility bus did not answer within {LINUX_A11Y_SECONDS}s",
+                              failure_class="transient") from None
+    try:
+        result = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        if proc.returncode < 0:   # libatspi aborts the process when the accessibility bus vanishes mid-call
+            raise CapabilityError(f"the accessibility client was killed by signal {-proc.returncode} (no reachable "
+                                  "accessibility bus?): " + proc.stderr[-300:], failure_class="transient") from None
+        raise CapabilityError("the accessibility reader failed: " + proc.stderr[-300:],
+                              failure_class="executor_error") from None
+    if "refused" in result:
+        raise CapabilityError(result["refused"])
+    return result
+
+
+def _linux_x_available() -> tuple[bool, str]:
+    if not os.environ.get("DISPLAY"):
+        return False, "no X display: DISPLAY is not set for this body"
+    for name in (LINUX_X11_LIBRARY, LINUX_XTEST_LIBRARY):
+        try:
+            _linux_library(name)
+        except CapabilityError as missing:
+            return False, str(missing)
+    return True, "available"
+
+
+def _linux_a11y_available() -> tuple[bool, str]:
+    try:
+        _linux_library(LINUX_ATSPI_LIBRARY)
+    except CapabilityError as missing:
+        return False, str(missing)
+    if not (os.environ.get("AT_SPI_BUS_ADDRESS") or os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+            or os.environ.get("DISPLAY")):
+        return False, "no accessibility bus: neither AT_SPI_BUS_ADDRESS, a session bus nor an X display is set"
+    return True, "available"
+
+
+_LINUX_TESTS = ("tests/integration/test_greg_linux_desktop.py",)
+_LINUX_SOURCE = {"source": "uniimente-kernel/greg/capabilities.py",
+                 "mechanism_from": "system libX11 + XTEST (libXtst) and AT-SPI (libatspi) through ctypes; "
+                                   "the macOS osascript/screencapture routes' Linux counterpart",
+                 "directive": "S31.A5 (D31-D)"}
+STRENGTHENS.update({"linux.windows": ("proof", "routing"), "linux.keyboard": ("settlement", "routing"),
+                    "linux.pointer": ("settlement", "routing"), "linux.screenshot": ("proof",),
+                    "linux.accessibility": ("proof", "routing")})
+BUILTINS.update({
+    "linux.windows": (_builtin("linux.windows", "desktop.observe",
+                               "List the Linux desktop's top-level windows: id, title, geometry and focus", "os_automation",
+                               "read_only", "desktop:", {"none": "no parameters"},
+                               {"windows": "list", "count": "int", "truncated": "bool", "focus": "int"},
+                               platforms=("linux",), retry_safe=True, data_classes=("screen_content",),
+                               tests=_LINUX_TESTS, provenance=_LINUX_SOURCE), linux_windows),
+    "linux.keyboard": (_builtin("linux.keyboard", "desktop.keyboard",
+                                "Type text or press one key chord into one named window, only while it holds the "
+                                "keyboard focus (XTEST)", "os_automation", "external_contact", "desktop:",
+                                {"window": "int", "text": "str?", "key": "str?", "focus": "bool?"},
+                                {"window": "int", "keystrokes": "int", "typed": "str|null", "chord": "str|null"},
+                                platforms=("linux",), tests=_LINUX_TESTS, provenance=_LINUX_SOURCE), linux_keyboard),
+    "linux.pointer": (_builtin("linux.pointer", "desktop.pointer",
+                               "Move the pointer to a point inside one named window and optionally click (XTEST)",
+                               "os_automation", "external_contact", "desktop:",
+                               {"window": "int", "x": "int", "y": "int", "button": "int?", "clicks": "int?"},
+                               {"window": "int", "root_x": "int", "root_y": "int", "button": "int|null",
+                                "clicks": "int", "on_window": "bool"},
+                               platforms=("linux",), tests=_LINUX_TESTS, provenance=_LINUX_SOURCE), linux_pointer),
+    "linux.screenshot": (_builtin("linux.screenshot", "screen.capture",
+                                  "Capture the Linux screen, or one window, as a PNG in the workspace", "visual",
+                                  "read_only", "screen:", {"name": "str?", "window": "int?"},
+                                  {"path": "str", "sha256": "str", "width": "int", "height": "int", "window": "int"},
+                                  platforms=("linux",), data_classes=("screen_content",), tests=_LINUX_TESTS,
+                                  provenance=_LINUX_SOURCE), linux_screenshot),
+    "linux.accessibility": (_builtin("linux.accessibility", "desktop.accessibility",
+                                     "Read the AT-SPI accessibility tree: applications, windows and controls by name "
+                                     "and role, bounded", "os_automation", "read_only", "desktop:",
+                                     {"max_depth": "int?", "max_nodes": "int?"},
+                                     {"nodes": "list", "truncated": "bool", "errors": "list"},
+                                     platforms=("linux",), retry_safe=True, data_classes=("screen_content",),
+                                     tests=_LINUX_TESTS, provenance=_LINUX_SOURCE), linux_accessibility),
+})
+AVAILABLE_AT_CALL_TIME.update({"linux.windows": _linux_x_available, "linux.keyboard": _linux_x_available,
+                               "linux.pointer": _linux_x_available, "linux.screenshot": _linux_x_available,
+                               "linux.accessibility": _linux_a11y_available})
 
 
 class CapabilityRegistry:
@@ -1284,9 +2532,12 @@ class CapabilityRegistry:
 
 
 def installed_binary(name: str) -> str | None:
-    """Locate an installed executable on the standard system path only."""
+    """Locate an installed executable on the standard system path only.
+
+    The name is kept even when it is a link: a multi-call binary (busybox, uutils) decides what to do from the name
+    it is called by. Whoever hashes, licenses or grants the path follows the link to the real file."""
     found = shutil.which(name, path="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin")
-    return str(Path(found).resolve()) if found else None
+    return str(Path(found).parent.resolve() / name) if found else None
 
 # Seed-path cognition (#142 lineage): the static smallest-sufficient router over cortex.seed methods.
 # Converged 2026-10-02: the canonical ``cognition.solve`` is the cortex 0.2.1 bridge registered by
@@ -1314,3 +2565,238 @@ for _cid, _handler, _consequence, _inputs in (
             for k in METHODS) if _handler == 'solve' else (),
         provenance={'source': 'greg/cognition/seed_path.py', 'intent': 'INTENT-2026-10-01-POLYINTELLIGENCE-SEED'}),
         _lazy('greg.cognition.seed_path', _handler))
+
+
+# -- governed capability contract and readiness ladder (directive sections 32 and 26.A3; work unit MU-B) ---------------
+#
+# Section 32: "Every connected capability should expose a governed capability contract" and "Distinguish: KNOWN
+# INSTALLED CREDENTIALLED GRANTED EXERCISED VERIFIED. Do not count raw number of tools as success." Both are
+# projections of what the body already keeps: the manifest, its availability on this host, the secret broker's handle
+# NAMES (never a value), the attachment state, the founder-signed mission light cones, the Gate receipts of missions
+# and the separate appraiser's verdicts. Nothing here records, attaches, grants or opens a secret: a rung is evidence
+# that exists, never a permission. Additive: the five Mission Control classes (classify_capability) are unchanged.
+
+READINESS = ("KNOWN", "INSTALLED", "CREDENTIALLED", "GRANTED", "EXERCISED", "VERIFIED")
+# What each rung needs, in the founder's words; shown beside the ladder so no rung reads as more than its evidence.
+READINESS_RULES = {
+    "KNOWN": "a validated manifest is in this body's capability catalog",
+    "INSTALLED": "its route runs on this host now (platform, exact binaries, call-time check): health is 'available'",
+    "CREDENTIALLED": "every credential handle it declares is held by this body's secret broker (names only; "
+                     "a capability that declares none needs none)",
+    "GRANTED": "it is ATTACHED on this body and a founder-signed mission light cone names it within its ceiling",
+    "EXERCISED": "a mission used it and the Gate retained a receipt (an executed action or a sensor reading)",
+    "VERIFIED": "a mission that used it closed and the separate appraiser recorded VERIFIED for that mission",
+}
+# Typed blocker per missing rung: kind, who must act, and the next move. It names an action; it grants none.
+READINESS_BLOCKERS = {
+    "INSTALLED": ("NOT_INSTALLED", "founder", "install what the health line names on this body, or run on a "
+                                              "platform the manifest supports"),
+    "CREDENTIALLED": ("MISSING_CREDENTIAL", "founder", "store each missing handle with `greg secret set <handle>`; "
+                                                      "the value never enters the ledger or this view"),
+    "GRANTED": ("NOT_GRANTED", "founder", "attach it (signed CAPABILITY_ATTACH) and sign a mission whose light cone "
+                                         "names it"),
+    "EXERCISED": ("NEVER_EXERCISED", "GREG", "a granted mission must use it; its Gate receipt is the evidence"),
+    "VERIFIED": ("UNVERIFIED", "GREG", "a mission that used it must close and be appraised VERIFIED by the separate "
+                                       "appraiser"),
+}
+# Section 32's field list, in its order, as the keys of one readable contract.
+CONTRACT_FIELDS = ("id", "version", "provider", "function", "permissions", "inputs", "outputs", "credentials",
+                   "targets", "network_access", "filesystem_access", "data_classes", "budget", "consequence_class",
+                   "health", "failure_state", "provenance", "tests", "limitations", "attach", "detach", "rollback",
+                   "authority_ceiling")
+SUCCESS_RUNG = "VERIFIED"
+
+
+def readiness_evidence(journal) -> dict:
+    """Fold the retained journal into the evidence the ladder reads. ``journal`` needs only ``replay(prefix)``.
+
+    cones: every founder-signed mission light cone (mission id, capability patterns, ceiling, horizon, and whether
+    a founder LIFECYCLE command ended its mission: an ended mission's cone is history, never a live grant);
+    exercised: capability id -> [(mission id, receipt hash)] from DONE actions and sensor readings with a receipt;
+    verified: mission id -> the appraisal event id of its latest VERIFIED appraisal;
+    failures: capability id -> the latest capability.state record while that state is QUARANTINED."""
+    ended = {}                                 # mission id -> ABANDONED / SUPERSEDED by a founder LIFECYCLE command
+    for e in journal.replay("mission.lifecycle"):
+        if e.payload.get("state") in ("ABANDONED", "SUPERSEDED") and e.payload.get("mission_id"):
+            ended[e.payload["mission_id"]] = e.payload["state"]
+    cones = []
+    for e in journal.replay("mission.registered"):
+        spec = e.payload.get("spec") or {}
+        cone = spec.get("light_cone") or {}
+        mid = e.payload.get("mission_id") or spec.get("mission_id")
+        cones.append({"mission_id": mid,
+                      "capabilities": [str(pat) for pat in cone.get("capabilities") or []],
+                      "ceiling": cone.get("max_consequence_class"), "horizon": cone.get("horizon"),
+                      "ended": ended.get(mid)})
+    exercised: dict = {}
+    for e in journal.replay("mission.action"):
+        p = e.payload
+        if p.get("status") == "DONE" and p.get("receipt") and p.get("capability"):
+            exercised.setdefault(p["capability"], []).append((p.get("mission_id"), p["receipt"]))
+    for e in journal.replay("mission.observed"):
+        p = e.payload
+        if p.get("receipt") and p.get("capability"):
+            exercised.setdefault(p["capability"], []).append((p.get("mission_id"), p["receipt"]))
+    verified = {}
+    for e in journal.replay("mission.appraised"):
+        if e.payload.get("verdict") == "VERIFIED" and e.payload.get("mission_id"):
+            verified[e.payload["mission_id"]] = e.event_id
+    latest = {}
+    for e in journal.replay("capability.state"):
+        latest[e.payload.get("capability_id")] = e.payload
+    failures = {cid: p for cid, p in latest.items() if p.get("state") == "QUARANTINED"}
+    return {"cones": cones, "exercised": exercised, "verified": verified, "failures": failures}
+
+
+def _within(consequence_class: str, ceiling) -> bool:
+    return (ceiling in CONSEQUENCE_CLASSES and consequence_class in CONSEQUENCE_CLASSES
+            and CONSEQUENCE_CLASSES.index(consequence_class) <= CONSEQUENCE_CLASSES.index(ceiling))
+
+
+def _health(manifest: CapabilityManifest, health) -> str:
+    if health is not None:
+        return str(health)
+    ok, why = manifest.available()
+    return "available" if ok else why
+
+
+def capability_readiness(manifest: CapabilityManifest, *, state: str, health: str | None = None,
+                         held_handles=(), evidence: dict | None = None) -> dict:
+    """The highest rung of READINESS this capability holds on evidence, every rung's own evidence, and a typed blocker
+    for the first rung it lacks. Rungs are cumulative: a rung counts only above every rung below it, so a capability
+    that ran once and is now detached reads CREDENTIALLED (with its EXERCISED evidence still listed, held False for
+    the ladder only because the grant beneath it lapsed). ``held_handles`` are secret NAMES; no value is read."""
+    from fnmatch import fnmatchcase
+    from greg.lightcone import _instant
+    evidence = evidence or {"cones": [], "exercised": {}, "verified": {}, "failures": {}}
+    cid = manifest.capability_id
+    health = _health(manifest, health)
+    held = set(held_handles)
+    missing = [h for h in manifest.credentials if h not in held]
+    cones = [cone for cone in evidence.get("cones", []) if any(fnmatchcase(cid, pat) for pat in cone["capabilities"])
+             and _within(manifest.consequence_class, cone["ceiling"])]
+    from provenance.digests import utc_now
+    live = []
+    for cone in cones:
+        if cone.get("ended"):                     # abandoned or superseded by the founder: the grant is withdrawn
+            continue
+        try:
+            if _instant(cone["horizon"]) > utc_now():
+                live.append(cone["mission_id"])
+        except Exception:                      # an unreadable horizon is not a live grant
+            pass
+    exercises = list(evidence.get("exercised", {}).get(cid, []))
+    used_in = sorted({m for m, _ in exercises if m})
+    verified_in = sorted(m for m in used_in if m in evidence.get("verified", {}))
+    raw = {
+        "KNOWN": (True, f"manifest {manifest.digest()[:23]} from {manifest.provider}"),
+        "INSTALLED": (health == "available", health),
+        "CREDENTIALLED": (not missing, ("no credential declared" if not manifest.credentials else
+                                        "handles held: " + ", ".join(manifest.credentials)) if not missing
+                          else "handles not held: " + ", ".join(missing)),
+        "GRANTED": (state == "ATTACHED" and bool(cones),
+                    (f"state {state}; " if state != "ATTACHED" else "ATTACHED; ")
+                    + (f"named by {len(cones)} signed light cone(s) ({', '.join(sorted({str(cone['mission_id']) for cone in cones})[:3])}), "
+                       f"{len(live)} live (unexpired, not ended)" if cones else "no signed light cone names it")),
+        "EXERCISED": (bool(exercises), f"{len(exercises)} receipt(s) in {len(used_in)} mission(s); latest "
+                                       f"{exercises[-1][1]}" if exercises else "no retained receipt"),
+        "VERIFIED": (bool(verified_in), "appraised VERIFIED: " + ", ".join(verified_in[:3]) if verified_in else
+                     ("no mission that used it was appraised VERIFIED" if used_in else "never used in a mission")),
+    }
+    level, rungs = None, []
+    for rung in READINESS:
+        ok, why = raw[rung]
+        counted = ok and (level == READINESS[READINESS.index(rung) - 1] if rung != "KNOWN" else True)
+        if counted:
+            level = rung
+        rungs.append({"rung": rung, "evidence_present": ok, "counted": counted, "evidence": why})
+    gap = next((r["rung"] for r in rungs if not r["counted"]), None)
+    blocker = None
+    if gap is not None:
+        kind, actor, move = READINESS_BLOCKERS[gap]
+        why = raw[gap][1]
+        if not raw[gap][0]:
+            if gap == "GRANTED" and state == "QUARANTINED":
+                failure = evidence.get("failures", {}).get(cid, {})
+                kind, move = "QUARANTINED", ("review the incident in Proof & Memory; re-attaching after recovery is "
+                                             "your signed CAPABILITY_ATTACH")
+                why = f"{why}{failure.get('why') or 'quarantined'} (incident {failure.get('incident') or 'unrecorded'})"
+        else:                                   # its own evidence exists, but a rung beneath it is missing
+            why = f"{why} (not counted while a rung below is missing)"
+        blocker = {"rung": gap, "kind": kind, "who_acts": actor, "why": why, "next_move": move}
+    return {"capability_id": cid, "readiness": level, "rungs": rungs, "blocker": blocker,
+            "grant_live_in": sorted(map(str, live)), "rule": "cumulative; each rung computed from retained evidence"}
+
+
+def readiness_summary(rows: list[dict]) -> dict:
+    """Counts per rung, never a raw tool count as success. ``success`` is how many capabilities reached VERIFIED;
+    registering more tools moves KNOWN only."""
+    at = {r: 0 for r in READINESS}
+    for row in rows:
+        at[row["readiness"]] += 1
+    at_least = {r: sum(at[x] for x in READINESS[i:]) for i, r in enumerate(READINESS)}
+    return {"at": at, "at_least": at_least, "success": at_least[SUCCESS_RUNG], "success_rung": SUCCESS_RUNG,
+            "rule": "success is capabilities VERIFIED on evidence; the number of tools known is not success"}
+
+
+def capability_limitations(manifest: CapabilityManifest, health: str) -> list[str]:
+    """What this capability cannot do or will not do, derived from its own declarations and this host. A manifest
+    that records its own limitations (provenance 'limitations') has them listed first, verbatim."""
+    own = manifest.provenance.get("limitations") if isinstance(manifest.provenance, dict) else None
+    out = [str(x) for x in (own if isinstance(own, (list, tuple)) else [own] if own else [])]
+    out.append(f"runs only on {'/'.join(manifest.platforms)}")
+    if health != "available":
+        out.append(f"unavailable on this body: {health}")
+    out.append("touches only targets starting " + repr(manifest.target_prefix))
+    out.append({"none": "no network access", "egress-allowlist": "network only to " + ", ".join(manifest.egress_allowlist),
+                "target-host-only": f"network only to the host named by '{manifest.target_from}'",
+                "signed-hosts": "network only to hosts a signed mission names"}.get(manifest.network, manifest.network))
+    out.append(f"filesystem: {manifest.filesystem}")
+    out.append(f"spends at most ${manifest.budget_ceiling_usd:g} per call" if manifest.budget_ceiling_usd
+               else "spends no money")
+    if not manifest.retry_safe:
+        out.append("not retry-safe: an unknown outcome is reconciled by the founder, never blindly retried")
+    if manifest.credentials:
+        out.append("needs credential handle(s): " + ", ".join(manifest.credentials))
+    out.append("fails as: " + ", ".join(manifest.genome().failure_modes))
+    return out
+
+
+def governed_contract(manifest: CapabilityManifest, *, state: str, health: str | None = None, held_handles=(),
+                      failure: dict | None = None) -> dict:
+    """Section 32's governed capability contract as one readable record, keyed by CONTRACT_FIELDS. Credential values
+    are never read: only the handle names the manifest declares and whether the broker holds each one."""
+    health = _health(manifest, health)
+    genome = manifest.genome()
+    held = set(held_handles)
+    if state == "QUARANTINED":
+        failure_state = {"state": "QUARANTINED", "why": (failure or {}).get("why") or "quarantined",
+                         "incident": (failure or {}).get("incident"), "since": (failure or {}).get("at")}
+    elif health != "available":
+        failure_state = {"state": "UNAVAILABLE", "why": health}
+    else:
+        failure_state = {"state": "NONE", "why": "no recorded failure; available on this body"}
+    contract = {
+        "id": manifest.capability_id, "version": manifest.version, "provider": manifest.provider,
+        "function": manifest.function,
+        "permissions": {"state": state, "filesystem": manifest.filesystem, "network": manifest.network,
+                        "target_prefix": manifest.target_prefix, "consequence_class": manifest.consequence_class,
+                        "requires_human": genome.authority.requires_human},
+        "inputs": manifest.inputs, "outputs": manifest.outputs,
+        "credentials": [{"handle": h, "held": h in held} for h in manifest.credentials],
+        "targets": manifest.target_prefix + "*",
+        "network_access": {"mode": manifest.network, "egress_allowlist": list(manifest.egress_allowlist),
+                           **({"target_from": manifest.target_from} if manifest.target_from else {})},
+        "filesystem_access": manifest.filesystem, "data_classes": list(manifest.data_classes),
+        "budget": {"ceiling_usd": manifest.budget_ceiling_usd}, "consequence_class": manifest.consequence_class,
+        "health": health, "failure_state": failure_state, "provenance": dict(manifest.provenance),
+        "tests": list(manifest.tests), "limitations": capability_limitations(manifest, health),
+        "attach": manifest.attach, "detach": manifest.detach, "rollback": manifest.rollback,
+        "authority_ceiling": {"max_consequence_class": genome.authority.max_consequence_class,
+                              "budget_ceiling_usd": genome.authority.budget_ceiling_usd,
+                              "requires_human": genome.authority.requires_human,
+                              "grants": "none: a contract describes; only a signed mission or decision authorizes"},
+    }
+    if tuple(contract) != CONTRACT_FIELDS:      # a defect in this projection, never a half contract
+        raise CapabilityError("governed contract fields drifted from CONTRACT_FIELDS")
+    return contract

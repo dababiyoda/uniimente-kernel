@@ -13,6 +13,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from greg import retry
+
 
 def _horizon(days: float) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat().replace("+00:00", "Z")
@@ -137,7 +139,9 @@ def engineering_brief(*, local: dict[str, str], github: list[str], daily: bool =
         "closure": {"kind": "infinite", "cadence_seconds": 3600} if daily else {"kind": "bounded"},
         "success_checks": [{"check_id": "fresh-brief",
                             "description": "the newest engineering brief is recent enough",
-                            "sensor": {"capability": "brief.freshness", "params": {"kind": "engineering"},
+                            "sensor": {"capability": "brief.freshness",
+                                       "params": {"kind": "engineering", "github": sorted(github),
+                                                  "local": [row["name"] for row in local_rows]},
                                        "target": "deliver:briefs"},
                             "predicate": {"op": "lte", "field": "age_hours", "value": 20 if daily else 12}}],
         "strategies": [delivery],
@@ -332,18 +336,25 @@ def verify_download(*, file: Path, sha256: str, workspace_root: Path, horizon_da
     }
 
 
-def word_limit(*, file: Path, max_words: int, workspace_root: Path, horizon_days: float = 2) -> dict:
+def word_limit(*, file: Path, max_words: int, workspace_root: Path, horizon_days: float = 2,
+               reader: bool = False) -> dict:
     """Confirm a draft is within a word limit, then file a record: a second, unrelated genesis function.
 
     Word counting is not built in either; genesis acquires and verifies an installed tool
     (wc). The record ``requires`` the limit check, so a draft over the limit is never
     recorded as within it. Filing stops for founder approval (outside the read-only cone).
+
+    ``reader``: the draft is a PDF, whose bytes are page syntax (wc -w counted 329 words in a PDF whose reader shows
+    1440), so its words are counted as its reader shows them: ``document.text``'s ``words`` (#201). A page with no
+    text layer makes that reading incomplete, and the judge never passes an at-most check on an incomplete count.
     """
     if not isinstance(max_words, int) or max_words < 1:
         raise ValueError("max_words must be a positive integer")
     file = Path(file).expanduser().resolve()
     slug = re.sub(r"[^a-z0-9]+", "-", file.name.lower()).strip("-")[:40] or "file"
-    mission_id = f"m:words-{slug}"
+    mission_id = f"m:{'document-' if reader else ''}words-{slug}"
+    counter = ({"function": "document.text", "params": {"path": str(file)}} if reader else
+               {"function": "text.wordcount", "params": {"path": str(file)}})
     record = Path(workspace_root) / mission_id.replace(":", "_") / f"{file.name}.words"
     statement = f"{file.name}: at most {max_words} words"
     return {
@@ -352,8 +363,9 @@ def word_limit(*, file: Path, max_words: int, workspace_root: Path, horizon_days
         "intended_effect": "the draft is proven within the word limit, and a record is filed only if it is",
         "priority": 60, "closure": {"kind": "bounded"},
         "success_checks": [
-            {"check_id": "within_limit", "description": f"{file.name} has at most {max_words} words",
-             "sensor": {"function": "text.wordcount", "params": {"path": str(file)}, "target": f"fs:{file.name}"},
+            {"check_id": "within_limit", "description": f"{file.name} has at most {max_words} words"
+                                                          + (" as its PDF reader shows them" if reader else ""),
+             "sensor": {**counter, "target": f"fs:{file.name}"},
              "predicate": {"op": "lte", "field": "words", "value": max_words}},
             {"check_id": "recorded", "description": "a record states the limit was met",
              "sensor": {"capability": "fs.read", "params": {"path": str(record)}, "target": f"fs:{record.name}"},
@@ -362,7 +374,71 @@ def word_limit(*, file: Path, max_words: int, workspace_root: Path, horizon_days
                         "params": {"relative_path": record.name, "content": statement + " (checked by GREG)\n"},
                         "target": f"workspace:{record.name}", "advances": ["recorded"], "requires": ["within_limit"],
                         "rationale": "file the record only after the count is within the limit (asks Alfonso first)"}],
-        "light_cone": {"capabilities": ["fs.read", "acquired.text.wordcount.*"], "targets": ["fs:*", "workspace:*"],
+        "light_cone": {"capabilities": ["fs.read", f"acquired.{counter['function']}.*"],
+                       "targets": ["fs:*", "workspace:*"],
+                       "max_consequence_class": "read_only", "budget_usd": 0, "horizon": _horizon(horizon_days)},
+        "auto_attach": {"max_consequence_class": "read_only"},
+    }
+
+
+def file_search(*, file: Path, phrases: list, absent: bool, horizon_days: float = 2) -> dict:
+    """Whether a file of any size mentions some phrases, or never mentions them: one read-only mission over
+    ``fs.search``, which reads the whole file streamed and answers in a few hundred bytes (greg/textquery.py).
+
+    Whitespace runs count as one space, in the file and in the phrases, so a phrase broken across lines is found.
+    Absence is claimed only when every byte was read and decoded; a file cut short by a limit, or not readable as
+    text, leaves the check undecided and GREG asks, with the reason."""
+    if not isinstance(phrases, list) or not phrases or not all(isinstance(p, str) and p.strip() for p in phrases):
+        raise ValueError("phrases must be a nonempty list of nonblank strings")
+    file = Path(file).expanduser().resolve()
+    slug = re.sub(r"[^a-z0-9]+", "-", file.name.lower()).strip("-")[:40] or "file"
+    digest = hashlib.sha256(json.dumps([str(file), phrases, absent]).encode()).hexdigest()[:8]
+    verb = "never mentions" if absent else "mentions"
+    sensor = {"capability": "fs.search", "params": {"path": str(file), "phrases": list(phrases),
+                                                    "whitespace": "collapse"}, "target": f"fs:{file.name}"}
+    return {
+        "mission_id": f"m:{'absent' if absent else 'mentions'}-{slug}-{digest}",
+        "founder_expression": f"Confirm {file} {verb} " + ", ".join(repr(p) for p in phrases) + ".",
+        "intended_effect": f"the whole of {file.name} is read and proven to be one that {verb} the phrases",
+        "priority": 60, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": f"phrase_{i}", "description": f"{file.name} {verb} {phrase!r}",
+                            "sensor": sensor,
+                            "predicate": {"op": "equals", "field": f"queries.{i}.found", "value": not absent}}
+                           for i, phrase in enumerate(phrases)],
+        "strategies": [],
+        "light_cone": {"capabilities": ["fs.search"], "targets": ["fs:*"], "max_consequence_class": "read_only",
+                       "budget_usd": 0, "horizon": _horizon(horizon_days)},
+    }
+
+
+def document_phrase(*, file: Path, phrases: list, absent: bool, horizon_days: float = 2) -> dict:
+    """Whether a PDF mentions some phrases, or never mentions them, as its reader shows them: one read-only mission
+    over ``document.text`` (#201), one check per phrase. A PDF's bytes are page syntax, not its text, so
+    ``fs.search`` refuses it.
+
+    ``document.text`` is not built in: genesis acquires a PDF reader and verifies it against a frozen oracle before it
+    may attach (read-only auto-attach is signed here). It answers each phrase over the whole extraction (``found``);
+    absence only over a complete one (every page yields text, no page holds an image), so a scanned page leaves the
+    check undecided and GREG asks, with the reason."""
+    if not isinstance(phrases, list) or not phrases or not all(isinstance(p, str) and p.strip() for p in phrases):
+        raise ValueError("phrases must be a nonempty list of nonblank strings")
+    file = Path(file).expanduser().resolve()
+    slug = re.sub(r"[^a-z0-9]+", "-", file.name.lower()).strip("-")[:40] or "file"
+    digest = hashlib.sha256(json.dumps([str(file), phrases, absent, "document.text"]).encode()).hexdigest()[:8]
+    verb = "never mentions" if absent else "mentions"
+    return {
+        "mission_id": f"m:document-{'absent' if absent else 'mentions'}-{slug}-{digest}",
+        "founder_expression": f"Confirm {file} {verb} " + ", ".join(repr(p) for p in phrases) + ".",
+        "intended_effect": f"the text of {file.name}, as a PDF reader shows it, is proven to be one that {verb} the "
+                           "phrases",
+        "priority": 60, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": f"phrase_{i}", "description": f"{file.name} {verb} {phrase!r}",
+                            "sensor": {"function": "document.text", "params": {"path": str(file), "phrase": phrase},
+                                       "target": f"fs:{file.name}"},
+                            "predicate": {"op": "equals", "field": "found", "value": not absent}}
+                           for i, phrase in enumerate(phrases)],
+        "strategies": [],
+        "light_cone": {"capabilities": ["acquired.document.text.*"], "targets": ["fs:*"],
                        "max_consequence_class": "read_only", "budget_usd": 0, "horizon": _horizon(horizon_days)},
         "auto_attach": {"max_consequence_class": "read_only"},
     }
@@ -602,6 +678,75 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
     }
 
 
+def business_iteration(*, target: int, prior: str | None = None, change: str | None = None, **case) -> dict:
+    """One iteration of the business whole loop (directive section 58), as a business case with its missing stages.
+
+    research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
+    business/customer result -> preserved causal episode. ``case`` is exactly what ``business_case`` takes, and the
+    case runs as it does (people do every outward act; payment is reconciled to the cent). Added: a person saves the
+    research before GREG drafts anything; the drafted offer is checked against the signed price and terms before
+    anyone sends it; once payment and the buyer's confirmation are both observed, a person saves one outcome record
+    per qualifying result under ``analytics/`` and the case needs at least ``target`` of them (signed now, before any
+    is counted); only then does GREG write its interpretation. A next iteration names its ``prior`` case and the
+    ``change`` it makes and signs a strictly higher ``target``; ``greg.path.business_whole_loop`` checks the order.
+    Improvement here means a strictly higher pre-committed bar was met; it is not a causally identified effect.
+    """
+    if isinstance(target, bool) or not isinstance(target, int) or target < 1:
+        raise ValueError("an iteration signs a target: a whole number of outcome records, at least 1")
+    if prior is not None and not (re.fullmatch(r"m:case-[a-z0-9-]{3,40}", prior) and str(change or "").strip()):
+        raise ValueError("a next iteration names its prior case (m:case-...) and the change it makes")
+    if prior is None and change:
+        raise ValueError("a change is stated against a prior case")
+    spec = business_case(**case)
+    inputs = spec["provenance"]["inputs"]
+    ref, amount, currency = inputs["reference"], inputs["price"], inputs["currency"]
+    folder = Path(spec["success_checks"][0]["sensor"]["params"]["path"]).parent
+    strategies = {s["action_id"]: s for s in spec["strategies"]}
+    draft = strategies["draft-offer"]
+    draft["params"]["content"] += "Grounded in: research.md\n" + (
+        f"Changed from {prior}: {' '.join(change.split())}\n" if prior else "")
+    draft["requires"] = ["researched"]
+    draft["advances"] = ["offer_drafted", "offer_qa"]
+    strategies["send-offer"]["requires"] = ["offer_drafted", "offer_qa"]
+
+    def read(check_id, name, description, value):
+        return {"check_id": check_id, "description": description,
+                "sensor": {"capability": "fs.read", "params": {"path": str(folder / name)}, "target": f"fs:{name}"},
+                "predicate": {"op": "contains", "field": "text", "value": value}}
+    spec["success_checks"] = [
+        read("researched", "research.md", f"the research the offer is grounded in, carrying {ref}", ref),
+        read("offer_qa", "offer.md", "the drafted offer states the signed price and terms and its grounding",
+             f"Price: {amount} {currency}\nAccepted when: {inputs['acceptance']}"),
+        *spec["success_checks"],
+        {"check_id": "measured", "description": f"at least {target} outcome records saved under analytics/",
+         "sensor": {"capability": "fs.list", "params": {"path": str(folder / "analytics")}, "target": "fs:analytics"},
+         "predicate": {"op": "count_gte", "field": "entries", "value": target}},
+        read("interpreted", "interpretation.md", "GREG's interpretation, written only after the measurement", ref),
+    ]
+    interpretation = (f"{ref} interpretation: at least {target} outcome records were measured against the target "
+                      "signed before any was counted" + (f", after the change from {prior}" if prior else "")
+                      + ". A next iteration names this case as its prior, states its change and signs a higher target.\n")
+    spec["strategies"] = [
+        {"action_id": "research", "function": "human.research", "target": "person:human.research",
+         "advances": ["researched"],
+         "rationale": f"find who has the problem {inputs['offer']} solves and what they use now; save it with its "
+                      f"sources and {ref} as research.md"},
+        *spec["strategies"],
+        {"action_id": "record-outcomes", "function": "human.record_outcomes", "target": "person:human.record_outcomes",
+         "requires": ["paid", "outcome_confirmed"], "advances": ["measured"],
+         "rationale": f"save one file per qualifying result of {ref} under analytics/; {target} are needed"},
+        {"action_id": "interpret", "capability": "fs.write", "target": "workspace:interpretation.md",
+         "params": {"relative_path": "interpretation.md", "content": interpretation},
+         "requires": ["measured"], "advances": ["interpreted"],
+         "rationale": "interpret only what was measured, after it was measured"},
+    ]
+    spec["light_cone"]["capabilities"] = [*spec["light_cone"]["capabilities"], "fs.list"]
+    spec["provenance"]["origin"] = "template:business-iteration"
+    inputs.update({"whole_loop": True, "target": target,
+                   **({"prior": prior, "change": " ".join(change.split())} if prior else {})})
+    return spec
+
+
 def business_loop_amount(price) -> str:
     """A signed price as a plain decimal string with at most two places, never a float."""
     from decimal import Decimal, InvalidOperation
@@ -651,21 +796,42 @@ def _slug(text: str, limit: int = 40) -> str:
 
 def code_change(*, repo: str, objective: str, order: str | None = None, allowed_paths: list[str] | None = None,
                 tests: list[list[str]] | None = None, budget_usd: float = 3.0, provider: str = "claude-code",
-                timeout_seconds: int = 1200, horizon_days: float = 2, founder_expression: str | None = None,
-                workspace_root: Path | None = None, script: str | None = None) -> dict:
+                timeout_seconds: int = 600, horizon_days: float = 2, founder_expression: str | None = None,
+                workspace_root: Path | None = None, script: str | None = None, retries: int = 0) -> dict:
     """Software work through a temporary coding worker; GREG appraises it independently, then hands off.
 
     1. ``worker.commission`` (internal_write, spends at most ``budget_usd``): a real worker edits a private
        clone; GREG collects the diff, runs acceptance with no network and commits on ``greg/<order>``.
     2. ``worker.appraise`` (read-only sensor): fresh clone, patch re-applied, scope and protected-surface
-       checks, acceptance re-run. Only ``ACCEPTED`` closes the check; a protected surface yields a
+       checks, acceptance re-run. Founder-named ``tests`` are a sealed oracle judged at the base; the
+       worker's own tests count only if they fail on the base and kill mutants of the change
+       (``greg/evidence_strength.py``). Only ``ACCEPTED`` closes the check; a protected surface yields a
        founder decision, never acceptance.
     ``script`` (with ``provider="script"``): the founder-signed program that does the work instead of a
     model-backed worker; it runs in the same confined envelope with no network (``greg.workers.ScriptWorker``).
     3. The handoff note is written only after acceptance (``requires``): the parent mission continues on
        the appraised result. Push, PR and merge stay with the existing authorized path.
+    ``retries=1`` (founder Decision 1, 2026-12-15) offers the resilient option, disclosed before signing: one
+    bounded retry of the worker at ``budget_usd`` per attempt, so the mission budget (its maximum exposure) is
+    ``2 x budget_usd``. An interrupted attempt is reconciled first, by GREG only when its own evidence shows the attempt
+    collected and committed nothing, else by the founder; the retry runs under a fresh grant before the mission's
+    horizon (``greg/retry.py``). The default (``retries=0``) is the single-attempt mission, budget ``budget_usd``.
+    ``timeout_seconds`` (founder Decision 2, 2026-12-15) must fit inside the worker's lease: the single-action
+    grant's lifetime less GREG's collection margin. The default was 1200 s against a 900 s grant; it is 600 s now,
+    and a longer one is refused here rather than silently extended. Longer work is decomposed into smaller
+    orders, or needs a longer lease the founder authorizes separately (not available today).
     """
+    from greg.workers import LEASE_COMMIT_MARGIN
+    from policy.consequence_gate import GRANT_TTL
+    fits = int(GRANT_TTL.total_seconds()) - LEASE_COMMIT_MARGIN
+    if timeout_seconds > fits:
+        raise ValueError(f"timeout_seconds {timeout_seconds} does not fit the worker's lease: a single-action grant "
+                         f"lasts {int(GRANT_TTL.total_seconds())}s and GREG keeps {LEASE_COMMIT_MARGIN}s to collect, "
+                         f"test and commit, so at most {fits}s. Decompose the work into smaller orders; a longer "
+                         "lease needs a separate founder authorization")
     order = order or _slug(objective, 30)
+    horizon = _horizon(horizon_days)
+    resilience = retry.offer(per_attempt_usd=budget_usd, retries=retries, deadline=horizon) if retries else None
     repo_path = str(Path(repo).expanduser().resolve())
     allowed_paths = allowed_paths or ["greg/*", "tests/unit/*"]
     acceptance = {"run_changed_tests": True, "max_changed_files": 8}
@@ -697,7 +863,8 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                         **({"context": script} if script else {})},
              "cost_usd": budget_usd, "advances": ["work_accepted"],
              "rationale": "software-development work: commission a temporary coding worker under a bounded lease",
-             "expected_outcome": "a committed change on a greg/ branch in a private clone, with evidence"},
+             "expected_outcome": "a committed change on a greg/ branch in a private clone, with evidence",
+             **({"retry": resilience} if resilience else {})},
             {"action_id": "write-handoff", "capability": "fs.write", "target": f"workspace:{handoff}",
              "params": {"relative_path": handoff,
                         "content": f"# Proposed change ready for review: greg/{order}\n\nIndependently appraised "
@@ -708,8 +875,9 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
              "rationale": "continue the parent mission only on an independently accepted result"}],
         "light_cone": {"capabilities": ["worker.commission", "worker.appraise", "fs.read", "fs.write"],
                        "targets": [f"work:{order}", f"fs:{handoff}", f"workspace:{handoff}"],
-                       "max_consequence_class": "internal_write", "budget_usd": budget_usd,
-                       "horizon": _horizon(horizon_days)},
+                       "max_consequence_class": "internal_write",
+                       "budget_usd": resilience["cumulative_usd"] if resilience else budget_usd,
+                       "horizon": horizon},
     }
 
 
@@ -741,51 +909,194 @@ def browser_task(*, url: str, steps: list[dict], session: str, expect: dict, hor
 
 
 def daleobanks_post(*, daleobanks_root: str, source: str, brief: str, order: str, budget_usd: float = 2.0,
-                    max_chars: int = 280, horizon_days: float = 2, founder_expression: str | None = None) -> dict:
+                    max_chars: int = 280, horizon_days: float = 2, founder_expression: str | None = None,
+                    bound_claims: bool = True, quality: str = "unverified", python: str | None = None) -> dict:
     """GREG -> research/content worker -> DALEOBANKS verification -> publish request through both gates.
 
     The draft is written by a temporary worker from a read-only source; DALEOBANKS's own checks plus
     figure-to-source binding must pass before the publish request may run (``requires``). Publishing is
     external_contact: outside this cone, so it stops for a founder decision; even when approved,
     DALEOBANKS's LIVE kill switch and credentials decide, and a dry-run is reported as a block.
+
+    With ``bound_claims`` (the default), the worker also lists each sentence with the source spans that support
+    it, and the Task Fabric's evaluator (``worker.appraise``) asks the Mind about every sentence against GREG's
+    own copy of the source: the publish request also requires that appraisal. ``quality`` is the signer's
+    declaration about the source. ``bound_claims=False`` keeps the figure-only floor.
     """
     source = str(Path(source).expanduser().resolve())
     root = str(Path(daleobanks_root).expanduser().resolve())
-    draft_name = "post.txt"
+    draft_name, claims_name = "post.txt", "post.claims.json"
+    contract = {"claims": claims_name, "quality": quality, "expires_at": _horizon(horizon_days)}
+    acceptance = {"output": draft_name,
+                  "criteria": f"<= {max_chars} characters; no figures absent from the source; no "
+                              "hype, no calls to buy; not a proposal (no pilot/KPI language)"}
+    objective = (f"{brief} Write the post as plain text, at most {max_chars} characters, "
+                 "stating only facts present in the input; every number must appear in the input.")
+    checks = [{"check_id": "draft_verified", "description": "DALEOBANKS checks and source binding pass",
+               "sensor": {"capability": "daleobanks.verify",
+                          "params": {"daleobanks_root": root, "source": source, "max_chars": max_chars,
+                                     "draft": f"work-orders/{order}/work/{draft_name}",
+                                     **({"python": python} if python else {})},
+                          "target": "daleobanks:verify"},
+               "predicate": {"op": "equals", "field": "verdict", "value": "VERIFIED"}}]
+    if bound_claims:
+        acceptance["bound_claims"] = contract
+        objective += (" Keep the source's hedges, negations, scope, direction and names; list each sentence's "
+                      f"supporting spans in {claims_name}.")
+        checks.append({"check_id": "draft_appraised",
+                       "description": "the Task Fabric's evaluator: every sentence is a claim the Mind answered "
+                                      "as written against GREG's copy of the source",
+                       "sensor": {"capability": "worker.appraise",
+                                  "params": {"order": order, "bound_claims": contract}, "target": f"work:{order}"},
+                       "predicate": {"op": "equals", "field": "verdict", "value": "ACCEPTED"}})
+    gates = [c["check_id"] for c in checks]
+    publish = {"daleobanks_root": root, "draft": f"work-orders/{order}/work/{draft_name}",
+               **({"python": python} if python else {})}
     return {
         "mission_id": f"m:media-{_slug(order)}",
         "founder_expression": founder_expression or f"DALEOBANKS: {brief}",
         "intended_effect": "a source-bound post is drafted, verified by DALEOBANKS and submitted to its publishing "
                            "gate; the truthful outcome (posted or blocked) returns to GREG",
         "priority": 50, "closure": {"kind": "bounded"},
-        "success_checks": [
-            {"check_id": "draft_verified", "description": "DALEOBANKS checks and source binding pass",
-             "sensor": {"capability": "daleobanks.verify",
-                        "params": {"daleobanks_root": root, "source": source, "max_chars": max_chars,
-                                   "draft": f"work-orders/{order}/work/{draft_name}"},
-                        "target": "daleobanks:verify"},
-             "predicate": {"op": "equals", "field": "verdict", "value": "VERIFIED"}},
+        "success_checks": checks + [
             {"check_id": "publish_outcome_known", "description": "DALEOBANKS's ledger holds the request's outcome",
              "sensor": {"capability": "daleobanks.outcome", "params": {}, "target": "daleobanks:outcome"},
              "predicate": {"op": "equals", "field": "requested", "value": True}}],
         "strategies": [
             {"action_id": "draft-post", "capability": "worker.commission", "target": f"work:{order}",
-             "params": {"order": order, "mode": "document", "inputs": [source],
-                        "objective": f"{brief} Write the post as plain text, at most {max_chars} characters, "
-                                     "stating only facts present in the input; every number must appear in the input.",
-                        "acceptance": {"output": draft_name,
-                                       "criteria": f"<= {max_chars} characters; no figures absent from the source; no "
-                                                   "hype, no calls to buy; not a proposal (no pilot/KPI language)"},
-                        "allowed_paths": [draft_name], "max_budget_usd": budget_usd, "timeout_seconds": 600},
-             "cost_usd": budget_usd, "advances": ["draft_verified"],
-             "rationale": "research/content work by a temporary worker; DALEOBANKS verifies it"},
+             "params": {"order": order, "mode": "document", "inputs": [source], "objective": objective,
+                        "acceptance": acceptance,
+                        "allowed_paths": [draft_name] + ([claims_name] if bound_claims else []),
+                        "max_budget_usd": budget_usd, "timeout_seconds": 600},
+             "cost_usd": budget_usd, "advances": gates,
+             "rationale": "research/content work by a temporary worker; DALEOBANKS verifies it"
+                          + ("; the Mind appraises every sentence" if bound_claims else "")},
             {"action_id": "request-publish", "capability": "daleobanks.publish", "target": "daleobanks:publish",
-             "params": {"daleobanks_root": root, "draft": f"work-orders/{order}/work/{draft_name}"},
-             "advances": ["publish_outcome_known"], "requires": ["draft_verified"],
+             "params": publish, "advances": ["publish_outcome_known"], "requires": gates,
              "rationale": "publishing is external contact: founder decision, then DALEOBANKS's own LIVE gate"}],
-        "light_cone": {"capabilities": ["worker.commission", "daleobanks.verify", "daleobanks.outcome"],
+        "light_cone": {"capabilities": ["worker.commission", "daleobanks.verify", "daleobanks.outcome"]
+                                       + (["worker.appraise"] if bound_claims else []),
                        "targets": [f"work:{order}", "daleobanks:*"], "max_consequence_class": "internal_write",
                        "budget_usd": budget_usd, "horizon": _horizon(horizon_days)},
+    }
+
+
+def venture_post(*, railscout_root: str, wmi_root: str, manifest: str, source_root: str, daleobanks_root: str,
+                 python: str | None = None, preauthorize_internal: bool = False, max_chars: int = 280,
+                 horizon_days: float = 2, economics=None) -> dict:
+    """Three organs in one signed mission: RailScout + WealthMachine assess a signal, DALEOBANKS checks and asks to post.
+
+    ``venture.assess`` (the venture template's delivery) runs the real RailScout and WealthMachine. A typed edge carries
+    only the binding verdict of that receipt (a short string, no other text) into ``fs.write``, which renders a fixed
+    sentence around it in this mission's workspace: nothing but the verdict the organs reached can enter the draft.
+    DALEOBANKS's own checks (``daleobanks.verify``) must pass on that draft before the publish request may run.
+    Publishing is external_contact and never in this cone, so it stops for a founder decision; once approved,
+    DALEOBANKS's LIVE kill switch, rate governor and its own grant still decide, and a dry-run is reported as a block.
+    Each consequential action (assess, write, publish) gets its own Gate grant on the Body ledger.
+
+    ``preauthorize_internal`` signs the assessment and the draft into the cone (internal_write); otherwise each stops
+    for its own founder decision too.
+    """
+    venture = venture_assessment(railscout_root=railscout_root, wmi_root=wmi_root, manifest=manifest,
+                                 source_root=source_root, preauthorize_delivery=preauthorize_internal,
+                                 horizon_days=horizon_days, economics=economics)
+    root = str(Path(daleobanks_root).expanduser().resolve())
+    signal = str(Path(manifest).expanduser().resolve())
+    draft = "venture-post.txt"
+    tool = {"daleobanks_root": root, "draft": draft, **({"python": python} if python else {})}
+    checks = venture["success_checks"] + [
+        {"check_id": "draft_verified", "description": "DALEOBANKS's checks pass on the draft rendered from the verdict",
+         "sensor": {"capability": "daleobanks.verify", "target": "daleobanks:verify",
+                    "params": {**tool, "source": signal, "max_chars": max_chars}},
+         "predicate": {"op": "equals", "field": "verdict", "value": "VERIFIED"}},
+        {"check_id": "publish_outcome_known", "description": "the publish request's outcome is receipted",
+         "sensor": {"capability": "daleobanks.outcome", "params": {}, "target": "daleobanks:outcome"},
+         "predicate": {"op": "equals", "field": "requested", "value": True}}]
+    write = {"action_id": "write-post", "capability": "fs.write", "target": f"workspace:{draft}",
+             "params": {"relative_path": draft},
+             "bind": [{"param": "content", "from": {"action_id": "assess-venture", "field": "verdict"},
+                       "type": "string", "max_bytes": 256,
+                       "template": "GREG reviewed a venture signal with RailScout and WealthMachine. "
+                                   "The binding verdict is {value}. Nothing is offered or sold here.\n"}],
+             "requires": ["assessed"], "advances": ["draft_verified"],
+             "rationale": "typed edge: only the organs' binding verdict reaches the draft"}
+    publish = {"action_id": "request-publish", "capability": "daleobanks.publish", "target": "daleobanks:publish",
+               "params": tool, "requires": ["draft_verified"], "advances": ["publish_outcome_known"],
+               "rationale": "publishing is external contact: founder decision, then DALEOBANKS's own LIVE gate"}
+    cone = venture["light_cone"]
+    capabilities = sorted(set(cone["capabilities"]) | {"daleobanks.verify", "daleobanks.outcome"}
+                          | ({"fs.write"} if preauthorize_internal else set()))
+    return {
+        "mission_id": "m:venture-post-" + venture["mission_id"].removeprefix("m:venture-"),
+        "founder_expression": "Find out whether this signal is a real business, and have DALEOBANKS say what the "
+                              "organs concluded. Do not let a post outrun the evidence; I decide on publishing.",
+        "intended_effect": "the organs' binding verdict on this signal becomes a DALEOBANKS-checked draft and one "
+                           "publish request whose truthful outcome (posted or blocked) returns to GREG",
+        "beneficiaries": venture["beneficiaries"],
+        "unacceptable_outcomes": venture["unacceptable_outcomes"][:2] + ["a post the founder did not approve",
+                                                                         "a go verdict on NEEDS_EVIDENCE"],
+        "priority": venture["priority"], "closure": {"kind": "bounded"},
+        "success_checks": checks, "strategies": venture["strategies"] + [write, publish],
+        "light_cone": {**cone, "capabilities": capabilities,
+                       "targets": cone["targets"] + [f"workspace:{draft}", "daleobanks:*"]},
+    }
+
+
+def daleobanks_paraphrase(*, daleobanks_root: str, source: str, draft: str, claims: list,
+                          quality: str = "unverified", python: str | None = None, content_type: str = "reply",
+                          max_chars: int = 600, horizon_days: float = 2, founder_expression: str | None = None) -> dict:
+    """Media case (directive section 16): a DALEOBANKS draft that restates a source, checked claim by claim.
+
+    ``claims`` lists each sentence of the draft with the exact source spans that support it:
+    ``[{"text": sentence, "quotes": [span, ...]}]``. GREG's evidence family answers each claim first
+    (``cognition.solve``, read-only): bound to its spans and showing none of the six detected kinds of change
+    (figures, negation, certainty, scope, direction, named terms). DALEOBANKS's verify then runs its own content
+    checks and requires every sentence of the draft to be a claim the Mind answered as written. Consequence-inert:
+    the light cone holds no publish capability, so nothing can be posted from this mission.
+    """
+    import hashlib
+    from greg.cognition.contracts import digest
+    source_path = Path(source).expanduser().resolve()
+    root = str(Path(daleobanks_root).expanduser().resolve())
+    text = source_path.read_text(encoding="utf-8")
+    thread = hashlib.sha256(Path(draft).expanduser().resolve().read_bytes()).hexdigest()[:12]
+    src = {"id": "source", "text": text, "digest": digest(text), "quality": quality, "expires_at": _horizon(horizon_days),
+           "provenance": f"{source_path} sha256:{hashlib.sha256(text.encode()).hexdigest()}"}
+    ids, checks, strategies = {}, [], []
+    for i, claim in enumerate(claims, 1):
+        if not claim.get("quotes"):
+            raise ValueError(f"claim {i} has no supporting span; every sentence must cite the source")
+        ids[f"c{i}"] = f"media-claim-{thread}-{i}"
+        step = {"capability": "cognition.solve", "target": f"cognition:{ids[f'c{i}']}",
+                "params": {"problem_id": ids[f"c{i}"], "operation": "bind_evidence",
+                           "data": {"claim": claim["text"], "sources": [src],
+                                    "bindings": [{"source_id": "source", "quote": q, "relationship": "supports"}
+                                                 for q in claim["quotes"]]}}}
+        checks.append({"check_id": f"claim_{i}_checked", "description": f"GREG's evidence receipt for claim {i}",
+                       "sensor": step, "predicate": {"op": "equals", "field": "authority_created", "value": False}})
+        strategies.append({"action_id": f"claim-{i}-receipt", **step, "advances": [f"claim_{i}_checked"],
+                           "rationale": "bind the claim to its spans and check what it changes; an abstention is a "
+                                        "truthful answer, not a failure"})
+    verify = {"capability": "daleobanks.verify", "target": "daleobanks:verify",
+              "params": {"daleobanks_root": root, "draft": str(Path(draft).expanduser().resolve()),
+                         "source": str(source_path), "max_chars": max_chars, "content_type": content_type,
+                         "cognition": ids, **({"python": python} if python else {})}}
+    checks.append({"check_id": "paraphrase_verified",
+                   "description": "DALEOBANKS's checks pass and every sentence is a claim answered as written",
+                   "sensor": verify, "predicate": {"op": "equals", "field": "verdict", "value": "VERIFIED"}})
+    strategies.append({"action_id": "verify-paraphrase", **verify, "advances": ["paraphrase_verified"],
+                       "requires": [c["check_id"] for c in checks[:-1]],
+                       "rationale": "DALEOBANKS's own content checks over a draft whose claims GREG has answered"})
+    return {
+        "mission_id": f"m:paraphrase-{thread}",
+        "founder_expression": founder_expression or "DALEOBANKS restates a source without changing what it says",
+        "intended_effect": "a draft that restates its source is checked claim by claim against it; a sentence that "
+                           "changes a figure, a negation, a hedge, a scope, a direction or a name is held back",
+        "priority": 50, "closure": {"kind": "bounded"},
+        "success_checks": checks, "strategies": strategies,
+        "light_cone": {"capabilities": ["cognition.solve", "daleobanks.verify", "fs.read"],
+                       "targets": ["cognition:*", "daleobanks:verify"], "max_consequence_class": "read_only",
+                       "budget_usd": 0, "horizon": _horizon(horizon_days)},
     }
 
 
@@ -1025,11 +1336,26 @@ NETWORK_FLOW = re.compile(rf"^(?:maximum|max|most)\s+(?:flow|units|throughput|ca
                           rf"(?P<s>{NETWORK_NAME})\s+to\s+(?P<t>{NETWORK_NAME})$", re.I)
 
 
+def _one_spelling(names) -> None:
+    """Refuse one site written two ways: ``Store`` and ``store`` would be two places, and the proof about the
+    stated network (no plan exists, the sites cannot be joined) would be about a typing slip."""
+    seen = {}
+    for name in names:
+        if seen.setdefault(name.lower(), name) != name:
+            raise ValueError(f"{seen[name.lower()]!r} and {name!r} differ only in capitals; write one site one way")
+
+
+NETWORK_TREE = re.compile(r"^(?:cheapest|lowest[- ]cost|minimum|shortest)\s+(?:network|links|wiring|cabling|"
+                          r"roads|pipes)\s+(?:connecting|joining|to\s+connect|that\s+connects)\s+(?:all|every|"
+                          r"everything|all\s+(?:the\s+)?(?:sites|places|nodes|stops|towns|buildings))$", re.I)
+
+
 def read_network_words(text: str) -> tuple[str, dict]:
     """The controlled network language, read without a model. Unread sentences stop the plan.
 
     ``A to B: 4.`` is one direction, ``A and B: 4.`` both; a trailing unit word is allowed.
-    One question: ``Shortest route from A to C.`` or ``Maximum flow from A to C.``"""
+    One question: ``Shortest route from A to C.``, ``Maximum flow from A to C.`` or
+    ``Cheapest network connecting all sites.``"""
     sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
     edges, questions, unread = [], [], []
     for sentence in sentences:
@@ -1042,15 +1368,21 @@ def read_network_words(text: str) -> tuple[str, dict]:
             questions.append(("graph.shortest_path", ask["s"], ask["t"]))
         elif ask := NETWORK_FLOW.match(sentence):
             questions.append(("graph.max_flow", ask["s"], ask["t"]))
+        elif NETWORK_TREE.match(sentence):
+            questions.append(("graph.spanning_tree", None, None))
         else:
             unread.append(sentence)
     if unread:
         raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
                          + ". Write links as 'A to B: 4.' or 'A and B: 4.'")
     if len(questions) != 1 or not edges:
-        raise ValueError("state at least one link and exactly one question ('Shortest route from A to C.' or "
-                         "'Maximum flow from A to C.')")
+        raise ValueError("state at least one link and exactly one question ('Shortest route from A to C.', "
+                         "'Maximum flow from A to C.' or 'Cheapest network connecting all sites.')")
     function, source, target = questions[0]
+    if function == "graph.spanning_tree":                 # links have no direction in a network to build
+        _one_spelling(name for e in edges for name in e[:2])
+        return function, {"edges": [e for i, e in enumerate(edges)
+                                    if not (i and edges[i - 1] == [e[1], e[0], e[2]])]}
     if function == "graph.max_flow":
         if any(isinstance(e[2], float) for e in edges):
             raise ValueError("capacities for a maximum flow must be whole numbers")
@@ -1066,7 +1398,8 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
     pins it on a Mechanism Card (version, license, upstream, file digest), qualifies it
     against GREG's own oracle, and asks you to attach it unless this signed mission
     pre-authorizes a read-only attach. Every answer is accepted only on GREG's certificate
-    (shortest distances: feasible potentials; maximum flow: an equal-capacity cut).
+    (shortest distances: feasible potentials; maximum flow: an equal-capacity cut; cheapest
+    network: no link left out is cheaper than one it could replace).
     Read-only: nothing is routed, shipped or written.
     """
     if not text.strip() or len(text) > 4000:
@@ -1074,11 +1407,14 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
     function, params = read_network_words(text)
     digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
     step = {"function": function, "params": params, "target": f"cognition:network-{digest}"}
-    what = "shortest route" if function == "graph.shortest_path" else "maximum flow"
+    what = {"graph.shortest_path": "shortest route", "graph.max_flow": "maximum flow",
+            "graph.spanning_tree": "cheapest connecting network"}[function]
     spec = {
         "mission_id": f"m:network-{digest}",
         "founder_expression": text,
-        "intended_effect": f"the {what} for the stated network, with a certificate GREG checks itself",
+        "intended_effect": f"the {what} for the stated network, with a certificate GREG checks itself"
+                           + (", or the separate parts the stated links cannot join"
+                              if function == "graph.spanning_tree" else ""),
         "priority": 60, "closure": {"kind": "bounded"},
         "success_checks": [{"check_id": "certified-answer", "description": f"a {what} whose optimality GREG's own "
                             "certificate proves, independent of the engine that computed it",
@@ -1094,6 +1430,87 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
 
 
 TEMPLATES["network-in-words"] = network_in_words
+
+
+DELIVER_NAME = r"[A-Za-z][A-Za-z0-9_-]{0,31}"
+DELIVER_SUPPLY = re.compile(rf"^(?P<n>{DELIVER_NAME})\s+(?:sends|supplies|has|ships|makes)\s+(?P<q>\d+)(?:\s+[A-Za-z]+)?$",
+                            re.I)
+DELIVER_DEMAND = re.compile(rf"^(?P<n>{DELIVER_NAME})\s+(?:needs|wants|requires|takes)\s+(?P<q>\d+)(?:\s+[A-Za-z]+)?$",
+                            re.I)
+DELIVER_ARC = re.compile(rf"^(?P<a>{DELIVER_NAME})\s+to\s+(?P<b>{DELIVER_NAME})\s*[:,]?\s*(?:(?P<cap>\d+)"
+                         rf"(?:\s+[A-Za-z]+)?\s+)?at\s+\$?(?P<cost>-?\d+(?:\.\d+)?)(?:\s+(?:each|per\s+\w+))?$", re.I)
+DELIVER_GOAL = re.compile(r"^(?:(?:cheapest|lowest[- ]cost|least[- ]cost)\s+(?:delivery|shipping|plan|way\s+to\s+"
+                          r"(?:deliver|ship))|minimi[sz]e\s+(?:the\s+)?(?:shipping|delivery|transport)\s+cost)$", re.I)
+
+
+def read_delivery_words(text: str) -> dict:
+    """The controlled delivery language, read without a model. Unread sentences stop the plan.
+
+    ``Plant sends 30.`` and ``Store needs 20.`` state supplies and demands (they must balance);
+    ``Plant to Store: 40 at 4.`` is a route carrying at most 40 at 4 per unit (``Plant to Store at 4.``
+    has no limit, unless some route has a negative cost); one goal: ``Cheapest delivery.``"""
+    sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
+    supplies, arcs, goals, unread = {}, [], 0, []
+    for sentence in sentences:
+        if m := DELIVER_SUPPLY.match(sentence):
+            supplies[m["n"]] = supplies.get(m["n"], 0) + int(m["q"])
+        elif m := DELIVER_DEMAND.match(sentence):
+            supplies[m["n"]] = supplies.get(m["n"], 0) - int(m["q"])
+        elif m := DELIVER_ARC.match(sentence):
+            cost = float(m["cost"]) if "." in m["cost"] else int(m["cost"])
+            arcs.append([m["a"], m["b"], int(m["cap"]) if m["cap"] else None, cost])
+        elif DELIVER_GOAL.match(sentence):
+            goals += 1
+        else:
+            unread.append(sentence)
+    if unread:
+        raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
+                         + ". Write 'Plant sends 30.', 'Store needs 20.', 'Plant to Store: 40 at 4.'")
+    if goals != 1 or not arcs or not supplies:
+        raise ValueError("state supplies, demands, at least one route and exactly one goal ('Cheapest delivery.')")
+    _one_spelling([*supplies, *(name for a in arcs for name in a[:2])])
+    if any(a[2] is None for a in arcs) and any(a[3] < 0 for a in arcs):
+        # All supply at once is limit enough only while no loop of routes can pay for itself.
+        raise ValueError("a route that pays you (a negative cost) needs every route's limit stated: "
+                         "'Plant to Store: 40 at 4.'")
+    enough = sum(q for q in supplies.values() if q > 0)
+    return {"arcs": [[a, b, enough if cap is None else cap, cost] for a, b, cap, cost in arcs], "supplies": supplies}
+
+
+def delivery_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = False) -> dict:
+    """Least-cost delivery from supplies to demands, in plain controlled words, from an open-source engine.
+
+    The first such mission opens a CapabilityDeficit: genesis looks for an installed open-source
+    min-cost-flow engine (NetworkX, OR-Tools), pins it on a Mechanism Card, qualifies it against GREG's
+    brute-force oracle and asks you to attach it. A plan counts only if GREG's own certificate holds: no
+    rerouting is cheaper. If no plan can meet every demand, GREG proves it and names the sites whose
+    supply the routes cannot carry out. Read-only: nothing is shipped.
+    """
+    if not text.strip() or len(text) > 8000:
+        raise ValueError("a delivery plan of 1-8000 characters is required")
+    params = read_delivery_words(text)
+    digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
+    step = {"function": "flow.min_cost", "params": params, "target": f"cognition:deliver-{digest}"}
+    spec = {
+        "mission_id": f"m:deliver-{digest}",
+        "founder_expression": text,
+        "intended_effect": "the least-cost way to meet every stated demand from the stated supplies, with a "
+                           "certificate that no rerouting is cheaper, or a proof that no plan meets them",
+        "priority": 60, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": "certified-delivery", "description": "a least-cost delivery plan, or the "
+                            "impossibility of any, proved by GREG's own certificate, independent of the engine",
+                            "sensor": step, "predicate": {"op": "equals", "field": "certified", "value": True}}],
+        "strategies": [{"action_id": "solve", **step, "advances": ["certified-delivery"],
+                        "rationale": "compute with a qualified open-source engine (read-only)"}],
+        "light_cone": {"capabilities": ["acquired.flow.min_cost.*"], "targets": ["cognition:*"],
+                       "max_consequence_class": "read_only", "budget_usd": 0, "horizon": _horizon(horizon_days)},
+    }
+    if auto_attach:
+        spec["auto_attach"] = {"max_consequence_class": "read_only"}
+    return spec
+
+
+TEMPLATES["delivery-in-words"] = delivery_in_words
 
 
 PLAN_NAME = r"[A-Za-z][A-Za-z0-9_]{0,31}"
@@ -1239,6 +1656,92 @@ def constructed_question(*, function: str, params: dict, horizon_days: float = 2
 
 
 TEMPLATES["constructed-question"] = constructed_question
+
+
+PORTFOLIO_NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}"
+PORTFOLIO_AMOUNT = r"\$?(?P<n>\d{1,3}(?:,\d{3})+|\d+)(?P<fraction>\.\d+)?"
+PORTFOLIO_VALUE = re.compile(rf"^(?P<name>{PORTFOLIO_NAME})\s+(?P<verb>earns|pays|returns|makes|brings in|is worth|"
+                             rf"costs)\s+{PORTFOLIO_AMOUNT}(?:\s+[A-Za-z$€£/ ]{{1,24}})?$", re.I)
+PORTFOLIO_NEEDS = re.compile(rf"^(?P<name>{PORTFOLIO_NAME})\s+(?:needs|requires|depends on)\s+(?P<rest>.+)$", re.I)
+PORTFOLIO_BUDGET = re.compile(rf"^(?:spend at most|(?:the |my )?budget(?: is|:)?|i can spend(?: at most)?)\s+"
+                              rf"{PORTFOLIO_AMOUNT}(?:\s+[A-Za-z$€£/ ]{{1,24}})?$", re.I)
+PORTFOLIO_QUESTION = re.compile(r"^(?:which|what|should|choose|pick|decide)\b", re.I)
+
+
+def read_portfolio_words(text: str) -> dict:
+    """The controlled portfolio language, read without a model. Unread sentences stop the plan.
+
+    ``Offer1 earns 5.`` or ``Platform costs 6.`` (whole amounts, an optional $, thousands commas and a
+    trailing unit word); ``Offer1 needs Platform and Audit.`` (also "requires", "depends on"); at most
+    one question such as ``Which should I build?``; optionally one cap on what the costs may total:
+    ``Spend at most 10.`` (also "Budget: 10.", "I can spend 10."). Amounts are taken in one unit you choose."""
+    sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
+    value, needs, unread, questions, budget = {}, [], [], 0, None
+    for sentence in sentences:
+        if PORTFOLIO_QUESTION.match(sentence):
+            questions += 1
+        elif m := PORTFOLIO_BUDGET.match(sentence):
+            if m["fraction"]:
+                raise ValueError(f"{sentence!r}: the budget must be a whole number in the same unit as the values")
+            if budget is not None:
+                raise ValueError("state the budget once")
+            budget = int(m["n"].replace(",", ""))
+        elif m := PORTFOLIO_VALUE.match(sentence):
+            if m["fraction"]:
+                raise ValueError(f"{sentence!r}: amounts must be whole numbers in one unit (say 1250, not 1.25k)")
+            if m["name"] in value:
+                raise ValueError(f"{m['name']} is given a value twice; state each item's value once")
+            amount = int(m["n"].replace(",", ""))
+            value[m["name"]] = -amount if m["verb"].lower() == "costs" else amount
+        elif m := PORTFOLIO_NEEDS.match(sentence):
+            names = [n.strip() for n in re.split(r",\s*(?:and\s+)?|\s+and\s+", m["rest"]) if n.strip()]
+            bad = [n for n in names if not re.fullmatch(PORTFOLIO_NAME, n)]
+            if bad or not names:
+                unread.append(sentence)
+                continue
+            needs += [[m["name"], n] for n in names]
+        else:
+            unread.append(sentence)
+    if unread:
+        raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
+                         + ". Write 'Offer1 earns 5.', 'Platform costs 6.' and 'Offer1 needs Platform.'")
+    if questions > 1:
+        raise ValueError("ask one portfolio question at a time")
+    if not any(v > 0 for v in value.values()):
+        raise ValueError("state at least one item that earns something ('Offer1 earns 5.')")
+    unknown = sorted({n for pair in needs for n in pair if n not in value})
+    if unknown:
+        raise ValueError(f"{', '.join(unknown)} {'is' if len(unknown) == 1 else 'are'} needed but never given a "
+                         f"value: add '{unknown[0]} costs N.' (or 'earns N.', or 'costs 0.')")
+    params = {"items": [{"id": n, "value": v} for n, v in value.items()], "requires": needs}
+    return params if budget is None else {**params, "budget": budget}
+
+
+def portfolio_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = False) -> dict:
+    """Which offers, projects or investments to take when some need others first, in plain controlled words.
+
+    GREG has no portfolio engine: Genesis constructs ``selection.closure`` by Picard's reduction onto a
+    maximum-flow engine it qualifies (acquiring that engine first if needed, which you attach). The
+    answer names what to take, the profit, what was left out and why, and counts only on GREG's own
+    funding certificate, checked against your items alone. Read-only: nothing is bought or started.
+    """
+    if not text.strip() or len(text) > 4000:
+        raise ValueError("a portfolio question of 1-4000 characters is required")
+    from greg.recombine import REDUCTIONS
+    params = read_portfolio_words(text)
+    function = "selection.budgeted" if "budget" in params else "selection.closure"
+    REDUCTIONS[function].normalize(params)                     # refuse a malformed question before it is signed
+    spec = constructed_question(function=function, params=params, horizon_days=horizon_days,
+                                auto_attach=auto_attach)
+    digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
+    return {**spec, "mission_id": f"m:portfolio-{digest}", "founder_expression": text,
+            "intended_effect": "which items to take when some need others first"
+                               + (f", spending at most {params['budget']} on costs" if "budget" in params else "")
+                               + ": the most profitable set that includes every prerequisite, with what was left "
+                                 "out and why, proved by GREG's own certificate"}
+
+
+TEMPLATES["portfolio-in-words"] = portfolio_in_words
 
 
 FIRST_MISSION_WORDS = re.compile(r"\b(first mission|where (?:am i|i am) (?:trying to go|going)|highest[- ]value "
@@ -1500,3 +2003,36 @@ def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict,
 
 
 TEMPLATES["one-machine"] = one_machine
+
+
+def dispute_verification(*, claim, receipt: str, mission_id: str, objective: str, sense: str, threshold: float,
+                         answer_version: str, observer: dict, horizon_days: float = 2) -> dict:
+    """A bounded, read-only verification task for a disputed construction outcome (directive on #210, section 2).
+
+    Settlement prepares it only when a capability the founder attached declares a read-only observation of the
+    disputed quantity (``world.observe.<objective>``). The one check reads that capability's observation for this
+    answer; nothing is written, contacted or paid beyond the capability's own declared ceiling, and the reading
+    decides nothing by itself: the founder signs a REALIZATION naming its receipt, then the resolution.
+    """
+    claim_digest = hashlib.sha256(json.dumps([claim, receipt], sort_keys=True, default=str).encode()).hexdigest()[:12]
+    target = f"{observer['target_prefix']}{objective}"
+    side = "at or above" if sense == "max" else "at or below"
+    sensor = {"capability": observer["capability_id"], "target": target,
+              "params": {"receipt": receipt, "objective": objective, "answer_version": answer_version,
+                         "claim": claim_digest}}
+    return {
+        "mission_id": f"m:verify-dispute-{claim_digest}",
+        "founder_expression": (f"Observe the realized {objective} for the disputed answer of {mission_id} "
+                               f"(receipt {receipt}) through {observer['capability_id']}."),
+        "intended_effect": (f"an observation of the realized {objective} from outside the disputed reports: "
+                            f"{side} {threshold:g} the answer kept its promise, otherwise it did not"),
+        "priority": 50, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": "observed", "description": f"{observer['capability_id']} returned a "
+                            f"realized {objective} for this answer", "sensor": sensor,
+                            "predicate": {"op": "exists", "field": "realized"}}],
+        "strategies": [],
+        "light_cone": {"capabilities": [observer["capability_id"]], "targets": [target],
+                       "max_consequence_class": "read_only", "budget_usd": float(observer["budget_ceiling_usd"]),
+                       "horizon": _horizon(horizon_days),
+                       **({"data_classes": observer["data_classes"]} if observer.get("data_classes") else {})},
+    }

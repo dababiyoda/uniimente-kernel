@@ -19,6 +19,11 @@ classes: RUNNABLE, NEEDS_FOUNDER_ATTACH, BLOCKED (with the missing dependency), 
 and SPENDS_MONEY (available, but needs a signed budget). A view with nothing to show says so and names
 what would fill it; nothing is invented to fill space.
 
+Founder mode (directive 26.A3 and 32, MU-B) adds the readiness ladder beside those classes: each capability's
+KNOWN, INSTALLED, CREDENTIALLED, GRANTED, EXERCISED or VERIFIED rung, computed cumulatively from retained evidence by
+``greg.capabilities.capability_readiness``, with a typed blocker for the first missing rung and its governed
+contract. Success there is capabilities VERIFIED, never the number of tools known.
+
 Writes stay where the console already puts them: founder-signed command files, and the same
 review-and-sign page for proposals. Mission Control adds no write path of its own.
 """
@@ -30,7 +35,7 @@ from pathlib import Path
 
 VIEWS = (("overview", "Overview"), ("command", "Command"), ("mind", "Mind"), ("body", "Body"), ("organs", "Organs"),
          ("goals", "Goal Chase"), ("ventures", "Ventures"), ("proof", "Proof & Memory"), ("authority", "Authority"),
-         ("night", "Night Shift"))
+         ("night", "Night Shift"), ("readiness", "Founder mode"))
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
 ADMISSION = KERNEL_ROOT / "docs/evidence/greg-genome-admission/2026-10-13-v1/results.json"
 REALITY = ("PROPOSED", "SIMULATED", "LOCAL-REAL", "EXPERIMENTALLY-VERIFIED", "FOUNDER-DEVICE-VERIFIED", "EXTERNALLY-VERIFIED")
@@ -89,9 +94,29 @@ def _foundry() -> dict:
             "note": "COMPLETE is bounded local contract evidence re-derived by re-running each system; never full-machine completion"}
 
 
+def vpl() -> dict:
+    """The Mind's bottleneck metric, Verified Polyintelligence Lift: distinct held-out problem families where a frozen
+    P6 verdict says a composition beat the strongest single intelligence, counted only while that verdict still binds
+    the recipe code it measured (greg.cognition.compiler.recipe_stale). A lift whose code has changed is listed as
+    stale and not counted. VPL measures the Mind; VEPMC measures the embodied body. They are never added together."""
+    from greg.cognition.compiler import evidence_index, recipe_stale
+    lifted, stale = {}, []
+    for name, record in sorted(evidence_index().get("recipes", {}).items()):
+        if record.get("status") != "VPL_LIFT":
+            continue
+        why = recipe_stale(name, record)
+        if why:
+            stale.append({"recipe": name, "family": record.get("family"), "why": why})
+        else:
+            lifted.setdefault(record.get("family"), []).append(name)
+    return {"VPL": len(lifted), "families": sorted(lifted), "recipes": lifted, "stale_lifts": stale,
+            "measures": "the Mind: held-out families where composition beats the best single intelligence",
+            "kept_apart_from": "VEPMC, which measures embodied mission closure; neither is added to the other"}
+
+
 def _mind() -> dict:
     if not ADMISSION.is_file():
-        return {"genomes": [], "missing": str(ADMISSION)}
+        return {"genomes": [], "missing": str(ADMISSION), "vpl": vpl()}
     data = json.loads(ADMISSION.read_text())
     out = []
     for family, g in sorted(data.get("genomes", {}).items()):
@@ -101,7 +126,18 @@ def _mind() -> dict:
     counts = {}
     for g in out:
         counts[g["status"]] = counts.get(g["status"], 0) + 1
-    return {"genomes": out, "counts": counts, "frozen": data.get("freeze_sha256", "")[:16], "source_commit": data.get("source_commit")}
+    return {"genomes": out, "counts": counts, "frozen": data.get("freeze_sha256", "")[:16], "source_commit": data.get("source_commit"),
+            "vpl": vpl()}
+
+
+def _community(journal) -> list[dict]:
+    """Per intake channel, what retained community items say as typed evidence (greg.dataplane.community_evidence):
+    one source is one unit per claim, a coordinated campaign is flagged and capped, minority reports are kept.
+    Evidence only: nothing here changes a priority, a mission or a permission."""
+    from greg import dataplane
+    channels = sorted({e.payload.get("channel") for e in journal.replay("external.ingested")
+                       if e.payload.get("channel") and not e.payload.get("quarantined")})
+    return [dataplane.community_evidence(journal, channel) for channel in channels]
 
 
 def _credentials(home, handles) -> list[dict]:
@@ -109,12 +145,20 @@ def _credentials(home, handles) -> list[dict]:
     may renew. Values are never read into the page."""
     from greg import mcp_login
     from greg.body import Layout
-    from greg.capabilities import SecretBroker
+    from greg.capabilities import CapabilityError, SecretBroker, _expiry
     broker = SecretBroker(Layout(home).secrets)
     rows = []
     for handle in handles:
         login = mcp_login.record(broker, handle) if handle.startswith("mcp:") else None
-        rows.append({"handle": handle, "kind": "token or key", **(mcp_login.public(login) if login else {})})
+        try:
+            bound = broker.bounds(handle)
+        except CapabilityError as exc:           # one damaged entry must not take the whole page away
+            rows.append({"handle": handle, "kind": "token or key", "server": f"refused: {exc}"})
+            continue
+        rows.append({"handle": handle, "kind": "token or key",
+                     **({"server": "only " + ", ".join(bound["hosts"])} if bound.get("hosts") else {}),
+                     **({"expires_at": _expiry(bound["expires_at"]).timestamp()} if bound.get("expires_at") else {}),
+                     **(mcp_login.public(login) if login else {})})
     return rows
 
 
@@ -201,8 +245,13 @@ def projection(console) -> dict:
                              "actions_done": m.actions_done, "next_observe_at": m.next_observe_at,
                              "cone": {"capabilities": cone.get("capabilities", []), "ceiling": cone.get("max_consequence_class"),
                                       "budget_usd": cone.get("budget_usd"), "horizon": cone.get("horizon")}})
-        appraisals = [{"mission_id": e.payload.get("mission_id"), "verdict": e.payload.get("verdict"), "at": e.occurred_at}
-                      for e in journal.replay("mission.appraised")][-20:]
+        # One row per appraisal. A mission can hold several (each hold or failure closure has its own, and a closure
+        # whose sensor was detached is appraised again after the re-attach), so each row says which closure it is
+        # for; an UNAVAILABLE row carries the appraiser's own reason, because the word alone does not say whether a
+        # run was killed, a capability was not attached, or the closure was appraised too late to refute.
+        closure_kinds = {e.event_id: label for kind, label in (("mission.held", "hold"), ("mission.unmet", "failure closure"))
+                         for e in journal.replay(kind)}
+        appraisals = [_appraisal_row(e, closure_kinds) for e in journal.replay("mission.appraised")][-20:]
         receipts = len(journal.ledger.by_type("receipt")) if hasattr(journal, "ledger") else None
         retained = journal.replay()
         events = len(retained)
@@ -216,6 +265,8 @@ def projection(console) -> dict:
         sandbox = _metrics.sandbox_whole_machine(journal)
         quarantined = [e.payload for e in journal.replay("capability.quarantined")][-10:]
         action_rows = [e.payload for e in journal.replay("mission.action")]
+        from greg.ventures import changes
+        venture_changes = changes(journal)[-10:][::-1] if hasattr(journal, "ledger") else []
         tool_answers = []                       # the latest answers from installed MCP servers, from their receipts
         for r in reversed(journal.ledger.by_type("receipt") if hasattr(journal, "ledger") else []):
             out = (r.payload.get("result") or {}).get("output")
@@ -230,8 +281,9 @@ def projection(console) -> dict:
         build_rows = [{"mission_id": payer.get(e.payload.get("deficit_id")), "cost_usd": e.payload.get("cost_usd")}
                       for kind in ("genesis.built", "genesis.unbuilt") for e in journal.replay(kind)]
         # A builder call the body died inside is charged at the ceiling it was given (Genesis._build_spend).
+        from greg.genesis import SETTLES_BUILD
         settled = {(e.payload["deficit_id"], e.payload.get("build"))
-                   for kind in ("genesis.built", "genesis.build_failed") for e in journal.replay(kind)}
+                   for kind in SETTLES_BUILD for e in journal.replay(kind)}
         build_rows += [{"mission_id": payer.get(e.payload["deficit_id"]), "cost_usd": e.payload.get("reserved_usd"),
                         "at_cap": True} for e in journal.replay("genesis.build_started")
                        if (e.payload["deficit_id"], e.payload.get("build")) not in settled]
@@ -239,6 +291,9 @@ def projection(console) -> dict:
         signed_pause = bool(toggles) and toggles[-1] == "greg.body.paused"
         from greg.body import crash_loop_hold
         hold = crash_loop_hold(journal)
+        community = _community(journal)
+        from greg.capabilities import readiness_evidence
+        ladder_evidence = readiness_evidence(journal)      # MU-B: the readiness ladder's retained evidence
     morning = morning_projection(console.home)
     dossiers = []
     folder = console.deliver_root() / "first-mission"
@@ -272,16 +327,42 @@ def projection(console) -> dict:
         "morning": {k: morning.get(k) for k in ("q1_goals_worked_on", "q3_what_i_did", "q4_intentionally_not_done", "q6_what_failed",
                                                  "q7_surprises", "q9_learned", "q12_decisions_required", "q13_tonight", "claims_not_made")},
         "templates": sorted(templates.TEMPLATES), "dossiers": dossiers, "ventures": ventures,
+        "venture_changes": venture_changes,
         "rehearsals": [b for b in (_books(console.home, m["mission_id"]) for m in missions
                                    if m["mission_id"].startswith("m:venture-rehearsal-")) if b],
         "foundry": _foundry(), "mind": _mind(), "read_roots": st.get("permissions", {}).get("read_roots", []),
         "tool_servers": _tool_servers(console.home), "tool_answers": tool_answers,
-        "resilience": _resilience(console), "credentials": _credentials(console.home, st.get("secret_handles", [])),
+        "resilience": _resilience(console), "community": community, "credentials": _credentials(console.home, st.get("secret_handles", [])),
         "refused_keys": st.get("refused_model_keys", []),
         "traces": traces, "sandbox_integration": sandbox,
+        "blockers": morning["blockers"],    # greg/blockers.py section: the records, or why they could not be computed
     }
     out["costs"] = cost_rows(action_rows, out["missions"], out["rehearsals"], build_rows)
+    out["readiness"] = readiness_rows(caps, st, ladder_evidence)
     return out
+
+
+def readiness_rows(caps: list[dict], st: dict, evidence: dict) -> dict:
+    """Directive sections 26.A3 and 32 (MU-B): each capability's KNOWN..VERIFIED rung, computed from evidence by
+    ``greg.capabilities.capability_readiness``, with its typed blocker and governed contract; added to each row of
+    ``caps`` and summarised per rung. Credential handles are compared by name; no secret value is read."""
+    from greg.capabilities import BUILTINS, capability_readiness, governed_contract, readiness_summary, READINESS_RULES
+    held = st.get("secret_handles", [])
+    health = {c["capability_id"]: c.get("health") for c in st.get("capabilities", [])}
+    rows = []
+    for c in caps:
+        entry = BUILTINS.get(c["capability_id"])
+        if entry is None:                    # status lists only catalog manifests; anything else is shown as unknown
+            continue
+        manifest = entry[0]
+        r = capability_readiness(manifest, state=c.get("state") or "", health=health.get(c["capability_id"]),
+                                 held_handles=held, evidence=evidence)
+        c.update(readiness=r["readiness"], rungs=r["rungs"], readiness_blocker=r["blocker"],
+                 contract=governed_contract(manifest, state=c.get("state") or "", health=health.get(c["capability_id"]),
+                                            held_handles=held, failure=evidence.get("failures", {}).get(c["capability_id"])))
+        rows.append(r)
+    return {**readiness_summary(rows), "rules": READINESS_RULES,
+            "rows": [{"capability_id": r["capability_id"], "grant_live_in": r["grant_live_in"]} for r in rows]}
 
 
 # -- rendering ---------------------------------------------------------------------------------
@@ -298,6 +379,19 @@ nav.mc a.on{border-color:var(--accent);color:var(--accent);font-weight:600}
 .reality{font-size:12px;color:var(--muted)}.empty{color:var(--muted);font-style:italic}
 section{overflow-x:auto}
 """
+
+
+def _appraisal_row(event, closure_kinds: dict) -> dict:
+    data = event.payload
+    closure = data.get("closure_event")
+    row = {"mission_id": data.get("mission_id"), "verdict": data.get("verdict"), "at": event.occurred_at,
+           "closure": f"{closure_kinds.get(closure, 'closure')} {str(closure)[:8]}" if closure else "achievement"}
+    if data.get("verdict") == "UNAVAILABLE":
+        row["why"] = "; ".join(str(f) for f in (data.get("findings") or [])[:3])[:900]
+        fresh = (data.get("appraised_late") or {}).get("fresh_appraisal") or {}
+        if fresh.get("note"):       # a stale closure: where the mission's timely appraisal comes from, or that none will
+            row["fresh_appraisal"] = str(fresh["note"])[:300]
+    return row
 
 
 def _cls(name) -> str:
@@ -353,7 +447,7 @@ def render_view(console, view: str, form) -> str:
             f" · {'founder key unlocked' if ident['signer'] else '<span class=warn>read-only (start with --key to sign)</span>'}"
             f"{' · <b class=warn>STOP file present</b>' if ident['stop'] else ''}{' · <b class=warn>paused</b>' if ident['pause'] or ident['paused'] else ''}{' · <b class=warn>held by the crash-loop breaker: ' + _e(ident['held']) + '</b>' if ident.get('held') else ''}</p>")
     body = {"overview": _overview, "command": _command, "mind": _mind_view, "body": _body_view, "organs": _organs,
-            "goals": _goals, "ventures": _ventures, "proof": _proof, "authority": _authority, "night": _night}[view](console, p, form)
+            "goals": _goals, "ventures": _ventures, "proof": _proof, "authority": _authority, "night": _night, "readiness": _founder_mode}[view](console, p, form)
     return head + _nav(view) + body
 
 
@@ -476,12 +570,36 @@ def _mind_view(console, p, form) -> str:
             "simplest baseline on its native geometry; SUPERSEDED genomes lost to a simpler method and are not routed. "
             "Attaching any of them is your decision.</p><div class=grid>"
             + "".join(f"<div class=stat><b>{v}</b>{_cls(k)}</div>" for k, v in sorted(m.get("counts", {}).items()))
-            + "</div>" + _table(["Family", "Layer", "Verdict", "Baseline it had to beat", "Wins–losses vs baseline"], rows) + "</section>"
+            + "</div>" + _table(["Family", "Layer", "Verdict", "Baseline it had to beat", "Wins–losses vs baseline"], rows)
+            + f"<p>Verified Polyintelligence Lift: {_vpl_line(m.get('vpl') or {})}. "
+            + _e((m.get("vpl") or {}).get("kept_apart_from", "")) + ".</p></section>"
             f"<section><h2>Checked reasoning on this body</h2><p>{len(receipts)} cognitive receipt(s).</p>"
             + _table(["Problem", "Methods", "Answered"], [[_e(r.get('problem_id')), _e(', '.join(c.get('kind', '') for c in r.get('claims', []))),
                                                            'yes' if r.get('answered') else 'needs evidence'] for r in receipts[-10:]])
             + "<p class=muted>Formal results prove computation and source binding; they do not prove legality, consent, market "
-            "acceptance or future success.</p></section>")
+            "acceptance or future success.</p></section>" + _community_section(p.get("community") or []))
+
+
+def _community_section(channels: list[dict]) -> str:
+    """Community evidence, typed and manipulation-resistant: support counts sources, not volume; a suspected campaign
+    is capped and named; every minority report is listed. It is evidence for you, never authority."""
+    if not channels:
+        return ("<section><h2>What the community says</h2><p class=empty>No community items retained. Items handed to "
+                "the body's <code>intake/</code> folder appear here as evidence once the body has read them.</p></section>")
+    parts = ["<section><h2>What the community says</h2><p class=reality>Evidence, never authority: popularity, votes and "
+             "engagement change no priority, mission or permission. One source counts once per claim; identical text "
+             "from many sources is flagged as a possible campaign and capped.</p>"]
+    for c in channels:
+        rows = []
+        for kind, k in sorted(c["by_kind"].items()):
+            minority = {id(r) for r in k["minority_reports"]}
+            rows += [[_e(kind), _e(r["claim"][:200]), _e(r["support_sources"]), _e(r["raw_sources"]),
+                      "minority report" if id(r) in minority else "most supported",
+                      "<b class=warn>campaign suspected</b>" if r["campaign_suspected"] else ""] for r in k["claims"]]
+        parts.append(f"<h3>{_e(c['channel'])}</h3><p>{_e(c['items'])} item(s), {_e(c['distinct_claims'])} distinct "
+                     f"claim(s), {_e(len(c['coordination_flags']))} coordination flag(s). {_e(c['classification'])}.</p>"
+                     + _table(["Kind", "Claim", "Support (sources)", "Raw sources", "Standing", "Flag"], rows))
+    return "".join(parts) + "</section>"
 
 
 def _body_view(console, p, form) -> str:
@@ -541,7 +659,13 @@ def _goals(console, p, form) -> str:
         ["Its gate", _e(pos.get("gate"))], ["Next node", _e(pos.get("next"))],
         ["Measurement", f"<pre>{_e(json.dumps(pos.get('measurement'), indent=1, default=str))}</pre>"]])
             + "<p class=muted>Exactly one node is operationally primary: the first whose exit evidence does not hold on this ledger.</p></section>"
-            f"<section><h2>Persistent goals</h2>{_table(['Goal'], [[_e(json.dumps(g, default=str)[:300])] for g in p['goals']])}</section>")
+            f"<section><h2>Persistent goals</h2>{_table(['Goal'], [[_e(json.dumps(g, default=str)[:300])] for g in p['goals']])}</section>"
+            "<section><h2>Blocked goals</h2>" + (_table(
+                ["Mission", "Blocker", "Why", "Reconsidered when", "Evidence needed", "Authority needed", "Next move"],
+                [[_e(b["mission_id"]), _cls(b["kind"]) + " " + _e(b["blocker"])]
+                 + [_e(b[k]) for k in ("why", "reconsider_when", "required_evidence", "required_authority", "next_move")]
+                 for b in p["blockers"]]) if isinstance(p["blockers"], list) else
+                f"<p class=warn>{_e(p['blockers']['unavailable'])}: {_e(p['blockers']['error'])}</p>") + "</section>")
 
 
 def _ventures(console, p, form) -> str:
@@ -558,6 +682,10 @@ def _ventures(console, p, form) -> str:
     return rehearsal + ("<section><h2>Ventures</h2>" + (_table(["Delivered memo"], [[_e(v)] for v in p["ventures"]]) if p["ventures"] else
             "<p class=empty>No venture memo has been delivered on this body. A <code>venture-assessment</code> mission runs RailScout "
             "and WealthMachine on one signal and delivers a memo; nothing is sent, bought or contacted.</p>")
+            + ("<h3>What changed when new evidence arrived</h3>" + _table(
+                ["When", "Question", "What changed", "Memo"],
+                [[_e(c["at"]), _e(c["question"]), _e(c["summary"]), _e(c["memo"])] for c in p["venture_changes"]])
+               if p["venture_changes"] else "")
             + "<p class=reality>Revenue, customers and business validation stay hypotheses until external evidence exists. "
             "The Foundry's company loop (#49) runs end to end only in the sandbox with fixtures.</p></section>")
 
@@ -565,6 +693,12 @@ def _ventures(console, p, form) -> str:
 def _tier_line(tier: dict, v: dict) -> str:
     if not tier:
         return "unknown"
+    if tier.get("rehearsal_body"):            # attested or not, no attestation on this body counts, so none is advised
+        signed = (" Its throwaway key signed FOUNDER_TIER; that does not count." if tier.get("enrolled_key_attested")
+                  else "")
+        return (f"<b class=warn>rehearsal body</b>: {_e(tier.get('consequence', ''))}.{signed} "
+                f"<b>{_e(v.get('founder_tier_count', 0))}</b> closure(s) at the founder tier. "
+                f"The tier is reached on another body: <code>{_e(tier.get('how', ''))}</code>")
     if tier.get("enrolled_key_attested"):
         since = ", ".join(a.get("issued_at") or "?" for a in tier.get("attested", []))
         return (f"attested since {_e(since)}; <b>{_e(v.get('founder_tier_count', 0))}</b> closure(s) at the founder tier"
@@ -581,15 +715,27 @@ def _proof(console, p, form) -> str:
         ["External anchors (RFC 3161)", _e(f"{a.get('verified', 0)} verified of {a.get('anchors', 0)}; configured: {a.get('configured')}")],
         ["VEPMC (structural candidates)", f"<b>{_e(v.get('VEPMC', 0))}</b> — {_e(v.get('external_confirmation_required', ''))}"],
         ["Founder tier", _tier_line(p.get("founder_tier") or {}, v)],
+        ["VPL (the Mind; never added to VEPMC)", _vpl_line((p.get("mind") or {}).get("vpl") or {})],
         ["Sandbox whole-machine closures (engineering diagnostic; never VEPMC)",
          _e(f"{(p.get('sandbox_integration') or {}).get('SANDBOX_WHOLE_MACHINE_CLOSURES', 0)} — "
             f"{(p.get('sandbox_integration') or {}).get('tier', '')}")]])
             + "</section><section><h2>Independent appraisals</h2>"
-            + _table(["Mission", "Verdict", "At"], [[_e(x["mission_id"]), _cls(x["verdict"]), _e(x["at"])] for x in p["appraisals"][::-1]])
+            + _table(["Mission", "Verdict", "Closure", "Why it was not appraised", "At"],
+                     [[_e(x["mission_id"]), _cls(x["verdict"]), _e(x.get("closure", "")),
+                       _e(x.get("why", "") + (". Fresh appraisal: " + x["fresh_appraisal"] if x.get("fresh_appraisal") else "")),
+                       _e(x["at"])]
+                      for x in p["appraisals"][::-1]])
             + "</section>" + _traces_section(p.get("traces") or {}) + _resilience_section(p["resilience"])
             + "<section><h2>Quarantine</h2>"
             + _table(["Capability", "Why"], [[_e(q.get("capability_id")), _e(q.get("reason") or q.get("why") or "")] for q in p["quarantined"]])
             + "</section>")
+
+
+def _vpl_line(m: dict) -> str:
+    stale = m.get("stale_lifts") or []
+    return (f"<b>{_e(m.get('VPL', 0))}</b> held-out famil{'y' if m.get('VPL') == 1 else 'ies'} "
+            f"({_e(', '.join(m.get('families') or []) or 'none')}) — {_e(m.get('measures', ''))}"
+            + (f"; not counted, stale since the code changed: {_e(', '.join(str(x['family']) for x in stale))}" if stale else ""))
 
 
 def _traces_section(traces: dict) -> str:
@@ -672,3 +818,52 @@ def _night(console, p, form) -> str:
     m = p["morning"]
     return ("<section><h2>Night Shift / Morning Tribunal</h2>" + _table(["Question", "Answer from the ledger"], [
         [_e(k.split("_", 1)[1].replace("_", " ")), f"<pre>{_e(json.dumps(v, indent=1, default=str)[:1500])}</pre>"] for k, v in m.items()]) + "</section>")
+
+
+def _founder_mode(console, p, form) -> str:
+    """Directive section 26: founder mode exposes capabilities by readiness with typed blockers, and beside them the
+    models, compute, security, evidence, decisions required, authority and system health this body records. Every
+    value is a projection; a rung is evidence, never a permission."""
+    from greg.capabilities import READINESS
+    r = p["readiness"]
+    caps = [c for c in p["capabilities"] if c.get("readiness")]
+    order = {k: i for i, k in enumerate(READINESS)}
+    live = {row["capability_id"]: row["grant_live_in"] for row in r.get("rows", [])}
+    rows = [[f"<code>{_e(c['capability_id'])}</code>", _cls(c["readiness"]),
+             _e(", ".join(live.get(c["capability_id"]) or []) or "none"),
+             _e((c.get("readiness_blocker") or {}).get("kind") or "none: VERIFIED on evidence"),
+             _e((c.get("readiness_blocker") or {}).get("who_acts") or ""),
+             _e(((c.get("readiness_blocker") or {}).get("why") or "")[:200]),
+             _e((c.get("readiness_blocker") or {}).get("next_move") or ""), _e(c["contract"]["health"][:120])]
+            for c in sorted(caps, key=lambda c: (-order[c["readiness"]], c["capability_id"]))]
+    ident, comp, mind = p["identity"], p["compute"] or {}, p["mind"]
+    blockers = p["blockers"] if isinstance(p["blockers"], list) else []
+    facts = [
+        ["Models", _e(f"{sum(mind.get('counts', {}).values())} intelligence genome(s) measured; "
+                      f"{len((p['cognition'] or {}).get('receipts', []))} cognitive receipt(s) on this body; "
+                      f"{len(p.get('refused_keys') or [])} model key(s) refused by a vendor")],
+        ["Compute", _e(f"{comp.get('system')} {comp.get('machine')}, {comp.get('cores')} cores, load ratio "
+                       f"{comp.get('load_ratio')}")],
+        ["Security", _e(f"ledger chain {'verified' if ident['chain_verified'] else 'FAILED'}; "
+                        f"{ident['founder_keys']} founder key(s); {len(p['devices'])} delegated device(s); "
+                        f"{len(p['quarantined'])} quarantined capability record(s)")],
+        ["Evidence", _e(f"{p['events']} retained event(s); {p['receipts']} Gate receipt(s); "
+                        f"{len(p['appraisals'])} appraisal(s)")],
+        ["Decisions required", _e(f"{len(p['decisions'])} waiting; {len(blockers)} typed mission blocker(s)")],
+        ["Authority", _e(f"{len(p['missions'])} signed mission envelope(s); {len(p.get('credentials') or [])} "
+                         "credential handle(s), names only")],
+        ["System health", _e(f"body {ident['background']}; stop file {'present' if ident['stop'] else 'absent'}; "
+                             f"{'paused' if ident['pause'] or ident['paused'] else 'not paused'}"
+                             + (f"; held: {ident['held']}" if ident.get("held") else ""))],
+    ]
+    return ("<section><h2>Capabilities by readiness</h2><p class=reality>Each rung is computed from retained evidence on "
+            "this body, cumulatively: " + "; ".join(f"<b>{_e(k)}</b>: {_e(v)}" for k, v in r["rules"].items())
+            + ". A rung never grants anything. GRANTED records that a signed light cone named the capability; the Live grant "
+            "column lists only missions whose cone is unexpired and not abandoned or superseded.</p><div class=grid>"
+            + "".join(f"<div class=stat><b>{r['at_least'][k]}</b>at least {_cls(k)}</div>" for k in READINESS)
+            + f"</div><p>Success here is <b>{r['success']}</b> capabilities {_e(r['success_rung'])}: {_e(r['rule'])}.</p>"
+            + _table(["Capability", "Readiness", "Live grant in", "Blocker", "Who acts", "Why", "Next move", "Health"], rows) + "</section>"
+            "<section><h2>The rest of founder mode</h2>" + _table(["", ""], facts)
+            + "<p class=muted>Goals and work: <a href=/mc/goals>Goal Chase</a>; typed mission blockers: Goal Chase; "
+            "accounts and permissions: <a href=/mc/authority>Authority</a>; evidence: <a href=/mc/proof>Proof &amp; "
+            "Memory</a>.</p></section>")

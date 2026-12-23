@@ -193,15 +193,21 @@ def test_a_failing_test_cited_only_by_a_gap_requirement_is_recorded_printed_and_
 
 
 def test_body_verified_needs_a_cited_node_that_drives_a_real_body_process(manifest):
-    # Mission G's owned-company loop runs an in-process Body with a test clock: SANDBOX at most.
+    # Mission G's owned-company loop runs an in-process Body with a test clock: SANDBOX at most. G.R5 also cites the
+    # real-process Mission G loop; without that node its owned-company nodes alone cannot claim BODY.
     claimed = copy.deepcopy(manifest)
     req = next(r for r in claimed["missions"][6]["requirements"] if r["id"] == "R5")
+    real = "tests/integration/test_mission_g_business_loop.py::"
+    assert any(t.startswith(real) for t in req["tests"])
+    req["tests"] = [t for t in req["tests"] if not t.startswith(real)]
     req["tier"] = "BODY_VERIFIED"
     assert any(p.startswith("G.R5: BODY_VERIFIED needs a cited node that drives a real Body process")
                for p in a.problems(claimed))
     # A link at BODY tier is held to the same rule.
     link = copy.deepcopy(manifest)
-    link["missions"][11]["trace"][0]["tier"] = "BODY_VERIFIED"
+    goal, process = link["missions"][11]["trace"][0], "tests/integration/test_whole_machine_trace_process.py::"
+    assert goal["tier"] == "BODY_VERIFIED" and any(t.startswith(process) for t in goal["proof"])
+    goal["proof"] = [t for t in goal["proof"] if not t.startswith(process)]
     assert any(p.startswith("L.trace Goal: BODY_VERIFIED needs") for p in a.problems(link))
     # Unregistering the only real-process file a requirement cites leaves it in-process.
     unregistered = copy.deepcopy(manifest)
@@ -646,8 +652,25 @@ def test_the_contract_declares_the_machine_incomplete_and_claims_nothing_beyond_
         assert fn["implementation"] not in a.BEYOND_TESTS
 
 
-AUDITED_PARTIAL = ("A.R1", "A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "C.R8", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
-                   "I.I1", "I.I2", "I.I6", "I.I7", "I.I8", "K.K1", "K.K2", "K.K3", "K.K4", "K.K6")
+# C.R8 and I.I2 left this list on 2026-12-23: tests/integration/test_greg_evidence_body_process.py shows each clause
+# the audit named on a real Body process.
+AUDITED_PARTIAL = ("A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
+                   "I.I7", "I.I8")
+# Audited partial, closed since: the real-process tests that show the clause the audit found below BODY_VERIFIED.
+_AUTHORITY, _STOP = "tests/integration/test_greg_authority_process.py::", "tests/integration/test_greg_stop_mid_tick_process.py::"
+_FORGED = _AUTHORITY + "test_forged_goals_approvals_grants_and_device_keys_act_on_nothing_and_the_genuine_ones_still_work"
+_SPENT = _AUTHORITY + "test_expired_spent_and_rotated_out_authority_is_refused_before_and_after_a_kill"
+_REVOKED = (_AUTHORITY + "test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_"
+            "resumes_a_pause")
+_MID_TURN = (_STOP + "test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_"
+             "inert")
+_WORKER = (_AUTHORITY + "test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_"
+           "running_worker")
+AUDITED_CLOSED = {
+    "A.R1": (_FORGED,), "I.I1": (_FORGED,), "I.I6": (_SPENT, _REVOKED), "K.K1": (_MID_TURN, _REVOKED),
+    "K.K2": (_REVOKED,), "K.K4": (_MID_TURN, _SPENT, _REVOKED),
+    "K.K3": (_WORKER,), "K.K6": (_WORKER,),
+}
 
 
 def test_requirements_whose_own_notes_show_a_clause_below_their_tier_are_partial_and_name_it(manifest):
@@ -655,5 +678,8 @@ def test_requirements_whose_own_notes_show_a_clause_below_their_tier_are_partial
     for ref in AUDITED_PARTIAL:
         assert reqs[ref]["coverage"] == "partial", ref
         assert reqs[ref]["notes"].startswith("Partial (coverage audit 2026-10-15): "), ref
+    for ref, nodes in AUDITED_CLOSED.items():      # covered only on the tests that closed it, at the audited tier
+        assert reqs[ref]["coverage"] == "covered" and reqs[ref]["tier"] == "BODY_VERIFIED", ref
+        assert set(nodes) <= set(reqs[ref]["tests"]), ref
     for ref, r in reqs.items():                    # a covered requirement's notes name no unshown clause
         assert not (r["coverage"] == "covered" and "Partial (coverage audit" in r.get("notes", "")), ref

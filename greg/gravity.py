@@ -269,7 +269,8 @@ def _measured_trust(journal) -> dict:
     if journal is None or getattr(journal, "ledger", None) is None:
         return {"source": "no body ledger here: no retained receipts to measure", "forecast_calibration": "unmeasured",
                 "settled_outcomes": 0}
-    from greg.cognition.settlement import awaiting_realization, competence, outcome_calibration
+    from greg.cognition.settlement import awaiting_realization, community_outcome_claims, competence, \
+        decisions_to_recheck, outcome_calibration
     calibration = outcome_calibration(journal)
     by_method = {}
     for row in calibration.get("levels", []):
@@ -277,14 +278,35 @@ def _measured_trust(journal) -> dict:
         states = by_method.setdefault(key, set())
         states.add(row["state"])
     rows = competence(journal)
+    # a conflicted construction claim is listed beside what awaits a report, but no further report settles it
+    waiting = awaiting_realization(journal)
+    conflicted = sum(1 for row in waiting if row.get("kind") == "objective_conflict")
+    from greg.cognition.disclosure import contested_receipts
     return {"source": "greg.cognition.settlement over the canonical journal",
             "forecast_calibration": calibration["verdict"], "forecasts_scored": calibration["n"],
             "per_method": {k: ("MISCALIBRATED" if "MISCALIBRATED" in v else "INSUFFICIENT_EVIDENCE"
                                if "INSUFFICIENT_EVIDENCE" in v else "CALIBRATED") for k, v in sorted(by_method.items())},
             "conflicting_realizations": len(calibration.get("conflicts", [])),
-            "awaiting_realization": len(awaiting_realization(journal)),
+            "awaiting_realization": len(waiting) - conflicted,
+            "conflicting_construction_claims": conflicted,
+            # disputes whose resolution can change a settled-outcome selection, and decisions made on evidence a
+            # founder-signed resolution later rejected: work the founder can act on, never acted on here
+            "disputes_to_investigate": sum(1 for row in waiting if row.get("kind") == "objective_conflict"
+                                           and row.get("priority") == "investigate"),
+            # of those disputes, the ones an attached read-only observer can decide: a bounded verification mission
+            # is prepared for the founder to sign; it runs nothing here
+            "verifications_prepared": sum(1 for row in waiting if row.get("kind") == "objective_conflict"
+                                          and "prepared_verification" in row),
+            "decisions_to_recheck": len(decisions_to_recheck(journal)),
+            # community outcome claims that contradict the record with enough independent support (section 42):
+            # each names the deciding observation; none moves competence until a signed settlement does
+            "community_challenges": sum(1 for row in community_outcome_claims(journal)["claims"]
+                                        if "challenge" in row),
             "settled_outcomes": sum(r["count"] for r in rows.values()),
             "settled_correct": sum(r["correct"] for r in rows.values()),
+            # receipts whose committed claims an outside actor's response to an evidence package contests, claim by
+            # claim (SG-A42); a contest is not a refutation and moves nothing
+            "contested_receipts": len(contested_receipts(journal)),
             "note": "competence and calibration are evidence about methods, never authority"}
 
 

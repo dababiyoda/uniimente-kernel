@@ -55,6 +55,14 @@ queueing model has no view of how today departs from the plan. An observed count
 observation (for example the local hour that does not exist when daylight saving time starts) gives no measurement,
 never a zero. The staffing plan's own numbers (block length, agent cost, shortage penalty) are checked before any
 stage runs, and a critical fractile that rounds to 0 or 1 is refused: both staffing recipes share that check.
+
+0.5 (P6 v7) adds ``forecast_then_pack``, the first recipe on GREG's own operating data: the jobs of one CI run are
+laid onto K runners so the run finishes as early as possible. forecast_distribution gives each job's duration at a
+declared quantile from that job's own history; bin_packing_min_bins then finds, by integer bisection over the
+runner capacity, the smallest capacity whose jobs fit on K runners, and the packing at that capacity is the plan.
+The forecaster has no notion of runners; the packer has no notion of what a job will take. Every packing the chain
+accepts is re-checked here (each job exactly once, no runner over the capacity, at most K runners), and a probe that
+CP-SAT cannot decide makes the chain abstain rather than guess.
 """
 from __future__ import annotations
 
@@ -65,7 +73,7 @@ import time
 
 from .contracts import CognitionError, canonical, digest, strict_data
 
-SCHEMA = "greg-composition/0.4"
+SCHEMA = "greg-composition/0.5"
 MAX_REQUEST_BYTES = 192 * 1024
 DECL = {"consequence_class": "read_only", "reversibility": "reversible"}
 
@@ -98,6 +106,11 @@ RECIPES = {
     "track_then_staff": {"requires": ("observed_today", "standing_plan", "staffing"),
                          "stages": ("track", "staff"),
                          "operations": ("kalman_track", "erlang_c_staffing")},
+    # Per-job duration quantile -> fewest-makespan assignment of one run's jobs to K runners (capacity bisection
+    # over one-dimensional bin packing).
+    "forecast_then_pack": {"requires": ("job_histories", "runners"),
+                           "stages": ("forecast", "pack"),
+                           "operations": ("forecast_distribution", "bin_packing_min_bins")},
 }
 OPERATION_STAGE_LATENCY_S = 20.0
 
@@ -235,14 +248,110 @@ def _operation(reason, pid: str, operation: str, data: dict, *, registry, journa
 
 
 def _op_summary(name: str, receipt: dict) -> dict:
+    output = receipt.get("output")
+    status = output.get("solver_status") if isinstance(output, dict) else None
     return {"stage": name, "receipt_id": receipt["receipt_id"], "method": receipt["method"],
-            "abstention_state": receipt["abstention_state"],
+            "abstention_state": receipt["abstention_state"], **({"solver_status": status} if status else {}),
             "verifier": (receipt.get("evaluator_result") or {}).get("verdict"),
             "latency_s": round(receipt["latency"], 4), "counterargument": receipt.get("strongest_counterargument")}
 
 
+# The forecaster both forecast recipes bind (solver.forecast.damped_trend_quantiles) declares "strong seasonality" a
+# counterindication and "seasonality is not modelled" a known failure mode; nothing checked either at runtime, so a
+# history with an exact weekly pattern answered with an order labelled "proven" (delegated rehearsal 2026-11-22, task B,
+# #358 RESULTS.md). The screen is classical additive decomposition: a centred moving average of length m removes the
+# trend, the mean detrended value at each phase is the seasonal index, and the strength of a period m is
+# F_S = 1 - Var(remainder) / Var(seasonal + remainder) (Wang, Smith & Hyndman 2006), adjusted for the m - 1 phase
+# means fitted, as R^2 is adjusted, so a period with few cycles per phase does not read as seasonal by chance. It is
+# computed for every period that fits three full cycles in the forecaster's fit window; the strongest is kept.
+# Calibration on the forecaster's own M4 Weekly admission series (241; the 118 reserved Micro/Industry series are
+# excluded; 13-week test horizon): at F_S >= 0.9 the forecaster's point forecast was worse than repeating the last
+# cycle on 12 of 16 series, against 51 of 225 below the limit. The limit is not confirmed out of sample: the
+# development exploration also read the reserved series' outcomes, and only 2 of them cross the limit (1 worse).
+# Evidence: tests/unit/test_greg_chain_counterindication.py.
+SEASONAL_LIMIT = 0.9
+SEASONAL_WINDOW = 260               # the forecaster's fit window: the screen reads what the forecaster would fit
+SEASONAL_MAX_PERIOD = 52
+
+
+def _variance(xs: list) -> float:
+    mu = fmean(xs)
+    return fmean([(x - mu) ** 2 for x in xs])
+
+
+def _seasonal_strength_at(y: list, m: int) -> float:
+    n, half = len(y), m // 2
+    detrended = []
+    for i in range(half, n - half):
+        window = y[i - half:i + half + 1]
+        trend = fmean(window) if m % 2 else (0.5 * window[0] + sum(window[1:-1]) + 0.5 * window[-1]) / m
+        detrended.append((i, y[i] - trend))
+    phases: dict = {}
+    for i, v in detrended:
+        phases.setdefault(i % m, []).append(v)
+    index = {p: fmean(v) for p, v in phases.items()}
+    centre = fmean(index.values())
+    seasonal_plus_remainder = [v for _, v in detrended]
+    remainder = [v - (index[i % m] - centre) for i, v in detrended]
+    total, k = _variance(seasonal_plus_remainder), len(detrended)
+    if total <= 0 or k <= m:
+        return 0.0
+    # adjusted for the m - 1 phase means fitted: with few cycles per phase, noise alone explains about (m - 1) / k
+    return max(0.0, 1.0 - (_variance(remainder) / total) * (k - 1) / (k - m))
+
+
+def seasonality(history) -> tuple[int, float] | None:
+    """The strongest seasonal period of ``history`` and its strength F_S, or None when the history is not a list of
+    finite numbers or too short for one period of three cycles (the forecaster then judges the input itself)."""
+    if not isinstance(history, list) or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                and math.isfinite(v) for v in history):
+        return None
+    y = [float(v) for v in history[-SEASONAL_WINDOW:]]
+    periods = range(2, min(SEASONAL_MAX_PERIOD, len(y) // 3) + 1)
+    if not periods:
+        return None
+    return max(((m, _seasonal_strength_at(y, m)) for m in periods), key=lambda t: (t[1], -t[0]))
+
+
+def _counterindicated(name: str, history, receipt: dict) -> str | None:
+    """Screen one history against the forecaster's declared counterindication; record the screen in the receipt's
+    ``screens`` (not ``stages``: a screen runs no cortex request and has no receipt) and return the abstention reason
+    when it applies."""
+    found = seasonality(history)
+    if found is None:
+        return None
+    period, strength = found
+    receipt.setdefault("screens", []).append({"input": name, "check": "strong seasonality (forecaster counterindication)",
+                              "period": period, "strength": round(strength, 4), "limit": SEASONAL_LIMIT,
+                              "counterindicated": strength >= SEASONAL_LIMIT})
+    if strength >= SEASONAL_LIMIT:
+        return (f"forecast {name}: COUNTERINDICATED strong seasonality (period {period}, strength {strength:.2f} >= "
+                f"{SEASONAL_LIMIT}); the forecaster does not model seasonality")
+    return None
+
+
 def _answered(receipt: dict) -> bool:
     return receipt["abstention_state"] == "NONE" and isinstance(receipt.get("output"), dict)
+
+
+# What an optimize stage's answer proves, weakest first, in the words of what was checked (review V2): "proven" only
+# when the independent verifier's certificate held (Z3, a different engine, finds no strictly better assignment).
+OPTIMALITY = ("unproven (feasible plan; the optimiser stopped before proving it optimal)",
+              "solver-reported (CP-SAT OPTIMAL; bound equals objective); not independently certified", "proven")
+
+
+def _certified(solved: dict, model: dict) -> bool:
+    # A certificate counts only for this stage's own claim (its solver status), on this model, for this receipt's
+    # proof artifact, from the current verifier (verification.certified_for): a CERTIFIED status alone may belong to
+    # another problem, another answer or another claim.
+    from .verification import certified_for
+    claim = (solved.get("output") or {}).get("solver_status")
+    return certified_for(solved.get("evaluator_result"), model, solved.get("proof_artifact"), claim)
+
+
+def _optimality(solved: dict, model: dict) -> str:
+    status = (solved.get("output") or {}).get("solver_status")
+    return OPTIMALITY[0] if status != "OPTIMAL" else OPTIMALITY[2] if _certified(solved, model) else OPTIMALITY[1]
 
 
 def _graph_then_allocate(payload, pid, kw, receipt, finish):
@@ -271,12 +380,19 @@ def _graph_then_allocate(payload, pid, kw, receipt, finish):
         receipt["translation_failures"].append(f"optimiser claimed flow {claimed}; max-flow organ found "
                                                f"{check['output']['value']}")
         return finish("TRANSLATION_FAILED", "cross-intelligence flow check disagreed")
-    # the optimiser's own status travels with the answer: FEASIBLE is feasible with optimality unproven
+    # the composition's certificate is the optimiser's, as strong as its verifier made it: OPTIMAL is proven only
+    # when the independent certificate held; FEASIBLE is a feasible plan whose flow the cross-check confirms. The
+    # gap is measured from the claimed flow (the solution's exact objective, which the verifier recomputed) to the
+    # bound the certificate held for (Z3 finds no assignment beyond it; an OPTIMAL claim's bound is its objective),
+    # never copied from the proof artifact (fix review r3: a bound and a gap each checked to 1/2 stacked, so a plan 1
+    # short answered with gap 0.02). Without the certificate the gap is only the solver's word, so it is omitted
+    # (None), never reported as if verified (review r2: a FEASIBLE plan 5 short with a forged bound answered 0.0).
+    gap = float(abs(claimed - solved["evaluator_result"]["certificate"]["bound"])) if _certified(solved, model) \
+        else None
     return finish("ANSWERED", None, {"increments": increments, "flow_value": claimed,
                                      "control_points": check["output"]["cut_edges"],
-                                     "solver_status": out["solver_status"],
-                                     "optimality": ("proven by the solver's bound" if out["solver_status"] == "OPTIMAL"
-                                                    else "feasible; optimality unproven")})
+                                     "solver_status": out["solver_status"], "optimality_gap": gap,
+                                     "optimality": _optimality(solved, model)})
 
 
 def _bayes_then_voi(payload, pid, kw, receipt, finish):
@@ -318,13 +434,15 @@ def _forecast_then_allocate(payload, pid, kw, receipt, finish):
     levels = [round((j + 0.5) / count, 6) for j in range(count)]
     paths = []
     for p in products:
+        if (why := _counterindicated(str(p.get("name")), p.get("history"), receipt)) is not None:
+            return finish("STAGE_ABSTAINED", why)
         f = _operation(reason, f"{pid}/forecast-{p['name']}", "forecast_distribution",
                        {"history": p["history"], "horizon": weeks, "levels": levels}, **kw)
         receipt["stages"].append(_op_summary(f"forecast:{p['name']}", f))
         if not _answered(f):
             return finish("STAGE_ABSTAINED", f"forecast {p['name']}: {f['abstention_state']}")
         paths.append(f["output"]["quantiles"])
-    allocation = []
+    allocation, weekly = [], []
     for t in range(weeks):
         data = {"capacity": plan["capacity"],
                 "products": [{"name": p["name"], "over_cost": p["over_cost"], "under_cost": p["under_cost"],
@@ -341,7 +459,13 @@ def _forecast_then_allocate(payload, pid, kw, receipt, finish):
         if not _answered(solved) or out.get("solver_status") not in ("OPTIMAL", "FEASIBLE"):
             return finish("STAGE_ABSTAINED", f"optimize week {t + 1}: {out.get('solver_status')}")
         allocation.append([out["solution"][f"q{i}"] for i in range(len(products))])
-    return finish("ANSWERED", None, {"plan": allocation, "products": [p["name"] for p in products]})
+        weekly.append((solved, compiled["output"]["model"]))
+    # each week's solver status and the weakest week's certificate strength, as graph_then_allocate reports its one
+    # (review V3): the plan is proven only when every week's is
+    return finish("ANSWERED", None, {"plan": allocation, "products": [p["name"] for p in products],
+                                     "solver_status": [solved["output"]["solver_status"] for solved, _ in weekly],
+                                     "optimality": min((_optimality(solved, model) for solved, model in weekly),
+                                                       key=OPTIMALITY.index)})
 
 
 def _real(x, name) -> float:
@@ -395,6 +519,8 @@ def _forecast_then_staff(payload, pid, kw, receipt, finish):
     receipt["bindings"].append({"slot": "staffing costs -> critical fractile", "bound": level})
     agents = []
     for b in blocks:
+        if (why := _counterindicated(str(b["block"]), b["history"], receipt)) is not None:
+            return finish("STAGE_ABSTAINED", why)
         f = _operation(reason, f"{pid}/forecast-{b['block']}", "forecast_distribution",
                        {"history": b["history"], "horizon": 1, "levels": [level]}, **kw)
         receipt["stages"].append(_op_summary(f"forecast:{b['block']}", f))
@@ -521,9 +647,115 @@ def _track_then_staff(payload, pid, kw, receipt, finish):
                                      "multiplier": multiplier, "arrival_rate": rate})
 
 
+PACK_MAX_JOBS = 64                 # one run's jobs; the packing genome takes up to 150 items
+PACK_MAX_RUNNERS = 16
+PACK_MAX_PROBES = 40               # integer bisection over a capacity below 2**40 seconds never needs more
+PACK_HISTORY = (8, 999)            # each job's history: at least 8 and at most 999 past durations, in seconds
+
+
+def pack_request(payload: dict) -> tuple[list, int, float]:
+    """(jobs, runner count, quantile level) of a forecast_then_pack payload, checked before any stage runs: 1-64 jobs
+    with distinct names, each history 8-999 finite positive durations in seconds; 1-16 runners; a level strictly
+    between 0 and 1."""
+    jobs, runners = payload["job_histories"], payload["runners"]
+    if not isinstance(jobs, list) or not 1 <= len(jobs) <= PACK_MAX_JOBS or not all(
+            isinstance(j, dict) and set(j) == {"job", "history"} and isinstance(j["job"], str)
+            and 1 <= len(j["job"]) <= 200 for j in jobs):
+        raise CognitionError(f"forecast_then_pack takes 1-{PACK_MAX_JOBS} {{job, history}} job histories")
+    if len({j["job"] for j in jobs}) != len(jobs):
+        raise CognitionError("each job is named once")
+    for j in jobs:
+        h = j["history"]
+        if not isinstance(h, list) or not PACK_HISTORY[0] <= len(h) <= PACK_HISTORY[1]:
+            raise CognitionError(f"{j['job']}: a history holds {PACK_HISTORY[0]}-{PACK_HISTORY[1]} past durations")
+        for x in h:
+            if not _real(x, "a duration") > 0:
+                raise CognitionError("a duration is a finite number of seconds above 0")
+    if not isinstance(runners, dict) or set(runners) != {"count", "quantile"}:
+        raise CognitionError("runners is {count, quantile}")
+    count = runners["count"]
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= PACK_MAX_RUNNERS:
+        raise CognitionError(f"runners.count is an integer 1-{PACK_MAX_RUNNERS}")
+    level = _real(runners["quantile"], "runners.quantile")
+    if not 0 < level < 1:
+        raise CognitionError("runners.quantile lies strictly between 0 and 1")
+    return jobs, count, level
+
+
+def packing_loads(packing, sizes: list) -> list | None:
+    """Each runner's load under a packing, or None when the packing does not place every job exactly once."""
+    if not isinstance(packing, list):
+        return None
+    seen = []
+    loads = []
+    for runner in packing:
+        if not isinstance(runner, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in runner):
+            return None
+        seen.extend(runner)
+        loads.append(sum(sizes[i] for i in runner if 0 <= i < len(sizes)))
+    return loads if sorted(seen) == list(range(len(sizes))) else None
+
+
+def _forecast_then_pack(payload, pid, kw, receipt, finish):
+    from .cortex import reason
+    jobs, count, level = pack_request(payload)
+    receipt["bindings"].append({"slot": "runners -> bin count", "bound": count, "quantile_level": level})
+    sizes = []
+    for j in jobs:
+        f = _operation(reason, f"{pid}/forecast-{j['job'][:40]}", "forecast_distribution",
+                       {"history": j["history"], "horizon": 1, "levels": [level]}, **kw)
+        receipt["stages"].append(_op_summary(f"forecast:{j['job']}", f))
+        if not _answered(f):
+            return finish("STAGE_ABSTAINED", f"forecast {j['job']}: {f['abstention_state']}")
+        try:
+            seconds = float(f["output"]["quantiles"][f"{level:g}"][0])
+        except (KeyError, TypeError, ValueError, IndexError):
+            seconds = math.nan
+        if not (math.isfinite(seconds) and seconds < 2 ** 40):
+            receipt["translation_failures"].append(f"{j['job']}: forecast quantile {seconds} is not a duration")
+            return finish("TRANSLATION_FAILED", "a forecast quantile cannot become a job size")
+        size = max(1, math.ceil(seconds))          # a job takes at least a second; sizes are whole seconds
+        receipt["bindings"].append({"slot": f"forecast q{level:g} {j['job']} -> size", "bound": size})
+        sizes.append(size)
+    lo, hi = max(sizes), sum(sizes)                # capacity lo may not fit K runners; hi always fits one
+    best = None
+    probes = 0
+    if count >= len(sizes):
+        best = (lo, [[i] for i in range(len(sizes))])
+        hi = lo - 1                                 # one job per runner is optimal: no probe needed
+    while lo <= hi:
+        probes += 1
+        if probes > PACK_MAX_PROBES:
+            return finish("STAGE_ABSTAINED", f"pack: more than {PACK_MAX_PROBES} capacity probes")
+        mid = (lo + hi) // 2
+        packed = _operation(reason, f"{pid}/pack-{mid}", "bin_packing_min_bins",
+                            {"item_sizes": sizes, "bin_capacity": mid}, **kw)
+        receipt["stages"].append(_op_summary(f"pack:{mid}", packed))
+        if not _answered(packed):
+            return finish("STAGE_ABSTAINED", f"pack at capacity {mid}: {packed['abstention_state']}")
+        out = packed["output"]
+        loads = packing_loads(out.get("packing"), sizes)
+        if loads is None or max(loads) > mid or out.get("bins") != len(loads):
+            receipt["translation_failures"].append(f"capacity {mid}: the packing does not place every job once "
+                                                   "within the capacity")
+            return finish("TRANSLATION_FAILED", "the packer returned a packing that does not check")
+        if len(loads) <= count:
+            best, hi = (mid, out["packing"]), mid - 1
+        else:
+            lo = mid + 1
+    capacity, packing = best
+    loads = packing_loads(packing, sizes)
+    runners = [[jobs[i]["job"] for i in runner] for runner in packing] + [[]] * (count - len(packing))
+    receipt["bindings"].append({"slot": "smallest capacity that fits the runners -> planned makespan",
+                                "bound": max(loads), "probes": probes})
+    return finish("ANSWERED", None, {"runners": runners, "planned_makespan": max(loads),
+                                     "planned_loads": loads + [0] * (count - len(loads)),
+                                     "sizes": {j["job"]: s for j, s in zip(jobs, sizes)}, "quantile_level": level})
+
+
 OPERATION_RECIPES = {"graph_then_allocate": _graph_then_allocate, "bayes_then_voi": _bayes_then_voi,
                      "forecast_then_allocate": _forecast_then_allocate, "forecast_then_staff": _forecast_then_staff,
-                     "track_then_staff": _track_then_staff}
+                     "track_then_staff": _track_then_staff, "forecast_then_pack": _forecast_then_pack}
 
 
 def validate(params) -> tuple[str, dict]:

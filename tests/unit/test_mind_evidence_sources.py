@@ -48,7 +48,7 @@ POSITIVE = ("DEFAULT_FOR_GEOMETRY", "NICHE_CAPABILITY")
 P6_RECIPE = {"F1": "estimate_then_optimize", "F2": "identify_then_optimize", "F2R": "identify_then_optimize",
              "F3": "graph_then_allocate", "F4": "bayes_then_voi", "F5": "forecast_then_allocate",
              "F6": "forecast_then_staff", "F7": "graph_then_allocate", "F2b": "identify_then_optimize",
-             "F8": "track_then_staff"}
+             "F8": "track_then_staff", "F9": "forecast_then_pack"}
 # Frozen P6 families that measure no composition recipe (PR #155 lineage): named so a new one cannot slip past.
 P6_NOT_A_RECIPE = {"X1": "cortex multi-organ route (Z3 + Fermi)", "X2": "cortex schedule-extraction pipeline"}
 
@@ -138,7 +138,8 @@ def test_every_cited_verdict_matches_the_source_it_cites():
             if cited is None:
                 continue
             exact = _sign_p(cited["routed_wins"], cited["routed_losses"])
-            if round(exact, 6) != cited["sign_test_p_one_sided"]:
+            # harnesses recorded six decimals; P6 converged v1 records twelve (both are its counts' exact p)
+            if cited["sign_test_p_one_sided"] not in (round(exact, 6), round(exact, 12)):
                 problems.append(f"recipe {recipe} ({verdict.get('family')}): the source's p "
                                 f"{cited['sign_test_p_one_sided']} is not its counts' exact p {exact} rounded to six "
                                 f"decimals")
@@ -197,7 +198,11 @@ def test_every_frozen_run_is_indexed_and_the_latest_run_decides():
     listed = {s["path"] for s in index["sources"]}
     problems = []
     admission = _runs(sorted((ROOT / ADMISSION).glob("*/results.json")))
-    composition = _runs(sorted((ROOT / P6).glob("*/results*.json")))
+    # a frozen report without the index's fields is read through the record added after it; both must be listed
+    from scripts.build_mind_evidence_index import INDEX_RECORDS
+    problems += [f"{rel}: a frozen run that is not a listed source" for rel in INDEX_RECORDS if rel not in listed]
+    composition = _runs([ROOT / INDEX_RECORDS.get(p.relative_to(ROOT).as_posix(), p.relative_to(ROOT).as_posix())
+                         for p in sorted((ROOT / P6).glob("*/results*.json"))])
     routing = _runs([p for p in sorted((ROOT / P4).glob("*/results*.json"))
                      if _conditional_key(json.loads(p.read_text()).get("summary") or {})])
     problems += [f"{rel}: a frozen run that is not a listed source" for rel, _ in admission + composition + routing

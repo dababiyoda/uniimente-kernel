@@ -37,6 +37,39 @@ def host_worker_confinement() -> str:
     return "required"
 
 
+def supervised_floor(monkeypatch) -> str:
+    """Run the worker path as on a host without the bubblewrap envelope: ``supervised``, Landlock as its floor.
+
+    For tests of what supervision itself must do (decision 2's lease: the sweep that kills a worker's escaped
+    process tree by its lease token). Inside the envelope the worker has its own PID namespace, dies with it and
+    sees only the envelope's read roots, so a stand-in script in a test's temporary folder cannot start there and
+    host PIDs it records mean nothing; the envelope's own cleanup is covered by test_one_machine_ten_steps."""
+    from greg import worker_isolation
+    real = worker_isolation._backend
+
+    def no_envelope(*, require_bubblewrap=False):
+        if require_bubblewrap:
+            raise worker_isolation.WorkerIsolationError(
+                "worker OS filesystem isolation unavailable: bubblewrap is unavailable on this host (test)",
+                evidence={"status": "unsupported", "reason": "test: supervised floor",
+                          "network": "provider-network-required"})
+        return real(require_bubblewrap=False)
+    monkeypatch.setattr(worker_isolation, "_backend", no_envelope)
+    return "supervised"
+
+
+def without_host_certificates(monkeypatch) -> None:
+    """For a test that launches a worker and is not about certificates.
+
+    A worker may only be given a certificate file from the system's certificate folders (greg.worker_isolation), and a
+    machine behind an inspecting proxy often names one elsewhere (here /root/.ccr). The launch is then refused, which
+    is right, and the test fails for a reason that is not its subject. An operator of such a machine puts the proxy's
+    certificate in /usr/local/share/ca-certificates; verification stays on either way."""
+    from greg.worker_isolation import _CERT_ENV
+    for name in _CERT_ENV:
+        monkeypatch.delenv(name, raising=False)
+
+
 def make_body(tmp: Path, *, read_roots=None, worker_confinement: str = "required", passphrase: bytes | None = None):
     tmp = Path(tmp)
     data = tmp / "data"
@@ -108,6 +141,8 @@ def signed(key, body_id: str, kind: str, body: dict, **kw) -> dict:
 
 
 def drop(home: Path, envelope: dict, name: str | None = None) -> Path:
+    """As GREG's own writers do: written beside, then renamed, so a running body never reads half a command."""
     path = Path(home) / "inbox" / (name or f"{envelope['nonce']}.json")
-    path.write_text(json.dumps(envelope))
-    return path
+    part = path.with_name(path.name + ".tmp")
+    part.write_text(json.dumps(envelope))
+    return part.replace(path)

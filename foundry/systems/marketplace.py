@@ -38,6 +38,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from business.commercial_loop import ACCEPTED_VERIFICATIONS, observation_problems
 from foundry.systems import accounting, mechanism, reputation
+from provenance.digests import compact_json_bytes as _canon
+from foundry.systems.refusals import refusal_recorder
 
 DEFAULT_RULES = {"newcomer_ceiling_cents": 25000, "take_bps": 500}
 VERDICTS = ("VERIFIED", "REFUTED")
@@ -45,10 +47,6 @@ VERDICTS = ("VERIFIED", "REFUTED")
 
 class MarketError(ValueError):
     pass
-
-
-def _canon(value) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
 
 def _t(s: str) -> datetime:
@@ -297,20 +295,27 @@ def settle(root: Path, match_id: str, *, rail, grant: dict) -> dict:
         m["settlement"] = {"status": charge["status"], "synthetic": True}
         _save(root, state)
         return {"match_id": match_id, **charge}
-    take = m["price_cents"] * state["rules"]["take_bps"] // 10000
+    m["settlement"] = book_split(rail, m, charge, take_bps=state["rules"]["take_bps"])
+    m["status"] = "settled"
+    _save(root, state)
+    return {"match_id": match_id, **m["settlement"]}
+
+
+def book_split(rail, m: dict, charge: dict, *, take_bps: int) -> dict:
+    """Book a settled charge's split on the rail's books: the supplier's share as a payable, the market's take as fee
+    revenue. One rule for settle() and for a settlement GREG's Body runs through its own Gate (greg/market_settlement)."""
+    take = m["price_cents"] * take_bps // 10000
     accounting.open_account(rail.books, "payable:suppliers", "liability", "USD")
     accounting.open_account(rail.books, "revenue:marketplace_fee", "revenue", "USD")
-    accounting.post(rail.books, date="settle", memo=f"{match_id}: {m['supplier']} payable, market take", currency="USD",
+    accounting.post(rail.books, date="settle", memo=f"{m['match_id']}: {m['supplier']} payable, market take",
+                    currency="USD",
                     lines=[{"account": "revenue:services", "debit": m["price_cents"]},
                            {"account": "payable:suppliers", "credit": m["price_cents"] - take},
                            {"account": "revenue:marketplace_fee", "credit": take}])
     money = charge.get("money", "synthetic")
-    m["settlement"] = {"status": "settled", "intent": charge["intent"], "supplier_payable_cents": m["price_cents"] - take,
-                       "take_cents": take, "processor_fee_cents": charge["fee_cents"], "money": money,
-                       "synthetic": m.get("synthetic", True) or money != "observed"}
-    m["status"] = "settled"
-    _save(root, state)
-    return {"match_id": match_id, **m["settlement"]}
+    return {"status": "settled", "intent": charge["intent"], "supplier_payable_cents": m["price_cents"] - take,
+            "take_cents": take, "processor_fee_cents": charge["fee_cents"], "money": money,
+            "synthetic": m.get("synthetic", True) or money != "observed"}
 
 
 def board(root: Path) -> dict:
@@ -323,7 +328,25 @@ def board(root: Path) -> dict:
             "sealed_bids": {rid: len(b) for rid, b in sorted(state["bids"].items())}}
 
 
-QUERY_OPS = {"board": lambda a, r: board(r), "standing": lambda a, r: standing(r, now=a["now"])}
+def view(root: Path) -> dict:
+    """The market keyed by id, so a mission's predicate can name one field (``requests.<id>``, ``matches.<id>.status``,
+    ``parties.<id>``): request and match states, each sealed bid's state (never its amount before reveal), every
+    party's synthetic/observed label, and the evidenced outcome records' count."""
+    state = _load(root)
+    return {"rules": state["rules"], "parties_enrolled": len(state["parties"]),
+            "parties": {p: _party_mode(state, p) for p in sorted(state["parties"])},
+            "requests": {rid: r["status"] for rid, r in sorted(state["requests"].items())},
+            "bids": {rid: {s: "revealed" if b["revealed"] else "sealed" for s, b in sorted(bids.items())}
+                     for rid, bids in sorted(state["bids"].items())},
+            "matches": {mid: {"status": m["status"], "supplier": m["supplier"], "price_cents": m["price_cents"],
+                              "synthetic": m.get("synthetic", True), "delivered": m["delivery_receipt"] is not None,
+                              "verdict": (m.get("verification") or {}).get("verdict")}
+                        for mid, m in sorted(state["matches"].items())},
+            "records": len(state["records"])}
+
+
+QUERY_OPS = {"board": lambda a, r: board(r), "standing": lambda a, r: standing(r, now=a["now"]),
+             "view": lambda a, r: view(r)}
 APPLY_OPS = {"open_market": lambda a, r: open_market(r, a.get("rules")),
              "enroll": lambda a, r: enroll(r, a["party_id"], a["public_key"],
                                            identity_observation=a.get("identity_observation")),
@@ -347,14 +370,7 @@ def exercise(root) -> dict:
     open_market(root, {"newcomer_ceiling_cents": 25000, "take_bps": 500})
     for name in ("buyer", "alpha", "gamma", "delta", "newcomer", "auditor"):
         enroll(root, pid[name], public_bytes(keys[name].public_key()).hex())
-    refusals = {}
-
-    def refused(label, fn):
-        try:
-            fn()
-            refusals[label] = None
-        except (MarketError, payments.PaymentError) as exc:
-            refusals[label] = str(exc)[:80]
+    refusals, refused = refusal_recorder((MarketError, payments.PaymentError), limit=80)
 
     def request(rid, ceiling, closes_at, *, min_rep=None, produces="evidence", methods=("external_receipt", "human_review"), by="buyer"):
         return post_request(root, sign(keys[by], {"request_id": rid, "buyer": pid[by], "produces": produces, "ceiling_cents": ceiling,

@@ -150,6 +150,76 @@ def _constructed(value, constructed):
     return value
 
 
+def _formed_promise(compiled) -> tuple | None:
+    """(objective field, sense, promised value) a formed engine's certified optimum commits to, or None."""
+    result = compiled.get("result") if isinstance(compiled.get("result"), dict) else {}
+    if (result.get("certified") is not True or result.get("status") != "optimal"
+            or result.get("sense") not in ("max", "min") or not _finite(result.get("objective"))):
+        return None
+    return "objective", result["sense"], result["objective"]
+
+
+def _formed_conditional(value, formed):
+    """A retained compile receipt that a Genesis-formed engine answered conditionally, or None.
+
+    A high-consequence answer is WORLD_UNVERIFIED: its certificate proves the optimum from the declared inputs, not
+    that the world holds to them. Such an answer is never scored on its certificate (``_compiled`` admits ANSWERED
+    only). Mind directive item 3 asks GREG to "remember what worked, what failed, and what should change the next
+    decision": so when the answer promises a certified objective (``_formed_promise``) it can be realized, and it
+    settles as the engine's outcome once, and only once, the world has reported that objective. The selected
+    receipt must be the formed mechanism's own (valid identity, the pinned version Genesis registered, structurally
+    verified), as for a formed ANSWERED one (``_known_method``)."""
+    compiled = _compiled(value, ("WORLD_UNVERIFIED",))
+    if compiled is None or compiled.get("selection_level") != FORMED_SELECTION:
+        return None
+    inner = compiled["selected_receipt"]
+    if (not _valid_receipt(inner) or inner["method"] != compiled.get("method_or_composition_selected")
+            or (inner["method"], inner["method_version"]) not in formed
+            or (inner.get("evaluator_result") or {}).get("verdict") != "STRUCTURALLY_VERIFIED"
+            or _formed_promise(compiled) is None):
+        return None
+    return compiled
+
+
+def _objective_answer(retained, constructed, formed):
+    """A construction's certified answer or a formed engine's conditional one: the answers that promise a realizable
+    objective (``_answer_promise``). Anything else, an ANSWERED compilation included, is None here."""
+    if _compiled(retained) is not None:
+        return None
+    return _constructed(retained, constructed) or _formed_conditional(retained, formed)
+
+
+def _answer_promise(built, functions) -> tuple | None:
+    if built.get("selection_level") == FORMED_SELECTION:
+        return _formed_promise(built)
+    return _promise(built, functions.get(built["method_or_composition_selected"]))
+
+
+def _answer_method_version(built, constructed) -> str:
+    if built.get("selection_level") == FORMED_SELECTION:
+        return built["selected_receipt"]["method_version"]
+    return constructed[built["method_or_composition_selected"]]
+
+
+def _formed_conditional_outcome(built, registration, check, producer, data, event, appraisal):
+    """The outcome of a formed engine's conditional answer under the signed check's identity, or None when the check
+    does not bind this receipt. It counts in ``measured_outcomes`` only after a world report decides it."""
+    if (not check or producer != "cognition.solve" or check["sensor"].get("capability") != producer
+            or digest(check["sensor"].get("params", {})) != built["inputs_digest"]):
+        return None
+    from .cortex import geometry_key
+    inner = built["selected_receipt"]
+    return {**_claim_fields(registration, check, inner), "receipt": data["receipt"],
+            "cognitive_receipt": inner["receipt_id"], "method": inner["method"],
+            "method_version": inner["method_version"], "answer_version": _answer_version(built),
+            "geometry_key": geometry_key(ProblemGeometry(**inner["geometry"])),
+            "correct": data["passed"], "observation_event": event.event_id, "appraisal_event": appraisal.event_id,
+            "cost_usd": inner["money_cost"], "latency": inner["latency"], "causal_credit": inner["causal_credit"],
+            "evidence_tier": "conditional answer: scored only on a reported world outcome",
+            "authority_created": False, "compile_receipt": built["receipt_id"], "selected_by": "competency_compiler",
+            "conditional": True}
+
+
 def _constructed_outcome(built, constructed, registration, check, producer, data, event, appraisal):
     """The settled outcome of a construction's answer, under the signed check's identity, or None when the check
     does not bind this receipt (another sensor, producer or input)."""
@@ -280,6 +350,7 @@ def measured_outcomes(journal):
     registrations = {e.payload["mission_id"]: e.payload for e in journal.replay("mission.registered")}
     witnesses = {r.payload["witness_id"]: r.payload for r in journal.ledger.by_type("witness")}
     observations = {}
+    conditional = set()                   # claim identities of formed conditional answers: scored only once realized
     appraisal_of = _observation_appraisal(journal, _settling_appraisals(journal))
     for event in journal.replay("mission.observed"):
         data = event.payload
@@ -291,20 +362,24 @@ def measured_outcomes(journal):
             continue
         receipt = record.payload.get("result", {}).get("output")
         compiled = _compiled(receipt)
-        built = _constructed(receipt, constructed) if compiled is None else None
-        if built is not None:             # a construction's certified answer: credited through its compile receipt
+        built = _objective_answer(receipt, constructed, formed)
+        if built is not None:             # a construction's certified answer, or a formed engine's conditional one
             registration = registrations.get(data["mission_id"], {})
-            outcome = _constructed_outcome(
-                built, constructed, registration,
-                next((c for c in registration.get("spec", {}).get("success_checks", [])
-                      if c["check_id"] == data["check_id"]), None),
-                witnesses.get(record.payload.get("witness_id"), {}).get("capability"),
-                data, event, appraisal)
+            check = next((c for c in registration.get("spec", {}).get("success_checks", [])
+                          if c["check_id"] == data["check_id"]), None)
+            producer = witnesses.get(record.payload.get("witness_id"), {}).get("capability")
+            if built.get("selection_level") == FORMED_SELECTION:
+                outcome = _formed_conditional_outcome(built, registration, check, producer, data, event, appraisal)
+            else:
+                outcome = _constructed_outcome(built, constructed, registration, check, producer, data, event,
+                                               appraisal)
             if outcome is not None:
                 identity = _outcome_identity(outcome)
                 observations[identity] = outcome
+                if outcome.get("conditional"):
+                    conditional.add(identity)
                 claim_receipts[identity].add(data["receipt"])
-                promise = _promise(built, functions.get(outcome["method"]))
+                promise = _answer_promise(built, functions)
                 world_seen[identity].update({e.event_id: e for e in world.get(data["receipt"], {}).values()
                                              if e.payload.get("compile_receipt") == built["receipt_id"]
                                              and promise is not None and _promised(e.payload) == promise})
@@ -352,7 +427,16 @@ def measured_outcomes(journal):
                     observations.pop(identity)    # a live dispute about one answer: scored as neither
                 else:
                     observations[identity] = settled
+    for identity in conditional:          # a conditional answer the world has not decided is scored as nothing
+        if (observations.get(identity, {}).get("world") or {}).get("state") not in WORLD_DECIDED:
+            observations.pop(identity, None)
     return list(observations.values())
+
+
+# World states under which a formed conditional answer is scored (``_world_settled``): a report stands, the live
+# reports agree on the verdict, or a founder-signed resolution accepted one; "disputed" reaches here only when the
+# signed check itself failed, which is wrong whatever the world reports. Unreported and invalidated score nothing.
+WORLD_DECIDED = ("reported", "verdict_concordant", "adjudicated", "disputed")
 
 
 def competence(journal):
@@ -692,9 +776,9 @@ def _record_objective(journal, *, receipt, built, realized, source, note, comman
     """One fact per live (receipt, source, value). A repeat of a live report returns the fact already kept; the same
     value under another source label is kept as corroboration; a different value is kept as a conflict; a value that
     only matches a rejected fact is a new report. ``_world_state`` decides what the facts do to the claim."""
-    promise = _promise(built, _constructed_functions(journal).get(built["method_or_composition_selected"]))
+    promise = _answer_promise(built, _constructed_functions(journal))
     if promise is None:
-        raise ValueError("this construction's answer promises no realizable objective")
+        raise ValueError("this answer promises no realizable objective")
     objective, sense, promised = promise
     if not _finite(realized):
         raise ValueError(f"realized takes one finite number: the realized {objective} the answer promised")
@@ -754,11 +838,14 @@ def record_resolution(journal, *, receipt: str, resolves, accept, note: str, com
     retained = (record.payload.get("result", {}).get("output") if record is not None and
                 record.record_type == "receipt" else None)
     constructed = _constructed_versions(journal)
-    built = _constructed(retained, constructed) if _compiled(retained) is None else None
+    formed = _formed_versions(journal)
+    built = _objective_answer(retained, constructed, formed)
     if built is None:
-        raise ValueError("resolutions bind only to a certified construction answer")
+        raise ValueError("resolutions bind only to a certified construction answer or a formed engine's "
+                         "conditional answer")
     world = _world_realizations(journal)
-    claim = next((seen for seen in _construction_claims(journal, constructed, _constructed_functions(journal)).values()
+    claim = next((seen for seen in _construction_claims(journal, constructed, _constructed_functions(journal),
+                                                        formed).values()
                   if receipt in {r for r, *_ in seen}), None)
     if claim is None:
         raise ValueError("no signed check observed this answer, so it has no settled outcome to resolve")
@@ -809,16 +896,18 @@ def record_realization(journal, *, receipt: str, realized, source: str, note: st
 
     On a construction's certified answer (``_constructed``) ``realized`` is one finite number instead: the realized
     value of the objective the answer promised (``OBJECTIVES``), scored by ``world_met`` and settled once per receipt
-    as that method's world outcome on its geometry (``measured_outcomes``)."""
+    as that method's world outcome on its geometry (``measured_outcomes``). A formed engine's conditional answer
+    (``_formed_conditional``) takes the same one number, its realized objective; that report is the only way the
+    answer is ever scored."""
     record = journal.ledger.find(receipt)
     retained = (record.payload.get("result", {}).get("output") if record is not None and
                 record.record_type == "receipt" else None)
     cognitive, compiled = _forecast_of(retained)
     if cognitive is None:
-        built = _constructed(retained, _constructed_versions(journal))
+        built = _objective_answer(retained, _constructed_versions(journal), _formed_versions(journal))
         if built is None:
             raise ValueError("realizations bind only to a retained, valid, unrefuted forecast receipt or a "
-                             "certified construction answer")
+                             "certified construction answer, or to a formed engine's conditional answer")
         return _record_objective(journal, receipt=receipt, built=built, realized=realized, source=source,
                                  note=note, command_digest=command_digest)
     horizon = len(cognitive["output"]["point"])
@@ -865,10 +954,11 @@ def _forecast_identity(cognitive) -> tuple:
     return cognitive["method"], cognitive["method_version"], cognitive["input_digest"]
 
 
-def _construction_claims(journal, constructed, functions) -> dict:
+def _construction_claims(journal, constructed, functions, formed=frozenset()) -> dict:
     """claim identity -> [(ledger receipt, compile receipt, promise, mission id, check passed, observation event)], in observation order, for every observation
     ``measured_outcomes`` would credit to a construction once its mission is appraised (the same identity, from
-    ``_constructed_outcome``). A construction answer no signed check observed is in no claim: a realization bound to
+    ``_constructed_outcome``), and, given ``formed``, to a formed engine's conditional answer
+    (``_formed_conditional_outcome``). An answer no signed check observed is in no claim: a realization bound to
     it is recorded but never settles."""
     registrations = {e.payload["mission_id"]: e.payload for e in journal.replay("mission.registered")}
     witnesses = {r.payload["witness_id"]: r.payload for r in journal.ledger.by_type("witness")}
@@ -879,16 +969,20 @@ def _construction_claims(journal, constructed, functions) -> dict:
         if record is None or record.record_type != "receipt":
             continue
         retained = (record.payload.get("result") or {}).get("output")
-        built = _constructed(retained, constructed) if _compiled(retained) is None else None
+        built = _objective_answer(retained, constructed, formed)
         if built is None:
             continue
         registration = registrations.get(data.get("mission_id"), {})
         check = next((c for c in registration.get("spec", {}).get("success_checks", [])
                       if c["check_id"] == data.get("check_id")), None)
-        outcome = _constructed_outcome(built, constructed, registration, check,
-                                       witnesses.get(record.payload.get("witness_id"), {}).get("capability"),
-                                       data, event, SimpleNamespace(event_id=None))
-        promise = _promise(built, functions.get(built["method_or_composition_selected"]))
+        producer = witnesses.get(record.payload.get("witness_id"), {}).get("capability")
+        if built.get("selection_level") == FORMED_SELECTION:
+            outcome = _formed_conditional_outcome(built, registration, check, producer, data, event,
+                                                  SimpleNamespace(event_id=None))
+        else:
+            outcome = _constructed_outcome(built, constructed, registration, check, producer, data, event,
+                                           SimpleNamespace(event_id=None))
+        promise = _answer_promise(built, functions)
         if outcome is not None and promise is not None:
             claims[_outcome_identity(outcome)].append((record.hash, built, promise, data["mission_id"],
                                                         bool(data.get("passed")), event))
@@ -1033,7 +1127,8 @@ def awaiting_realization(journal) -> list[dict]:
     functions = _constructed_functions(journal)
     settling = _settling_appraisals(journal)
     latest_verdict = {e.payload["mission_id"]: e.payload.get("verdict") for e in journal.replay("mission.appraised")}
-    claims = _construction_claims(journal, constructed, functions) if constructed else {}
+    formed = _formed_versions(journal)
+    claims = _construction_claims(journal, constructed, functions, formed) if constructed or formed else {}
     appraisal_of = _observation_appraisal(journal, settling) if claims else None
 
     def claim_settles(seen):  # as measured_outcomes: the claim settles under any of its observations' appraisals
@@ -1065,12 +1160,15 @@ def awaiting_realization(journal) -> list[dict]:
         if cognitive is None:
             if record.hash not in offered:
                 continue
-            built = _constructed(retained, constructed)
+            built = _objective_answer(retained, constructed, formed)
             method = built["method_or_composition_selected"]
-            objective, sense, promised = _promise(built, functions.get(method))
+            objective, sense, promised = _answer_promise(built, functions)
             identity, receipts, mission_id, state, appraised = offered[record.hash]
+            conditional = built.get("selection_level") == FORMED_SELECTION
             out.append({"receipt": record.hash, "recorded_at": record.ts_utc, "kind": "objective",
-                        "method": method, "method_version": constructed[method],
+                        "method": method, "method_version": _answer_method_version(built, constructed),
+                        **({"answer": "conditional: scored only once the world reports this objective"}
+                           if conditional else {}),
                         "problem_id": built.get("problem_id"), "compile_receipt": built["receipt_id"],
                         "objective": objective, "sense": sense, "promised": promised,
                         "tolerance": realization_tolerance(promised), "authority_created": False,

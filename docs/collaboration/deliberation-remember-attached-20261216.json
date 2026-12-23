@@ -1,0 +1,221 @@
+{
+ "decision_id": "DELIB-20261216-REMEMBER-ATTACHED",
+ "title": "Mind item 3, remember what worked: an attached engine's conditional answer settles on its reported world outcome",
+ "problem": "On #477's one mission the attached lp.optimize engine answers a high-consequence request, so its answer is WORLD_UNVERIFIED. Settlement credited ANSWERED compilations only, and a REALIZATION bound only forecasts and GREG's own constructions. After the mission nothing awaited a realization and competence was empty: GREG could never learn whether the engine's answer worked.",
+ "founder_intent_refs": [
+  "founder directive 2026-11-22, Mind item 3: \"Remember what worked, what failed, and what should change the next decision.\"",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "INTENT-0030"
+ ],
+ "baseline": "A formed engine's conditional answer is never offered for realization and never scored.",
+ "alternatives": [
+  {
+   "name": "Score the conditional answer on its certificate",
+   "description": "Treat WORLD_UNVERIFIED like ANSWERED.",
+   "advantages": [
+    "Memory without waiting for the world"
+   ],
+   "disadvantages": [
+    "Credits an answer whose world assumptions nobody checked; contradicts the conditional label"
+   ],
+   "revival_evidence": "a founder decision that certificates settle high-consequence answers"
+  },
+  {
+   "name": "A separate memory store for attached engines",
+   "description": "Record outcomes outside settlement.",
+   "advantages": [
+    "No change to settlement"
+   ],
+   "disadvantages": [
+    "A second outcome ledger the compiler's inhibition and preference rules do not read"
+   ],
+   "revival_evidence": "settlement cannot carry the claim identity"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Attached engines answer high-consequence requests and are never scored.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Item 3's 'remember' clause unbuilt for acquired tools"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "The answer is offered for realization; a reported objective settles it as what worked or what failed.",
+   "material_concerns": [
+    "one mission does not yet change a decision"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_remembers_attached_answer.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Reuses the construction realization path (claims, disputes, resolutions) through small helpers; no new store.",
+   "material_concerns": [
+    "adjacent to #221 and #310 in measured_outcomes"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_remembers_attached_answer.py",
+    "greg/cognition/settlement.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Never scored on the certificate; unreported and invalidated score nothing; a live conflict scores nothing; only a signed resolution decides a dispute.",
+   "material_concerns": [
+    "the realized value is the reporter's"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_remembers_attached_answer.py",
+    "scripts/ci/check_remember_attached_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "One CI step; 8 mutants caught; settlement neighbours pass.",
+   "material_concerns": [
+    "formed engines other than LP promise nothing yet"
+   ],
+   "evidence_refs": [
+    "scripts/ci/check_remember_attached_mutants.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "Source labels kept; the world verdict and the certificate verdict both stay on the record.",
+   "material_concerns": [
+    "synthetic realized values in tests"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_greg_mind_remembers_attached_answer.py"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The attached engine's conditional answer is offered for realization and unscored until then",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_mind_remembers_attached_answer.py",
+   "finding": "fails before (nothing awaiting), passes after"
+  },
+  {
+   "claim": "A kept promise settles as correct, a broken one as wrong, a dispute as neither until a signed resolution",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_mind_remembers_attached_answer.py",
+   "finding": "4 tests; each fails before"
+  },
+  {
+   "claim": "Eight mutants are caught",
+   "tier": "unit_test",
+   "reference": "scripts/ci/check_remember_attached_mutants.py",
+   "finding": "8/8"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "One mission does not change the next decision",
+   "tier": "sandbox_execution",
+   "reference": "greg/cognition/compiler.py SETTLED_MIN_N",
+   "finding": "inhibition and preference read settled counts only after 10 outcomes; the threshold is not lowered"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "GREG remembers whether an acquired tool's high-consequence answer worked in the world, in the counts its decision rules read.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Acquired tools earn or lose standing from world outcomes",
+    "amplified_value": "the same rules that demote a weak builtin can demote a weak acquired engine"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D-1",
+    "statement": "Memory depends on someone reporting the realized objective",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "the answer is listed as awaiting, with the exact greg realize command"
+   }
+  ],
+  "comparisons": {
+   "baseline": "never scored",
+   "do_nothing": "never scored",
+   "simplest_viable_alternative": "reuse the construction realization path (chosen)",
+   "strongest_competing_architecture": "a separate memory store",
+   "reversible_experiment": "git revert"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Score on the certificate",
+    "rejection_reason": "credits unchecked world assumptions",
+    "revival_evidence": "founder decision"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked certificate-only credit, a lying report, conflicting reports and claims split across receipts.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A single report decides the outcome",
+    "strengthening_response": "as for constructions: labelled by source; a second different value is a dispute scored as neither; only a signed resolution accepting an independent-source report decides it"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D-1",
+    "outcome": "accepted",
+    "rationale": "the world outcome is the evidence item 3 asks for; it cannot be manufactured",
+    "owner": "GREG cognition maintainers",
+    "review_trigger": "answers left unrealized for long"
+   }
+  ],
+  "final_design": "A formed engine's WORLD_UNVERIFIED compile answer with a certified optimum is realizable; it settles as that engine's outcome only under a decided world state; awaiting_realization offers it; disputes and resolutions use the construction path.",
+  "residual_risks": [
+   {
+    "risk": "Formed engines whose result is not a certified optimum promise nothing and stay unscored",
+    "owner": "GREG cognition maintainers",
+    "mitigation": "recorded; each new promise shape needs a rule",
+    "review_trigger": "a second formed engine answering high-consequence requests"
+   }
+  ],
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded. Whether a conditional answer may settle on a world report is the founder's to overrule.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "Additive. Merging is the founder's decision.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "git revert the branch"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A conditional answer scored without a world report",
+  "A report on one answer credited to another"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "Alfonso Lopez",
+ "review_trigger": "Founder review of the draft PR"
+}

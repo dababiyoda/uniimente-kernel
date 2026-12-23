@@ -1,0 +1,104 @@
+{
+ "intent_id": "INTENT-20261223-RESUMPTION",
+ "title": "A resumed mission reconciles what arrived while it was paused, and gains no authority by it",
+ "statement": "Pause execution without unnecessarily suspending awareness. Resume cognition without automatically expanding authority.",
+ "exact_source_excerpt": "Yes. I want relevant evidence received during a pause to be eligible to trigger immediate reassessment when the mission resumes.",
+ "source_refs": [
+  "docs/intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md",
+  "docs/intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json"
+ ],
+ "source_location": "docs/intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md",
+ "source_date": "2026-12-23",
+ "source_session": "session_01D4ongq2uXi7w5w3HNCUAed, message sent 2026-12-23T15:13:45.780Z",
+ "source_preservation": "Digest and excerpts only: this repository is public and the message does not say it may be published (the open question of draft #361).",
+ "changed_axis": "the mechanism of mission resumption. The final effect, the completion boundary and the authority envelope are unchanged.",
+ "intended_effect": "A resumed mission recognises evidence it already has at once, by looking at the world again, and does only what it could do anyway.",
+ "decisions": [
+  {
+   "id": "D1",
+   "heading": "Evidence received during a mission pause",
+   "state": "active_requirement",
+   "quoted": [
+    "Yes. I want relevant evidence received during a pause to be eligible to trigger immediate reassessment when the mission resumes.",
+    "Pause execution without unnecessarily suspending awareness. Resume cognition without automatically expanding authority.",
+    "Equally, it must not treat resumption as blanket permission to execute every accumulated action.",
+    "The existing test that deliberately cancels pending triggers during a pause must not simply be deleted to accommodate the new behavior.",
+    "My decision authorizes development and bounded testing of this policy. It does not authorize production deployment or the expansion of external operational permissions."
+   ],
+   "requirement": "On a signed resume, weigh the evidence recorded since the pause (relevance, integrity, staleness, duplicates), restate the authority left, and bring at most one read-only observation forward. Replay no trigger. Every act after it takes a fresh grant or asks. Record the decision."
+  },
+  {
+   "id": "D2",
+   "heading": "One lifecycle vocabulary",
+   "state": "active_requirement",
+   "quoted": [
+    "A pause is not necessarily cancellation.",
+    "Do not create parallel lifecycle definitions across different organs."
+   ],
+   "requirement": "Active, paused, resumed, cancelled, revoked, completed and terminated map onto the states that exist. No new states."
+  },
+  {
+   "id": "D3",
+   "heading": "Credential revocation without a restart",
+   "state": "active_requirement",
+   "quoted": [
+    "Until this mechanism is verified, preserve the current restart requirement as an operational limitation.",
+    "Do not create competing credential architectures.",
+    "Credential failure cannot silently trigger unauthorized fallback to another paid provider."
+   ],
+   "requirement": "Coordinated with the owner of #521 (#96 comment 7997811071). Not built here."
+  },
+  {
+   "id": "D4",
+   "heading": "Resource-aware checks, test isolation, one register",
+   "state": "active_requirement",
+   "quoted": [
+    "More parallelism is not necessarily more productivity.",
+    "Tests must not accidentally operate on real credentials, personal information, production services, or unauthorized external resources.",
+    "Do not force the numbers to agree artificially."
+   ],
+   "requirement": "Separate drafts. Not built here."
+  }
+ ],
+ "executable_interpretation": "'Immediate reassessment' is the mission's own signed, read-only sensors, run through the Gate on its first step after the resume. Text from outside is never believed: it can only cause that one look. What the look finds is handled by the ordinary mission step.",
+ "owner": "Alfonso Lopez (founder authority); sessions on board #96",
+ "state": "active",
+ "status": "active",
+ "authority_level": "active_requirement",
+ "consequence_class": "internal behaviour",
+ "binding_scope": "Development and bounded tests in draft pull requests. No deployment, spending, publishing or wider permissions.",
+ "constitutional_constraints": [
+  "Only a signed command from the founder or a delegated device resumes a mission.",
+  "Every act takes a fresh single-action grant inside the signed mandate, or asks.",
+  "A cancelled or completed mission is never resumed."
+ ],
+ "success_evidence": [
+  "tests/unit/test_greg_resumption.py",
+  "tests/integration/test_greg_resumption_process.py"
+ ],
+ "failure_evidence": [
+  "Any act after a resume without its own grant",
+  "Two observations or two repairs from one resume",
+  "Text from outside changing anything but the time of the next observation"
+ ],
+ "dependencies": [
+  "greg/missions.py mission step and book fold",
+  "greg/dataplane.py intake"
+ ],
+ "conflicts": [
+  "tests/unit/test_greg_goal_gravity_reattack.py pins that a pause ends a goal's pending pull. It is kept unchanged: the pull still ends, and the resume weighs the evidence afresh."
+ ],
+ "next_review_trigger": "The founder changes the rule, or a real mission shows a resume that looked when it should not have, or did not look when it should.",
+ "supersedes": [
+  "Leaving evidence that arrived during a pause to the mission's next scheduled look (reported to the founder 2026-12-23)"
+ ],
+ "superseded_by": [],
+ "implementation_refs": [
+  "greg/resumption.py",
+  "greg/missions.py",
+  "greg/goal_gravity.py",
+  "tests/unit/test_greg_resumption.py",
+  "tests/integration/test_greg_resumption_process.py"
+ ],
+ "authority_delta": "none"
+}

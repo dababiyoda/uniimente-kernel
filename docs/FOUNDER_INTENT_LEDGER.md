@@ -2,6 +2,17 @@
 
 # Founder Intent Ledger
 
+## A resume looks again, and gains nothing by it — 2026-12-23
+
+`INTENT-20261223-RESUMPTION` ([record](intent/INTENT-20261223-RESUMPTION.json), [source](intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md)): the founder's decision on evidence that arrives while a mission is paused. It is chat intent evidence, not founder authentication.
+
+- **The rule:** "Pause execution without unnecessarily suspending awareness. Resume cognition without automatically expanding authority."
+- **What GREG does:** on a signed resume it weighs what arrived, restates the authority left, and may look at the world once, at once. It replays no trigger. Every act after that takes a fresh grant or asks.
+- **Kept:** a pause still ends a goal's pending pull, and the test that pins it is unchanged.
+- **Same message, separate work:** credential revocation without a restart (with #521's owner), resource-aware checks, test isolation, one register count.
+
+**Changed axis:** the mechanism of mission resumption. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 
 `INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).

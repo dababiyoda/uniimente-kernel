@@ -15,6 +15,9 @@
 - **Context recovered:** the "December 15 ambition-preservation correction" is `INTENT-20261215-AMBITION-NOT-REDUCTION` in draft #437 (board #96 7743490772). Discussion #89 and the three intents section III names are read. Same-titled texts cited by two other sessions are not in this message, and are not reconciled here.
 
 **Changed axis:** immediate priority, sequence, and the mechanism of the retry budget and the worker deadline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+## Integration candidate and one requirement-to-evidence table — 2026-10-21, recorded on this line 2026-12-23
+
+`INTENT-20261021-INTEGRATION-CANDIDATE` ([record](intent/INTENT-20261021-INTEGRATION-CANDIDATE.json), [source](intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md), [table](opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md)): reversible engineering on draft branches toward one integration candidate, six lanes wherever unblocked, proof on the exact tree, and one requirement-to-evidence table that includes unmet requirements and future horizons. The preserved text is verbatim only through section 5 ("Investigate envir"); the rest is UNKNOWN until the founder re-supplies it. The adversarial matrix gains the two attack classes the directive names that had no row: forged evidence packages and credential exposure. **State:** active. **Authority delta:** none. **VEPMC:** 0.
 
 ## Convergence, then a useful operational path — 2026-11-12
 

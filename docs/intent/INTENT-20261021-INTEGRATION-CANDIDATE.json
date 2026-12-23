@@ -1,0 +1,51 @@
+{
+  "intent_id": "INTENT-20261021-INTEGRATION-CANDIDATE",
+  "statement": "Prepare one reconciled, reviewable integration candidate from #178 and #184 and later work on dedicated draft branches; run the Integration, Mind, Foundry/Genesis, Hands/organs, Adversarial and Founder-experience lanes wherever unblocked; prove the result on the exact tested tree; keep one requirement-to-evidence table for the whole directive. Merges, ratification, signing as the founder, deployment, spending, publication, external contact and live activation stay with the founder.",
+  "founder_quotations": {
+    "A": "Claude, you have my explicit go-ahead to complete the reversible engineering work on dedicated draft branches. Proceed now.",
+    "B": "This authorization does not approve protected-branch merges, constitutional ratification, signing as me, deployment, spending, publication, external business contact, live activation, or bypassing any safety restriction.",
+    "C": "The destination remains BODY + ORGANS + MIND = the complete GREG / UNIIMENTE. Conflict resolution is the next dependency, not the completion boundary.",
+    "D": "Maintain one requirement-to-evidence table covering every section of the full directive, including unmet requirements and future horizons.",
+    "E": "Use the available workers in parallel, with bounded ownership and separate worktrees. First inspect who is already doing what. Extend existing assignments before creating competing implementations.",
+    "F": "Do not keep competing active authority paths.",
+    "G": "Bind results to the actual tested commit and environment. A later product-code change requires appropriate revalidation. Older green results remain historical evidence."
+  },
+  "source_refs": [
+    "docs/intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md (Part A verbatim, truncated by session compaction; Part B second-hand)"
+  ],
+  "owner": "Alfonso (authority, merges, signatures); agent sessions (reversible engineering on draft branches)",
+  "state": "active",
+  "binding_scope": "Reversible engineering, tests, reviews, coordination comments and draft branches within existing project scope",
+  "constitutional_constraints": [
+    "No protected-branch merge",
+    "No signature as the founder",
+    "#182 protected-artifact authorization reserved for the founder's authenticated decision",
+    "#9/#10 session restriction respected; no evasion through another worker, provider, environment or renamed task",
+    "VEPMC stays 0; commerce and publication stay inert"
+  ],
+  "success_evidence": [
+    "docs/opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md",
+    "tests/unit/test_directive_20261021_evidence_table.py",
+    "Draft PR #196 (the live integration line) and draft PR #504 (the seven #184 ports combined)"
+  ],
+  "failure_evidence": [
+    "The directive's text after section 5 is not preserved in any accessible source",
+    "#196 lacks #184's later review fixes until #504 or its seven source PRs are taken",
+    "CI job 11 is red on 4227a8ac"
+  ],
+  "dependencies": [
+    "Integrator's intake decision on #504",
+    "Founder merge decision on the line, and closing the older candidates #184, #192 and #333"
+  ],
+  "conflicts": [
+    "#184, #192 and #333 remain open beside #196, the live line that contains most of their work"
+  ],
+  "next_review_trigger": "Founder re-supplies the full directive text, or decides the merge of #196",
+  "supersedes": [],
+  "superseded_by": null,
+  "implementation_refs": [
+    "PR #196 (claude/greg-full-machine-completion-whgiee, 4227a8ac)",
+    "PR #504 (claude/intake-184-ports-20261223)"
+  ],
+  "reality_status": "INTEGRATION and SANDBOX-WHOLE-MACHINE on the candidate; VEPMC 0"
+}

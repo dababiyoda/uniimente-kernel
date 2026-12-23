@@ -51,7 +51,7 @@ from greg import asks, dataplane, path as devpath
 from greg.genesis import is_formed as genesis_formed
 from greg.authority import PRINCIPAL, AuthorityOffice
 from greg.capabilities import BUILTINS, CapabilityManifest
-from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signing_bytes, spent_nonce
+from greg.founder import CLOCK_SKEW, MAX_TTL, instant, key_id, signed_before_delegation, signing_bytes, spent_nonce
 from greg.journal import SOURCE, iso
 from greg.missions import RESTORED_REFUSAL, TERMINAL, MissionBook, MissionError, evaluate_receipt, first_choice, \
     measured, pursued_checks, signed_answer, strategy_scope
@@ -185,8 +185,8 @@ def _verify_envelope(payload: dict, founders: dict, devices: dict, body_id: str,
             when = at or instant(env["issued_at"])
             if env["kind"] not in grant["kinds"] or not when < instant(grant["expires_at"]):
                 return None
-            if grant.get("signed_not_before") and instant(env["issued_at"]) < instant(grant["signed_not_before"]):
-                return None         # an old token never reactivates (FounderVerifier.verify, greg/founder.py)
+            if signed_before_delegation(grant, instant(env["issued_at"])):   # an old token never reactivates
+                return None
             public, principal = grant["public_key"], "device:" + grant["label"]
         else:
             return None
@@ -252,6 +252,8 @@ class FounderFacts:
     manifests: dict = field(default_factory=dict)       # capability id -> manifest, at the end of the ledger
     restored: Any = None                                # latest greg.body.restored so far (Body._after_restore)
     revoked: set = field(default_factory=set)           # device keys revoked so far, by any route (a restore's too)
+    devices: dict = field(default_factory=dict)         # device key id -> delegation in force at the end of the
+                                                        # ledger, as greg.body.device_delegations derives it
     enrolled_at: dict = field(default_factory=dict)     # (device key, command digest) -> the body's enrollment time
 
     def open_goals(self) -> dict:
@@ -281,12 +283,12 @@ def founder_facts(ledger, *, body_id: str | None = None) -> FounderFacts:
     if not ok:
         raise EventError(why)
     founders: dict[str, str] = {}
-    devices: dict[str, dict] = {}
     seen_nonces: set[str] = set()
     book = MissionBook(_NoEvents(), verify_answers=True)
     manifests = _manifests_builtin()
     builtin = set(manifests)
     facts = FounderFacts(body_id=body_id or "", book=book, manifests=manifests)
+    devices = facts.devices
     book._signed, book._signed_at = facts.signed, facts.signed_at   # grown in this pass, as each command verifies
     rooted = False
     for rec in ledger.records:
@@ -471,15 +473,22 @@ def _founder_fact(facts: FounderFacts, p: dict, env: dict, ckind: str, digest_: 
     body = env["body"]
     try:
         if ckind == "ROTATE_FOUNDER_KEY" and principal == "founder":
+            new = key_id(body["new_public_key"])
+            # as Body._dispatch refuses it: rotated in, a device key's unexpired old tokens would verify as founder's
+            if new in devices or new in facts.revoked:
+                facts.refused[digest_] = "rotation to a key that is or was a delegated device key"
+                return
             founders.pop(env["founder_key_id"], None)
-            founders[key_id(body["new_public_key"])] = body["new_public_key"]
+            founders[new] = body["new_public_key"]
         elif ckind == "DEVICE_ENROLL" and principal == "founder":
             kid = key_id(body["public_key"])
             devices[kid] = {"public_key": body["public_key"], "label": str(body["label"]),
                             "kinds": tuple(body["kinds"]), "expires_at": body["expires_at"]}
             if kid in facts.revoked:      # greg.body.device_delegations: a re-delegation verifies only later tokens
                 stated = [t for t in (p.get("accepted_at"), facts.enrolled_at.get((kid, digest_))) if _when(t)]
-                devices[kid]["signed_not_before"] = max(stated, key=_when) if stated else env["issued_at"]
+                # No readable time: None, which refuses everything the key signs (signed_before_delegation), as the
+                # body refuses a re-delegation record with no readable ``at`` (greg.body.device_delegations).
+                devices[kid]["signed_not_before"] = max(stated, key=_when) if stated else None
         elif ckind == "DEVICE_REVOKE" and principal == "founder":
             devices.pop(body.get("device_key_id"), None)
     except (KeyError, TypeError, ValueError):

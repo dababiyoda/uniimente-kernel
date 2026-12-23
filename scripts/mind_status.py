@@ -84,7 +84,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import math
 from pathlib import Path
 import re
 import subprocess
@@ -154,10 +153,9 @@ def _sha(path: Path) -> str:
 
 
 def _p_at_least(k: int, n: int) -> float:
-    """One-sided exact sign test: P(X >= k) for X ~ Binomial(n, 1/2), in exact integers (no float overflow)."""
-    if n == 0 or k <= 0:
-        return 1.0
-    return sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n
+    """One-sided exact sign test (greg.cognition.worlds.p_at_least: the rule the compiler receipt shares)."""
+    from greg.cognition import worlds
+    return worlds.p_at_least(k, n)
 
 
 # ------------------------------------------------------------------ external verification
@@ -224,32 +222,15 @@ def _attach_external(row: dict, accepted: list, problems: list, frozen: str) -> 
 
 # ------------------------------------------------------------------ admission rules (genomes and organs)
 def _positive_label(world: str | None, why: str | None) -> tuple[str, str]:
-    if world in SUPPORTING_WORLDS:
-        where = "natural data" if world == "natural_data" else "mathematical instances"
-        return "HELDOUT_SUPPORTED", f"on {where}" + (f" ({why})" if why else "")
-    if world == "simulated_world":
-        return "SIMULATED", f"on a simulated world ({why})"
-    return "SIMULATED", ("on a benchmark world greg/cognition/worlds.py does not declare: never claimed beyond "
-                         "simulation")
+    from greg.cognition import worlds
+    return worlds.positive_label(world, why)
 
 
 def _admission_label(status, measured, current, stale: bool, world, why) -> tuple[str, str]:
-    """The label of a genome or organ from its frozen admission status, as the compiler routes it."""
-    at = f"at version {measured}" if measured else "(no version recorded)"
-    if status == "FRONTIER_HORIZON":
-        return "FRONTIER", "admission placed it on the frontier horizon"
-    if status in POSITIVE and not stale:
-        label, where = _positive_label(world, why)
-        return label, f"{status} on held-out seeds {at}, measured {where}"
-    if status == "EXPERIMENTAL":
-        return "UNRESOLVED", "no demonstrated edge over the simple baseline on held-out seeds"
-    if stale:
-        return "BUILT", f"{status} was measured at version {measured}; version {current} needs re-admission"
-    if status in REFUTED:
-        return "BUILT", f"{status} on held-out seeds: refuted as the method for its geometry"
-    if status == "COMPOSITION_ONLY":
-        return "BUILT", "a composition stage: its contribution is measured through recipes"
-    return "BUILT", "no frozen held-out admission (UNEVALUATED)"
+    """The label of a genome or organ from its frozen admission status, as the compiler routes it. The rule lives in
+    greg.cognition.worlds, so the tier a Competency Compiler receipt carries is this ledger's own."""
+    from greg.cognition import worlds
+    return worlds.admission_label(status, measured, current, stale, world, why)
 
 
 def _history(family: str, record: dict) -> tuple[list, list, list]:
@@ -411,34 +392,8 @@ def _recipes(index: dict, ctx: dict) -> list[dict]:
             label, basis = "UNRESOLVED", "a frozen verdict for a recipe no longer in greg.cognition.composition"
         elif accepted and lift:
             label, basis = "EXTERNALLY_VERIFIED", f"VPL lift on held-out family {family} and an external outcome"
-        elif record is None:
-            label, basis = "BUILT", "no frozen P6 verdict"
-        elif lift:
-            from greg.cognition.compiler import recipe_stale
-            label, where = _positive_label(world, why)
-            stale = recipe_stale(name, record)
-            if stale:
-                label = "BUILT"
-            basis = (f"VPL lift on held-out family {family}: {record.get('wins')} wins, {record.get('losses')} "
-                     f"losses against the best constituent, measured {where}"
-                     + (f"; stale: {stale}" if stale else ""))
         else:
-            wins, losses = int(record.get("wins") or 0), int(record.get("losses") or 0)
-            worse, better = _p_at_least(losses, wins + losses), _p_at_least(wins, wins + losses)
-            prefer = f"the compiler prefers {record.get('prefer')}"
-            if worse < ALPHA:
-                label = "BUILT"
-                basis = (f"no lift on {family}: significantly worse than its best constituent "
-                         f"(one-sided p {worse:.4g}); {prefer}")
-            elif better < ALPHA:
-                label = "UNRESOLVED"
-                basis = (f"no VPL lift on {family} under the frozen rule although significantly better on wins "
-                         f"({wins} wins, {losses} losses, one-sided p {better:.4g}): the frozen verdict decides "
-                         f"(see verdict); {prefer}")
-            else:
-                label = "UNRESOLVED"
-                basis = (f"no lift on {family}: {wins} wins, {losses} losses, neither direction significant "
-                         f"(one-sided p {better:.4g} better, {worse:.4g} worse); {prefer}")
+            label, basis = worlds.recipe_label(name, record)      # the rule a compiler receipt carries
         rows.append(_attach_external(
             {"id": mid, "kind": "recipe", "label": label, "basis": basis, "executable": executable,
              "benchmark_world": world, "verdict": record},

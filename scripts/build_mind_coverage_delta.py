@@ -1,15 +1,19 @@
-"""Build docs/collaboration/MIND-COVERAGE-2026-12-15.json and .md: the 2026-10-21 coverage record, carried forward.
+"""Build docs/collaboration/MIND-COVERAGE-2026-12-18.json and .md: the 2026-10-21 coverage record, carried forward.
 
     python scripts/build_mind_coverage_delta.py
 
 The 2026-10-21 record (``MIND-COVERAGE-2026-10-21.json``) is frozen evidence and is not rewritten. Admissions v5 to
-v10 built genomes for the items it listed below ADMITTED, and each of those genomes says so in its own ``lineage``.
-This successor reads three things and nothing else:
+v11 built genomes for the items it listed below ADMITTED, and each of those genomes says so in its own ``lineage``.
+This successor reads five things and nothing else:
 
 1. the frozen 2026-10-21 record (every item and its status then);
 2. ``GENOME_ITEMS`` below: which coverage item each later genome was built for, written by hand and checked
    (the genome must exist in the library and its lineage must cite the 2026-10-21 record; the item must exist);
-3. ``docs/evidence/greg-mind-evidence-index.json``: each genome's current admission verdict, at its exact version.
+3. ``docs/evidence/greg-mind-evidence-index.json``: each genome's current admission verdict, at its exact version;
+4. ``greg.cognition.compiler.OPERATORS`` and ``DIRECTIVE_MODELS``: a directive mental model ``MM.<id>`` is INTEGRATED
+   when an operator with that id runs on the compile path (the v11 wave added the 19 that had none);
+5. ``CONSUMERS`` below: Layer 5 items connected to a named consumer on GREG's path, each with the file and symbol
+   that does it and the test that exercises it (checked by the test).
 
 An item's new status is the higher of its 2026-10-21 status and what its mapped genomes now hold: ADMITTED when one
 is DEFAULT_FOR_GEOMETRY or NICHE_CAPABILITY at the genome's current version, BENCHMARKED when one has any frozen
@@ -30,8 +34,8 @@ sys.path.insert(0, str(ROOT))
 
 PRIOR = ROOT / "docs" / "collaboration" / "MIND-COVERAGE-2026-10-21.json"
 INDEX = ROOT / "docs" / "evidence" / "greg-mind-evidence-index.json"
-OUT = ROOT / "docs" / "collaboration" / "MIND-COVERAGE-2026-12-15"
-DATE = "2026-12-15"
+OUT = ROOT / "docs" / "collaboration" / "MIND-COVERAGE-2026-12-18"
+DATE = "2026-12-18"
 STATUSES = ["ABSENT", "INVENTORIED", "IMPLEMENTED", "INTEGRATED", "BENCHMARKED", "ADMITTED", "ATTACHED", "EXERCISED"]
 RANK = {s: i for i, s in enumerate(STATUSES)}
 ADMITTED = ("DEFAULT_FOR_GEOMETRY", "NICHE_CAPABILITY")
@@ -44,8 +48,10 @@ GENOME_ITEMS = {
     "basal_token_bucket": (["L1.rate_control"], ""),
     "basal_nlms": (["L1.eval.small_local_learners"], "normalised LMS, one small local learner"),
     "basal_hopfield": (["L1.eval.associative_networks", "L1.associative_microcircuits"], ""),
-    "collective_ecology_bidding": (["L2.ecological"], "PARTIAL: the bidding/niche-allocation facet only; "
-                                                      "diversity, succession and extinction have no executor"),
+    "collective_ecology_bidding": (["L2.ecological"], "PARTIAL: the bidding/niche-allocation facet only"),
+    "collective_ecology_dynamics": (["L2.ecological"], "niches, replicator succession, invasion, extinction, "
+                                                       "migration and an immigration floor for rare strategies; "
+                                                       "simulated world"),
     "collective_auction": (["L2.ecological"], "PARTIAL: the bidding facet; superseded"),
     "maxsat_cpsat": (["L3.con.sat"], "MaxSAT (weighted); plain SAT is its zero-soft-clause case"),
     "binpack_cpsat": (["L3.opt.packing"], "bin packing"),
@@ -72,6 +78,26 @@ GENOME_ITEMS = {
     "develop_differentiate": (["L4.differentiation"], "role differentiation"),
     "develop_ca_repair": (["L4.now.cellular_automata"], ""),
     "develop_diffusion": (["L4.now.graph_diffusion"], ""),
+    "formal_type_infer": (["L3.formal.type_level"], "Hindley-Milner principal types with minimal-blame refutation"),
+    "develop_membranes": (["L4.bounded_membranes"], "admitted for selective one-way closure; development data do "
+                                                    "not support bounded permeability as the cause"),
+}
+# Layer 5 item -> (consumer file, symbol defined there, test file and test function that exercise it, what changed).
+CONSUMERS = {
+    "L5.antifragility": ("greg/routing.py", "ANTIFRAGILE_EVIDENCE", "tests/unit/test_greg_l5_integration.py",
+                         "routing stops counting failures a capability measurably learned from"),
+    "L5.community": ("greg/mission_control.py", "def _community(", "tests/unit/test_greg_l5_integration.py",
+                     "Mission Control shows typed community evidence per intake channel"),
+    "L5.metrics_distinct": ("greg/mission_control.py", "def vpl(", "tests/unit/test_greg_l5_integration.py",
+                            "VPL is its own row, never added to VEPMC"),
+    "L5.reality_ledger": ("greg/cognition/compiler.py", "reality_ledger", "tests/unit/test_greg_l5_integration.py",
+                          "every compile receipt carries the method's reality tier"),
+    "L5.buildability": ("greg/cognition/genome_library.py", "def buildability_of(",
+                        "tests/unit/test_greg_l5_integration.py",
+                        "receipts and capability deficits carry buildability to Genesis"),
+    "L5.interp.victim_protection": ("greg/cognition/protection.py", "def victim_exposure(",
+                                    "tests/unit/test_greg_l5_integration.py",
+                                    "the human route receives a victim-first review order"),
 }
 # Section 31 condition 1's "families with no executor" (2026-10-21), each with the genomes built for it since.
 CONDITION_1_FAMILIES = {
@@ -124,8 +150,16 @@ def genome_state(name, index, executables):
             "current_version": current, "evidence": row.get("evidence")}
 
 
+def operator_items():
+    """MM.<id> -> operator id, for every directive mental model whose operator runs on the compile path."""
+    from greg.cognition import compiler
+    present = {o.operator_id for o in compiler.OPERATORS}
+    return {f"MM.{op}": op for op in compiler.DIRECTIVE_MODELS.values() if op in present}
+
+
 def build():
     prior, index, executables = load()
+    operators = operator_items()
     by_item = {}
     for name, (ids, facet) in GENOME_ITEMS.items():
         state = genome_state(name, index, executables)
@@ -142,9 +176,20 @@ def build():
                     continue  # a genome that covers one facet of a broader item is recorded, never raises it
                 if RANK[m["rung"]] > RANK[new]:
                     new = m["rung"]
+            wired = None
+            if i["id"] in operators:
+                wired = {"consumer": "greg/cognition/compiler.py", "operator": operators[i["id"]],
+                         "change": "runs on the compile path; its analysis is on the receipt's operator_analyses"}
+            elif i["id"] in CONSUMERS:
+                path, symbol, test, change = CONSUMERS[i["id"]]
+                wired = {"consumer": path, "symbol": symbol, "test": test, "change": change}
+            if wired and RANK["INTEGRATED"] > RANK[new]:
+                new = "INTEGRATED"
             row = {"id": i["id"], "requirement": i["requirement"], "status_2026_10_21": i["status"], "status": new}
             if mapped:
                 row["mechanisms_since"] = mapped
+            if wired:
+                row["integrated_by"] = wired
             if new != i["status"]:
                 changes.append(row)
             rows.append(row)
@@ -168,7 +213,9 @@ def build():
             "ATTACHED and EXERCISED are carried forward, not re-audited. No genome is founder-attached.",
             "Section 31 verdicts are carried forward unchanged; condition 1's executor list is recomputed below.",
             "A genome marked PARTIAL covers one facet of a broader item: it is recorded beside the item and never "
-            "raises its status (ecology: the bidding facet only).",
+            "raises its status (ecology bidding: the bidding facet only).",
+            "INTEGRATED when the item has a consumer on GREG's path: a directive mental model whose operator runs in "
+            "the Competency Compiler, or a Layer 5 item in CONSUMERS (file, symbol and test checked).",
         ],
         "layers": layers, "changes": changes,
         "condition_1_families": families,
@@ -201,11 +248,16 @@ def markdown(record):
             cells.append("" if not a and not b else (str(b) if a == b else f"{a} → {b}"))
         out.append(f"| {layer}: {L['source_label']} | " + " | ".join(cells) + " |")
     out += ["", f"## Items whose status moved ({len(record['changes'])})", "",
-            "| Item | Requirement | 2026-10-21 | Now | Genome (verdict, version) | Facet |", "|---|---|---|---|---|---|"]
+            "| Item | Requirement | 2026-10-21 | Now | Genome (verdict, version) or consumer | Facet or change |",
+            "|---|---|---|---|---|---|"]
     for r in record["changes"]:
-        g = "; ".join(f"`{m['genome']}` ({m.get('verdict')}, {m.get('version')})" for m in r["mechanisms_since"]
+        g = "; ".join(f"`{m['genome']}` ({m.get('verdict')}, {m.get('version')})" for m in r.get("mechanisms_since", [])
                       if m.get("rung"))
-        facet = "; ".join(m["facet"] for m in r["mechanisms_since"] if m["facet"])
+        facet = "; ".join(m["facet"] for m in r.get("mechanisms_since", []) if m["facet"])
+        w = r.get("integrated_by")
+        if w and r["status"] == "INTEGRATED":
+            g = g or f"`{w['consumer']}` {w.get('operator') or w.get('symbol')}"
+            facet = facet or w["change"]
         out.append(f"| `{r['id']}` | {r['requirement'][:60]} | {r['status_2026_10_21']} | **{r['status']}** | {g} | "
                    f"{facet} |")
     partial = [(r, m) for L in record["layers"].values() for r in L["items"]
@@ -229,9 +281,11 @@ def markdown(record):
             "- **Section 31 verdicts: unchanged** (" + ", ".join(f"{c['n']} {c['verdict']}"
                                                           for c in record["section_31_carried"]) + "). Condition 1 "
             "stays PARTLY_MET: its executor list is closed or narrowed as above, but most Layer 1, 2 and 4 "
-            "admissions are on simulated worlds, and ecology is covered only in its bidding facet.",
-            "- **Items still ABSENT or INVENTORIED** are listed in the JSON with their 2026-10-21 notes; nothing here "
-            "claims them.", ""]
+            "admissions are on simulated worlds, ecological dynamics included.",
+            "- **Items still below INTEGRATED** are listed in the JSON with their 2026-10-21 notes; nothing here "
+            "claims them.",
+            "- **INTEGRATED is not BENCHMARKED.** A consumer exists and is tested; no effect on a held-out or real "
+            "outcome is claimed for these items.", ""]
     return "\n".join(out)
 
 

@@ -144,10 +144,55 @@ def _cortex() -> list[GenomeEntry]:
         if name in ("cortex.semantic", "cortex.extraction.schedule"):
             detail += "; needs the founder-selected local model (none configured here)"
         out.append(GenomeEntry(key, "cortex_organ", CORTEX_LAYER[profile.layer], live, live,
-                               "BUILDABLE_NOW" if live or name not in EXPERIMENTAL_NOW else "EXPERIMENTAL_NOW",
+                               cortex_buildability(name, live),
                                admission, detail, tuple(refs), None if live else REALIZED_BY.get(name),
                                tuple(profile.supported_geometries)))
     return out
+
+
+def cortex_buildability(name: str, live: bool) -> str:
+    """A cortex organ's buildability (name without version): live organs, and reserved ones outside the recorded
+    EXPERIMENTAL_NOW judgement, are BUILDABLE_NOW."""
+    return "BUILDABLE_NOW" if live or name not in EXPERIMENTAL_NOW else "EXPERIMENTAL_NOW"
+
+
+def buildability_of(method: str | None) -> str | None:
+    """The inventory's buildability of one compiler method id, without building the whole inventory (inventory()
+    binds every code closure): an executable genome's own declared field, a cortex organ by the rule above, and
+    BUILDABLE_NOW for an operation family, a composition recipe or a formed mechanism, as the inventory records
+    them. None for no method or a human route."""
+    if not method or method.startswith("human:"):
+        return None
+    if method.startswith("cognition.cortex"):
+        from cortex.genome import ROUTABLE_LIFECYCLE, seed_registry
+        name = method.removeprefix("cognition.")
+        registry = seed_registry()
+        live = [registry.get(k).profile for k in registry.keys() if k.split("@")[0] == name]
+        return cortex_buildability(name, any(p.enabled and p.lifecycle in ROUTABLE_LIFECYCLE for p in live))
+    if method.startswith("cognition."):
+        from .genomes import library
+        item = library.executables().get(method.removeprefix("cognition."))
+        return item.genome.buildability if item is not None else "BUILDABLE_NOW"
+    return "BUILDABLE_NOW"
+
+
+def reserved_for(geometry: str | None) -> list[dict]:
+    """Reserved (not live) cortex families that declare ``geometry``: what a capability deficit of that geometry
+    would have to form, each with its buildability and where its effect already runs (``realized_by``)."""
+    if not geometry:
+        return []
+    from cortex.genome import ROUTABLE_LIFECYCLE, seed_registry
+    registry = seed_registry()
+    out = []
+    for key in registry.keys():
+        profile = registry.get(key).profile
+        name = key.split("@")[0]
+        if profile.enabled and profile.lifecycle in ROUTABLE_LIFECYCLE or profile.lifecycle == "SUPERSEDED":
+            continue
+        if geometry in profile.supported_geometries:
+            out.append({"family": name, "buildability": cortex_buildability(name, False),
+                        "realized_by": REALIZED_BY.get(name)})
+    return sorted(out, key=lambda r: (BUILDABILITY.index(r["buildability"]), r["family"]))
 
 
 def admitted(index: dict | None = None) -> dict:

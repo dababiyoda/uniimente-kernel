@@ -582,6 +582,9 @@ function_owner_records:
       - module: greg.cognition.genomes.forecasting
         qualnames: [LEVELS]
         why: "forecast quantile levels"
+      - module: greg.cognition.genomes.forecasting_robust
+        qualnames: [LEVELS]
+        why: "forecast quantile levels"
     # side B's report is a common name (10 other guarded modules define one on 2026-11-22); the structural copy check
     # still applies
     generic_names: [report]

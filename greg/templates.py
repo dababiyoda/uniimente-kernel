@@ -1420,6 +1420,7 @@ def _plan_inputs(inputs: dict) -> dict:
 
 
 PLAN_STAKES = ("read_only", "internal_write", "external_contact", "financial", "irreversible")
+PLAN_CHALLENGE_BUDGET_S = 60.0   # the compile's default 20 s finished two of its four re-runs on an idle host
 PLAN_CHALLENGED_STAKES = ("external_contact", "financial", "irreversible")   # greg/cognition/compiler.py HIGH_CONSEQUENCE
 
 
@@ -1453,8 +1454,9 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
     step runs first; the plan is solved only once every input is available, and the plan never
     reads a value the founder's table does not name.
 
-    ``challenge`` adds a read-only second look at the same plan through the cognition compile: each
-    number is moved one at a time to find the ones the decision hinges on, and the plan is audited
+    ``challenge`` adds a read-only second look at the same plan through the cognition compile: a
+    few of its numbers are moved, one at a time (at most four, the likeliest to bind first; the receipt names the
+    rest as unchallenged), to find the ones the decision hinges on, and the plan is audited
     against what its ``stakes`` require (for a financial plan, a tail bound and fresh evidence for its
     world assumptions); what it overlooked is named in the receipt. The certified plan still closes
     the mission only together with that challenge.
@@ -1511,7 +1513,7 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
             raise ValueError(f"a challenge re-runs plans whose stakes are {', '.join(PLAN_CHALLENGED_STAKES)}; the "
                              f"compile does not re-run a {stakes} plan")
         # live inputs are stochastic; without them, asking for a challenge treats the founder's numbers as estimates
-        geometry = {"geometry": "optimization", "consequence_class": stakes,
+        geometry = {"geometry": "optimization", "consequence_class": stakes, "latency_budget": PLAN_CHALLENGE_BUDGET_S,
                     **({"deterministic_or_stochastic": "stochastic"} if declared else
                        {"deterministic_or_stochastic": "deterministic",
                         "uncertainty_structure": "the founder's stated numbers are estimates"})}
@@ -1519,9 +1521,9 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
                  "params": {"problem_id": f"challenge:{digest}",
                             "compile": {"geometry": geometry, "data": _challenge_data(params)}}}
         spec["success_checks"].append({
-            "check_id": "challenged", "description": "the plan is challenged one number at a time and audited for "
+            "check_id": "challenged", "description": "at least one of the plan's numbers was moved and the plan solved again (the receipt names every number not tried), and it is audited for "
             "what it overlooked against its stakes", "sensor": probe,
-            "predicate": {"op": "exists", "field": "sensitivity.decision_hinges_on"}})
+            "predicate": {"op": "gte", "field": "sensitivity.answered", "value": 1}})
         spec["strategies"].append({"action_id": "challenge", **probe, "advances": ["challenged"],
                                    "rationale": "challenge the plan and audit what it overlooked (read-only)"})
         if "cognition.solve" not in spec["light_cone"]["capabilities"]:

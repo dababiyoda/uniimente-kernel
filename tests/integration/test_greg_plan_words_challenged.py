@@ -90,3 +90,26 @@ def test_without_challenge_the_mission_is_unchanged():
     assert plain["mission_id"] == plan_in_words(text="Maximize 3 day. day <= 4.", stakes="irreversible")["mission_id"]
     challenged = plan_in_words(text="Maximize 3 day. day <= 4. day between 0 and 9.", challenge=True)
     assert challenged["mission_id"] != plan_in_words(text="Maximize 3 day. day <= 4. day between 0 and 9.")["mission_id"]
+
+
+def test_a_challenge_that_re_ran_nothing_does_not_close_the_mission(tmp_path, monkeypatch):
+    """At a1d12e53 the check asked only that a hinge list exist, and an empty one does: a challenge whose re-runs all
+    ran out of time closed the mission as challenged. The compile runs in this process, so its run limit is set here."""
+    from greg.cognition import compiler
+    monkeypatch.setattr(compiler, "SENSITIVITY_RUNS", 0)
+    spec = plan_in_words(text="Maximize 3 day. day <= 4. day between 0 and 9.", auto_attach=True, challenge=True)
+    m, seen = _run(tmp_path, spec, attach=(), ticks=8)
+    assert seen["certified-plan"]["certified"] is True
+    assert seen["challenged"]["sensitivity"]["answered"] == 0
+    assert m.status != "ACHIEVED"
+
+
+def test_the_receipt_counts_what_was_tried_and_names_what_was_not(tmp_path):
+    spec = plan_in_words(text="Maximize 40 chairs + 30 tables. 2 chairs + 3 tables <= 120. "
+                              "4 chairs + 2 tables at most 160. chairs between 0 and 100. tables between 0 and 100.",
+                         auto_attach=True, challenge=True)
+    m, seen = _run(tmp_path, spec, attach=())
+    sens = seen["challenged"]["sensitivity"]
+    assert m.status == "ACHIEVED"
+    assert 1 <= sens["answered"] <= len(sens["inputs"])
+    assert len(sens["inputs"]) + len(sens["not_run"]) == sens["numeric_inputs"] == 12

@@ -98,3 +98,10 @@ def test_the_heldout_gate_refuses_a_changed_frozen_file(tmp_path, monkeypatch):
     manifest.write_text(json.dumps(frozen))
     monkeypatch.setattr(R, "MANIFEST", manifest)
     assert any("composition.py changed" in p for p in R.heldout_gate())
+
+
+def test_the_heldout_verdict_recomputes_from_its_retained_rows_and_extracts():
+    doc = json.loads((R.ROOT / "docs/evidence/greg-composition-lift/2026-12-15-v7/results-v7.json").read_text())
+    summary = R.summarize(doc["rows"], doc["summary"]["static_quantile"])
+    assert json.loads(json.dumps(summary)) == doc["summary"] and summary["lift"] is False
+    assert (R._sha(R.HELDOUT), R._sha(R.BRIDGE)) == (doc["heldout_extract_sha256"], doc["bridge_extract_sha256"])

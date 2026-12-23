@@ -622,8 +622,11 @@ def _ungoverned(root: str, governed: set[str]) -> list[str]:
     return found
 
 
-def verify(root: str = KERNEL_ROOT) -> IntegrityReport:
+def verify(root: str = KERNEL_ROOT, *, read_history: bool = True) -> IntegrityReport:
     """Read the live protected artifacts and compare each with its authorized digest.
+
+    ``read_history=False`` compares the files only and starts no git: a running body (greg/containment.py) uses it,
+    so a missing or slow git is never mistaken for tampering. The report then says the history was not read.
 
     Raises ``IntegrityRecordError`` when the manifest, the key log or the
     authorizations are unsound: no verdict is given on a record that does not
@@ -633,7 +636,7 @@ def verify(root: str = KERNEL_ROOT) -> IntegrityReport:
     manifest = load_manifest(root)
     keys = load_founder_keys(root)
     state = authorized_state(manifest, keys, load_authorizations(root))
-    history = record_history(root)
+    history = record_history(root) if read_history else RecordHistory(False, 0, "record history not read")
     statuses = []
     for artifact, expected in sorted(state.digests.items()):
         observed = _sha256_of(root, artifact)

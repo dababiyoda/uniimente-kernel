@@ -26,7 +26,8 @@ verifies. That command cannot authorize bytes: an unauthorized file must first b
 ``INTEGRITY_AUTHORIZE`` signature. So recovery is not a second way past the integrity check, and no setting, argument
 or environment variable turns this module off.
 
-Limits, stated plainly. It runs inside the process it judges: code that replaced this module or the office would not
+Limits, stated plainly. The body compares the files as they are and starts no git, so a rewritten key or
+authorization log that is sound in itself is caught by CI's history check, not here. It runs inside the process it judges: code that replaced this module or the office would not
 be caught by it, only by CI and review. Neither file is on the protected list, and adding them is an amendment only
 Alfonso can make. In ``restricted`` internal work still passes through the Gate, whose changed bytes are loaded.
 """
@@ -76,7 +77,7 @@ class Containment:
 def read(root: str = integrity.KERNEL_ROOT) -> Reading:
     """Read the live files. Whatever prevents a verdict is HARD: not knowing is never normal."""
     try:
-        report = integrity.verify(root)
+        report = integrity.verify(root, read_history=False)
     except Exception as exc:
         return Reading(HARD, ({"artifact": "governance/integrity", "verdict": "UNSOUND_RECORD",
                                "why": f"{type(exc).__name__}: {str(exc)[:300]}"},))

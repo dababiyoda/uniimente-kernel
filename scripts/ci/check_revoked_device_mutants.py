@@ -272,9 +272,9 @@ REVIEW_MUTANTS = [
      '            if m.ended_command is None or m.compensation_hold is not None or key != kid \\',
      '            if m.ended_command is None or key != kid \\'),
     ("a held compensation is dispatched without a decision", "greg/missions.py",
-     '        if held is not None and scope not in m.approved_scopes:', '        if False:'),
+     '        if held is not None and scope not in self._usable_scopes(m, now):', '        if False:'),
     ("an approval of a held compensation's exact scope does not run it", "greg/missions.py",
-     '        if held is not None and scope not in m.approved_scopes:', '        if held is not None:'),
+     '        if held is not None and scope not in self._usable_scopes(m, now):', '        if held is not None:'),
     # the review: only what the key's own approvals authorized
     ("the review attributes what ran after the approval was withdrawn or voided", "greg/revocation.py",
      '                ends = [x for x in stopped.get(rid, []) + [paid_run] if x in pos] + [revoked.event_id]',

@@ -18,7 +18,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 260 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 531 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 532 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
@@ -548,7 +548,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`evidence/organ-correlation-2026-12-15/mutants.log`](evidence/organ-correlation-2026-12-15/mutants.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-correlation-2026-12-15/fail-before-aa33db18.log`](evidence/organ-correlation-2026-12-15/fail-before-aa33db18.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-correlation-2026-12-15/README.md`](evidence/organ-correlation-2026-12-15/README.md) | 1 | 2026-12-15 | E.G5: both organs' own records reconcile with the Gate receipts |
-| [`evidence/greg-composition-lift/2026-12-15-v7`](evidence/greg-composition-lift/2026-12-15-v7/README.md) | 4 | 2026-12-15 | P6 v7: F9, GREG lays its own Canonical CI runs onto K runners (pre-registered, frozen, held-out: NO_LIFT) |
+| [`evidence/greg-composition-lift/2026-12-15-v7`](evidence/greg-composition-lift/2026-12-15-v7/README.md) | 5 | 2026-12-15 | P6 v7: F9, GREG lays its own Canonical CI runs onto K runners (pre-registered, frozen, held-out: NO_LIFT) |
 | [`evidence/canonical-owner-guard-2026-11-21/README.md`](evidence/canonical-owner-guard-2026-11-21/README.md) | 1 | 2026-11-21 | Registered-body guard, exact pins and history guard (MW-C, 2026-11-21) |
 | [`evidence/live-pr-placement/2026-11-13`](evidence/live-pr-placement/2026-11-13/README.md) | 5 | 2026-11-13 | Section 53 placement from live state, 2026-11-13: stacks through a merged parent |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json) | 1 | 2026-11-13 |  |

@@ -134,18 +134,24 @@ def test_boot_records_the_previous_processes_last_heartbeat(tmp_path):
     third.close()
 
 
-def test_the_running_loop_records_host_sleep_from_clock_divergence(tmp_path):
+def test_the_running_loop_records_host_sleep_from_clock_divergence(tmp_path, monkeypatch):
+    """The host sleeps 8h inside the loop's own wait, so how often anything else reads the clock changes nothing."""
     home, *_ = make_body(tmp_path)
     clock = Clock(T0)
-    calls = []
+    mono = [100.0]
 
-    def monotonic():                                          # the host sleeps 8h during the first wait
-        calls.append(len(calls))
-        if len(calls) == 1:
-            clock.advance(8 * 3600)
-        return 100.0 + len(calls)
+    class HostTime:
+        def __getattr__(self, name):
+            return getattr(time, name)
 
-    assert Body(home, clock=clock, monotonic=monotonic).run(tick_seconds=0.01, max_ticks=2) == 0
+        def sleep(self, seconds):
+            time.sleep(seconds)
+            if mono[0] == 100.0:
+                clock.advance(8 * 3600)
+                mono[0] += 1.0
+
+    monkeypatch.setattr("greg.body.time", HostTime())
+    assert Body(home, clock=clock, monotonic=lambda: mono[0]).run(tick_seconds=0.01, max_ticks=2) == 0
     with Body(home) as body:
         gaps = [e.payload for e in body.journal.replay("body.gap_observed")]
     assert [(g["cause"], g["wall_seconds"], g["monotonic_seconds"]) for g in gaps] == [("host_suspended", 28800.0, 1.0)]

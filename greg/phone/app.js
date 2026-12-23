@@ -164,6 +164,7 @@ function renderBriefing(b) {
     const card = el("article", null, "card"), detail = el("details");
     card.append(el("h3", `${o.verdict} · ${o.mission_id}`),
       el("p", `Decided ${o.at}, revised ${o.revisions} time(s). A recommendation, not revenue.`, "muted"));
+    card.append(el("p", `${o.disposition.replaceAll("_", " ")}: ${o.kept}`));
     detail.append(el("summary", "Figures"), ...Object.entries(o.decision).map(([k, v]) => el("p", `${k}: ${v}`)));
     card.append(detail, challengeForm(o.event_id));
     return card;

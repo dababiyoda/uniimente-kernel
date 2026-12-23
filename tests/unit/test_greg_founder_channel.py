@@ -166,3 +166,26 @@ def test_the_same_note_applied_twice_after_a_crash_is_one_note(channel):
         assert again == kept and len(founder_channel.notes(body.journal)) == 1
     finally:
         body.close()
+
+
+def test_every_opportunity_leaves_an_accountable_disposition():
+    from greg.founder_channel import DISPOSITIONS, disposition
+    from greg.pilot_underwriting import underwrite
+
+    def record(n, fee, cost, value=5000):
+        return {"kind": "pilot.record", "event_id": "r", "value_per_case_cents": value, "fee_cents": fee,
+                "delivery_cost_cents": cost, "cases": [{"case_id": f"c{i}", "exception": True} for i in range(n)]}
+
+    def solved(ids):
+        return {"kind": "incumbent.reconciliation", "event_id": "s", "resolved_case_ids": ids}
+
+    propose = underwrite([record(10, 30000, 12000), solved([])])
+    want = [(propose, "awaiting_founder"),
+            (underwrite([record(10, 30000, 12000)]), "stronger_research_question"),
+            (underwrite([record(10, 60000, 12000), solved([])]), "rejected_thesis"),       # a lower fee would work
+            (underwrite([record(2, 30000, 20000), solved([])]), "market_failure"),         # no fee works for both
+            (underwrite([record(2, 30000, 20000), solved(["c0", "c1"])]), "rejected_thesis")]
+    for decision, name in want:
+        got = disposition(decision)
+        assert got["disposition"] == name in DISPOSITIONS and got["kept"], (decision["verdict"], got)
+    assert disposition(propose, paid=True)["disposition"] == "validated_opportunity"       # only money validates

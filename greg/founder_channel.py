@@ -107,10 +107,53 @@ def evidence(journal: Journal, mission_id: str) -> dict | None:
             "rows_total": len(rows)}
 
 
+# Every opportunity GREG looked at leaves one of these behind. "Validated" needs verified money, never a verdict.
+DISPOSITIONS = ("validated_opportunity", "awaiting_founder", "rejected_thesis", "market_failure",
+                "stronger_research_question", "missing_capability", "transferable_mechanism", "reusable_procedure")
+
+
+def disposition(decision: dict, *, paid: bool = False) -> dict:
+    """What this opportunity became, and what is kept from it, from the decision alone."""
+    verdict, e = decision.get("verdict"), decision.get("economics") or {}
+    if paid:
+        return {"disposition": "validated_opportunity", "kept": "verified revenue on this mission"}
+    if verdict == "PROPOSE":
+        return {"disposition": "awaiting_founder", "kept": "a deal both sides gain from, on paper; no buyer has paid"}
+    if verdict in ("CONDITIONAL", "ABSTAIN", "needs_more_evidence"):
+        ask = e.get("confirm_next") or e.get("cases_without_a_value")
+        question = (f"which of {', '.join(ask[:5])}{' ...' if len(ask) > 5 else ''} "
+                    f"{'are real' if e.get('confirm_next') else 'are worth what'}?" if ask else decision.get("reason"))
+        return {"disposition": "stronger_research_question", "kept": question or "what evidence would decide it"}
+    if verdict == "WALK_AWAY" and "mutual_fee_range" in decision:
+        if decision["mutual_fee_range"]:
+            return {"disposition": "rejected_thesis", "kept": f"rejected at this fee; reopen when {decision.get('reopen_when')}"}
+        if e.get("eligible"):
+            return {"disposition": "market_failure", "kept": "the problem is real, but serving it costs more than it "
+                                                             "is worth here; a cheaper way to serve it would reopen it"}
+    return {"disposition": "rejected_thesis", "kept": decision.get("reason") or "the buyer's own process solves it"}
+
+
+def yielded(journal: Journal) -> dict:
+    """What the opportunities taught beyond their own verdicts: read from records, never asserted."""
+    from greg import sop
+    used: dict[str, set] = {}
+    for e in journal.replay("mission.action"):
+        p = e.payload
+        if p.get("capability") in OPPORTUNITY_CAPABILITIES and p.get("status") == "DONE":
+            used.setdefault(p["capability"], set()).add(p["mission_id"])
+    return {"transferable_mechanism": sorted(c for c, missions in used.items() if len(missions) > 1),
+            "reusable_procedure": sorted(sop.ratified(journal)),
+            "missing_capability": sorted({e.payload.get("function") for e in journal.replay("deficit.opened")
+                                          if e.payload.get("function")} -
+                                         {e.payload.get("function") for e in journal.replay("deficit.resolved")})}
+
+
 def opportunities(journal: Journal) -> list[dict]:
     """The latest delivered commercial decision per mission, read from its receipt. A verdict is a private
     recommendation, never cash: verified revenue is only in ``ventures``."""
+    from greg import venture_books
     latest: dict[str, dict] = {}
+    paid = {mid for row in venture_books.books(journal) if float(row["verified_revenue"]) > 0 for mid in row["cases"]}
     for e in journal.replay("mission.action"):
         p = e.payload
         if p.get("capability") not in OPPORTUNITY_CAPABILITIES or p.get("status") != "DONE" or not p.get("receipt"):
@@ -123,7 +166,8 @@ def opportunities(journal: Journal) -> list[dict]:
             "verdict": decision.get("verdict"), "supersedes": output.get("supersedes"),
             "decision": {k: v for k, v in {**decision, **(decision.get("economics") or {})}.items() if k != "path" and
                          (isinstance(v, (str, int, float, bool)) or v is None)},
-            "revisions": latest.get(p["mission_id"], {}).get("revisions", -1) + 1}
+            "revisions": latest.get(p["mission_id"], {}).get("revisions", -1) + 1,
+            **disposition(decision, paid=p["mission_id"] in paid)}
     return sorted(latest.values(), key=lambda row: row["at"], reverse=True)
 
 
@@ -145,7 +189,7 @@ def briefing(journal: Journal) -> dict:
     return {
         "notes": notes(journal),
         "budgets": budgets,
-        "opportunities": opportunities(journal),
+        "opportunities": opportunities(journal), "opportunities_yielded": yielded(journal),
         "ventures": venture_books.books(journal),
         "learning": {
             "critiques": challenged[-20:][::-1], "critiques_total": len(challenged),

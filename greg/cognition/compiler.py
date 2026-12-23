@@ -2586,46 +2586,71 @@ def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, m
 
 BOUNDED_RUNS = 8          # compile runs a bounded answer may spend, the bounds included
 ANSWER_STATES = ("ANSWERED", "WORLD_UNVERIFIED")
+# Outputs that measure an answer rather than state it. They move with a continuous input while the decision stands, so
+# a bounded answer reports their range and never counts them as a change of answer. A method not named here has every
+# output compared: an undeclared diagnostic makes a finding too cautious, never too sure.
+DIAGNOSTIC_OUTPUTS = {"cognition.queue_erlang": {"erlang_c", "occupancy", "p_wait_exceeds_target"}}
+
+
+def _whole_only(receipt, name) -> bool:
+    """True when the method's own validator refused the value of ``name`` for not being a whole number
+    (contracts' ``bounded_int``: "MODEL_INVALID: <name>: integer in [...] required")."""
+    return any(f"MODEL_INVALID: {name}: integer" in str(a) for a in receipt.get("abstentions") or [])
 
 
 def _bounded_answer(pid, body, name, low, high, registry, journal, model_config, receipt, budget) -> dict:
     """The answer across the declared range of the one input the request lacks (Mind directive item 1: "calculate
     a range ... or give a conditional recommendation and say what would overturn it").
 
-    The same compile path answers with the input set to values in [low, high]: every integer when the range holds
-    at most BOUNDED_RUNS of them; otherwise both bounds, then bisection of the intervals whose ends disagree,
-    the widest first (when the bounds agree, three evenly spaced interior points instead). Each run is optional
+    The same compile path answers with the input set to values in [low, high]: every whole number when the method
+    takes only whole numbers and the range holds at most BOUNDED_RUNS of them; otherwise both bounds, then bisection
+    of the intervals whose ends disagree, the widest first (when the bounds agree, three evenly spaced interior
+    points instead). Whether the input is a whole number is the method's to say, not the notation of the bounds: when
+    the range holds a whole number, one fraction in it is tried first, and only the method's own refusal of it for
+    not being whole makes the domain ``integer``. Nothing else is ever called exhaustive. Each run is optional
     cognition on the decision's one thinking budget. The finding is conditional: it names the answer on each side
     of every change point found, the value that would overturn it, and what was not computed. It answers nothing
     and creates no authority."""
     from .cortex import _cpu_delta, _cpu_seconds, reason
-    integer = isinstance(low, int) and isinstance(high, int)
-    exhaustive = integer and high - low + 1 <= BOUNDED_RUNS
     inner = {k: v for k, v in body.items() if k != "bounds"}
-    points, not_run = {}, None
+    points, not_run, whole_only = {}, None, False
 
-    def at(value):
-        nonlocal not_run
+    def at(value, step="bound"):
+        nonlocal not_run, whole_only
         if value in points or not_run is not None:
             return
-        limit = budget.allot(f"bound:{name}={value}", required=False)
+        limit = budget.allot(f"{step}:{name}={value}", required=False)
         if limit is None:
             not_run = budget.stops()[-1]["reason"]
             return
         cpu_started = _cpu_seconds()
-        out = reason({"problem_id": f"{pid}/bound/{len(points)}"[:96],
+        out = reason({"problem_id": f"{pid}/{step}/{len(points)}"[:96],
                       "compile": {**inner, "data": {**body["data"], name: value},
                                   "geometry": {**body.get("geometry", {}), "latency_budget": limit}}},
                      registry=registry, journal=journal, model_config=model_config, **budget.inner)
-        budget.done(f"bound:{name}={value}", cpu_seconds=_cpu_delta(cpu_started))
+        budget.done(f"{step}:{name}={value}", cpu_seconds=_cpu_delta(cpu_started))
         receipt["intermediate_receipts"].append(out["receipt_id"])
+        if step == "domain" and _whole_only(out, name):
+            whole_only = True                                    # not a value the input can take: no point
+            return
         answered = out["state"] in ANSWER_STATES
         points[value] = {"value": value, "state": out["state"], "method": out["method_or_composition_selected"],
                          "result": out["result"] if answered else None, "receipt_id": out["receipt_id"]}
 
     def key(value):
         p = points[value]
-        return canonical({"state": p["state"], "result": p["result"]})
+        aside = DIAGNOSTIC_OUTPUTS.get(p["method"], ())
+        result = {k: v for k, v in p["result"].items() if k not in aside} if aside and p["result"] else p["result"]
+        return canonical({"state": p["state"], "result": result})
+
+    first, last = math.ceil(low), math.floor(high)                # the whole numbers the range holds
+    if first <= last:
+        at(next((b for b in (low, high) if b != int(b)), first + 0.5), step="domain")
+    integer = whole_only
+    asked = [low, high]
+    if integer:
+        low, high = first, last
+    exhaustive = integer and high - low + 1 <= BOUNDED_RUNS
 
     if exhaustive:
         for value in range(low, high + 1):
@@ -2633,7 +2658,7 @@ def _bounded_answer(pid, body, name, low, high, registry, journal, model_config,
     else:
         at(low)
         at(high)
-        if len(points) == 2 and key(low) == key(high):
+        if low in points and high in points and key(low) == key(high):
             for i in range(1, 4):
                 at(low + (high - low) * i // 4 if integer else low + (high - low) * i / 4)
         while len(points) < BOUNDED_RUNS and not_run is None:
@@ -2647,20 +2672,34 @@ def _bounded_answer(pid, body, name, low, high, registry, journal, model_config,
     changes = [{"between": [a, b], "exact": integer and b - a == 1, "below": points[a]["result"],
                 "below_state": points[a]["state"], "above": points[b]["result"], "above_state": points[b]["state"]}
                for a, b in zip(done, done[1:]) if key(a) != key(b)]
+    moved = {}
+    for p in points.values():
+        for output in DIAGNOSTIC_OUTPUTS.get(p["method"], ()) if p["result"] else ():
+            moved.setdefault(output, []).append(p["result"][output])
+    moved = {k: [min(v), max(v)] for k, v in sorted(moved.items())}
     covered = (f"every integer {name} in [{low}, {high}] was computed" if exhaustive and not not_run else
                f"computed at {name} = {done} only; no other value was computed")
-    finding = {"unknown": name, "range": [low, high], "evaluated": [points[v] for v in done],
+    finding = {"unknown": name, "range": asked, "domain": "integer" if integer else "continuous",
+               "evaluated": [points[v] for v in done],
                "exhaustive": exhaustive and not_run is None, "change_points": changes, "coverage": covered,
-               "not_run": not_run, "authority": "none: a conditional finding, never an answer the Gate acts on"}
+               "not_run": not_run, **({"diagnostics": moved} if moved else {}),
+               "authority": "none: a conditional finding, never an answer the Gate acts on"}
     if not done:
         finding.update(decisive_fact=name, conditional_recommendation=None,
                        would_overturn=f"nothing was computed ({not_run}); ask for {name}")
+    elif not any(points[v]["state"] in ANSWER_STATES for v in done):
+        states = sorted({points[v]["state"] for v in done})
+        finding.update(decisive_fact=name,
+                       conditional_recommendation=f"no value computed gives an answer ({', '.join(states)}); {covered}",
+                       would_overturn=f"a {name} the method answers for: ask for {name}")
     elif not changes:
         same = points[done[0]]
+        varies = "; ".join(f"{k} varies from {a} to {b}" for k, (a, b) in moved.items() if a != b)
         finding.update(
             decisive_fact=None,
             conditional_recommendation=(f"if {name} lies in [{low}, {high}], the answer is the same: "
-                                        f"{_shown(same['state'], same['result'])}; {covered}"),
+                                        f"{_shown(same['state'], json.loads(key(done[0]))['result'])}"
+                                        + (f" ({varies})" if varies else "") + f"; {covered}"),
             would_overturn=f"{name} outside [{low}, {high}]" + ("" if finding["exhaustive"] else
                                                                 ", or a value that was not computed"))
     else:

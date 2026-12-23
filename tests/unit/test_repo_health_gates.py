@@ -105,13 +105,14 @@ RUNS = _workflow()
 def test_live_anchor_passes(tmp_path):
     root = _mini(tmp_path, "if ok:\n    pass\n", GATE, RUNS)
     row = review.gate_liveness(root)["check_demo_mutants.py"]
-    assert row == {"anchors_checked": 1, "stale": [], "multi_site": [], "mutants": 1, "wired": True}
+    assert row == {"anchors_checked": 1, "stale": [], "multi_site": [], "mutants": 1, "wired": True,
+                   "runs_what_it_wrote": True}
 
 
 def test_moved_code_makes_the_anchor_stale(tmp_path):
     root = _mini(tmp_path, "if is_ok():\n    pass\n", GATE, RUNS)
     assert review.gate_liveness(root)["check_demo_mutants.py"]["stale"] == [
-        {"target": "pkg/mod.py", "anchor": "if ok:"}]
+        {"target": "pkg/mod.py", "anchor": "if ok:", "sites": 0}]
 
 
 def test_anchor_at_two_sites_is_advisory_not_stale(tmp_path):
@@ -119,6 +120,23 @@ def test_anchor_at_two_sites_is_advisory_not_stale(tmp_path):
     row = review.gate_liveness(root)["check_demo_mutants.py"]
     assert row["stale"] == [] and row["multi_site"][0]["sites"] == 2
 
+
+@pytest.mark.parametrize("rule", ["from mutation_harness import run\n", "def f(s, old):\n    return s.count(old) != 1\n",
+                                  "def f(s, old):\n    assert s.count(old) == 1\n"])
+def test_an_anchor_at_two_sites_is_stale_where_the_gate_wants_one(tmp_path, rule):
+    """The gate fails on it, but only after a long run. On 321f3aac this check passed while the cortex gate was red:
+    its anchor had come to match two places in greg/genesis.py."""
+    root = _mini(tmp_path, "if ok:\n    a()\nif ok:\n    b()\n", rule + GATE, RUNS)
+    row = review.gate_liveness(root)["check_demo_mutants.py"]
+    assert [x["sites"] for x in row["stale"]] == [2] and row["multi_site"] == []
+
+
+@pytest.mark.parametrize("op", ["copy_def", "copy_body", "append_body", "copy_class", "append_class", "seal"])
+def test_the_name_an_operation_copies_is_not_an_anchor(tmp_path, op):
+    """The canonical-owner guard gate copies definitions by name; 15 of its names read as anchors matching many places."""
+    gate = f'MUTANTS = [("copied", [("{op}", "pkg/mod.py", "form", "pkg/other.py")], "t")]\n'
+    root = _mini(tmp_path, "def form():\n    return form\n", gate, RUNS)
+    assert review.gate_liveness(root)["check_demo_mutants.py"]["anchors_checked"] == 0
 
 def test_a_gate_no_workflow_runs_is_unwired(tmp_path):
     root = _mini(tmp_path, "if ok:\n", GATE, "")
@@ -151,6 +169,24 @@ def test_every_gate_lists_a_mutant():
     assert not empty, empty
 
 
+def test_every_gate_runs_the_mutant_it_wrote():
+    stale = sorted(g for g, r in review.gate_liveness(ROOT).items() if not r["runs_what_it_wrote"])
+    assert not stale, f"{stale}: set PYTHONDONTWRITEBYTECODE or use mutation_harness; see _runs_what_it_wrote"
+
+
+WRITES = 'shutil.copytree(a, b, ignore=shutil.ignore_patterns(".git", "__pycache__"))\npath.write_text(mutant)\n'
+
+
+@pytest.mark.parametrize("gate, safe", [
+    (WRITES, False), ("# PYTHONDONTWRITEBYTECODE\n" + WRITES, False),
+    ('os.environ["PYTHONDONTWRITEBYTECODE"] = "1"\n' + WRITES, True), (WRITES + 'run([python, "-B", "-m", "pytest"])\n', True),
+    (WRITES + 'for c in repo.rglob("__pycache__"):\n    shutil.rmtree(c)\n', True),
+    ("from mutation_harness import run\n" + WRITES, True), ("print(1)\n", True), ("def (\n", False)])
+def test_a_gate_that_can_run_the_mutant_before_is_found(tmp_path, gate, safe):
+    root = _mini(tmp_path, "x = 1\n", gate, RUNS)
+    assert review.gate_liveness(root)["check_demo_mutants.py"]["runs_what_it_wrote"] is safe
+
+
 @pytest.mark.parametrize("gate, listed", [
     ("MUTANTS = []\n", 0), ("print('0/0 caught')\n", 0), ("MUTANTS = {'a': 1, 'b': 2}\n", 2),
     ("MUTANTS = [('a',)]\nMUTANTS += [('b',), ('c',)]\n", 3), ("run([('a',), ('b',)], 't', 'p')\n", 2)])
@@ -176,6 +212,15 @@ def test_a_list_of_test_paths_is_not_read_as_an_anchor(tmp_path):
     gate = 'TESTS = ["pkg/mod.py", "tests/unit/test_other.py"]\n'
     root = _mini(tmp_path, "x = 1\n", gate, RUNS)
     assert review.gate_liveness(root)["check_demo_mutants.py"]["anchors_checked"] == 0
+
+
+@pytest.mark.parametrize("second", ["-k", "--maxfail", "greg/phone/core.js"])
+def test_an_option_or_another_file_after_a_path_is_not_an_anchor(tmp_path, second):
+    (tmp_path / "greg").mkdir()
+    (tmp_path / "greg" / "a.py").write_text("x = 1\n")
+    gate = tmp_path / "check_a_mutants.py"
+    gate.write_text(f'COMMAND = ["python", "greg/a.py", {second!r}, "not slow"]\n')
+    assert review._gate_anchors(gate, tmp_path) == []
 
 
 def test_text_a_mutant_appends_or_creates_is_not_read_as_an_anchor(tmp_path):

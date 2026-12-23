@@ -1254,6 +1254,17 @@
   },
   {
    "module": "greg/workers.py",
+   "qualname": "_killed_with_body",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "supervised-worker:greg.workers.supervised_run"
+   ],
+   "justification": "a fixed /bin/sh script on PATH=/usr/bin:/bin, only where the OS has no parent-death signal: it reads the worker's process group from the Body's pipe and kills that group if the Body dies first; supervised_run waits for its end",
+   "pin": "ca3b0ded01184abfbd5fadf456ac703a3d9332d3ba9671eb3ed47a6394df1a7d"
+  },
+  {
+   "module": "greg/workers.py",
    "qualname": "supervised_run",
    "callee": "subprocess.Popen",
    "count": 1,

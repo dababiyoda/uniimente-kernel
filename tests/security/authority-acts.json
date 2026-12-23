@@ -345,12 +345,36 @@
    "why": "The one check a founder command passes"
   },
   {
+   "module": "greg/cli.py",
+   "function": "_grant",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "not_authority",
+   "why": "Builds the text of a grant for the founder to sign; it counts only once their signature verifies"
+  },
+  {
+   "module": "greg/cli.py",
+   "function": "_grant_suggest",
+   "act": "defines:grant",
+   "count": 1,
+   "role": "not_authority",
+   "why": "A read-only preview of what a grant could name; it records nothing"
+  },
+  {
    "module": "greg/founder.py",
    "function": "FounderVerifier",
    "act": "defines:FounderVerifier",
    "count": 1,
    "role": "canonical",
    "why": "The definition"
+  },
+  {
+   "module": "greg/organs.py",
+   "function": "seam_executor.execute",
+   "act": "builds:CommitWitness",
+   "count": 1,
+   "role": "canonical_part",
+   "why": "Rebuilds the Gate's retained witness from the ledger to verify its signature; it issues none"
   },
   {
    "module": "greg/remote.py",

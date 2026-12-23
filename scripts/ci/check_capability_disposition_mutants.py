@@ -28,7 +28,7 @@ MUTANTS = [
     (DISPOSITION, "a fault in service does not stop a RETAIN",
      'if k < n or row["in_service_quarantines"]:', 'if k < n:'),
     (DISPOSITION, "certificate-only answers count once the world judges the capability",
-     'counted, tier = (judged, "world") if judged else', 'counted, tier = (settled, "world") if judged else'),
+     '            counted, tier = final, "world" if', '            counted, tier = settled, "world" if'),
     (DISPOSITION, "a request id is reused when the evidence returns",
      '{"capability_id": cid, "ordinal": ordinal, "digest": digest}', '{"capability_id": cid, "digest": digest}'),
     (DISPOSITION, "an orphaned or superseded open ask is not withdrawn",

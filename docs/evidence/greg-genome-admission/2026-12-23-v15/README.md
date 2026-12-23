@@ -19,7 +19,7 @@ the founder's decision.
 | Freeze | `886af7ae`, pushed to GitHub before any held-out instance was generated |
 | Run | once, 15:01:10-15:02:04 UTC, clean detached worktree at the freeze commit, one core, load 0.88 at the start |
 | Seeds | rule 3100-3129; diagnostics 3200-3299; router 3300-3539 |
-| Deviations | none |
+| Deviations | none from the protocol. Found afterwards: seeds 3000-3999 had been declared by earlier P8 pilots for three other families. These four families had never drawn a problem from them, as the exposure ledger shows, so the problems were unseen |
 
 ## Rule run (`results.json`)
 

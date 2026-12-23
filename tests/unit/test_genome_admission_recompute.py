@@ -37,7 +37,8 @@ def test_every_frozen_genome_admission_status_recomputes_from_its_retained_rows(
         assert set(report["genomes"]) == set(recorded)
         for family, got in report["genomes"].items():
             assert got["status"] == recorded[family]["status"]
-            assert got["inputs_source"] == "library_today"     # frozen runs predate recorded inputs
+            # runs before v15 predate recorded decision inputs; a run that recorded them is decided on its own
+            assert got["inputs_source"] == ("recorded" if "decision_inputs" in recorded[family] else "library_today")
             checked += 1
     assert checked >= 109
 

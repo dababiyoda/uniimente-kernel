@@ -2137,8 +2137,8 @@
    "path": "greg/cognition/genomes/contract.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158)"
+   "disposition": "extended",
+   "note": "present in one lineage only (pr158). Extended 2026-12-23 (#437): Executable.competitor_family names the library genome a held-out run was measured against."
   },
   {
    "path": "greg/cognition/genomes/control_b.py",

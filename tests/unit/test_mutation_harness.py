@@ -407,3 +407,10 @@ def test_a_worker_count_is_used_only_as_a_whole_number_from_one_to_the_cpus(monk
     assert mutation_harness.default_workers() == 3 and capsys.readouterr().err == ""
     monkeypatch.delenv("MUTATION_WORKERS")
     assert mutation_harness.default_workers() == 3 and capsys.readouterr().err == ""
+
+
+def test_a_gate_that_lists_no_mutant_fails(tmp_path, capsys):
+    """Until 2026-12-23 an empty list printed "0/0 caught" and exited 0."""
+    root = _tree(tmp_path, "def ok(n):\n    return n < 10\n", "from guard import ok\n\ndef test_a():\n    assert ok(1)\n")
+    assert mutation_harness.run([], TESTS, "h-", root=root, purge_dirs=("tests",)) == 1
+    assert "NO_MUTANTS" in capsys.readouterr().out

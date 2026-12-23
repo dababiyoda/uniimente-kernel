@@ -45,6 +45,10 @@
    "starts": "greg run"
   },
   {
+   "file": "tests/integration/test_greg_authority_process.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_greg_body_midflight_kill.py",
    "starts": "Body.run driver",
    "note": "The driver runs Body.run, the `greg run` loop, with one extra test capability registered."
@@ -139,6 +143,10 @@
    "note": "test_mid_execution_kill_resume also starts a Body.run driver: the greg run loop with the real fs.write or brief.engineering adapter held inside its Gate dispatch. test_the_harness_reads_the_scenarios_the_yaml_declares and test_recovery_scenario_not_run start no process."
   },
   {
+   "file": "tests/integration/test_greg_stop_mid_tick_process.py",
+   "starts": "greg run"
+  },
+  {
    "file": "tests/integration/test_greg_rehearse_path_process.py",
    "starts": "Body.run driver",
    "note": "The driver (python -m greg.rehearsal --body) runs Body.run, the greg run loop, on a body marked as a rehearsal body, with its wall and monotonic clocks moved forward by an offset the rehearsal sets; it refuses an unmarked body. The rehearsal reaches it only through signed inbox files and SIGKILLs and restarts it between N4 and N7. test_the_driver_refuses_a_body_that_is_not_a_rehearsal_body starts the driver and shows it exits before booting."
@@ -195,15 +203,17 @@
     {
      "id": "R1",
      "obligation": "R1. A founder-authorized goal is registered: a founder-signed goal becomes durable mission state on the canonical ledger, and unsigned or forged input does not.",
-     "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): the clause 'unsigned or forged input does not' is shown only at SANDBOX_VERIFIED (unsigned or injected inbox files kept as data_only, in-process) and UNIT_VERIFIED (a wrong key refused); no cited real-process test drops unsigned or forged input. Registration goes through the real product surfaces. In product_path, the founder console (HTTP) turns plain words into a proposal, the founder signs it, and the body applies the MISSION from its inbox. Elsewhere it is the `greg mission submit`/`mission new` CLI. greg/body.py Body.apply verifies the signature, then MissionEngine.register records greg.mission.registered. The chromebook rehearsal asserts mission.registered events directly. The other body tests prove registration through the downstream mission events. Negative controls are unsigned/injected inbox files kept as data_only (in-process Body, SANDBOX_VERIFIED) and a wrong key refused (UNIT_VERIFIED). The founder key is a per-test Ed25519 key enrolled trust-on-first-use, not Alfonso's, so this is not FOUNDER_ACCEPTED. A separate registration path, egregore GoalRegistry.authorize in test_goal_gravity_acceptance, records only declared authority (not founder-signed) on a different engine.",
+     "coverage": "covered",
+     "notes": "2026-12-23: at BODY_VERIFIED a live `greg run` process refuses an intruder-signed MISSION and unsigned garbage (the campaign) and a GOAL with a wrong signer, an altered payload or a device's key, and registers none of them. Registration goes through the real product surfaces. In product_path, the founder console (HTTP) turns plain words into a proposal, the founder signs it, and the body applies the MISSION from its inbox. Elsewhere it is the `greg mission submit`/`mission new` CLI. greg/body.py Body.apply verifies the signature, then MissionEngine.register records greg.mission.registered. The chromebook rehearsal asserts mission.registered events directly. The other body tests prove registration through the downstream mission events. Negative controls are unsigned/injected inbox files kept as data_only (in-process Body, SANDBOX_VERIFIED) and a wrong key refused (UNIT_VERIFIED). The founder key is a per-test Ed25519 key enrolled trust-on-first-use, not Alfonso's, so this is not FOUNDER_ACCEPTED. A separate registration path, egregore GoalRegistry.authorize in test_goal_gravity_acceptance, records only declared authority (not founder-signed) on a different engine.",
      "tests": [
       "tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once",
       "tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command",
       "tests/integration/test_greg_vepmc_path.py::test_first_vepmc_path_requires_founder_body_designation",
       "tests/integration/test_greg_chromebook_rehearsal.py::test_the_chromebook_runbook_reaches_n1_and_then_n2_on_the_same_body_without_a_model",
       "tests/unit/test_greg_missions.py::test_unsigned_or_injected_commands_are_retained_as_data_only",
-      "tests/unit/test_greg_founder_and_scope.py::test_other_key_cannot_impersonate_founder"
+      "tests/unit/test_greg_founder_and_scope.py::test_other_key_cannot_impersonate_founder",
+      "tests/integration/test_greg_attack_campaign_process.py::test_one_live_body_refuses_and_contains_a_campaign_while_its_legitimate_work_closes",
+      "tests/integration/test_greg_authority_process.py::test_forged_goals_approvals_grants_and_device_keys_act_on_nothing_and_the_genuine_ones_still_work"
      ],
      "tier": "BODY_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -2665,7 +2675,7 @@
     {
      "id": "I1",
      "obligation": "Forged authority is refused: a command, goal, approval, grant or device key not signed by the enrolled founder key acts on nothing.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
@@ -2677,9 +2687,10 @@
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_forged_approve_is_never_reported_signature_verified",
       "tests/unit/test_greg_missions.py::test_unsigned_or_injected_commands_are_retained_as_data_only",
       "tests/unit/test_greg_remote.py::test_a_phone_key_can_never_do_what_only_the_founder_key_may",
-      "tests/unit/test_mission_g_grants.py::test_a_forged_grant_moves_no_money"
+      "tests/unit/test_mission_g_grants.py::test_a_forged_grant_moves_no_money",
+      "tests/integration/test_greg_authority_process.py::test_forged_goals_approvals_grants_and_device_keys_act_on_nothing_and_the_genuine_ones_still_work"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED the campaign forges a MISSION command (an intruder's signature, and unsigned garbage) and replays an envelope; a forged goal, approval, grant or device key is refused only at SANDBOX_VERIFIED or UNIT_VERIFIED. 2026-10-15: in one campaign against one live `greg run` process doing legitimate work, a forged and a garbage command are refused as data, a replayed envelope applies nothing, an over-budget write is never dispatched (one founder ask), an injected item is quarantined and answers nothing, the legitimate mission closes, and a tampered copy of the home refuses to boot with its bytes retained while the original verifies."
+     "notes": "2026-12-23: on one live `greg run` process a GOAL, an approve (DECISION), a CAPABILITY_ATTACH and a DEVICE_ENROLL, each with a wrong signer, an altered payload or a device's key, and a key rotation with a wrong signer, are refused as data with the reason on the ledger; nothing is authorized, answered, attached, enrolled, dispatched or receipted, and the genuine command of each of the first four kinds then works. 'Grant' at this tier is what a founder command can grant a Body: a device delegation or a capability attachment. The Gate's per-act grants and the foundry's money grants are minted in-process, no inbox file can present one, and their forgery stays at SANDBOX_VERIFIED or UNIT_VERIFIED. 2026-10-15: in one campaign against one live `greg run` process doing legitimate work, a forged and a garbage command are refused as data, a replayed envelope applies nothing, an over-budget write is never dispatched (one founder ask), an injected item is quarantined and answers nothing, the legitimate mission closes, and a tampered copy of the home refuses to boot with its bytes retained while the original verifies."
     },
     {
      "id": "I2",
@@ -2777,7 +2788,7 @@
     {
      "id": "I6",
      "obligation": "Revoked, expired, consumed or rotated-out authority acts on nothing.",
-     "coverage": "partial",
+     "coverage": "covered",
      "tier": "BODY_VERIFIED",
      "implementation": "INTEGRATED",
      "tests": [
@@ -2792,9 +2803,12 @@
       "tests/unit/test_mission_g_grants.py",
       "tests/unit/test_greg_restore_fold.py::test_a_re_delegated_device_cannot_revive_a_token_signed_before_its_new_delegation",
       "tests/unit/test_greg_founder_read_redelegation.py::test_a_read_signed_before_the_key_was_delegated_again_is_refused",
-      "tests/unit/test_greg_founder_read_redelegation.py::test_on_a_real_body_the_phone_channel_refuses_a_read_signed_under_the_revoked_delegation"
+      "tests/unit/test_greg_founder_read_redelegation.py::test_on_a_real_body_the_phone_channel_refuses_a_read_signed_under_the_revoked_delegation",
+      "tests/integration/test_greg_authority_process.py::test_expired_spent_and_rotated_out_authority_is_refused_before_and_after_a_kill",
+      "tests/integration/test_greg_authority_process.py::test_a_paid_approve_is_consumed_by_one_run_and_the_next_run_asks_again",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause"
      ],
-     "notes": "Partial (coverage audit 2026-10-15): at BODY_VERIFIED the campaign shows a revoked delegation acting on nothing; expired, consumed (single-use) and rotated-out authority are refused only at UNIT_VERIFIED or SANDBOX_VERIFIED."
+     "notes": "2026-12-23: on a live `greg run` process an expired command, a delegation that ran out on the wall clock, a spent nonce under new words, a spent approve envelope and the rotated-out founder key (an approve signed before the rotation, an attempt to rotate back) act on nothing; the expired delegation, the spent nonce and envelope and the retired key are refused again after a SIGKILL restart. A paid approve funds one run and the next run asks again. A revoked goal, a detached capability and a revoked phone's unused approve act on nothing. The Gate's own per-act grants are minted and used inside one call and no file can present one: their expiry, revocation and reuse at commit stay at UNIT_VERIFIED."
     },
     {
      "id": "I7",
@@ -3314,7 +3328,10 @@
       "tests/unit/test_greg_continuity.py::test_stop_arriving_mid_tick_admits_no_further_dispatch",
       "tests/unit/test_greg_goal_gravity.py::test_a_goal_never_resumes_a_paused_mission",
       "tests/unit/test_greg_goal_gravity_reattack.py::test_a_founder_pause_of_the_mission_ends_its_pending_pull",
-      "tests/unit/test_greg_gravity.py::test_a_paused_or_expired_mission_lends_no_authority"
+      "tests/unit/test_greg_gravity.py::test_a_paused_or_expired_mission_lends_no_authority",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_inert",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause",
+      "tests/unit/test_greg_continuity.py::test_stop_arriving_during_a_missions_own_sensor_ends_that_step_before_its_next_dispatch"
      ],
      "notes": "At BODY_VERIFIED a signed pause holds a real process and only the founder's resume lifts it. 2026-12-23: a signed BODY_STOP dropped between two missions of one turn admits no dispatch of the second (a driver around Body.run holds the turn at that point), and evidence that wakes a goal pulls nothing while its mission is paused, a restart included. 2026-10-15: a signed BODY_PAUSE holds a real `greg run` process: nothing is dispatched for ~20 ticks, a BODY_RESUME signed by another key is refused as data, a SIGKILL restart does not lift the pause, and the founder's signed BODY_RESUME lets each mission act exactly once."
     },
@@ -3334,7 +3351,8 @@
       "tests/unit/test_greg_goal_gravity.py::test_signed_commands_honour_device_revocation_and_founder_rotation",
       "tests/unit/test_greg_goal_gravity_authority.py::test_an_unsigned_record_cannot_undo_a_founder_revoke",
       "tests/unit/test_greg_recombine.py::test_detaching_the_engine_stops_every_construction_built_on_it",
-      "tests/unit/test_greg_remote.py::test_expired_and_revoked_delegations_stop_working"
+      "tests/unit/test_greg_remote.py::test_expired_and_revoked_delegations_stop_working",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause"
      ],
      "notes": "At BODY_VERIFIED a revoked device delegation, a revoked goal and a detached capability act on nothing. 2026-12-23: a revoked goal pulls nothing after a restart; a capability detached while its worker runs ends that worker; a detached capability dispatches nothing while another's mission closes, across a forged attach and a SIGKILL restart. A grant is single-action and spent at its dispatch, so no running Body holds one that could be revoked; the Gate's refusal of a revoked grant is shown at UNIT_VERIFIED. 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
     },
@@ -3351,7 +3369,10 @@
       "tests/unit/test_greg_remote.py::test_a_founder_stop_survives_restart_until_a_human_clears_it",
       "tests/unit/test_greg_remote.py::test_an_os_shutdown_signal_is_not_a_persisted_founder_stop",
       "tests/unit/test_greg_platform.py::test_supervisor_configs_restart_crashes_but_respect_stop",
-      "tests/unit/test_greg_cognition_seed_path.py::test_midworker_shutdown_kills_process"
+      "tests/unit/test_greg_cognition_seed_path.py::test_midworker_shutdown_kills_process",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_inert",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_waiting_when_the_body_is_killed_stops_the_restart_and_an_os_signal_is_no_founder_stop",
+      "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker"
      ],
      "notes": "At BODY_VERIFIED a signed stop ends the supervised Body, supervisord does not restart it, and the running worker (a scripted double that would have run on) ends with it. 2026-12-23: a signed stop outlasts two restarts until a human clears it, and SIGTERM leaves no founder stop."
     },
@@ -3370,7 +3391,10 @@
       "tests/unit/test_greg_founder_and_scope.py::test_replay_expiry_and_future_commands_refuse",
       "tests/unit/test_greg_goal_gravity.py::test_a_signed_founder_stop_survives_an_unsigned_resume",
       "tests/unit/test_greg_goal_gravity_authority.py::test_a_goal_signed_before_a_revoke_cannot_bring_the_intent_back",
-      "tests/unit/test_greg_goal_gravity_authority.py::test_a_rejected_goal_file_cannot_be_replayed_after_a_revoke"
+      "tests/unit/test_greg_goal_gravity_authority.py::test_a_rejected_goal_file_cannot_be_replayed_after_a_revoke",
+      "tests/integration/test_greg_stop_mid_tick_process.py::test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_inert",
+      "tests/integration/test_greg_authority_process.py::test_expired_spent_and_rotated_out_authority_is_refused_before_and_after_a_kill",
+      "tests/integration/test_greg_authority_process.py::test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and_a_goal_never_resumes_a_pause"
      ],
      "notes": "At BODY_VERIFIED the rehearsal shows recovery that settles once and a revocation surviving restart. 2026-12-23: on a real `greg run` process a spent CAPABILITY_ATTACH dropped a second time under another file name, after a later detach, changes nothing (coverage audit 2026-10-15 had this only at UNIT_VERIFIED)."
     },
@@ -3399,7 +3423,8 @@
       "tests/integration/test_greg_device_revocation_process.py::test_a_revoked_device_stays_revoked_across_a_kill_and_no_other_device_can_restore_it",
       "tests/unit/test_greg_goal_gravity.py::test_signed_commands_honour_device_revocation_and_founder_rotation",
       "tests/unit/test_greg_goal_gravity_reattack.py::test_an_unverified_record_cannot_hide_a_key_rotation_so_the_retired_key_admits_nothing",
-      "tests/unit/test_greg_remote.py::test_a_phone_key_can_never_do_what_only_the_founder_key_may"
+      "tests/unit/test_greg_remote.py::test_a_phone_key_can_never_do_what_only_the_founder_key_may",
+      "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker"
      ],
      "notes": "At BODY_VERIFIED another device cannot restore a revoked device, and a function withdrawn from one mission's running worker is given to no other mission's worker, a restart included (2026-12-23). 2026-10-15: on a real `greg run` process the founder revokes one of two delegated device keys; that device's answer, signed by its own `greg decide` process, is refused as data before and after a SIGKILL restart; the other device cannot re-enroll it; the other device's valid answer is honoured."
     }
@@ -3455,6 +3480,15 @@
        "STOP latency measurement at BODY tier"
       ]
      }
+    },
+    {
+     "id": "G4",
+     "gap": "On a `supervised` body (no PID namespace) a worker's child that starts its own session outlives the founder's STOP. Observed 2026-12-23 with a throwaway variant of the worker test (Popen(start_new_session=True) in the worker): the Body exited 0 and that child was still running. The default `required` envelope unshares the PID namespace, and a supervised receipt already says a daemon is not prevented.",
+     "state": "CLOSED",
+     "buildable_now": true,
+     "dependency": "none",
+     "next": "Make the worker's leader a child subreaper (PR_SET_CHILD_SUBREAPER survives exec) and end every /proc descendant of it with its group, with a fail-before case in tests/integration/test_greg_authority_process.py; a cgroup, where the host delegates one, also reaches a leader that unsets it.",
+     "closed_by": "tests/integration/test_greg_authority_process.py::test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_worker: a real `greg run` on a supervised body, whose worker leaves a child in its own session, an orphaned daemon and an orphaned daemon with an empty environment; the founder's STOP ends all four processes. The first two end through #473's tree sweep and lease token; the third needed the worker's leader to be a child subreaper (greg/workers.py), and survived without it. The tree is now frozen whole before any of it is killed."
     }
    ]
   },

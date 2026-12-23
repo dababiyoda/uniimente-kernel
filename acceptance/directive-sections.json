@@ -774,11 +774,7 @@
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I1 is partial: a forged goal, approval, grant or device key is refused only at SANDBOX or UNIT tier, not in a real Body process"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S4.A2",
@@ -794,11 +790,7 @@
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I6 is partial: expired, consumed and rotated-out authority are refused only at UNIT or SANDBOX tier; A1+ autonomy issuance still names its authorizer by caller string (I.G5)"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S4.A3",
@@ -829,11 +821,7 @@
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "K.K1-K.K4 and K.K6 are partial: stop mid-tick, stop surviving restart and a spent-command replay are shown below BODY tier"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S4.A5",
@@ -2514,7 +2502,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-RECOVERY rests on H.3 (SANDBOX only, H.G7) and K.K1 is partial: stop mid-tick admitting no dispatch is not shown in a real process"
+      "reason": "BODY-RECOVERY rests on H.3 (SANDBOX only, H.G7); K.K1, stop mid-step included, is covered in a real Body process"
      }
     },
     {

@@ -188,6 +188,13 @@ class CapabilityManifest:
         return asked_now() if asked_now is not None else (True, "available")
 
 
+# The interpreter as built-in manifests record it. sys.executable keeps a ".." when Python is started through a
+# relative path (``../venv/bin/python``), and the separate-process appraiser, started by that path, sees it
+# normalized; a manifest naming it raw then digests differently in the two processes, and an approved delivery
+# was REFUTED for "lacking its Gate receipt". Normalized, an already-normalized path is unchanged.
+INTERPRETER = os.path.abspath(sys.executable)
+
+
 # -- secret broker ------------------------------------------------------------------
 
 class SecretBroker:
@@ -278,6 +285,7 @@ class InvocationContext:
     mission_id: str = ""
     authority_ref: str = ""
     grant_id: str = ""
+    grant_expires_at: str = ""            # the single-action grant's expiry: the end of a worker's lease
     policy_version: str = ""
     stop_check: object | None = None
     capability_registry: object | None = None  # read-only view for consequence-inert solver eligibility
@@ -1111,6 +1119,9 @@ STRENGTHENS = {
     "organs.exchange": ("routing", "proof", "eligibility", "settlement"),
     "organs.exchange_status": ("proof",),
     "business.reconcile": ("proof", "settlement"),
+    "market.settle": ("settlement", "proof"),
+    "market.settlement": ("proof", "settlement"),
+    "market.view": ("proof", "routing", "eligibility"),
     "worker.commission": ("capability_formation", "routing", "settlement", "compounding"),
     "worker.appraise": ("proof", "eligibility", "reliability"),
     "worker.team": ("capability_formation", "routing", "settlement", "compounding"),
@@ -1299,7 +1310,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                  "source_root": "path", "cognition": "dict?"},
                                 {"path": "str", "sha256": "str", "verdict": "str", "railscout_status": "str",
                                  "engine_verdict": "str", "inputs": "dict", "inputs_digest": "str"},
-                                filesystem="deliver-write", binaries=(sys.executable,),
+                                filesystem="deliver-write", binaries=(INTERPRETER,),
                                 data_classes=("project_sources",),
                                 provenance={"source": "uniimente-kernel/greg/ventures.py",
                                             "mechanism_from": "RailScout railscout/appraise.py; WMI "
@@ -1322,6 +1333,45 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                                                   "beancount/hledger exact single-posting "
                                                                   "matching (DISCOVER, no code copied)"}),
                            _lazy("greg.business_loop", "reconcile")),
+    "market.settle": (_builtin("market.settle", "business.settle_match",
+                               "Charge one verified #37 match on the #38 rail inside this Gate's dispatch, at exactly "
+                               "the founder-approved case and amount, and book the supplier payable and market take "
+                               "(loopback test-mode emulator only: synthetic money)", "api", "financial", "buyer:",
+                               {"case_id": "str", "amount_cents": "int", "base": "str"},
+                               {"case_id": "str", "status": "str", "intent": "str?", "money": "str",
+                                "livemode": "bool", "synthetic": "bool", "supplier_payable_cents": "int?",
+                                "take_cents": "int?"},
+                               network="egress-allowlist", egress_allowlist=("127.0.0.1",),
+                               filesystem="workspace-write",
+                               tests=("tests/integration/test_mission_g_business_loop.py",
+                                      "tests/unit/test_greg_market_settlement.py"),
+                               provenance={"source": "uniimente-kernel/greg/market_settlement.py",
+                                           "mechanism_from": "foundry/systems/marketplace.py settle (#37) and "
+                                                             "payments.py Rail (#38, official Stripe SDK)"}),
+                      _lazy("greg.market_settlement", "settle")),
+    "market.settlement": (_builtin("market.settlement", "business.settlement_status",
+                                   "Re-read settled charges, the rail's books and the processor's word on each intent",
+                                   "api", "read_only", "settlement:", {"base": "str"},
+                                   {"charges": "dict", "charged": "int", "books": "dict", "processor": "dict",
+                                    "reconciled": "bool", "synthetic": "bool"},
+                                   network="egress-allowlist", egress_allowlist=("127.0.0.1",),
+                                   filesystem="read-scoped", retry_safe=True,
+                                   tests=("tests/integration/test_mission_g_business_loop.py",
+                                          "tests/unit/test_greg_market_settlement.py"),
+                                   provenance={"source": "uniimente-kernel/greg/market_settlement.py"}),
+                          _lazy("greg.market_settlement", "status")),
+    "market.view": (_builtin("market.view", "business.market_view",
+                             "Read the #37 market keyed by id (requests, sealed or revealed bids, matches, party "
+                             "labels) only in a state this mission's receipted foundry.apply calls admit",
+                             "api", "read_only", "market:", {"system": "int"}, {"parties": "dict", "requests": "dict", "bids": "dict",
+                                                                 "matches": "dict", "records": "int"},
+                             filesystem="read-scoped", retry_safe=True,
+                             tests=("tests/integration/test_mission_g_business_loop.py",
+                                    "tests/unit/test_greg_market_settlement.py"),
+                             provenance={"source": "uniimente-kernel/greg/market_settlement.py",
+                                         "mechanism_from": "foundry/systems/marketplace.py view (#37); "
+                                                           "greg/foundry_bridge.py canonical-state rule"}),
+                    _lazy("greg.market_settlement", "view")),
     "venture.status": (_builtin("venture.status", "venture.assessment_status",
                                 "Has a decision memo been delivered for this signal manifest, and with what "
                                 "binding verdict", "api", "read_only", "deliver:", {"manifest": "path"},
@@ -1337,7 +1387,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                   "legal_principal": "str?"},
                                  {"path": "str", "sha256": "str", "verdict": "str", "engine_verdict": "str",
                                   "packet_id": "str", "inputs": "dict", "inputs_digest": "str", "legs_verified": "dict"},
-                                 filesystem="deliver-write", binaries=(sys.executable,),
+                                 filesystem="deliver-write", binaries=(INTERPRETER,),
                                  data_classes=("project_sources",),
                                  provenance={"source": "uniimente-kernel/greg/organ_exchange.py",
                                              "mechanism_from": "DALEOBANKS services/context_packet + venture_protocol + "
@@ -1474,7 +1524,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                                    "python": "path?", "max_chars": "int?", "cognition": "dict?",
                                                    "content_type": "str?"},
                                    {"verdict": "str", "findings": "list", "draft_sha256": "str"},
-                                   filesystem="read-scoped", binaries=(sys.executable,), retry_safe=True,
+                                   filesystem="read-scoped", binaries=(INTERPRETER,), retry_safe=True,
                                    data_classes=("project_sources",), tests=("tests/unit/test_greg_daleobanks_bridge.py",),
                                    provenance={"source": "uniimente-kernel/greg/daleobanks_bridge.py",
                                                "mechanism_from": "DALEOBANKS services/ethics_guard.py, critic.py, "
@@ -1488,7 +1538,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                      "daleobanks_grant": "str?", "draft_id": "str?"},
                                     {"status": "str", "why": "str", "published": "dict", "daleobanks_ledger": "dict",
                                      "publish_gated": "list"},
-                                    filesystem="workspace-write", binaries=(sys.executable,),
+                                    filesystem="workspace-write", binaries=(INTERPRETER,),
                                     # DALEOBANKS's X client (tweepy): the API and media-upload hosts. A confined
                                     # body's relay allows exactly these; nothing is reachable unless LIVE is armed.
                                     network="egress-allowlist", egress_allowlist=("api.twitter.com",

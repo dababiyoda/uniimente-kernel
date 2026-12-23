@@ -30,6 +30,8 @@ import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
+import threading
+import time
 import urllib.request
 from urllib.parse import urlparse
 
@@ -94,16 +96,52 @@ def current_config(journal) -> dict | None:
     return configured[-1].payload
 
 
-def _post(url: str, request: bytes) -> bytes:
-    """POST to the founder-configured TSA only: a redirect is surfaced as an error, never
-    followed, so the request is not re-sent (or turned into a GET) elsewhere."""
+def _exchange(url: str, request: bytes, deadline: float, abandoned: threading.Event) -> bytes:
     req = urllib.request.Request(url, data=request, method="POST",
                                  headers={"Content-Type": "application/timestamp-query"})
+    body = b""
     with egress.send(req, TIMEOUT_SECONDS) as response:
-        body = response.read(MAX_RESPONSE_BYTES + 1)
+        while len(body) <= MAX_RESPONSE_BYTES:
+            if abandoned.is_set() or time.monotonic() > deadline:
+                raise AnchorError("TSA response abandoned at the deadline")
+            chunk = response.read1(MAX_RESPONSE_BYTES + 1 - len(body))
+            if not chunk:
+                break
+            body += chunk
     if len(body) > MAX_RESPONSE_BYTES:
         raise AnchorError("TSA response too large")
     return body
+
+
+def _post(url: str, request: bytes) -> bytes:
+    """POST to the founder-configured TSA only: a redirect is surfaced as an error, never
+    followed, so the request is not re-sent (or turned into a GET) elsewhere.
+
+    The whole exchange gets ``TIMEOUT_SECONDS`` of wall-clock time, as the confined path's
+    subprocess does. urllib's ``timeout`` bounds each socket operation only, so a TSA that
+    sends a byte every few seconds would otherwise hold the Body's main loop (acceptance
+    H.G7). The exchange runs on a daemon thread; at the deadline the call raises and the
+    failure is recorded. The abandoned thread stops at its next chunk; while the TSA is
+    still sending headers it lives until http.client's own header limits end it."""
+    deadline = time.monotonic() + TIMEOUT_SECONDS
+    abandoned = threading.Event()
+    outcome: dict = {}
+
+    def run():
+        try:
+            outcome["body"] = _exchange(url, request, deadline, abandoned)
+        except BaseException as exc:  # handed to the caller below
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=run, name="greg-anchor-post", daemon=True)
+    worker.start()
+    worker.join(TIMEOUT_SECONDS)
+    if worker.is_alive():
+        abandoned.set()
+        raise AnchorError(f"TSA gave no complete answer within {TIMEOUT_SECONDS} s")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["body"]
 
 
 def relay_transport(relay, cwd):

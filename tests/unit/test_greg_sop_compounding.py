@@ -401,6 +401,19 @@ def test_a_build_the_body_died_inside_is_measured_at_its_reservation_with_its_co
     assert usage["cost_known"] is False and metrics["model_cost_known"] is False
 
 
+def test_a_billed_build_that_returned_no_candidate_is_counted_in_the_missions_cost(tmp_path):
+    home, *_ = make_body(tmp_path)
+    with Body(home) as body:
+        j = body.journal
+        j.record("deficit.opened", {"deficit_id": "d-1", "mission_id": "m:built", "function": "f"}, key="d-1")
+        j.record("genesis.build_started", {"deficit_id": "d-1", "build": 1, "attempt": 1, "builder": "test-agent",
+                                           "reserved_usd": 0.40}, key=["d-1", "build_started", 1])
+        j.record("genesis.unbuilt", {"deficit_id": "d-1", "build": 1, "attempt": 1, "cost_usd": 0.25,
+                                     "why": "withheld"}, key=["d-1", "unbuilt", 1])
+        usage = sop.model_usage(j)
+    assert usage["model_calls"] == 1 and usage["model_cost_usd"] == pytest.approx(0.25)
+
+
 def test_the_cli_shows_ratifies_and_runs_a_procedure(tmp_path):
     home, key, body_id, _ = make_body(tmp_path)
     with Body(home) as body:

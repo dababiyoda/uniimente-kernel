@@ -13,6 +13,8 @@ MUTANTS = [
      APPRAISAL),
     ("read-only journal propagation", "greg/appraisal.py", '"artifact.inspect", "worker.appraise", "daleobanks.outcome")',
      '"artifact.inspect", "daleobanks.outcome")'),
+    ("a moved import root hides a frozen helper", "greg/workers.py", "or status == \"A\" and path in moving\n", "\n",
+     FROZEN),
     # A worker's own tests cannot certify its own change (greg/evidence_strength.py).
     ("discrimination on the base", "greg/evidence_strength.py",
      'discriminates = on_base["returncode"] in (1, 2, -1)', "discriminates = True",

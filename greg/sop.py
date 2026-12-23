@@ -734,6 +734,11 @@ def _mission_costs(journal: Journal) -> dict:
         if cost is None:
             out[mid]["cost_known"] = False
         out[mid]["model_cost_usd"] += float(cost or 0.0)
+    for event in journal.replay("genesis.unbuilt"):         # billed, and no candidate came back: a call all the same
+        mid = deficits.get(event.payload["deficit_id"])
+        if mid is not None:
+            out[mid]["model_calls"] += 1
+            out[mid]["model_cost_usd"] += float(event.payload.get("cost_usd") or 0.0)
     # A builder call the body died inside never reported its cost. Genesis charges it against the signed build
     # budget at the ceiling it was given (genesis.build_started, Genesis._build_spend); the measurement counts the
     # call at that reservation too, and says that what it really spent is unknown.

@@ -51,7 +51,7 @@ Searched first: none of the 164 remote Kernel branches had a consistency-proof o
 12. **Failure mode.** A compromised or colluding log key can present different histories to different verifiers (split view). The verifier cannot tell.
 13. **Recovery mode.** Outside the package (monitors, key rotation).
 14. **Proof emitted.** Inclusion against a signed root.
-15. **Causal invariant.** A leaf is in the tree the signer committed to.
+15. **Causal invariant.** A leaf is in the tree the signer committed to. Enforced by `tests/unit/test_proof.py::TestLedgerProver::test_wrong_root_fails`. What the adaptation adds, a committed record cannot be rewritten later, is enforced by `tests/unit/test_append_only_witness.py::test_every_rewrite_of_a_committed_record_is_detected`.
 16. **Mission geometry.** Any "did this record exist under that commitment" question.
 17. **Adaptation opportunity.** Separate the signer from the log, require several signers, and make each signer check that the log only grows.
 18. **Limits / uncertain claims.** Static reading does not show how upstream Sigstore monitors and witnesses are deployed. This card claims nothing about Sigstore's overall ecosystem security.

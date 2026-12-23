@@ -1,0 +1,320 @@
+{
+ "decision_id": "DIRECTIVE-GUARDS-L2-20261223",
+ "title": "Directive guards: one event and evidence contract, cards with incentives and enforced invariants, two missing doctrine terms, one founder-facing name",
+ "problem": "Six directive lines had no check. A second contracts/event.schema.json or evidence.schema.json passed the authority singleton check (51:5). Mechanism cards had no incentives (20:4) and no invariants tied to a check (20:14). The effect doctrine left out evolution (9:11) and survival (9:13), and its test read no term from the directive. Every founder surface spelled GREG's name in its own literal, and nothing noticed an ask that introduced itself by another name (3:19).",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md sections 3, 9, 20 and 51",
+  "docs/intent/INTENT-0030-effect-not-metaphor.md"
+ ],
+ "baseline": "4227a8ac: the singleton check covers six artifacts; CARD_FIELDS has 20 fields; the doctrine lists 16 metaphors without evolution and survival; console, Mission Control, phone, CLI and morning report share no name constant",
+ "alternatives": [
+  {
+   "name": "Extend each existing guard in place (selected)",
+   "description": "Two entries in SINGLETONS; two fields and one validator beside CARD_FIELDS, read by qualify(); two doctrine terms; one constant in greg/presentation.py; one rule in the asks screen.",
+   "advantages": [
+    "No new module, store, gate or authority path",
+    "Each guard runs where its neighbours already run"
+   ],
+   "disadvantages": [
+    "Existing callers that build a reduction by hand must give it a card before it can qualify"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Tests only",
+   "description": "Assert the new fields and terms in tests and leave runtime as it is.",
+   "advantages": [
+    "Smallest change"
+   ],
+   "disadvantages": [
+    "A construction with a bare card would still qualify on a body, where no test runs"
+   ],
+   "revival_evidence": "Evidence that no reduction is ever added without the suite"
+  },
+  {
+   "name": "A card schema under contracts/",
+   "description": "JSON Schema for mechanism cards plus a loader.",
+   "advantages": [
+    "Machine-readable outside Python"
+   ],
+   "disadvantages": [
+    "A schema cannot resolve a named check to a function; the resolver would still be needed",
+    "A second statement of CARD_FIELDS"
+   ],
+   "revival_evidence": "A consumer of cards outside this repository"
+  },
+  {
+   "name": "Refuse any other proper name in any founder text",
+   "description": "Scan all rendered text for names other than GREG.",
+   "advantages": [
+    "Broader than introductions"
+   ],
+   "disadvantages": [
+    "Missions, organs, vendors and people have names; it would withhold true facts"
+   ],
+   "revival_evidence": "A list of names that may never appear"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The six lines stay unmet: a second event contract passes CI, and a card can claim an invariant nothing enforces.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "The claims in the cards and the doctrine cannot be checked"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The doctrine quotes the directive's own two meanings word for word and removes nothing; its test takes every section 9 term from the directive source.",
+   "material_concerns": [
+    "Only evolution and survival get new examples; the other terms keep the wording they had"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_founder_effect_doctrine.py::test_removing_any_section_9_term_from_the_doctrine_is_seen",
+    "tests/unit/test_founder_effect_doctrine.py::test_evolution_and_survival_compile_to_the_directives_own_meaning"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Each guard extends the mechanism that owned the subject. The invariant's check is resolved by parsing the source, never by importing or running it.",
+   "material_concerns": [
+    "Runtime cards also name tests, so a body installed without tests/ could not qualify a construction"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/recombine.py",
+    "scripts/ci/check_authority_singleton.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked with blank, boolean, NaN, duplicate, unknown-key, prompt-like, absolute, parent-directory and symlinked values, a helper that is not a test, and a function that cannot refuse. All are refused.",
+   "material_concerns": [
+    "Resolution shows the check exists and can refuse, not that it is the right check for the sentence"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_directive_guards.py::test_a_card_whose_invariants_name_no_real_check_is_refused",
+    "tests/unit/test_directive_guards.py::test_a_check_is_read_never_run_and_a_link_out_of_the_tree_is_refused"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "One mutation gate, 34 mutants, wired in canonical-ci.yml beside the ask-terms gate.",
+   "material_concerns": [
+    "The gate took 2.5 to 4 minutes here with one worker"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "scripts/ci/check_directive_guard_mutants.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The founder sees one name on every surface. A withheld introduction keeps the facts and stores the original words, as the other wording rules do.",
+   "material_concerns": [
+    "Wording inside evidence is quoted data and is not screened for introductions"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_directive_guards.py::test_an_ask_that_introduces_itself_by_another_name_is_withheld",
+    "tests/unit/test_directive_guards.py::test_another_persons_words_quoted_as_evidence_are_data_not_an_identity"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A second or missing event or evidence contract fails the singleton check",
+   "finding": "Over a small tree, a second copy returns 1 and names the contract; a missing one returns 1; an archive copy is allowed. The real tree holds one of each",
+   "reference": "tests/unit/test_directive_guards.py::test_a_second_or_missing_event_or_evidence_contract_fails_the_singleton_check",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Every shipped card states incentives and enforced invariants",
+   "finding": "The five reductions, MC-0001 and MC-0002 pass; every named check resolves",
+   "reference": "tests/unit/test_directive_guards.py::test_every_card_states_its_incentives_and_names_the_check_behind_each_invariant",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A construction with a refused card does not qualify",
+   "finding": "qualify() returns False before the oracle runs, for a card at any level of the chain, and the route text gives the reason",
+   "reference": "tests/unit/test_directive_guards.py::test_a_construction_whose_card_is_refused_never_reaches_its_oracle_and_says_why",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Every surface takes its name from the one constant",
+   "finding": "With the name changed to ATLAS at its source, every title, heading and button of the console, Mission Control, morning page and phone page follows, as do the CLI help and the morning report",
+   "reference": "tests/unit/test_directive_guards.py::test_no_surface_keeps_a_name_of_its_own",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Fail before",
+   "finding": "The new guard and doctrine test files run against an export of 4227a8ac: 55 failed, 14 passed (the 14 are the older doctrine tests and cases that expect no refusal)",
+   "reference": "tests/unit/test_directive_guards.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Mutation gate",
+   "finding": "34/34 caught (29 guard, 5 doctrine), run on 2026-12-23 with one worker",
+   "reference": "scripts/ci/check_directive_guard_mutants.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "A renamed copy of a contract is not seen",
+   "finding": "The singleton check matches by file name, as it does for the other six artifacts; a copy saved under another name passes",
+   "reference": "scripts/ci/check_authority_singleton.py",
+   "tier": "primary_source"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Each of the six lines is held by something that refuses when it is broken.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "An invariant names its check",
+    "amplified_value": "Deleting or renaming the check makes the card fail, so the claim cannot outlive its proof"
+   },
+   {
+    "id": "A2",
+    "statement": "One name constant",
+    "amplified_value": "A new surface has one place to read it from"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "A named check may not prove the sentence beside it",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "It must exist, be collectable when it is a test, and be able to refuse; the match is for review"
+   },
+   {
+    "id": "D2",
+    "statement": "Introductions are found by pattern",
+    "severity": "low",
+    "response_type": "protective",
+    "redesigned_response": "Only a capitalized name right after an introduction counts; plain sentences are tested as unaffected"
+   },
+   {
+    "id": "D3",
+    "statement": "Running prose still spells GREG as a literal",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Titles, headings and buttons are held to the constant; prose is left as it is and said so"
+   }
+  ],
+  "selected_design": "Extend SINGLETONS, CARD_FIELDS with card_problems() read by qualify(), the doctrine and its test, and FOUNDER_FACING_NAME with one asks rule",
+  "comparisons": {
+   "baseline": "None of the six is checked",
+   "do_nothing": "The lines stay unmet",
+   "simplest_viable_alternative": "Tests only",
+   "strongest_competing_architecture": "A card schema under contracts/",
+   "reversible_experiment": "Revert the commit; no stored record changes shape except the added report fields"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Tests only",
+    "rejection_reason": "Nothing refuses at runtime",
+    "revival_evidence": "Evidence that no reduction is ever added without the suite"
+   },
+   {
+    "name": "A card schema under contracts/",
+    "rejection_reason": "Cannot resolve a check; restates CARD_FIELDS",
+    "revival_evidence": "A consumer of cards outside this repository"
+   },
+   {
+    "name": "Refuse any other proper name",
+    "rejection_reason": "Withholds true facts",
+    "revival_evidence": "A list of names that may never appear"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for checks that prove nothing, references that leave the tree, and rules that withhold true text.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A card could name any existing function as its check",
+    "strengthening_response": "The function must raise, assert or expect a raise; a test helper is not a test"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A person quoted in evidence may say \"I'm Dana\"",
+    "strengthening_response": "Evidence is exempt from this rule only"
+   },
+   {
+    "id": "W3",
+    "category": "gaming",
+    "statement": "A symlink inside the tree could point outside it",
+    "strengthening_response": "The resolved path must stay under the root"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A worker's deliverable is not screened for an introduction; its prompt only forbids one",
+    "mitigation": "Deliverables reach the founder through GREG's surfaces, which carry the one name",
+    "owner": "worker maintainers",
+    "review_trigger": "A delivered text that introduces itself to the founder"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "recombine maintainers",
+    "rationale": "Meaning cannot be checked by resolution",
+    "review_trigger": "A card whose named check does not cover its invariant"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "asks maintainers",
+    "rationale": "Tested both ways",
+    "review_trigger": "A true ask withheld by another_identity"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "accepted",
+    "owner": "console maintainers",
+    "rationale": "The prose says the same name today",
+    "review_trigger": "A change of the founder-facing name"
+   }
+  ],
+  "final_design": "As selected in pass 1, with the three responses above.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: recorded capabilities keep their ids and digests, because the reduction's code digest does not include its card.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A true founder ask withheld by the another_identity rule",
+  "A construction refused because a check was renamed without its card"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integrator of this branch, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The first new reduction or mechanism card added after this change"
+}

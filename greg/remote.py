@@ -34,6 +34,7 @@ from events.spine import EventSpine
 from greg.body import Layout, consumed_nonces, device_delegations, status
 from greg.founder import FounderAuthError, FounderVerifier
 from greg.journal import Journal
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 from provenance.ledger import EvidenceLedger
 
 PHONE = Path(__file__).resolve().parent / "phone"
@@ -42,6 +43,7 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/core.js": ("core.js", "text/javascript; charset=utf-8")}
 MAX_COMMAND_BYTES = 64 * 1024
 MAX_PENDING = 100
+NAME_SLOT = "{{FOUNDER_FACING_NAME}}"      # where the phone files show GREG's one name; filled as they are served
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' "
                                "'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
@@ -89,7 +91,7 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
     layout = Layout(home)
     if method == "GET" and path in ASSETS:
         name, ctype = ASSETS[path]
-        return 200, ctype, (PHONE / name).read_bytes()
+        return 200, ctype, (PHONE / name).read_text(encoding="utf-8").replace(NAME_SLOT, NAME).encode()
     if method == "GET" and path == "/api/hello":
         config = json.loads(layout.config.read_text())
         return _json(200, {"protocol": "greg-remote-v1", "body_id": config["body_id"],

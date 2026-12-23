@@ -56,6 +56,7 @@ from greg import service
 from greg.body import (Body, BodyError, Layout, init_body, morning_projection, observe, send_signed,
                        status)
 from greg.founder import FounderAuthError, generate_founder_key, load_founder_key, public_bytes
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 from greg.tribunal import mark_reviewed, morning_report
 from provenance.ledger import WriterConflict
 
@@ -413,7 +414,7 @@ def _model_builder(secrets, config, egress=None):
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(prog="greg", description="GREG: persistent personal agentic operating layer")
+    p = argparse.ArgumentParser(prog="greg", description=f"{NAME}: persistent personal agentic operating layer")
     p.add_argument("--home", default=DEFAULT_HOME)
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -1231,7 +1232,7 @@ def main(argv=None) -> int:
                                                                        egress=egress))
             console = Console(home, key=key, transport=transport, transport_factory=replacement)
             server = serve(console, port=args.port)
-            print(f"GREG console: open this private link once, in this computer's browser:\n  "
+            print(f"{NAME} console: open this private link once, in this computer's browser:\n  "
                   f"{console.owner_url(server.server_address[1])}\n(model route: "
                   f"{transport.name if transport else 'off'}; {'signing enabled' if key else 'read-only'}). "
                   "The link works once; other local programs cannot use the console without it. "

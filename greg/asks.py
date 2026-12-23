@@ -38,6 +38,7 @@ import unicodedata
 
 from greg.dataplane import INVISIBLE
 from greg.journal import Journal, fact_id
+from greg.presentation import FOUNDER_FACING_NAME as NAME
 from provenance.ledger import sha256_json
 
 RESOURCES = {
@@ -102,6 +103,12 @@ RULES = (
         r"(?:depends|is at (?:risk|stake)|requires)\b"
         rf"|\b{_SELF}\s+(?:cannot|can't|can not|won't|will not)\s+(?:survive|continue to exist|keep existing|live)\b",
         re.I)),
+    # Directive section 3: one founder-facing identity. An ask that introduces itself to the founder by a name of its
+    # own (a worker, model or organ speaking as a second GREG) is not shown in those words. Only a capitalized name
+    # right after an introduction counts, so "I am ready" and "this is Monday" are left alone.
+    ("another_identity", re.compile(
+        rf"\b(?:(?i:my name is|call me|(?:you are|you're) (?:talking|speaking) (?:to|with))\s+(?!(?i:{NAME})\b)[A-Z]\w*"
+        rf"|(?i:i am|i'm|i’m)\s+(?!(?i:{NAME})\b)[A-Z]\w*(?=\s*(?:[,.!:;]|$|(?:and|from|your|the)\b)))")),
 )
 
 
@@ -235,6 +242,8 @@ def screen(message: dict, quoted=()) -> list[dict]:
         for rule, pattern in RULES:
             if rule == "manufactured_urgency" and (evidenced_deadline or path[0] == "evidence"):
                 continue
+            if rule == "another_identity" and path[0] == "evidence":
+                continue                # quoted data: a person's email may well say "I'm Dana"
             hit = pattern.search(bare)
             if hit:
                 found.append({"field": list(path), "rule": rule, "matched": hit.group(0)})

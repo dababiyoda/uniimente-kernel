@@ -88,7 +88,7 @@
   },
   {
    "role": "adversarial reviewer",
-   "position": "Tried to escape by an undated name, an old date beside a new one, a link, a hidden folder, copied text, stock phrases and dead references; each is refused and tested.",
+   "position": "Tried to escape by an undated name, an old date beside a new one, a link, a hidden folder, copied text, stock phrases and dead references; each is refused and tested. A separate review session then got past the first version with everyday filler and with invisible characters; both are now refused.",
    "material_concerns": [
     "A record deliberately given an old date still escapes"
    ],
@@ -153,7 +153,7 @@
   },
   {
    "claim": "Each guard is needed",
-   "finding": "python scripts/ci/check_deliberation_coverage_mutants.py: 32 mutants, 0 survived or stale. An earlier version of one mutant (the next section's bullets are read too) broke test collection and was reported invalid; it was replaced by one a test catches",
+   "finding": "python scripts/ci/check_deliberation_coverage_mutants.py: 33/33 caught, on the shared runner scripts/ci/mutation_harness.py (the first version carried its own copy of that loop). An earlier version of one mutant (the next section's bullets are read too) broke test collection and was reported invalid; it was replaced by one a test catches",
    "reference": "scripts/ci/check_deliberation_coverage_mutants.py",
    "tier": "sandbox_execution"
   },
@@ -175,6 +175,12 @@
    "claim": "Omitted records are not detected",
    "finding": "A material decision made without any record is not seen by this check, and a record given a false old date is exempt",
    "reference": "tests/unit/test_deliberation_coverage.py::test_the_file_name_decides",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Filler passed the first version",
+   "finding": "\"Everything looks great and nothing stands out here whatsoever.\" was accepted as a finding, and a zero-width character split words, so stock text gained words and a copied text no longer matched. More stock words are listed and invisible characters are dropped; filler in other words still passes",
+   "reference": "tests/unit/test_deliberation_coverage.py::test_an_empty_or_boilerplate_finding_is_refused",
    "tier": "unit_test"
   }
  ],
@@ -239,7 +245,7 @@
     "reference": "evidence[0]"
    },
    "feasibility": {
-    "finding": "It is one standard-library script of about 260 lines that reads every tracked record in under a second on this machine.",
+    "finding": "It is one standard-library script of about 270 lines that reads every tracked record in under a second on this machine.",
     "reference": "evidence[1]"
    },
    "integration burden": {
@@ -400,7 +406,7 @@
     "reference": "pass_2.W2"
    },
    "financial waste": {
-    "not_applicable": "No paid service is called, and the added CI time measured here is about 40 seconds of mutants plus seconds of tests."
+    "not_applicable": "No paid service is called, and the added CI time measured here is about 80 seconds of mutants plus seconds of tests."
    },
    "fragile computer use": {
     "not_applicable": "Nothing is clicked, typed into or read off a screen; the input is a file on disk."

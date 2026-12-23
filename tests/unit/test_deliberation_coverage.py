@@ -183,6 +183,8 @@ def test_an_answer_of_another_shape_is_refused(good, answer):
 
 @pytest.mark.parametrize("text", [
     "", "   ", "n/a", "TBD", "No issues found.", "Security was reviewed and is acceptable; no concerns were identified.",
+    "Everything looks great and nothing stands out here whatsoever.", "The team carefully examined this area; it is sound.",
+    "Sec\u200bur\u200bity re\u200bview\u200bed, no iss\u200bues.",
     "Security security security security security security security", "reads reads reads files files files files",
     None, True, 7, float("nan"), ["reads", "tracked", "files", "only", "never", "writes"],
 ])
@@ -196,6 +198,8 @@ def test_the_same_text_under_two_items_is_refused(good):
     text = "The change touches one script, adds nobody's credentials and is undone by reverting its commit."
     block["feasibility"]["finding"] = f"Feasibility: {text}"
     block["usability"]["finding"] = f"USABILITY - {text.upper()} Reviewed, no issues."   # another name, case and filler
+    assert "the same text as pass_1.coverage['feasibility']" in only(good)
+    block["usability"]["finding"] = text.replace("script", "scr\u200bipt")            # the same words to a reader
     assert "the same text as pass_1.coverage['feasibility']" in only(good)
 
 

@@ -53,6 +53,9 @@ does done during evaluated examined fine for found from good has have here ident
 looked low material minimal n na no none not nothing of ok okay on or our pass passes problem problems record relevant
 review reviewed risk risks satisfactory see seen significant so tbd tested that the there this to todo todos under was
 we were will with acceptable addressed adequate applicable applies apply assessed criterion
+about anything appear appears area aspect carefully correct correctly entirely everything excellent expected fully
+generally great looks meets normal nothing overall particular perfectly properly quite robust satisfied solid
+something sound stand stands standard strong sufficient sufficiently team thoroughly totally usual very well whatsoever
 """.split())
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules", ".venv", "venv"}
 VALIDATOR_SCHEMA = "tools/collaboration_protocol/references/deliberation-schema.json"
@@ -134,7 +137,8 @@ def references(record: dict) -> set[str]:
 def own_words(text: str, item: str) -> frozenset[str]:
     """The words of a finding that are neither the item's own name nor stock phrases."""
     def words(value: str) -> set[str]:
-        return set(re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", value).casefold()))
+        shown = "".join(c for c in unicodedata.normalize("NFKC", value) if unicodedata.category(c) != "Cf")
+        return set(re.findall(r"[^\W\d_]+", shown.casefold()))       # an invisible character does not split a word
     return frozenset(words(text) - words(item) - STOCK)
 
 

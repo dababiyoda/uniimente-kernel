@@ -134,3 +134,29 @@ def test_research_post_is_one_mission_with_the_browser_to_worker_edge(tmp_path):
     # Publishing stays outside the cone: it stops for a founder decision.
     assert "daleobanks.publish" not in spec["light_cone"]["capabilities"]
     assert spec["light_cone"]["max_consequence_class"] == "internal_write"
+
+
+def test_venture_post_is_one_mission_over_three_organs_with_publish_outside_the_cone(tmp_path):
+    """Acceptance E.G3's mission shape (its real-organ run is tests/integration/test_greg_daleobanks_venture_mission.py):
+    venture.assess -> fs.write bound to the assessment's verdict only -> daleobanks.verify -> daleobanks.publish."""
+    from greg.templates import venture_post
+    signal = tmp_path / "signal"
+    signal.mkdir()
+    (signal / "manifest.json").write_text("{}")
+    for preauthorized in (True, False):
+        spec = venture_post(railscout_root=str(tmp_path / "rs"), wmi_root=str(tmp_path / "wmi"),
+                            manifest=str(signal / "manifest.json"), source_root=str(signal),
+                            daleobanks_root=str(tmp_path / "dbk"), preauthorize_internal=preauthorized)
+        validate_mission(spec)
+        by_id = {s["action_id"]: s for s in spec["strategies"]}
+        assert [s["capability"] for s in spec["strategies"]] == ["venture.assess", "fs.write", "daleobanks.publish"]
+        edge = by_id["write-post"]["bind"]
+        assert [e["from"] for e in edge] == [{"action_id": "assess-venture", "field": "verdict"}]
+        assert edge[0]["type"] == "string" and "content" not in by_id["write-post"]["params"]
+        assert by_id["write-post"]["requires"] == ["assessed"]
+        assert by_id["request-publish"]["requires"] == ["draft_verified"]
+        cone = spec["light_cone"]
+        assert "daleobanks.publish" not in cone["capabilities"], "publishing always stops for a founder decision"
+        assert ("venture.assess" in cone["capabilities"]) is preauthorized
+        assert ("fs.write" in cone["capabilities"]) is preauthorized
+        assert cone["max_consequence_class"] == ("internal_write" if preauthorized else "read_only")

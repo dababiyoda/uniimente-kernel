@@ -423,6 +423,9 @@ jobs:
         run: |
           python -m pytest -q tests/unit/test_greg_composition_pack.py
           python scripts/ci/check_pack_recipe_mutants.py
+          python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py tests/unit/test_greg_flow_genesis.py tests/unit/test_greg_spanning_genesis.py tests/unit/test_greg_outcome_review.py tests/unit/test_forged_answers_are_refuted.py tests/unit/test_greg_remote.py tests/integration/test_greg_foundry_simulators.py
+          python scripts/ci/check_cognition_residual_mutants.py
+          python scripts/ci/check_lineage_mechanism_mutants.py
       - name: Seed Genome 120-case frozen engineering comparison
         run: python -m cortex.evaluation.seed_genome.run --out seed-genome-results.json
       - name: Migrated seed compatibility against original sealed cases

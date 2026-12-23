@@ -583,6 +583,8 @@ def main(argv=None) -> int:
     ch.add_argument("holder", help="the package's holder.json")
     css.add_parser("calibration", help="read-only: forecast calibration from realized values bound to receipts, "
                                        "and forecasts/construction objectives still awaiting a realization")
+    css.add_parser("review", help="read-only: settled outcomes that contradict each other on one input, and methods "
+                                  "whose evidence is thin or absent")
     cm = css.add_parser("mission")
     cm.add_argument("--request", required=True, help="bounded cognition request JSON")
     cm.add_argument("--id", required=True, help="durable mission identity")
@@ -1117,6 +1119,10 @@ def main(argv=None) -> int:
                     data = {"calibration": outcome_calibration(journal),
                             "awaiting_realization": awaiting_realization(journal),
                             "community_outcome_claims": community_outcome_claims(journal), "authority_created": False}
+            elif args.cognition_cmd == "review":
+                from greg.cognition.outcome_review import review
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = review(journal, registry_view(journal))
             elif args.cognition_cmd == "knowledge":
                 from greg.cognition.settlement import competence
                 from greg.cognition.cells import cells

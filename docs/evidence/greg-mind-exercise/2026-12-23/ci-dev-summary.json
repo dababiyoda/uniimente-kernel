@@ -1,0 +1,171 @@
+{
+ "schema": "ci-dev-summary/1",
+ "source": {
+  "file": "ci_jobs_dev.json.gz",
+  "sha256": "ee663e70ad9526ab9c20681a57719793b70c835898898ba73cae23074c96fb7c",
+  "window": {
+   "end": "2026-12-14T00:00:00Z",
+   "start": "2026-11-05T00:00:00Z"
+  },
+  "terms": "first-party CI metadata of the repository itself, read through the GitHub REST API; evaluation use",
+  "runs": 428,
+  "split": "development"
+ },
+ "jobs": {
+  "1": {
+   "success": 251,
+   "failure": 72,
+   "cancelled": 49,
+   "median_minutes": 99.68,
+   "mean_minutes": 92.21,
+   "max_minutes": 129.28
+  },
+  "10": {
+   "success": 288,
+   "failure": 6,
+   "cancelled": 12,
+   "median_minutes": 80.82,
+   "mean_minutes": 78.85,
+   "max_minutes": 176.58
+  },
+  "10b": {
+   "success": 153,
+   "failure": 29,
+   "cancelled": 0,
+   "median_minutes": 95.88,
+   "mean_minutes": 96.49,
+   "max_minutes": 128.28
+  },
+  "11": {
+   "success": 187,
+   "failure": 1,
+   "cancelled": 0,
+   "median_minutes": 2.7,
+   "mean_minutes": 2.73,
+   "max_minutes": 6.65
+  },
+  "1b": {
+   "success": 8,
+   "failure": 0,
+   "cancelled": 0,
+   "median_minutes": 33.4,
+   "mean_minutes": 35.54,
+   "max_minutes": 46.62
+  },
+  "2": {
+   "success": 372,
+   "failure": 0,
+   "cancelled": 0,
+   "median_minutes": 0.4,
+   "mean_minutes": 0.4,
+   "max_minutes": 0.68
+  },
+  "3": {
+   "success": 371,
+   "failure": 0,
+   "cancelled": 1,
+   "median_minutes": 0.18,
+   "mean_minutes": 0.19,
+   "max_minutes": 0.98
+  },
+  "4": {
+   "success": 372,
+   "failure": 0,
+   "cancelled": 0,
+   "median_minutes": 0.42,
+   "mean_minutes": 0.43,
+   "max_minutes": 3.6
+  },
+  "5": {
+   "success": 372,
+   "failure": 0,
+   "cancelled": 0,
+   "median_minutes": 0.28,
+   "mean_minutes": 0.3,
+   "max_minutes": 0.52
+  },
+  "6": {
+   "success": 352,
+   "failure": 4,
+   "cancelled": 2,
+   "median_minutes": 38.69,
+   "mean_minutes": 37.88,
+   "max_minutes": 53.22
+  },
+  "7": {
+   "success": 346,
+   "failure": 2,
+   "cancelled": 0,
+   "median_minutes": 1.15,
+   "mean_minutes": 1.17,
+   "max_minutes": 3.1
+  },
+  "8": {
+   "success": 344,
+   "failure": 3,
+   "cancelled": 1,
+   "median_minutes": 8.6,
+   "mean_minutes": 8.74,
+   "max_minutes": 16.83
+  },
+  "9": {
+   "success": 273,
+   "failure": 71,
+   "cancelled": 4,
+   "median_minutes": 78.38,
+   "mean_minutes": 77.4,
+   "max_minutes": 108.75
+  }
+ },
+ "job_1_by_job_9": {
+  "cancelled|cancelled": 4,
+  "cancelled|failure": 10,
+  "cancelled|success": 35,
+  "failure|failure": 58,
+  "failure|success": 14,
+  "success|failure": 3,
+  "success|success": 224
+ },
+ "current_layout": {
+  "runs": 96,
+  "longest_job": {
+   "1": 56,
+   "10": 11,
+   "10b": 27,
+   "9": 2
+  },
+  "split_overhead_minutes_assumed": 3,
+  "mean_wall_minutes": {
+   "as_is": 111.49,
+   "halve_1": 103.05,
+   "halve_10_10b": 106.19,
+   "halve_all_three": 82.79
+  },
+  "wall_quarter_means": {
+   "as_is": [
+    98.08,
+    107.93,
+    116.48,
+    123.47
+   ],
+   "halve_1": [
+    89.84,
+    98.27,
+    107.21,
+    116.89
+   ],
+   "halve_10_10b": [
+    88.69,
+    101.61,
+    111.61,
+    122.86
+   ],
+   "halve_all_three": [
+    67.83,
+    78.35,
+    86.8,
+    98.19
+   ]
+  }
+ }
+}

@@ -555,8 +555,8 @@
     {
      "id": "B5",
      "obligation": "B5. The Mind preserves the epistemic limits (formal vs empirical validity, abstention, human/authority routing, falsifiers)",
-     "coverage": "partial",
-     "notes": "Receipts keep formal_validity (VALID_CONDITIONAL_ON_MODEL) separate from empirical_validity (WORLD_UNVERIFIED) and from authority (EXISTING_KERNEL_GATE_REQUIRED, authority_created false). Causal claims without identification come back NOT_IDENTIFIED or UNIDENTIFIED. Legal and value questions are escalated to a human and never answered. High consequence hands off even when a proof is valid. Every receipt names its strongest counterargument and a falsifier. A plan without availability evidence stays conditional. An unanswerable mission never closes. All of this is tested in-process (UNIT/SANDBOX). The supervised rehearsal asserts only authority_created false and ANSWERED_WITHIN_SCOPE, so the epistemic-limit fields have not been checked inside a real Body process (gap 6).",
+     "coverage": "covered",
+     "notes": "Receipts keep formal_validity (VALID_CONDITIONAL_ON_MODEL) separate from empirical_validity (WORLD_UNVERIFIED) and from authority (EXISTING_KERNEL_GATE_REQUIRED, authority_created false). Causal claims without identification come back NOT_IDENTIFIED or UNIDENTIFIED. Legal and value questions are escalated to a human and never answered. High consequence hands off even when a proof is valid. Every receipt names its strongest counterargument and a falsifier. A plan without availability evidence stays conditional. An unanswerable mission never closes. All of this is tested in-process (UNIT/SANDBOX). Gap 6 is closed: the epistemic-limit fields are also asserted on a supervised Body process across kill -9 (tests/integration/test_greg_cortex_epistemic_limits_supervised.py).",
      "tests": [
       "tests/unit/test_greg_cognition.py::test_high_risk_does_not_create_formal_or_empirical_certainty",
       "tests/unit/test_greg_cognition.py::test_causal_legal_and_normative_questions_have_honest_routes",
@@ -572,7 +572,8 @@
       "tests/unit/test_greg_competency_compiler.py::test_legal_or_value_questions_route_to_qualified_human_judgment_without_a_vote",
       "tests/unit/test_greg_competency_compiler.py::test_prohibited_harm_is_refused_before_optimisation",
       "tests/integration/test_greg_cortex_mission.py::test_an_unanswerable_problem_never_closes_the_mission",
-      "tests/integration/test_greg_cognition_mission.py::test_recombined_native_game_uses_same_gate_appraisal_and_learning_after_restart"
+      "tests/integration/test_greg_cognition_mission.py::test_recombined_native_game_uses_same_gate_appraisal_and_learning_after_restart",
+      "tests/integration/test_greg_cortex_epistemic_limits_supervised.py::test_epistemic_limits_hold_on_a_supervised_body_across_a_kill"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"

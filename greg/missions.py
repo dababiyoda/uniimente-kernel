@@ -4482,7 +4482,6 @@ class MissionEngine:
                             "reconsider": "a person answers; the mission never closes on the machine's view"})
             return {"state": "WAITING", "blocker": m.blocker}
         if r["kind"] == "SELECT_LOCAL_MODEL":
-            recorded = {}
             prepared = {"kind": "MODEL_ROUTE_SET", "body": {"order": ["ollama"]},
                         "founder_supplies": [{"path": ["ollama_model"], "from": "local_model"}]}
             recommendation = "select a local model for the route, then re-run: greg model route ollama <model>"
@@ -4494,20 +4493,16 @@ class MissionEngine:
             recommendation = (f"sign the prepared successor {successor[0]['mission_id']}, supplying "
                               f"{', '.join(dict.fromkeys(x['from'] for x in successor[1]))}" if r["kind"] == "SUPPLY_INPUTS" else
                               f"sign the prepared successor {successor[0]['mission_id']}, declared {r['declare']}")
-            recorded = self._recorded_inputs(r) if r["kind"] == "SUPPLY_INPUTS" else {}
-            if recorded:
-                evidence["recorded_inputs"] = recorded     # quoted beside the question; the successor stays unfilled
             bounded = r.get("bounded") if r["kind"] == "SUPPLY_INPUTS" else None
             if bounded:
                 # the compiler's bounded answer says whether the value matters across the mission's declared range
                 recommendation += "; " + resolutions.bounded_sentence(bounded)
         rid = self._request(m, kind="NO_STRATEGY", scope_digest=scope, action_id=aid,
                             why=f"{aid} abstained: {r['why']}"[:400], recommendation=recommendation[:400],
-                            alternatives=[*resolutions.recorded_sentences(recorded), "sign the prepared command",
-                                          "revise the mission yourself", "abandon the mission"],
+                            alternatives=["sign the prepared command", "revise the mission yourself",
+                                          "abandon the mission"],
                             requested={"prepared_command": prepared["kind"], "spend": "none requested"},
-                            now=now, evidence=evidence, prepared=prepared,
-                            quoted=tuple(x["mission_id"] for f in recorded.values() for x in f["latest"]))
+                            now=now, evidence=evidence, prepared=prepared)
         if isinstance(receipt.get("capability_deficit"), dict) and receipt["capability_deficit"].get("function"):
             # A proposal never displaces formation: on a capability deficit the prepared command is offered beside
             # Capability Genesis, which still runs on this tick (held-out run v1, floor F1: a re-declaration of
@@ -4516,14 +4511,6 @@ class MissionEngine:
         self._block(m, {"type": "decision", "request_id": rid, "action_id": aid,
                         "reconsider": "the founder signs the prepared command or answers"})
         return {"state": "WAITING", "blocker": m.blocker}
-
-    def _recorded_inputs(self, r: dict) -> dict:
-        """What the founder's own signed missions already state for the inputs ``r`` asks for (resolution.py)."""
-        from greg.cognition import resolution as resolutions
-        accepted = {e.payload.get("digest"): e.payload for e in self.journal.replay("command.accepted")
-                    if e.payload.get("kind") == "MISSION"}
-        revoked = {e.payload.get("device_key_id") for e in self.journal.replay("device.revoked")}
-        return resolutions.recorded_inputs(r, self.book.missions.values(), accepted, revoked)
 
     def _successor(self, m: MissionState, s: dict, r: dict) -> tuple[dict, list] | None:
         """This mission's signed spec with a new id and the abstaining request completed or re-declared; the paths

@@ -122,7 +122,7 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
                        "critiques_applied": [c["critique_id"] for c in critiques]},
         "q10_retain": sorted({a["capability"] for a in done if a.get("capability")}),
         "q11_change": [{"regression_id": r["regression_id"], "description": r["description"]} for r in regressions],
-        "q12_decisions_required": [asks.surface(r) for r in open_requests],
+        "q12_decisions_required": asks.surfaces(open_requests, journal, book),
         "q13_tonight": [{"mission_id": mid, **st} for mid, st in status.items()
                         if st["status"] not in ("ACHIEVED", "ABANDONED", "SUPERSEDED")],
         "metrics": {"actions_done": len(done), "actions_failed": len(failures),

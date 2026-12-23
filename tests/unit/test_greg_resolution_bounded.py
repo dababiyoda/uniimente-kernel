@@ -64,6 +64,10 @@ def _run(bounds=None, *, supply=None, data=None, signed_before=()):
             for _ in range(4):
                 body.tick()
                 clock.advance(31)
+        from greg import tribunal
+        from greg.body import status
+        out["shown"] = status(home)["decisions_required"]      # what the CLI, console and phone read
+        out["morning"] = tribunal.morning_report(body.journal, body.engine)["q12_decisions_required"]
         out["status"] = {mid: m.status for mid, m in body.engine.book.missions.items()}
         return out
 
@@ -164,29 +168,43 @@ def test_a_range_nothing_was_computed_in_is_never_said_to_give_one_answer():
 FULL = {**QUEUE, "max_wait_probability": 0.2}
 
 
+def _shown(out, mid=MID):
+    return next(d for d in out["shown"] if d["mission_id"] == mid)
+
+
 def test_the_question_quotes_what_the_founder_already_signed_and_fills_in_nothing():
     """Founder directive of 2026-12-23, section 7: "Which information already exists in institutional memory" and
     "Do not confuse inferred preferences with authenticated authority"."""
-    ask = _run(signed_before=[("m:lobby", "prediction", FULL)])["ask"]
-    [row] = ask["evidence"]["recorded_inputs"]["max_wait_probability"]["latest"]
-    assert row["value"] == 0.2 and row["mission_id"] == "m:lobby" and row["signed_at"]
-    assert ask["alternatives"][0].startswith("for max_wait_probability, you have already signed: 0.2 in m:lobby (signed 20")
-    assert "only if it is the same quantity" in ask["alternatives"][0]
-    prepared = ask["prepared_command"]
+    from greg.console import _ask_details
+    out = _run(signed_before=[("m:lobby", "prediction", FULL)])
+    [line] = _shown(out)["on_record"]
+    assert line.startswith("for max_wait_probability, you have already signed: 0.2 in m:lobby (signed 20")
+    assert "only if it is the same quantity" in line and line in _ask_details(_shown(out))
+    assert [d.get("on_record") for d in out["morning"] if d["mission_id"] == MID] == [[line]]
+    prepared = out["ask"]["prepared_command"]
     assert "max_wait_probability" not in json.dumps(prepared["body"])       # still the founder's to supply and sign
     assert [s["from"] for s in prepared["founder_supplies"]] == ["max_wait_probability"] * 2
 
 
 def test_values_that_disagree_are_all_quoted():
-    ask = _run(signed_before=[("m:lobby", "prediction", FULL),
-                              ("m:phones", "prediction", {**FULL, "max_wait_probability": 0.1})])["ask"]
-    found = ask["evidence"]["recorded_inputs"]["max_wait_probability"]
-    assert found["distinct"] == 2 and {r["value"] for r in found["latest"]} == {0.1, 0.2}
+    [line] = _shown(_run(signed_before=[("m:lobby", "prediction", FULL),
+                                        ("m:phones", "prediction", {**FULL, "max_wait_probability": 0.1})]))["on_record"]
+    assert "0.1 in m:phones" in line and "0.2 in m:lobby" in line
 
 
 def test_nothing_on_record_leaves_the_question_as_it_was():
-    ask = _run(signed_before=[("m:other", "causal", FULL)])["ask"]           # the same name in another kind of question
-    assert "recorded_inputs" not in ask["evidence"] and ask["alternatives"][0] == "sign the prepared command"
+    out = _run(signed_before=[("m:other", "causal", FULL)])                  # the same name in another kind of question
+    assert "on_record" not in _shown(out)
+
+
+def test_two_missions_that_lack_the_same_input_name_each_other_and_the_second_sees_the_first_answer():
+    """Asked at the same time, so neither ask could quote the other's answer when it was recorded."""
+    lacks = [("m:phones", "prediction", QUEUE)]
+    out = _run(signed_before=lacks)
+    assert _shown(out)["on_record"] == ["m:phones also waits for max_wait_probability; each mission needs its own signature"]
+    after = _run(signed_before=lacks, supply=0.2)
+    assert any(line.startswith(f"for max_wait_probability, you have already signed: 0.2 in {MID}-r1")
+               for line in _shown(after, "m:phones")["on_record"])
 
 
 class _Mission:

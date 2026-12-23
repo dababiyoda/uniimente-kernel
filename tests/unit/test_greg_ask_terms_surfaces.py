@@ -370,6 +370,20 @@ def test_the_phone_shows_the_same_terms_and_sends_only_answers_the_body_applies(
 
 
 @NEEDS_NODE
+def test_the_phone_shows_what_is_already_on_record(body, tmp_path, monkeypatch):
+    """``on_record`` (greg/asks.py surfaces) reaches the phone's card as text, one line each, and nowhere else."""
+    home, _, _ = body
+    st = status(home)
+    lines = ["for a, you have already signed: 0.2 in m:x", "<b>m:y</b> also waits for a"]
+    first, second = st["decisions_required"][:2]
+    first["on_record"] = lines
+    monkeypatch.setitem(globals(), "status", lambda _home: st)
+    cards = _phone(home, tmp_path)["cards"]
+    assert [x for x in cards[first["request_id"]]["lines"] if x.startswith("• ") and x[2:] in lines] == ["• " + x for x in lines]
+    assert not any(x[2:] in lines for x in cards[second["request_id"]]["lines"])
+
+
+@NEEDS_NODE
 def test_the_phone_shows_what_a_real_approval_covers(engine_body, tmp_path):
     home = engine_body[0]
     real = _real_asks(home)

@@ -175,6 +175,30 @@ def recorded_sentences(recorded: dict) -> list[str]:
     return lines
 
 
+def on_record(request: dict, open_requests: list, missions, accepted: dict, revoked: set) -> list[str]:
+    """For an open ask about missing inputs: what the founder already signed for them, and which other open asks want
+    the same ones. Read when the ask is shown, so a value signed after it was asked is there too. [] for any other."""
+    wanted = _wanted(request)
+    if wanted is None:
+        return []
+    lines = recorded_sentences(recorded_inputs(wanted, missions, accepted, revoked))
+    also = {}
+    for other in open_requests:
+        theirs = _wanted(other)
+        if theirs and other.get("request_id") != request.get("request_id") \
+                and theirs.get("epistemic_class") == wanted.get("epistemic_class"):
+            for name in set(theirs["inputs"]) & set(wanted["inputs"]):
+                also.setdefault(name, set()).add(str(other.get("mission_id")))
+    return lines + [f"{', '.join(sorted(who))} also waits for {name}; each mission needs its own signature"
+                    for name, who in sorted(also.items())]
+
+
+def _wanted(request: dict) -> dict | None:
+    evidence = request.get("evidence")
+    r = check(evidence.get("resolution")) if isinstance(evidence, dict) else None
+    return r if r and r["kind"] == "SUPPLY_INPUTS" and isinstance(r.get("inputs"), list) else None
+
+
 def receipt_unanswered(receipt: dict) -> bool:
     return "unanswered" in str((receipt.get("disposition") or {}).get("next_step", "")) or \
         "no eligible route" in str((receipt.get("disposition") or {}).get("reason", ""))

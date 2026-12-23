@@ -417,6 +417,8 @@ def _ask_details(r: dict) -> str:
                                      "GREG does not act on it; this ask waits for your answer.",
         }.get(cause, f"<br><b>The ledger holds an answer ({answer}) that no decision this body accepted and "
                      "verified stands behind.</b> GREG does not act on it; this ask waits for your answer."))
+    if r.get("on_record"):
+        parts.append("<ul>" + "".join(f"<li>{_e(line)}</li>" for line in r["on_record"]) + "</ul>")
     if r.get("answer_effect"):
         parts.append("<br><b>What your answer does:</b> " + _e(r["answer_effect"]))
     if r.get("expected_effect"):

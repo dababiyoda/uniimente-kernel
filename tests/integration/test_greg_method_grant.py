@@ -248,3 +248,74 @@ def test_an_abstaining_chain_asks_once_for_every_method_it_needs_and_one_grant_c
                     if ((r.payload.get("result") or {}).get("output") or {}).get("state") == "ANSWERED"
                     and "answer" in r.payload["result"]["output"]]
         assert answer["action"] == "pilot" and round(answer["net_value_of_information"], 2) == 98.41
+
+
+def test_a_founder_detach_of_a_method_the_founder_attached_first_is_never_undone_by_the_grant(tmp_path):
+    # review of #358 at 50cb9950, finding 1: the sweep skipped a capability that was already ATTACHED when the grant
+    # began, so (capability, grant) never counted as touched, and a later founder detach was undone on the next turn
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.apply(signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": "cognition.game"}))
+        body.apply(signed(key, body_id, "CAPABILITY_GRANT", grant_body(body, clock)))
+        body.apply(signed(key, body_id, "CAPABILITY_DETACH", {"capability_id": "cognition.game"}))
+        assert body.registry.state["cognition.game"] == "DETACHED"
+        clock.advance(31)
+        body.tick()
+        assert body.registry.state["cognition.game"] == "DETACHED"
+        assert body.registry.usable("cognition.crowd")[0]                   # the grant still covers the rest
+    with Body(home, clock=clock) as body:
+        body.boot()
+        body.tick()
+        assert body.registry.state["cognition.game"] == "DETACHED"
+
+
+def test_a_method_whose_manifest_changed_after_the_grant_is_detached_with_the_reason(tmp_path):
+    # review of #358 at 50cb9950, finding 2: "A manifest that later differs is no longer covered", but the sweep checked
+    # the reviewed digest only before attaching, so a method kept running under a manifest the founder never reviewed
+    import dataclasses
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.apply(signed(key, body_id, "CAPABILITY_GRANT", grant_body(body, clock)))
+        assert body.registry.usable("cognition.game")[0]
+    with Body(home, clock=clock) as body:
+        old = body.registry.manifests["cognition.game"]
+        body.registry.manifests["cognition.game"] = dataclasses.replace(old, version=old.version + "+changed")
+        assert body.registry.manifests["cognition.game"].digest() != old.digest()
+        body.boot()
+        body.tick()
+        assert not body.registry.usable("cognition.game")[0] and body.registry.usable("cognition.crowd")[0]
+        [why] = [e.payload["why"] for e in body.journal.replay("capability.state")
+                 if e.payload["capability_id"] == "cognition.game" and e.payload["state"] == "DETACHED"]
+        assert "manifest" in why
+
+
+def test_suggest_names_only_the_methods_the_compiler_would_use_and_records_nothing(tmp_path, capsys):
+    # ported from #357's `greg grant suggest`: the directive asks the grant to be "specific about which tools". The
+    # broad option, --withheld-read-only, names every method the rules admit; the preview names what these requests use
+    import json
+
+    from greg import method_grant
+    from greg.cli import main
+    from greg.cognition.cortex import registry_view
+    out = method_grant.suggest(registry_view(), [GAME, CROWD, {"problem_id": "bad"}])
+    assert set(FAMILIES) <= set(out["methods_to_review"]) and out["authority_created"] is False
+    eligible = [c for c, m in registry_view().manifests.items() if method_grant.eligibility(
+        m, registry_view().state[c], []) is None and registry_view().state[c] != "ATTACHED"]
+    assert len(out["methods_to_review"]) < len(eligible)              # narrower than every grantable method
+    assert [r["state"] for r in out["requests"][:2]] == ["ANSWERED", "ANSWERED"] and out["requests"][2]["would_use"] == []
+    home, _key, _body_id, _ = make_body(tmp_path)
+    samples = tmp_path / "samples.json"
+    samples.write_text(json.dumps([GAME, CROWD]))
+    with Body(home) as body:
+        records = len(body.ledger.records)
+    assert main(["--home", str(home), "grant-suggest", str(samples)]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert set(FAMILIES) <= set(shown["methods_to_review"])
+    assert main(["--home", str(home), "grant", "--id", "g:specific", "--for-requests", str(samples),
+                 "--purpose", "the two analyses", "--print-only"]) == 0
+    signed_body = json.loads(capsys.readouterr().out)
+    assert sorted(signed_body["capabilities"]) == shown["methods_to_review"]
+    with Body(home) as body:
+        assert len(body.ledger.records) == records and not body.journal.replay("capability.grant")

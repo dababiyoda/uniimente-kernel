@@ -1041,6 +1041,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/cognition-residual-2026-10-13/README.md`](../tests/evidence/cognition-residual-2026-10-13/README.md) | Residual cognition safeguards — 2026-10-13 |
 | [`tests/evidence/cortex-seed-v0.2.3/README.md`](../tests/evidence/cortex-seed-v0.2.3/README.md) | Cortex 0.2.3: optimality proofs are bound, and only a conclusive engine confirms |
 | [`tests/evidence/cross-organ-mission-20261014/results.md`](../tests/evidence/cross-organ-mission-20261014/results.md) | Cross-organ mission — evidence (2026-10-14) |
+| [`tests/evidence/delegated-rehearsal-2026-11-22/RESULTS.md`](../tests/evidence/delegated-rehearsal-2026-11-22/RESULTS.md) | Delegated rehearsal, 2026-11-22: current GREG, improved GREG, and Claude |
 | [`tests/evidence/goal-gravity-20261013/README.md`](../tests/evidence/goal-gravity-20261013/README.md) | Evidence bundle: Goal Gravity (INTENT-20261013-GOAL-GRAVITY) |
 | [`tests/evidence/greg-body/README.md`](../tests/evidence/greg-body/README.md) | GREG body evidence — 2026-09-25 (refreshed 2026-09-26: Spider-Web; then reconciliation, phone, browser) |
 | [`tests/evidence/greg-body1-engines-2026-10-01/README.md`](../tests/evidence/greg-body1-engines-2026-10-01/README.md) | Body 1 carries the engines — evidence, 2026-10-01 |

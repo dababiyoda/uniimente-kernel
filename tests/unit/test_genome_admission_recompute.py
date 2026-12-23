@@ -24,6 +24,9 @@ from greg.cognition.genomes import admission, library
 
 EVIDENCE = Path(admission.EVIDENCE)
 RUNS = sorted(p.parent for p in EVIDENCE.glob("*/results.json") if "genomes" in json.loads(p.read_text()))
+PREDATE_RECORDED_INPUTS = {
+    "2026-10-13-v1", "2026-10-14-v2", "2026-10-15-v3", "2026-10-16-v4", "2026-10-21-v5", "2026-10-21-v6",
+    "2026-10-21-v7", "2026-10-22-v8", "2026-10-22-v9", "2026-11-05-v10"}
 DETAIL = ("arms", "vs_baseline", "vs_competitor", "subregions")
 
 
@@ -37,7 +40,8 @@ def test_every_frozen_genome_admission_status_recomputes_from_its_retained_rows(
         assert set(report["genomes"]) == set(recorded)
         for family, got in report["genomes"].items():
             assert got["status"] == recorded[family]["status"]
-            assert got["inputs_source"] == "library_today"     # frozen runs predate recorded inputs
+            # runs v1-v10 predate recorded inputs; every later run is re-derived from its own record
+            assert got["inputs_source"] == ("library_today" if run.name in PREDATE_RECORDED_INPUTS else "recorded")
             checked += 1
     assert checked >= 109
 

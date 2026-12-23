@@ -108,6 +108,7 @@ function approvalCovers(r) {
   const cost = (r.authority_requested || {}).cost_usd, p = r.bound_params;
   const parts = [...(r.mission_id ? [`mission ${r.mission_id}`] : []), "the capability, target, consequence class and cost above"];
   if (typeof cost === "number" && cost > 0) parts.push("the mission's spend and budget when it was asked (one paid approval funds one run)");
+  else if (r.one_run === true) parts.push("one run of it (your approval setting: every later run is asked again)");
   if (p !== null && typeof p === "object" && typeof p.json === "string") {
     const shownLength = codePoints(p.json).length, whole = p.length === shownLength;
     const size = whole ? shownValue(p.length) : `the first ${shownLength} of ${shownValue(p.length)}`;

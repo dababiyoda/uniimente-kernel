@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from greg import asks
+from greg import approval_policy, asks
 
 FIELDS = ("mission_id", "kind", "blocker", "why", "reconsider_when", "required_evidence", "required_authority",
           "next_move", "since", "source_event")
@@ -199,7 +199,7 @@ def typed(m, book, state: str, event, *, holds=(), lifted: str | None = None) ->
     over the mission (``active_constraint``'s ``paused_by``: the body's, then the mission's own), each with what
     lifts it. ``lifted``: why the next tick would lift this blocker, given only while a hold keeps that tick away."""
     b = m.blocker
-    request = book.requests.get(b.get("request_id")) or {}
+    request = approval_policy.shown(book.requests.get(b.get("request_id")) or {}, book)
     record = {"mission_id": m.mission_id, "kind": _text(b.get("type")) or "unknown",
               **TYPES.get(b.get("type"), _unknown)(m, b, request, state, bool(holds)),
               "since": event.occurred_at if event is not None else "not recorded: no mission.blocked fact holds it",

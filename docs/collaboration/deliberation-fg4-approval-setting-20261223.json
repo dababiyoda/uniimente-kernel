@@ -1,0 +1,294 @@
+{
+ "decision_id": "FG4-APPROVAL-SETTING-20261223",
+ "title": "A founder-signed setting decides whether an unpaid approve stands or funds one run; the default is unchanged",
+ "problem": "Acceptance F.G4: an approve of an unpaid goal ask is a standing approval of its exact scope. Whether that is right is Alfonso's decision, and today only one of the two answers exists in code.",
+ "founder_intent_refs": [
+  "acceptance/missions.json F.G4 (component 2: a per-execution mode, off by default)",
+  "docs/GOAL_GRAVITY.md, An approve of an unpaid move is standing",
+  "docs/intent/INTENT-20261013-GOAL-GRAVITY.md"
+ ],
+ "baseline": "4227a8ac: an unpaid approve stands for the mission's lifetime; a paid approve funds one run (#157)",
+ "alternatives": [
+  {
+   "name": "A signed APPROVAL_POLICY command, folded at its ledger position (selected)",
+   "description": "A new founder-key-only command kind with one field. The mission fold applies it where the founder's signature verified; each completed run then uses its approve up with the mechanism a paid approve already uses.",
+   "advantages": [
+    "The ledger orders the choice against every approve and run, so only later executions change and a restart derives the same state",
+    "Founder key only without new code: a kind absent from DEVICE_KINDS cannot be delegated"
+   ],
+   "disadvantages": [
+    "One more command kind and one more verified kind in the shared fold"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "A value in the body's config.json (the simplest design)",
+   "description": "Like confined_egress and worker_confinement, written at greg init.",
+   "advantages": [
+    "No command, no fold change"
+   ],
+   "disadvantages": [
+    "Unsigned, and any process of the body can write it",
+    "It has no ledger position: neither the fold nor the appraiser could tell which approvals came before it"
+   ],
+   "revival_evidence": "A signed config with a ledger record"
+  },
+  {
+   "name": "A GOAL_CONTROL kind per goal",
+   "description": "Reuse the goal's own signed control.",
+   "advantages": [
+    "No new command kind"
+   ],
+   "disadvantages": [
+    "Partly delegable to a device key, refused on a closed goal, and it would leave the same mission's own asks standing"
+   ],
+   "revival_evidence": "A founder ruling that wants the choice per goal"
+  },
+  {
+   "name": "A per-ask answer: approve once",
+   "description": "A third DECISION answer beside approve and reject.",
+   "advantages": [
+    "The finest choice"
+   ],
+   "disadvantages": [
+    "Changes the DECISION contract on every surface and every verifier; the default question stays open"
+   ],
+   "revival_evidence": "A founder request to choose per ask"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "F.G4 stays open with one half unbuilt; a ruling for re-approval would first need this work.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "The founder decides between a mechanism and a plan"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Neither ruling is chosen. With no signed command no decision, record or surface differs; tests compare the default surfaces with the unchanged constants.",
+   "material_concerns": [
+    "The setting is body-wide: it also covers a mission's own unpaid asks, not only a goal's"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_approval_policy.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "State is two fold fields, approval_setting and one_run, derived from the ledger; consumption reuses consumed and the request epoch of paid approvals.",
+   "material_concerns": [
+    "greg/missions.py is edited by open pull requests: the edits there are call sites only"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/approval_policy.py",
+    "greg/missions.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: forged, stranger-signed and device-signed records, an older command after a newer one, the same second, a crash after the receipt, an unknown outcome both ways, a run in flight while the next is asked, a compensation, an observation with the same scope.",
+   "material_concerns": [
+    "The separate appraiser does not itself check that each run had its own approve"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_approval_policy.py",
+    "scripts/ci/check_approval_policy_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "greg approvals each-run|standing|show. More asks are the cost of each_run: one per repair of every unpaid out-of-cone act.",
+   "material_concerns": [
+    "Restoring a backup older than the command loses it; the restore holds the body and voids its approvals"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/cli.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The ask, console, phone, typed blockers, goal list and evidence all name what an approve covers, also for an ask recorded before the change; the recorded ask is not rewritten.",
+   "material_concerns": [
+    "Per-test keys only"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_approval_policy.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Under each_run every completed run of an unpaid out-of-cone act needs a fresh approve",
+   "finding": "Three runs, three asks, each waits; the used approves stay as history",
+   "reference": "tests/unit/test_greg_approval_policy.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "No approve is counted twice or lost across retry, crash and reconciliation",
+   "finding": "Not executed keeps it, executed uses it, a receipt recovered after a crash uses it once",
+   "reference": "tests/unit/test_greg_approval_policy.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The default is unchanged",
+   "finding": "The default test passes on 4227a8ac and here; every other test of the file fails on 4227a8ac",
+   "reference": "tests/unit/test_greg_approval_policy.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Each execution has its own approve in every case",
+   "finding": "A retry-safe capability with an unknown outcome is dispatched again by the existing recovery rule on the same approve; a scope the founder also approved as a standing observation stays approved",
+   "reference": "greg/approval_policy.py",
+   "tier": "other"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Either ruling is one signed command, with today's behaviour as the default.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Reuses the paid approve's one-run mechanism",
+    "amplified_value": "One consumption rule for every reader: goals, asks, revocation, autonomy"
+   },
+   {
+    "id": "A2",
+    "statement": "Signed and ordered by the ledger",
+    "amplified_value": "Incremental fold, full fold and the founder-facts pass agree, tested"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "each_run costs founder attention",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Off by default; acts inside the signed cone and pre-approved steps never ask"
+   },
+   {
+    "id": "D2",
+    "statement": "Asks recorded before the change carry the standing text",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "The surfaces show what the ask means now; the ledger keeps what was asked"
+   }
+  ],
+  "selected_design": "greg/approval_policy.py with call sites in the mission fold, the body's command path and the surfaces",
+  "comparisons": {
+   "baseline": "Standing only",
+   "do_nothing": "F.G4 half unbuilt",
+   "simplest_viable_alternative": "config.json value: unsigned and unordered",
+   "strongest_competing_architecture": "Per-ask approve-once answer",
+   "reversible_experiment": "Unsigned by default; signing standing returns to it; a revert leaves the commands as unread history"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "config.json value",
+    "rejection_reason": "Unsigned, no ledger position",
+    "revival_evidence": "A signed config"
+   },
+   {
+    "name": "GOAL_CONTROL kind",
+    "rejection_reason": "Per goal and partly device-delegable",
+    "revival_evidence": "A per-goal ruling"
+   },
+   {
+    "name": "approve-once answer",
+    "rejection_reason": "Changes the DECISION contract",
+    "revival_evidence": "A founder request"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for a widening route, a lost approve and a stuck mission.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "reversibility",
+    "statement": "Switching back, or an old standing command arriving late, could widen approves given for one run",
+    "strengthening_response": "one_run is per request and permanent; a command signed before the setting in force, or a standing one of the same second, is refused by the body and the fold"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A run in flight could use up the approve given for the next one",
+    "strengthening_response": "Under each_run the mission is not asked about while its dispatch is running"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "Using up an act whose scope is also an approved observation would leave the mission waiting forever",
+    "strengthening_response": "The observation's approval keeps the scope; stated as a limit"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The appraiser does not independently refute a second run on a used approve",
+    "mitigation": "The fold and the Gate path are tested; an independent check can follow the ruling",
+    "owner": "Mission F owner",
+    "review_trigger": "Alfonso rules for each_run"
+   },
+   {
+    "risk": "A restore from a backup older than the command returns to standing",
+    "mitigation": "A restore pauses the body and voids every approve; sign the setting again",
+    "owner": "operator",
+    "review_trigger": "Any restore"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the founder",
+    "rationale": "It is the choice itself",
+    "review_trigger": "The ruling"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "Shown as it stands, recorded as it was",
+    "review_trigger": "A new surface that prints an ask"
+   }
+  ],
+  "final_design": "A founder-key-only APPROVAL_POLICY command, unset by default, folded at its verified ledger position: each_run makes every live or later unpaid approve fund one completed run; standing applies to later asks only.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a ledger without the command folds as before. Merging changes no authority: the setting takes effect only when Alfonso signs it with his own key, and then only narrows.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Sign greg approvals standing, or revert the commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "Any difference with no signed command",
+  "A run under each_run on an approve already used",
+  "A record without the founder's signature changing the setting"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner for the mechanism; Alfonso alone for the ruling (F.G4) and the merge",
+ "review_trigger": "Alfonso's ruling on F.G4"
+}

@@ -34,6 +34,7 @@ There is one ledger per body and one mission engine. No organ, worker, model, ph
 | `NODE_REVOKE` | End one node's current enrollment (a node_id is enrolled again only after a revocation or its expiry) | Founder key |
 | `SOP_RATIFY` | Promote an observed procedure into a reusable capability | Founder key |
 | `MODEL_ROUTE_SET` | Replace cognition routes, never authority | Founder key |
+| `APPROVAL_POLICY` | Whether an unpaid approve stands (default) or funds one run (`greg/approval_policy.py`) | Founder key |
 | `ROTATE_FOUNDER_KEY`, `DEVICE_ENROLL`, `DEVICE_REVOKE`, `ANCHOR_CONFIGURE` | Key and anchoring administration | Founder key |
 | `GOAL` | Authorize a persistent Goal Gravity goal bound to signed missions (#175) | Founder key |
 | `GOAL_CONTROL` | Narrow, stop, resume or revoke one admitted goal | Founder; a device only narrows |

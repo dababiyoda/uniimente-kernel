@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 252 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 259 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 530 | Measured evidence (frozen runs, admissions, proofs) |
@@ -190,11 +190,16 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (88)
+### Deliberation (five lenses, two passes) (94)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-unobservable-mission-blocker-20261223.json`](collaboration/deliberation-unobservable-mission-blocker-20261223.json) | 2026-12-23 | An unobservable mission stays one retained block until its cause is gone |
+| [`collaboration/deliberation-self-authorization-kill-condition-20261223.json`](collaboration/deliberation-self-authorization-kill-condition-20261223.json) | 2026-12-23 | The body evaluates the constitution's self_authorization kill condition and suspends new capability formation when it is |
+| [`collaboration/deliberation-r3-evidence-body-20261223.json`](collaboration/deliberation-r3-evidence-body-20261223.json) | 2026-12-23 | Show five evidence claims on a real Body process: resume, cost, learning contrast, epistemic limits, tamper detection |
 | [`collaboration/deliberation-r2-authority-body-20261223.json`](collaboration/deliberation-r2-authority-body-20261223.json) | 2026-12-23 | A founder STOP ends a mission's running step, and forged, spent, expired, rotated-out and revoked authority is refused i |
+| [`collaboration/deliberation-r1-railscout-ci-20261223.json`](collaboration/deliberation-r1-railscout-ci-20261223.json) | 2026-12-23 | The signed missions over the real organs run in CI, and WealthMachine's assessment gets a consumer contract |
+| [`collaboration/deliberation-major-status-claims-name-a-level-20261223.json`](collaboration/deliberation-major-status-claims-name-a-level-20261223.json) | 2026-12-23 | A major status claim that names no evidence level fails the claim guard |
 | [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
@@ -438,7 +443,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (60)
+### Other (61)
 
 | File | Date | Title |
 |---|---|---|
@@ -496,6 +501,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/REPOSITORY-SNAPSHOT.json`](collaboration/REPOSITORY-SNAPSHOT.json) |  |  |
 | [`collaboration/RELEASE-EXCLUSIONS.json`](collaboration/RELEASE-EXCLUSIONS.json) |  |  |
 | [`collaboration/RECEIPT.md`](collaboration/RECEIPT.md) |  | Collaboration receipt v2 |
+| [`collaboration/RECEIPT-CORRECTIONS.md`](collaboration/RECEIPT-CORRECTIONS.md) |  | Correcting a receipt |
 | [`collaboration/RECEIPT-CONTRACT.md`](collaboration/RECEIPT-CONTRACT.md) |  | Collaboration receipt contract (generated) |
 | [`collaboration/PR113-TO-114-SUPERSESSION.md`](collaboration/PR113-TO-114-SUPERSESSION.md) |  | PR #113 → #114 supersession accounting (mechanism level) |
 | [`collaboration/PR112-SUPERSESSION.md`](collaboration/PR112-SUPERSESSION.md) |  | PR #112 supersession accounting (mechanism level) |

@@ -2,8 +2,9 @@
 
 The real-organ tests skip unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name a RailScout checkout with
 ``railscout/appraise.py`` and a WealthMachineIntelligence checkout. RAILSCOUT main (017d9f3) has no
-``railscout/`` package; the appraiser is on RAILSCOUT PR #9 (232f7242). .github/workflows/railscout-consumer.yml
-checks out all three organs at pinned commits and runs this file with any skip failing; elsewhere they skip.
+``railscout/`` package; the appraiser is on RAILSCOUT PR #9 (232f7242, an open draft).
+.github/workflows/railscout-consumer.yml checks out all three organs at pinned commits and runs this file with any skip
+failing; elsewhere they skip, or fail where UNIIMENTE_REQUIRE_ORGANS=1 is set (tests/organ_requirement.py).
 
 - ``test_signed_venture_mission_over_real_organs`` (E.G1): an in-process Body with a deterministic clock and a
   per-test founder key runs ``templates.venture_assessment`` on the real organs: it waits for the founder, runs
@@ -41,11 +42,10 @@ from greg.templates import repo_guardian, venture_assessment
 from tests.greg_fixtures import Clock, drop, make_body, signed
 from tests.integration.test_greg_body_supervised import (SUPERVISORD, greg, heartbeat, history,
                                                          supervisor_endpoint, wait_for)
+from tests.organ_requirement import require_organs
+from tests.supervisor_requirement import require_supervisord
 
 ROOT = Path(__file__).resolve().parents[2]
-REAL = pytest.mark.skipif(not (os.environ.get("GREG_TEST_RAILSCOUT") and os.environ.get("GREG_TEST_WMI")),
-                          reason="set GREG_TEST_RAILSCOUT (a RailScout checkout with railscout/appraise.py, e.g. "
-                                 "PR #9) and GREG_TEST_WMI to real organ checkouts")
 GATE_RECORDS = ("grant_dispatch", "receipt", "outcome")
 # Keys by which an organ output could claim authority. Any of them truthy is a violation; `requires_human_approval`
 # must be present and True on the engine's assessment.
@@ -54,7 +54,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cach
 
 
 def _organs():
-    return Path(os.environ["GREG_TEST_RAILSCOUT"]).resolve(), Path(os.environ["GREG_TEST_WMI"]).resolve()
+    return require_organs("GREG_TEST_RAILSCOUT", "GREG_TEST_WMI")
 
 
 def _git_state(path: Path) -> str:
@@ -154,7 +154,6 @@ def _bound_to_mission(ledger, journal, mission_id):
     return {r.hash for r in ledger.by_type("receipt")}, named
 
 
-@REAL
 def test_signed_venture_mission_over_real_organs(tmp_path):
     rs, wmi = _organs()
     before = {p: _git_state(p) for p in (rs, wmi)}
@@ -235,11 +234,10 @@ def _held_in_dispatch(home, capability):
         ledger.close()
 
 
-@REAL
+@pytest.mark.usefixtures("signed_checkout")      # its body is a real process (conftest.py)
 def test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch(tmp_path):
-    if SUPERVISORD is None:
-        pytest.skip("supervisord (requirements-dev) not installed; no substitute supervisor is used")
     rs, wmi = _organs()
+    require_supervisord("supervisord (requirements-dev) not installed; no substitute supervisor is used")
     before = {p: _git_state(p) for p in (rs, wmi)}
     home, data, key = tmp_path / "body", tmp_path / "data", tmp_path / "founder.pem"
     signal_dir = data / "signal"
@@ -366,7 +364,7 @@ EXPECTED_VERSION = os.environ.get("GREG_TEST_EXPECTED_VERSION", "0.1.2")
 def test_repo_guardian_over_real_checkouts(tmp_path):
     """E.G6 (c): the signed repo-guardian mission reads the real Kernel, DALEOBANKS and WealthMachine checkouts'
     origin/main and finds them consistent on the Kernel boundary pin; it changes none of them."""
-    repos = {"kernel": Path(os.environ.get("GREG_TEST_KERNEL", ROOT)).resolve(),
+    repos = {"kernel": Path(os.environ.get("GREG_TEST_KERNEL", Path(__file__).parents[2])).resolve(),
              "dale": Path(os.environ["GREG_TEST_DALEOBANKS"]).resolve(),
              "wmi": Path(os.environ["GREG_TEST_WMI"]).resolve()}
     for role, path in repos.items():

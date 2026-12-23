@@ -89,8 +89,8 @@ MUTANTS = [
      NOREG, "        if self.registry is None and manifest.consequence_class != 'read_only':\n            return None\n"
             "        if self.registry is None:\n            return ("),
     (AUTHORITY, "an office can be built without naming a registry",
-     "signer, ledger, registry, grants: GrantIssuer | None = None):",
-     "signer, ledger, registry=None, grants: GrantIssuer | None = None):"),
+     "signer, ledger, registry, grants: GrantIssuer | None = None,",
+     "signer, ledger, registry=None, grants: GrantIssuer | None = None,"),
 ]
 
 

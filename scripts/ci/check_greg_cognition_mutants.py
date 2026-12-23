@@ -10,6 +10,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 MUTANTS = [
  ('removed permission', 'greg/authority.py',
   'if outside and not approved and scope not in signed_scopes:', 'if False:',

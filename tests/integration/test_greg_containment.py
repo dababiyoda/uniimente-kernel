@@ -10,7 +10,7 @@ import shutil
 import pytest
 
 from governance import integrity
-from greg import containment
+from greg import containment, kill_conditions
 from greg.asks import surface
 from greg.body import status
 from tests.integration.test_greg_informed_authorization import World, contact, rejected
@@ -128,6 +128,10 @@ def test_a_changed_constitution_stops_everything_then_allows_inspection_until_th
         world.accept(world.ask(body))
         world.tick(body, 4)
         assert len(world.sent) == 1
+        # The constitution's self-authorization watch finds nothing in the restoration, the acceptance or the act. Its
+        # one finding is this test's own shortcut: ``World.open`` attaches the test double without recording it.
+        assert [f["why"] for f in kill_conditions.evaluate(body.journal)["findings"]] == [
+            "test.contact served it with no capability.registered before the receipt"]
     finally:
         body.close()
 

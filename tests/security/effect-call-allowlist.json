@@ -1390,6 +1390,19 @@
    ],
    "reason": "the Kernel seccomp filter's own loader: find_library('seccomp') runs in each confined child after fork and before the filter it loads, with the body's environment; it always spawns /sbin/ldconfig -p, and when the ldconfig cache lacks libseccomp it also runs gcc or cc and ld found on the body's ambient PATH, unconfined, as the body (simulated, not observed: this host's cache has libseccomp); loading the library by a fixed soname or path would remove the spawn; a recorded finding, not an approval",
    "pin": "66c59c827cd624fd9a7bb585c0d77c6dff0d092d730265d8016c224568d9b735"
+  },
+  {
+   "module": "greg/doctor.py",
+   "qualname": "_darwin_platform_uuid",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "body-loop:Body boot -> Body._notice_move -> doctor.embodiment -> _host_digest (macOS, no readable machine-id file)",
+    "founder-command:BODY_DESIGNATE (Body._dispatch first designation, and Body._redesignate after a recorded move)",
+    "operator:greg doctor --chromebook (doctor.chromebook -> embodiment)"
+   ],
+   "reason": "macOS only: `ioreg -rd1 -c IOPlatformExpertDevice`, fixed argv, no shell, a 5 s timeout and check=False, reading only the IOPlatformUUID line, which is salted and digested before use; ioreg is whatever comes first on the body process's ambient PATH and runs unconfined with the body's privileges, and on the boot path no capability manifest, Gate, worker envelope or person-run command stands behind it; Linux reads /etc/machine-id and spawns nothing; a recorded finding, not an approval",
+   "pin": "2fa1f680fdc2d5685e567aeacd328088cabbc4fba75f130d8a162126b65b9442"
   }
  ],
  "path_lookups": [
@@ -1656,6 +1669,14 @@
    "count": 1,
    "searches": "<computed>",
    "note": "the private clone with its origin removed; the env the caller builds is not read through _tracked_run, so the scan records <computed>; _tracked_run sets PATH=/usr/bin:/bin in its own pinned Popen call, so git is found only there whatever the caller passes"
+  },
+  {
+   "module": "greg/doctor.py",
+   "qualname": "_darwin_platform_uuid",
+   "program": "ioreg",
+   "count": 1,
+   "searches": "ambient PATH",
+   "note": "macOS only: the ioreg found first on the body's (or the person's, for greg doctor) inherited PATH runs unconfined with that process's privileges; its output is reduced to a salted digest"
   }
  ]
 }

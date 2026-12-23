@@ -99,6 +99,8 @@ def track_record(journal: Journal) -> dict[str, dict]:
             record[capability]["done"] += 1
             if data.get("mission_id") in appraisals:
                 record[capability][appraisals[data["mission_id"]]] += 1
+        elif data["status"] in FAILURE and data.get("failure_class") == "transient":
+            continue    # a dependency outage (an organ timed out or would not start): the host's, not the capability's
         elif data["status"] in FAILURE:
             record[capability]["failed"] += 1
     for event in current_outcomes(journal):

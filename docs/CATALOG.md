@@ -13,12 +13,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Area | Files | What it holds |
 |---|---:|---|
-| [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`(top)`](#doctrine-orders-and-top-level-references) | 33 | Doctrine, orders and top-level references |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 224 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 540 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 25 | Open-source mechanism harvest records |
@@ -59,7 +59,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`SR001_ADOPTION_DECISION.md`](SR001_ADOPTION_DECISION.md) |  | SR-001 adoption decision — 2026-09-09 |
 
-### Other (21)
+### Other (23)
 
 | File | Date | Title |
 |---|---|---|
@@ -76,6 +76,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`GREG_LOCAL_START.md`](GREG_LOCAL_START.md) |  | GREG local development loop |
 | [`GOAL_GRAVITY.md`](GOAL_GRAVITY.md) |  | Goal Gravity: authorized goals as persistent attractors |
 | [`FOUNDRY_OMNIMORPH_V1.md`](FOUNDRY_OMNIMORPH_V1.md) |  | Advantage Foundry and OMNIMORPH v1 |
+| [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
+| [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
 | [`FOUNDER_INTENT_LEDGER.md`](FOUNDER_INTENT_LEDGER.md) |  | Founder Intent Ledger |
 | [`FOUNDER_EFFECT_COMPILER.md`](FOUNDER_EFFECT_COMPILER.md) |  | Founder Effect Compiler Doctrine |
 | [`EGREGORE_V1_INTEGRATION_PROGRAM.md`](EGREGORE_V1_INTEGRATION_PROGRAM.md) |  | UNIIMENTE Egregore v1 — Canonical Integration Program |
@@ -130,11 +132,15 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (51)
+### Verbatim founder source (55)
 
 | File | Date | Title |
 |---|---|---|
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
+| [`intent/sources/mind-research-2026-11-22/README.md`](intent/sources/mind-research-2026-11-22/README.md) | 2026-11-22 | Mind research sources supplied 2026-11-22 |
+| [`intent/sources/mind-research-2026-11-22/MIND-RESEARCH-GEMINI-emergent-alien-intelligence.md`](intent/sources/mind-research-2026-11-22/MIND-RESEARCH-GEMINI-emergent-alien-intelligence.md) | 2026-11-22 | Engineering an Emergent Alien Intelligence: A Pragmatic Software Specification |
+| [`intent/sources/mind-research-2026-11-22/MIND-RESEARCH-CHATGPT-symbiogenetic-substrate.txt`](intent/sources/mind-research-2026-11-22/MIND-RESEARCH-CHATGPT-symbiogenetic-substrate.txt) | 2026-11-22 |  |
+| [`intent/sources/MIND-HEADROOM-DIRECTIVE-2026-11-22-source.md`](intent/sources/MIND-HEADROOM-DIRECTIVE-2026-11-22-source.md) | 2026-11-22 | Founder directive: the full UNIIMENTE Mind, with room to work (2026-11-22) |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |
 | [`intent/sources/project-context-2026-11-12/11-DALEOBANKS-DALI-LEONARDO-DA-VINCI-BANKSY..txt`](intent/sources/project-context-2026-11-12/11-DALEOBANKS-DALI-LEONARDO-DA-VINCI-BANKSY..txt) | 2026-11-12 |  |
@@ -188,7 +194,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (73)
+### Deliberation (five lenses, two passes) (74)
 
 | File | Date | Title |
 |---|---|---|
@@ -196,6 +202,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
 | [`collaboration/deliberation-w2-bounded-retry-20261215.json`](collaboration/deliberation-w2-bounded-retry-20261215.json) | 2026-12-15 | A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted a |
+| [`collaboration/deliberation-symbiosoup-stage-a-own-pr-20261215.json`](collaboration/deliberation-symbiosoup-stage-a-own-pr-20261215.json) | 2026-12-15 | SymbioSoup Stage A lab moves out of held #357 into its own PR |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
 | [`collaboration/deliberation-intent-opus-absolutum-20261215.json`](collaboration/deliberation-intent-opus-absolutum-20261215.json) | 2026-12-15 | Record the founder directive OPUS MAXIMUS ABSOLUTUM of 2026-12-15 as an intent record, with its full text held until the |
@@ -501,6 +508,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/symbiosoup-stage-a/2026-11-22`](evidence/symbiosoup-stage-a/2026-11-22/PREREGISTRATION.md) | 22 | 2026-11-22 | SymbioSoup Stage A: pre-registration (written before any run) |
 | [`evidence/live-pr-placement/2026-11-13`](evidence/live-pr-placement/2026-11-13/README.md) | 5 | 2026-11-13 | Section 53 placement from live state, 2026-11-13: stacks through a merged parent |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json) | 1 | 2026-11-13 |  |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-heap-attribution.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-heap-attribution.json) | 1 | 2026-11-13 |  |

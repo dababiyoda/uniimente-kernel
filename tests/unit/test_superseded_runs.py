@@ -8,7 +8,11 @@ head and for workflow_call users, and the close check runs once per close: neith
 The second half drives scripts/ci/obsolete_runs.py against a stand-in for GitHub."""
 import copy
 import json
+import os
 from pathlib import Path
+import shutil
+import signal
+import subprocess
 import sys
 
 import pytest
@@ -165,3 +169,35 @@ def test_a_failed_command_is_raised_with_its_reason(monkeypatch):
     monkeypatch.setattr(obsolete.subprocess, "run", lambda *a, **k: Done)
     with pytest.raises(obsolete.Unread, match="HTTP 404"):
         obsolete.api("repos/o/r")
+
+
+def test_jobs_1_and_9_together_run_every_test_once():
+    jobs = _load("canonical-ci")["jobs"]
+    [whole] = [s["run"] for s in jobs["tests"]["steps"] if s.get("run", "").startswith("python -m pytest -q --ignore")]
+    assert whole == "python -m pytest -q --ignore=tests/unit"
+    assert jobs["verifier"]["steps"][-1]["run"] == "python verifier/v2/verify.py"
+    assert '"-m", "pytest", "tests/unit", "-v"]' in (ROOT / "verifier/v2/verify.py").read_text(encoding="utf-8")
+    for job in ("tests", "verifier"):
+        assert "if" not in jobs[job] and "needs" not in jobs[job], "neither half may be left out of a change's run"
+        assert any("install -y -q bubblewrap" in s.get("run", "") for s in jobs[job]["steps"])
+
+
+def test_v2_names_a_failure_while_the_run_is_still_going(tmp_path):
+    """A V2 cut off at its time limit printed nothing, and no other job runs these tests."""
+    shutil.copytree(ROOT / "verifier", tmp_path / "verifier", ignore=shutil.ignore_patterns("runs"))
+    (tmp_path / "tests/unit").mkdir(parents=True)
+    (tmp_path / "tests/unit/test_two.py").write_text(
+        "import time\n\ndef test_good():\n    pass\n\ndef test_bad():\n    assert 0\n\ndef test_slow():\n    time.sleep(600)\n")
+    run = subprocess.Popen([sys.executable, "verifier/v2/verify.py"], cwd=tmp_path, stdout=subprocess.PIPE, text=True,
+                           start_new_session=True)
+    try:
+        seen = []
+        for line in run.stdout:             # ends only at the failure's line, or if the run stops
+            seen.append(line)
+            if "test_bad FAILED" in line:
+                break
+        assert "test_bad FAILED" in seen[-1] and run.poll() is None
+        assert not any("test_good" in line for line in seen), "a test that passed is not printed"
+    finally:
+        os.killpg(run.pid, signal.SIGKILL)
+        run.wait()

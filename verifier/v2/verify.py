@@ -9,7 +9,7 @@ V3: every core and integrated organ closes all five orthogonal closures
 V4: Whole-Body Closure Controller detects false closure
 V5: module READMEs declare the buildability standard
 """
-import os, sys, json, datetime, subprocess
+import os, re, sys, json, datetime, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -41,12 +41,20 @@ if os.path.isfile(v1_path):
 else:
     skips.append("V1: verifier/v1/criteria.json absent; v1 passthrough skipped")
 
-# V2: all unit tests
-proc = subprocess.run([sys.executable, "-m", "pytest", "tests/unit", "-q"],
-                      capture_output=True, text=True, cwd=ROOT)
-tail = (proc.stdout.strip().splitlines() or [""])[-1]
+# V2: all unit tests. CI runs them nowhere else, so what does not pass is printed as it happens: a run cut off at its
+# time limit has then still named its failures. -u, because pytest writes to a pipe here.
+proc = subprocess.Popen([sys.executable, "-u", "-m", "pytest", "tests/unit", "-v"],
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", cwd=ROOT)
+lines = []
+for line in proc.stdout:
+    lines.append(line.rstrip("\n"))
+    if not re.search(r" (PASSED|SKIPPED|XFAIL)\b.*\[ *\d+%\]$", lines[-1]):
+        print(lines[-1], flush=True)
+proc.wait()
+# pytest's own count, with its skips: a solver may print after it.
+tail = next((line for line in reversed(lines) if re.search(r"\d+ (passed|failed|error)", line)), (lines or [""])[-1])
 # Name what failed: a CI log that says only "1 failed" cannot be reproduced or attributed.
-failed = [line for line in proc.stdout.splitlines() if line.startswith(("FAILED ", "ERROR "))]
+failed = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
 check("V2", proc.returncode == 0, f"pytest tests/unit: {tail}" + "".join(f"\n    {line}" for line in failed[:20]))
 
 # V3: core plus explicitly integrated organ closures

@@ -7,6 +7,7 @@ name: Canonical CI
 # produces one run, not two. `workflow_dispatch` exists so an unchanged commit
 # can be re-run in a clean environment for release evidence. A newer head of a PR is a new change: its run
 # cancels the older head's, except on the integration line (below). Push, tag and dispatch runs are never cancelled.
+# Runs of closed PRs are out of its reach: `python scripts/ci/obsolete_runs.py` lists them.
 #
 # The first four jobs are the required Package 1 checks. A fifth verifies
 # the research assembly against pinned real consumer source checkouts. A sixth
@@ -40,7 +41,7 @@ concurrency:
 
 jobs:
   tests:
-    name: "1 · Kernel and organ tests"
+    name: "1 · Kernel and organ tests (tests/unit runs in job 9)"
     runs-on: ubuntu-latest
     # The limit bounds a hung run; it is not a speed target. Verifier V2 now runs once, in job 9 (44f7c35); this
     # job still carries the full suite, the worker-isolation regressions and the mutation checks. Hosted runners
@@ -67,8 +68,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt -r requirements-cognition.txt
-      # Runs first so an invalid escape fails in seconds, not after the two-hour suite (#343). The full
-      # suite below runs it again; that costs about four seconds.
+      # Runs first so an invalid escape fails in seconds, not after the two-hour suite (#343). Job 9
+      # runs it again with the rest of tests/unit; that costs about four seconds.
       - name: No invalid escape sequences in tracked Python files
         run: python -m pytest -q tests/unit/test_invalid_escape_sequences.py
       - name: Measure actual host isolation facilities
@@ -96,8 +97,11 @@ jobs:
         run: |
           git archive --format=tar --prefix=release/ HEAD > "$RUNNER_TEMP/release.tar"
           python scripts/check_release_exclusions.py --archive "$RUNNER_TEMP/release.tar"
-      - name: Full unit and integration suite
-        run: python -m pytest -q
+      # Job 9's V2 runs tests/unit on this same commit, runner image and packages. Running it here too repeated
+      # 11,907 of 12,552 tests, about 90 minutes of every change (runs 50342893091, 50342898738, 50350309827).
+      # The root run, not a list of folders, so a test in a new folder is collected here.
+      - name: Every test outside tests/unit (job 9 runs those)
+        run: python -m pytest -q --ignore=tests/unit
       - name: Frozen cognition assessment
         run: |
           python -m greg.cognition.benchmark > cognition-report.json
@@ -232,15 +236,15 @@ jobs:
         run: python scripts/ci/check_compile_unanswered_mutants.py
 
   verifier:
-    # Its V2 re-runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the
+    # Its V2 runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the
     # suite grew (the base 0ae4c94 times out there too). It reads nothing job 1 produces.
     name: "9 · Institutional verifier V1-V5"
     runs-on: ubuntu-latest
-    # Same rationale as job 1 (#180): V2 re-runs tests/unit, which Track B's Mind tests enlarged; bounds a hung run.
+    # Same rationale as job 1 (#180): V2 runs tests/unit, which Track B's Mind tests enlarged; bounds a hung run.
     # On the joined tree (#196) V2 covers both lineages' tests/unit: 25 min in #192's job 9, 29m10s inside Track B's
     # job 1; 60 kept that union clear until the joined suite reached 59 min (2026-10-22, 58a2fad1) and was cancelled at
-    # 60 on 40ce615d. 120 matches job 1, which runs the same tests/unit (70 minutes here at fa80ace7).
-    timeout-minutes: 120
+    # 60 on 40ce615d. V2 is the only run of tests/unit on a change, and has taken 111 minutes: 180, as job 1 has.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -250,6 +254,18 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt -r requirements-cognition.txt
+      - name: Provision worker namespace isolation (bubblewrap), as job 1 does
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap
+          if bwrap --unshare-user --unshare-pid --unshare-net --die-with-parent --ro-bind / / -- /usr/bin/true; then
+            echo "bubblewrap namespaces: usable"
+          else
+            echo "bubblewrap namespaces: NOT usable on this runner; real-isolation tests skip and say why"
+          fi
+      - name: Real worker isolation, never skipped
+        env:
+          GREG_REQUIRE_WORKER_ISOLATION: "1"
+        run: python -m pytest -q -rs tests/unit/test_greg_worker_isolation.py
       - name: Institutional verifier V1-V5
         run: python verifier/v2/verify.py
 

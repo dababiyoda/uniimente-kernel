@@ -292,9 +292,54 @@ def impugned_identities(journal) -> dict:
     return _measure(journal)[1]
 
 
+READER_ATTRIBUTION = ("a report counts for or against a reader only when the founder-signed REALIZATION that carried "
+                      "it names, in its signed note, the receipt of exactly one reader's observation; GREG does not "
+                      "infer the attribution from a value or a source label")
+
+
+def reader_rulings(journal) -> dict:
+    """capability -> what founder-signed resolutions decided about the reports attributed to its readings.
+
+    A reader's observation is a capability receipt (``mission.observed`` naming the capability). The founder turns it
+    into a report by signing a REALIZATION whose note names that receipt (``_investigation``'s ``after``); this reads
+    the note from the signed body, never from the recorded fact. Each such report is then ruled as ``_world_state``
+    rules it for its answer, by the latest resolution naming it: ``refuted`` when that resolution rejected it (an
+    invalidation included), ``upheld`` when it accepted it. A later resolution that reverses the ruling reverses the
+    count. Unruled reports count for nothing. Read-only; it grants nothing (``READER_ATTRIBUTION``)."""
+    if journal is None:
+        return {}
+    readings = {}                        # observation receipt -> the capability that observed it
+    for event in journal.replay("mission.observed"):
+        data = event.payload if isinstance(event.payload, dict) else {}
+        if data.get("capability") and isinstance(data.get("receipt"), str) and len(data["receipt"]) >= 16:
+            readings[data["receipt"]] = data["capability"]
+    if not readings:
+        return {}
+    rulings = _measure(journal)[2]
+    if not rulings:
+        return {}
+    signed = _signed_realizations(journal)
+    out: dict = {}
+    for event in journal.replay("cognition.realization"):
+        data = event.payload
+        if data.get("kind") != "objective" or event.event_id not in rulings:
+            continue
+        note = str(((signed.get(data.get("command_digest")) or {}).get("body") or {}).get("note") or "")
+        named = {capability for receipt, capability in readings.items() if receipt in note}
+        if len(named) != 1:
+            continue                     # no reader named, or more than one: attributed to nobody
+        [capability] = named
+        row = out.setdefault(capability, {"refuted": 0, "upheld": 0, "reports": []})
+        kept = rulings[event.event_id]
+        row["upheld" if kept else "refuted"] += 1
+        row["reports"].append({"event": event.event_id, "realized": data.get("realized"),
+                               "ruling": "accepted" if kept else "rejected"})
+    return out
+
+
 def _measure(journal):
     if journal is None:
-        return [], {}
+        return [], {}, {}
     from .cortex import geometry_key
     from greg.capabilities import BUILTINS
     formed = _formed_versions(journal)
@@ -309,6 +354,7 @@ def _measure(journal):
     appraisal_of = _observation_appraisal(journal, _settling_appraisals(journal))
     contained = contained_receipts(journal)
     impugned = {}                         # claim identity -> the correction containing a receipt observed for it
+    rulings = {}                          # objective fact -> kept (True) / rejected (False) by its latest resolution
     for event in journal.replay("mission.observed"):
         data = event.payload
         appraisal = appraisal_of(event)
@@ -385,12 +431,14 @@ def _measure(journal):
             if identity in observations and events:
                 facts = sorted(events.values(), key=lambda e: order[e.event_id])
                 state = _world_state(facts, resolutions, claim_receipts[identity], signed_facts)
+                rulings.update({fact: False for fact in state["rejected"]})
+                rulings.update({fact: True for fact in state["accepted"]})
                 settled = _world_settled(observations[identity], state)
                 if settled is None:
                     observations.pop(identity)    # a live dispute about one answer: scored as neither
                 else:
                     observations[identity] = settled
-    return list(observations.values()), impugned
+    return list(observations.values()), impugned, rulings
 
 
 def competence(journal):
@@ -788,7 +836,7 @@ def _world_state(facts: list, resolutions: list, receipts, signed_facts=frozense
     accepted = {fact for fact, kept in ruling.items() if kept}
     live = [e for e in facts if e.event_id not in rejected]
     values = sorted({e.payload["realized"] for e in live if _finite(e.payload.get("realized"))})
-    state = {"live": live, "rejected": sorted(rejected), "values": values,
+    state = {"live": live, "rejected": sorted(rejected), "accepted": sorted(accepted), "values": values,
              "sources": {e.event_id: e.payload.get("source") for e in facts},
              "resolution": applied.event_id if applied is not None else None}
     if not facts:
@@ -1219,8 +1267,9 @@ def _observers(journal, objective) -> list[dict]:
 
 
 OBSERVER_ORDER = ("a reader whose latest observation measured the world before one whose latest did not; then the "
-                  "higher Laplace reliability over every retained observation; then the lower declared budget "
-                  "ceiling; then the capability id")
+                  "higher Laplace reliability over every retained observation, where a reading that a "
+                  "founder-signed resolution rejected counts against the reader and not for it; then the lower "
+                  "declared budget ceiling; then the capability id")
 
 
 def _rank_observers(journal, observers: list[dict]) -> list[dict]:
@@ -1230,9 +1279,12 @@ def _rank_observers(journal, observers: list[dict]) -> list[dict]:
     attached reader stays a route, and the order grants nothing."""
     from greg.routing import observation_competence, observation_record, reliability
     latest, record = observation_competence(journal), observation_record(journal)
+    ruled = reader_rulings(journal) if observers else {}
     for o in observers:
-        counts = record.get(o["capability_id"], {"done": 0, "failed": 0})
+        ruling = ruled.get(o["capability_id"], {"refuted": 0, "upheld": 0})
+        counts = {**record.get(o["capability_id"], {"done": 0, "failed": 0}), "refuted": ruling["refuted"]}
         o["record"] = {"measured": counts["done"], "did_not_measure": counts["failed"],
+                       "refuted_by_resolution": ruling["refuted"], "upheld_by_resolution": ruling["upheld"],
                        "reliability": round(reliability(counts), 6),
                        "latest_failed": bool(latest.get(o["capability_id"], {}).get("method_failed"))}
     return sorted(observers, key=lambda o: (o["record"]["latest_failed"], -o["record"]["reliability"],
@@ -1244,10 +1296,13 @@ def _chosen(observers: list[dict]) -> dict:
     first = observers[0]
     return {"chosen_because": (f"{first['capability_id']}: reliability {first['record']['reliability']:g} over "
                                f"{first['record']['measured']} measured and {first['record']['did_not_measure']} "
-                               f"unmeasured observations, budget ceiling ${first['budget_ceiling_usd']:g}"
+                               f"unmeasured observations"
+                               + (f", {first['record']['refuted_by_resolution']} of its readings rejected by a "
+                                  f"founder-signed resolution" if first["record"]["refuted_by_resolution"] else "")
+                               + f", budget ceiling ${first['budget_ceiling_usd']:g}"
                                + ("; its latest observation did not measure" if first["record"]["latest_failed"]
                                   else "")),
-            "order": OBSERVER_ORDER,
+            "order": OBSERVER_ORDER, "attribution": READER_ATTRIBUTION,
             "alternatives": [{"capability_id": o["capability_id"], "budget_ceiling_usd": o["budget_ceiling_usd"],
                               **o["record"]} for o in observers[1:]],
             "founder_may_choose": "draft the same verification with another listed reader; the order grants nothing"}

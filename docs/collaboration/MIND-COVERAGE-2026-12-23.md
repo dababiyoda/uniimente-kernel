@@ -8,12 +8,12 @@ EXERCISED means used inside a GREG mission on the durable mission path, with a r
 |---|---:|---:|---:|---:|
 | 1: PRIMITIVE / BASAL INTELLIGENCE | 0 | 2 | 21 | 0 |
 | 2: DISTRIBUTED / COLLECTIVE INTELLIGENCE | 0 | 0 | 8 | 0 |
-| 3: SOLVER / MACRO-COGNITIVE INTELLIGENCE | 7 → 2 | 18 | 62 | 6 → 11 |
+| 3: SOLVER / MACRO-COGNITIVE INTELLIGENCE | 7 → 3 | 18 | 62 | 6 → 10 |
 | 3.mental_models: Section 6 mental models as executable operators | 33 → 0 | 0 | 0 | 0 → 33 |
 | 4: DEVELOPMENTAL / MORPHOGENETIC INTELLIGENCE | 1 | 2 | 17 | 1 |
-| 5: META-INTELLIGENCE / INSTITUTIONAL COLLECTIVE COGNITION | 25 → 12 | 8 | 2 | 1 → 14 |
+| 5: META-INTELLIGENCE / INSTITUTIONAL COLLECTIVE COGNITION | 25 → 13 | 8 | 2 | 1 → 13 |
 
-## Moved to EXERCISED (51)
+## Moved to EXERCISED (49)
 
 | Item | Trace step | Ledger seq | Receipt field |
 |---|---|---:|---|
@@ -21,7 +21,6 @@ EXERCISED means used inside a GREG mission on the durable mission path, with a r
 | `L3.adv.strongest_opposing` | split-claim | 276 | `operator_analyses.steelmanning` |
 | `L3.adv.assumption_attacks` | demand-model | 300 | `selected_receipt.evaluator_result.findings.1` |
 | `L3.fc.reference_class` | verifier-rate | 324 | `method_or_composition_selected` |
-| `L3.human_adjudication` | policy | 397 | `result.decision` |
 | `MM.first_principles` | shard-suite | 264 | `operator_analyses.first_principles` |
 | `MM.inversion` | shard-suite | 264 | `dissent.2` |
 | `MM.reference_class` | verifier-rate | 324 | `method_or_composition_selected` |
@@ -65,16 +64,16 @@ EXERCISED means used inside a GREG mission on the durable mission path, with a r
 | `L5.epistemic_vs_authority` | paid-runners | 288 | `authority_state` |
 | `L5.high_risk_rule` | paid-runners | 288 | `requirements.1` |
 | `L5.cognitive_receipts` | shard-suite | 264 | `receipt_id` |
-| `L5.new_intelligence` | area-to-job | 384 | `method_or_composition_selected` |
 | `L5.buildability` | area-to-job/deficit | 165 | `capability_deficit.buildability` |
 | `L5.reality_ledger` | shard-suite | 264 | `reality_ledger` |
 
-## Still INTEGRATED (15)
+## Still INTEGRATED (17)
 
 | Item | Why |
 |---|---|
 | `L3.semantic` | needs a language model; none is configured and none was called |
 | `L3.adv.red_team` | the rule-based verifier ran, but nothing searched for abuse cases or exploit paths; the Foundry half is not reachable from a mission |
+| `L3.human_adjudication` | the question reached the human route, but a test key signed the answer; no person judged |
 | `L4.organ_formation` | Genesis formed one function, not an organ; the item stays a precursor |
 | `L5.loop.observe_outcome_credit` | methods were credited from an independent re-derivation; no real-world outcome was observed |
 | `L5.leverage_compiler` | `foundry.lawful_leverage` has no mission capability: only read-only CLI commands and tests call it |
@@ -83,6 +82,7 @@ EXERCISED means used inside a GREG mission on the durable mission path, with a r
 | `L5.asymmetry_production_line` | `foundry.lawful_leverage` has no mission capability: only read-only CLI commands and tests call it |
 | `L5.antifragility` | routing credits a failure only after measured learning from it; nothing failed in the run |
 | `L5.community` | served by a Mission Control projection; no community evidence entered a mission |
+| `L5.new_intelligence` | Genesis acquired an installed algorithm; it generated no new intelligence |
 | `L5.metrics_distinct` | served by a Mission Control projection, not by a mission |
 | `L5.interp.meniscus` | `foundry.lawful_leverage` has no mission capability: only read-only CLI commands and tests call it |
 | `L5.interp.deterrence` | a CI question has no misconduct to deter; a staged case would not be a real use |

@@ -837,11 +837,13 @@ class Case:
             if isinstance(about, Unknown):
                 self.blocked = about
                 return []
-            found = places.get(_key(about), []) + self._cells(about)
+            named = places.get(_key(about), []) + self._cells(about)
+            found = [(at, d) for at, d in named if d["type"] != "list" and not d.get("many")]
             entry = {"id": identity, "fact": about, "positions": {
                 c: "not known" if isinstance(cells[c], Unknown) else _shown(cells[c]) for c in spec["positions"]} if found else {}}
-            self.contested.append(entry if found else {**entry, "disregarded": "disregarded: it names nothing on file that the "
-                                                                              "rulebook reads from a document"})
+            self.contested.append(entry if found else {**entry, "disregarded": "disregarded: a list cannot be contested, "
+                              "only a fact with one value" if named else "disregarded: it names nothing on file that the "
+                              "rulebook reads from a document"})
             if not found:
                 continue
             side = {"options": [], "settled": {}}
@@ -849,10 +851,7 @@ class Case:
                 option = {}
                 for at, declared in found:
                     value = cells[column]
-                    if declared["type"] == "list" or declared.get("many"):
-                        value = _undecidable(f"'{about}' is contested, and a contest over a list is not read position by "
-                                             "position")
-                    elif not isinstance(value, Unknown):
+                    if not isinstance(value, Unknown):
                         parsed, why = parse_value(declared, value)
                         value = parsed if why is None else Unknown([{
                             "fact": f"{spec['table']}[{identity}].{column}", "document": table["document"], "reason": why}])

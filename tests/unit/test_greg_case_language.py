@@ -827,10 +827,10 @@ def test_a_third_contest_does_not_settle_what_two_left_open(tmp_path):
     assert a["route"]["state"] == "eligible" and a["payment"]["state"] == "unknown" and not a["payment"]["decided"]
 
 
-def test_a_contested_list_is_not_read_as_if_nobody_contested_it(tmp_path):
+def test_a_contest_over_a_list_is_disregarded_and_the_packet_says_why(tmp_path):
     more = {**LISTED, "facts": {**LISTED["facts"], "paid": {"type": "amount", "many": True, "from": {"order": "paid"}}}}
     a = judged(tmp_path, "sum(paid) == 4", order=ORDER + "paid: 4\n", note="contests: C1\n" + contest("paid", "2", "4"), **more)
-    assert a["rules"][0]["state"] == UNKNOWN and "contested" in a["rules"][0]["reason"]
+    assert a["rules"][0]["state"] == MET and "a list cannot be contested" in a["contested"][0]["disregarded"]
 
 
 def test_an_item_is_contested_however_its_number_is_printed(tmp_path):

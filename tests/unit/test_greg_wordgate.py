@@ -60,7 +60,7 @@ DROPS = [
     "make sure {a} avoids mentioning \"cheap\"", "{a} fails to mention \"deposit\"", "{a} contains \"rent\". It should be \"fee\".", "{a} mentions \"rent\" and it should say \"fee\"", "Include \"deposit\" in {a}",
     "Can you include \"deposit\" in {a}?", "Could you please mention \"deposit\" in {a}", "Does {a} mention \"rent\" and text it to me", "delete every mention of \"x\" from {a}",
     # coding work
-    "fix shop: the awning is ripped again", "Update billing: Mrs. Alvarez wants her invoices by mail from now on", "change shop: actually no, don't change anything", "Fix shop: the login page. Scrap that.", "Fix shop: why is the login page slow?",
+    "update shop: the awning is ripped again", "Fix billing: Mrs. Alvarez was charged twice", "Update billing: Mrs. Alvarez wants her invoices by mail from now on", "change shop: actually no, don't change anything", "Fix shop: the login page. Scrap that.", "Fix shop: why is the login page slow?",
     "Fix shop: the login page is slow, and tell Marco when it's done", "Fix shop: the login page is slow. Then deploy it.", "Fix shop: the checkout form and do the same in billing", "Fix shop: the login page. Also fix billing: the totals.",
     "Fix shop: the login page tomorrow, not today", "Fix shop: Marco is already fixing the login page", "Fix shop: the login page by Friday", "Improve the shop repo: tests. On second thought leave it.",
     # notes
@@ -98,7 +98,7 @@ STARTS = [
     "Verify {b} against SHA-256 {SHA} and file a verification record.", "Does {b} really have checksum {SHA}? Record it if so.", "Check that {b} matches the published sha256 {SHA}.", "Verify {b} against {s}, which says {SHA}", "Check {b} is {SHA}, I got it from https://example.com/b.exe",
     "Does {a} mention \"no pets\"?", "Does {a} contain the words \"early termination\" and \"penalty\"?", "Check that {a} never mentions \"FATAL\" or \"ledger corrupt\"", "Make sure {a} doesn't mention \"exclusive\"", "Is \"ERROR\" included in {a}",
     "Does {a} mention \"arbitration\"? The old version did.", "{a} should not contain \"password\"",
-    "Improve shop: the checkout button does nothing on phones", "Change shop code: the awning text", "fix shop: null pointer on startup", "fix shop: users can't upload photos", "fix shop: the css is broken on Safari. Don't touch anything else.",
+    "Improve shop: the checkout button does nothing on phones", "Grab me a brief on shop", "fix shop: hero image too big", "Change shop code: the awning text", "fix shop: null pointer on startup", "fix shop: users can't upload photos", "fix shop: the css is broken on Safari. Don't touch anything else.",
     "fix shop: tests fail when the user has not yet logged in", "fix shop: the login page says \"never mind\" instead of \"cancel\"", "fix shop: webhook fires twice", "fix the shop repo: discount applied twice", "fix shop: rename Basket to Cart in the docs",
     "Improve shop code: when a file is missing the planner crashes", "fix shop code: should not crash on a missing file", "Improve shop code: does not recover after a torn ledger write", "Improve shop code: can not parse dates written as 3 March", "Improve shop code: retry the appraisal and wait for the lock",
     "Improve shop code: let the console pause and cancel missions", "Improve shop code: the reminder due tomorrow is shown as late", "Improve the shop repo: add merge and release commands to the cli",
@@ -149,12 +149,11 @@ def test_a_mission_that_repeats_says_so_and_one_that_does_not_is_not_daily(ctx):
     ("Every morning give me a brief on all my repos except billing", "Every morning give me an engineering brief on shop."), ("Brief me on shop, not billing", "Give me an engineering brief on shop."),
     *[(words, "Give me an engineering brief on shop.") for words in ("brief on my repos, exclude billing", "Give me an engineering brief. Drop billing from it.", "brief on my repos, remove billing", "brief on my repos, omit billing", "brief on my repos, never billing",
                                                                      "brief on my repos save for billing", "brief on my repos minus billing")],
-    ("Grab me a brief on shop", "Give me an engineering brief on shop."), ("Billing can wait, brief me on shop", "Give me an engineering brief on shop."),
-    ("Brief me on both, shop is not urgent but billing is", "Give me an engineering brief on billing and shop."), ("brief on shop, then billing", "Give me an engineering brief on shop and billing."),
+    ("Billing can wait, brief me on shop", "Give me an engineering brief on shop."),
+    ("brief on shop, then billing", "Give me an engineering brief on shop and billing."),
     ("Is {a} at most 500 words? It's for the school paper.", "Is {a} at most 500 words?"), ("I want to be sure {b} is really {SHA} before I open it", "Verify {b} against SHA-256 {SHA}."),
     ("Does {a} mention \"no pets\"? We have a dog.", "Confirm {a} mentions \"no pets\"."), ("Make a note for the plumber: \"gate code 4411\"", "Make a note that says \"for the plumber: gate code 4411\"."),
-    ("Remember that Dana's birthday is \"June 3\"", "Make a note that says \"Dana's birthday is June 3\"."), ("fix shop: hero image too big", "Change shop code: hero image too big"),
-    ("Fix shop: the login page is slow, and tell Marco when it's done", "Change shop code: the login page is slow"),
+    ("Remember that Dana's birthday is \"June 3\"", "Make a note that says \"Dana's birthday is June 3\"."), ("update shop: the awning is ripped", 'Change shop code: "the awning is ripped"'),
     ("{SHA} - thats the checksum they emailed me for {b}. does the file ive got match it or not", "Verify {b} against SHA-256 {SHA}."), ("Never mind yesterday, brief me on shop", "Give me an engineering brief on shop."),
     ("Watch shop for failing checks", "Give me an engineering brief on shop."), ("Have a note ready: \"call Dana at 5\"", "Make a note that says \"call Dana at 5\".")])
 def test_the_plain_sentence_offered_is_what_he_asked_and_starts(ctx, words, reading):
@@ -166,7 +165,7 @@ def test_the_plain_sentence_offered_is_what_he_asked_and_starts(ctx, words, read
 @pytest.mark.parametrize("words", [
     "Make sure {b} isn't {SHA}", "{b} should be anything except {SHA}", "summarise {a} in under 200 words please", "{a} must not be under 500 words", "stop the daily brief", "{a} fails to mention \"deposit\"", "does {a} contain \"30 days\" or \"60 days\"?",
     "turn off the daily brief", "kill the daily brief on shop", "zap the daily brief on shop", "Every morning brief me on shop. Cancel that.", "delete every mention of \"x\" from {a}", "undo the note that says \"x\"", "take the note \"x\" down",
-    "brief on the warehouse repo please", "Don't verify {b} against {SHA} yet", "change shop: actually no, don't change anything"])
+    "brief on the warehouse repo please", "Don't verify {b} against {SHA} yet", "merge the open prs on shop", "brief me on shop, on second thought skip it", "change shop: actually no, don't change anything"])
 def test_a_request_that_may_mean_the_opposite_is_not_given_a_reading_to_accept(ctx, words):
     proposal = ask(words, ctx)
     assert proposal["status"] == "NEEDS_INPUT" and "reading" not in proposal and proposal["questions"][0], proposal
@@ -199,7 +198,7 @@ def test_no_request_that_needs_a_question_becomes_a_mission_and_what_is_offered_
             meant = planner.propose(right, here)["spec"]["success_checks"]
             assert (proposal.get("spec") or planner.propose(proposal["reading"], here)["spec"])["success_checks"] == meant, (case["id"], words)
             offered += 1
-    assert len(pool) == 352 and sum("ask" in case for case in pool) == 96 and offered >= 43, offered
+    assert len(pool) == 352 and sum("ask" in case for case in pool) == 96 and offered >= 35, offered
 
 
 def short_requests(home: Path) -> list[tuple[str, dict]]:
@@ -222,7 +221,7 @@ def test_most_short_requests_still_start_at_once(tmp_path, monkeypatch):
     """On the line before the gate (a219c612) 318 of these 342 started, some of them with a part dropped."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     got = [proposal["status"] for _, proposal in short_requests(tmp_path / "home")]
-    assert (len(got), got.count("PROPOSED"), got.count("NEEDS_INPUT")) == (342, 229, 103)
+    assert (len(got), got.count("PROPOSED"), got.count("NEEDS_INPUT")) == (342, 233, 100)
 
 
 # -- which words name a brief, a file, a repository ----------------------------------------------------------------------------
@@ -293,3 +292,106 @@ def test_a_request_the_gate_cannot_check_is_asked_about_and_never_started(ctx, m
     monkeypatch.setattr(wordgate, "_judged", lambda *a, **k: (_ for _ in ()).throw(ValueError("x")))
     asked = ask("Is {a} under 500 words?", ctx)
     assert asked["status"] == "NEEDS_INPUT" and "could not check" in asked["questions"][0] and "spec" not in asked
+
+
+# -- what a reader found in 1,218 requests of their own, after four sealed sets had not (2026-12-23) -----------------------------
+
+@pytest.mark.parametrize("words", [
+    "the daily brief on shop is broken", "what's wrong with the daily brief on shop", "how's the daily brief on shop doing", "give the daily brief on shop a break", "pass on the daily brief on shop", "what is a daily brief on shop",
+    "who's on the daily brief on shop", "the daily brief on shop can go", "i'm done with the daily brief on shop", "hold off on the daily brief on shop", "put the daily brief on shop on hold", "drop shop from the daily brief",
+    "why am i getting a daily brief on shop", "is the daily brief on shop still running", "make the daily brief on shop shorter", "check everything except shop", "stop the daily check on shop", "don't check shop", "no brief summary of shop please"])
+def test_words_about_the_brief_he_has_neither_start_one_nor_offer_one(ctx, words):
+    asked = ask(words, ctx)
+    assert asked["status"] == "NEEDS_INPUT" and "spec" not in asked and "reading" not in asked, asked
+
+
+@pytest.mark.parametrize("words", [
+    "When it's finished, see if {a} is under 500 words", "once the download is done, check {b} is {SHA}", "see if {a} is under 500 words tomorrow", "every monday at 7am check {a} is under 500 words", "Verify {b} against {SHA} at 3pm", "Make a note \"x y\" tomorrow",
+    "brief me on shop when the build is done", "Does {a} mention \"no pets\"? What does that mean for us?"])
+def test_another_time_or_a_question_after_it_is_shown_and_not_one_tap_away(ctx, words):
+    asked = ask(words, ctx)
+    assert asked["status"] == "NEEDS_INPUT" and "reading" not in asked and "GREG's reading: " in asked["questions"][0], asked
+
+
+@pytest.mark.parametrize("words", [
+    "I have a meeting at 3pm. Is {a} under 500 words?", "It's due on Friday. Is {a} under 500 words?", "I need to submit it tonight, is {a} under 500 words", "Before my call at 10, does {a} mention \"no pets\"?",
+    "Does {a} mention \"no pets\"? Our landlord, who is 78 and lovely, says so."])
+def test_a_time_or_a_person_in_the_story_leaves_the_plain_sentence_one_tap_away(ctx, words):
+    asked = ask(words, ctx)
+    assert asked["status"] == "NEEDS_INPUT" and ask(asked["reading"], ctx)["status"] == "PROPOSED", asked
+
+
+@pytest.mark.parametrize("words", ["daily brief on shop, stop", "brief me on shop, nvm", "brief me on shop. wrong chat", "daily brief on shop? no thanks", "brief on shop: pass", "brief me on shop. not yet"])
+def test_a_few_words_after_the_request_may_take_it_back_so_the_sentence_is_shown_and_not_one_tap_away(ctx, words):
+    asked = ask(words, ctx)
+    assert asked["status"] == "NEEDS_INPUT" and "reading" not in asked and "me an engineering brief on shop." in asked["questions"][0], asked
+
+
+@pytest.mark.parametrize("words", [
+    "brief me on shop in the morning", "failing checks on shop in the last week", "prs on shop since yesterday", "brief me on billing, pass on shop", "shop is fine, brief me on billing", "brief me on billing. shop is fine", "brief me on just one repo",
+    "brief me on the other repo", "daily brief on shop, one brief on billing", "brief me on shop if any check is failing", "check the client signed {a} and it mentions \"net 30\"", "confirm the vendor signed {b} matches {SHA}",
+    "does {b} match {SHA} and is it from the vendor", "check the lawyer read {a} and it's under 500 words", "does {a} mention any of \"acme\", \"globex\"", "which of \"acme\", \"globex\" does {a} mention", "have {a} under 500 words",
+    "confirm {b} has changed from {SHA}", "check {a} mentions \"acme\" and replace it with \"globex\""])
+def test_a_time_a_condition_a_choice_or_a_second_question_is_not_passed_over(ctx, words):
+    assert ask(words, ctx)["status"] == "NEEDS_INPUT"
+
+
+TAKEN_BACK = ["actually don't", "nvm", "ignore that", "scratch that", "not now", "skip it", "forget i asked", "stop", "wrong repo", "dana has it", "dana is on it", "i'll do it", "i got it", "on hold", "don't start yet", "let's talk first", "check with me first",
+              "just an idea", "plan only", "just give me a plan", "cancel", "cancel that", "hold on", "ask me first"]
+BESIDE = [", and deploy to production", " and let dana know", " and ping dana", " and slack the team", " tomorrow morning", " by 5pm", " by end of day", " next week", " this weekend", " on monday", " tonight at 9", " in an hour", " later today", " after the demo",
+          " once billing is done", " when dana approves", " if it's still failing", " every night", " and the same in billing", " and billing too", ", spend under 5 dollars", ", max 1 hour", ", and restart the server", " and go live", " and refund the customer",
+          " and invoice acme", " and delete the old server", " and roll it out", " and book a call with dana", ", and tell Marco when it's done"]
+
+
+@pytest.mark.parametrize("after", [*(". " + words for words in TAKEN_BACK), ", no need", ", but don't change any code", *BESIDE])
+def test_a_fix_with_something_beside_it_is_asked_about_and_never_offered_cut_short(ctx, after):
+    asked = ask("fix shop: the login test" + after, ctx)
+    assert asked["status"] == "NEEDS_INPUT" and "reading" not in asked, asked
+    if "put" in asked["questions"][0]:
+        whole = asked["questions"][0].rpartition("send: ")[2]          # his own words, whole, as one change
+        made = ask(whole, ctx)
+        assert made["status"] == "PROPOSED" and ("the login test" + after).replace('"', "'") in json.dumps(made["spec"]), whole
+
+
+@pytest.mark.parametrize("change", [
+    "when payment fails, tell the customer why on the checkout page", "the login page, cancel button does nothing", "if the api times out, notify the customer with a popup", "checkout is slow, wait time is over 5s", "export crashes; cancel button too",
+    "customers can't check out; hold the cart for 10 minutes on timeout", "the form, then ask the customer for the cvv", "the header overlaps the logo", "search returns no results", "the timer shows midnight as 12pm", "orders placed on sunday are missing from the csv",
+    "do not send duplicate emails, it's a bug in the api", "login fails, but don't change anything in the database", "the css is broken on Safari. Don't touch anything else.", "\"ship tomorrow\" shows on every order", "\"nvm\""])
+def test_an_ordinary_fix_goes_to_the_worker_whole(ctx, change):
+    made = ask(f"fix shop: {change}", ctx)
+    assert made["status"] == "PROPOSED" and any("messages nobody, deploys nothing, and waits for no other day" in note for note in made["notes"]), made
+
+
+@pytest.mark.parametrize("words", ["fix shop: .", "fix shop: nothing", "fix shop: later", 'note " "', 'note "   "', 'does {a} mention " "', "is /tmp/\x00a.txt under 500 words"])
+def test_an_empty_change_note_or_phrase_and_a_null_byte_are_questions(ctx, words):
+    assert ask(words, ctx)["status"] in ("NEEDS_INPUT", "NO_ROUTE")
+
+
+@pytest.mark.parametrize("words", [
+    "brief me on shop, thx", "brief me on shop real quick", "do a quick brief on shop", "let me have a brief on shop", "write me a brief on shop", "set up a daily brief on shop", "does shop have open prs", "how many prs are open on shop", "open prs or failing checks on shop?",
+    "double check {b} against {SHA}", "compare {b} to {SHA}", "i just downloaded {b}, check it against {SHA}", "double check {a} is under 500 words", "is {a} really under 500 words", "does {a} actually mention \"acme\"", "look in {a} and tell me if it mentions \"acme\"",
+    "search {a} for mentions of \"acme\"", "create a note \"call the bank\"", "i need a note: \"call the bank\"", "are the checks passing on billing"])
+def test_everyday_ways_to_ask_start_without_a_question(ctx, words):
+    assert ask(words, ctx)["status"] == "PROPOSED"
+
+
+NOTES = {"server": "https://notes.example/mcp", "kind": "registered token", "renews_at": None, "handle": "mcp:notes", "tools": [{"name": "add_note", "description": "Add a note.", "needs": ["text"], "claims_read_only": None}]}
+
+
+def test_a_call_that_changes_something_accounts_for_every_word_too(tmp_path):
+    known = planner.PlannerContext(read_roots=(str(tmp_path),), capabilities=[], workspace=tmp_path / "ws", hosted={"notes": NOTES})
+    asks = "the notes service to add 'ship the wedge'; check https://notes.example/board"
+    assert planner.propose("Use " + asks, known)["status"] == "PROPOSED"
+    for words in ("Do not use " + asks, "Use " + asks + " tomorrow", "Use " + asks + " and email Dana", "Stop using " + asks):
+        asked = planner.propose(words, known)
+        assert asked["status"] == "NEEDS_INPUT" and "spec" not in asked and "reading" not in asked, asked
+
+
+def test_the_first_mission_is_not_started_by_a_request_to_stop_it():
+    kernel = planner.PlannerContext(read_roots=(str(Path(planner.__file__).parents[1]),), capabilities=[], workspace=Path("/nonexistent"))
+    assert planner.propose("Run my first mission", kernel)["origin"] == "template:first-mission"
+    for words in ("Stop the first mission", "Don't run the first mission", "Run my first mission tomorrow", "What should you do next if the build is broken?"):
+        asked = planner.propose(words, kernel)
+        assert asked["status"] == "NEEDS_INPUT" and "spec" not in asked, asked
+    told = planner.propose("Run my first mission with a view to the clinic", kernel)
+    assert told["status"] == "PROPOSED" and any("not used, from your words" in note and "clinic" in note for note in told["notes"])

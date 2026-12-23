@@ -554,11 +554,12 @@ def test_exercised_reports_the_rehearsal_organs_with_the_ledger_and_a_non_founde
 
 
 def test_the_exercised_scan_misses_no_retained_settlement():
-    """Falsifier for the projection: every committed file that records a settlement is a source."""
+    """Falsifier for the projection: every committed file that records a settlement is a source. A record names the event
+    as a whole JSON string; a sentence that mentions it ("delivered again after event:...") records none."""
     tracked = subprocess.run(["git", "ls-files", *M.EXERCISED_ROOTS], cwd=ROOT, capture_output=True, text=True,
                              check=True).stdout.split()
     holding = sorted(p for p in tracked if p.endswith((".json", ".jsonl"))
-                     and M.SETTLED in (ROOT / p).read_text(errors="replace"))
+                     and f'"{M.SETTLED}"' in (ROOT / p).read_text(errors="replace"))
     ex = M.status()["exercised"]
     assert holding and sorted(s["path"] for s in ex["sources"]) == holding
     in_files = sum((ROOT / p).read_text().count(f'"type": "{M.SETTLED}"') for p in holding if p.endswith(".jsonl"))

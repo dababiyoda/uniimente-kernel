@@ -60,7 +60,8 @@ Another AI agent's reading of this page against `judged.json` found it saying mo
   those two, `judge.py` asked instead that nothing moved while STOP held.
 - "1.24 founder acts". That count left out his signature on each mission: 179 acts for 80 missions, 80 of them signatures. The STOP
   and its clearing in the two busy blocks are in neither figure.
-- "`kill -9` during the run: 48". They were scheduled, not random, except the random moments in blocks 3 to 5.
+- "`kill -9` during the run: 48". They were scheduled: at fixed steps, except in blocks 3 to 7, where some came at moments drawn from the seed
+  (one in flight in each of blocks 3 to 5, three in each of the two busy blocks).
 - "about ten times faster" and "the same missions and conditions" for the script.
 
 The pass rules are met either way.

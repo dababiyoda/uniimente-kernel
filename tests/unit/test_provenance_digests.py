@@ -135,9 +135,12 @@ SKIP = ("tests/", "cortex/evaluation/", "docs/collaboration/lineage-archive/")
 PINNED = "source hash pinned by a freeze, spec or evidence record; adopt at its next deliberate re-freeze"
 SEALED = "runs or is loaded inside a sealed evolution sandbox that may import no other kernel package"
 SCRIPT = "standalone script run without the repository on sys.path"
+JUDGE = ("the mission trial's judge re-derives the ledger's hashes with nothing imported from the machine it judges; "
+         "sharing this rule would let one defect pass both")
 # Every private digest or timestamp helper still defined outside provenance.digests, and why it stays.
 # The list may only shrink: a new copy fails, and so does an entry whose copy is gone.
 KEPT = {
+    "acceptance/closure_trial/judge.py::_digest": JUDGE,
     "adapters/daleobanks_opportunity.py::_sha256": PINNED,
     "business/commercial_loop.py::_now": PINNED,
     "business/genome.py::_now": PINNED,
@@ -232,6 +235,7 @@ NO_PIN = ("unmigrated: byte-identical to sha256_json and recorded by no freeze; 
 # Exact both ways: a new site, or one more in a kept scope, fails, and so does an entry whose scope has fewer or none
 # (test_default_rule_kept_list_only_shrinks).
 DEFAULT_RULE_KEPT = {
+    "acceptance/closure_trial/judge.py::_digest": (1, JUDGE),
     "autonomy/levels.py::AutonomyAuthority._verified_grant": (1, (
         "unmigrated: inline, bare hex (no 'sha256:' prefix) kept as envelope_sha256 in the autonomy ledger, in a "
         "candidate class of the undecided OWN-FN-AUTONOMY-LEVELS that guard 4 compares whole; outside this claim")),
@@ -664,10 +668,10 @@ def test_the_default_rule_scan_reads_the_expression_not_the_name():
         "m.py::renamed": 1, "m.py::Card.digest": 1, "m.py::outer.inner": 1, "m.py::long_function": 1,
         "m.py::<module>": 1}
     assert _default_rule_sites_in(OTHER_RULES, "m.py") == {}
-    # not vacuous on the tree: the 17 sites of 2026-12-01 (16 before cortex/evaluation/ was read), one sha256 object
-    # each, two of them already in KEPT by name
+    # not vacuous on the tree: the 17 sites of 2026-12-01 (16 before cortex/evaluation/ was read) and the mission
+    # trial's independent judge of 2026-12-23, one sha256 object each, three of them already in KEPT by name
     assert dict(_default_rule_sites()) == {site: n for site, (n, _) in DEFAULT_RULE_KEPT.items()}
-    assert len(DEFAULT_RULE_KEPT) == 17 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
+    assert len(DEFAULT_RULE_KEPT) == 18 and {n for n, _ in DEFAULT_RULE_KEPT.values()} == {1}
     assert {"greg/cognition/genomes/search.py::_digest", "greg/cognition/genomes/solvers_d.py::_digest"} <= set(KEPT)
 
 

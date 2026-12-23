@@ -31,7 +31,7 @@ import stat
 import subprocess
 import time
 
-from greg import models, templates, wordgate
+from greg import models, plainwords, templates, wordgate
 from greg.missions import MissionError, validate_mission
 from greg.textquery import CHUNK_BYTES, MAX_BYTES, MAX_SECONDS, PDF_HEAD, PdfEvidence
 
@@ -187,7 +187,7 @@ def _is_file(path: Path) -> bool:
     """Whether a file is there. A name too long to exist is not one."""
     try:
         return path.is_file()
-    except OSError:
+    except (OSError, ValueError):          # a null byte in it, too
         return False
 
 
@@ -212,19 +212,18 @@ def _readable_file(text: str, ctx: PlannerContext, origin: str):
     return file, None
 
 
-def _words_route(text: str, ctx: PlannerContext, match) -> dict:
+def _words_route(text: str, ctx: PlannerContext, most: int) -> dict:
     if question := _two_files(text, ctx, "template:word-limit"):
         return question
     file, question = _readable_file(text, ctx, "template:word-limit")
     if question:
         return question
-    limit = int(match.group(2)) - (1 if match.group(1).lower() in ("under", "fewer than", "below") else 0)
     # wc -w on a PDF counts its page syntax (329 words where its reader shows 1440): a PDF's words are its reader's.
     # wc reads every byte and looks for no PDF, so the planner looks at every byte first (WORD_BYTES), not a window
     route = _pdf_route(file, "count its words", "template:word-limit", whole=True)
     if isinstance(route, dict):
         return route
-    spec = templates.word_limit(file=file, max_words=max(limit, 1), workspace_root=Path(ctx.workspace),
+    spec = templates.word_limit(file=file, max_words=max(most, 1), workspace_root=Path(ctx.workspace),
                                 reader=route == READER)
     spec["founder_expression"] = text
     return _proposal(spec, "template:word-limit", notes=[
@@ -234,29 +233,32 @@ def _words_route(text: str, ctx: PlannerContext, match) -> dict:
         "filing the record asks you first, and happens only within the limit"])
 
 
-def _search_route(text: str, ctx: PlannerContext) -> dict | None:
+def _search_route(text: str, ctx: PlannerContext, *, plainly: bool = False) -> dict | None:
     """A file the words name, read whole for the quoted phrases, however large. Words that name no readable file
-    fall through to the routes after this one."""
+    fall through to the routes after this one. ``plainly``: no "mentions" or "contains", only "is "x" in it" (plainwords)."""
     file, question = _readable_file(text, ctx, "template:file-search")
     if question:
         return None
     if question := _two_files(text, ctx, "template:file-search"):
         return question
     phrases = [next(g for g in m.groups() if g is not None) for m in PHRASE.finditer(text)][:16]
+    if any(not p.strip() for p in phrases):
+        return {"status": "NEEDS_INPUT", "origin": "template:file-search", "questions": ["The quotes hold no words. Which phrase should GREG look for?"]}
     rest = FILE_PATH.sub(" ", PHRASE.sub(" ", text))
     verbs = list(MENTIONS.finditer(rest))
-    if not phrases or not verbs:
+    if not phrases or not verbs and not plainly:
         return None                         # the mention verb was inside a quoted phrase: not a search request
     negated = [v for v in verbs if any(n.start() <= v.start() < n.end() for n in NEGATED_VERB.finditer(rest))]
     loose = LOOSE_POLARITY.findall(NEGATED_VERB.sub(" ", rest))
-    if loose or 0 < len(negated) < len(verbs):
+    denied = plainwords.absence(FILE_PATH.sub(plainwords.FILE, PHRASE.sub(plainwords.PHRASE, text)))
+    if denied is None if plainly or loose else 0 < len(negated) < len(verbs):          # "neither "x" nor "y"" is plain; "only "x"" is not
         why = (f"outside the quotes, {', '.join(repr(w) for w in dict.fromkeys(w.lower() for w in loose))} "
-               "could change that") if loose else "the request says both"
+               "could change that") if loose else "the request says both" if negated else "it may be either"
         return {"status": "NEEDS_INPUT", "origin": "template:file-search", "questions": [
             f"Should {file} mention {', '.join(repr(p) for p in phrases)}, or never mention "
             f"{'them' if len(phrases) > 1 else 'it'}? GREG cannot tell: {why}. Ask again with only \"mentions\" or "
             "\"never mentions\" outside the quotes."]}
-    absent = bool(negated)
+    absent = bool(denied if plainly or loose else negated)
     route = _pdf_route(file, "search it for the phrases", "template:document-phrase")
     if isinstance(route, dict):
         return route
@@ -674,13 +676,29 @@ def _names(text: str, repository: str, github: str | None = None) -> bool:
     return any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])(?!\.(?!git\b)[A-Za-z0-9])", text, re.I) for n in known)
 
 
+def _unquoted(text: str) -> str:
+    """His words without what he quotes, except a path."""
+    return PHRASE.sub(lambda m: m[0] if FILE_PATH.fullmatch(m[0][1:-1]) else " ", text)
+
+
+def _plain_route(text: str, ctx: PlannerContext) -> dict | None:
+    """The word limit or the search in words no route above knows ("is it 500 words or less", "is "x" anywhere in it"): greg/plainwords.py."""
+    if not FILE_PATH.search(PHRASE.sub(" ", text)):
+        return None
+    if most := plainwords.limits(_unquoted(text)):
+        return _words_route(text, ctx, most[0][2])
+    if PHRASE.search(text) and plainwords.SOUGHT.search(FILE_PATH.sub(" ", PHRASE.sub(" ", text))):
+        return _search_route(text, ctx, plainly=True)
+    return None
+
+
 def template_route(text: str, ctx: PlannerContext) -> dict | None:
     if (work := CODE_WORK.match(text)):    # software-development work: a temporary coding worker, appraised
         return _code_work_route(text, work, ctx)
     if SHA256.search(text):                 # a published digest: verification, never a repository brief
         return _verify_route(text, ctx)
-    if (limit := WORD_LIMIT.search(PHRASE.sub(lambda m: m[0] if FILE_PATH.fullmatch(m[0][1:-1]) else " ", text))) and FILE_PATH.search(text):
-        return _words_route(text, ctx, limit)
+    if (limit := WORD_LIMIT.search(_unquoted(text))) and FILE_PATH.search(text):
+        return _words_route(text, ctx, int(limit[2]) - (limit[1].lower() in ("under", "fewer than", "below")))
     if SCHEDULE.search(text):               # a schedule in the controlled language: the cortex composition
         try:
             spec = templates.schedule_in_words(text=text)
@@ -778,6 +796,8 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
             return {"status": "NEEDS_INPUT", "origin": "template:workspace-note",
                     "questions": ["Put the exact note text in quotes."]}
         body = next(g for g in quoted.groups() if g is not None)
+        if not body.split():
+            return {"status": "NEEDS_INPUT", "origin": "template:workspace-note", "questions": ["The quotes hold no words. Put the exact note text in quotes."]}
         spec = templates.workspace_note(text=body, must_contain=body.split()[0],
                                         workspace_file=Path(ctx.workspace) / "m_first-note" / "note.txt")
         spec["founder_expression"] = text
@@ -797,11 +817,13 @@ def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
     said_code = re.search(r"\b(?:repo|repository|code|codebase)\b", text[:work.start("objective")], re.I)
     if question := wordgate.code_question(text, work.group("name"), work.group("objective"), bool(said_code), repos):
         return question
-    spec = templates.code_change(repo=repo["path"], objective=work.group("objective").strip(),
+    literal = wordgate.IN_QUOTES.fullmatch(work.group("objective"))          # the whole change in quotes: as written, without them
+    spec = templates.code_change(repo=repo["path"], objective=(literal[1] if literal else work.group("objective")).strip(),
                                  workspace_root=ctx.workspace, founder_expression=text)
     return _proposal(spec, "template:code-change",
                      notes=[f"repository: {repo_name}", "a temporary coding worker edits a private clone; GREG "
-                            "appraises independently; spend capped at the signed budget; no push or merge"])
+                            "appraises independently; spend capped at the signed budget; no push or merge",
+                            "it starts when you sign and does only the change: it messages nobody, deploys nothing, and waits for no other day, person or condition"])
 
 
 # -- model route ------------------------------------------------------------------------
@@ -1086,9 +1108,29 @@ class _Counted:
         return getattr(self._transport, name)
 
 
+def _routed(text: str, ctx: PlannerContext) -> dict | None:
+    """The keyword routes, and the second look at every word they did not use."""
+    proposal = template_route(text, ctx)
+    if proposal is None:
+        return None
+    briefed = ctx.repos() if proposal["origin"] == "template:engineering-brief" else {}
+    return wordgate.second_look(text, proposal, {n: (r.get("github") or "").rpartition("/")[2] for n, r in briefed.items()})
+
+
+def _read_as(text: str, plain: str, plainly: bool, proposal: dict) -> dict:
+    """The mission of the plain sentence, for the words it was read from (greg/plainwords.py): shown beside it, or asked first."""
+    if proposal["status"] == "PROPOSED" and not plainly:
+        return {"status": "NEEDS_INPUT", "origin": proposal["origin"], "reading": plain, "questions": [
+            f"GREG would write those words down as they stand, and look nothing up. If that is what you mean, send: {plain}"]}
+    if proposal["status"] == "PROPOSED":
+        proposal["spec"]["founder_expression"] = text
+        proposal["notes"] = [f"read as: {plain}", *proposal.get("notes", [])]
+    return proposal
+
+
 def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     """Cheapest sufficient route first. Returns a proposal; never signs or submits."""
-    text = " ".join(str(text).split())
+    text = " ".join(str(text).replace("\x00", " ").split())
     if not text:
         return {"status": "NEEDS_INPUT", "origin": "planner", "questions": ["What should GREG achieve?"]}
     counted = _Counted(transport) if transport is not None else None
@@ -1097,10 +1139,12 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
         if proposal.get("spec"):             # measured, not asserted: the model calls made while drafting this run
             proposal["spec"]["provenance"]["model_calls"] = counted.calls if counted else 0
         return proposal
-    proposal = template_route(text, ctx)
-    if proposal is not None:
-        briefed = ctx.repos() if proposal["origin"] == "template:engineering-brief" else {}
-        proposal = wordgate.second_look(text, proposal, {n: (r.get("github") or "").rpartition("/")[2] for n, r in briefed.items()})
+    proposal = _routed(text, ctx)
+    if (proposal is None or proposal["origin"] == "template:workspace-note" and "reading" not in proposal and proposal["status"] == "NEEDS_INPUT") and (
+            plain := plainwords.restated(text, ctx.repos())) and (again := _routed(plain[0], ctx)):
+        proposal = _read_as(text, *plain, again)
+    if proposal is None and (proposal := _plain_route(text, ctx)):
+        proposal = wordgate.second_look(text, proposal, plainly=True)
     if proposal is not None:
         return proposal
     if transport is None:
@@ -1108,11 +1152,14 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
         repos = ctx.repos() if loose else {}
         said = [n for n, r in repos.items() if _names(text, n, r.get("github"))]
         named = said or list(repos)
-        reading = f"{'Every morning give' if DAILY.search(text) else 'Give'} me an engineering brief on {' and '.join(named)}." if loose and repos else ""
+        # "check everything except shop", "stop the daily check": a brief may be the opposite of what he asks, so none is offered
+        refused = bool(loose and repos and (wordgate.REFUSED.search(text.replace("\u2019", "'")) or wordgate.left_out(text, dict.fromkeys(repos, ""))))
+        reading = f"{'Every morning give' if DAILY.search(text) else 'Give'} me an engineering brief on {' and '.join(named)}." if loose and repos and not refused else ""
         unsure = [f"GREG did not understand that. The nearest it can do is an engineering brief on {' and '.join(named)}: open pull requests, failing checks and stale work. "
                   f"Nothing else you wrote would be done. If that is what you want, send: {reading}"] if reading else [
             "GREG did not understand that. If it is about code: no Git repositories are visible under GREG's read roots. Which folders should GREG read? "
-            "(re-create the body with --read-root, or name them)"] if loose else []
+            "(re-create the body with --read-root, or name them)"] if loose and not refused else [
+            f"GREG did not understand that, and starts nothing. It can give an engineering brief on any of {', '.join(repos)}; one that is running is paused or ended on its own page."] if loose else []
         return {"status": "NEEDS_INPUT" if unsure else "NO_ROUTE", "origin": "planner",
                 **({"questions": unsure} if unsure else {}), **({"reading": reading} if reading and said else {}),          # one tap away only when he named a repository
 

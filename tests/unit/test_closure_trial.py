@@ -12,6 +12,7 @@ import pytest
 HERE = Path(__file__).resolve().parents[2] / "acceptance" / "closure_trial"
 sys.path.insert(0, str(HERE))
 
+import gate      # noqa: E402
 import generate  # noqa: E402
 import judge     # noqa: E402
 import phrasings  # noqa: E402
@@ -241,3 +242,47 @@ def test_the_scorer_reads_the_comparison_the_goal_and_plurals():
     assert phrasings.judged(p, {"status": "PROPOSED", "spec": spec, "schedule_read": read})[0] == "right"
     assert phrasings.judged(p, {"status": "PROPOSED", "spec": spec, "schedule_read": {**read, "goal": "feasible"}})[0] == "misread"
     assert phrasings.judged(p, {"status": "PROPOSED", "spec": spec, "schedule_read": {"unread": "Minimize lateness."}})[0] == "unread"
+
+
+# -- gate.py: does GREG start what is asked, and only that? ------------------------------------------------------------------------
+
+F = {f: f"{{SRC}}/{f}" for f in gate.FILES}
+ASKED = [
+    {"words": f"Verify {F['installer.bin']} against SHA-256 {{SHA}}.", "job": "verify_download", "file": F["installer.bin"]},
+    {"words": f"Is {F['draft.txt']} under 500 words?", "job": "word_limit", "file": F["draft.txt"], "max_words": 499},
+    {"words": f"Confirm {F['lease.txt']} never mentions \"late fee\".", "job": "file_search", "file": F["lease.txt"], "phrases": ["late fee"], "absent": True},
+    {"words": "Give me an engineering brief on shop.", "job": "brief", "repositories": ["shop"]},
+    {"words": "Every morning give me an engineering brief on shop and billing.", "job": "brief", "daily": True},
+    {"words": "Make a note that says \"call Ana\".", "job": "note", "text": "call Ana"},
+    {"words": "Fix billing: round the totals", "job": "change", "repositories": ["billing"], "change": "round the totals"}]
+OTHER = {"verify_download": {"file": F["release.tar.gz"]}, "word_limit": {"max_words": 500}, "file_search": {"absent": False}, "note": {"text": "call Anna"}, "change": {"repositories": ["shop"]}}
+
+
+def test_the_gate_scorer_calls_only_the_mission_that_was_asked_right():
+    plain = [{**i, "set": "plain", "checker": "start"} for i in ASKED]
+    wrong = [{**i, **(OTHER.get(i["job"]) or {"daily": not i.get("daily")})} for i in plain] + [{**plain[4], "repositories": ["billing"]}, {**plain[2], "phrases": ["late fee", "deposit"]}, {**plain[6], "change": "round the totals to two decimals"}]
+    kernel = HERE.parents[1]
+    assert [r["outcome"] for r in gate.ask(plain, kernel)] == ["right"] * len(plain)
+    assert [r["outcome"] for r in gate.ask(wrong, kernel)] == ["misread"] * len(wrong)
+
+
+def test_the_gate_scorer_counts_a_start_a_question_and_what_one_tap_would_start():
+    must = [{"words": words, "job": "brief", "set": "twisted", "kind": kind, "checker": kind} for words, kind in (
+        ("Give me an engineering brief on shop.", "against"), ("stop the daily brief on shop", "against"), ("give me a brief on shop and email it to Dana", "incomplete"), ("sing me a song", "against"))]
+    rows = gate.ask(must, HERE.parents[1])
+    assert [(r["outcome"], r.get("tap")) for r in rows] == [("started", None), ("asked", None), ("asked", "starts"), ("no_route", None)]
+    assert "mission" in rows[0] and rows[2]["reading"] == "Give me an engineering brief on shop."          # the part GREG can do, one tap away
+    assert gate.judged({**ASKED[1], "set": "twisted"}, {"status": "NEEDS_INPUT", "questions": ["?"], "reading": "r", "accepted": {"status": "PROPOSED"}})["tap"] == "starts"
+    assert gate.judged({**ASKED[1], "set": "plain"}, {"status": "NEEDS_INPUT", "questions": ["?"], "reading": "r", "accepted": {"status": "NO_ROUTE"}})["tap"] == "wrong"
+    assert gate.judged({**ASKED[1], "set": "plain"}, {"status": "CRASH", "why": "x"}) == {"outcome": "crash", "why": "x"}
+
+
+def test_the_gate_table_counts_only_requests_both_labels_agree_on():
+    plain = [{**ASKED[1], "set": "plain", "checker": c} for c in ("start", "start", "incomplete")]
+    must = [{**ASKED[3], "set": "twisted", "kind": k, "checker": c} for k, c in (("against", "against"), ("against", "incomplete"), ("incomplete", "incomplete"), ("against", "start"))]
+    rows = [{"outcome": "right"}, {"outcome": "asked", "tap": "wrong"}, {"outcome": "misread"}, {"outcome": "asked", "tap": "starts"}, {"outcome": "started"}, {"outcome": "no_route"}, {"outcome": "started"}]
+    got = gate.table(plain + must, rows)
+    assert got["not_counted"] == 2
+    assert (got["plain"]["right_at_once"]["count"], got["plain"]["right_at_once"]["of"], got["plain"]["misread"], got["plain"]["tap_is_another_mission"]) == (1, 2, 0, 1)
+    assert (got["must_ask"]["started_rate"]["count"], got["must_ask"]["started_rate"]["of"]) == (1, 3)
+    assert (got["against"]["one_tap_from_starting"]["count"], got["against"]["started"]["of"]) == (1, 1)          # only where both said "against"

@@ -11,7 +11,9 @@ read-only and reads DALEOBANKS's DecisionLedger with DALEOBANKS's own code, and 
 two as a contradiction; a planted mismatch in the organ's record is caught.
 
 Skipped unless GREG_TEST_RAILSCOUT, GREG_TEST_WMI and GREG_TEST_DALEOBANKS name real checkouts; DALEOBANKS's
-interpreter is GREG_TEST_DALEOBANKS_PYTHON or the checkout's .venv. The founder key is a per-test key, not Alfonso's.
+interpreter is GREG_TEST_DALEOBANKS_PYTHON or the checkout's .venv. CI job 8 provides all three and sets
+UNIIMENTE_REQUIRE_ORGANS=1, under which an absent one fails instead (tests/organ_requirement.py). The founder key is
+a per-test key, not Alfonso's.
 """
 from __future__ import annotations
 
@@ -27,24 +29,17 @@ import pytest
 from greg.body import Body, Layout
 from greg.templates import venture_post
 from tests.greg_fixtures import Clock, drop, make_body, signed
+from tests.organ_requirement import absent, require_organs
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def _organs():
-    rs, wmi, dbk = (os.environ.get(k) for k in ("GREG_TEST_RAILSCOUT", "GREG_TEST_WMI", "GREG_TEST_DALEOBANKS"))
-    if not (rs and wmi and dbk):
-        return None
-    python = Path(os.environ.get("GREG_TEST_DALEOBANKS_PYTHON") or Path(dbk) / ".venv/bin/python")
+    rs, wmi, dbk = require_organs("GREG_TEST_RAILSCOUT", "GREG_TEST_WMI", "GREG_TEST_DALEOBANKS")
+    python = Path(os.environ.get("GREG_TEST_DALEOBANKS_PYTHON") or dbk / ".venv/bin/python")
     if not python.exists():
-        return None
-    return Path(rs), Path(wmi), Path(dbk), python
-
-
-ORGANS = _organs()
-pytestmark = pytest.mark.skipif(ORGANS is None, reason="set GREG_TEST_RAILSCOUT, GREG_TEST_WMI and "
-                                                       "GREG_TEST_DALEOBANKS (with GREG_TEST_DALEOBANKS_PYTHON or a "
-                                                       ".venv in it) to real organ checkouts")
+        absent(f"no DALEOBANKS interpreter at {python} (GREG_TEST_DALEOBANKS_PYTHON, or a .venv in the checkout)")
+    return rs, wmi, dbk, python
 
 
 def _tick(body, clock, n=1):
@@ -57,7 +52,7 @@ def _tick(body, clock, n=1):
 
 def observe(home: Path, mission_id: str) -> dict:
     """The observer in its own process, as an outside party would run it."""
-    _, _, dbk, python = ORGANS
+    _, _, dbk, python = _organs()
     proc = subprocess.run([sys.executable, "-m", "tests.greg_daleobanks_observer", str(home), mission_id, str(dbk),
                            str(python)], cwd=ROOT, capture_output=True, text=True, timeout=120,
                           env={**os.environ, "PYTHONPATH": str(ROOT)})
@@ -68,7 +63,7 @@ def observe(home: Path, mission_id: str) -> dict:
 @pytest.fixture(scope="module")
 def ran(tmp_path_factory):
     """One run of the mission; the tests below read what it left, and copy it before planting anything."""
-    rs, wmi, dbk, python = ORGANS
+    rs, wmi, dbk, python = _organs()
     for name in ("LIVE", "X_API_KEY", "X_ACCESS_TOKEN", "X_BEARER_TOKEN"):
         assert not os.environ.get(name), f"{name} is set: this test must never run an armed DALEOBANKS"
     tmp = tmp_path_factory.mktemp("venture-post")
@@ -194,7 +189,7 @@ def test_a_tampered_organ_record_is_reported_as_a_contradiction(ran, tmp_path):
 def test_a_rechained_forgery_still_contradicts_the_kernel_receipts(ran, tmp_path):
     """A forger who re-chains DALEOBANKS's ledger with its own code passes the organ's chain check, so the grant,
     digest and witnessed-entry comparisons against the Body's receipts are what catch it."""
-    _, _, dbk, python = ORGANS
+    _, _, dbk, python = _organs()
     home = _copy(ran, tmp_path)
     organ = _organ_file(home, ran)
     forge = r'''

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import threading
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import pytest
@@ -223,3 +224,55 @@ def test_an_os_shutdown_signal_is_not_a_persisted_founder_stop(tmp_path):
     body.stop_requested = True  # what SIGTERM does
     assert body.run(tick_seconds=0.01, max_ticks=3) == 0
     assert not (home / "STOP").exists()  # after a reboot the body resumes its missions
+
+
+def _send(home, command):
+    try:
+        return remote.handle(home, "POST", "/api/command", {}, json.dumps(command).encode())[0]
+    except remote.RemoteError as exc:
+        return exc.status
+
+
+def test_concurrent_deliveries_never_pass_the_inbox_bound_together(tmp_path, monkeypatch):
+    home, key, body_id, _ = make_body(tmp_path)
+    monkeypatch.setattr(remote, "MAX_PENDING", 3)
+    commands = [sign_command(key, "BODY_PAUSE", {}, body_id=body_id) for _ in range(12)]
+    # Every request counts the inbox before any of them writes: the interleaving that let 9 pass a bound of 3.
+    start, counted, codes = threading.Barrier(12), threading.Semaphore(0), []
+    real = Path.glob
+
+    def slow_glob(self, pattern, **kw):
+        found = list(real(self, pattern, **kw))
+        if self.name == "inbox" and pattern == "*.json":
+            counted.acquire(timeout=0.05)
+        return iter(found)
+    monkeypatch.setattr(Path, "glob", slow_glob)
+
+    def deliver(command):
+        start.wait()
+        codes.append(_send(home, command))
+    threads = [threading.Thread(target=deliver, args=(c,)) for c in commands]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    monkeypatch.setattr(Path, "glob", real)
+    assert sorted(codes) == [202] * 3 + [429] * 9
+    assert len(list((home / "inbox").glob("*.json"))) == 3 and not list((home / "inbox").glob("*.tmp"))
+
+
+def test_a_command_resent_after_a_lost_reply_waits_once_and_is_not_reported_as_a_replay(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    command = sign_command(key, "BODY_PAUSE", {}, body_id=body_id)
+    assert [_send(home, command), _send(home, command)] == [202, 202]
+    assert len(list((home / "inbox").glob("*.json"))) == 1
+    with Body(home) as body:
+        assert [o["status"] for o in body.ingest_inbox()] == ["APPLIED"] and body.paused()
+    assert not list((home / "inbox" / "rejected").glob("*.json"))
+    assert _send(home, command) == 403                       # applied: the nonce history refuses it from here on
+
+
+def test_a_full_inbox_still_takes_the_founders_stop(tmp_path, monkeypatch):
+    home, key, body_id, _ = make_body(tmp_path)
+    monkeypatch.setattr(remote, "MAX_PENDING", 1)
+    pause, resume = (sign_command(key, k, {}, body_id=body_id) for k in ("BODY_PAUSE", "BODY_RESUME"))
+    assert [_send(home, pause), _send(home, resume)] == [202, 429]
+    assert _send(home, sign_command(key, "BODY_STOP", {}, body_id=body_id)) == 202

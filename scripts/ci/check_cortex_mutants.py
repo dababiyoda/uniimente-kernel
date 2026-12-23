@@ -23,6 +23,9 @@ from pathlib import Path
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 ROOT = Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 TESTS = ["tests/unit/test_cortex_gates_genome.py", "tests/unit/test_cortex_routes.py",
          "tests/unit/test_cortex_pipeline.py"]
 MUTANTS = [

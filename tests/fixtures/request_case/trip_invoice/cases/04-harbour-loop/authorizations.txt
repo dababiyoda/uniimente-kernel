@@ -1,0 +1,29 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 3
+authorizations: HB-1, HB-2
+
+HB-1 authorized provider: PRV-233
+HB-1 authorized member: MBR-5120
+HB-1 valid from: 2031-01-01
+HB-1 valid to: 2031-12-31
+HB-1 authorized base fare: 22.00
+HB-1 authorized mile rate: 2.35
+HB-1 authorized wait rate: 0.40
+HB-1 trip limit: tbd
+HB-1 mile limit: 900.0
+HB-1 trips used before: 6
+HB-1 miles used before: 118.4
+
+HB-2 authorized provider: PRV-233
+HB-2 authorized member: MBR-5188
+HB-2 valid from: 2031-01-01
+HB-2 valid to: 2031-08-15
+HB-2 authorized base fare: 24.10
+HB-2 authorized mile rate: 2.48
+HB-2 authorized wait rate: 0.40
+HB-2 trip limit: 40
+HB-2 mile limit: 900.0
+HB-2 trips used before: 6
+HB-2 miles used before: 118.4

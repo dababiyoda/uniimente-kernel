@@ -1,0 +1,17 @@
+SYNTHETIC — not a real party. Drivers' log of an invented transport provider.
+
+logged trips: TR-1, TR-2
+
+TR-1 logged member: MBR-0154
+TR-1 logged date: 2031-01-09
+TR-1 trip status: completed
+TR-1 odometer start: 7710.4
+TR-1 odometer end: 7732.1
+TR-1 logged wait minutes: 0
+
+TR-2 logged member: MBR-0154
+TR-2 logged date: 2031-01-09
+TR-2 trip status: completed
+TR-2 odometer start: 7740.0
+TR-2 odometer end: 7761.8
+TR-2 logged wait minutes: 25

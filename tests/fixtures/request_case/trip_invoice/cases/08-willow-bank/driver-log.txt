@@ -1,0 +1,59 @@
+SYNTHETIC — not a real party. Drivers' log of an invented transport provider.
+
+logged trips: B1, B2, B3, B4, B5, B6, B7, B8
+
+B1 logged member: MBR-4410
+B1 logged date: 2031-04-01
+B1 trip status: completed
+B1 odometer start: 100.0
+B1 odometer end: 110.0
+B1 logged wait minutes: 0
+
+B2 logged member: MBR-4410
+B2 logged date: 2031-04-08
+B2 trip status: completed
+B2 odometer start: 200.0
+B2 odometer end: 240.0
+B2 logged wait minutes: 0
+
+B3 logged member: MBR-4425
+B3 logged date: 2031-04-08
+B3 trip status: completed
+B3 odometer start: 300.0
+B3 odometer end: 313.9
+B3 logged wait minutes: 0
+
+B4 logged member: MBR-4410
+B4 logged date: 2031-04-15
+B4 trip status: completed
+B4 odometer start: 400.0
+B4 odometer end: 440.8
+B4 logged wait minutes: 22
+
+B5 logged member: MBR-4425
+B5 logged date: 2031-04-17
+B5 trip status: completed
+B5 odometer start: 500.0
+B5 odometer end: 513.7
+B5 logged wait minutes: 0
+
+B6 logged member: MBR-4410
+B6 logged date: 2031-04-22
+B6 trip status: completed
+B6 odometer start: 600.0
+B6 odometer end: 631.0
+B6 logged wait minutes: 0
+
+B7 logged member: MBR-4425
+B7 logged date: 2031-04-24
+B7 trip status: completed
+B7 odometer start: 700.0
+B7 odometer end: 713.6
+B7 logged wait minutes: 0
+
+B8 logged member: MBR-4410
+B8 logged date: 2031-04-30
+B8 trip status: completed
+B8 odometer start: 800.0
+B8 odometer end: 832.5
+B8 logged wait minutes: 0

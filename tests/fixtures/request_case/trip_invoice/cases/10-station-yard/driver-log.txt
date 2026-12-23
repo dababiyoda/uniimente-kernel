@@ -1,0 +1,38 @@
+SYNTHETIC — not a real party. Drivers' log of an invented transport provider.
+
+logged trips: S1, S2, S3, S4, S5
+
+S1 logged member: MBR-3055
+S1 logged date: 2031-06-03
+S1 trip status: completed
+S1 odometer start: 1200.0
+S1 odometer end: 1217.0
+S1 logged wait minutes: 0
+
+S2 logged member: MBR-3060
+S2 logged date: 2031-06-05
+S2 trip status: completed
+S2 odometer start: 1300.0
+S2 odometer end: 1324.1
+S2 logged wait minutes: 0
+
+S3 logged member: MBR-3055
+S3 logged date: 2031-06-12
+S3 trip status: completed
+S3 odometer start: 1400.0
+S3 odometer end: 1417.3
+S3 logged wait minutes: 35
+
+S4 logged member: MBR-3060
+S4 logged date: 2031-06-19
+S4 trip status: completed
+S4 odometer start: 1500.0
+S4 odometer end: 1524.0
+S4 logged wait minutes: 0
+
+S5 logged member: MBR-3055
+S5 logged date: 2031-06-26
+S5 trip status: completed
+S5 odometer start: 1600.0
+S5 odometer end: 1617.2
+S5 logged wait minutes: 0

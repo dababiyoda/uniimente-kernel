@@ -1,0 +1,18 @@
+SYNTHETIC — not a real party. Payer's register of earlier invoices, invented.
+
+received date: 2031-06-14
+earlier invoices: E1, E2
+
+E1 earlier provider id: PRV-900
+E1 earlier invoice number: WB-54
+E1 earlier period start: 2031-03-01
+E1 earlier period end: 2031-03-31
+E1 earlier total due: 402.15
+E1 disposition: paid
+
+E2 earlier provider id: PRV-901
+E2 earlier invoice number: WB-55
+E2 earlier period start: 2031-04-01
+E2 earlier period end: 2031-04-30
+E2 earlier total due: n/a
+E2 disposition: open

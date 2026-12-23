@@ -1,0 +1,47 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: LV-2031-03
+provider id: PRV-118
+invoice date: 2031-04-02
+billing period start: 2031-03-01
+billing period end: 2031-03-31
+currency: USD
+trips: T1, T2, T3, T4
+
+T1 member: MBR-2207
+T1 authorization: AU-501
+T1 trip date: 2031-03-04
+T1 pickup time: 08:15
+T1 billed miles: 12.4
+T1 wait minutes: 0
+T1 charge: 51.14
+
+T2 member: MBR-2207
+T2 authorization: AU-501
+T2 trip date: 2031-03-04
+T2 pickup time: 11:40
+T2 billed miles: 12.4
+T2 wait minutes: 15
+T2 charge: 57.14
+
+T3 member: MBR-3391
+T3 authorization: AU-502
+T3 trip date: 2031-03-12
+T3 pickup time: 09:05
+T3 billed miles: 7.3
+T3 wait minutes: 0
+T3 charge: 43.83
+
+T4 member: MBR-3391
+T4 authorization: AU-502
+T4 trip date: 2031-03-26
+T4 pickup time: 09:05
+T4 billed miles: 7.5
+T4 wait minutes: 0
+T4 charge: 44.25
+
+subtotal: 196.36
+discount amount: 5.89
+total due: 190.47
+
+Thank you for your business. Return trips are billed as separate trips.

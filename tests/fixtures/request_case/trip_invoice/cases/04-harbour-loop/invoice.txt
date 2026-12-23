@@ -1,0 +1,69 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: HL-88
+provider id: PRV-233
+invoice date: 2031-08-31
+billing period start: 2031-08-01
+billing period end: 2031-08-31
+currency: USD
+trips: H01, H02, H03, H04, H05, H06, H07
+
+H01 member: MBR-5120
+H01 authorization: HB-1
+H01 trip date: 2031-08-04
+H01 pickup time: 08:00
+H01 billed miles: 14.0
+H01 wait minutes: 0
+H01 charge: 54.90
+
+H02 member: MBR-5120
+H02 authorization: HB-1
+H02 trip date: 2031-08-06
+H02 pickup time: 08:00
+H02 billed miles: 14.2
+H02 wait minutes: 0
+H02 charge: 55.37
+
+H03 member: MBR-5188
+H03 authorization: HB-2
+H03 trip date: 2031-08-07
+H03 pickup time: 13:10
+H03 billed miles: 30.6
+H03 wait minutes: 0
+H03 charge: 99.99
+
+H04 member: MBR-5188
+H04 authorization: HB-2
+H04 trip date: 2031-08-15
+H04 pickup time: 13:10
+H04 billed miles: 29.0
+H04 wait minutes: 20
+H04 charge: 104.02
+
+H05 member: MBR-5188
+H05 authorization: HB-2
+H05 trip date: 2031-08-19
+H05 pickup time: 13:10
+H05 billed miles: 29.0
+H05 wait minutes: 0
+H05 charge: 96.02
+
+H06 member: MBR-5120
+H06 authorization: HB-1
+H06 trip date: 2031-08-20
+H06 pickup time: 08:00
+H06 billed miles: 14.1
+H06 wait minutes: 0
+H06 charge: 55.14
+
+H07 member: MBR-5120
+H07 authorization: HB-1
+H07 trip date: 2031-08-20
+H07 pickup time: 08:00
+H07 billed miles: 14.1
+H07 wait minutes: 0
+H07 charge: 55.14
+
+subtotal: 520.58
+discount amount: 15.62
+total due: 504.96

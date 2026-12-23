@@ -1,0 +1,13 @@
+SYNTHETIC — not a real party. Disputes desk record, invented.
+
+contests: D1, D2
+
+D1 contested fact: S2 odometer end
+D1 provider position: 1324.1
+D1 payer position: 1319.5
+
+D2 contested fact: S3 logged wait minutes
+D2 provider position: 35
+D2 payer position: 40
+
+D1: the payer reads the last digits of the handwritten figure differently. D2: both sides agree the driver waited; they differ on how long.

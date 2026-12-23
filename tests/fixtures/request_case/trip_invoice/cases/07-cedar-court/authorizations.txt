@@ -1,0 +1,29 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 3
+authorizations: P-31, P-32
+
+P-31 authorized provider: PRV-412
+P-31 authorized member: MBR-1180
+P-31 valid from: 2031-01-01
+P-31 valid to: 2031-12-31
+P-31 authorized base fare: 22.00
+P-31 authorized mile rate: 2.35
+P-31 authorized wait rate: 0.40
+P-31 trip limit: 40
+P-31 mile limit: 900.0
+P-31 trips used before: 6
+P-31 miles used before: 118.4
+
+P-32 authorized provider: PRV-412
+P-32 authorized member: MBR-1192
+P-32 valid from: 2031-01-01
+P-32 valid to: 2031-12-31
+P-32 authorized base fare: 26.40
+P-32 authorized mile rate: 2.05
+P-32 authorized wait rate: 0.40
+P-32 trip limit: 40
+P-32 mile limit: 900.0
+P-32 trips used before: 6
+P-32 miles used before: 118.4

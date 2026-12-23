@@ -1,0 +1,20 @@
+SYNTHETIC — not a real party. Payer's register of earlier invoices, invented.
+
+received date: 2031-05-12
+earlier invoices: E7, E6
+
+E7 earlier provider id: PRV-729
+E7 earlier invoice number: OG-2031-04
+E7 earlier period start: 2031-04-01
+E7 earlier period end: 2031-04-30
+E7 earlier total due: 541.60
+E7 disposition: rejected
+
+E6 earlier provider id: PRV-729
+E6 earlier invoice number: OG-2031-03
+E6 earlier period start: 2031-03-01
+E6 earlier period end: 2031-03-31
+E6 earlier total due: 377.02
+E6 disposition: paid
+
+E7 was sent back because it carried no trip list. The provider was told to send it again.

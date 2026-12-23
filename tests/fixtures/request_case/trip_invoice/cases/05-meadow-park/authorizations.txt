@@ -1,0 +1,41 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 3.5
+authorizations: M-A, M-B, M-C
+
+M-A authorized provider: PRV-305
+M-A authorized member: MBR-9004
+M-A valid from: 2031-01-01
+M-A valid to: 2031-12-31
+M-A authorized base fare: 21.35
+M-A authorized mile rate: 2.27
+M-A authorized wait rate: 0.40
+M-A trip limit: 40
+M-A mile limit: 900.0
+M-A trips used before: 6
+M-A miles used before: 118.4
+
+M-B authorized provider: PRV-305
+M-B authorized member: MBR-9017
+M-B valid from: 2031-01-01
+M-B valid to: 2031-12-31
+M-B authorized base fare: 21.35
+M-B authorized mile rate: 2.27
+M-B authorized wait rate: 0.45
+M-B trip limit: 40
+M-B mile limit: 900.0
+M-B trips used before: 6
+M-B miles used before: 118.4
+
+M-C authorized provider: PRV-305
+M-C authorized member: MBR-9023
+M-C valid from: 2031-01-01
+M-C valid to: 2031-12-31
+M-C authorized base fare: 33.00
+M-C authorized mile rate: 2.90
+M-C authorized wait rate: 0.40
+M-C trip limit: 8
+M-C mile limit: 200.0
+M-C trips used before: 1
+M-C miles used before: 40.0

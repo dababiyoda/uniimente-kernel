@@ -1,0 +1,17 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 2.5
+authorizations: K-19
+
+K-19 authorized provider: QR-TRANSIT
+K-19 authorized member: MBR-7710
+K-19 valid from: 2031-01-01
+K-19 valid to: 2031-12-31
+K-19 authorized base fare: 19.75
+K-19 authorized mile rate: 2.62
+K-19 authorized wait rate: 0.40
+K-19 trip limit: 12
+K-19 mile limit: 250.0
+K-19 trips used before: 0
+K-19 miles used before: 0

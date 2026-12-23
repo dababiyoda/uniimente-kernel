@@ -1,0 +1,11 @@
+SYNTHETIC — not a real party. Payer's register of earlier invoices, invented.
+
+received date: 2031-04-05
+earlier invoices: E1
+
+E1 earlier provider id: PRV-118
+E1 earlier invoice number: LV-2031-02
+E1 earlier period start: 2031-02-01
+E1 earlier period end: 2031-02-28
+E1 earlier total due: 214.77
+E1 disposition: paid

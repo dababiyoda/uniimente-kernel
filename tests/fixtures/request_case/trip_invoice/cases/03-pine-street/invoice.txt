@@ -1,0 +1,29 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: PS/0092
+provider id: PRV-640
+invoice date: 2031-02-03
+billing period start: 2031-01-01
+billing period end: 2031-01-31
+currency: USD
+trips: TR-1, TR-2
+
+TR-1 member: MBR-0154
+TR-1 authorization: AZ-7
+TR-1 trip date: 2031-01-09
+TR-1 pickup time: 10:00
+TR-1 billed miles: 21.6
+TR-1 wait minutes: 0
+TR-1 charge: 67.12
+
+TR-2 member: MBR-0154
+TR-2 authorization: AZ-7
+TR-2 trip date: 2031-01-09
+TR-2 pickup time: 14:20
+TR-2 billed miles: 21.6
+TR-2 wait minutes: 25
+TR-2 charge: 77.12
+
+subtotal: 144.24
+discount amount: 5.77
+total due: 138.47

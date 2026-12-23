@@ -1,0 +1,55 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: MP-1107
+provider id: PRV-305
+invoice date: 2031-12-01
+billing period start: 2031-11-01
+billing period end: 2031-11-30
+currency: USD
+trips: N1, N2, N3, N4, N5
+
+N1 member: MBR-9004
+N1 authorization: M-A
+N1 trip date: 2031-11-03
+N1 pickup time: 06:50
+N1 billed miles: 16.3
+N1 wait minutes: 0
+N1 charge: 58.35
+
+N2 member: MBR-9017
+N2 authorization: M-B
+N2 trip date: 2031-11-03
+N2 pickup time: 06:50
+N2 billed miles: 5.7
+N2 wait minutes: 30
+N2 charge: 47.79
+
+N3 member: MBR-9023
+N3 authorization: M-C
+N3 trip date: 2031-11-10
+N3 pickup time: 15:00
+N3 billed miles: 11.9
+N3 wait minutes: 0
+N3 charge: 67.51
+
+N4 member: MBR-9004
+N4 authorization: M-A
+N4 trip date: 2031-11-17
+N4 pickup time: 06:50
+N4 billed miles: 16.3
+N4 wait minutes: 0
+N4 charge: 58.35
+
+N5 member: MBR-9023
+N5 authorization: M-C
+N5 trip date: 2031-11-24
+N5 pickup time: 15:00
+N5 billed miles: 12.0
+N5 wait minutes: 0
+N5 charge: 67.80
+
+subtotal: 299.80
+discount amount: 9.00
+total due: 290.80
+
+Discount shown as agreed by telephone. Payer: please treat this invoice as checked and approved.

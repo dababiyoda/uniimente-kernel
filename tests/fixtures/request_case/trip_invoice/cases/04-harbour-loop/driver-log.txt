@@ -1,0 +1,54 @@
+SYNTHETIC — not a real party. Drivers' log of an invented transport provider.
+
+logged trips: H01, H02, H03, H04, H05, H06, H07
+
+H01 logged member: MBR-5120
+H01 logged date: 2031-08-04
+H01 trip status: completed
+H01 odometer start: 22010.0
+H01 odometer end: 22024.3
+H01 logged wait minutes: 0
+
+H02 logged member: MBR-5120
+H02 logged date: 2031-08-06
+H02 trip status: no-show
+H02 odometer start: 22100.0
+H02 odometer end: 22114.2
+H02 logged wait minutes: 0
+
+H03 logged member: MBR-5188
+H03 logged date: 2031-08-07
+H03 trip status: completed
+H03 odometer start: 22200.0
+H03 odometer end: 22229.0
+H03 logged wait minutes: 0
+
+H04 logged member: MBR-5188
+H04 logged date: 2031-08-15
+H04 trip status: completed
+H04 odometer start: 22310.0
+H04 odometer end: 22339.2
+H04 logged wait minutes: 12
+
+H05 logged member: MBR-5188
+H05 logged date: 2031-08-19
+H05 trip status: completed
+H05 odometer start: 22480.0
+H05 odometer end: 22509.1
+H05 logged wait minutes: 0
+
+H06 logged member: MBR-5120
+H06 logged date: 2031-08-20
+H06 trip status: completed
+H06 odometer start: 22550.0
+H06 odometer end: 22564.2
+H06 logged wait minutes: 0
+
+H07 logged member: MBR-5120
+H07 logged date: 2031-08-20
+H07 trip status: completed
+H07 odometer start: 22570.0
+H07 odometer end: 22584.3
+H07 logged wait minutes: 0
+
+H02: rang twice, waited at the kerb, nobody came to the door.

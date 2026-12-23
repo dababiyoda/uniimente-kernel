@@ -1,0 +1,24 @@
+SYNTHETIC — not a real party. Drivers' log of an invented transport provider.
+
+logged trips: F1, F2, F3
+
+F1 logged member: MBR-8123
+F1 logged date: 2031-09-03
+F1 trip status: completed
+F1 odometer start: 610.0
+F1 odometer end: 616.5
+F1 logged wait minutes: 0
+
+F2 logged member: MBR-8123
+F2 logged date: 2031-09-10
+F2 trip status: unknown
+F2 odometer start: 700.0
+F2 odometer end: 706.3
+F2 logged wait minutes: 0
+
+F3 logged member: MBR-8123
+F3 logged date: 2031-09-17
+F3 trip status: completed
+F3 odometer start: 790.0
+F3 odometer end: 796.7
+F3 logged wait minutes: 0

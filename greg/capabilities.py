@@ -1440,7 +1440,7 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                              provenance={"source": "uniimente-kernel/greg/browser_act.py",
                                          "mechanism_from": "Playwright (Apache-2.0) + installed Chromium; greg/computer.py "
                                                            "request gate; the authority office's exact-scope decisions"}),
-                    _lazy("greg.browser_act", "act")),
+                    _lazy("greg.browser_act", "send_approved")),
     "browser.trace": (_builtin("browser.trace", "computer.browser_trace",
                                "Re-read a retained browser session trace and re-hash its screenshots",
                                "api", "read_only", "web:", {"session": "str"},

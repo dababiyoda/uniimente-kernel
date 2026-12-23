@@ -158,7 +158,7 @@ def login(site, start="/login") -> dict:
 # ---- the one approved request ---------------------------------------------------------------------------------------
 
 def test_the_approved_submission_leaves_once_and_the_site_answers(tmp_path, site):
-    out = browser_act.act(order(site, after=[{"op": "extract", "selector": "#done", "as": "said"}]), ctx(tmp_path))
+    out = browser_act.send_approved(order(site, after=[{"op": "extract", "selector": "#done", "as": "said"}]), ctx(tmp_path))
     assert out["status"] == "COMPLETED" and out["extracted"] == {"said": "Order received"}, out["boundary"]
     assert site.writes() == [("POST", "/order")] and site.orders == ["qty=1&csrf=tok9"]
     assert out["act"]["sent"] is True and out["act"]["http_status"] == 200
@@ -176,28 +176,28 @@ def test_the_same_program_in_browser_session_sends_nothing(tmp_path, site):
     ("/framed", "main frame")])
 def test_a_page_that_changes_what_was_approved_sends_nothing(tmp_path, site, start, says):
     with pytest.raises(CapabilityError, match="nothing was sent") as refused:
-        browser_act.act(order(site, start), ctx(tmp_path))
+        browser_act.send_approved(order(site, start), ctx(tmp_path))
     assert says in str(refused.value) and site.writes() == []
 
 
 def test_a_value_the_page_did_not_send_is_refused(tmp_path, site):
     with pytest.raises(CapabilityError, match="field coupon is missing"):
-        browser_act.act(order(site, fields={"qty": "1", "coupon": "x"}), ctx(tmp_path))
+        browser_act.send_approved(order(site, fields={"qty": "1", "coupon": "x"}), ctx(tmp_path))
     assert site.writes() == []
 
 
 def test_a_beacon_beside_the_approved_request_and_a_second_copy_of_it_are_refused(tmp_path, site):
-    out = browser_act.act(order(site, "/beacons"), ctx(tmp_path))
+    out = browser_act.send_approved(order(site, "/beacons"), ctx(tmp_path))
     assert out["act"]["http_status"] == 200 and site.writes() == [("POST", "/order")]
     assert any("/collect" in why for why in out["act"]["refused"])
     site.seen.clear()
     twice = order(site, "/twice", fields={"qty": 1}, after=[{"op": "wait_for", "selector": "#said:not(:empty)"}])
-    out = browser_act.act(twice, ctx(tmp_path))
+    out = browser_act.send_approved(twice, ctx(tmp_path))
     assert site.writes() == [("POST", "/order")] and "already sent" in " ".join(out["act"]["refused"])
     with pytest.raises(CapabilityError, match="field qty is not the approved value"):     # JSON 1 is not "1"
-        browser_act.act(order(site, "/twice"), ctx(tmp_path))
+        browser_act.send_approved(order(site, "/twice"), ctx(tmp_path))
     with pytest.raises(CapabilityError, match="field qty is not the approved value"):     # nor is it true
-        browser_act.act(order(site, "/twice", fields={"qty": True}), ctx(tmp_path))
+        browser_act.send_approved(order(site, "/twice", fields={"qty": True}), ctx(tmp_path))
 
 
 def test_the_same_request_sent_by_an_earlier_step_is_refused(tmp_path, site):
@@ -205,27 +205,27 @@ def test_the_same_request_sent_by_an_earlier_step_is_refused(tmp_path, site):
     params = order(site, "/twice", fields={"qty": 1})
     params["steps"].insert(0, {"op": "click", "selector": "#buy"})
     with pytest.raises(CapabilityError, match="nothing was sent"):
-        browser_act.act(params, ctx(tmp_path))
+        browser_act.send_approved(params, ctx(tmp_path))
     assert site.writes() == []
 
 
 # ---- the site's answer ----------------------------------------------------------------------------------------------
 
 def test_a_refusal_an_error_and_silence_are_told_apart(tmp_path, site):
-    out = browser_act.act(order(site, "/via/see-other", "/see-other"), ctx(tmp_path))
+    out = browser_act.send_approved(order(site, "/via/see-other", "/see-other"), ctx(tmp_path))
     assert out["act"]["http_status"] == 303 and ("GET", "/thanks", "") in site.seen
     with pytest.raises(CapabilityError, match="HTTP 403"):
-        browser_act.act(order(site, "/via/forbidden", "/forbidden"), ctx(tmp_path))
+        browser_act.send_approved(order(site, "/via/forbidden", "/forbidden"), ctx(tmp_path))
     for path in ("/broken", "/hang-up"):               # it may have taken effect: unknown, never a refusal
         with pytest.raises(RuntimeError, match="outcome is unknown") as unknown:
-            browser_act.act(order(site, "/via" + path, path), ctx(tmp_path))
+            browser_act.send_approved(order(site, "/via" + path, path), ctx(tmp_path))
         assert not isinstance(unknown.value, CapabilityError)
 
 
 def test_a_redirect_can_neither_resend_the_body_nor_leave_the_signed_origin(tmp_path, site):
     for path, to in (("/resend", "POST .*/steal"), ("/away", "GET .*/landing")):
         with pytest.raises(RuntimeError, match=f"outcome is unknown: the site redirected it to {to}, which was refus"):
-            browser_act.act(order(site, "/via" + path, path), ctx(tmp_path))
+            browser_act.send_approved(order(site, "/via" + path, path), ctx(tmp_path))
     assert site.other.seen == []                       # the other origin received nothing at all
 
 
@@ -233,7 +233,7 @@ def test_a_redirect_can_neither_resend_the_body_nor_leave_the_signed_origin(tmp_
 
 def test_a_login_sends_the_password_once_and_records_it_nowhere(tmp_path, site):
     context = ctx(tmp_path, {HANDLE: PASSWORD})
-    out = browser_act.act(login(site), context)
+    out = browser_act.send_approved(login(site), context)
     [(_, path, body)] = [row for row in site.seen if row[0] == "POST"]
     assert path == "/welcome" and dict(urllib.parse.parse_qsl(body)) == {"user": "alfonso", "pw": PASSWORD}
     assert out["act"]["fields"] == {"user": "alfonso", "pw": HANDLE}
@@ -245,20 +245,20 @@ def test_a_login_sends_the_password_once_and_records_it_nowhere(tmp_path, site):
 
 def test_a_page_that_copies_the_password_into_another_field_sends_nothing(tmp_path, site):
     with pytest.raises(CapabilityError, match="field user is not the approved value") as refused:
-        browser_act.act(login(site, "/login-leaks"), ctx(tmp_path, {HANDLE: PASSWORD}))
+        browser_act.send_approved(login(site, "/login-leaks"), ctx(tmp_path, {HANDLE: PASSWORD}))
     assert site.writes() == [] and PASSWORD not in str(refused.value)
     allowed = login(site, "/login-leaks")              # even where the page may fill that field itself
     allowed["steps"][2]["act"].update(fields={"pw": {"secret": HANDLE}}, page_fields=["user"])
     with pytest.raises(CapabilityError, match="outside its approved field"):
-        browser_act.act(allowed, ctx(tmp_path, {HANDLE: PASSWORD}))
+        browser_act.send_approved(allowed, ctx(tmp_path, {HANDLE: PASSWORD}))
     assert site.writes() == []
 
 
 def test_a_credential_is_bound_to_its_own_host_and_never_too_short_to_withhold(tmp_path, site):
     with pytest.raises(CapabilityError, match="unavailable"):
-        browser_act.act(login(site), ctx(tmp_path))
+        browser_act.send_approved(login(site), ctx(tmp_path))
     with pytest.raises(CapabilityError, match="shorter than"):
-        browser_act.act(login(site), ctx(tmp_path, {HANDLE: "123"}))
+        browser_act.send_approved(login(site), ctx(tmp_path, {HANDLE: "123"}))
     assert site.seen == []
     other = json.loads(json.dumps(login(site)).replace(HANDLE, "web:bank.example/login"))
     assert "web:127.0.0.1/<name> handle" in browser_act.act_problem(other)

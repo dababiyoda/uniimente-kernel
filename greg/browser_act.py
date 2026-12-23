@@ -270,7 +270,7 @@ class ActGate:
                 "effect": "the site's answer is not proof of the effect; the mission's own check reads it"}
 
 
-def act(params: dict, ctx: InvocationContext) -> dict:
+def send_approved(params: dict, ctx: InvocationContext) -> dict:
     """``browser.act``: run the signed program and send its one approved request."""
     from greg import computer
     problem = act_problem(params)

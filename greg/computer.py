@@ -310,8 +310,9 @@ def run_program(params: dict, ctx: InvocationContext, *, act=None) -> dict:
             writes.append({"step": current["step"], "op": current["op"], "method": request.method,
                            "url": _origin_of(request.url) if carried else request.url[:300],
                            "navigation": navigation, "carries_credential": carried,
-                           "stops": (navigation or carried or current["op"] in INPUT_OPS)
-                           and not (act is not None and current["step"] == act.step)})      # judged once it settles
+                           "stops": navigation or carried or current["op"] in INPUT_OPS})
+            if act is not None and current["step"] == act.step:
+                writes[-1]["stops"] = False         # the act step is judged once it settles: was its request sent?
             return route.abort()
         return route.continue_()
 

@@ -1,4 +1,5 @@
 """P6 v7 (F9): the runner's own logic on development data only. No held-out run exists or is read here."""
+import hashlib
 import json
 
 import pytest
@@ -105,3 +106,24 @@ def test_the_heldout_verdict_recomputes_from_its_retained_rows_and_extracts():
     summary = R.summarize(doc["rows"], doc["summary"]["static_quantile"])
     assert json.loads(json.dumps(summary)) == doc["summary"] and summary["lift"] is False
     assert (R._sha(R.HELDOUT), R._sha(R.BRIDGE)) == (doc["heldout_extract_sha256"], doc["bridge_extract_sha256"])
+
+
+def test_the_index_record_restates_the_frozen_report_exactly():
+    """The record was added after the run so the evidence index can place it. It may add no figure of its own."""
+    folder = R.ROOT / "docs/evidence/greg-composition-lift/2026-12-15-v7"
+    raw = (folder / "results-v7.json").read_bytes()
+    doc, record = json.loads(raw), json.loads((folder / "index-record-v7.json").read_text())
+    assert record["of"].endswith("2026-12-15-v7/results-v7.json") and record["added_after_run"] is True
+    assert record["of_sha256"] == "sha256:" + hashlib.sha256(raw).hexdigest()
+    assert record["freeze_commit"] == doc["freeze_commit"] and record["limits"]
+    assert record["heldout"] == [{"item_id": row["id"], "family": "F9"} for row in doc["rows"]]
+    frozen, indexed = doc["summary"], record["summary"]["F9"]
+    rule = frozen["routed_vs_best_constituent"]
+    assert set(record["summary"]) == {"F9"} and indexed == {
+        "n": frozen["items"], "lift": frozen["lift"], "best_constituent": frozen["best_constituent"],
+        "routed_wins": rule["wins"], "routed_losses": rule["losses"], "sign_test_p_one_sided": rule["p_one_sided"],
+        "conditions": frozen["conditions"],
+        "versus": {{"static": "static_composition"}.get(arm, arm): {k: v[k] for k in ("wins", "losses", "ties")}
+                   for arm, v in frozen["reported_not_rule"].items()}}
+    # it cannot claim to have finished before the window it scored had closed
+    assert record["finished_at"][:19] > doc["heldout_window"]["end"][:19]

@@ -1,7 +1,6 @@
 """Mind item 3, "Make those layers useful on the same mission" (2026-11-22).
 
-A chain stage that abstains for want of a built-but-unattached family is traced to the families serving its
-declared operation, the mission asks the founder to attach exactly those, and once the founder has attached everything an ask named, the step that lacked it runs again
+Once the founder has attached everything an ask named, the step that lacked it runs again
 (each ask releasing one retry), so sensing, the collective and the specialist plan close one signed mission. Each
 mutant removes one part of that in a scratch copy of the tree; the named test must then fail. Bytecode is never
 written and every __pycache__ is purged before each run.
@@ -15,20 +14,23 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/integration/test_greg_mind_layers_one_mission.py"
-ASKS = f"{TESTS}::test_a_sensing_stage_missing_its_tracker_asks_the_founder_to_attach_it_not_for_new_strategies"
 LAYERS = f"{TESTS}::test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_for"
 M = "greg/missions.py"
 MUTANTS = [
-    ("a chain stage's waiting families are never found", M,
-     '            if not usable and reason.startswith("state "):', "            if False:", ASKS),
-    ("a chain stage asks for families that serve another operation", M,
-     ("            if operation not in CognitiveCapabilityProfile.from_dict(manifest.cognitive_profile).operations:\n"
-      "                continue\n"), "", ASKS),
-    ("a chain abstention makes no attach ask", M,
-     '                and outcome.output.get("state") == "STAGE_ABSTAINED":', "                and False:", ASKS),
-    ("an attach releases no retry", M,
-     "        attached = [] if human or not failing else self._attached_since(m)",
-     "        attached = []", LAYERS),
+    ("a chain that waited for its methods is blamed once they arrive", M,
+     '                m.pending_effect.pop(m.blocker.get("action_id"), None)    # runs again now that every one can run\n',
+     "                pass\n", LAYERS),
+    ("an attach releases no retry while the mission is active", M,
+     "        if self._release_attached(m, now):\n", "        if False:\n", LAYERS),
+    ("an attach releases no retry from a sensor question", M,
+     "            attached = self._release_attached(m, now)    # what they read may be a step that waited for its method\n",
+     "            attached = []\n", LAYERS),
+    ("a released step's old empty answer is taken for a broken sensor", M,
+     '        if any(set(s["advances"]) & errors for s in m.spec["strategies"] if s["action_id"] in m.rerun):\n',
+     "        if False:\n", LAYERS),
+    ("a step released early waits out the old slot", M,
+     "            if attached:                             # released early: the step must not wait out the old slot\n",
+     "            if False:\n", LAYERS),
     ("a retry leaves the step marked as failed", M,
      "            if m.failed.get(data[\"action_id\"], \"\").startswith(\"executed but \"):\n                m.failed.pop(data[\"action_id\"])\n",
      "            if False:\n                m.failed.pop(data[\"action_id\"])\n", LAYERS),

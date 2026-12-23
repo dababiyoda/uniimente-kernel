@@ -112,6 +112,9 @@ def main():
     ap.add_argument('--freeze', action='store_true')
     ap.add_argument('--out', type=Path)
     args = ap.parse_args()
+    # v15 = cortex 0.2.4 (founder directive 2026-12-23, section 6): cortex/contracts.py carries CORTEX_VERSION 0.2.4;
+    # the formal engines refuse a guarantee drawn from contradictory constraints. The seed path, its static rules and
+    # scoring are untouched.
     # v14 = gap-map unit S50-A (#419): greg/models.py qualifies a route the founder's signed selection names with a
     # fresh-nonce echo probe before its first real prompt; the seed path, its static rules and scoring are untouched.
     # v13 = cortex 0.2.3 (review findings 4 and 5 on #196): cortex/contracts.py carries CORTEX_VERSION 0.2.3; the
@@ -137,7 +140,7 @@ def main():
     # and freeze-v7-pr169.json: v7 = the door namespace stopped showing the founder's home to the Claude Code CLI;
     # v6 = #26 confined the paid model routes. v5 = the committed converged tree (v4 was written before the final
     # greg/models.py merge and the protobuf pin); v1-v8 kept.
-    manifest = HERE / 'freeze-v14.json'
+    manifest = HERE / 'freeze-v15.json'
     frozen = inputs()
     if args.freeze:
         if manifest.exists():

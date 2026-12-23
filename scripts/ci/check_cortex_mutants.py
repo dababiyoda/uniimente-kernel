@@ -19,6 +19,9 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+# Python reuses bytecode when a source has the same size and whole-second time: one mutant could run as the last one.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ["tests/unit/test_cortex_gates_genome.py", "tests/unit/test_cortex_routes.py",
          "tests/unit/test_cortex_pipeline.py"]

@@ -842,7 +842,7 @@
      "id": "R3",
      "obligation": "R3. GREG acquires a bounded solution: an installed binary or installed open-source package that is pinned and runs read-only, with read-scoped files, no network, a timeout and competence limits. GREG installs nothing.",
      "coverage": "partial",
-     "notes": "Partial (coverage audit 2026-10-15): only the installed-binary route is BODY_VERIFIED; installed-package acquisition is SANDBOX_VERIFIED, and the no-network clause is shown only by a UNIT-level socket probe. BODY_VERIFIED covers only the installed-binary route (sha256sum, wc) in the supervised rehearsal, with a test key. Package acquisition (networkx, scipy, ortools: Mechanism Card, re-pinning on every call, isolated runner) is SANDBOX_VERIFIED. The seccomp no-network isolation used by run_isolated, the package runner and the built-code runner is checked only by a UNIT-level socket probe.",
+     "notes": "Partial (coverage audit 2026-10-15): only the installed-binary route is BODY_VERIFIED; installed-package acquisition is SANDBOX_VERIFIED, and the no-network clause is shown only by a UNIT-level socket probe. BODY_VERIFIED covers only the installed-binary route (sha256sum, wc) in the supervised rehearsal, with a test key. Package acquisition (networkx, scipy, ortools: Mechanism Card, re-pinning on every call, isolated runner) is SANDBOX_VERIFIED. The seccomp no-network isolation used by run_isolated, the package runner and the built-code runner is checked only by a UNIT-level socket probe. 2026-12-23: the installed-package route also runs on a supervised Body (C.G10, test_greg_package_route_supervised.py). What keeps this partial is the no-network clause, still shown only by the UNIT-level socket probe.",
      "tests": [
       "tests/unit/test_greg_missions.py::test_capability_genesis_acquires_installed_tool_and_resumes_mission",
       "tests/unit/test_greg_open_source_genesis.py::test_the_card_pins_version_license_upstream_and_files_from_installed_metadata",
@@ -902,8 +902,8 @@
     {
      "id": "R6",
      "obligation": "R6. GREG records provenance. The capability manifest and ledger events record origin (binary path and sha256 with version; package Mechanism Card with version, license, upstream and file digest; or builder identity, prompt_sha256, source_sha256 and cost), plus deficit_id and the qualification report. Provenance is re-checked on restart, and a tampered capability is quarantined.",
-     "coverage": "partial",
-     "notes": "Provenance lands on the canonical journal (EventSpine over the EvidenceLedger). Gaps: installed binaries record license='system package; license not inspected by GREG' (gap G12). The body-process rehearsal asserts no provenance fields. The independent appraiser (greg/appraisal.py) does not audit provenance or the genesis chain (gap G9).",
+     "coverage": "covered",
+     "notes": "Provenance lands on the canonical journal (EventSpine over the EvidenceLedger). Gaps: installed binaries record license='system package; license not inspected by GREG' (gap G12). The body-process rehearsal asserts no provenance fields. The independent appraiser (greg/appraisal.py) does not audit provenance or the genesis chain (gap G9). 2026-12-23: covered at SANDBOX_VERIFIED. G12 is closed (an acquired binary records its package, version, DEP-5 license and their source, or 'unresolved') and G9 is closed (the separate appraiser audits who attached a formed capability). On a supervised Body the package card's license and 64-hex digest are read from the ledger (test_greg_package_route_supervised.py).",
      "tests": [
       "tests/unit/test_greg_missions.py::test_capability_genesis_acquires_installed_tool_and_resumes_mission",
       "tests/unit/test_greg_missions.py::test_tampered_acquired_binary_is_quarantined_on_restart",
@@ -911,7 +911,9 @@
       "tests/unit/test_greg_genesis_builder.py::test_built_source_tampered_after_verification_is_quarantined",
       "tests/unit/test_greg_open_source_genesis.py::test_the_card_pins_version_license_upstream_and_files_from_installed_metadata",
       "tests/unit/test_greg_open_source_genesis.py::test_genesis_qualifies_an_installed_package_and_the_founder_attaches_it_before_any_answer",
-      "tests/unit/test_greg_open_source_genesis.py::test_a_qualified_package_survives_restart_and_is_quarantined_when_its_files_change"
+      "tests/unit/test_greg_open_source_genesis.py::test_a_qualified_package_survives_restart_and_is_quarantined_when_its_files_change",
+      "tests/unit/test_greg_binary_package_provenance.py",
+      "tests/unit/test_greg_appraiser_formed_attach.py"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1169,8 +1171,8 @@
     {
      "id": "R1a",
      "obligation": "R1a. One authorized (founder-signed) mission contains multiple tasks with typed dependencies; edges are validated at registration (unknown or own source, double binding, cycles, template/type mismatch) and a mistyped or unavailable input holds the dependent task instead of coercing it.",
-     "coverage": "partial",
-     "notes": "The Body tests drive a signed MISSION through Body.tick -> MissionEngine._pursue/_bind or pipeline.resolve -> AuthorityOffice.act -> ConsequenceGate, and they assert receipts on the ledger. Every task in these tests is fs.read or fs.write, plus one human task; no dependent task is a worker. Since 2026-12-16 (D.G10) the research_post template also runs: one signed mission whose tasks span browser.session, a typed `bind` into fs.write, worker.commission, daleobanks.verify, worker.appraise and daleobanks.publish, each held on its producer's check (SANDBOX, in-process Body). Registration validation exists only for the signed `bind` syntax (greg/missions.py _validate_bindings/_acyclic_bindings). Inline `$from_action` references are never checked at registration. A probe showed that an inline consumer listed first with no `requires` is accepted, then deadlocks (gap G2). The remaining tests are UNIT_VERIFIED: invalid edges, cycles, bound_value and the pipeline data-only test.",
+     "coverage": "covered",
+     "notes": "The Body tests drive a signed MISSION through Body.tick -> MissionEngine._pursue/_bind or pipeline.resolve -> AuthorityOffice.act -> ConsequenceGate, and they assert receipts on the ledger. Every task in these tests is fs.read or fs.write, plus one human task; no dependent task is a worker. Since 2026-12-16 (D.G10) the research_post template also runs: one signed mission whose tasks span browser.session, a typed `bind` into fs.write, worker.commission, daleobanks.verify, worker.appraise and daleobanks.publish, each held on its producer's check (SANDBOX, in-process Body). Registration validation exists only for the signed `bind` syntax (greg/missions.py _validate_bindings/_acyclic_bindings). Inline `$from_action` references are never checked at registration. A probe showed that an inline consumer listed first with no `requires` is accepted, then deadlocks (gap G2). The remaining tests are UNIT_VERIFIED: invalid edges, cycles, bound_value and the pipeline data-only test. 2026-12-23: covered at SANDBOX_VERIFIED. Inline references are checked at registration and an inline consumer no longer deadlocks (G2, D3); a dependent task is a worker in test_greg_mission_d_handoffs.py (G1); and a running Body refuses a founder-signed mission with an unknown, own, doubly bound, mistyped or cyclic edge, names the reason and dispatches nothing.",
      "tests": [
       "tests/unit/test_greg_bindings.py::test_one_signed_mission_composes_two_actions_through_a_receipted_edge",
       "tests/unit/test_greg_bindings.py::test_a_mistyped_input_holds_the_strategy_and_is_never_coerced",
@@ -1181,7 +1183,10 @@
       "tests/integration/test_greg_pipeline.py::test_handoff_survives_body_restart_and_is_appraised",
       "tests/integration/test_greg_pipeline.py::test_binding_is_data_and_cannot_recurse_as_instructions",
       "tests/unit/test_greg_human_work.py::test_a_human_task_asks_for_a_person_and_other_checks_resume_once_it_is_observed",
-      "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome"
+      "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome",
+      "tests/unit/test_greg_bindings.py::test_a_running_body_refuses_a_signed_mission_with_a_bad_edge_and_dispatches_nothing",
+      "tests/integration/test_greg_mission_d_handoffs.py::test_an_accepted_producer_output_feeds_its_consumer",
+      "tests/integration/test_greg_mission_d_handoffs.py::test_an_inline_reference_to_an_unknown_or_own_action_is_refused_at_registration"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1203,15 +1208,16 @@
     {
      "id": "R2",
      "obligation": "R2. Outputs become subsequent inputs without undocumented manual relay (the consumer reads the producer's retained Gate receipt, not a re-read source or a human copy).",
-     "coverage": "partial",
-     "notes": "Strong for fs actions. The source is changed between two Body restarts, and the consumer still writes the retained receipt bytes. input_bindings[0].action_event equals the producer event. The separate appraisal returns VERIFIED. The Gate scope digest equals the resolved content. Browser-to-worker handoff (2026-12-16, D.G10, SANDBOX): a real Chromium session's receipt is bound (`bind` from operate-browser.extracted, from_receipt asserted) into the mission's facts.json, and the content worker's only input is that file; what the worker read equals what the mission wrote, with no relay. Not covered here: worker-to-worker handoff. The browser-to-worker handoff was relayed by hand in the 2026-10-02 evidence. The 2026-10-07 composition evidence (docs/evidence/greg-composition/2026-10-07) says that relay was removed. That artifact is narrative only: operator test key, no ledger file, not re-runnable here. Coverage also depends on an undocumented convention: an inline $from_action consumer must carry `requires` for its producer's check, or the mission deadlocks silently (G2). 2026-10-15: D3 regressions added (inline handoff without manual relay; no silent stall).",
+     "coverage": "covered",
+     "notes": "Strong for fs actions. The source is changed between two Body restarts, and the consumer still writes the retained receipt bytes. input_bindings[0].action_event equals the producer event. The separate appraisal returns VERIFIED. The Gate scope digest equals the resolved content. Browser-to-worker handoff (2026-12-16, D.G10, SANDBOX): a real Chromium session's receipt is bound (`bind` from operate-browser.extracted, from_receipt asserted) into the mission's facts.json, and the content worker's only input is that file; what the worker read equals what the mission wrote, with no relay. Not covered here: worker-to-worker handoff. The browser-to-worker handoff was relayed by hand in the 2026-10-02 evidence. The 2026-10-07 composition evidence (docs/evidence/greg-composition/2026-10-07) says that relay was removed. That artifact is narrative only: operator test key, no ledger file, not re-runnable here. Coverage also depends on an undocumented convention: an inline $from_action consumer must carry `requires` for its producer's check, or the mission deadlocks silently (G2). 2026-10-15: D3 regressions added (inline handoff without manual relay; no silent stall). 2026-12-23: covered at SANDBOX_VERIFIED. The worker-to-worker handoff is shown (G1): worker-b's context is worker-a's receipted commit, and its binding names worker-a's receipt and the value digest. G2's silent deadlock is closed.",
      "tests": [
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_inline_consumer_listed_first_waits_for_its_producer",
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_inline_consumer_whose_producer_cannot_run_is_a_recorded_ask",
       "tests/integration/test_greg_mission_d_handoffs.py::test_an_inline_reference_to_an_unknown_or_own_action_is_refused_at_registration",
       "tests/integration/test_greg_pipeline.py::test_handoff_survives_body_restart_and_is_appraised",
       "tests/unit/test_greg_bindings.py::test_one_signed_mission_composes_two_actions_through_a_receipted_edge",
-      "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome"
+      "tests/integration/test_greg_research_post_chain.py::test_the_research_post_chain_runs_from_a_real_page_to_one_publish_decision_and_a_known_outcome",
+      "tests/integration/test_greg_mission_d_handoffs.py::test_an_accepted_producer_output_feeds_its_consumer"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1262,14 +1268,16 @@
     {
      "id": "R5",
      "obligation": "R5. Evidence remains coherent: every dependent task's record names the producer receipt and value digest it consumed; scope digests cover bound content; retained evidence that diverges from canonical receipts is refused.",
-     "coverage": "partial",
-     "notes": "Single producer-to-consumer edges: the binding provenance (from_receipt, value_sha256, action_event) is asserted, and edited worker evidence makes the mission appraisal REFUTED. Not covered: a multi-worker evidence chain, where worker-b's evidence.json/order is tied to worker-a's receipt and commit. The pipeline and binding tests also never call ledger.verify_chain().",
+     "coverage": "covered",
+     "notes": "Single producer-to-consumer edges: the binding provenance (from_receipt, value_sha256, action_event) is asserted, and edited worker evidence makes the mission appraisal REFUTED. Not covered: a multi-worker evidence chain, where worker-b's evidence.json/order is tied to worker-a's receipt and commit. The pipeline and binding tests also never call ledger.verify_chain(). 2026-12-23: covered at SANDBOX_VERIFIED. The multi-worker chain is shown: worker-b's record names worker-a's receipt, field and value digest, each dispatch has its own grant, and verify_chain passes on a two-worker mission (test_greg_mission_d_budget_and_cancel.py); test_greg_codex_stub_supervised.py shows the same binding and chain on a real Body process.",
      "tests": [
       "tests/unit/test_greg_bindings.py::test_one_signed_mission_composes_two_actions_through_a_receipted_edge",
       "tests/integration/test_greg_pipeline.py::test_handoff_survives_body_restart_and_is_appraised",
       "tests/unit/test_greg_workers.py::test_appraisal_rejects_a_tampered_patch",
       "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission",
-      "tests/unit/test_greg_capabilities.py::test_crash_after_dispatch_is_uncertain_and_receipts_are_reused"
+      "tests/unit/test_greg_capabilities.py::test_crash_after_dispatch_is_uncertain_and_receipts_are_reused",
+      "tests/integration/test_greg_mission_d_handoffs.py::test_an_accepted_producer_output_feeds_its_consumer",
+      "tests/integration/test_greg_mission_d_budget_and_cancel.py::test_abandoning_between_dependent_workers_stops_the_consumer_and_keeps_the_producer"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"
@@ -1277,8 +1285,8 @@
     {
      "id": "R6",
      "obligation": "R6. Acceptance remains coherent: each worker's output is accepted only by independent appraisal (never self-report), and a downstream task consumes only accepted upstream results.",
-     "coverage": "partial",
-     "notes": "Per-worker independent acceptance is well covered: a fresh clone, the patch re-applied, acceptance re-run with no network, and protected surfaces sent to a founder decision. Acceptance across a dependency is not enforced. A `bind` or $from_action edge resolves from the producer's DONE receipt, which pipeline.py says is integrity evidence, not acceptance. Nothing at registration makes the consumer `require` the producer's appraisal check. Probe (G5): worker-a's appraisal was REJECTED (its own test failed), yet worker-b consumed worker-a's commit, was ACCEPTED, and $0.30 was spent on the rejected input. The mission correctly did not close. 2026-10-15: D2 regressions added (no consumption of an output appraisal rejected).",
+     "coverage": "covered",
+     "notes": "Per-worker independent acceptance is well covered: a fresh clone, the patch re-applied, acceptance re-run with no network, and protected surfaces sent to a founder decision. Acceptance across a dependency is not enforced. A `bind` or $from_action edge resolves from the producer's DONE receipt, which pipeline.py says is integrity evidence, not acceptance. Nothing at registration makes the consumer `require` the producer's appraisal check. Probe (G5): worker-a's appraisal was REJECTED (its own test failed), yet worker-b consumed worker-a's commit, was ACCEPTED, and $0.30 was spent on the rejected input. The mission correctly did not close. 2026-10-15: D2 regressions added (no consumption of an output appraisal rejected). 2026-12-23: covered at SANDBOX_VERIFIED. G5 is closed: a typed handoff waits for an ACCEPTED independent appraisal, a rejected output is never consumed (one NO_STRATEGY ask names the rejection), and a worker handoff without an appraisal is refused at registration. What an appraisal may rest on when the worker wrote the only tests is I.G10, not this requirement.",
      "tests": [
       "tests/integration/test_greg_mission_d_handoffs.py::test_a_rejected_producer_output_never_feeds_a_consumer",
       "tests/integration/test_greg_mission_d_handoffs.py::test_a_worker_handoff_without_an_independent_appraisal_is_refused_at_registration",
@@ -3047,7 +3055,7 @@
      "id": "J2",
      "obligation": "J2 (sentence 1, core obligation): a LATER, RELATED, distinct task is MEASURABLY improved by the earlier verified improvement, with a quantified metric against the unimproved baseline.",
      "coverage": "partial",
-     "notes": "Measured gains at sandbox level. (a) Attention lever: improvement.report gives 1.0 corrections per brief over 4 baseline briefs and 0.0 on the 1 post-retention brief, with no new approval request and verify_delivery passing. (b) Acquisition lever: on held-out briefs the current policy has 6 errors and the candidate 0. After process death, the later brief reaches the failing ready PR acme/big#99 that the baseline never read, at the identical ceiling of 11 API calls. (c) A NEW one-off brief mission runs in a Body rebuilt after SIGKILL, uses the learned policy, and is appraised VERIFIED. (d) Spider-Web routing: mission 2 routes around a capability that failed in mission 1, so the flaky adapter is called once in total and not again (calls == ['flaky']). Limits: (1) the 'later related task' is either a later run of the same daily mission or a one-off brief over the SAME repo and the same keys (DRAFT acme/kernel#5, acme/big#99), so generalization to new inputs is untested; (2) only 1 post-retention brief is scored in the report; (3) the one-off transfer brief is not scored with improvement.errors; (4) the attention metric is scored against labels the test itself supplies; only the acquisition lever has an independent ground truth (exhaustive fixture observation); (5) learned cognitive routing is UNIT_VERIFIED only: the reorder is driven by a hand-trained CompetenceLedger and shows no task gain (pigeonhole(5) is decided either way), and the Body-projected memory is only exercised in Body-process evidence (2026-12-15, J.G10, cited but J2's tier unchanged): on the fifth brief, in a process started after SIGKILL, the retained arm scores missed_failing_ready 0 / unknown_ready_checks 0 and the replaced-policy shadow recorded by the same action scores 1 / 1, both at 11 API calls.",
+     "notes": "Measured gains at sandbox level. (a) Attention lever: improvement.report gives 1.0 corrections per brief over 4 baseline briefs and 0.0 on the 1 post-retention brief, with no new approval request and verify_delivery passing. (b) Acquisition lever: on held-out briefs the current policy has 6 errors and the candidate 0. After process death, the later brief reaches the failing ready PR acme/big#99 that the baseline never read, at the identical ceiling of 11 API calls. (c) A NEW one-off brief mission runs in a Body rebuilt after SIGKILL, uses the learned policy, and is appraised VERIFIED. (d) Spider-Web routing: mission 2 routes around a capability that failed in mission 1, so the flaky adapter is called once in total and not again (calls == ['flaky']). Limits: (1) the 'later related task' is either a later run of the same daily mission or a one-off brief over the SAME repo and the same keys (DRAFT acme/kernel#5, acme/big#99), so generalization to new inputs is untested; (2) only 1 post-retention brief is scored in the report; (3) the one-off transfer brief is not scored with improvement.errors; (4) the attention metric is scored against labels the test itself supplies; only the acquisition lever has an independent ground truth (exhaustive fixture observation); (5) learned cognitive routing is UNIT_VERIFIED only: the reorder is driven by a hand-trained CompetenceLedger and shows no task gain (pigeonhole(5) is decided either way), and the Body-projected memory is only exercised in Body-process evidence (2026-12-15, J.G10, cited but J2's tier unchanged): on the fifth brief, in a process started after SIGKILL, the retained arm scores missed_failing_ready 0 / unknown_ready_checks 0 and the replaced-policy shadow recorded by the same action scores 1 / 1, both at 11 API calls. 2026-12-23: limits (1) and (3) are gone (G2 closed): both retained levers carry over to a new signed mission on a different repository, and the transferred attention policy scores improvement.errors 0 where the baseline scores 1. Limits (2), (4) and (5) stand.",
      "tests": [
       "tests/unit/test_greg_learning_gate.py::test_a_correction_becomes_a_change_that_is_kept_only_after_it_wins_on_later_briefs",
       "tests/unit/test_greg_improvement_attacks.py::test_a_verified_failure_claim_teaches_ready_first_checks_and_it_survives_process_death",
@@ -3055,7 +3063,8 @@
       "tests/unit/test_greg_spiderweb.py::test_routing_learns_from_one_missions_failure_for_the_next_mission",
       "tests/integration/test_greg_learned_routing.py",
       "tests/integration/test_greg_learning_process.py::test_learning_retained_in_a_killed_body_process_measurably_improves_a_later_brief",
-      "tests/unit/test_greg_learning_gain_ablation.py::test_after_retention_every_later_brief_beats_the_replaced_acquisition_and_the_comparison_is_kept"
+      "tests/unit/test_greg_learning_gain_ablation.py::test_after_retention_every_later_brief_beats_the_replaced_acquisition_and_the_comparison_is_kept",
+      "tests/unit/test_greg_learning_transfer.py"
      ],
      "tier": "SANDBOX_VERIFIED",
      "implementation": "IMPLEMENTED"

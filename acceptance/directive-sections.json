@@ -1639,7 +1639,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R3 and C.R6 are partial: the package route is not BODY_VERIFIED (C.G10), and missions.json still lists C.G12 (binary licenses not inspected) open, though #201 (bd7e3f9e) now records an installed binary's DEP-5 license where the body has dpkg"
+      "reason": "C.R3 is partial: the no-network clause of the acquired-solution route is shown only by a UNIT-level socket probe. C.R6 (provenance), C.G10 (package route on a supervised Body) and C.G12 (binary licenses) are closed"
      }
     },
     {
@@ -1932,7 +1932,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (oracle order C.G7, appraiser audit C.G9, package and console attach C.G10)"
+      "reason": "LOOP-GENESIS rests on requirements partial at their tiers: C.R1, C.R3, C.R7, C.R8 and C.R9, with the oracle order (C.G7) unproven on the line. The appraiser audit (C.G9) and the package and console attach (C.G10) are closed"
      }
     },
     {
@@ -1972,7 +1972,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R7 and C.R9 are partial: hostile attach-authorization controls are untested and the appraiser does not audit the genesis chain (C.G8, C.G9)"
+      "reason": "C.R7 and C.R9 are partial. Hostile attach authorization (C.G8) and the appraiser's audit of the attach (C.G9) are closed at SANDBOX; still open: on the builder route the solution source sits in the test and the function-to-solution mapping is prewritten (C.R9, C.G2)"
      }
     },
     {
@@ -3222,7 +3222,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-HANDS rests on partial requirements: one worker per mission, an empty lease assertion (D.G7), no multi-worker budget (D.G4)"
+      "reason": "BODY-HANDS rests on D.R1b, D.R3 and I.I5, all partial: lease coherence over time (D.G7) and the provider workers' unconfined network. Two workers in one mission (D.G1), the budget across workers (D.G4) and acceptance across a handoff (D.R6) are closed"
      }
     },
     {
@@ -3953,7 +3953,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-RECOVERY rests on H requirements partial at their tiers (H.3 SANDBOX only; H.G7, H.G12, H.G14)"
+      "reason": "BODY-RECOVERY rests on H requirements partial at their tiers: H.H.3 is SANDBOX only and the supervisor itself is not interrupted (H.G7). H.G12 and H.G14 are closed"
      }
     },
     {
@@ -4203,7 +4203,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (C.G7, C.G9, C.G12)"
+      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (C.R1, C.R3, C.R7, C.R8, C.R9; oracle order C.G7). C.G9 and C.G12 are closed"
      }
     },
     {

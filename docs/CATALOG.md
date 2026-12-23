@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 227 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -188,7 +188,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (73)
+### Deliberation (five lenses, two passes) (77)
 
 | File | Date | Title |
 |---|---|---|
@@ -198,6 +198,9 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-w2-bounded-retry-20261215.json`](collaboration/deliberation-w2-bounded-retry-20261215.json) | 2026-12-15 | A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted a |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
+| [`collaboration/deliberation-overlooked-20261215.json`](collaboration/deliberation-overlooked-20261215.json) | 2026-12-15 | The compile audits the requirements its own plan set, and names the ones its answer overlooked |
+| [`collaboration/deliberation-next-route-20261215.json`](collaboration/deliberation-next-route-20261215.json) | 2026-12-15 | When the selected cognition route refuses the inputs, the founder-attached formed engine for that geometry answers |
+| [`collaboration/deliberation-item3-one-mission-20261215.json`](collaboration/deliberation-item3-one-mission-20261215.json) | 2026-12-15 | Mind item 3 on one mission: a composed candidate of #408, #434 and the overlooked audit, and the fix composing found |
 | [`collaboration/deliberation-intent-opus-absolutum-20261215.json`](collaboration/deliberation-intent-opus-absolutum-20261215.json) | 2026-12-15 | Record the founder directive OPUS MAXIMUS ABSOLUTUM of 2026-12-15 as an intent record, with its full text held until the |
 | [`collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json`](collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json) | 2026-12-15 | A routing outcome is recorded once per execution; a material change supersedes it, wording churn does not |
 | [`collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json`](collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json) | 2026-12-15 | Goal Gravity retention on a GREG body references GREG's one registry, and a later goal's mission executes the retained i |
@@ -211,6 +214,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json`](collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json) | 2026-12-15 | One whole-machine Mission A harness with three failure injections on one supervised Body |
 | [`collaboration/deliberation-g1-founder-attach-resolves-20261215.json`](collaboration/deliberation-g1-founder-attach-resolves-20261215.json) | 2026-12-15 | A founder attach that clears a deficit records deficit.resolved with the original-mission resume |
 | [`collaboration/deliberation-ended-mission-attach-ask-20261215.json`](collaboration/deliberation-ended-mission-attach-ask-20261215.json) | 2026-12-15 | A mission the founder ended stops asking him to attach a capability for it |
+| [`collaboration/deliberation-challenge-leaves-20261215.json`](collaboration/deliberation-challenge-leaves-20261215.json) | 2026-12-15 | GREG challenges its best answer one number at a time, and names the number its decision hinges on |
 | [`collaboration/deliberation-appraiser-backoff-20261215.json`](collaboration/deliberation-appraiser-backoff-20261215.json) | 2026-12-15 | A hung appraiser no longer holds the Body's main loop (acceptance H.G7 residual) |
 | [`collaboration/deliberation-anchor-deadline-20261215.json`](collaboration/deliberation-anchor-deadline-20261215.json) | 2026-12-15 | The RFC 3161 anchor call gets a wall-clock deadline; its interruptions are proven on a real Body (acceptance H.G7, ancho |
 | [`collaboration/deliberation-worker-team-20261121.json`](collaboration/deliberation-worker-team-20261121.json) | 2026-11-21 | worker.team: one signed action fields a temporary worker team (Foundry #48) under one grant |

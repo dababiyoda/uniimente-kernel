@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from functools import lru_cache
 import json
+import re
 from pathlib import Path
 import time
 
@@ -1543,8 +1544,18 @@ def _state(registry, method: str) -> str | None:
         return None
 
 
+def _refused_input(inner: dict) -> list:
+    """The reasons a method gave for refusing the request's inputs as outside its domain (MODEL_INVALID), when that
+    is the whole of its abstention; empty for anything else. A refuted, timed-out or uncertain answer is never
+    retried on another route here: those are the method's findings about the question, not about its inputs."""
+    if inner.get("abstention_state") != "ABSTAIN":
+        return []
+    why = [str(m) for m in inner.get("missing_information") or []]
+    return why if why and all(m.startswith("MODEL_INVALID") for m in why) else []
+
+
 def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool, receipt: dict, budget, *, pid: str,
-            vector, journal=None):
+            vector, journal=None, after: dict | None = None, evaluate=()):
     """Directive section 24, after the founder's attach: a mechanism Capability Genesis formed for a residual
     geometry (an installed open-source engine qualified on GREG's frozen oracle; ``greg.genesis``) serves it.
 
@@ -1600,7 +1611,7 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
                 receipt["dissent"].append(f"{cid} overran the thinking budget: {spent:.3g}s spent of {limit:.3g}s "
                                           "allotted; the Genesis runner, not the budget, bounds its engine")
         inner = _formed_receipt(pid, manifest, spec, g, vector, data, answer, time.monotonic() - started, high,
-                                [m.capability_id for m, _ in formed])
+                                [m.capability_id for m, _ in formed], after=after)
         if inhibited[cid]:
             receipt["dissent"].append(f"{cid}: {inhibited[cid]}")
         # the compile receipt carries the evidence the formed mechanism was chosen on, not only its own receipt
@@ -1621,6 +1632,18 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
                        selected_receipt=inner,
                        uncertainty="exact for the declared inputs; whether they describe the world is not verified")
         receipt["resource_use"]["stages"] = 1
+        if "sensitivity" in evaluate:
+            # The challenge every other route gives a high-consequence answer (Mind item 3). Found by composing the
+            # next route (#408) with the per-number challenge (#434) on one mission: an answer served by the
+            # attached engine was never challenged. Each re-run is the same engine on one moved number, accepted
+            # only on GREG's certificate, inside the same four-run cap and thinking budget.
+            def rerun(_key, varied, _limit, manifest=manifest, adapter=adapter):
+                try:
+                    again = genesis.run_formed(manifest, adapter, varied)
+                except Exception as exc:  # noqa: BLE001 - any failed re-run abstains that run only, never the answer
+                    return {"abstention_state": f"ABSTAIN: {str(exc)[:120]}"}
+                return {"abstention_state": "NONE", "output": again}
+            receipt["sensitivity"] = _perturbation_runs(data, answer, budget, receipt, rerun)
         if receipt.get("withheld_best_fit"):
             receipt["withheld_best_fit"]["served_by"] = cid
         return ("WORLD_UNVERIFIED" if high else "ANSWERED"), answer
@@ -1638,7 +1661,7 @@ def _formed_tried(registry, receipt: dict) -> list:
 
 
 def _formed_receipt(pid: str, manifest, spec: dict, g: CompetencyGeometry, vector, data: dict, answer: dict,
-                    latency: float, high: bool, considered: list) -> dict:
+                    latency: float, high: bool, considered: list, after: dict | None = None) -> dict:
     """The formed mechanism's own CognitiveReceipt. Its method is the capability id and its version the package
     version pinned on the Mechanism Card (settlement checks both against Genesis's registration, never against
     BUILTINS). Its evaluator is GREG's certificate, which the adapter checked before this answer existed."""
@@ -1659,8 +1682,9 @@ def _formed_receipt(pid: str, manifest, spec: dict, g: CompetencyGeometry, vecto
         evidence_refs=[], assumptions=["Input and model validity are not established by computation"],
         excluded_variables=[], output=answer, uncertainty={"conditional_on_input": True, "world_confidence": None},
         proof_type=None, proof_artifact=None, alternative_methods_considered=[{"method": c} for c in considered],
-        method_selection_reason="founder-attached mechanism Capability Genesis formed for this residual geometry; no "
-                                "catalogued method fits or can run",
+        method_selection_reason=("founder-attached mechanism Capability Genesis formed for this residual geometry; "
+                                 + (f"the selected {after['method']} refused these inputs: {after['why'][0]}"[:300]
+                                    if after else "no catalogued method fits or can run")),
         strongest_counterargument="the declared inputs may not describe the world; the engine is untrusted and its "
                                   "answer stands only on GREG's certificate",
         falsification_condition="GREG's certificate fails on recomputation, or an observed outcome contradicts this "
@@ -1968,6 +1992,12 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
         if result is None:
             receipt["host_stop"] = _host_stop(receipt, noted, budget)
         receipt["requirements"] = list(dict.fromkeys(plan["requirements"]))
+        receipt["requirements_audit"] = _audit_requirements(receipt) if result is not None else []
+        receipt["overlooked"] = [a["requirement"] for a in receipt["requirements_audit"] if a["status"] == "unmet"]
+        if receipt["overlooked"]:
+            receipt["dissent"].append("overlooked: this answer does not meet what its own plan required: "
+                                      + "; ".join(a["requirement"].split(":")[0] + f" ({a['why']})"
+                                                  for a in receipt["requirements_audit"] if a["status"] == "unmet"))
         receipt["dissent"] = list(dict.fromkeys(receipt["dissent"] + plan["dissent"]))
         receipt["latency_s"] = round(time.monotonic() - started, 4)
         receipt["receipt_id"] = digest({k: v for k, v in receipt.items() if k != "receipt_id"})
@@ -2061,7 +2091,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
                    and not (g.geometry and g.geometry not in r["epistemic_classes"])]
     high = g.consequence_class in HIGH_CONSEQUENCE or vector.high
     if not eligible:
-        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal)
+        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal,
+                          evaluate=plan["evaluate"])
         if formed is not None:
             return finish(*formed)
         # catalogued methods and recipes the request supplies in part, flat and (in a one-part recipe's shape) in
@@ -2175,7 +2206,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             except Exception as exc:      # the optional ask never aborts routing; its failure is recorded
                 receipt["founder_attach_ask"] = {"state": "NOT_PREPARED", "why": f"{type(exc).__name__}: {exc}"[:300]}
     if not runnable:
-        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal)
+        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal,
+                          evaluate=plan["evaluate"])
         if formed is not None:
             return finish(*formed)
         receipt["capability_deficit"] = {
@@ -2355,6 +2387,21 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
     if inner["abstention_state"] != "NONE":
         receipt["abstentions"].append(f"{inner['abstention_state']}: {inner['missing_information']}")
         if not conditional:
+            refused = _refused_input(inner)
+            if refused:
+                # Mind directive item 1: "If one route fails, try the next competent route within budget." The
+                # selected method refused these inputs as outside its domain (not a refuted or uncertain answer):
+                # a founder-attached mechanism Capability Genesis formed for this geometry may still serve them.
+                tried = {"method": chosen["method"], "state": inner["abstention_state"], "why": refused,
+                         "receipt_id": inner["receipt_id"]}
+                formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector,
+                                 journal=journal, after=tried, evaluate=plan["evaluate"])
+                receipt["routes_tried"] = [tried]
+                if formed is not None:
+                    receipt["intermediate_receipts"] = [inner["receipt_id"], *receipt["intermediate_receipts"]]
+                    return finish(*formed)
+                receipt["method_or_composition_selected"] = chosen["method"]
+                receipt["selected_receipt"] = inner
             return finish(inner["abstention_state"])
     # a high-consequence answer is a conditional result (WORLD_UNVERIFIED), never ANSWERED: the answer is kept,
     # evaluated (sensitivity, premises) and labelled; world assumptions and consequence authority stay separate
@@ -2443,7 +2490,7 @@ def _scaled(value, factor):
 
 def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, model_config, receipt, extra,
                       budget) -> dict:
-    """Perturb each numeric top-level input by +10% (at most four) and re-run the same method on the one path.
+    """Perturb one numeric input at a time by +10% (at most four runs) and re-run the same method on the one path.
 
     Each re-run is optional cognition: the thinking budget starts it only when the slowest measured run fits in
     what remains. An input it cannot afford is reported as untested, never as robust."""
@@ -2459,36 +2506,154 @@ def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, m
     return _perturbation_runs(data, baseline, budget, receipt, rerun)
 
 
+SENSITIVITY_RUNS = 4             # the operator's declared cost: up to four extra isolated runs
+
+
+def _leaves(value, path=""):
+    """Every numeric leaf of an input as ``(path, value)``, in a stable order; booleans are not numbers."""
+    if isinstance(value, bool):
+        return []
+    if isinstance(value, (int, float)):
+        return [(path, value)]
+    if isinstance(value, dict):
+        return [x for k in sorted(value) for x in _leaves(value[k], f"{path}.{k}" if path else str(k))]
+    if isinstance(value, list):
+        return [x for i, v in enumerate(value) for x in _leaves(v, f"{path}[{i}]")]
+    return []
+
+
+def _with_leaf(value, path, new, prefix=""):
+    """``value`` with the one numeric leaf at ``path`` replaced by ``new``; every other leaf unchanged."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return new if prefix == path else value
+    if isinstance(value, dict):
+        return {k: _with_leaf(v, path, new, f"{prefix}.{k}" if prefix else str(k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_with_leaf(v, path, new, f"{prefix}[{i}]") for i, v in enumerate(value)]
+    return value
+
+
+def _skeleton(value):
+    """What the answer decided, not how much: identities and order are kept, and every number is reduced to whether
+    it is zero (a product left out of the plan, a route carrying no flow). Two answers with different skeletons are
+    different decisions; a number that only grows or shrinks changes the value."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, dict, list)):
+        return value
+    if isinstance(value, (int, float)):
+        return abs(value) > 1e-9
+    if isinstance(value, dict):
+        return {k: _skeleton(v) for k, v in value.items()}
+    return [_skeleton(v) for v in value]
+
+
 def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
     """The sensitivity operator's measurement, shared by every route that answers: ``rerun(key, varied, limit)``
-    re-answers the request with one input perturbed and returns a receipt-shaped dict."""
+    re-answers the request with one input perturbed and returns a receipt-shaped dict.
+
+    It challenges the answer one number at a time (Mind item 3, "challenge its best answer"). Scaling a whole
+    input moved every capacity, cost and bound together: a change of units, which cannot say which number the
+    answer rests on. Each run here moves a single numeric leaf by +10% (an integer by at least 1). Leaves whose
+    value appears in the answer are challenged first, as the likeliest to bind; the rest are listed as untested,
+    never as robust. A run whose answer has another skeleton (other edges cut, other items chosen) changed the
+    decision; one whose numbers alone moved changed only the value."""
     from .cortex import _cpu_delta, _cpu_seconds
-    keys = [k for k in sorted(data) if _numbers(data[k])][:4]
-    base = _numbers(baseline)
+    leaves = _leaves({k: data[k] for k in sorted(data) if _numbers(data[k])})
+    in_answer = set(_numbers(baseline))
+    order = sorted(leaves, key=lambda leaf: float(leaf[1]) not in in_answer)
+    base, base_shape = _numbers(baseline), canonical(_skeleton(baseline))
     rows, not_run = {}, {}
-    for key in keys:
-        limit = budget.allot(f"sensitivity:{key}", required=False)
-        if limit is None:
-            not_run[key] = budget.stops()[-1]["reason"]
+    for n, (path, value) in enumerate(order):
+        if n >= SENSITIVITY_RUNS:
+            not_run[path] = f"beyond the operator's {SENSITIVITY_RUNS} runs"
             continue
-        varied = {**data, key: _scaled(data[key], 1.1)}
+        limit = budget.allot(f"sensitivity:{path}", required=False)
+        if limit is None:
+            not_run[path] = budget.stops()[-1]["reason"]
+            continue
+        moved_to = (value + max(1, round(abs(value) * 0.1))) if isinstance(value, int) else value * 1.1
+        varied = _with_leaf(data, path, moved_to)
         cpu_started = _cpu_seconds()
-        out = rerun(key, varied, limit)
-        budget.done(f"sensitivity:{key}", cpu_seconds=_cpu_delta(cpu_started))
+        out = rerun(path, varied, limit)
+        budget.done(f"sensitivity:{path}", cpu_seconds=_cpu_delta(cpu_started))
         if not _has_answer(out):
-            rows[key] = {"state": out["abstention_state"]}
+            rows[path] = {"from": value, "to": moved_to, "state": out["abstention_state"]}
             continue
         now = _numbers(out["output"])
-        moved = canonical(out["output"]) != canonical(baseline)
         change = (max((abs(a - b) / max(1e-9, abs(b)) for a, b in zip(now, base)), default=0.0)
                   if len(now) == len(base) else None)
-        rows[key] = {"state": "ANSWERED", "answer_changed": moved, "max_relative_change": change}
+        rows[path] = {"from": value, "to": moved_to, "state": "ANSWERED",
+                      "answer_changed": canonical(out["output"]) != canonical(baseline),
+                      "decision_changed": canonical(_skeleton(out["output"])) != base_shape or len(now) != len(base),
+                      "max_relative_change": change}
     fragile = [k for k, v in rows.items() if v.get("answer_changed")]
-    if fragile:
-        receipt["dissent"].append(f"sensitivity: the answer moves when {', '.join(fragile)} change by 10%")
-    if not_run:
-        receipt["dissent"].append(f"sensitivity: {', '.join(not_run)} not tested within the thinking budget; "
+    hinges = [k for k, v in rows.items() if v.get("decision_changed")]
+    value_only = [k for k in fragile if k not in hinges]
+    if hinges:
+        receipt["dissent"].append(f"challenge: the decision changes when {', '.join(hinges)} alone moves by 10%")
+    if value_only:
+        receipt["dissent"].append(f"sensitivity: the value, not the decision, moves when {', '.join(value_only)} "
+                                  "moves by 10%")
+    stopped = [k for k, why in not_run.items() if not why.startswith("beyond")]
+    if stopped:
+        receipt["dissent"].append(f"sensitivity: {', '.join(stopped)} not tested within the thinking budget; "
+                                  "the answer's robustness to them is unknown")
+    if len(not_run) > len(stopped):
+        receipt["dissent"].append(f"sensitivity: {len(not_run) - len(stopped)} of {len(leaves)} numeric inputs "
+                                  f"are beyond the operator's {SENSITIVITY_RUNS} runs and were not challenged; "
                                   "the answer's robustness to them is unknown")
     receipt["resource_use"]["stages"] += len(rows)
-    return {"perturbation": "+10% on each numeric top-level input (at most four)", "inputs": rows,
-            "fragile_inputs": fragile, "not_run": not_run}
+    return {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
+                            "integers by at least 1)",
+            "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
+            "numeric_inputs": len(leaves), "not_run": not_run}
+
+
+def _keys(value) -> set:
+    """Every key anywhere in a nested answer, lower-cased."""
+    if isinstance(value, dict):
+        return {str(k).lower() for k in value} | {x for v in value.values() for x in _keys(v)}
+    if isinstance(value, list):
+        return {x for v in value for x in _keys(v)}
+    return set()
+
+
+_TAIL = re.compile(r"quantile|worst|tail|p9\d|percentile|ruin|var\b|cvar")
+
+
+def _audit_requirements(receipt) -> list[dict]:
+    """Check each requirement the plan set against what this answer delivered (Mind item 3, "notice what it
+    overlooked"). A requirement is ``met`` or ``unmet`` by a named receipt field, ``deferred`` when it belongs to the
+    Gate or the founder by design, or ``unchecked`` when no rule reads it; an unchecked one is never called met."""
+    result, sens = receipt.get("result"), receipt.get("sensitivity") or {}
+    method = receipt.get("method_or_composition_selected") or ""
+    rows = []
+    for req in receipt["requirements"]:
+        if req.startswith("independent verification"):
+            ok = "certif" in str(receipt.get("confidence_type") or "") or bool(receipt.get("proof_artifacts"))
+            row = ("met", "the answer stands on a certificate checked by separate verification code",
+                   "proof_artifacts") if ok else ("unmet", "no certificate or second check", "proof_artifacts")
+        elif req.startswith("fresh external evidence"):
+            ok = receipt.get("state") != "WORLD_UNVERIFIED" and bool(receipt.get("evidence_refs"))
+            row = ("met", "world assumptions carry evidence", "evidence_refs") if ok else \
+                ("unmet", "no fresh evidence for the world assumptions", "state")
+        elif req.startswith(("legitimate authority", "explicit founder decision")):
+            row = ("deferred", "decided by the Kernel Gate or the founder, never by the compile", "authority_state")
+        elif req.startswith("tail bound"):
+            ok = any(_TAIL.search(k) for k in _keys(result))
+            row = ("met", "the answer reports a tail or worst-case figure", "result") if ok else \
+                ("unmet", "no worst-case or high-quantile figure in the answer", "result")
+        elif req.startswith("inversion"):
+            hinges = sens.get("decision_hinges_on") or []
+            row = (("met", f"the decision changes when {', '.join(hinges)} moves by 10%", "sensitivity")
+                   if hinges else ("unmet", "no tested input changed the decision, so no condition is stated",
+                                   "sensitivity"))
+        elif req.startswith("reference class"):
+            ok = any(m in method for m in ("cognition.probabilistic", "cognition.bayes_interval"))
+            row = ("met", f"answered by {method}", "method_or_composition_selected") if ok else \
+                ("unmet", "no base-rate method answered", "method_or_composition_selected")
+        else:
+            row = ("unchecked", "no rule reads this requirement", None)
+        rows.append({"requirement": req, "status": row[0], "why": row[1], "field": row[2]})
+    return rows

@@ -232,6 +232,11 @@ CATALOG["lp.optimize"] = {
     "certificate_error": linear.CertificateError, "runners": linear.RUNNERS, "follow_up": linear.follow_up_lp,
     "judge": linear.judge_lp, "probe": linear.probe_lp, "size": linear.size,
     "inputs": {"variables": "list", "objective": "dict", "constraints": "list"},
+    # a compile request for a continuous linear programme reaches this engine once formed and attached: the
+    # catalogued cognition.optimization reads the same inputs but takes integer models only
+    "signature": {"classes": ("optimization",), "required": ("variables", "objective", "constraints"),
+                  "optional": ()},
+    "evidence_type": "optimality_certificate",
     "baseline": ("none simple at this size: GREG's exact vertex enumeration is exponential and serves only as "
                  "the oracle", None, None),
     "project": [("cognition.optimization", "PR #140 op: integer CP-SAT models; no continuous optimum and no dual "

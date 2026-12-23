@@ -464,36 +464,6 @@ def _requalified_now(journal: Journal) -> set:
     return out
 
 
-def contamination(journal: Journal):
-    """A lookup ``receipt -> {cause, cause_id, event, path} | None``: the open, measurement-impugning correction
-    whose affected receipts include the receipt (``contained_receipts``), or whose impugned content a reading on it
-    repeats (the same signed sensor on the same bytes, or the same signed computation): a re-observation of a
-    rejected or refuted output is the same output and earns nothing either. Settlement withholds what it returns."""
-    direct = contained_receipts(journal)
-    if not direct:
-        return lambda receipt: None
-    requalified = _requalified_now(journal)
-    events = {e.payload["cause_id"]: e.event_id for e in journal.replay("evidence.invalidated")}
-    by_content = {}
-    for cid, c in sorted(_recorded(journal, "evidence.correction").items()):
-        if c.get("impugns_measurement") and c.get("content") and cid not in requalified:
-            by_content.setdefault(json.dumps(c["content"]), {"cause": c["class"], "cause_id": cid,
-                                                             "event": events.get(cid), "path": c["affected"]["path"],
-                                                             "by": "same content"})
-    seen = {}
-
-    def lookup(receipt):
-        if receipt in direct:
-            return direct[receipt]
-        if not by_content or not receipt:
-            return None
-        if receipt not in seen:
-            seen[receipt] = _contents(journal, [receipt]).get(receipt)
-        content = seen[receipt]
-        return by_content.get(json.dumps(content)) if content else None
-    return lookup
-
-
 def contained_receipts(journal: Journal) -> dict:
     """receipt -> {cause, cause_id, event, path} for every recorded cause that impugns the measurement itself
     (REPLICATION_FAILED, APPRAISAL_REFUTED, FOUNDER_REJECTED) and is not requalified. A reader of settled outcomes

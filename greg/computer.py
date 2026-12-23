@@ -193,7 +193,9 @@ def chromium() -> str:
     before); matching only the old layout passed over the installed build (2026-11-12)."""
     chosen = os.environ.get("GREG_CHROMIUM", "")
     candidates = sorted(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome"))
-    for path in ([chosen] if chosen and Path(chosen).is_file() else []) + candidates[::-1] + [
+    # os.path.isfile answers False on any OSError: a value GREG cannot look at (a name longer than the system allows,
+    # a directory the body cannot search) is passed over like any other non-file, never raised out of the session.
+    for path in ([chosen] if chosen and os.path.isfile(chosen) else []) + candidates[::-1] + [
             "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"]:
         if os.access(path, os.X_OK):
             return path
@@ -208,7 +210,7 @@ def _trust_profile(home: Path) -> int:
     the operating system already has. Returns the number of anchors imported.
     """
     bundle = os.environ.get(TRUST_BUNDLE_ENV)
-    if not bundle or not Path(bundle).is_file():
+    if not bundle or not os.path.isfile(bundle):              # never an OSError from a path GREG cannot look at
         return 0
     certutil = "/usr/bin/certutil"
     if not os.access(certutil, os.X_OK):
@@ -275,7 +277,8 @@ def session(params: dict, ctx: InvocationContext) -> dict:
         try:
             _backend(require_bubblewrap=True)
         except WorkerIsolationError as exc:
-            raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}") from None
+            raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}",
+                                  failure_class="transient") from None   # isolation the host lacks is the host's
     name = re.sub(r"[^a-z0-9_.-]", "-", str(params.get("session", "session")).lower())[:60] or "session"
     trace_dir = _inside(ctx.workspace / "browser" / name, (ctx.workspace,))
     trace_dir.mkdir(parents=True, exist_ok=True)
@@ -325,11 +328,14 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                 launch = {"executable_path": _behind_door(home, binary, door),
                           "args": ["--no-sandbox", "--proxy-server={door}", "--proxy-bypass-list=<-loopback>",
                                    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]}
+            # A shared worker's requests never reach context.route, so the gate above cannot see them: none may start.
+            launch["args"] = [*launch["args"], "--disable-shared-workers"]
             pw = stack.enter_context(sync_playwright())
             browser = pw.chromium.launch(chromium_sandbox=sandboxed, downloads_path=str(home / "downloads"),
                                          env={"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
                                          **launch)
             context = browser.new_context(accept_downloads=True, user_agent=params.get("user_agent"),
+                                          service_workers="block",     # nor a service worker's
                                           viewport={"width": 1280, "height": 900})
             context.route("**/*", allow)
             context.route_web_socket(re.compile(".*"), allow_socket)
@@ -393,7 +399,8 @@ def session(params: dict, ctx: InvocationContext) -> dict:
               "final_url": trace[-1].get("url") if trace else None, "steps": trace, "extracted": extracted,
               "blocked_requests": blocked, "blocked_websockets": blocked_sockets, "allowed_hosts": sorted(hosts),
               "refused_writes": [{k: v for k, v in w.items() if k != "stops"} for w in writes],
-              "consequence_gate": "page methods allowlisted (read, page input); only GET/HEAD leave the browser",
+              "consequence_gate": "page methods allowlisted (read, page input); every page, frame and dedicated-worker "
+                                  "request is gated to GET/HEAD; shared and service workers are off",
               "allowed_origins": sorted(f"{h}:{p}" for h, p in origins), "browser": "chromium via Playwright",
               "egress": ("relay: only the signed origins, every connection journaled" if confined
                          else "in-browser allowlist of the signed origins"),

@@ -5,6 +5,23 @@ A dated snapshot of the line at `7342c18f` and 303 other open pull requests. Eve
 `acceptance/directive-sections.json`. "Finished" below means that the pull request's own map says so. Nobody has
 checked those claims together.
 
+## Update, same day: the line took 79 of these pull requests
+
+While this snapshot was being written, the integration owner merged a large wave. The line is now `321f3aac`, and
+reports 13,468 tests passed and 0 failed on that tree. What changes below:
+
+- **35 of the 56 finished asks are now in the line's code, but the map still reads 83.** One change may close at most
+  five asks, so the owner is holding the rest for the founder's decision. For recorded progress, that decision is now
+  the limit; the code itself is integrated.
+- **The first batch below is overtaken.** Of its 24, only #445, #512, #484, #283, #292, #520 and #525 are not on the
+  line.
+- **The merge queue is now [issue #554](https://github.com/dababiyoda/uniimente-kernel/issues/554).** Use it for order
+  and overlaps, not this file.
+- **#445 was sent back for repair.** It conflicted with the new line, and an outside review found that a shared worker
+  could send a typed credential past its browser gate. Both are fixed in the commit that adds this note.
+
+The rest is kept as measured at `7342c18f`.
+
 ## The bottleneck is integration
 
 | Measured | Value |
@@ -34,7 +51,7 @@ separate review time from CI time; nothing records when a review starts.
 
 A clean merge means no text conflict. It says nothing about tests.
 
-## Recommended first batch
+## Recommended first batch (overtaken, see the update)
 
 These 24 merge one after another without a text conflict, in this order, and carry **42 of the 56** finished asks. The
 result has not been tested; run the suite on the combined tree before any merge.

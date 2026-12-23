@@ -46,16 +46,30 @@ def scan(sources: dict[str, str]) -> dict[str, set[tuple[str, str]]]:
     """(path, qualified function) of every site of each role in ``sources``."""
     found = {"ingest": set(), "inbox_write": set(), "apply": set(), "command_record": set()}
 
+    modules, names = {p: {"dataplane"} for p in sources}, {p: set() for p in sources}
+    for path, source in sources.items():
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for a in node.names:
+                    if a.name in ("dataplane", "greg.dataplane") and a.asname:
+                        modules[path].add(a.asname)
+                    if isinstance(node, ast.ImportFrom) and node.module == "greg.dataplane" and a.name == "ingest":
+                        names[path].add(a.asname or a.name)
+
     def visit(path, node, stack):
         for child in ast.iter_child_nodes(node):
             inner = stack
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 inner = stack + [child.name]
             where = (path, ".".join(inner) or "<module>")
+            # ``ingest`` however it is reached: the module, an alias of it, or the function imported by name
+            if isinstance(child, ast.Call) and path != "greg/dataplane.py" and (
+                    (isinstance(child.func, ast.Name) and child.func.id in names[path])
+                    or (isinstance(child.func, ast.Attribute) and child.func.attr == "ingest"
+                        and isinstance(child.func.value, ast.Name) and child.func.value.id in modules[path])):
+                found["ingest"].add(where)
             if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute):
                 f = child.func
-                if f.attr == "ingest" and isinstance(f.value, ast.Name) and f.value.id == "dataplane":
-                    found["ingest"].add(where)
                 if f.attr == "apply" and (any(k.arg == "channel" for k in child.keywords)
                                           or (isinstance(f.value, ast.Name) and f.value.id in ("self", "body"))
                                           and path == "greg/body.py"):
@@ -108,6 +122,11 @@ def test_the_scan_sees_each_role_it_guards():
                "    journal.record('command.accepted', {})\n")
     found = scan({"greg/leak.py": planted})
     assert all(found[role] == {("greg/leak.py", "leak")} for role in found)
+    for evasion in ("from greg.dataplane import ingest\ndef leak(j):\n    ingest(j)\n",
+                    "from greg.dataplane import ingest as take\ndef leak(j):\n    take(j)\n",
+                    "from greg import dataplane as d\ndef leak(j):\n    d.ingest(j)\n",
+                    "import greg.dataplane as d\ndef leak(j):\n    d.ingest(j)\n"):
+        assert scan({"greg/leak.py": evasion})["ingest"] == {("greg/leak.py", "leak")}, evasion
 
 
 def test_every_registered_channel_names_a_function_that_exists():

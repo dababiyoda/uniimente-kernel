@@ -96,7 +96,59 @@ async function askQuestion() {
   }
 }
 
+// Founder alerts: the body's one alert policy (greg/remote.py alerts), read over the same signed read as status.
+// The list is the record, so a phone that was closed sees every alert still standing when it opens. With the
+// platform's permission, an alert this phone has not shown yet also raises a system notification, once.
+const SHOWN = "greg-alerts-shown";
+
+function alertsSection() {
+  if ($("alerts")) return;
+  const list = el("ul"); list.id = "alerts";
+  const allow = el("button", "Show new alerts as notifications"); allow.id = "notify";
+  allow.onclick = async () => {
+    try { note("Notifications: " + await Notification.requestPermission()); } catch (e) { note("Notifications unavailable here: " + e.message); }
+  };
+  const status = el("p", "", "muted"); status.id = "alerts-status";
+  const row = el("div", null, "row"); row.append(allow);
+  $("note").after(el("h2", "Alerts"), status, list, row);
+}
+
+function shownIds() {
+  try { return new Set(JSON.parse(localStorage.getItem(SHOWN) || "[]")); } catch (e) { return new Set(); }
+}
+
+function renderAlerts(list) {
+  alertsSection();
+  $("alerts").replaceChildren(...list.map((a) => {
+    const item = el("li", null, "alert " + a.severity);
+    item.dataset.alertId = a.alert_id;
+    item.append(el("strong", `${a.severity.toUpperCase()} · ${a.title}`), el("p", a.detail), el("p", "What clears it: " + a.action, "muted"));
+    return item;
+  }));
+  $("alerts-status").textContent = list.length ? `${list.length} alert(s) standing` : "No alerts.";
+  document.title = list.length ? `GREG (${list.length})` : "GREG";
+  const shown = shownIds();
+  const canNotify = typeof Notification !== "undefined" && Notification.permission === "granted";
+  if (canNotify) {
+    for (const a of list) {
+      if (shown.has(a.alert_id)) continue;
+      try { new Notification("GREG: " + a.title, { body: a.detail, tag: a.alert_id }); shown.add(a.alert_id); } catch (e) { /* e.g. iOS outside a Home Screen app */ }
+    }
+  }
+  const standing = new Set(list.map((a) => a.alert_id));   // a cleared alert is forgotten, so its cause raised again shows again
+  try { localStorage.setItem(SHOWN, JSON.stringify([...shown].filter((id) => standing.has(id)))); } catch (e) { /* private mode */ }
+}
+
+async function refreshAlerts() {
+  try {   // on its own, so an alert read that fails never hides the decisions below
+    renderAlerts((await api("/api/alerts")).alerts);
+  } catch (e) {
+    if ($("alerts-status")) $("alerts-status").textContent = "Alerts unavailable: " + e.message;
+  }
+}
+
 async function refresh() {
+  await refreshAlerts();
   try {
     const status = (await api("/api/status")).data;
     const hb = status.background || {};
@@ -145,8 +197,12 @@ async function main() {
   $("stop").onclick = () => { if (confirm("Stop GREG? It stays stopped until someone at the body's computer runs greg start.")) send("BODY_STOP", {}); };
   $("refresh").onclick = refresh;
   $("ask").onclick = askQuestion;
+  alertsSection();
   document.body.dataset.ready = "true";
   await refresh();
+  // Alerts arrive while the page is open; nothing depends on it staying open. Only the alerts are polled: a full
+  // refresh would rebuild the decision cards and drop a reason the founder is typing.
+  setInterval(refreshAlerts, 60000);
 }
 
 main().catch((e) => { note("Startup failed: " + e.message); });

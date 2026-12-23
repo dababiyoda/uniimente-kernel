@@ -5,9 +5,11 @@ tests/integration/test_greg_morning_review_process.py).
 Per-test keys, not Alfonso's. Reality: SANDBOX_VERIFIED."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
-from greg import tribunal
+from greg import improvement, tribunal
 from greg.body import Body
 from greg.founder import COMMAND_KINDS, DEVICE_KINDS
 from tests.greg_fixtures import drop, make_body, mission, note_check, signed
@@ -153,6 +155,37 @@ def test_a_critique_of_later_work_does_not_inherit_a_failure_already_fixed(rig):
     rig.say("wrong")                                                       # now it does show it ...
     rig.say("correct")                                                     # ... and is fixed
     assert len(rig.events("critique.regression_closed")) == 1
+
+
+def test_a_check_that_compares_with_no_number_is_refused_because_it_can_only_fail():
+    def named(value):
+        check = {"check_id": "c", "predicate": {"op": "gte", "field": "size", "value": value}}
+        book = SimpleNamespace(missions={"m": SimpleNamespace(mission_id="m", status="ACTIVE",
+                                                              spec={"success_checks": [check]})})
+        return improvement.check_close_condition(book, {"mission_id": "m", "check_id": "c"})
+    assert named(3)["check_id"] == "c"
+    for value in ("many", True, None):
+        with pytest.raises(improvement.ImprovementError, match="not a number"):
+            named(value)
+
+
+def test_a_refused_strategy_exclusion_leaves_no_critique_behind(rig):
+    rig.watch("wrong")
+    unbound = next(e for e in rig.body.journal.replay() if not e.payload.get("mission_id"))
+    assert rig.criticize(unbound.event_id, exclude_strategy="w") is None
+    assert "mission-bound" in str(rig.events("command.rejected")[-1].payload) and not rig.events("critique.recorded")
+
+
+def test_marking_a_report_reviewed_never_marks_what_arrived_after_it_was_made(rig):
+    rig.watch("wrong")
+    report = tribunal.morning_report(rig.body.journal, rig.body.engine)
+    late = rig.body.journal.record("mission.observed", {"mission_id": MID, "check_id": "right", "passed": False,
+                                                        "detail": "", "receipt": None, "at": "2026-01-01T00:00:00Z"},
+                                   key="late")
+    tribunal.mark_reviewed(rig.body.journal, report)
+    following = tribunal.morning_report(rig.body.journal, rig.body.engine)["window"]
+    assert following["after_event"] == report["window"]["through_event"] != late.event_id
+    assert following["events"] >= 2                                        # the late reading and the review itself
 
 
 # -- the signed review -------------------------------------------------------------------------------------

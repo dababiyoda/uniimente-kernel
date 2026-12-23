@@ -167,9 +167,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
 
 
 def mark_reviewed(journal: Journal, report: dict) -> None:
-    events = journal.replay()
-    through = events[-1].event_id if events else None
-    journal.record("tribunal.reported", {"through_event": through, "report_digest": report["report_digest"],
+    # the report's own last event, not the ledger's: what arrived since was never shown, so the next report starts there
+    journal.record("tribunal.reported", {"through_event": report["window"]["through_event"], "report_digest": report["report_digest"],
                                          "at": iso(utcnow())}, key=report["report_digest"])
 
 
@@ -251,6 +250,8 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
         record["regression"] = {"regression_id": "reg-" + command_digest[7:23],
                                 "description": str(body["regression"])[:1000], "state": "OPEN",
                                 "close_condition": condition}
+    if body.get("exclude_strategy") and not target.payload.get("mission_id"):      # refused before anything is kept
+        raise CritiqueError("strategy exclusion needs a mission-bound target event")
     journal.record("critique.recorded", record, key=critique_id)
     reverted = improvement.founder_revert(journal, record, target, utcnow())
     if reverted:
@@ -258,8 +259,6 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
     if body.get("exclude_strategy"):
         mission_id = target.payload.get("mission_id")
         action_id = target.payload.get("action_id") or body["exclude_strategy"]
-        if not mission_id:
-            raise CritiqueError("strategy exclusion needs a mission-bound target event")
         engine.exclude_strategy(mission_id, action_id, f"founder critique ({body['evidence_type']}): "
                                 + body["text"][:200], critique_id)
     return record

@@ -9,7 +9,7 @@ import os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TEST = "tests/unit/test_greg_correction_watch.py"
-MISSIONS, CORRECTIONS, SETTLEMENT = "greg/missions.py", "greg/corrections.py", "greg/cognition/settlement.py"
+MISSIONS, CORRECTIONS = "greg/missions.py", "greg/corrections.py"
 MUTANTS = [
     ("a step consumes a corrected output", MISSIONS,
      "        if corrected is not None:       # an output corrected after delivery is never consumed silently\n",
@@ -30,13 +30,6 @@ MUTANTS = [
     ("the impugned content is not recorded", CORRECTIONS,
      "        if content is not None:          # the impugned output itself",
      "        if False:          # the impugned output itself"),
-    ("settlement credits a contaminated outcome", SETTLEMENT,
-     '        if appraisal is None or not data.get("receipt") or contained(data["receipt"]):\n',
-     '        if appraisal is None or not data.get("receipt"):\n'),
-    ("a re-observation of impugned content is credited", CORRECTIONS,
-     "        return by_content.get(json.dumps(content)) if content else None\n", "        return None\n"),
-    ("the invalidation does not name its contaminating cause", SETTLEMENT,
-     "            if cause is not None:       # contaminated", "            if False:       # contaminated"),
     ("the watch copies a sensor that is not read-only", CORRECTIONS,
      '                   "its sensor is not a read-only capability" if manifest is None\n'
      '                   or getattr(manifest, "consequence_class", None) != "read_only" else\n',

@@ -24,6 +24,8 @@ MUTANTS = [
      "        refused = []\n"),
     ("writes other than GET/HEAD leave the browser", "greg/computer.py",
      "        if request.method not in SAFE_METHODS or carried:\n", "        if carried:\n"),
+    ("a shared worker sends past the gate", "greg/computer.py",
+     '[*launch["args"], "--disable-shared-workers"]', '[*launch["args"]]'),
     ("a typed credential may leave", "greg/computer.py",
      "    if not typed:\n        return False\n", "    if True:\n        return False\n"),
     ("a write that page input caused does not stop the session", "greg/computer.py",

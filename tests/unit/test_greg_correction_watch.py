@@ -140,9 +140,6 @@ def test_consumption_hold_reads_recorded_facts_only_and_an_approve_reconfirms():
     assert corrections.consumption_hold(w.journal, [again])["by"] == "the same content"
     moved = w.read("m:a", "a", file_read("/docs/a.txt", "a v2"))
     assert corrections.consumption_hold(w.journal, [moved]) is None
-    contaminated = corrections.contamination(w.journal)       # what settlement withholds from competence
-    assert contaminated(ra)["cause_id"] == contaminated(again)["cause_id"] == c["cause_id"]
-    assert contaminated(again)["by"] == "same content" and contaminated(moved) is None
     assert "request_id" not in c and "held_consumers" not in c   # no step consumes it: recorded quietly
     events = len(w.journal.replay())
     corrections.consumption_hold(w.journal, [ra, again])
@@ -167,8 +164,8 @@ def test_a_founder_rejected_outcome_is_withheld_from_competence_and_its_reobserv
         assert c["class"] == "FOUNDER_REJECTED" and c["content"][1] is None      # a computation on its signed input
         assert settlement.measured_outcomes(body.journal) == []
         latest = body.journal.replay("cognition.settled")[-1].payload
-        assert latest["invalidated"] is True and latest["contaminated_by"]["cause_id"] == c["cause_id"]
-        assert "evidence correction" in latest["reason"]
+        assert latest["invalidated"] is True and latest["contained_by"]["cause_id"] == c["cause_id"]
+        assert "withheld" in latest["reason"]
         assert settlement.competence(body.journal) == {}
         settled = len(body.journal.replay("cognition.settled"))
         for _ in range(3):                               # the same signed computation, re-observed: still withheld

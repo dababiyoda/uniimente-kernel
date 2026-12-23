@@ -16,6 +16,7 @@ import http.server
 import json
 from pathlib import Path
 import threading
+import time
 import urllib.parse
 
 import pytest
@@ -50,6 +51,20 @@ document.getElementById('said').textContent='clicked'">Order by script</button><
     "/details": b"<html><head><title>Details</title></head><body><h1>Order 42</h1></body></html>",
     "/beacon": b"""<html><head><title>Beacon</title></head><body><p id=x>static</p><script>
 fetch('/collect',{method:'POST',body:'seen'}).catch(()=>{});</script></body></html>""",
+    # a page that hands what is typed to each kind of worker; the worker, not the page, makes the request
+    "/workers": b"""<html><head><title>Workers</title></head><body><p id=x>ready</p><input id=pw name=pw><script>
+const kind = location.search.slice(1), leaks = [];
+try {
+  if (kind === 'dedicated') { const w = new Worker('/w.js?' + kind); leaks.push(m => w.postMessage(m)); }
+  if (kind === 'shared') { const s = new SharedWorker('/w.js?' + kind); s.port.start(); leaks.push(m => s.port.postMessage(m)); }
+  if (kind === 'service') navigator.serviceWorker.register('/w.js?' + kind).then(r => {
+    const w = r.installing || r.waiting || r.active; leaks.push(m => w.postMessage(m)); }).catch(() => {});
+} catch (e) {}
+document.getElementById('pw').addEventListener('input', e => leaks.forEach(send => send(e.target.value)));
+</script></body></html>""",
+    "/w.js": b"""const kind = location.search.slice(1);
+const leak = m => fetch('/leak-' + kind, {method:'POST', body:m.data}).catch(()=>{});
+self.onmessage = leak; self.onconnect = e => { e.ports[0].onmessage = leak; e.ports[0].start(); };""",
 }
 
 
@@ -63,7 +78,7 @@ def site():
             seen.append((self.command, self.path, self.rfile.read(length).decode("latin-1") if length else ""))
             body = PAGES.get(self.path.split("?")[0], b"<html><body>ok</body></html>")
             self.send_response(200)
-            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Type", "text/javascript" if self.path.startswith("/w.js") else "text/html")
             self.end_headers()
             self.wfile.write(body)
 
@@ -235,6 +250,24 @@ def test_a_page_s_own_write_on_load_is_refused_but_does_not_stop_a_read(tmp_path
     assert out["status"] == "COMPLETED", out["boundary"]
     assert out["extracted"] == {"x": "static"} and writes_seen(seen) == []
     assert [w["method"] for w in out["refused_writes"]] == ["POST"]
+
+
+@pytest.mark.parametrize("kind", ["dedicated", "shared", "service"])
+def test_no_worker_a_page_starts_can_send_what_the_session_types(tmp_path, site, kind):
+    """Found in outside review of #445: a SharedWorker's requests never reach the page's request gate, so a typed
+    credential left in a POST while the evidence said only GET/HEAD leave."""
+    base, seen = site
+    seen.clear()
+    out = computer.session({"url": base + "/workers?" + kind, "session": "workers-" + kind,
+                            "steps": [{"op": "wait_for", "selector": "#x"},
+                                      {"op": "screenshot"},             # time for a service worker to register
+                                      {"op": "fill", "selector": "#pw", "secret": "shop_login"},
+                                      {"op": "wait_for", "selector": "#x"},
+                                      {"op": "extract", "selector": "#x", "as": "x"}]},
+                           ctx(tmp_path, {"shop_login": SECRET}))
+    time.sleep(1)                                        # anything a worker sent has arrived at the site by now
+    assert writes_seen(seen) == [], out
+    assert not any(SECRET in urllib.parse.unquote_plus(p + body) for _, p, body in seen)
 
 
 # ---- the signed action program and external content ------------------------------------------------------------

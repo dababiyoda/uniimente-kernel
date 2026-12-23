@@ -35,6 +35,12 @@ MUTANTS = [
      '    record = {"through_event": journal.replay()[-1].event_id, "through_event_hash"'),
     ("a device may sign the review", C, "greg/founder.py",
      'DEVICE_KINDS = ("DECISION", ', 'DEVICE_KINDS = ("TRIBUNAL_REVIEWED", "DECISION", '),
+    ("what arrived after the report is marked as read", C, T,
+     '{"through_event": report["window"]["through_event"],', '{"through_event": journal.replay()[-1].event_id,'),
+    ("a refused exclusion still leaves its critique", C, T,
+     '    if body.get("exclude_strategy") and not target.payload.get("mission_id"):', '    if False:'),
+    ("a check no reading can pass counts as a demonstration", C, I,
+     '    if predicate["op"] in ("gte", "lte", "count_gte") and', '    if False and'),
 ]
 
 

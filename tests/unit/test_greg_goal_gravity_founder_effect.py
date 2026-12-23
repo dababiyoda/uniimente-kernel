@@ -327,16 +327,22 @@ def test_a_goal_is_superseded_without_code(world, fast, capsys):
                      "--print-only"]) == 2
 
 
-# -- missions without goals behave exactly as before ----------------------------------------------------
+# -- missions without goals: no pull, but the open question no longer idles the rest ----------------------
+# Superseded 2026-12-15 by the founder directive of 2026-11-22 (Mind item 1: "ask one precise question, then continue
+# the parts that can move independently"). This test pinned ADR-GOAL-GRAVITY-002's "no goal, no preparation". A
+# mission no goal pulls now prepares at its own cadence (tests/unit/test_greg_continue_while_asking.py); what stays
+# is that nothing pulls it, no goal appears, and the awaited move never runs unapproved.
 
-def test_a_mission_without_a_goal_still_only_waits_on_its_decision(world, fast):
+def test_a_mission_without_a_goal_is_never_pulled_and_prepares_only_in_cone(world, fast):
     world.submit("MISSION", world.mission_spec(), "a.json")
     world.tick(6)
     book = world.book()
+    rid = book.missions[MID].blocker["request_id"]
     assert book.missions[MID].blocker["type"] == "decision" and getattr(book.missions[MID], "pull", None) is None
     (world.ws / "c.txt").write_text("damaged")
     world.ingest("ops", "c.txt looks broken")
     world.tick(4, step=600.0)
-    assert (world.ws / "c.txt").read_text() == "damaged"     # no goal: no pull, no preparation, as before
-    assert not world.events("mission.prepared") and _pulls(world) == 0
-    assert world.events("goal") == []
+    assert _pulls(world) == 0 and world.events("goal") == []         # no goal: nothing pulls the mission
+    assert not (world.ws / "d.txt").exists()                         # the awaited move never runs unapproved
+    assert all(p["awaiting"] == rid and p["pull"] is None for p in world.events("mission.prepared"))
+    assert [r["request_id"] for r in world.w2_requests()] == [rid]   # nothing new is asked

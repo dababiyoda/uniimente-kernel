@@ -75,6 +75,9 @@ def resolve(params, journal, mission_id, *, before_seq=None, observe=None):
                 raise BindingError("producer receipt is not a positive result")
             output = result.get("output")
             for part in ref["field"].split("."):
+                if isinstance(output, list) and part.isdecimal() and int(part) < len(output):
+                    output = output[int(part)]      # a list item by index, as mission checks already read one
+                    continue
                 if not isinstance(output, dict) or part not in output:
                     raise BindingError("producer output is missing the declared field")
                 output = output[part]

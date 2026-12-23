@@ -71,6 +71,7 @@ PORTFOLIO = re.compile(r"\b(?:earns|pays|returns|makes|brings in|is worth|costs)
 PORTFOLIO_NEEDS = re.compile(r"\b[A-Za-z0-9][\w.-]*\s+(?:needs|requires|depends on)\s+[A-Za-z0-9]", re.I)
 PLAN = re.compile(r"(?:^|[.!?\n]\s*)(?:maximi[sz]e|minimi[sz]e)\s+\S", re.I)
 PLAN_LIMIT = re.compile(r"(?:<=|>=|≤|≥|\bat most\b|\bat least\b|\bbetween\b|=)\s*-?\d", re.I)
+PLAN_INPUT = re.compile(r"\bis\s+(?:measured\s+(?:at|as)|voted)\s", re.IGNORECASE)   # where a limit's number comes from
 
 
 @dataclass
@@ -618,7 +619,7 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
             "(an installed open-source package such as NetworkX or SciPy), which you attach",
             "the answer counts only on GREG's funding certificate, checked against your items alone; it names "
             "what to take, the profit, and what was left out and why"])
-    if PLAN.search(text) and PLAN_LIMIT.search(text):          # a linear plan in controlled words
+    if PLAN.search(text) and (PLAN_LIMIT.search(text) or PLAN_INPUT.search(text)):          # a linear plan in controlled words
         try:
             spec = templates.plan_in_words(text=text)
         except ValueError as exc:
@@ -635,7 +636,7 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
             "every limit, GREG proves that and names the limits in conflict"] + ([
             (f"you asked for a challenge: GREG also moves each number one at a time to find the ones the plan "
              f"hinges on, and audits it against what a {stakes.replace('_', ' ')} plan requires, naming what it "
-             "overlooked; the mission closes only with both")] if stakes else []))
+             "overlooked; the mission closes only with both")] if stakes else []) + _plan_input_notes(spec))
     if getattr(ctx, "hosted", None) and (proposal := _hosted_route(text, ctx)) is not None:
         return proposal                     # a tool on a hosted MCP server the founder logged in to or registered
     if MCP_WORDS.search(text) and (proposal := _mcp_route(text, ctx)) is not None:
@@ -676,6 +677,16 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
         spec["founder_expression"] = text
         return _proposal(spec, "template:workspace-note")
     return None
+
+
+def _plan_input_notes(spec: dict) -> list[str]:
+    """What the numbers a words plan reads from its own steps are, and are not."""
+    operations = {(s.get("params") or {}).get("operation") for s in spec["strategies"] if s["action_id"].startswith("in-")}
+    return [note for operation, note in (
+        ("kalman_track", ("a measured number is the tracker's best estimate from your readings and stated noise, not a safe "
+                         "lower bound; readings that contradict that noise leave the plan unsolved")),
+        ("quorum", ("a voted number is used only if your quorum is met; GREG takes your word that the named sources are "
+                   "independent"))) if operation in operations]
 
 
 def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:

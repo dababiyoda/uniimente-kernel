@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 214 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 215 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -186,10 +186,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (65)
+### Deliberation (five lenses, two passes) (66)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-plan-words-challenge-sentence-20261218.json`](collaboration/deliberation-plan-words-challenge-sentence-20261218.json) | 2026-12-18 | Mind item 3: the founder's words ask for the challenge and name its stakes |
 | [`collaboration/deliberation-plan-words-reads-inputs-20261217.json`](collaboration/deliberation-plan-words-reads-inputs-20261217.json) | 2026-12-17 | Mind item 3: a plan in plain words reads sensed and collective inputs on the same mission |
 | [`collaboration/deliberation-plan-words-challenged-20261217.json`](collaboration/deliberation-plan-words-challenged-20261217.json) | 2026-12-17 | Mind item 3: a plan in words is challenged and audited for what it overlooked |
 | [`collaboration/deliberation-five-layers-one-mission-20261217.json`](collaboration/deliberation-five-layers-one-mission-20261217.json) | 2026-12-17 | Mind item 3: all five layers on one signed mission |

@@ -1221,14 +1221,18 @@ def decision_brief(report: dict) -> dict | None:
 
 def legal_review_packets(report: dict) -> list[dict]:
     """One review request per eligible accountability channel, as ``greg.asks.resource_request`` keyword arguments
-    for a licensed professional: what basis, access, evidence quality and authorization the channel needs. The
+    for a licensed professional: what basis, access, evidence quality and authorization the channel needs. A channel
+    eligible only in a variant (its staged form fits a budget the whole does not) is asked about in that form. The
     Foundry establishes none of them, and no packet asserts legality. Refusing costs nothing; it never limits any
     person's own right to report to an authority."""
-    packets = []
+    packets, asked = [], {}
     for r in report["candidates"]:
-        if r["authority"]["state"] != "LEGAL_BASIS_REVIEW_REQUIRED" or r["eligibility"] != "ELIGIBLE" \
-                or ":" in r["candidate_id"]:
-            continue
+        if r["authority"]["state"] == "LEGAL_BASIS_REVIEW_REQUIRED" and r["eligibility"] == "ELIGIBLE":
+            name = r["candidate_id"]
+            best = asked.setdefault(name.split(":")[0], r)
+            if ":" not in name or (":" in best["candidate_id"] and name == report["selected"]):
+                asked[name.split(":")[0]] = r
+    for r in asked.values():
         channel = r["authority"]["legal_channel"]
         needs = LEGAL_CHANNELS[channel]
         packets.append(dict(

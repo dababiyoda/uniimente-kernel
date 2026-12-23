@@ -10,7 +10,7 @@ from greg import asks, gravity
 from greg.body import Body
 from greg.capabilities import BUILTINS, CapabilityError
 from tests.greg_fixtures import Clock, drop, horizon, make_body, signed
-from tests.unit.test_lawful_leverage import problem
+from tests.unit.test_lawful_leverage import H, link, node, problem
 
 MID = "m:claims"
 
@@ -212,3 +212,38 @@ def test_the_search_leaves_the_problem_untouched_and_stops_at_its_bound(monkeypa
     monkeypatch.setattr(leverage_attack, "MAX_ATTACKS", 3)
     r = leverage_attack.search(p)
     assert json.dumps(p, sort_keys=True) == before and r["attacks_tried"] == 3 and r["attacks_skipped"] > 0
+
+
+def only_a_legal_channel(**constraints):
+    """The payer never consents, and evidence says a confidential review closes the gap: a lawful basis comes first."""
+    p = problem()
+    p["institutional_map"] = {"nodes": [node("proof_gap", 1.0), node("settled", 0.0, "outcome")], "interventions": [],
+                              "links": [link("proof-settled", "proof_gap", "settled", 0.99, 0.99)]}
+    p["surfaces"] = [dict(surface="proof", node="proof_gap", state="refused claims are not reviewed by anyone outside",
+                          evidence_refs=[H], third_parties=["payers"])]
+    p["direct_labor"]["effect"] = 0.05
+    p["evidence"] = {"proof.confidential_review": dict(successes=49, trials=50, refs=[H])}
+    p["constraints"].update(held_authority=["read_only"], **constraints)
+    return p
+
+
+@pytest.mark.parametrize("budget,form", [(1200, "proof.confidential_review"), (400, "proof.confidential_review:staged")])
+def test_a_route_that_needs_a_lawful_basis_raises_exactly_its_own_legal_question(tmp_path, journal, budget, form):
+    """The staged form is chosen when the budget excludes the whole one, and it needs the same legal question."""
+    path = put(tmp_path, situation(only_a_legal_channel(budget_usd=budget)))
+    result = gravity.turn({"situation": str(path)}, context(tmp_path, journal))
+    assert (result["leverage"]["selected"], result["disposition"]) == (form, "LEGAL_REVIEW")
+    recorded = [e.payload for e in journal.replay("decision.requested") if e.payload["kind"] == "legal_basis_review"]
+    assert [a["evidence"]["candidate"] for a in recorded] == [form]
+    states = [a["state"] for a in result["legal_review_asks"]]
+    assert states.count("RECORDED") == 1 and set(states) == {"RECORDED", "PREPARED_NOT_RECORDED"}
+
+
+def test_each_legal_channel_is_asked_about_once_in_the_form_that_is_eligible():
+    whole = lawful_leverage.compile(only_a_legal_channel(budget_usd=1200))
+    staged = lawful_leverage.compile(only_a_legal_channel(budget_usd=400))
+    asked = lambda r: [p["evidence"]["candidate"] for p in r["legal_review_packets"]]           # noqa: E731
+    assert "proof.confidential_review" in asked(whole) and "proof.confidential_review:staged" in asked(staged)
+    for report in (whole, staged):
+        names = [c.split(":")[0] for c in asked(report)]
+        assert len(names) == len(set(names))

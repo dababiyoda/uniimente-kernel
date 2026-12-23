@@ -265,6 +265,8 @@ def projection(console) -> dict:
         sandbox = _metrics.sandbox_whole_machine(journal)
         quarantined = [e.payload for e in journal.replay("capability.quarantined")][-10:]
         action_rows = [e.payload for e in journal.replay("mission.action")]
+        from greg.ventures import changes
+        venture_changes = changes(journal)[-10:][::-1] if hasattr(journal, "ledger") else []
         tool_answers = []                       # the latest answers from installed MCP servers, from their receipts
         for r in reversed(journal.ledger.by_type("receipt") if hasattr(journal, "ledger") else []):
             out = (r.payload.get("result") or {}).get("output")
@@ -325,6 +327,7 @@ def projection(console) -> dict:
         "morning": {k: morning.get(k) for k in ("q1_goals_worked_on", "q3_what_i_did", "q4_intentionally_not_done", "q6_what_failed",
                                                  "q7_surprises", "q9_learned", "q12_decisions_required", "q13_tonight", "claims_not_made")},
         "templates": sorted(templates.TEMPLATES), "dossiers": dossiers, "ventures": ventures,
+        "venture_changes": venture_changes,
         "rehearsals": [b for b in (_books(console.home, m["mission_id"]) for m in missions
                                    if m["mission_id"].startswith("m:venture-rehearsal-")) if b],
         "foundry": _foundry(), "mind": _mind(), "read_roots": st.get("permissions", {}).get("read_roots", []),
@@ -679,6 +682,10 @@ def _ventures(console, p, form) -> str:
     return rehearsal + ("<section><h2>Ventures</h2>" + (_table(["Delivered memo"], [[_e(v)] for v in p["ventures"]]) if p["ventures"] else
             "<p class=empty>No venture memo has been delivered on this body. A <code>venture-assessment</code> mission runs RailScout "
             "and WealthMachine on one signal and delivers a memo; nothing is sent, bought or contacted.</p>")
+            + ("<h3>What changed when new evidence arrived</h3>" + _table(
+                ["When", "Question", "What changed", "Memo"],
+                [[_e(c["at"]), _e(c["question"]), _e(c["summary"]), _e(c["memo"])] for c in p["venture_changes"]])
+               if p["venture_changes"] else "")
             + "<p class=reality>Revenue, customers and business validation stay hypotheses until external evidence exists. "
             "The Foundry's company loop (#49) runs end to end only in the sandbox with fixtures.</p></section>")
 

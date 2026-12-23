@@ -82,7 +82,7 @@ def search(problem: dict, *, samples: int = SAMPLES) -> dict:
         except foundry.LeverageRefused:
             refused += 1                 # the Foundry would not answer at all: noticed, not exploited
             continue
-        if (other, state) != (selected, authority):
+        if other != selected:            # a route's authority follows from the route: no attack here changes it alone
             paths.append({"kind": kind, "input": name, "manipulation": how, "selected_becomes": other,
                           "authority_becomes": state, "newly_reaches_outside": reaches_out and not outward,
                           "control": "verify this input at its source before acting on the route"})

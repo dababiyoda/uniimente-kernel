@@ -318,7 +318,8 @@ def test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and
         wait_for(due.exists, what="the due work after the founder's resume")
         box.accept("b2", box.sign("LIFECYCLE", {"mission_id": MID, "state": "ACTIVE", "reason": "go on"}))
         damage()                                         # new evidence, now that the founder lifted the pause
-        wait_for(repaired, what="the repair after the founder's resume")
+        # a goal pulls a mission at most once a minute: when the first repair used this minute's pull, this one is owed
+        wait_for(repaired, timeout=120, what="the repair after the founder's resume")
 
         # A revoked goal pulls nothing, and its spent GOAL envelope does not bring it back.
         gid = wait_for(lambda: _goal_ids(home), what="the goal")[0]

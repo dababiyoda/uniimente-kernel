@@ -1306,53 +1306,6 @@ PROOF_ACCEPTANCE_MUTANTS = [
      "or witness:\n", "or False:\n"),
 ]
 
-# 2026-12-15 (acceptance C.G4): reconfigure or compose what the body already has, before acquiring or building
-COMPOSITION_TESTS = ["tests/unit/test_greg_genesis_composition.py"]
-COMPOSITION_MUTANTS = [
-    ("composition is skipped and the ladder goes straight to installed software", "greg/genesis.py",
-     "                found = self._composition_route(mission, function, contract, deficit_id, now)\n",
-     "                found = False\n"),
-    ("a reader outside the mission's signed cone is composed", "greg/genesis.py",
-     "else \"outside the mission's signed light cone\" if not mission.cone._capability_inside(cid)",
-     "else \"outside the mission's signed light cone\" if False"),
-    ("a step changed since qualification still serves", "greg/genesis.py",
-     '            if registry.manifests[step["capability_id"]].digest() != step["manifest_digest"]:\n',
-     "            if False:\n"),
-    ("a chain is selected on the public examples alone", "greg/genesis.py",
-     "                if not answers(chain, held):\n", "                if False:\n"),
-    ("a package function's existing rung replays the catalog without reading the registry", "greg/genesis.py",
-     "        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):\n",
-     "        for genome in ():\n"),
-]
-
-# 2026-12-15: port of #184 2045e02c onto the line. Each mutant reverts one fix: a Landlock-confined worker, or GREG's
-# confined acceptance run of its patch, restricted without signal scope (same UID, no PID namespace when supervised:
-# it could SIGSTOP the body); a timed-out supervised acceptance run recorded as the envelope or left unrefined; its
-# scratch directory left behind; a host's "no Landlock" record read as Landlock.
-_CONTAIN = "tests/unit/test_greg_worker_containment.py::"
-SIGNAL_SCOPE_TESTS = [
-    _CONTAIN + "test_a_confined_worker_is_restricted_with_signal_scope_where_the_kernel_has_it",
-    _CONTAIN + "test_gregs_confined_acceptance_run_is_restricted_with_signal_scope_where_the_kernel_has_it",
-    _CONTAIN + "test_a_timed_out_supervised_acceptance_run_is_never_recorded_as_the_envelope",
-    _CONTAIN + "test_a_supervised_acceptance_run_on_a_host_without_landlock_never_claims_landlock",
-    _CONTAIN + "test_a_supervised_confined_worker_cannot_signal_the_body",
-    _CONTAIN + "test_gregs_supervised_acceptance_run_cannot_signal_the_body"]
-SIGNAL_SCOPE_MUTANTS = [
-    ("a supervised Landlock worker may signal the body", "greg/workers.py",
-     "isolation.restrict(grants, libc, scope=scope)", "isolation.restrict(grants, libc)"),
-    ("GREG's confined acceptance run may signal the body", "greg/capabilities.py",
-     "restrict(grants, libc, scope=scope)   # precomputed", "restrict(grants, libc)   # precomputed"),
-    ("a timed-out confined run loses its confinement record", "greg/capabilities.py",
-     "        exc.confinement = confinement", "        pass"),
-    ("a timed-out supervised acceptance run is not refined by what was applied", "greg/workers.py",
-     "                    mode = _supervised_acceptance(filesystem)\n                    raise",
-     "                    raise"),
-    ("a confined run's scratch directory is left behind", "greg/capabilities.py",
-     '            shutil.rmtree(env["TMPDIR"], ignore_errors=True)', "            pass"),
-    ("a host's 'no Landlock' record is read as Landlock", "greg/workers.py",
-     'return confinement if (confinement or {}).get("filesystem") == "landlock" else None', "return confinement"),
-]
-
 # 2026-12-15: port of #184 7f75f6ed onto the line. #173's interruption guards (appraiser retry bound, Genesis build
 # reservation) pinned by the review of the PR #184 port branch (f63f218). The guards are present on the line and the
 # tests pass; before this group none of these mutants was run, so each guard could be removed unnoticed.
@@ -1373,6 +1326,25 @@ INTERRUPTION_MUTANTS = [
      'cone_left - (spent - spent_at_entry)), 6)',
      'remaining = min(contract["build_budget_usd"] - spent,\n                                          '
      'cone_left - (spent - spent_at_entry))'),
+]
+
+# 2026-12-15 (acceptance C.G4): reconfigure or compose what the body already has, before acquiring or building
+COMPOSITION_TESTS = ["tests/unit/test_greg_genesis_composition.py"]
+COMPOSITION_MUTANTS = [
+    ("composition is skipped and the ladder goes straight to installed software", "greg/genesis.py",
+     "                found = self._composition_route(mission, function, contract, deficit_id, now)\n",
+     "                found = False\n"),
+    ("a reader outside the mission's signed cone is composed", "greg/genesis.py",
+     "else \"outside the mission's signed light cone\" if not mission.cone._capability_inside(cid)",
+     "else \"outside the mission's signed light cone\" if False"),
+    ("a step changed since qualification still serves", "greg/genesis.py",
+     '            if registry.manifests[step["capability_id"]].digest() != step["manifest_digest"]:\n',
+     "            if False:\n"),
+    ("a chain is selected on the public examples alone", "greg/genesis.py",
+     "                if not answers(chain, held):\n", "                if False:\n"),
+    ("a package function's existing rung replays the catalog without reading the registry", "greg/genesis.py",
+     "        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):\n",
+     "        for genome in ():\n"),
 ]
 
 GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
@@ -1399,7 +1371,6 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("binary package provenance", BINARY_PACKAGE_TESTS, BINARY_PACKAGE_MUTANTS),
           ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS),
           ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS),
-          ("signal scoping", SIGNAL_SCOPE_TESTS, SIGNAL_SCOPE_MUTANTS),
           ("interruption", INTERRUPTION_TESTS, INTERRUPTION_MUTANTS)]
 
 

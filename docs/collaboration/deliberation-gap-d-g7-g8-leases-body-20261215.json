@@ -1,0 +1,284 @@
+{
+ "decision_id": "GAP-D-G7-G8-LEASES-BODY-20261215",
+ "title": "A worker's lease ends with its grant, and a two-worker mission runs in a supervised Body from signed CLI messages",
+ "problem": "D.G7: lease.json recorded no expiry, the worker timeout path was never driven, and tests/unit/test_greg_workers.py checked push_rights through `... or grant_id`, which always passed. Authority is revalidated only before dispatch, so a worker returning after its 15-minute single-action grant expired was receipted, committed and ACCEPTED (reproduced on 6cc647ac: a two-second grant, a worker returning after 2.5 s, mission ACHIEVED). D.G8: no real Body process ran a multi-worker mission from founder-signed CLI messages, so Mission D had no BODY_VERIFIED evidence.",
+ "founder_intent_refs": [
+  "Directive 2026-10-13 section 33, Mission D: worker leases, budget, evidence, acceptance, cancellation and results remain coherent",
+  "acceptance/missions.json D.G7 and D.G8 `next` fields",
+  "Claim #96 comment 7743252484, lane 5"
+ ],
+ "baseline": "6cc647ac: lease.json without expiry; result accepted after its grant expired; Mission D tests in-process (SANDBOX_VERIFIED) only",
+ "alternatives": [
+  {
+   "name": "Dispatch under the grant; a result returned after the lease expired is LEASE_EXPIRED and never ACCEPTED (selected)",
+   "description": "The grant's expiry reaches the capability through InvocationContext.grant_expires_at and is recorded on the grant_issued event. commission writes it into lease.json and records when the worker returned; a late return is LEASE_EXPIRED and not committed. worker.appraise rejects it from the collector's record and, independently, from the ledger: the grant's recorded expiry against the receipt's time.",
+   "advantages": [
+    "Every order valid today still dispatches; nothing is widened",
+    "The acceptance owner re-derives the expiry from the canonical ledger, not from GREG's collector"
+   ],
+   "disadvantages": [
+    "A worker that runs past its lease has spent money for a result that cannot be accepted"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Refuse before dispatch a WorkOrder whose timeout runs past the lease",
+   "description": "Compare timeout_seconds with the grant's remaining life at commission time and refuse.",
+   "advantages": [
+    "No paid work is started that cannot be accepted"
+   ],
+   "disadvantages": [
+    "templates.code_change defaults timeout_seconds to 1200 against a 900 s grant, so every default code mission would be refused; changing the grant TTL or the template is an authority or founder-default change"
+   ],
+   "revival_evidence": "A founder decision on the grant TTL for workers, or on the template default"
+  },
+  {
+   "name": "Clamp the worker's timeout to the lease's remaining life",
+   "description": "Stop the worker when its grant expires.",
+   "advantages": [
+    "The worker can never outlive its authority"
+   ],
+   "disadvantages": [
+    "Silently shortens a founder-signed timeout"
+   ],
+   "revival_evidence": "The founder choosing it"
+  },
+  {
+   "name": "Re-authorize at the receipt",
+   "description": "Have the Gate refuse to receipt an expired grant.",
+   "advantages": [
+    "One place"
+   ],
+   "disadvantages": [
+    "The effect already happened: refusing the receipt hides it and breaks reconciliation"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Results returned outside their authority stay acceptable; Mission D stays SANDBOX_VERIFIED.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Lease coherence over time, an obligation of Mission D R3, stays unmet"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The `next` fields are the tests. The record named two lease contracts and asked the founder to choose; the selected one is the one that refuses nothing valid today and narrows only acceptance. The other stays open for the founder.",
+   "material_concerns": [
+    "The founder may still prefer refusal before dispatch"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_mission_d_leases.py",
+    "tests/integration/test_greg_mission_d_body.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No new owner: the grant's expiry travels the existing InvocationContext and grant_issued record; greg/workers.py stays the one collector and acceptance owner; the Body tests use the canonical `greg run` under supervisord and the real CliAgentWorker codex provider.",
+   "material_concerns": [
+    "InvocationContext gains one defaulted field"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/capabilities.py",
+    "greg/authority.py",
+    "greg/workers.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a collector whose clock says the worker finished in time (the ledger check rejects it), an edited lease record (refused against the canonical receipt), a timed-out worker (FAILED, cap booked, rejected), and a Body killed while worker-b runs (UNCERTAIN, one reconciliation, re-run under a new grant, the killed grant never receipted).",
+   "material_concerns": [
+    "Six mutants, each caught by its own test"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "scripts/ci/check_worker_appraisal_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Other consumers checked: worker.team receipts (one grant for members) use the same grant record; old receipts without a lease compare equal (both absent); the separate-process appraiser runs the same worker.appraise.",
+   "material_concerns": [
+    "The ledger check needs exactly one grant_issued record for the grant; with none it stays silent"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_workers.py",
+    "tests/integration/test_greg_mission_d_handoffs.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The Body tests use a per-test key and a stub `codex`: BODY_VERIFIED for GREG's governance, not FOUNDER_ACCEPTED and not worker capability.",
+   "material_concerns": [
+    "No claim above BODY_VERIFIED"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A result returned after its lease is never committed or accepted",
+   "finding": "LEASE_EXPIRED, no commit, appraisal REJECTED with the lease finding; on 6cc647ac the same run was ACHIEVED",
+   "reference": "tests/integration/test_greg_mission_d_leases.py::test_a_worker_that_outlives_its_lease_is_never_committed_or_accepted",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The appraisal reads the lease from the ledger",
+   "finding": "With the collector's clock an hour behind, the appraisal rejects from the grant record and the receipt time",
+   "reference": "tests/integration/test_greg_mission_d_leases.py::test_the_appraisal_reads_the_lease_from_the_ledger_not_from_the_collector",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "A two-worker mission runs in a supervised Body from signed CLI messages",
+   "finding": "greg run under supervisord, stub codex provider: approval, SIGKILL mid-worker, one reconciliation, re-run under a new grant, ACHIEVED, separate-process appraisal VERIFIED, chain verifies",
+   "reference": "tests/integration/test_greg_mission_d_body.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The timeout path needed a fix",
+   "finding": "test_worker_timeout_is_recorded_and_never_accepted passes on 6cc647ac too: the path was correct and untested",
+   "reference": "tests/integration/test_greg_mission_d_leases.py::test_worker_timeout_is_recorded_and_never_accepted",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A worker's result is accepted only if it came back within the authority it was dispatched under, and Mission D runs in a real Body.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Lease coherence over time is enforced by the acceptance owner",
+    "amplified_value": "Every worker mission, team or single, inherits it"
+   },
+   {
+    "id": "A2",
+    "statement": "Mission D has a BODY_VERIFIED run",
+    "amplified_value": "R1b, R3, R7 and R8 rest on a real process"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "A long worker can spend money and still be rejected",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "lease.json records timeout_within_lease so the mismatch is visible before the run; the refuse-before-dispatch contract stays a founder option"
+   },
+   {
+    "id": "D2",
+    "statement": "The Body tests take about a minute each",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Two tests only, both listed under body_process_tests"
+   }
+  ],
+  "selected_design": "Grant expiry in InvocationContext and on grant_issued; lease.json expires_at; summary.lease bound to the receipt; LEASE_EXPIRED status; worker.appraise rejects by the collector record and by the ledger",
+  "comparisons": {
+   "baseline": "No expiry; late results accepted",
+   "do_nothing": "Late results accepted",
+   "simplest_viable_alternative": "Refuse before dispatch",
+   "strongest_competing_architecture": "Gate re-authorization at the receipt",
+   "reversible_experiment": "Revert removes the field, the status and the checks"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Refuse before dispatch",
+    "rejection_reason": "Refuses every default code_change order (1200 s against 900 s)",
+    "revival_evidence": "Founder decision"
+   },
+   {
+    "name": "Gate refusal at the receipt",
+    "rejection_reason": "Hides an effect that happened",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for a lying collector, edited evidence, clock skew between collector and Gate, and a mission killed mid-worker.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "The collector's own clock decides within_lease",
+    "strengthening_response": "The appraisal also compares the receipt's ledger time with the grant's recorded expiry"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "Retained evidence can be rewritten to say the worker was in time",
+    "strengthening_response": "summary.lease is one of the fields bound to the canonical commission receipt"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "The receipt is stamped after GREG's own acceptance run, so a slow test run can push a timely worker past the expiry",
+    "strengthening_response": "Accepted: the grant covers the whole action; the finding names the receipt time so the cause is visible"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The founder prefers refusal before dispatch",
+    "mitigation": "Both contracts are named in the gap record; the selected one can be extended without undoing it",
+    "owner": "the founder",
+    "review_trigger": "A founder decision on worker lease length"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the founder",
+    "rationale": "Visible in lease.json; the alternative is the founder's",
+    "review_trigger": "A rejected late result in a real run"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Bounded to two tests",
+    "review_trigger": "CI time budget"
+   }
+  ],
+  "final_design": "As selected, with the ledger re-derivation and the receipt binding",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: older evidence without a lease compares equal to its receipt and is judged as before.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A result receipted after its grant expired is ACCEPTED",
+  "An order valid on 6cc647ac is refused before dispatch by this change",
+  "A grant receipted twice in the Body tests"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "A founder decision on the lease contract, or a real worker run past 15 minutes"
+}

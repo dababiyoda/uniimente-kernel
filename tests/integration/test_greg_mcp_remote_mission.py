@@ -33,7 +33,7 @@ pytest.importorskip("uvicorn")
 TOKEN = "TOKEN-VALUE-FIXTURE-remote-3b9e"
 
 
-def notes_service(cert, key):
+def notes_service(cert, key, cut=None):
     """The hosted service: MCP at /mcp (one tool that adds a note), the notes themselves at /notes."""
     import uvicorn
     from mcp.server.mcpserver import MCPServer
@@ -58,7 +58,12 @@ def notes_service(cert, key):
     async def recording(scope, receive, send):        # what reached the service: the Authorization header
         if scope["type"] == "http":
             seen.append(dict(scope["headers"]).get(b"authorization", b"").decode())
-        await app(scope, receive, send)
+
+        async def sending(message):                   # while ``cut`` is set, the note is added and never answered
+            if cut is not None and cut.is_set() and notes and message["type"] == "http.response.body":
+                raise ConnectionError("the service lost the connection after it acted")
+            await send(message)
+        await app(scope, receive, sending)
 
     sock = socket.create_server(("127.0.0.1", 0))
     service = uvicorn.Server(uvicorn.Config(recording, ssl_certfile=str(cert), ssl_keyfile=str(key),
@@ -74,13 +79,14 @@ def notes_service(cert, key):
 @pytest.fixture
 def remote(tmp_path, monkeypatch):
     cert, key = certificate(tmp_path)
-    service, port, notes, seen = notes_service(cert, key)
+    cut = threading.Event()
+    service, port, notes, seen = notes_service(cert, key, cut)
     proxy, heads = fake_proxy(port)
     monkeypatch.setenv("HTTPS_PROXY", f"http://fixture-user:fixture-secret@127.0.0.1:{proxy.getsockname()[1]}")
     monkeypatch.setenv("GREG_EGRESS_CAFILE", str(cert))
     manifest, adapter = BUILTINS["http.get"]
     monkeypatch.setitem(BUILTINS, "http.get", (replace(manifest, egress_allowlist=("service.test",)), adapter))
-    yield {"notes": notes, "seen": seen, "heads": heads}
+    yield {"notes": notes, "seen": seen, "heads": heads, "cut": cut}
     service.should_exit = True
     proxy.close()
 
@@ -172,3 +178,36 @@ def test_a_rejected_remote_call_never_reaches_the_service(tmp_path, remote):
             out = body.tick()["missions"][0]
     assert out["state"] != "ACHIEVED" and remote["notes"] == []
     assert not [s for s in remote["seen"] if s]                        # no request with the credential arrived
+
+
+@needs_namespaces
+def test_a_remote_tool_that_acts_and_loses_the_connection_is_reconciled_never_recorded_as_refused(tmp_path, remote):
+    """The service adds the note and the answer never arrives. Before, the receipt said the capability refused, so the
+    mission recorded REFUSED for a call that had taken effect and was free to try another way."""
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    SecretBroker(home / "secrets.json").put("mcp:notes-token", TOKEN)
+    drop(home, signed(key, body_id, "MISSION", remote_mission("m:remote-cut")))
+    with Body(home) as body:
+        body.boot()
+        tick_until(body, "WAITING")
+        [ask] = [e.payload for e in body.journal.replay("decision.requested")]
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    remote["cut"].set()
+    with Body(home) as body:
+        body.boot()
+        out = tick_until(body, "BLOCKED")
+        remote["cut"].clear()                          # the service answers again: only the record prevents a resend
+        for _ in range(4):
+            body.tick()
+        actions = [e.payload for e in body.journal.replay("mission.action")]
+        asked = [e.payload for e in body.journal.replay("decision.requested") if e.payload["kind"] == "RECONCILIATION"]
+        achieved = list(body.journal.replay("mission.achieved"))
+    assert remote["notes"] == ["ship the wedge"]
+    assert [(a["status"], a["attempt"]) for a in actions] == [("UNCERTAIN", 0)], (out, actions)
+    assert "outcome unknown" in actions[0]["reasons"][0] and TOKEN not in json.dumps(actions)
+    assert [a["authority_requested"]["grant_id"] for a in asked] == [actions[0]["grant_id"]] and not achieved
+    drop(home, signed(key, body_id, "DECISION", {"request_id": asked[0]["request_id"], "answer": "reconcile_executed"}))
+    with Body(home) as body:
+        body.boot()
+        assert tick_until(body, "ACHIEVED")["state"] == "ACHIEVED"
+    assert remote["notes"] == ["ship the wedge"]

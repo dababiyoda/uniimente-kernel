@@ -13,7 +13,8 @@ stdio. UNIIMENTE keeps three things the providers never get:
              never reaches the provider.
 
 Providers are interchangeable: a tool may list several; the gateway uses the
-first healthy one and fails over on error, and the answer is checked against a
+first healthy one and fails over on error (never past a consequential tool that
+may already have acted), and the answer is checked against a
 second provider when ``cross_check`` is set. The Foundry itself is served as an
 MCP server (foundry/mcp/foundry_server.py) exposing read-only ops only.
 
@@ -151,16 +152,27 @@ def _server(provider: dict):
         yield stdio_client(params, errlog=errlog)
 
 
-async def _call(provider: dict, tool: str, args: dict) -> dict:
-    from mcp import Client
+async def _call(provider: dict, tool: str, args: dict, *, progress: dict | None = None) -> dict:
+    """Call one tool once. When this raises, ``progress["unknown"]`` says whether the tool may have acted all the same:
+    it was called, and the provider neither reported its failure nor refused it before running it (no such tool, bad
+    parameters). A lost connection, a timeout and an unreadable answer are all unknown."""
+    from mcp import Client, MCPError
+    from mcp_types import INVALID_PARAMS, METHOD_NOT_FOUND
+    progress = {} if progress is None else progress
     with _server(provider) as server:
         async with Client(server, read_timeout_seconds=30) as client:
             listed = {t.name: t for t in (await client.list_tools()).tools}
             if tool not in listed:
                 raise GatewayError(f"provider {provider['name']} does not offer {tool}")
             claim = _claim(listed[tool])
-            result = await client.call_tool(tool, args)
+            progress["unknown"] = True
+            try:
+                result = await client.call_tool(tool, args)
+            except MCPError as exc:
+                progress["unknown"] = exc.code not in (INVALID_PARAMS, METHOD_NOT_FOUND)
+                raise
             if result.is_error:
+                progress["unknown"] = False
                 raise GatewayError(f"{provider['name']}.{tool} failed: "
                                    f"{result.content[0].text if result.content else ''}")
             structured = result.structured_content
@@ -194,14 +206,17 @@ class Gateway:
         with self.journal.open("a") as fh:
             fh.write(json.dumps(entry, sort_keys=True) + "\n")
 
-    def _invoke(self, tool: str, args: dict, *, cross_check: bool = False) -> dict:
+    def _invoke(self, tool: str, args: dict, *, cross_check: bool = False, commits: bool = False) -> dict:
         errors, first = [], None
         for name in self.policy[tool]["providers"]:
+            progress: dict = {}
             try:
-                out = asyncio.run(_call(self.providers[name], tool, args))
+                out = asyncio.run(_call(self.providers[name], tool, args, progress=progress))
             except Exception as exc:  # outage, protocol error, provider refusal: try the next provider
                 cause = root_cause(exc)
                 errors.append(f"{name}: {type(cause).__name__}: {str(cause)[:120]}")
+                if commits and progress.get("unknown"):      # it may have acted: another provider could do it twice
+                    raise GatewayError(f"{tool} may have run; its outcome is unknown: {errors}") from None
                 continue
             if first is None:
                 first = out
@@ -236,13 +251,14 @@ class Gateway:
                 result: dict = {}
 
                 def executor(p):
-                    result.update(self._invoke(tool, args))
+                    result.update(self._invoke(tool, args, commits=True))
                     return {"provider": result["provider"], "value": str(result["value"])}
                 run = self.gate.run(proposal(caller, consequence_class=cls, payload={"tool": tool, "args": args},
                                              expected_outcome=f"{tool} executed"),
                                     executor=executor, standing_grant=grant)
                 if not result:
-                    raise GatewayError(f"Consequence Gate {run.state}: {tool} was not executed")
+                    raise GatewayError(f"Consequence Gate {run.state}: {tool} " + (
+                        "has no known outcome" if run.state == "reconciliation_required" else "was not executed"))
                 out = result
                 entry.update(decision=f"gate:{run.state}", provider=out["provider"])
         except GatewayError as exc:

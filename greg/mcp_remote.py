@@ -44,7 +44,7 @@ def main(argv: list[str]) -> int:
     provider = {"name": urlsplit(url).hostname or "remote", "url": url,
                 "bearer": os.environ.pop("GREG_MCP_BEARER", ""), "cafile": cafile}
     pending = os.environ.pop("GREG_MCP_RENEW", "")
-    renewed = None
+    renewed, progress = None, {}
     try:
         if pending:
             renewed = renew(json.loads(pending), url, cafile)
@@ -52,12 +52,13 @@ def main(argv: list[str]) -> int:
         if op == "list":
             out = list_tools(provider)
         elif op == "call" and len(argv) == 3:
-            out = asyncio.run(_call(provider, argv[2], json.loads(sys.stdin.read() or "{}")))
+            out = asyncio.run(_call(provider, argv[2], json.loads(sys.stdin.read() or "{}"), progress=progress))
         else:
             raise ValueError("usage: list|call <url> [tool]")
     except Exception as exc:          # one line the caller can show; the token is not in the environment any more
         cause = root_cause(exc)
         print(json.dumps({"error": " ".join(f"{type(cause).__name__}: {cause}".split())[:600],
+                          "unknown": bool(progress.get("unknown")),       # the tool may have acted all the same
                           **({"renewed": renewed} if renewed else {})}))       # a renewal is kept even if the call failed
         return 1
     print(json.dumps({"ok": out, **({"renewed": renewed} if renewed else {})}, default=str))

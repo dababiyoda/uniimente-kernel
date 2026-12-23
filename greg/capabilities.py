@@ -1340,6 +1340,7 @@ STRENGTHENS = {
     "artifact.materialize": ("proof", "reliability", "compounding"),
     "venture.assess": ("proof", "routing", "settlement", "compounding"),
     "venture.status": ("proof",),
+    "gravity.turn": ("routing", "eligibility", "proof", "compounding"),
     "organs.exchange": ("routing", "proof", "eligibility", "settlement"),
     "organs.exchange_status": ("proof",),
     "business.reconcile": ("proof", "settlement"),
@@ -1602,6 +1603,18 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                 {"assessed": "bool", "verdict": "str|null", "path": "str|null",
                                  "manifest_sha256": "str"}, filesystem="read-scoped", retry_safe=True),
                        _lazy("greg.ventures", "status")),
+    "gravity.turn": (_builtin("gravity.turn", "goal.gravity_turn",
+                              "One Goal Gravity turn for the mission that runs it: bottleneck, lawful routes generated "
+                              "and filtered, strongest route, what one false input would change, and the founder's "
+                              "decision if one is needed", "internal", "read_only", "goal:", {"situation": "path"},
+                              {"disposition": "str", "leverage": "dict", "red_team": "dict", "community": "dict",
+                               "metrics": "dict", "gate": "dict", "founder_ask": "dict|null", "asset_line": "dict",
+                               "receipt_id": "str"}, filesystem="read-scoped", retry_safe=True,
+                              tests=("tests/unit/test_greg_gravity_turn.py",),
+                              provenance={"source": "uniimente-kernel/greg/gravity.py",
+                                          "mechanism_from": "foundry/lawful_leverage.py; foundry/leverage_attack.py; "
+                                                            "egregore/leverage.py; greg/dataplane.py"}),
+                     _lazy("greg.gravity", "turn")),
     "organs.exchange": (_builtin("organs.exchange", "organs.authenticated_exchange",
                                  "DALEOBANKS turns one signal into a signed wire OpportunityPacket; GREG carries it to "
                                  "WealthMachine, which verifies, assesses and signs back; DALEOBANKS verifies and "

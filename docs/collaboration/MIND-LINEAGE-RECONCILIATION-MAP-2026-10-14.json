@@ -2635,7 +2635,7 @@
    "lineage": "pr158",
    "classification": "complementary",
    "disposition": "extended",
-   "note": "present in one lineage only (pr158); extended by #496 (parallel, memory-bounded sampling with the same digests); merged at fa0d92a0 (natural-ops family, L3 batch D and crowd genomes, node cut, immune-8, exposure ledger, founder decision packet)"
+   "note": "present in one lineage only (pr158); extended by #496 (parallel, memory-bounded sampling with the same digests, in fresh processes); merged at fa0d92a0 (natural-ops family, L3 batch D and crowd genomes, node cut, immune-8, exposure ledger, founder decision packet); a test samples after HiGHS has run in the process"
   },
   {
    "path": "tests/unit/test_frontier_backcasts.py",

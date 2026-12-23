@@ -45,6 +45,7 @@ from greg.founder import FounderAuthError, FounderVerifier, instant, key_id, spe
 from greg.genesis import Genesis
 from greg.journal import Journal, iso, utcnow
 from greg.missions import MissionEngine, MissionError
+from greg import kill_conditions
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
 from greg import bottlenecks  # its own line, for the same reason
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
@@ -58,6 +59,7 @@ BODY_VERSION = "greg-body/0.1.0"
 # left running by a killed supervisor, or a command that briefly opened the body. One retry costs one constitution
 # compile, about 15 ms.
 STANDBY_POLL_SECONDS = 1.0
+HOST_KEYS_SECONDS = 60.0       # how often a running body asks the host's own store whether a model key changed
 
 
 class BodyError(RuntimeError):
@@ -577,7 +579,7 @@ class Body:
         for manifest, adapter in BUILTINS.values():
             self.registry.register(manifest, adapter, state=initial_state(manifest.capability_id))
         self._apply_capability_states()
-        self.secrets = SecretBroker(self.layout.secrets)
+        self.secrets = SecretBroker(self.layout.secrets, audit=self._credential_used)
         self.egress = self._egress_relay()      # before the builder: paid model routes reach providers through it
         if self._builder_factory is None and self.egress is not None and hasattr(self.builder, "egress"):
             self.builder.egress = self.egress   # a ready builder that reaches a provider (Claude Code) gets it too
@@ -593,6 +595,7 @@ class Body:
         self.engine.egress = self.egress
         self.engine.worker_confinement = confinement_mode(self.config.get("worker_confinement"))
         self.engine.selector = self._gravity_order
+        self.genesis.expansion_hold = lambda: kill_conditions.suspension(self.journal, answers=self.engine.book.answers)
         return self
 
     def _gravity_order(self, missions) -> list[str]:
@@ -618,6 +621,14 @@ class Body:
                                      or last["excluded"] != selection["excluded"]):
             self.journal.record("gravity.ranked", selection, key=["ranked", len(recorded), sha256_json(selection)])
         return [row["mission_id"] for row in selection["ranking"]]
+
+    def _credential_used(self, use: dict) -> None:
+        """One fact per credential release or refusal: which handle, for whom, toward which hosts; never the value.
+
+        Called on the turn: every capability that is given a credential runs inline (greg.background moves only
+        workers and builders off it, and neither gets one), and model routes take their key when they are built."""
+        fact = {**use, "at": iso(self.clock())}
+        self.journal.record("credential.used", fact, key=["used", len(self.journal.replay("credential.used"))])
 
     def _egress_relay(self):
         return egress_relay(self.layout.home, self.config)
@@ -659,8 +670,38 @@ class Body:
                         "writes nothing; restore the ledger that contains that head, or, if this history is the "
                         "one to keep, remove heartbeat.json on this machine")
 
+    def _usable_model_keys(self) -> dict:
+        """The keys a route could be built with now. The file is read each turn. The host's own store costs a process,
+        and can hang while locked, so it is asked once a minute at most, less often the longer it takes, and only for
+        a provider the founder selected. A route checks its own key before each call, so this decides only how soon a
+        new key is taken up, never how long a withdrawn one is used."""
+        from greg.model_keys import KEY_HANDLES
+
+        def usable(handle: str, **where):       # a store that cannot be read offers no key; it never ends the body
+            try:
+                return self.secrets.usable(handle, **where)
+            except Exception:
+                return None
+        keys = {handle: usable(handle) for handle in KEY_HANDLES.values()}
+        if self.monotonic() >= self._host_keys_due:
+            began = self.monotonic()
+            order = models.effective_route_config(self.config.get("models"), self.journal).get("order", ())
+            self._host_keys = {handle: usable(handle, host_store=True)
+                               for provider, handle in KEY_HANDLES.items() if provider in order and keys[handle] is None}
+            now = self.monotonic()
+            self._host_keys_due = now + max(HOST_KEYS_SECONDS, 60 * (now - began))
+        return {handle: key or self._host_keys.get(handle) for handle, key in keys.items()}
+
+    def _drop_withdrawn_model_keys(self) -> None:
+        """A model route keeps the key it was built with, so a key the founder removed or replaced, or that expired,
+        while the body runs would stay in use until a restart. The routes are rebuilt when that happens."""
+        if self._builder_factory is not None and self._usable_model_keys() != self._model_keys:
+            self._refresh_builder()
+
     def _refresh_builder(self):
         """Replace the model adapter, never the mission engine, ledger or authority office."""
+        self._host_keys_due = 0.0
+        self._model_keys = self._usable_model_keys()
         if self._builder_factory is not None:
             try:
                 config = {**self.config, "models": models.effective_route_config(self.config.get("models"), self.journal)}
@@ -1294,6 +1335,7 @@ class Body:
             hold = crash_loop_hold(self.journal)
             self._heartbeat("HELD" if hold else "PAUSED", [])
             return {"commands": commands, "paused": True, **({"held": hold["why"]} if hold else {})}
+        self._drop_withdrawn_model_keys()
         # untrusted observations dropped while the body runs, read before Goal Gravity so a goal they wake is
         # served this tick; reading them is data only and changes what a mission may do in no way
         self.ingest_intake()
@@ -1627,6 +1669,7 @@ class Body:
                             compute.record_telemetry(self.journal, self.layout.home)
                             compute.recommend(self.journal)
                             bottlenecks.recommend(self.journal, now=self.clock())
+                            kill_conditions.watch(self.journal, now=self.clock())
                             presence.recommend(self.journal, now=self.clock(),
                                                platform_hint="chromeos" if doctor.is_crostini() else None)
                 with self._turn:

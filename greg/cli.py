@@ -34,6 +34,7 @@
     greg gravity authorize g.json --supersedes GOAL --key K   replace an admitted goal (the old one is kept)
     greg gravity goals | greg gravity evidence GOAL   read-only; greg gravity control GOAL --kind stop_pushing --value true --key K
     greg cathedral [--days N | --since T] [--body [HOME]]   read-only: git activity against founder-tier outcomes
+    greg kill-conditions                      read-only: the self_authorization kill condition against this ledger
     greg --home COPY black-start [--out N.json]   read-only recovery core over a copied home; signs nothing
     greg compute status                       read-only: pressure, the sustained bottleneck, COMPUTE asks, step time
     greg compute benchmark --out B.json       a fixed workload in a scratch directory; writes B.json only
@@ -52,6 +53,7 @@ from urllib.parse import urlsplit
 import os
 from pathlib import Path
 import sys
+import time
 
 from greg import service
 from greg.body import (Body, BodyError, Layout, init_body, morning_projection, observe, send_signed,
@@ -167,6 +169,35 @@ def _secret_value(name: str) -> str:
     if not value:
         raise BodyError("no value given; nothing stored")
     return value
+
+
+def _shown_bounds(broker, name: str) -> dict:
+    from greg.capabilities import CapabilityError
+    try:
+        return broker.bounds(name)
+    except CapabilityError as exc:
+        return {"refused": str(exc)}
+
+
+def _secret_bounds(args) -> dict:
+    """The hosts and expiry given with ``greg secret set``, checked before the value is asked for."""
+    from greg.capabilities import CapabilityError, _expiry
+    from greg.mcp_tools import HOST
+    hosts = [h.lower() for h in args.host] if args.host else None
+    if hosts and not mcp_handle(args.name):
+        raise BodyError(f"--host is for mcp:<name> credentials; GREG sends {args.name} only to its own service")
+    if hosts == ["any"]:
+        hosts = []
+    elif hosts and not all(HOST.fullmatch(h) for h in hosts):
+        raise BodyError("--host must be an exact host name (no scheme, port or wildcard), or 'any' alone to unbind")
+    if args.expires:
+        try:
+            when = _expiry(args.expires)
+        except CapabilityError as exc:
+            raise BodyError(f"--expires: {exc}") from None
+        if when <= datetime.now(timezone.utc):
+            raise BodyError(f"--expires {args.expires} is already past; nothing stored")
+    return {"hosts": hosts, "expires_at": args.expires}
 
 
 def _secret_file(path: str) -> str:
@@ -562,6 +593,8 @@ def main(argv=None) -> int:
     ch.add_argument("holder", help="the package's holder.json")
     css.add_parser("calibration", help="read-only: forecast calibration from realized values bound to receipts, "
                                        "and forecasts/construction objectives still awaiting a realization")
+    css.add_parser("review", help="read-only: settled outcomes that contradict each other on one input, and methods "
+                                  "whose evidence is thin or absent")
     cm = css.add_parser("mission")
     cm.add_argument("--request", required=True, help="bounded cognition request JSON")
     cm.add_argument("--id", required=True, help="durable mission identity")
@@ -737,7 +770,15 @@ def main(argv=None) -> int:
     sset.add_argument("name")
     sset.add_argument("--from-file", help="an mcp: credential kept as a whole file (a service-account key, a "
                                           "kubeconfig); a mission hands it to a server as a file (secret_files)")
-    ses.add_parser("remove").add_argument("name")
+    sset.add_argument("--host", action="append", help="bind an mcp: credential to this exact host (repeatable): GREG "
+                      "refuses any use that can reach another. Kept when you store a new value; 'any' unbinds it")
+    sset.add_argument("--expires", help="ISO date or time after which GREG refuses to use this value")
+    srm = ses.add_parser("remove", help="withdraw a credential; refused until you store one again, even if this "
+                                        "computer's own keychain or keyring still holds a copy")
+    srm.add_argument("name")
+    srm.add_argument("--use-host-copy", action="store_true",
+                     help="use the copy in this computer's own keychain or keyring from now on")
+    ses.add_parser("uses", help="read-only: every use and refusal of a credential this body recorded; never a value")
     ses.add_parser("list", help="handle names only; values are never printed")
     it = sub.add_parser("intake", help="hand the body one untrusted observation (stdin or --file); it reads it on "
                                        "its next tick as data, never as a command")
@@ -886,6 +927,9 @@ def main(argv=None) -> int:
     cd.add_argument("--until", help="window end, ISO 8601 (default: now)")
     cd.add_argument("--body", nargs="?", const="", default=None, metavar="HOME",
                     help="read outcomes from a body's ledger, read-only: the body at --home, or HOME")
+    sub.add_parser("kill-conditions", help="read-only: the constitution's self_authorization kill condition, clause by "
+                                           "clause, against this body's ledger, and the suspension in force; exit 3 "
+                                           "when a clause is violated")
     bl = sub.add_parser("blockers", help="read-only: each open mission blocker, typed: why, when it is reconsidered, "
                                          "the evidence and authority it needs, and the next move")
     bl.add_argument("--mission", default=None, help="only this mission's blocker")
@@ -1110,6 +1154,10 @@ def main(argv=None) -> int:
                     data = {"calibration": outcome_calibration(journal),
                             "awaiting_realization": awaiting_realization(journal),
                             "community_outcome_claims": community_outcome_claims(journal), "authority_created": False}
+            elif args.cognition_cmd == "review":
+                from greg.cognition.outcome_review import review
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    data = review(journal, registry_view(journal))
             elif args.cognition_cmd == "knowledge":
                 from greg.cognition.settlement import competence
                 from greg.cognition.cells import cells
@@ -1382,6 +1430,12 @@ def main(argv=None) -> int:
             from greg import questions
             out = questions.ask(home, " ".join(args.words))
             print(json.dumps(out, indent=1) if args.json else questions.render_text(out))
+        elif args.cmd == "kill-conditions":
+            from greg import kill_conditions
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                data = {**kill_conditions.evaluate(journal), "suspension": kill_conditions.suspension(journal)}
+            print(json.dumps(data, indent=1))
+            return 3 if data["met"] else 0
         elif args.cmd == "acceptance":
             from greg import acceptance, path_acceptance
             if args.node and not args.path:
@@ -1524,24 +1578,32 @@ def main(argv=None) -> int:
             from greg.capabilities import SecretBroker
             broker, known = SecretBroker(Layout(home).secrets), _known_handles()
             if args.secret_cmd == "list":
-                print(json.dumps({"stored": broker.names(), "known_handles": sorted(known)}, indent=1))
+                print(json.dumps({"stored": broker.names(), "known_handles": sorted(known),
+                                  "withdrawn": broker.withdrawn(),
+                                  "bounds": {n: b for n in broker.names() if (b := _shown_bounds(broker, n))}}, indent=1))
+            elif args.secret_cmd == "uses":
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli") as journal:
+                    print(json.dumps([e.payload for e in journal.replay("credential.used")], indent=1))
             elif args.name not in known and not mcp_handle(args.name):
                 raise BodyError(f"unknown credential handle {args.name!r}; known: {', '.join(sorted(known))}, "
                                 "or mcp:<name> for an MCP server you installed")
             elif args.secret_cmd == "set" and getattr(args, "from_file", None):
                 if not mcp_handle(args.name):
                     raise BodyError("--from-file is for mcp:<name> credentials a server reads as a file")
-                broker.put(args.name, _secret_file(args.from_file))
-                print(json.dumps({"stored": args.name, "where": "this body's secret broker (mode 0600); never the "
+                bounds = _secret_bounds(args)
+                broker.put(args.name, _secret_file(args.from_file), **bounds)
+                print(json.dumps({"stored": args.name, "bounds": broker.bounds(args.name), "where": "this body's secret broker (mode 0600); never the "
                                   "ledger", "read_by": "only a mission that names it in secret_files or secrets, after "
                                   "your approval", "original": f"{args.from_file} is unchanged; delete it if this "
                                   "should be the only copy"}, indent=1))
             elif args.secret_cmd == "set":
-                broker.put(args.name, _secret_value(args.name))
-                print(json.dumps({"stored": args.name, "where": "this body's secret broker (mode 0600); "
+                bounds = _secret_bounds(args)
+                broker.put(args.name, _secret_value(args.name), **bounds)
+                print(json.dumps({"stored": args.name, "bounds": broker.bounds(args.name), "where": "this body's secret broker (mode 0600); "
                                   "never the ledger", "read_by": "only capabilities that declare this handle"}, indent=1))
             else:
-                print(json.dumps({"removed": args.name if broker.remove(args.name) else None}, indent=1))
+                print(json.dumps({"removed": args.name if broker.remove(args.name, use_host_copy=args.use_host_copy)
+                                  else None}, indent=1))
         elif args.cmd == "intake":
             from greg.body import drop_intake
             content = Path(args.file).read_text() if args.file else sys.stdin.read()
@@ -1655,13 +1717,32 @@ def main(argv=None) -> int:
         elif args.cmd == "run":
             if args.clear_stop:
                 Layout(home).stop_file.unlink(missing_ok=True)
-            builder = None
-            if args.builder == "claude-code":
-                from greg.builders import ClaudeCodeBuilder
-                builder = ClaudeCodeBuilder()
-            elif args.builder == "models":
-                builder = _model_builder
-            return Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+            began = time.monotonic()
+            stopped = Layout(home).stop_file.exists()        # before anything can fail, and before anything starts
+
+            def end_stopped() -> int:
+                time.sleep(max(0.0, service.START_SECONDS + 0.5 - (time.monotonic() - began)))
+                return 0
+            try:
+                builder = None
+                if args.builder == "claude-code":
+                    from greg.builders import ClaudeCodeBuilder
+                    builder = ClaudeCodeBuilder()
+                elif args.builder == "models":
+                    builder = _model_builder
+                code = Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+                return end_stopped() if code == 0 and Layout(home).stop_file.exists() else code
+            except Exception as exc:
+                # A STOP that was there before the start holds whatever keeps the body from starting: a history that
+                # does not verify, a missing key, a broken configuration, an absent builder. The loop reads the STOP
+                # file only once all of that worked, so without this the process ends in error and its supervisor
+                # starts it again. A body that was running when it failed was not stopped: that stays an error.
+                if not stopped:
+                    raise
+                print(f"greg: stopped (STOP file). The runtime could not start either: {type(exc).__name__}: {exc}\n"
+                      f"greg: to examine this body, copy {home} and run greg --home COPY black-start",
+                      file=sys.stderr)
+                return end_stopped()
         elif args.cmd == "service":
             target = service.install(Path(home), args.platform, remote=args.remote, builder=args.builder,
                                      target_dir=Path(args.target_dir) if args.target_dir else None)

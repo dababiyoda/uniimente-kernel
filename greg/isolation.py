@@ -318,3 +318,40 @@ def worker_grants(workdir, *, binaries=(), read_files=()):
         grants[file] = grants.get(file, 0) | READ_FILE
     grants[workdir] = ALL_FS
     return grants
+
+
+class _Compare(ctypes.Structure):
+    _fields_ = [("arg", ctypes.c_uint), ("op", ctypes.c_int), ("a", ctypes.c_uint64), ("b", ctypes.c_uint64)]
+
+
+def host_socket_filter():
+    """A call that denies this process, and everything it starts, new local (AF_UNIX) sockets; None without libseccomp.
+
+    Landlock refuses the files of the keyring, an agent or a container engine but not a connection to their socket.
+    Connected pairs (``socketpair``) stay, since programs talk to their own children over them, and so does the network.
+    ``io_uring`` goes too: it can open a socket without the call this filter sees. Built here, in the parent; the child
+    only loads it, after ``no_new_privs``."""
+    import errno
+    try:
+        lib = ctypes.CDLL("libseccomp.so.2", use_errno=True)
+    except OSError:
+        return None
+    lib.seccomp_init.argtypes, lib.seccomp_init.restype = [ctypes.c_uint32], ctypes.c_void_p
+    lib.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]
+    lib.seccomp_rule_add_array.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_uint,
+                                           ctypes.POINTER(_Compare)]
+    lib.seccomp_load.argtypes = [ctypes.c_void_p]
+    context = lib.seccomp_init(0x7FFF0000)                                     # allow what no rule names
+    # The kernel reads the family as 32 bits (compare the low half: SCMP_CMP_MASKED_EQ = 7).
+    local = _Compare(0, 7, 0xFFFFFFFF, 1)                                      # AF_UNIX = 1
+    refuse = 0x00050000 | errno.EPERM
+    if not context or lib.seccomp_rule_add_array(context, refuse, lib.seccomp_syscall_resolve_name(b"socket"), 1,
+                                                 ctypes.byref(local)):
+        raise IsolationError("the filter for the host's local sockets cannot be built")
+    if lib.seccomp_rule_add_array(context, refuse, lib.seccomp_syscall_resolve_name(b"io_uring_setup"), 0, None):
+        raise IsolationError("the filter for the host's local sockets cannot be built")
+
+    def load():
+        if lib.seccomp_load(context) != 0:
+            raise IsolationError("the filter for the host's local sockets was not loaded")
+    return load

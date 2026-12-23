@@ -401,3 +401,16 @@ def test_policy_never_reads_the_prediction():
     import inspect
     from policy import engine
     assert "predicted_success_probability" not in inspect.getsource(engine.evaluate)
+
+
+def test_one_reader_opens_both_versions_and_nothing_altered(tmp_path):
+    from dataclasses import asdict
+
+    gate, w, grant = _live_witness(tmp_path)
+    opened = gate.signer.open_record(w)
+    assert (opened.witness_id, opened.grant_id) == (w["witness_id"], grant["grant_id"])
+    v1 = asdict(gate.signer.sign(v1mod.CommitWitness(**{**asdict(opened), "signature": None})))
+    assert wc.detect_version(v1) != wc.WITNESS_CONTRACT_VERSION and gate.signer.open_record(v1) is not None
+    for bad in ({**w, "target": "elsewhere"}, {k: v for k, v in w.items() if k != "exposure_ceiling_usd"},
+                {**w, "unknown_field": 1}, {**v1, "payload_hash": "sha256:" + "0" * 64}, {}, None):
+        assert gate.signer.open_record(bad) is None

@@ -32,6 +32,12 @@ GENOMES = {
     "forecast_seasonal_quantile": (NATURAL, "(M4 Weekly admission series, origin) pairs inside the training splits, "
                                             "sampled from a finite pool of recorded data, scored on their real "
                                             "continuations"),
+    "forecast_short_cycle_quantile": (NATURAL, "(recorded NYC Uber 2015 and bank call-centre daily series, origin) "
+                                               "pairs, sampled from a finite pool of recorded data, scored on their "
+                                               "real continuations"),
+    "meta_workspace_arbitration": (NATURAL, "(M4 Weekly admission series or recorded Uber/bank daily series, origin) "
+                                            "pairs, sampled from finite pools of recorded data, scored on their real "
+                                            "continuations"),
     # simulated worlds: truth is a hidden state, parameter or outcome of a seeded generator
     "basal_bandit": (SIMULATED, "seeded Bernoulli reward processes; truth is the generator's hidden arm means"),
     "mdl_model_select": (SIMULATED, "seeded noisy polynomial data; truth is the generator's hidden degree and a "
@@ -43,6 +49,12 @@ GENOMES = {
     "forecast_recalibration": (SIMULATED, "seeded distorted judgments; truth is the generator's true "
                                           "probabilities"),
     "basal_bayes_filter": (SIMULATED, "seeded two-level regime signals; truth is the hidden regime tape"),
+    "simulation_causal_twin": (SIMULATED, "seeded quadratic structural causal models; truth is the generator's "
+                                          "interventional mean by a 400,000-row simulation of its true equations"),
+    "collective_immune_tolerance": (SIMULATED, "seeded capability failure streams with injected incidents and benign "
+                                               "changes; truth is the generator's incident schedule"),
+    "micro_hebbian_decay": (SIMULATED, "seeded cue-outcome streams with contingency changes; truth is the "
+                                       "generator's outcome probabilities"),
     "basal_nlms": (SIMULATED, "seeded linear streams (stationary, drifting, switching, heavy-tailed noise, correlated "
                               "features); truth is the generator's realised targets"),
     "basal_token_bucket": (SIMULATED, "seeded arrival processes (Poisson, bursty, diurnal) with sampled request "
@@ -87,6 +99,8 @@ GENOMES = {
     "binpack_cpsat": (MATHEMATICAL, "planted bin-packing instances; optimum known by construction"),
     "blackbox_multistart_lbfgsb": (MATHEMATICAL, "declared shifted test objectives; known minimum"),
     "collective_aco": (MATHEMATICAL, "generated TSP instances; Held-Karp or reference tours"),
+    "probabilistic_program_exact": (MATHEMATICAL, "generated discrete programs with observations; the verifier's "
+                                                  "independent exact elimination"),
     "collective_auction": (MATHEMATICAL, "generated task-agent value matrices; exact optimum by the transportation "
                                          "LP"),
     "community_louvain": (MATHEMATICAL, "planted stochastic block models; quality is the recomputed modularity"),

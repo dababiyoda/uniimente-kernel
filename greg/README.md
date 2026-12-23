@@ -238,9 +238,14 @@ lost the installing.
 
 `greg/wordgate.py` now stands behind those routes. **A mission starts at once only when every word of the request is accounted for:** the
 words the route used, a short list of words that add nothing for that kind of job, or a sentence that only tells what happened, which is named
-beside the mission as not part of it. Anything else is a question that quotes the words GREG would do nothing about. Where the rest cannot
+beside the mission as not part of it. Anything else is a question, which quotes the words GREG would do nothing about, or says that it did not
+understand and names the nearest thing it can do. Where the rest cannot
 turn the request round, the question carries the plain sentence GREG can do; in the console one tap sends it back. The list is of words
 known to be harmless, not of dangerous ones: lists of dangerous words were tried first, and each review by other AI agents got past them.
+Two such lists are still in use, where a miss costs less: to decide whether a question may carry a one-tap sentence, and for the next case.
+
+**"fix NAME: ..." is not held to this account.** What he wants changed can be anything, so his whole sentence goes to the coding worker and is
+shown before he signs. A word list only stops a change he takes back, a question, and a second job beside it ("and deploy it").
 
 It costs time. A request told as a story is now asked about where it used to start, and some must be written again. How often, and what it
 prevents, is measured in [`docs/evidence/mission-closure-rate`](../docs/evidence/mission-closure-rate/). It does not make GREG understand

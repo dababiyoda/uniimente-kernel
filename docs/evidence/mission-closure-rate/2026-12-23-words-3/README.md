@@ -1,7 +1,8 @@
 # Ordinary words, third set: neither rule was met
 
 Scored once on 2026-12-23, by rules written in [`PROTOCOL.md`](../../../../acceptance/closure_trial/PROTOCOL.md) and pushed before the set was
-opened. The hashes of the two halves match the ones declared there. The code is `6016306c`; the machine is a four-core container.
+opened. The hashes of the two halves match the ones declared there. The code is `6016306c`; the machine is a four-core container. ("Authors" and
+"review" on this page mean AI agents started by the same session, not people.)
 
 | 144 requests by two authors who had read nothing | Right at once, of 96 | Asked | No route | Became another mission |
 | --- | --- | --- | --- | --- |

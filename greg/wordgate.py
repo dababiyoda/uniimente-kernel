@@ -23,7 +23,7 @@ from pathlib import Path
 
 # What a route used, marked in place, letter for letter; STRAY marks what looks used and is not (a second "every night", "my 3 repos" of two).
 FILE, DIGEST, LIMIT, PHRASE, REPO, ALL, DAY, NEVER, SUMS, STRAY = MARKS = "\ue001\ue002\ue003\ue004\ue005\ue006\ue007\ue008\ue009\ue00a"
-KINDS = {"template:verify-download": "check_file", "template:word-limit": "word_limit", "template:file-search": "file_search",
+KINDS = {"template:verify-download": "check_file", "template:word-limit": "word_limit", "template:file-search": "file_search", "template:document-phrase": "file_search",
          "template:engineering-brief": "brief", "template:workspace-note": "note"}
 A_LINK = re.compile(r"\b[a-z][a-z+.-]*://\S+|\bwww\.\S+", re.I)
 A_PATH = re.compile(r"(?<![\w:/.~<])~?/[^\s'\"`\u201c\u201d\u2018\u2019\u2014,;?!()]+")                    # a path as a second file might be named
@@ -33,7 +33,6 @@ QUOTED = re.compile(r"[\"\u201c]([^\"\u201c\u201d]{1,400})[\"\u201d]|\u2018((?:[
 A_LIMIT = re.compile(r"\b(under|at most|no more than|fewer than|below)\s+(\d{1,7})\s+words?\b", re.I)
 WORD = re.compile(STRAY + r"+|[^\W_]+(?:[_'-][^\W_]+)*|!=|[<>=\u2260\u2264\u2265@#%$\u20ac\u00a3*^\\|]")
 PIECES = re.compile(r"[.;?!:]+(?=\s|$|[)\"'])|,(?!\d{3}\b)|[()\n]|\s[-\u2013\u2014]+\s|\u2014")
-GITHUB = re.compile(r"(?:https?://)?(?:www\.)?github\.com/", re.I)
 
 POLITE = (r"thank you(?: (?:so|very) much)?|thanks(?: a lot)?|(?:can|could|would|will) you(?: (?:please|just|quickly))?|(?:for|to) (?:me|us)|when(?:ever)? you (?:can|get a (?:chance|minute|moment)|have (?:a )?(?:time|chance|minute|moment))|"
           r"if you (?:can|could|would|have time|don't mind)|no (?:rush|hurry)|right (?:now|away)|good (?:morning|afternoon|evening)|as soon as (?:possible|you can)")
@@ -43,22 +42,24 @@ OUGHT = r"(?:must|should|ought to|has to|have to|needs? to|is supposed to|suppos
 OWNER = r"(?:the|their|his|her|its|our|my) (?:[\w-]+ )?(?:site|website|page|vendor|publisher|author|developer|maker|project)'s"
 SAYS = r"(?:they|it|he|she|(?:the|their|his|her|its) (?:[\w-]+ )?(?:site|website|page|vendor|publisher|author|release notes|readme|email)) (?:say|says|said|list|lists|listed|gives?|gave|publish|publishes|published|post|posts|posted|shows?)(?: (?:it's|it is|it should be|that it's|that))?"
 WHERE = r"(?:from|on|in) (?:the|their|his|her|its) (?:[\w-]+ )?(?:site|website|page|vendor|publisher|release notes|readme|email)"
+RECORD = (r"(?:file|keep|save|leave|write|make) (?:a |the )?(?:verification )?record(?: of (?:it|that))?(?: in (?:the|my) workspace)?(?: if (?:so|it (?:does|is|matches)))?|"
+          r"record (?:it|that|the result)(?: if (?:so|it (?:does|is|matches)))?")
 BRIEFS = r"(?:brief(?:ing)?|report|update|summary|overview|rundown|status)"
 BROKEN = r"(?:checks?|builds?|tests?|ci|prs?|pull requests?|workflows?|pipelines?|jobs?|runs?)"
 UNITS = {k: re.compile(rf"(?<![\w'])(?:{v}|{ASKING}|{POLITE})(?![\w'])", re.I) for k, v in {
-    "check_file": rf"{OUGHT}|{SAYS}|{WHERE}|{OWNER}|which says|sha[- ]?(?:256|2)(?:sum)?|same as|(?:file|keep|save|leave|write) (?:a |the )?record(?: of (?:it|that))?(?: in (?:the|my) workspace)?",
-    "word_limit": rf"{OUGHT}|(?:the )?(?:word count|number of words|length) (?:of|in|for)|in (?:total|all)|(?:short|long) enough|(?:file|keep|save|leave|write) (?:a |the )?record(?: of (?:it|that))?(?: in (?:the|my) workspace)?",
-    "file_search": rf"at all|(?:the|any) (?:words?|phrases?|text|mention)|{OUGHT}|(?:file|keep|save|leave|write) (?:a |the )?record(?: of (?:it|that))?(?: in (?:the|my) workspace)?",
+    "check_file": rf"{OUGHT}|{SAYS}|{WHERE}|{OWNER}|which says|sha[- ]?(?:256|2)(?:sum)?|same as|{RECORD}",
+    "word_limit": rf"{OUGHT}|(?:the )?(?:word count|number of words|length) (?:of|in|for)|in (?:total|all)|(?:short|long) enough|{RECORD}",
+    "file_search": rf"at all|(?:the|any) (?:words?|phrases?|text|mention)|{OUGHT}|{RECORD}",
     "note": r"(?:note )?to (?:self|myself)|write (?:this |it )?down|jot (?:this |it )?down",
     "brief": rf"and nothing else|(?:don't|do not|never) (?:forget|skip|leave out|miss|omit|ignore)(?: about)?(?: to include)?(?: the)? (?=[{REPO}{ALL}])|not (?:only|just) (?:the )?(?=[{REPO}])|besides (?=[{REPO}]+[^.;?!]*\b(?:too|also|as well)\b)|too|as well|can i (?:get|have|see)|could i (?:get|have|see)|let me know(?= (?:what|which)\b)|for (?=(?:(?:any|open|failing|broken|stale|red|the)\s+)*{BROKEN}\b)|"
              rf"(?:i|we)(?: would|'d)? (?:need|want|like)(?: to see| to know)?|(?:should|do|must) i(?: (?:need|have) to)? (?:look at|know(?: about)?|decide|see)|for me to (?:look at|see|decide|review)|that needs? (?:(?:my|a) )?(?:attention|decision|review)|(?:need|needs|waiting|pending|for) reviews?|"
              rf"waiting (?:on|for) (?:me|us|my review|a review|review|my decision)|(?:do|run|make|write|prepare|put together|get)(?: me| us)? (?:an?|the|my|one|our) (?:[\w-]+ )?(?={BRIEFS}\b)|get (?:me|us)|(?:an?|the|my|our|status|quick|short|daily|morning) update|update (?:me|us)|"
              rf"for (?=[{REPO}{ALL}])|(?:for|of) (?:today|this morning|the morning)|this morning|failed (?={BROKEN}\b)|stale work|pull requests?|state of(?: (?:my|the))?(?: (?:code|codebase|repos?))?|open (?={BROKEN}\b|(?:drafts|issues|branches)\b)|"
-             r"what's up with|going on|look (?:at|into|over)|checks? (?:on|over)|need(?:s)? attention|for problems|for issues|last night|overnight|this week|since yesterday|a? ?brief (?:note|report|update) (?:on|about)|in (?:the )?(?:last|past) (?:day|week|night)|that nothing (?:is|has|was)? ?(?=(?:broken|broke|failing|failed|wrong)\b)|if (?=(?:any|a|the|my)\b[^.;?!]*\b(?:break|breaks|broke|broken|fail|fails|failed|failing)\b)|"
+             r"what's up with|going on|look (?:at|into|over)|checks? (?:on|over)|need(?:s)? attention|for problems|for issues|last night|overnight|this week|since yesterday|a? ?brief (?:note|report|update) (?:on|about)|in (?:the )?(?:last|past) (?:day|week|night)|that nothing (?:is|has|was)? ?(?=(?:broken|broke|failing|failed|wrong)\b)|if (?=(?:any|a|the|my)\b[^.;?!]*\b(?:broke|broken|failed|failing)\b)|"
              rf"daily check(?:-?in)?s?|nightly checks?"}.items()}
 FRAME = {k: set(COMMON) | set(v.split()) for k, v in {
     "check_file": "verify check confirm match matches matched matching against with to equal equals same identical hash digest checksum fingerprint sum value file download downloaded copy installer archive image package "
-                  "good right correct intact genuine safe fine valid real original official published given listed stated expected posted one does do has have still here for from in of at as on lists listed says gives shows = sha sha256 sha-256 sha256sum",
+                  "good right correct intact genuine safe fine valid real original official published given listed stated expected posted one does do has have still here for from in of at as on lists listed says gives shows really actually = sha sha256 sha-256 sha256sum",
     "word_limit": "check confirm verify count counts word words long length total fit fits come comes stay stays does do has have contain contains still file document here currently",
     "file_search": "check confirm verify mention mentions mentioned contain contains contained include includes included say says word words phrase phrases text string term anywhere somewhere any in inside of there does do has have both all "
                    "with still file document should must",
@@ -72,14 +73,17 @@ NOUNS = r"(?:[^\W\d_][\w'-]*\s+){1,4}?"
 PAST = (r"(?:\w+ed|was|were|had|got|sent|said|gave|came|went|made|took|wrote|ran|left|put|found|bought|brought|built|began|broke|chose|did|drew|drove|fell|felt|grew|held|kept|knew|led|lost|met|paid|read|sold|saw|spent|spoke|stood|taught|thought|"
         r"threw|won|cut|let|hit|hurt|quit|set|shut)")
 STORY = re.compile(rf"(?:(?:and|but|so|because|since|as)\s+)?(?:(?:i|we|he|she|they)|(?:my|the|our|his|her|their|an?|that|some)\s+[\w'-]+(?:\s+(?!that\b)[\w'-]+){{0,2}}?|[A-Z][\w-]+(?:'s)?)\s+(?:(?:just|already|finally|really|only just|both|all)\s+)?({PAST})\b", re.I)
+ENDED = r"\b(?:stopp|cancel|scrapp|dropp|end|paus|kill|switch|turn|shut|finish|clos|remov|delet|undid|quit)\w*\s+(?:that|it|this|them|those|these|off|down|out|doing|using|reading|wanting)\b"
 NOT_A_STORY = re.compile(r"\b(?:you|your|greg|want\w*|need\w*|ask\w*|meant?|told|said|hop(?:ed?|ing)|prefer\w*|requir\w*|decid\w*|agree\w*|promis\w*|chang\w*|forgot|wish\w*|expect\w*|suppos\w*|insist\w*|should|must|will|would|can|could|may|might|"
-                         r"only|instead|too|also|except|unless|until|if|when|then|not|no|never|without|nothing|nobody|wrong|exclud\w*|includ\w*|skipp\w*|limited|week\w*|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|n't\b|\?|\d", re.I)
+                         r"only|instead|too|also|except|unless|until|if|when|then|not|no|never|without|nothing|nobody|wrong|exclud\w*|includ\w*|skipp\w*|limited|week\w*|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|n't\b|\?|\d|"
+                         rf"{ENDED}", re.I)
 # These decide only whether a reading can be offered, never whether a mission may start: a word missing here shows him a reading he has to correct.
-AGAINST = re.compile(r"\b(?:no|not|never|none|nothing|nobody|neither|nor|without|w/o|stop\w*|cancel\w*|end|pause|quit|unsubscribe|skip\w*|ignor\w*|avoid\w*|hide|hides|omit\w*|lacks?|missing|absent|gone|removed|free|zero|except|excluding|besides|instead|rather|"
+AGAINST = re.compile(r"\b(?:no|not|never|none|nothing|nobody|neither|nor|without|w/o|stop\w*|cancel\w*|end|pause|quit|unsubscribe|skip\w*|ignor\w*|avoid\w*|hide|hides|omit\w*|exclud\w*|drop\w*|remov\w*|exempt\w*|disabl\w*|kill\w*|mut(?:e|es|ed|ing)|silenc\w*|suspend\w*|halt\w*|delet\w*|eras\w*|scrub\w*|scrap\w*|scratch|"
+                     r"undo\w*|undid|revert\w*|retract\w*|clear|strip\w*|tear|(?:turn|switch|shut|take|call|power|tak|clos)\w*\s+(?:\S+\s+){0,3}?(?:off|down)|get rid|forget|disregard|postpone\w*|lacks?|missing|absent|gone|removed|free|zero|except|besides|instead|rather|"
                      r"out|old|older|previous|former|last|differ\w*|different|wrong|already|unless|until|fails?|anything|opposite|doubt|yet)\b|n't\b|!=|\u2260", re.I)
 WRITING = re.compile(r"\b(?:explain\w*|summar\w+|sum|gist|condens\w+|shorten\w*|trim|cut|reply|answer|respond|describe|translate|rewrite|write|draft|points?|tl;?dr|turn|make|get|give|gimme|boil|compress|paraphrase|edit|reduce|bring|outline|compose|"
                      r"version|abstract|retell|tell|proof\w*|rephrase|simplify|pitch|blurb|caption|email|post|tweet)\b", re.I)
-APART = r"(?:except(?: for)?|excluding|without|w/o|not|no(?: need for)?|skip(?:ping)?|ignor(?:e|ing)|leav(?:e|ing) out|instead of|rather than|forget(?: about)?|minus|isn't(?: in)?|bar)"
+APART = r"(?:except(?: for)?|exclud(?:e|es|ed|ing)|drop(?:ping)?|remov(?:e|ing)|omit(?:ting)?|exempt(?:ing)?|cut(?:ting)?|save for|never|without|w/o|not|no(?: need for)?|skip(?:ping)?|ignor(?:e|ing)|leav(?:e|ing) out|instead of|rather than|forget(?: about)?|minus|isn't(?: in)?|bar)"
 APART_FROM_ALL = r"(?:but(?: not)?|besides|other than|apart from|aside from)"
 ANY_ALL = re.compile(r"\b(?:every\s*thing|(?:all|each|every|any|both)(?: of)?(?: (?:my|the|our|these|those))?(?: (?:\d+|two|three|four|five|other|whole|entire|visible))? (?:repos?|repositor(?:y|ies)|codebases?|projects?)\b|"
                      r"(?:my|the|our)(?: (\d+|two|three|four|five))? (?:repos|repositories|codebases|projects)\b|the (?:rest|others?)\b|(?:all|both)(?: of (?:them|it|these|those))?(?=\s*(?:$|[.,;:?!()]| please\b| but\b| except\b)))", re.I)
@@ -95,6 +99,12 @@ def _mark(text: str, start: int, end: int, sign: str) -> str:
 def _shown(text: str, start: int, end: int, most: int = 120) -> str:
     said = " ".join(text[start:end].split()).strip(" ,;:")
     return said if len(said) <= most else said[:most].rstrip() + "..."
+
+
+def _phrases(spec: dict) -> list:
+    """What a text or a PDF mission searches for."""
+    asked = [c["sensor"].get("params", {}) for c in spec["success_checks"]]
+    return [p for a in asked for p in ([a["phrase"]] if "phrase" in a else a.get("phrases", []))]
 
 
 def _names(visible: dict) -> dict:
@@ -129,10 +139,17 @@ def _pieces(text: str) -> list[tuple[int, int]]:
     return [(a, b) for a, b in [*edges, (start, len(text))] if text[a:b].strip()]
 
 
-# Words that belong to the frame, and yet ask for something else where they stand
-ASTRAY = {"brief": r"\bopen (?:an?|one|new|another)\b|\bwhat(?:'s| is| are| does)\s+(?:an?\s+)?(?:engineering\s+)?(?:briefs?|prs?|pull requests?|checks?|ci|builds?)\b(?=\s*(?:mean\b.*)?[?.!]*\s*$)",
-          "check_file": r"^\W*(?:(?:please|and|then|just)\s+)*(?:download|copy|archive|package|image|sum|sign|file)\b",
-          "file_search": r"^\W*(?:(?:please|and|then|just)\s+)*(?:include|mention|contain|say|term|text|phrase)\b", "word_limit": r"^\W*(?:(?:please|and|then|just)\s+)*(?:document|file|total)\b"}
+# Words that belong to the frame, and yet ask for something else where they stand: as an order, or about the brief or the note itself
+TAKEN_DOWN = r"\btake\s+(?:(?:down|off|away|out)\s+(?:the|that|my|those)\s+notes?\b|(?:the|that|my|those)\s+notes?\b[^.;?!]*\b(?:down|off|away|out)\b)"
+_LEAD = r"(?:^\W*(?:(?:please|and|then|just|also|now|can|could|would|will|you)\s+)*|\byou\s+(?:(?:please|just|also)\s+)?)"
+_NEXT = rf"(?:{_LEAD}|\b(?:and|then|to|please)\s+(?:(?:then|also|please|just)\s+)?)"
+ASTRAY = {"brief": r"\bopen (?:an?|one|new|another)\b|\bwhat(?:'s| is| are| does)\s+(?:an?\s+)?(?:engineering\s+)?(?:briefs?|prs?|pull requests?|checks?|ci|builds?)\b(?=\s*(?:mean\b.*)?[?.!]*\s*$)|"
+                   rf"{_NEXT}(?:(?:open|pass|fail|break|block|clear)\s+(?:the|my|our|all|any|every|those|these)\b|decide\b)|\bone of\s+(?={ALL})|\b(?:if|when|whenever)\s+[^.;?!]*\b(?:fails?|breaks?)\b|"
+                   r"^\W*(?:did|was|were|is|are|has|have|does|do|why|when|where)\s+(?:the|my|our|that|last|today's|yesterday's|this morning's)\s+(?:[\w']+\s+){0,2}brief\w*\b",
+          "check_file": rf"{_NEXT}(?:(?:download|copy|archive|package|image|sum|sign)\b|file\b(?!\s+(?:a |the )?(?:verification )?record)|(?:correct|match)\s+(?={FILE}|it\b|the\b|my\b))",
+          "file_search": rf"{_LEAD}(?:include|mention|contain|say|term|text|phrase)\b|\b(?:and|then|to)\s+(?:text|phrase)\b",
+          "word_limit": rf"{_NEXT}(?:(?:document|total)\b|file\b(?!\s+(?:a |the )?(?:verification )?record)|fit\s+(?={FILE}|it\b|the\b|my\b))",
+          "note": rf"{TAKEN_DOWN}|\b(?:which|what)\s+notes?\b|\btext\s+(?:me|it|this|that|us)\b"}
 FOR_NOW = r"\b(?:this (?:week|month|morning)|today|tonight|(?:right )?now)\b"                                                  # beside "every morning"
 
 
@@ -157,14 +174,17 @@ def _marked(text: str, kind: str, spec: dict, visible: dict) -> tuple[str, dict]
         return text, known
     if kind == "note":
         m = QUOTED.search(text)
-        return (_mark(text, m.start(), m.end(), PHRASE) if m else text), known
+        text = _mark(text, m.start(), m.end(), PHRASE) if m else text
+        for m in list(re.finditer(ASTRAY[kind], text, re.I)):
+            text = _mark(text, m.start(), m.end(), STRAY)
+        return text, known
     check = spec["success_checks"][0]
     params, value = check["sensor"].get("params", {}), check["predicate"].get("value")
     name, first = Path(params.get("path", "")).name, None
     if kind == "file_search":
         from greg.planner import NEGATED_VERB
         for m in list(QUOTED.finditer(text)):
-            if next(g for g in m.groups() if g is not None) in params.get("phrases", []):
+            if next(g for g in m.groups() if g is not None) in _phrases(spec):
                 text = _mark(text, m.start(), m.end(), PHRASE)
         between = r"(?:,\s*(?:and\s+)?|\s+and\s+|\s*&\s*" + (r"|,?\s*n?or\s+" if value is False else "") + r")\s*"
         for m in list(re.finditer(rf"{PHRASE}+(?:{between}{PHRASE}+)+", text, re.I)):
@@ -284,6 +304,29 @@ def _bearing(text: str, marked: str, left: list, kind: str) -> str:
     return " ".join(text[a + x:a + y] for a, b, spots in left if re.search(about, marked[a:b], re.I) or re.match(order, marked[a:b].replace("\u2019", "'"), re.I) for x, y in spots)
 
 
+# "Cancel that." after the request, and a first word nobody knows that orders something done to the thing itself ("zap the daily brief"):
+# what GREG would offer to start may be what he wants ended. The verbs that only fetch are known.
+CALLED_OFF = re.compile(r"\b(?:cancel|stop|scrap|forget|scratch|undo|drop|kill|ignore|disregard|skip|end)\s+(?:that|it|this|them|all of (?:that|it|this)|the (?:whole thing|request|mission))\b|\bnever ?mind(?:\s+(?:that|it|this|the)\b|[\s.!]*$)|\bon second thoughts?\b|"
+                        rf"\bactually,?\s+(?:no|don't|not)\b|{ENDED}|{TAKEN_DOWN}", re.I)
+FETCH = ("grab fetch pull gimme whip throw shoot hit gather compile produce create generate draft deliver hand provide spin cook scan eyeball inspect examine peek test measure compare validate ensure guarantee prove determine "
+         "prepare write make let tell ask remind explain resume restart enable schedule watch monitor have has had is are was were did does can wants needs besides neither assess thats its heres theres that this it here there he she they we i run do bring put need want like love lets let's start begin use try review read study go keep file jot pen log record type set scribble stick pop enter capture").split()
+AN_ORDER = re.compile(rf"\W*(?:(?:please|pls|hey|hi|greg|ok|okay|just|now|then|and|so|also|can|could|would|will|you|kindly|quickly)\W+)*(?P<verb>[a-z]+)\s+(?:(?:off|down|up|out|away)\s+)?(?:(?:the|my|our|that|this|these|those|every|each|all|any|an?|it|them)\b|[{MARKS}])", re.I)
+
+
+def _against_it(text: str, marked: str, kind: str, left: list) -> bool:
+    """Whether what is left over may end, undo or call off the thing the reading would start."""
+    about = rf"[{MARKS}]" + (rf"|\b(?:{BRIEFS}|check|{BROKEN})\b" if kind == "brief" else r"|\bnotes?\b" if kind == "note" else "")
+    for a, b, spots in left:
+        piece = marked[a:b].replace("\u2019", "'")
+        if CALLED_OFF.search(text[a:b].replace("\u2019", "'")):
+            return True
+        order = AN_ORDER.match(piece)
+        if order and re.search(about, piece, re.I) and order["verb"].lower() not in (*FETCH, *CLOSED, "then", "also") and not order["verb"].lower().endswith(("ing", "ly")) and any(x == order.start("verb") for x, _ in spots) and not (
+                piece[order.end() - 1] == REPO and re.fullmatch(APART, order["verb"], re.I)):          # "exclude billing": the offer leaves it out
+            return True
+    return False
+
+
 def _listed(text: str, marked: str, left: list, most: int = 6) -> str:
     """The words nobody accounts for, each with what follows it, in his own spelling."""
     shown = []
@@ -318,6 +361,7 @@ def second_look(text: str, proposal: dict, visible: dict | None = None) -> dict:
             else:
                 left.append((a, b, spots))
         doubt, reading = _judged(his, marked, known, kind, spec, visible or {}, plain, left)
+        reading = "" if reading and _against_it(his, marked, kind, left) else reading
     except (ValueError, KeyError, TypeError, IndexError, StopIteration, RecursionError) as exc:      # what it cannot check, it does not start
         doubt, reading = f"it could not check what this would leave out of your words ({type(exc).__name__})", ""
     if not doubt:
@@ -362,7 +406,7 @@ def _judged(text: str, marked: str, known: dict, kind: str, spec: dict, visible:
         if not whole and (WRITING.search(around) or AGAINST.search(around)):
             return f"it can only count the words of the file as it is, and would do nothing about {rest}. To have them counted, send: {reading}", ""
     else:
-        phrases = ", ".join(dict.fromkeys(f'"{p}"' for c in spec["success_checks"] for p in c["sensor"].get("params", {}).get("phrases", [])))
+        phrases = ", ".join(dict.fromkeys(f'"{p}"' for p in _phrases(spec)))
         reading = f"Confirm {path} {'mentions' if value else 'never mentions'} {phrases}."
         if re.search(rf"{PHRASE}\s*,?\s*(?:and/)?or\s+(?:even\s+|maybe\s+)?{PHRASE}", marked, re.I):
             return f"it can say whether every phrase is there, or none is, not whether one or the other is; ask for one at a time, for example send: Confirm {path} mentions {phrases.split(', ')[0]}.", ""
@@ -384,11 +428,14 @@ LEAVE_IT = re.compile(r"\s*(?:(?:and|but|so|or|oh|actually|ok|okay|hm+|well|wait
 DONE = re.compile(r"\b(?:already (?:fix\w*|done|did|work\w*|handl\w*)|is (?:already )?(?:fixing|handling)|(?:i|we|he|she|they|[A-Z]\w+) (?:have |has |just )?(?:fixed|solved|repaired|finished|handled))\b")
 # What a coding worker, which changes a copy of one repository, does not do: other people, other places, other times, money
 _DAY = r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|noon|midnight|lunch|christmas)"
-BESIDES = re.compile(r"(?:[.;!,]\s*|\s(?:and|then|but)\s+)(?:(?:and|then|but|also|please|so|just)\s+)*("
-                     r"(?:(?:tell|let|e-?mail|message|notify|call|phone|text|ask|show|send|remind)\s+(?:me|us|him|her|them|my|(?-i:[A-Z])\w+|(?:the|a|every)\s+(?:clients?|team|boss|customers?|plumber))\b|(?:deploy|merge|ship|publish|release|push)\b(?!\s+(?:conflict|button|notification)s?)"
-                     r"|(?:order|buy|pay)\s+(?:\d|some|more|the|a|for)\b|brief\s+(?:me|us)\b|spend\s+(?:no|at|up|less)\b|take\s+(?:no|at)\b|cancel\b|wait\s+(?:for|until|till)\b|do the same\b|only\s+(?:if|when|after|once)\b)[^.;!]*"
-                     rf"|(?:by|before|on|until|after)\s+{_DAY}\b[^.;!]*)|\s+((?:tomorrow|tonight|by {_DAY})\b[^.;!]*)", re.I)
-A_QUESTION = re.compile(r"\s*(?:how|what|why|when|where|who|which|is|are|does|did|can|could|should|would)\b", re.I)
+_ALSO = r"(?:(?:and|then|but|also|please|so|just|while (?:you're|you are) at it,?)\s+)*"
+BESIDES = re.compile(rf"(?:[.;!,]\s*|\s(?:and|then|but)\s+){_ALSO}("
+                     r"(?:(?:tell|let|e-?mail|message|notify|call|phone|text|ask|show|send|remind)\s+(?:me|us|him|her|them|my|(?-i:[A-Z])\w+|(?:the|a|every)\s+(?:clients?|team|boss|customers?|plumber))\b|(?:deploy|merge|ship|publish|release|push)(?:\s+(?:it|them|this|that|everything|the (?:change|fix|result|branch|pr)s?)\b|(?=\s*(?:$|[.;!,])))"
+                     r"|(?:order|buy|pay)\s+(?:\d|some|more|the|a|for)\b|brief\s+(?:me|us)\b|spend\s+(?:no|at|up|less)\b|take\s+(?:no|at)\b|do the same\b|only\s+(?:if|when|after|once)\b)[^.;!]*"
+                     rf"|(?:by|before|on|until|after)\s+{_DAY}\b[^.;!]*)|[.;!,]\s*{_ALSO}((?:cancel|wait|hold)\b[^.;!]*)|(?<!\bdue)(?<!\bfor)(?<!\bis)(?<!\bare)\s+((?:tomorrow|tonight|by {_DAY})(?=\s*(?:$|[.;!,]))[^.;!]*)", re.I)
+# "why is the login page slow", "does it retry": asked; "when a file is missing it crashes", "should not crash": told
+A_QUESTION = re.compile(r"\s*(?:(?:how|what|why|where|who|which|when)\s+(?:(?:[\w'-]+\s+){0,3}?(?:is|are|does|do|did|can|could|should|would|will|was|were)\s+(?:it|this|that|there|the|we|i|you|they|my|our|an?|any)\b|(?:is|are|does|do|did|can|could|should|would|will|was|were|happens|to)\b)|"
+                        r"how (?:come|many|much|long|often)\b|(?:is|are|does|did|can|could|should|would)\s+(?:it|this|that|there|the|we|i|you|they|my|our|an?|any)\b)", re.I)
 
 
 def code_question(text: str, name: str, objective: str, named_as_code: bool, others) -> dict | None:
@@ -407,7 +454,7 @@ def code_question(text: str, name: str, objective: str, named_as_code: bool, oth
     if DONE.search(plainly):
         return ask(f"That reads as something already done, and this would send a coding worker to change {name}. Say the change you still want.")
     if beside := [next(g for g in m.groups() if g) for m in BESIDES.finditer(plainly)]:
-        rest = " ".join(BESIDES.sub(" ", objective).split()).strip(" ,;")
+        rest = re.sub(r"\s+(?=[.,;!])", "", " ".join(BESIDES.sub(" ", objective).split())).strip(" ,;")
         return ask(f"A coding worker changes a copy of {name}, now, and does nothing else. It would do nothing about " + ", ".join(f'"{" ".join(b.split())}"' for b in beside[:4]) + ".",
                    f"Change {name} code: {rest}" if len(rest) > 5 and not BESIDES.search(rest) else "")
     if not named_as_code and re.fullmatch(r"[a-z]+", name) and name not in ("greg", "uniimente", "kernel") and not CODE_WORDS.search(objective):

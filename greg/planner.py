@@ -183,6 +183,14 @@ def _two_files(text: str, ctx: PlannerContext, origin: str) -> dict | None:
         "folder. Which one should it check? Ask again with only that file."]}
 
 
+def _is_file(path: Path) -> bool:
+    """Whether a file is there. A name too long to exist is not one."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _readable_file(text: str, ctx: PlannerContext, origin: str):
     """The one file a request names, if GREG may read it here; otherwise the question to ask."""
     path = FILE_PATH.search(text)
@@ -191,15 +199,15 @@ def _readable_file(text: str, ctx: PlannerContext, origin: str):
                       "questions": ["Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"]}
     file = Path(path.group(1).rstrip(".,;")).expanduser().resolve()
     written = path.group(1)
-    while not file.is_file() and written[-1:] and written[-1] in ".,;:?!)]}>*_`":          # "can I open ~/a.txt?", "SHA256 (~/a.txt) = ..."
+    while not _is_file(file) and written[-1:] and written[-1] in ".,;:?!)]}>*_`":          # "can I open ~/a.txt?", "SHA256 (~/a.txt) = ..."
         written = written[:-1]
-        file = Path(written).expanduser().resolve() if Path(written).expanduser().is_file() else file
+        file = Path(written).expanduser().resolve() if _is_file(Path(written).expanduser()) else file
     roots = [Path(r).expanduser().resolve() for r in ctx.read_roots]
     if not any(file == r or r in file.parents for r in roots):
         return None, {"status": "NEEDS_INPUT", "origin": origin,
                       "questions": [f"GREG may only read under {', '.join(map(str, roots))}. Copy the file there, "
                                     "or re-create the body with another --read-root."]}
-    if not file.is_file():
+    if not _is_file(file):
         return None, {"status": "NEEDS_INPUT", "origin": origin, "questions": [f"{file} does not exist on this body."]}
     return file, None
 
@@ -1098,13 +1106,16 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     if transport is None:
         loose = bool(LOOSE_BRIEF.search(NOT_A_BRIEF.sub(" ", PHRASE.sub(" ", text)))) and not FILE_PATH.search(text)
         repos = ctx.repos() if loose else {}
-        named = [n for n, r in repos.items() if _names(text, n, r.get("github"))] or list(repos)
+        said = [n for n, r in repos.items() if _names(text, n, r.get("github"))]
+        named = said or list(repos)
         reading = f"{'Every morning give' if DAILY.search(text) else 'Give'} me an engineering brief on {' and '.join(named)}." if loose and repos else ""
-        unsure = [f"GREG did not understand that. It can give you an engineering brief on {' and '.join(named)}. If that is what you want, send: {reading}"] if reading else [
+        unsure = [f"GREG did not understand that. The nearest it can do is an engineering brief on {' and '.join(named)}: open pull requests, failing checks and stale work. "
+                  f"Nothing else you wrote would be done. If that is what you want, send: {reading}"] if reading else [
             "GREG did not understand that. If it is about code: no Git repositories are visible under GREG's read roots. Which folders should GREG read? "
             "(re-create the body with --read-root, or name them)"] if loose else []
         return {"status": "NEEDS_INPUT" if unsure else "NO_ROUTE", "origin": "planner",
-                **({"questions": unsure} if unsure else {}), **({"reading": reading} if reading else {}),
+                **({"questions": unsure} if unsure else {}), **({"reading": reading} if reading and said else {}),          # one tap away only when he named a repository
+
                 "why": "no template matches and no model route is configured",
                 "known_templates": sorted(templates.TEMPLATES),
                 "enable_model_route": "select a locally installed open model: greg model set --route ollama "

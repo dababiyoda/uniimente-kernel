@@ -134,6 +134,7 @@ development pools of requests by outside authors and measured on two pools nobod
 and from 43 to 23 of 56. On the unread pools they went from 47 to 45 and from 40 to 38. The rules had learned the text, not the
 language. An outside review then showed that several of them let wrong rewritings through, so they were taken out again. What does
 carry over is that wrong rewritings stay refused (0 to 2 of 56 in every pool, read or not).
+(The pool was renamed `tests/unit/wordgate_pool.json` when `restate.py` was withdrawn.)
 (Correction, 2026-12-23: "of 56" leaves out the repository requests of each pool, which GREG cannot read without his folders; so do the
 practice figures below. The repaired rules were never committed, so the four pairs of numbers in this paragraph cannot be reproduced from
 this repository. The model's replies behind the practice figures were not kept here either. Read all of them as notes, not evidence.)
@@ -264,3 +265,7 @@ The gate has no part in how many requests are understood. Without a model most s
 
 **It was scored once and the rule was met**: 0 of 144 became another mission, against 12 on the line, and 14 of 16 were kept, none of them at once
 ([`2026-12-23-words-4`](../../docs/evidence/mission-closure-rate/2026-12-23-words-4/README.md)).
+
+(Added after the score.) **The gate was changed after set 4 was scored**, because two further reviews found faults the set had not shown; the result page
+lists them. The rule is met for `cdce7c30` only. All four sets have now been read, so nothing here says how the changed gate does on unread
+requests; that needs a fifth set and a rule written before it is opened.

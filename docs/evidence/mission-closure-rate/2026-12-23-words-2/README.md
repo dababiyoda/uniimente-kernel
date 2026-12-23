@@ -1,7 +1,8 @@
 # Ordinary words, second set: the rule was not met
 
 Scored once on 2026-12-23. The rule was written in [`PROTOCOL.md`](../../../../acceptance/closure_trial/PROTOCOL.md) and pushed
-with the code (`7a85301d`) before the set was opened. The set's hash matches the one declared there.
+with the code (`7a85301d`) before the set was opened. The set's hash matches the one declared there. ("Author" and "reviewers" on this page are
+AI agents started by the same session, not people.)
 
 | 72 requests, one author who had read nothing | Understood, of 48 | Asked or no route | Misread |
 | --- | --- | --- | --- |

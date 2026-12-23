@@ -678,6 +678,75 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
     }
 
 
+def business_iteration(*, target: int, prior: str | None = None, change: str | None = None, **case) -> dict:
+    """One iteration of the business whole loop (directive section 58), as a business case with its missing stages.
+
+    research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
+    business/customer result -> preserved causal episode. ``case`` is exactly what ``business_case`` takes, and the
+    case runs as it does (people do every outward act; payment is reconciled to the cent). Added: a person saves the
+    research before GREG drafts anything; the drafted offer is checked against the signed price and terms before
+    anyone sends it; once payment and the buyer's confirmation are both observed, a person saves one outcome record
+    per qualifying result under ``analytics/`` and the case needs at least ``target`` of them (signed now, before any
+    is counted); only then does GREG write its interpretation. A next iteration names its ``prior`` case and the
+    ``change`` it makes and signs a strictly higher ``target``; ``greg.path.business_whole_loop`` checks the order.
+    Improvement here means a strictly higher pre-committed bar was met; it is not a causally identified effect.
+    """
+    if isinstance(target, bool) or not isinstance(target, int) or target < 1:
+        raise ValueError("an iteration signs a target: a whole number of outcome records, at least 1")
+    if prior is not None and not (re.fullmatch(r"m:case-[a-z0-9-]{3,40}", prior) and str(change or "").strip()):
+        raise ValueError("a next iteration names its prior case (m:case-...) and the change it makes")
+    if prior is None and change:
+        raise ValueError("a change is stated against a prior case")
+    spec = business_case(**case)
+    inputs = spec["provenance"]["inputs"]
+    ref, amount, currency = inputs["reference"], inputs["price"], inputs["currency"]
+    folder = Path(spec["success_checks"][0]["sensor"]["params"]["path"]).parent
+    strategies = {s["action_id"]: s for s in spec["strategies"]}
+    draft = strategies["draft-offer"]
+    draft["params"]["content"] += "Grounded in: research.md\n" + (
+        f"Changed from {prior}: {' '.join(change.split())}\n" if prior else "")
+    draft["requires"] = ["researched"]
+    draft["advances"] = ["offer_drafted", "offer_qa"]
+    strategies["send-offer"]["requires"] = ["offer_drafted", "offer_qa"]
+
+    def read(check_id, name, description, value):
+        return {"check_id": check_id, "description": description,
+                "sensor": {"capability": "fs.read", "params": {"path": str(folder / name)}, "target": f"fs:{name}"},
+                "predicate": {"op": "contains", "field": "text", "value": value}}
+    spec["success_checks"] = [
+        read("researched", "research.md", f"the research the offer is grounded in, carrying {ref}", ref),
+        read("offer_qa", "offer.md", "the drafted offer states the signed price and terms and its grounding",
+             f"Price: {amount} {currency}\nAccepted when: {inputs['acceptance']}"),
+        *spec["success_checks"],
+        {"check_id": "measured", "description": f"at least {target} outcome records saved under analytics/",
+         "sensor": {"capability": "fs.list", "params": {"path": str(folder / "analytics")}, "target": "fs:analytics"},
+         "predicate": {"op": "count_gte", "field": "entries", "value": target}},
+        read("interpreted", "interpretation.md", "GREG's interpretation, written only after the measurement", ref),
+    ]
+    interpretation = (f"{ref} interpretation: at least {target} outcome records were measured against the target "
+                      "signed before any was counted" + (f", after the change from {prior}" if prior else "")
+                      + ". A next iteration names this case as its prior, states its change and signs a higher target.\n")
+    spec["strategies"] = [
+        {"action_id": "research", "function": "human.research", "target": "person:human.research",
+         "advances": ["researched"],
+         "rationale": f"find who has the problem {inputs['offer']} solves and what they use now; save it with its "
+                      f"sources and {ref} as research.md"},
+        *spec["strategies"],
+        {"action_id": "record-outcomes", "function": "human.record_outcomes", "target": "person:human.record_outcomes",
+         "requires": ["paid", "outcome_confirmed"], "advances": ["measured"],
+         "rationale": f"save one file per qualifying result of {ref} under analytics/; {target} are needed"},
+        {"action_id": "interpret", "capability": "fs.write", "target": "workspace:interpretation.md",
+         "params": {"relative_path": "interpretation.md", "content": interpretation},
+         "requires": ["measured"], "advances": ["interpreted"],
+         "rationale": "interpret only what was measured, after it was measured"},
+    ]
+    spec["light_cone"]["capabilities"] = [*spec["light_cone"]["capabilities"], "fs.list"]
+    spec["provenance"]["origin"] = "template:business-iteration"
+    inputs.update({"whole_loop": True, "target": target,
+                   **({"prior": prior, "change": " ".join(change.split())} if prior else {})})
+    return spec
+
+
 def business_loop_amount(price) -> str:
     """A signed price as a plain decimal string with at most two places, never a float."""
     from decimal import Decimal, InvalidOperation
@@ -1899,3 +1968,36 @@ def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict,
 
 
 TEMPLATES["one-machine"] = one_machine
+
+
+def dispute_verification(*, claim, receipt: str, mission_id: str, objective: str, sense: str, threshold: float,
+                         answer_version: str, observer: dict, horizon_days: float = 2) -> dict:
+    """A bounded, read-only verification task for a disputed construction outcome (directive on #210, section 2).
+
+    Settlement prepares it only when a capability the founder attached declares a read-only observation of the
+    disputed quantity (``world.observe.<objective>``). The one check reads that capability's observation for this
+    answer; nothing is written, contacted or paid beyond the capability's own declared ceiling, and the reading
+    decides nothing by itself: the founder signs a REALIZATION naming its receipt, then the resolution.
+    """
+    claim_digest = hashlib.sha256(json.dumps([claim, receipt], sort_keys=True, default=str).encode()).hexdigest()[:12]
+    target = f"{observer['target_prefix']}{objective}"
+    side = "at or above" if sense == "max" else "at or below"
+    sensor = {"capability": observer["capability_id"], "target": target,
+              "params": {"receipt": receipt, "objective": objective, "answer_version": answer_version,
+                         "claim": claim_digest}}
+    return {
+        "mission_id": f"m:verify-dispute-{claim_digest}",
+        "founder_expression": (f"Observe the realized {objective} for the disputed answer of {mission_id} "
+                               f"(receipt {receipt}) through {observer['capability_id']}."),
+        "intended_effect": (f"an observation of the realized {objective} from outside the disputed reports: "
+                            f"{side} {threshold:g} the answer kept its promise, otherwise it did not"),
+        "priority": 50, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": "observed", "description": f"{observer['capability_id']} returned a "
+                            f"realized {objective} for this answer", "sensor": sensor,
+                            "predicate": {"op": "exists", "field": "realized"}}],
+        "strategies": [],
+        "light_cone": {"capabilities": [observer["capability_id"]], "targets": [target],
+                       "max_consequence_class": "read_only", "budget_usd": float(observer["budget_ceiling_usd"]),
+                       "horizon": _horizon(horizon_days),
+                       **({"data_classes": observer["data_classes"]} if observer.get("data_classes") else {})},
+    }

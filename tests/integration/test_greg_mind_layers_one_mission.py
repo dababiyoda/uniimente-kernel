@@ -10,12 +10,9 @@ One signed mission on a real Body with a per-test founder key:
 * specialist: the shift plan is a programme whose capacity is the sensing stage's answer, handed over by a signed
   ``$from_action`` binding, never retyped.
 
-Before the fix (``192de5cb``) a sensing stage that abstained because its tracker was built but not attached asked
-nothing about the tracker: the mission fell through to a generic NO_STRATEGY question ("add or revise strategies"): the mission read
-``abstention_state`` only at the top of a receipt, and a chain's sits on its stage. Now the abstained stage's declared
-operation is traced to the registered families that serve it but are not attached, and the mission makes the same
-single attach ask a plain cognition receipt makes. Once the founder has attached what an ask named, that step runs
-again (it used to stay "executed but still failing" for good) and the mission resumes.
+A sensing chain whose families are built but not attached asks once for all of them and waits (the line's
+``chain_deficit``); a plain step that ran without its family asks the same way. Once the founder has attached what an
+ask named, that step runs again: it used to stay "executed but still failing" for good.
 """
 from __future__ import annotations
 
@@ -61,11 +58,15 @@ SENSED = {"check_id": "sensed", "description": "the sensing step's own retained 
           "sensor": {"capability": "pipeline.inspect", "target": "pipeline:sense",
                      "params": {"action_id": "sense", "field": "answer.agents", "type": "integer"}},
           "predicate": {"op": "equals", "field": "available", "value": True}}
-SPEC = mission("m:layers", checks=[SENSED, _check("open", QUORUM, "open", field="output.choice"),
+OPENED = {"check_id": "open", "description": "the collective step's own retained vote says open",
+          "sensor": {"capability": "pipeline.inspect", "target": "pipeline:agree",
+                     "params": {"action_id": "agree", "field": "output.choice", "type": "string"}},
+          "predicate": {"op": "equals", "field": "value", "value": "open"}}
+SPEC = mission("m:layers", checks=[SENSED, OPENED,
                                    _check("planned", PLAN, "ANSWERED")],
                strategies=[_strategy("sense", TRACK, "sensed"), _strategy("agree", QUORUM, "open"),
                            _strategy("plan", PLAN, "planned")],
-               capabilities=["cognition.solve", "pipeline.inspect"], targets=("cognition:*", "pipeline:sense"),
+               capabilities=["cognition.solve", "pipeline.inspect"], targets=("cognition:*", "pipeline:*"),
                ceiling="internal_write")
 
 
@@ -93,15 +94,18 @@ def test_a_sensing_stage_missing_its_tracker_asks_the_founder_to_attach_it_not_f
         _ticks(body, clock, 4)
         asks = _asks(body, "CAPABILITY_ATTACH")
         named = {c for a in asks for c in a["authority_requested"].get("capabilities", [])}
-        assert "cognition.basal_kalman" in named, ("the sensing stage names the unattached tracker", asks,
+        assert {"cognition.basal_kalman", "cognition.queue_erlang"} <= named, ("one ask names both sensing stages' unattached families", asks,
                                                     [a["why_now"] for a in _asks(body, "NO_STRATEGY")])
         ask = next(a for a in asks if "cognition.basal_kalman" in a["authority_requested"]["capabilities"])
-        assert ask["action_id"] == "sense" and "greg attach cognition.basal_kalman" in ask["recommendation"]
+        assert ask["action_id"] == "sense" and "cognition.basal_kalman" in ask["recommendation"]
         assert not [r for r in body.registry.state.items() if r == ("cognition.basal_kalman", "ATTACHED")], \
             "asking grants nothing"
 
 
-def test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_for(tmp_path):
+@pytest.mark.parametrize("wait", [2, 8], ids=["attached-at-once", "attached-after-the-sensor-question"])
+def test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_for(tmp_path, wait):
+    """``wait``: turns before each attach. Left long enough, the vote's old empty answer reads as a sensor that cannot
+    be read and that is asked; the attach must answer it, or the vote never runs again."""
     home, key, body_id, _ = make_body(tmp_path)
     clock = Clock()
     with Body(home, clock=clock) as body:
@@ -117,14 +121,18 @@ def test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_f
             for cid in wanted:
                 _attach(home, key, body_id, cid, n)
                 attached.append(cid)
-            _ticks(body, clock, 8)
+            _ticks(body, clock, wait)
+        _ticks(body, clock, 6)
         m = body.engine.book.missions["m:layers"]
+        assert bool(_asks(body, "SENSOR_FAILURE")) == (wait == 8)
         assert m.status == "ACHIEVED", (m.status, attached, m.blocker)
-        # cheap sensing (tracker, then the Erlang stage it feeds) and the collective, each asked for when needed
-        assert attached == ["cognition.basal_kalman", "cognition.collective", "cognition.queue_erlang"], attached
+        # one ask for both sensing stages (tracker, and the Erlang stage it feeds), then one for the collective
+        assert attached == ["cognition.basal_kalman", "cognition.queue_erlang", "cognition.collective"], attached
         retried = [e.payload["action_id"] for e in body.journal.replay("mission.retry_attached")
                    if e.payload["mission_id"] == "m:layers"]
-        assert sorted(retried) == ["agree", "sense", "sense"], retried
+        assert retried == ["agree"], retried    # the chain waited on its methods, so only the plain step failed
+        # a missing method never became "revise your strategies"
+        assert _asks(body, "NO_STRATEGY") == [], [a["why_now"] for a in _asks(body, "NO_STRATEGY")]
         latest = {}
         for e in body.journal.replay("mission.action"):
             p = e.payload

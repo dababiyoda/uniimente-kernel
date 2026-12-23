@@ -125,6 +125,9 @@ The rules carry the ones above over to the 77 sections and their asks:
   every ask is met and every listed line is answered (an ask's excerpt quotes it whole, or the ask names it in
   `lines`) or set aside in `not_asks` with a reason; OPEN when no ask is met, PARTIAL otherwise. Its recorded status
   must equal the computed one.
+- `directive-line-audit.json` reads the listed lines no ask answered at its base, one by one: answered by which ask,
+  established by which test, partly built, not built, or not an obligation. It is a reading, not evidence: no command
+  here uses it and it closes nothing. `tests/unit/test_directive_line_audit.py` keeps it complete and its citations real.
 - "The prompt is completely built" holds only when no ask is BUILDABLE_NOT_BUILT, an UNGUARDED PRINCIPLE, a PRINCIPLE
   whose guard fell short in the run, or open with no blocker named, every listed line of every section is accounted
   for, and all 77 sections are present. "Every section DONE" also needs every founder and external record.

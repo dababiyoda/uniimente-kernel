@@ -1,0 +1,282 @@
+{
+ "decision_id": "DIRECTIVE-LINE-AUDIT-20261223",
+ "title": "Read the 655 directive lines no ask answers, without closing any",
+ "problem": "At line 4227a8ac 655 listed lines of the 77-section directive have no ask, so 'completely built' is NO partly because nobody has read them, and unbuilt work can hide there. The completion contract's own record names mapping them as a follow-up; no session held it.",
+ "founder_intent_refs": [
+  "Founder, 2026-12-23: \"Build the remaining coverage gaps, all of them\"",
+  "OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28",
+  "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN"
+ ],
+ "baseline": "python -m acceptance directive prints the count, 655, and nothing says what the lines are: a missing build, or a line an ask already covers.",
+ "alternatives": [
+  {
+   "name": "Proposed: a separate record that closes nothing",
+   "description": "One reading per line with its citations, read by two readers, kept complete by a test. The map, the pin and the verdict are untouched.",
+   "advantages": [
+    "The unbuilt work becomes a named list",
+    "No count moves without evidence",
+    "No conflict with the many open PRs that edit the map"
+   ],
+   "disadvantages": [
+    "A second file beside the map that will age",
+    "Readings are judgments by models"
+   ],
+   "revival_evidence": "Retained as the proposal."
+  },
+  {
+   "name": "Simplest viable: name the lines on existing asks in the map",
+   "description": "Add the 407 covered lines to their asks' `lines`.",
+   "advantages": [
+    "The count falls at once"
+   ],
+   "disadvantages": [
+    "The ratchet allows 20 lines in one change; more is the founder's decision at merge",
+    "A loose reading would remove a line from the residual"
+   ],
+   "revival_evidence": "Alfonso accepting the 407 readings, or a sample of them, at merge."
+  },
+  {
+   "name": "Strongest competitor: write a new open ask for every line",
+   "description": "655 asks in the map and the pin.",
+   "advantages": [
+    "Every line tracked in one place"
+   ],
+   "disadvantages": [
+    "Duplicates 407 obligations an ask already holds",
+    "Asks can never be deleted, only retired"
+   ],
+   "revival_evidence": "Evidence that the named asks do not cover their lines."
+  },
+  {
+   "name": "Reversible experiment: audit one section first",
+   "description": "Section 65 only.",
+   "advantages": [
+    "Small to review"
+   ],
+   "disadvantages": [
+    "The other 54 sections stay unread, and the founder asked for all"
+   ],
+   "revival_evidence": "The readings proving unreliable in review."
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "655 stays an undifferentiated number and 64 unbuilt obligations stay unlisted.",
+  "advantages": [
+   "No review load"
+  ],
+  "disadvantages": [
+   "Work is claimed only where an ask exists, so these lines are never built"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Every line the founder wrote is now read and none is dropped; saying a line is not an obligation stays his to accept.",
+   "material_concerns": [
+    "58 lines read as no obligation could shrink the directive if treated as settled"
+   ],
+   "evidence_refs": [
+    "acceptance/directive-line-audit.json"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Keep the reading outside the verdict; a test asserts that no acceptance module opens the file.",
+   "material_concerns": [
+    "A second place where line status is written"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_directive_line_audit.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "The second reader changed 9 readings, 8 of them to a weaker claim or a smaller one, and the author's sample still found 3 of 22 loose.",
+   "material_concerns": [
+    "Both readers and the sampler are models with shared blind spots"
+   ],
+   "evidence_refs": [
+    "acceptance/directive-line-audit.json"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "The test takes seconds and fails when a cited test or ask is renamed, which is when the reading should be looked at again.",
+   "material_concerns": [
+    "Any session that renames a cited test must edit this file"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_directive_line_audit.py"
+   ],
+   "recommendation": "RETAIN"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "No test was run for the readings and the file says so; ESTABLISHED means a test was read, not that it passed.",
+   "material_concerns": [
+    "A reader may quote ESTABLISHED as if it were verified"
+   ],
+   "evidence_refs": [
+    "acceptance/directive-line-audit.json"
+   ],
+   "recommendation": "RETAIN"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Every unanswered line is read once and quoted exactly",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_directive_line_audit.py",
+   "finding": "13 passed; 655 lines in 55 sections"
+  },
+  {
+   "claim": "False and empty readings are reported",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_directive_line_audit.py::test_a_false_or_empty_reading_is_reported",
+   "finding": "10 planted defects, each reported"
+  },
+  {
+   "claim": "Fail-before",
+   "tier": "unit_test",
+   "reference": "tests/unit/test_directive_line_audit.py",
+   "finding": "Without the audit file the module cannot load it and every test errors"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The readings are not uniformly reliable",
+   "tier": "other",
+   "reference": "acceptance/directive-line-audit.json",
+   "finding": "3 of 22 sampled ANSWERED_BY_ASK readings were looser than claimed"
+  },
+  {
+   "claim": "No behaviour was exercised",
+   "tier": "other",
+   "reference": "acceptance/directive-line-audit.json",
+   "finding": "Both readers searched and read code; neither ran a test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Every unread directive line has a reading a person can check, and the unbuilt ones can be claimed.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "64 unbuilt obligations are named",
+    "amplified_value": "Sessions can claim them; six packets already are"
+   },
+   {
+    "id": "A2",
+    "statement": "407 lines need only a pointer",
+    "amplified_value": "One founder decision can settle most of the residual count"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Readings can be wrong",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "A second reader, a sampled error rate written in the file, and no effect on any count"
+   },
+   {
+    "id": "D2",
+    "statement": "The file ages as the line moves",
+    "severity": "low",
+    "response_type": "protective",
+    "redesigned_response": "It names its base; the test fails for a new unread line or a citation that disappears"
+   }
+  ],
+  "comparisons": {
+   "baseline": "A count with no contents",
+   "do_nothing": "Unbuilt lines stay unlisted",
+   "simplest_viable_alternative": "Edit the map: past the ratchet's budget",
+   "strongest_competing_architecture": "655 new asks: mostly duplicates",
+   "reversible_experiment": "One section: leaves 54 unread"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Name the lines on existing asks",
+    "rejection_reason": "Beyond 20 lines it is the founder's decision",
+    "revival_evidence": "His decision at merge"
+   },
+   {
+    "name": "655 new asks",
+    "rejection_reason": "Duplicates existing obligations",
+    "revival_evidence": "The named asks shown not to cover their lines"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attacked the audit as a way to look finished: a reading quoted as proof, a line quietly dropped, a citation that does not exist, and a verdict that starts to depend on it.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A later change could make the verdict read this file",
+    "strengthening_response": "A test refuses any acceptance module that names it"
+   },
+   {
+    "id": "W2",
+    "category": "overfit",
+    "statement": "The two readers share a model and may share errors",
+    "strengthening_response": "The sampled error rate is stated and the founder or a reviewer decides per group"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "Bounded: nothing depends on a reading",
+    "owner": "GREG maintainers",
+    "review_trigger": "A reading used to close a line"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "rationale": "The test reports unread lines and lost citations",
+    "owner": "GREG maintainers",
+    "review_trigger": "The test failing on the line"
+   }
+  ],
+  "final_design": "acceptance/directive-line-audit.json, tests/unit/test_directive_line_audit.py and one paragraph in acceptance/README.md.",
+  "residual_risks": [
+   {
+    "risk": "About one in seven ANSWERED_BY_ASK readings may be loose",
+    "mitigation": "Look at each again before the map names it",
+    "owner": "Whoever edits the map",
+    "review_trigger": "A change that names these lines"
+   }
+  ],
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No role recommends other than RETAIN; concerns are kept as residual risks.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": "None for this draft; intake into the line by its integrator, and any merge, remain Alfonso's"
+ },
+ "migration_plan": "None. The map is unchanged.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; nothing reads the file"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A completion count is made to depend on this file",
+  "A reviewer finds the readings wrong more often than one in four"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "GREG maintainers for development; the line's integrator for intake; Alfonso for any merge",
+ "review_trigger": "Intake into the line, or the founder's decision on the 407 covered lines"
+}

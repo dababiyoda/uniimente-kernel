@@ -1819,6 +1819,26 @@ def morning_section(journal) -> dict:
             "completion_tier": view["completion_tier"], "execution_authority": "none"}
 
 
+def community_intake(journal, spec: GoalSpec, book: MissionBook | None = None) -> dict:
+    """Community intake about one goal, weighed one unit per independent source (section 42, S42-B).
+
+    The items are the non-quarantined ``external.ingested`` records whose text names the goal: one of its
+    signed missions (id or targets, as ``intake_about`` reads them) or one of its subjects. Their support is
+    ``dataplane.source_weighted_support``: one account posting the same complaint fifty times, or rewording
+    it, is one source; identical text from many accounts is a suspected campaign and capped. Read-only: it
+    wakes, scores and authorizes nothing, and says nothing about whether what they said is true."""
+    book = book if book is not None else MissionBook(journal)
+    terms = set()
+    for mid in spec.authority.get("missions", []):
+        m = book.missions.get(mid)
+        terms |= _mission_terms(m.spec) if m is not None else {_norm(mid)}
+    terms |= {_norm(s) for s in goal_subjects(spec)}
+    terms = {t for t in terms if len(t.replace(" ", "")) >= MIN_TERM_CHARS}
+    items = [e.payload for e in journal.replay("external.ingested")
+             if any(f" {t} " in f" {_norm(e.payload.get('content', ''))} " for t in terms)]
+    return {**dataplane.source_weighted_support(items), "named_by": sorted(terms)}
+
+
 def evidence(journal, goal_id: str) -> dict:
     """Ledger hashes behind one goal: authorization, the signed command, state records, turns, experiences,
     asks and answers, and the bound missions' Gate receipts. Read-only."""
@@ -1848,6 +1868,8 @@ def evidence(journal, goal_id: str) -> dict:
         "turns": [r.hash for r in ledger.by_type(GoalGravityLoop.TURN_RECORD)
                   if any(p["goal_id"] == gid for p in r.payload["turn"]["processed"])],
         "experiences": WorldModel(ledger=ledger).evidence_for_goal(gid)[0],
+        # the experiences above are provenance, one per signal; community intake is counted by who said it
+        "community_intake": community_intake(journal, spec, book),
         # an answer row the mission book does not count is shown too, labelled: answer_counted is False
         "asks": [{"request_id": rid, "answer": (_answer_row(book, rid) or {}).get("answer"),
                   "answer_command": (_answer_row(book, rid) or {}).get("command_digest"),

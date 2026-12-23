@@ -4,10 +4,10 @@
 
 ## Operational embodiment and institutional resilience — 2026-12-23
 
-`INTENT-20261223-OPERATIONAL-EMBODIMENT` ([record](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json), [verbatim source](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md)): finish #499 on real evidence; turn the `/tmp` wipe into safeguards; keep unfinished work without reviving authority; prepare the device run and each founder decision; reconcile the counts. It is chat intent evidence, not founder authentication.
+`INTENT-20261223-OPERATIONAL-EMBODIMENT` ([record](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json), [source](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md): digest, headings and excerpts, as the founder decided the same day): finish #499 on real evidence; turn the `/tmp` wipe into safeguards; keep unfinished work without reviving authority; prepare the device run and each founder decision; reconcile the counts. It is chat intent evidence, not founder authentication.
 
 - **Built:** a containment launcher that proves itself before each destructive experiment, a work checkpoint, the [incident record](incidents/2026-12-23-shared-tmp-wipe.md) and the [founder package](collaboration/FOUNDER-PACKAGE-2026-12-23.md).
-- **Open:** H.G7's launchd run, the real-wipe test in CI, and every item in the founder package.
+- **Open:** H.G7's launchd run with the corrected tests, and every item in the founder package. The real-wipe test has passed in CI.
 
 **Changed axis:** immediate priority and evidence discipline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
 

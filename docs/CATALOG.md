@@ -137,7 +137,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | File | Date | Title |
 |---|---|---|
-| [`intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md`](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md) | 2026-12-23 | Operational embodiment and institutional resilience: founder directive, 2026-12-23 |
+| [`intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md`](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md) | 2026-12-23 | Founder directive of 2026-12-23: "Operational Embodiment, Institutional Resilience, and Complete Realization of the Arti |
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |

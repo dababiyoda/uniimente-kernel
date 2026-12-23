@@ -2,7 +2,7 @@
 
 - **Who:** agent session `session_014DGns6jQrpMATXk1tm2fjR`, working on #499. **Where:** its own cloud container, which no other contributor shares.
 - **Severity:** no canonical repository, branch, key or remote was damaged. Working files were destroyed.
-- **Status:** closed by a tested safeguard, except the real-wipe test, which waits for its first CI run.
+- **Status:** closed by a tested safeguard. The real-wipe test has passed on throwaway CI runners, four times on 2026-12-23 (first at `a334271c`, latest at `8b465cb9`).
 
 ## What happened (UTC, from the session transcript)
 

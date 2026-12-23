@@ -103,6 +103,42 @@ def test_binding_cycles_are_refused(tmp_path):
         validate_mission(spec)
 
 
+def cyclic(spec):
+    spec["strategies"][0]["bind"] = [edge(**{"from": {"action_id": "write-b", "field": "sha256"}})]
+    spec["strategies"][0]["params"].pop("content")
+    return spec
+
+
+BAD_EDGES = {
+    "unknown source": ("unknown or own",
+        lambda home: composed(home, edge=edge(**{"from": {"action_id": "nope", "field": "x"}}))[0]),
+    "own source": ("unknown or own",
+        lambda home: composed(home, edge=edge(**{"from": {"action_id": "write-b", "field": "x"}}))[0]),
+    "bound twice": ("also signed statically",
+        lambda home: composed(home, edge=edge(param="relative_path"))[0]),
+    "type mismatch": ("renders text",
+        lambda home: composed(home, edge=edge(type="object", template="x {value}"))[0]),
+    "cycle": ("cycle",
+        lambda home: cyclic(composed(home)[0])),
+}
+
+
+@pytest.mark.parametrize("case", sorted(BAD_EDGES))
+def test_a_running_body_refuses_a_signed_mission_with_a_bad_edge_and_dispatches_nothing(tmp_path, case):
+    """The founder's signature does not make a malformed edge runnable: the Body refuses it, names it, runs none of it."""
+    why, build = BAD_EDGES[case]
+    home, key, body_id, _ = make_body(tmp_path)
+    drop(home, signed(key, body_id, "MISSION", build(home)))
+    with Body(home, clock=Clock()) as body:
+        body.boot()
+        assert body.tick()["missions"] == []
+        [refused] = [e.payload for e in body.journal.replay("command.rejected")]
+        assert refused["reason"].startswith("MissionError") and why in refused["reason"], refused
+        assert "m:composed" not in body.engine.book.missions
+        assert body.journal.replay("mission.action") == [] and body.ledger.by_type("receipt") == []
+    assert not (workspace(home, "m:composed") / "a.txt").exists()
+
+
 def test_bound_values_are_typed_rendered_and_size_bounded():
     output = {"extracted": {"version": "5.1.0.0", "n": 3}, "flag": True}
     assert bound_value(edge(**{"from": {"action_id": "a", "field": "extracted.version"}}), output) == "5.1.0.0"

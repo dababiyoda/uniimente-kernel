@@ -77,7 +77,8 @@ def source_of(output) -> dict | None:
 
     One file is one source whatever instrument read it: ``fs.read``'s ``sha256``, ``document.text``'s
     ``input_sha256`` and a complete ``fs.search``'s ``read_sha256`` are each the sha256 of its bytes. A ``db.query``
-    that also read a write-ahead log names both: rows committed to the log leave the file's own bytes as they were."""
+    also names the ``log`` it read (None: it looked and there was none), since rows committed to the write-ahead log
+    leave the file's own bytes as they were; an instrument that does not look at the log says nothing about it."""
     if not isinstance(output, dict):
         return None
     if isinstance(output.get("url"), str) and ("sha256" in output or "dom_sha256" in output):
@@ -91,9 +92,8 @@ def source_of(output) -> dict | None:
         path, out = output["path"], {"absent": False, "server_error": False, "api": None}
         if isinstance(output.get("head"), str):
             return {**out, "key": f"repo:{path}", "digest": output["head"]}
-        if isinstance(output.get("wal_sha256"), str):
-            return {**out, "key": f"path:{path}",
-                    "digest": sha256_json({"file": output.get("sha256"), "wal": output["wal_sha256"]})}
+        if "wal_bytes" in output:
+            out["log"] = output.get("wal_sha256")
         for field in ("sha256", "input_sha256"):
             if isinstance(output.get(field), str):
                 return {**out, "key": f"path:{path}", "digest": output[field]}
@@ -102,6 +102,11 @@ def source_of(output) -> dict | None:
         if output.get("exists") is False:
             return {**out, "key": f"path:{path}", "digest": None, "absent": True}
     return None
+
+
+def _log_moved(src: dict, other: dict) -> bool:
+    """Both readings looked at the database's write-ahead log, and it was not the same log."""
+    return "log" in src and "log" in other and src["log"] != other["log"]
 
 
 def expiries(output, depth: int = 0) -> list[str]:
@@ -239,9 +244,10 @@ class Index:
                               "class than when the claim rested on it", at(later), later["seq"], False,
                               {"before": src["api"], "after": other["api"]})
                         break
-                    if other["digest"] != src["digest"]:
-                        cause("SOURCE_CHANGED", root, base, f"{src['key']} changed from {str(src['digest'])[:16]} to "
-                              f"{str(other['digest'])[:16]} after the claim rested on it", at(later), later["seq"], False)
+                    if other["digest"] != src["digest"] or _log_moved(src, other):
+                        which = "log" if other["digest"] == src["digest"] else "digest"
+                        cause("SOURCE_CHANGED", root, base, f"{src['key']} changed from {str(src[which])[:16]} to "
+                              f"{str(other[which])[:16]} after the claim rested on it", at(later), later["seq"], False)
                         break
             for text in base["expires"]:
                 instant = _instant(text)
@@ -256,7 +262,7 @@ class Index:
                         continue
                     if computed and later["source"] is None or (
                             src is not None and later["source"] is not None and later["source"]["key"] == src["key"]
-                            and later["source"]["digest"] == src["digest"]):
+                            and later["source"]["digest"] == src["digest"] and not _log_moved(src, later["source"])):
                         cause("REPLICATION_FAILED", root, base, "the same signed sensor, on the same input, now fails",
                               at(later), later["seq"], True)
                         break
@@ -423,7 +429,8 @@ def claims(journal: Journal, now: datetime) -> list[dict]:
         confirmed = []
         for r in readings:
             same = [x for x in index.readings if r["source"] and x["source"] and x["source"]["key"] == r["source"]["key"]
-                    and x["source"]["digest"] == r["source"]["digest"]]
+                    and x["source"]["digest"] == r["source"]["digest"]
+                    and x["source"].get("log") == r["source"].get("log")]
             confirmed.append(max((x["at"] or "" for x in same), default=r["at"]))
         until = min((t for r in readings for t in r["expires"] if _instant(t)), default=None, key=_instant)
         expired = until is not None and _instant(until) <= now

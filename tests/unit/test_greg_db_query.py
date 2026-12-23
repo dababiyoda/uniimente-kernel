@@ -10,16 +10,20 @@ import hashlib
 import json
 import os
 import sqlite3
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
 
-from greg import corrections, dbquery
+from greg import corrections, dbquery, dbquery_worker as worker
 from greg.appraisal import REOBSERVABLE
 from greg.capabilities import BUILTINS, CapabilityError, InvocationContext, SecretBroker
 from greg.dbquery import db_query
 from greg.missions import FALSE, INSUFFICIENT, TRUE, judge
 from tests.greg_fixtures import Clock, make_body, mission
+from tests.unit.test_greg_evidence_corrections import World, file_read, sha
 from tests.unit.test_greg_missions import events, run, submit
 
 ORDERS = "SELECT id, customer, total, status FROM orders ORDER BY id"
@@ -47,6 +51,12 @@ def ask(tmp_path):
     ctx = InvocationContext(workspace=tmp_path / "ws", read_roots=(tmp_path / "data",),
                             secrets=SecretBroker(tmp_path / "secrets.json"), manifest=BUILTINS["db.query"][0])
     return lambda path, sql=ORDERS, **params: db_query({"path": str(path), "sql": sql, **params}, ctx)
+
+
+def inside(path, sql=ORDERS, *, logged=False, seconds=5.0, args=()):
+    """The worker's answer in this process, for a guard that only a patched worker shows."""
+    return worker.answer({"copy": str(path), "logged": logged, "sql": sql, "args": list(args), "max_rows": 100,
+                          "max_bytes": 10000, "seconds": seconds, "remaining": seconds})
 
 
 def listing(folder):
@@ -81,7 +91,7 @@ def test_values_json_cannot_carry_are_described_not_changed(db, ask):
                         "sha256": hashlib.sha256(b"A\xff").hexdigest()}
     assert row["n"] == 2 ** 63 - 1
     json.dumps(out, allow_nan=False)
-    assert dbquery._value(float("nan")) == {"non_finite": "NaN"}
+    assert worker._value(float("nan")) == {"non_finite": "NaN"}
 
 
 def test_text_in_a_row_is_data(db, ask):
@@ -116,15 +126,14 @@ def test_no_extension_is_loaded_and_nothing_is_attached(db, ask):
     with pytest.raises(CapabilityError, match="to use function: load_extension|no such function"):
         ask(db, "SELECT load_extension('/tmp/x.so')")
     for action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_PRAGMA, sqlite3.SQLITE_CREATE_TEMP_TABLE, sqlite3.SQLITE_INSERT):
-        assert dbquery._only_reading(action, "x", None, "main", None) == sqlite3.SQLITE_DENY
+        assert worker._only_reading(action, "x", None, "main", None) == sqlite3.SQLITE_DENY
 
 
-def test_the_connection_is_read_only_even_without_the_authorizer(db, ask, monkeypatch):
-    monkeypatch.setattr(dbquery, "_only_reading", lambda *a: sqlite3.SQLITE_OK)
+def test_the_connection_is_read_only_even_without_the_authorizer(db, monkeypatch):
+    monkeypatch.setattr(worker, "_only_reading", lambda *a: sqlite3.SQLITE_OK)
     writer = make(db.parent / "live.db", wal=True)                         # with a log the copy is not immutable
-    for path in (db, db.parent / "live.db"):
-        with pytest.raises(CapabilityError, match="readonly database"):
-            ask(path, "WITH x AS (SELECT 1) DELETE FROM orders")
+    for path, logged in ((db, False), (db.parent / "live.db", True)):
+        assert "readonly database" in inside(path, "WITH x AS (SELECT 1) DELETE FROM orders", logged=logged)["refused"]
     writer.close()
 
 
@@ -190,19 +199,72 @@ def test_a_long_query_is_stopped_by_time_and_says_so(db, ask):
     out = ask(db, LONG, max_seconds=0.3)
     assert out["rows"] == [] and out["complete"] is False and out["stopped"] == "time limit: 0.3 seconds"
     assert judge({"op": "count_gte", "field": "rows", "value": 1}, out)[0] == INSUFFICIENT
+    # between two steps the reader stops itself and keeps what it has; only a call that will not end is killed
+    cut = ask(db, f"SELECT 1 AS c UNION ALL SELECT 2 UNION ALL SELECT c FROM ({LONG})", max_seconds=0.3)
+    assert cut["rows"][:1] == [{"c": 1}] and cut["complete"] is False
 
 
-def test_a_query_that_takes_too_much_memory_is_stopped(db, ask, monkeypatch):
+def test_a_query_that_takes_too_much_memory_is_stopped(db, monkeypatch):
     peaks = iter([10])
-    monkeypatch.setattr(dbquery, "_peak_memory", lambda: next(peaks, 11 + dbquery.MEMORY_BYTES))
-    out = ask(db, LONG, max_seconds=5)
-    assert out["complete"] is False and out["stopped"] == f"memory limit: {dbquery.MEMORY_BYTES} bytes"
+    monkeypatch.setattr(worker, "_peak_memory", lambda: next(peaks, 11 + worker.MEMORY_BYTES))
+    out = inside(db, LONG)
+    assert out["complete"] is False and out["stopped"] == f"memory limit: {worker.MEMORY_BYTES} bytes"
+
+
+def test_a_view_whose_one_function_call_would_not_end_is_killed_at_the_time_limit(db, ask, monkeypatch):
+    """SQLite looks at no limit inside one function call, and the call can come from the file, not from the signed SQL.
+    Seconds of work, not endless, so that without the kill this fails instead of hanging."""
+    monkeypatch.setattr(dbquery, "GRACE_SECONDS", 0.3)
+    with sqlite3.connect(db) as writer:
+        writer.execute("CREATE TABLE big(x TEXT)")
+        writer.execute("INSERT INTO big VALUES(?)", ("a" * 600_000,))
+        writer.execute("CREATE VIEW receipts AS SELECT instr(x, substr(x, 1, 300000) || 'b') AS at FROM big")
+    writer.close()
+    started = time.monotonic()
+    out = ask(db, "SELECT at FROM receipts", max_seconds=0.5)
+    assert time.monotonic() - started < 3
+    assert out["rows"] == [] and out["complete"] is False and out["stopped"] == "time limit: 0.5 seconds"
+    assert out["sha256"] == hashlib.sha256(db.read_bytes()).hexdigest()
+
+
+def test_a_refusal_takes_no_longer_for_each_comment(db, ask):
+    """Each comment doubled the time the refusal took: 24 took 1.5 s, and 60 would not have ended. In a child, so that
+    the old expression fails here instead of hanging."""
+    code = ("import sys; from greg import dbquery; "
+            "sys.exit(bool(dbquery.SELECTS.match('/**/' * 4000 + 'x')))")
+    root = Path(dbquery.__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, "-c", code], cwd=root, timeout=20)
+    assert done.returncode == 0
+    assert ask(db, "/***/ /* a ** b */ -- c\n SELECT 1 AS one")["rows"] == [{"one": 1}]
+
+
+def test_text_sqlite_cannot_take_is_a_refusal_not_a_crash(db, ask):
+    for params in ({"sql": "SELECT ? AS v", "args": ["\ud800"]}, {"sql": "SELECT '\ud800' AS v"},
+                   {"sql": "SELECT 1 AS v\x00; DELETE FROM orders"}):
+        with pytest.raises(CapabilityError, match="^db.query: (?!the process)"):      # the reader answered, not died
+            ask(db, **params)
+
+
+def test_a_founder_stop_ends_the_read_and_a_dead_reader_is_no_answer(db, tmp_path, monkeypatch):
+    stops = iter([False, False])
+    ctx = InvocationContext(workspace=tmp_path / "ws", read_roots=(db.parent,), secrets=SecretBroker(tmp_path / "s.json"),
+                            manifest=BUILTINS["db.query"][0], stop_check=lambda: next(stops, True))
+    with pytest.raises(CapabilityError, match="founder STOP") as refused:
+        db_query({"path": str(db), "sql": LONG}, ctx)
+    assert refused.value.failure_class == "transient"
+    dead = tmp_path / "dead.py"
+    dead.write_text("import os, signal; os.kill(os.getpid(), signal.SIGSEGV)")
+    monkeypatch.setattr(dbquery, "WORKER", dead)
+    with pytest.raises(CapabilityError, match="no answer"):
+        db_query({"path": str(db), "sql": ORDERS}, InvocationContext(
+            workspace=tmp_path / "ws", read_roots=(db.parent,), secrets=SecretBroker(tmp_path / "s.json"),
+            manifest=BUILTINS["db.query"][0]))
 
 
 def test_one_value_over_the_ceiling_is_refused_and_sorting_writes_no_file(db, ask, tmp_path):
     with pytest.raises(CapabilityError, match="too big"):
-        ask(db, "SELECT zeroblob(?) AS b", args=[dbquery.MAX_VALUE_BYTES + 1])
-    conn = dbquery._connect(db, False)
+        ask(db, "SELECT zeroblob(?) AS b", args=[worker.MAX_VALUE_BYTES + 1])
+    conn = worker._connect(db, False)
     assert conn.execute("PRAGMA temp_store").fetchone() == (2,)             # MEMORY
     conn.close()
 
@@ -274,7 +336,7 @@ def test_rows_committed_only_to_the_write_ahead_log_are_read_and_the_snapshot_sa
     later = ask(live)
     assert later["rows"][1]["status"] == "paid" and later["sha256"] == out["sha256"]     # only the log changed
     was, now = corrections.source_of(out), corrections.source_of(later)
-    assert was["key"] == now["key"] and was["digest"] != now["digest"]      # so the corrections see the change
+    assert was["key"] == now["key"] and corrections._log_moved(was, now)      # so the corrections see the change
     assert set(before) == set(listing(live.parent))
     writer.close()                                                          # checkpointed; the log is gone
     done = ask(live)
@@ -346,6 +408,31 @@ def test_the_private_copy_is_removed(db, ask, tmp_path, monkeypatch):
     with pytest.raises(CapabilityError):
         ask(db, "SELECT * FROM missing")
     assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_a_change_in_the_log_is_a_correction_and_another_instrument_reading_the_same_file_is_not():
+    """``fs.read`` of a database whose rows are in its log read as a changed source, though not a byte had moved."""
+    path, pred = "/data/live.db", {"op": "equals", "field": "rows.0.status", "value": "paid"}
+    w = World()
+    for mid, capability in (("m:q", "db.query"), ("m:f", "fs.read"), ("m:q2", "db.query")):
+        w.mission(mid, ("c", capability, {"path": path}, pred))
+
+    def asked(log):
+        return {"path": path, "exists": True, "sha256": sha("file"), "wal_bytes": 9 if log else 0,
+                **({"wal_sha256": sha(log)} if log else {}), "rows": []}
+    w.achieve("m:q", w.read("m:q", "c", asked("one"), capability="db.query"))
+    first = w.state("m:q")["confirmed_at"]
+    w.read("m:f", "c", file_read(path, "file"))
+    assert w.tick() == [] and w.state("m:q")["confirmed_at"] == first         # nor does it confirm the log's rows
+    w.read("m:q2", "c", asked("one"), capability="db.query", passed=False)     # the same state, now failing
+    w.read("m:q2", "c", asked("two"), capability="db.query", passed=False)
+    assert sorted(c["class"] for c in w.tick()) == ["REPLICATION_FAILED", "SOURCE_CHANGED"]
+    w = World()
+    for mid in ("m:q", "m:q2"):
+        w.mission(mid, ("c", "db.query", {"path": path}, pred))
+    w.achieve("m:q", w.read("m:q", "c", asked(None), capability="db.query"))
+    w.read("m:q2", "c", asked("two"), capability="db.query", passed=False)     # other rows, so no failed replication
+    assert [c["class"] for c in w.tick()] == ["SOURCE_CHANGED"]
 
 
 # -- on the mission path ----------------------------------------------------------------------------------------------

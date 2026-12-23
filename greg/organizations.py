@@ -20,9 +20,16 @@ What makes the comparison fair is read from the ledger, never declared:
 
 - *declared first*: every arm of the trial is registered before any arm dispatches, so no form, case, metric or
   threshold is chosen after a result;
-- *held out*: no work item was ever dispatched on this body before the declaration was complete;
-- *nothing dropped*: a missing arm leaves the trial INCOMPLETE; an arm ended before it worked makes it INVALID;
-- *re-rolls cost*: the k-th trial of the same team shape must pass at 0.05/k, counting every registered trial.
+- *held out*: no work item was ever dispatched on this body before the declaration was complete (the same objective,
+  repository, base, acceptance and paths are the same work, whatever the limits, the names or the worker);
+- *nothing dropped*: a missing arm leaves the trial INCOMPLETE; an arm that ended without an appraisal having rejected
+  its work, or a refuted closure, makes it INVALID: stopping a form is not evidence against it;
+- *measured*: an arm the body stopped inside of has no known working time or cost, so its trial is INVALID;
+- *re-rolls cost*: the k-th trial of the same team shape must pass at 0.05/k, counting every registered trial;
+- *decided once*: a trial is its declared arms, as first completely registered; a later arm changes nothing.
+
+Specs are read tolerantly: worker parameters are free-form at signing, and this reading runs on every body turn, so a
+malformed mission may make its own trial INVALID and nothing else.
 
 The team is kept only if, against **every** simpler form, it lost no case the simpler form got accepted, wins an exact
 one-sided sign test on the declared metric, and stayed inside the declared cost ratio without asking more of the
@@ -45,6 +52,7 @@ KEEP_TEAM, KEEP_SIMPLER, INCOMPLETE, INVALID = "KEEP_TEAM", "KEEP_SIMPLER", "INC
 VERDICTS = (KEEP_TEAM, KEEP_SIMPLER, INCOMPLETE, INVALID)
 WORK = ("worker.commission", "worker.team")
 FREE = ("order", "provider")               # what may differ between two forms' orders for the same item
+LIMITS = ("timeout_seconds", "max_budget_usd")   # how much an order may use, not what the work is
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 ENDED = ("ABANDONED", "SUPERSEDED")
 
@@ -60,11 +68,30 @@ def item_key(order: dict) -> str:
     return sha256_json({k: v for k, v in order.items() if k not in FREE})
 
 
+def work_key(order: dict) -> str:
+    """The work itself, for asking whether it was done before: new limits or respacing do not make it new work."""
+    what = {k: v for k, v in order.items() if k not in FREE + LIMITS}
+    what["mode"] = order.get("mode", "repository")
+    what["objective"] = " ".join(str(order.get("objective", "")).casefold().split())
+    if isinstance(order.get("allowed_paths"), list):
+        what["allowed_paths"] = sorted(map(str, order["allowed_paths"]))
+    return sha256_json(what)
+
+
+def held_orders(params) -> tuple[list[dict], bool]:
+    """(the work orders a strategy's parameters hold, whether every one could be read)."""
+    if not isinstance(params, dict):
+        return [], False
+    if "members" not in params:
+        return [params], True
+    members = params["members"] if isinstance(params["members"], list) else [None]
+    orders = [m["order"] for m in members if isinstance(m, dict) and isinstance(m.get("order"), dict)]
+    return orders, len(orders) == len(members)
+
+
 def team_shape(params: dict) -> str:
-    """The identity of a team across missions: its sorted (role, provider) pairs."""
-    members = params.get("members") or []
-    return sha256_json(sorted([str(m.get("role")), str((m.get("order") or {}).get("provider", "claude-code"))]
-                              for m in members))
+    """The identity of a team across missions: its workers. A role is a label, so renaming one is the same team."""
+    return sha256_json(sorted(str(o.get("provider", "claude-code")) for o in held_orders(params)[0]))
 
 
 def _arm(spec: dict) -> dict:
@@ -76,8 +103,9 @@ def _arm(spec: dict) -> dict:
         if s.get("capability") not in WORK:
             problems.append(f"{s['action_id']} is not worker work")
             continue
-        params = s.get("params") or {}
-        held = [m["order"] for m in params.get("members", [])] if s["capability"] == "worker.team" else [params]
+        held, readable = held_orders(s.get("params") or {})
+        if not readable or (s["capability"] == "worker.team") != ("members" in (s.get("params") or {})):
+            problems.append(f"{s['action_id']} holds a member without a readable work order")
         orders += held
         pairs = [(item_key(o), str(o.get("provider", "claude-code"))) for o in held]
         teams.append(pairs) if s["capability"] == "worker.team" else alone.extend(pairs)
@@ -157,14 +185,25 @@ class _Ledger:
             if e.payload.get("capability") not in WORK:
                 continue
             self.dispatched.setdefault(mid, []).append(e)
-            s = next((x for x in specs.get(mid, {}).get("strategies", [])
+            step = next((x for x in specs.get(mid, {}).get("strategies", [])
                       if x["action_id"] == e.payload["action_id"]), {})
-            params = s.get("params") or {}
-            for o in ([m["order"] for m in params.get("members", [])] if params.get("members") else [params]):
-                self.items.setdefault(item_key(o), []).append((self.seq.get(e.event_id, 0), mid))
+            for o in held_orders(step.get("params") or {})[0]:
+                self.items.setdefault(work_key(o), []).append((self.seq.get(e.event_id, 0), mid))
         for e in journal.replay("mission.action"):
             if e.payload.get("capability") in WORK:
                 self.acted.setdefault(e.payload["mission_id"], []).append(e)
+        latest = {}                                        # (mission, check) -> did its last reading reject the work
+        for e in journal.replay("mission.observed"):
+            mid = e.payload["mission_id"]
+            if mid not in self.acted:
+                continue
+            latest[(mid, e.payload["check_id"])] = False
+            if e.payload.get("passed") or not e.payload.get("receipt"):
+                continue
+            found = journal.ledger.find(e.payload["receipt"])
+            result = (found.payload.get("result") if found else None) or {}
+            latest[(mid, e.payload["check_id"])] = (result.get("output") or {}).get("verdict") == "REJECTED"
+        self.rejected = {mid for (mid, _), said in latest.items() if said}
 
     def outcome(self, mid: str) -> dict:
         m = self.missions.get(mid)
@@ -180,7 +219,11 @@ class _Ledger:
         verdict = self.appraised.get(mid)
         state = ("ACCEPTED" if status == "ACHIEVED" and verdict == "VERIFIED" else
                  "NOT_ACCEPTED" if status in ENDED or status == "ACHIEVED" and verdict == "REFUTED" else "PENDING")
-        return {"mission_id": mid, "state": state, "worked": bool(begun), "working_seconds": _union(intervals),
+        judged = status == "ACHIEVED" or mid in self.rejected
+        broken = any(e.payload.get("status") in ("UNCERTAIN", "RECONCILED_NOT_EXECUTED")
+                     for e in self.acted.get(mid, []))
+        return {"mission_id": mid, "state": state, "judged": judged, "interrupted": broken,
+                "working_seconds": _union(intervals),
                 "cost_usd": round(m.committed_usd, 6) if m else 0.0, "cost_known": known,
                 "founder_interventions": sum(self.interventions[mid]["interventions"].values())
                 if mid in self.interventions else 0}
@@ -237,6 +280,34 @@ def _versus(form: str, cases: list, declared: dict, alpha: float) -> dict:
             "team_cost_usd": round(team_cost, 6), "form_cost_usd": round(base_cost, 6), **({"why_not": why} if why else {})}
 
 
+def _limits(spec: dict) -> str:
+    """What the founder allowed an arm, apart from what must differ by form: its capabilities and its steps."""
+    cone = {k: v for k, v in spec["light_cone"].items() if k != "capabilities"}
+    cone["budget_usd"] = float(cone["budget_usd"])
+    return sha256_json([cone, spec.get("closure"), spec.get("priority"), spec.get("standing_reconciliation"),
+                        bool(spec.get("pre_approved_steps"))])
+
+
+def _declared_arms(arms: list) -> list:
+    """The arms up to the first moment every declared one was registered. Later ones cannot reopen the trial."""
+    declared = arms[0].payload["spec"]["comparison"]
+    waiting = {(c, f) for c in declared["cases"] for f in declared["forms"]}
+    for n, e in enumerate(arms, 1):
+        waiting.discard((e.payload["spec"]["comparison"]["case"], e.payload["spec"]["comparison"]["form"]))
+        if not waiting:
+            return arms[:n]
+    return arms
+
+
+def _judged(trial: str, arms: list, book: _Ledger, attempt_of) -> dict:
+    """One trial's verdict. What cannot be read decides nothing, and never stops the reading of the others."""
+    try:
+        return _judge(trial, arms, book, attempt_of)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        return {"trial": trial, "metric": None, "verdict": INVALID,
+                "why": [f"an arm cannot be read ({type(exc).__name__}: {exc})"]}
+
+
 def _judge(trial: str, arms: list, book: _Ledger, attempt_of) -> dict:
     specs = [e.payload["spec"] for e in arms]
     declared = specs[0]["comparison"]
@@ -271,13 +342,11 @@ def _judge(trial: str, arms: list, book: _Ledger, attempt_of) -> dict:
     seen: Counter = Counter()
     for case in declared["cases"]:
         team = parsed[(case, "team")]
-        seen.update(k for t in team["teams"] for k, _ in t)
+        seen.update(work_key(o) for s in by[(case, "team")]["strategies"] for o in held_orders(s.get("params") or {})[0])
         if len(team["teams"]) == 1 and (len(team["teams"][0]) > 2) != ("simpler_organization" in declared["forms"]):
             problems.append(f"{case}: a smaller team is compared exactly when the team has three or more members")
-        cones = {(float(by[(case, f)]["light_cone"]["budget_usd"]), by[(case, f)]["light_cone"]["max_consequence_class"])
-                 for f in declared["forms"]}
-        if len(cones) != 1:
-            problems.append(f"{case}: the forms were signed different budgets or consequence ceilings")
+        if len({_limits(by[(case, f)]) for f in declared["forms"]}) != 1:
+            problems.append(f"{case}: the forms were signed different budgets, horizons or other limits")
         for f in declared["forms"]:
             arm = parsed[(case, f)]
             problems += [f"{case}/{f}: {p}" for p in arm["problems"] + _form_problems(f, arm, team)]
@@ -295,8 +364,10 @@ def _judge(trial: str, arms: list, book: _Ledger, attempt_of) -> dict:
     out["cases"] = cases
     for c in cases:
         for f, a in c["arms"].items():
-            if a["state"] == "NOT_ACCEPTED" and not a["worked"]:
-                problems.append(f"{c['case']}/{f} was ended before it worked: a dropped arm decides nothing")
+            if a["state"] == "NOT_ACCEPTED" and not a["judged"]:
+                problems.append(f"{c['case']}/{f} was ended before its work was judged: a dropped arm decides nothing")
+            if a["interrupted"]:
+                problems.append(f"{c['case']}/{f} was interrupted, so its working time and cost are not measured")
     if problems:
         return {**out, "verdict": INVALID, "why": sorted(set(problems), key=problems.index)}
     pending = [f"{c['case']}/{f}" for c in cases for f, a in c["arms"].items() if a["state"] == "PENDING"]
@@ -318,6 +389,7 @@ def trials(journal) -> list[dict]:
             groups.setdefault(declared["trial"], []).append(e)
     if not groups:
         return []
+    groups = {trial: _declared_arms(arms) for trial, arms in groups.items()}
     book = _Ledger(journal)
     order: dict[str, list] = {}                # team shape -> the trials that used it, as first registered
     for trial, arms in groups.items():
@@ -327,7 +399,7 @@ def trials(journal) -> list[dict]:
                     seen = order.setdefault(team_shape(s.get("params") or {}), [])
                     if trial not in seen:
                         seen.append(trial)
-    return [_judge(trial, arms, book, lambda shape, t: order[shape].index(t) + 1) for trial, arms in groups.items()]
+    return [_judged(trial, arms, book, lambda shape, t: order[shape].index(t) + 1) for trial, arms in groups.items()]
 
 
 def settled(judged: list) -> dict[str, dict]:

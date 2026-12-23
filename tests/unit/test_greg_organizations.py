@@ -195,19 +195,24 @@ def ledger(tmp_path):
             j.record("mission.registered", {"mission_id": s["mission_id"], "spec": s, "command_digest": "d" * 64},
                      key=[s["mission_id"], "registered"])
 
-    def work(s, *, accepted=True, ended=False):
+    def work(s, *, accepted=True, ended=False, judged=True, status="DONE"):
         mid = s["mission_id"]
         for st in s["strategies"]:
             j.record("mission.dispatching", {"mission_id": mid, "action_id": st["action_id"], "attempt": 0,
                                              "capability": st["capability"], "scope_digest": "s", "proposal_id": "p"},
                      key=[mid, st["action_id"], 0])
-            j.record("mission.action", {"mission_id": mid, "action_id": st["action_id"], "attempt": 0, "status": "DONE",
+            j.record("mission.action", {"mission_id": mid, "action_id": st["action_id"], "attempt": 0, "status": status,
                                         "capability": st["capability"], "reasons": [], "receipt": None, "route": "api",
                                         "cost_usd": 0.01, "scope_digest": "s", "at": "t"}, key=[mid, st["action_id"], "a"])
         if accepted:
             j.record("mission.achieved", {"mission_id": mid, "evidence": []}, key=[mid, "achieved"])
             j.record("mission.appraised", {"mission_id": mid, "verdict": "VERIFIED", "checks": {}}, key=[mid, "ap"])
         elif ended:
+            if judged:                                     # the independent appraisal rejected its first item
+                receipt = j.ledger.append("receipt", {"result": {"output": {"verdict": "REJECTED"}}})
+                j.record("mission.observed", {"mission_id": mid, "check_id": s["success_checks"][0]["check_id"],
+                                              "passed": False, "detail": "rejected", "receipt": receipt.hash, "rung": 0,
+                                              "at": "t", "capability": "worker.appraise"}, key=[mid, "observed"])
             j.record("mission.lifecycle", {"mission_id": mid, "state": "ABANDONED", "reason": "x"}, key=[mid, "end"])
     register.work, register.journal, register.repo, register.start = work, j, repo, start
     yield register
@@ -244,7 +249,114 @@ def test_an_unfinished_missing_or_dropped_arm_never_yields_a_verdict(ledger):
     ledger.journal.record("mission.lifecycle", {"mission_id": specs[0]["mission_id"], "state": "ABANDONED",
                                                 "reason": "drop the baseline"}, key="dropped")
     [t] = orgs.trials(ledger.journal)
-    assert t["verdict"] == orgs.INVALID and "ended before it worked" in t["why"][0]
+    assert t["verdict"] == orgs.INVALID and "ended before its work was judged" in t["why"][0]
+
+
+@pytest.mark.parametrize("how", [{"judged": False}, {"judged": False, "status": "REFUSED"}])
+def test_stopping_the_baselines_before_their_work_is_judged_is_not_a_win_for_the_team(ledger, how):
+    specs = orgs.compose(description(ledger.repo, metric="accepted"))
+    ledger(specs)
+    for s in specs:
+        team = s["comparison"]["form"] == "team"
+        ledger.work(s, accepted=team, ended=not team, **({} if team else how))
+    [t] = orgs.trials(ledger.journal)
+    assert t["verdict"] == orgs.INVALID and "ended before its work was judged" in t["why"][0]
+    assert not devpath.organization_beats_simpler(ledger.journal)["structurally_met"]
+
+
+@pytest.mark.parametrize("form", ["team", "static_workflow"])
+def test_an_interrupted_arm_has_no_measured_time_and_decides_nothing(ledger, form):
+    specs = orgs.compose(description(ledger.repo))
+    ledger(specs)
+    for s in specs:
+        hit = s["comparison"]["form"] == form and s["comparison"]["case"] == "c1"
+        ledger.work(s, status="RECONCILED_NOT_EXECUTED" if hit else "DONE")
+    [t] = orgs.trials(ledger.journal)
+    assert t["verdict"] == orgs.INVALID and t["why"] == [
+        f"c1/{form} was interrupted, so its working time and cost are not measured"]
+
+
+def test_a_later_arm_cannot_reopen_a_decided_trial(ledger):
+    specs = orgs.compose(description(ledger.repo, metric="accepted"))
+    ledger(specs)
+    for s in specs:
+        ledger.work(s)
+    before = orgs.trials(ledger.journal)
+    assert before[0]["verdict"] == orgs.KEEP_SIMPLER
+    late = copy.deepcopy(specs[0])
+    late["mission_id"] = "m:late"
+    ledger([late])
+    assert orgs.trials(ledger.journal) == before and orgs.outperformed(ledger.journal)
+
+
+def test_a_renamed_role_is_the_same_team_and_a_new_time_limit_is_the_same_work(ledger):
+    first = description(ledger.repo, trial="one", metric="accepted")
+    renamed = description(ledger.repo, trial="two", metric="accepted",
+                          team=[{"role": "a", "provider": "builder"}, {"role": "b", "provider": "tester"}])
+    reused = copy.deepcopy(first)
+    reused["trial"] = "three"
+    for case in reused["cases"]:
+        for order in case["items"].values():
+            order.update(timeout_seconds=121, objective="  " + order["objective"].upper())
+    for d in (first, renamed, reused):
+        specs = orgs.compose(d)
+        ledger(specs)
+        for s in specs:
+            ledger.work(s)
+    one, two, three = orgs.trials(ledger.journal)
+    assert (one["attempt"], two["attempt"], three["attempt"]) == (1, 2, 3)
+    assert one["team_shape"] == two["team_shape"]
+    assert three["verdict"] == orgs.INVALID and "not held out" in three["why"][0]
+
+
+MALFORMED = [[{"role": "x"}], ["x"], None, [{"role": "x", "order": []}]]
+
+
+@pytest.mark.parametrize("members", MALFORMED)
+def test_a_malformed_team_mission_stops_no_other_reading(ledger, members):
+    """Worker parameters are free-form at signing, and every body turn reads the trials."""
+    from greg import routing
+    specs = orgs.compose(description(ledger.repo, metric="accepted"))
+    other = copy.deepcopy(specs[-1])
+    del other["comparison"]
+    other["mission_id"] = "m:typo"
+    other["strategies"][0]["params"]["members"] = members
+    broken = orgs.compose(description(ledger.repo, trial="broken", metric="accepted"))
+    broken[-1]["strategies"][0]["params"]["members"] = members
+    for s in (other, *broken, *specs):
+        validate_mission(s)
+    ledger([other, *broken, *specs])
+    for s in (other, *broken, *specs):
+        ledger.work(s)
+    bad, good = orgs.trials(ledger.journal)
+    assert bad["verdict"] == orgs.INVALID and good["verdict"] == orgs.KEEP_SIMPLER
+    assert routing.track_record(ledger.journal)["worker.team"]["outperformed"]
+    assert not devpath.organization_beats_simpler(ledger.journal)["structurally_met"]
+
+
+def test_a_malformed_team_mission_does_not_stop_the_body(tmp_path, monkeypatch):
+    (tmp_path / "data").mkdir()
+    repo = make_repo(tmp_path / "data")
+    for name in ("builder", "tester"):
+        monkeypatch.setitem(workers.PROVIDERS, name, TimedWorker(name, Skew(monkeypatch)))
+    home, key, body_id, _ = make_body(tmp_path, read_roots=[tmp_path / "data"])
+    clock = Clock()
+    body = Body(home, clock=clock).open()
+    try:
+        body.boot()
+        specs = orgs.compose(description(repo, documents=True))
+        typo = copy.deepcopy(specs[2])
+        del typo["comparison"], typo["strategies"][0]["params"]["members"][0]["order"]
+        typo["mission_id"] = "m:typo"
+        drop(home, signed(key, body_id, "BODY_DESIGNATE", {"purpose": "first_founder_body"}, now=clock.now))
+        for s in (typo, specs[0]):
+            drop(home, signed(key, body_id, "MISSION", validate_mission(s), now=clock.now))
+        for _ in range(4):
+            body.tick()
+            clock.advance(60)
+        assert specs[0]["mission_id"] in {e.payload["mission_id"] for e in body.journal.replay("mission.achieved")}
+    finally:
+        body.close()
 
 
 def test_a_trial_declared_after_a_result_or_on_used_work_is_invalid(ledger):
@@ -272,6 +384,8 @@ def test_a_trial_declared_after_a_result_or_on_used_work_is_invalid(ledger):
 @pytest.mark.parametrize("change, said", [
     (lambda s: s["strategies"][0]["params"].update(max_budget_usd=0.2), "exactly the team's work items"),
     (lambda s: s["light_cone"].update(budget_usd=5), "different budgets"),
+    (lambda s: s["light_cone"].update(horizon="2027-01-01T00:00:00Z"), "different budgets, horizons"),
+    (lambda s: s.update(closure={"kind": "standing"}), "different budgets, horizons"),
     (lambda s: s["strategies"][1]["params"].update(provider="tester"), "own workers doing every item alone"),
     (lambda s: s["strategies"][1].pop("requires"), "does not wait for"),
     (lambda s: s["strategies"][0]["params"].update(base="HEAD"), "does not pin its base commit"),

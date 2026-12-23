@@ -215,3 +215,5 @@ Rule C, all three:
 
 What practice suggests, on the development pool, whose replies from the model were replayed through this code: 36 of 56 one reply away
 (64%), 29 of 40 offered readings right, 1 of 77 misread (by one of GREG's own fixed routes). **So Rule C may well fail**, on its first part above all.
+
+**The code set 4 scores: `903f9345a5fb6f27c24005e4a1c81cd109567225`**, on the integration line at `ae86c96b`. Named here, and pushed, before the set was opened.

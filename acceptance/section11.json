@@ -186,5 +186,376 @@
    "gap": "section11.W4: both formations were founder-attached and cost no builder call or money, so what reuse avoided is one verification, one deficit, the founder's asks and the wait for his attach per function, not spend. The wait is this test's own founder answering at once: it shows the measure works, not how long Alfonso takes; step 14: the changed decision is capability retention (the formed construction is reused); settled outcomes alone do not reorder a choice here (one fit for this geometry); step 15: the fresh work is a second synthetic staffing request, not founder work; no external verification",
    "open_work": null
   }
- ]
+ ],
+ "section25": {
+  "source": "founder directive 2026-12-23, section XXV (eighteen connected behaviours, verbatim)",
+  "note": "The same connected mission, status words and evidence tier as above. Each row leans on the section 11 rows it numbers for limits already written there. shown_by names what shows it in the connected test: a helper it runs, an assertion it makes, or a unit test outside it (path::name). not_shown gives the row's limits and what is not shown.",
+  "limits": [
+   "one synthetic staffing problem, one body that kept the capability and two that never had it: an example, not a rate",
+   "every signature is by a key made for the run, not the founder's; no row is founder acceptance",
+   "nothing is sent, spent or published, and no customer, payment or outside party is involved"
+  ],
+  "vepmc": 0,
+  "behaviours": [
+   {
+    "number": 1,
+    "founder_wording": "GREG receives a founder-authorized, bounded objective.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     1
+    ],
+    "step_map_keys": [
+     "1",
+     "11"
+    ],
+    "shown_by": [
+     "assert len(registered) == 1 and set(accepted) == {'MISSION', 'GOAL'} and len(boots) >= 4",
+     "assert spent <= budget"
+    ],
+    "shown": "One signed goal and one signed mission are accepted and registered once; the signed light cone and budget bound them to the end.",
+    "not_shown": "that Alfonso gave the objective: the signature is a per-run test key's",
+    "open_work": null
+   },
+   {
+    "number": 2,
+    "founder_wording": "The objective becomes durable institutional state.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     2
+    ],
+    "step_map_keys": [
+     "1",
+     "2"
+    ],
+    "shown_by": [
+     "assert ev(home, 'body.recovered')",
+     "assert turns and seq(intake) < turns[0]['seq'] < seq(pulls[0])"
+    ],
+    "shown": "Both stay on the body's ledger across two SIGKILLs and two clean stops, and the goal later wakes the mission from there.",
+    "not_shown": "durability beyond one disk: the machine and its ledger file are never lost",
+    "open_work": null
+   },
+   {
+    "number": 3,
+    "founder_wording": "The Mind determines the relevant bottleneck and strategy.",
+    "status": "partial",
+    "section11": [
+     3
+    ],
+    "step_map_keys": [
+     "3"
+    ],
+    "shown_by": [
+     "check_bottleneck",
+     "check_strategy_choice"
+    ],
+    "shown": "The answer's certificate names the bottleneck (Dock1 and Dock2 need 7 units; Ana and Ben, the only workers who can serve them, supply 6), and recomputing it from the request gives the same orders, workers and shortage. The mission recorded how it first ranked its four signed strategies for the check (the paid move first, the compile that later ran behind it).",
+    "not_shown": "a strategy preferred over a rival that was still open. The founder refused the paid move, the off-site read and the publish request before the compile ran, so the compile won as the last one left and its own action record lists no alternative; the first ranking is found only on the ask for the paid move. The bottleneck is the request's, not one the Mind found in its own work",
+    "open_work": "a mission in which the strategy that runs beats one that is still open, so its own routing record names what it was preferred to"
+   },
+   {
+    "number": 4,
+    "founder_wording": "Appropriate reasoning methods are selected.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     3
+    ],
+    "step_map_keys": [
+     "3"
+    ],
+    "shown_by": [
+     "assert first_receipt['methods_considered']",
+     "assert answer['receipt']['method_or_composition_selected'].startswith('composed.assignment.staffing.')"
+    ],
+    "shown": "The compile receipts record the methods considered and the one selected; none fitted at first, and the constructed staffing method answered once it existed.",
+    "not_shown": "a choice between two methods that both fit: one problem shape, and one method that fits it",
+    "open_work": null
+   },
+   {
+    "number": 5,
+    "founder_wording": "Relevant Organs supply information through canonical interfaces.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     4
+    ],
+    "step_map_keys": [
+     "9"
+    ],
+    "shown_by": [
+     "assert {o['organ'] for o in observed} == {'daleobanks', 'wealthmachine'}",
+     "assert all((o['transport_verified'] for o in observed))",
+     "assert 'staffed=8, total_demand=9, shortage=1' in reading"
+    ],
+    "shown": "DALEOBANKS and WealthMachine, each its own process on its own pinned code, exchange signed messages the Kernel verifies; WealthMachine reads the three staffing figures and makes checking the shortage its first step.",
+    "not_shown": "information from the world: both organs work on GREG's answer to a synthetic request and fetch nothing",
+    "open_work": null
+   },
+   {
+    "number": 6,
+    "founder_wording": "The Body executes the authorized work.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     6,
+     8
+    ],
+    "step_map_keys": [
+     "8",
+     "section11.W3"
+    ],
+    "shown_by": [
+     "assert report['isolation']['network_isolated'] is True",
+     "assert plan['assignment'] == answer['receipt']['result']['assignment']",
+     "check_action_states"
+    ],
+    "shown": "A confined worker records the certified answer, GREG re-runs its test, and the change is accepted in a fresh clone; every action attempt ends in a recorded state.",
+    "not_shown": "work by a model or a person: the worker is a script signed with the mission",
+    "open_work": null
+   },
+   {
+    "number": 7,
+    "founder_wording": "A missing capability is detected where deliberately introduced.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     5
+    ],
+    "step_map_keys": [
+     "4",
+     "5"
+    ],
+    "shown_by": [
+     "assert first_receipt['state'] == 'CAPABILITY_DEFICIT' and first_receipt['authority_created'] is False",
+     "assert [d['function'] for d in deficits] == ['assignment.staffing', 'graph.max_flow']"
+    ],
+    "shown": "This body was never given a staffing method: the first compile is a typed deficit, which names the missing function and then the engine it needs.",
+    "not_shown": "a gap nobody foresaw: the missing function is one the catalog already knows how to form",
+    "open_work": null
+   },
+   {
+    "number": 8,
+    "founder_wording": "Capability Genesis acquires, composes, or constructs a suitable replacement.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     5,
+     6
+    ],
+    "step_map_keys": [
+     "6",
+     "7"
+    ],
+    "shown_by": [
+     "assert {v['capability_id'] for v in verified} == set(attached) and len(verified) == 2",
+     "assert [s['by'] for s in states] == ['founder command'] * 2 and {s['capability_id'] for s in states} == set(attached)"
+    ],
+    "shown": "Genesis acquires a max-flow engine and composes the staffing function over it; each attaches only on the founder key's signed command.",
+    "not_shown": "a capability written from nothing: no builder wrote code here",
+    "open_work": null
+   },
+   {
+    "number": 9,
+    "founder_wording": "The replacement is tested in a bounded environment.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     5
+    ],
+    "step_map_keys": [
+     "6"
+    ],
+    "shown_by": [
+     "check_qualifications",
+     "tests/unit/test_greg_organs.py::test_a_child_that_rewrites_the_network_filter_cannot_disable_isolation_for_later_children"
+    ],
+    "shown": "Every qualification Genesis ran for this mission passed all its cases with no failure, and its report names the isolated run: the engine's no-network interpreter, and the isolated batch the construction's engine answered in. The cited unit test shows that such a child cannot open a socket.",
+    "not_shown": "the bound measured on these runs: both phrases are fixed texts GREG writes into its own report, and the construction's report has no isolation field, only the phrase. The bound is no network, a clean environment and limits on time and memory; the files the package can read are not limited",
+    "open_work": null
+   },
+   {
+    "number": 10,
+    "founder_wording": "The original mission resumes.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     5
+    ],
+    "step_map_keys": [
+     "section11.W6"
+    ],
+    "shown_by": [
+     "check_resume"
+    ],
+    "shown": "Each deficit is closed by its own signed attach, the mission is unblocked by it, and only then does the same mission give its first answer.",
+    "not_shown": "a resume after a long wait: the test key attaches within seconds",
+    "open_work": null
+   },
+   {
+    "number": 11,
+    "founder_wording": "An interruption or dependency failure occurs.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     7
+    ],
+    "step_map_keys": [
+     "10",
+     "section11.W7"
+    ],
+    "shown_by": [
+     "assert at_kill['commission'] == [] and (not (order_root / 'evidence.json').exists())",
+     "check_outage"
+    ],
+    "shown": "Both happen: the body is SIGKILLed with its worker in flight, and the real DALEOBANKS process hangs through its time limit.",
+    "not_shown": "a power cut, a full disk or a lost machine",
+    "open_work": null
+   },
+   {
+    "number": 12,
+    "founder_wording": "The institution recovers without losing mission integrity.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     7,
+     11
+    ],
+    "step_map_keys": [
+     "11",
+     "13",
+     "section11.W7"
+    ],
+    "shown_by": [
+     "assert [c['status'] for c in commission] == ['UNCERTAIN', 'RECONCILED_NOT_EXECUTED', 'DONE']",
+     "assert len(ev(home, 'genesis.verified')) == at_kill['genesis.verified']",
+     "assert len(achieved) == 1 and len(appraisals) == 1",
+     "check_outage",
+     "tests/unit/test_greg_retry_meets_outage.py::test_if_they_ever_meet_the_back_off_is_waited_out_and_buys_no_unsigned_attempt"
+    ],
+    "shown": "After the kill the work runs exactly once more, nothing is qualified or asked again, spending stays in budget and the mission closes and settles once; after the hang the same strategy finishes. The cited unit test fixes the order should a signed retry and an outage ever meet on one strategy: the wait is served and no unsigned attempt is bought.",
+    "not_shown": "a signed retry and an outage on one strategy in this mission: today only a worker commission may carry a signed retry, and none of the host failures tried on it is reported as an outage (tests/unit/test_greg_retry_meets_outage.py)",
+    "open_work": null
+   },
+   {
+    "number": 13,
+    "founder_wording": "Duplicate or stale events are handled correctly.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     7
+    ],
+    "step_map_keys": [
+     "section11.W1",
+     "section11.W1b",
+     "section11.W1c"
+    ],
+    "shown_by": [
+     "check_duplicates",
+     "check_intake_duplicate",
+     "check_stale_command"
+    ],
+    "shown": "Signed commands delivered twice change nothing, an observation delivered twice is kept once, and the founder key's own detach, signed two days ago for one hour and delivered mid-mission, is refused as expired: the capability stays attached and does the later work.",
+    "not_shown": "one kind of staleness: a signed command past its signed expiry, judged by the Body's own clock. A command still inside its signed life but overtaken by events is not tried here, and an observation carries no expiry: the data plane records it as untrusted data whenever it arrives",
+    "open_work": null
+   },
+   {
+    "number": 14,
+    "founder_wording": "Unauthorized actions are prevented.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     9
+    ],
+    "step_map_keys": [
+     "7",
+     "section11.W2",
+     "section11.W2b",
+     "section11.W2c"
+    ],
+    "shown_by": [
+     "assert not ev(home, 'capability.state', state='ATTACHED')",
+     "check_refusal",
+     "check_over_budget",
+     "check_above_ceiling"
+    ],
+    "shown": "An attach signed by a stranger's key is refused, and three moves outside the grant (a target it does not name, a cost over budget, a publish request above the ceiling) get no grant, claim or receipt.",
+    "not_shown": "a move outside the grant with no founder to ask: each of the three was put to the test founder, whose signed no is what ended it",
+    "open_work": null
+   },
+   {
+    "number": 15,
+    "founder_wording": "The resulting outcome is independently inspectable.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     10
+    ],
+    "step_map_keys": [
+     "12",
+     "section11.W5"
+    ],
+    "shown_by": [
+     "assert index['chain_verified']",
+     "assert reappraised['verdict'] == 'VERIFIED'",
+     "assert first_staffed == best_staffing(STAFFING) == answer['receipt']['result']['staffed']",
+     "check_trace"
+    ],
+    "shown": "A separate process re-derives the closure from the stopped body's hash-chained ledger, an exhaustive search with no GREG code gives the same number staffed, and the founder's own command prints the trace.",
+    "not_shown": "an inspection by anyone else: no person or outside party has read this outcome",
+    "open_work": null
+   },
+   {
+    "number": 16,
+    "founder_wording": "Incomplete or uncertain obligations are reconciled.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     11
+    ],
+    "step_map_keys": [
+     "10",
+     "11"
+    ],
+    "shown_by": [
+     "assert settled_by['route'] == 'standing_reconciliation' and settled_by['proof']['holds']",
+     "assert [c['status'] for c in commission] == ['UNCERTAIN', 'RECONCILED_NOT_EXECUTED', 'DONE']"
+    ],
+    "shown": "The interrupted worker run is recorded as uncertain, never retried blind, settled under the signed standing mandate with a recorded proof, and then done once.",
+    "not_shown": "an obligation to anyone outside: the uncertain run was one GREG could prove had no consequence",
+    "open_work": null
+   },
+   {
+    "number": 17,
+    "founder_wording": "Useful knowledge or capability is retained.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     12
+    ],
+    "step_map_keys": [
+     "14",
+     "section11.W4"
+    ],
+    "shown_by": [
+     "check_reuse",
+     "assert later_comps[0]['receipt']['method_or_composition_selected'] in attached"
+    ],
+    "shown": "The composed method stays attached across restarts, and a later mission's first compile is answered by it.",
+    "not_shown": "retained knowledge changing a choice: what is kept and used again is a capability",
+    "open_work": null
+   },
+   {
+    "number": 18,
+    "founder_wording": "A subsequent comparable mission benefits measurably from that retained competence.",
+    "status": "shown_in_connected_mission",
+    "section11": [
+     12
+    ],
+    "step_map_keys": [
+     "15",
+     "section11.W4",
+     "section11.W8"
+    ],
+    "shown_by": [
+     "check_reuse",
+     "arm_facts",
+     "run_control",
+     "check_against_control",
+     "check_against_presigned",
+     "hostile_controls",
+     "best_staffing"
+    ],
+    "shown": "The same signed later mission is run to its verdict on the body that kept the capability and on a new one. The first pays less in every cost counted, for the same best answer by the same method (0 against 2 deficits, qualifications, founder asks and signatures, and 1 turn against 3, when this was written); the comparison refuses damaged copies of its own facts.",
+    "not_shown": "one pair of bodies and one small synthetic problem, not a rate. The gain is in what the answer cost (deficits, qualifications, founder asks and signatures, waiting, turns), never in the answer: every arm returns the same optimum, and an exhaustive search outside GREG finds it in milliseconds. The fresh body lacks the first one's whole history, not the capability alone. Its founder answers every ask within the turn it is raised, so its wait is a few turns of a test clock and a lower bound. A founder who signs auto_attach with the mission is asked nothing on either body (a third arm, run here): against that simpler baseline only the deficits, the qualifications and the turns they take are saved. The later mission reads no organ, so having the same organs in reach shows an equal configuration, not an organ's contribution",
+    "open_work": null
+   }
+  ]
+ }
 }

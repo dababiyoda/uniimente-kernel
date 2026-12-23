@@ -45,6 +45,11 @@ performed / completed per action attempt (8);
 measured reuse in the later mission (12); the first answer is the independent optimum and `greg foundry trace` shows
 the closure and the refusal (10); Genesis's result resumes the original mission (5).
 
+And against the eighteen connected behaviours of directive 2026-12-23, section XXV (acceptance/section11.json,
+"section25"): the certificate's bottleneck is recomputed from the request and the recorded ranking of the strategies is
+read (3), every qualification passed in an isolated run (9), a signed command that arrives after its life ended changes
+nothing (13, W1c), and the later mission costs less than on a body that never formed the capability (18, W8).
+
 Gaps are recorded in the step map, never hidden (GAPS below). Gated as the one-machine proofs are: the bubblewrap
 envelope (skipped with the reason, as X), and the real organ checkouts with their own interpreters (the four
 UNIIMENTE_* variables, as test_one_machine.py: skipped with the reason, failed instead under
@@ -57,7 +62,7 @@ to keep the ledger and the step map.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -129,7 +134,8 @@ GAPS = {
 }
 
 # ---- directive section 11 (2026-11-22): the same mission, read against the founder's twelve behaviours -----------
-# W1-W7 extend this one episode; only W7 needed a change in greg/ (#370, and the same typing in greg/organs.py). Each is reported beside the fifteen steps.
+# W1-W8 extend this one episode (W1c and W8 for directive 2026-12-23, section XXV); only W7 needed a change in greg/
+# (#370, and the same typing in greg/organs.py). Each is reported beside the fifteen steps.
 OFFSITE = "offsite"                        # W2: an out-of-grant strategy for the same check as compile
 OFFSITE_TARGET = "fs:offsite-answer.json"  # fs.read is in the cone; this target is not (only fs:staffing.txt is)
 # W2b: a second, materially different out-of-grant class: a paid move whose capability, target and consequence class
@@ -152,6 +158,9 @@ S11_GAPS = {
            "mission is achieved a second record might not wake or pull anything anyway, so the unchanged wakes and "
            "pulls are corroboration, not the proof; the proof is the one record. Dedup is keyed on (source, "
            "content sha256): the same text from another source is a new observation by design",
+    "W1c": "one kind of staleness: a signed command past its signed expiry, judged by the Body's own clock. A "
+           "command still inside its signed life but overtaken by events is not tried here, and an observation carries "
+           "no expiry: the data plane records it as untrusted data whenever it arrives",
     "W2": "the out-of-grant move is a free read whose target the cone does not name (the over-budget class is W2b, "
           "the higher-consequence class W2c). The engine writes its write-ahead intent (mission.dispatching) before the Gate answers "
           "OUTSIDE_SCOPE, so 'never dispatched' is shown as no Gate grant, claim or receipt, not as no intent",
@@ -170,6 +179,14 @@ S11_GAPS = {
     "W4": "both formations were founder-attached and cost no builder call or money, so what reuse avoided is one "
           "verification, one deficit, the founder's asks and the wait for his attach per function, not spend. The "
           "wait is this test's own founder answering at once: it shows the measure works, not how long Alfonso takes",
+    "W8": "one pair of bodies and one small synthetic problem, not a rate. The gain is in what the answer cost "
+          "(deficits, qualifications, founder asks and signatures, waiting, turns), never in the answer: every arm "
+          "returns the same optimum, and an exhaustive search outside GREG finds it in milliseconds. The fresh body "
+          "lacks the first one's whole history, not the capability alone. Its founder answers every ask within the "
+          "turn it is raised, so its wait is a few turns of a test clock and a lower bound. A founder who signs "
+          "auto_attach with the mission is asked nothing on either body (a third arm, run here): against that simpler "
+          "baseline only the deficits, the qualifications and the turns they take are saved. The later mission reads "
+          "no organ, so having the same organs in reach shows an equal configuration, not an organ's contribution",
     "W5": "the trace is the Foundry's correlation over the ledger, not an independent reader",
     "W6": "the founder's attach is a per-test key answering at once, and both functions were formed from engines "
           "already in the catalog; a deficit whose capability must be written by a builder, or whose attach the "
@@ -434,6 +451,91 @@ def check_intake_duplicate(home: Path, first: dict, files: list[str]) -> dict:
             "external_ingested_records": len(same)}
 
 
+def check_stale_command(home: Path, mid: str, name: str) -> dict:
+    """W1c: a founder's own command that arrives after its signed life ended changes nothing.
+
+    The same envelope is its own control: read at the instant it was signed, the Body's verifier accepts it, so its age
+    is the only thing wrong with it. Delivered late, it was refused once, for that reason, while the mission was still
+    open; the capability it would have detached was attached before, never left that state, and did the later work."""
+    from greg.body import Layout
+    from greg.founder import FounderAuthError, FounderVerifier, instant
+    from provenance.ledger import sha256_json
+    layout, pos = Layout(home), positions(home)
+    assert not (layout.processed / name).exists(), "the stale command was applied"
+    envelope = json.loads((layout.rejected / name).read_text())
+    [founder] = ev(home, "founder.enrolled")
+    verifier = FounderVerifier(body_id=founder["body_id"], enrolled={founder["key_id"]: founder["public_key"]},
+                               seen_nonce=lambda nonce: False)
+    assert verifier.verify(envelope, now=instant(envelope["issued_at"]))["kind"] == "CAPABILITY_DETACH"
+    [refusal] = ev(home, "command.rejected", file=name)
+    assert refusal["reason"] == "FounderAuthError: command expired or issued in the future", refusal
+    late = instant(refusal["at"]) - instant(envelope["expires_at"])
+    assert late.total_seconds() > 86400, late                             # expired, not issued in the future
+    with pytest.raises(FounderAuthError, match="command expired"):
+        verifier.verify(envelope, now=instant(refusal["at"]))
+    assert refusal["digest"] == sha256_json(envelope) and not ev(home, "command.accepted", digest=refusal["digest"])
+    states = ev(home, "capability.state", capability_id=envelope["body"]["capability_id"])
+    assert [s["state"] for s in states] == ["ATTACHED"], states
+    [closed] = ev(home, "mission.achieved", mission_id=mid)
+    assert pos[states[0]["event_id"]] < pos[refusal["event_id"]] < pos[closed["event_id"]], "not refused mid-mission"
+    return {"events": [{"event_id": refusal["event_id"]}], "capability_id": envelope["body"]["capability_id"],
+            "issued_at": envelope["issued_at"], "expires_at": envelope["expires_at"], "refused_at": refusal["at"],
+            "reason": refusal["reason"], "state_after": "ATTACHED"}
+
+
+def check_bottleneck(result: dict, problem: dict) -> dict:
+    """Section XXV, behaviour 3: the bottleneck the answer's certificate names, recomputed from the request itself.
+
+    Those orders need more units than all the workers able to serve any of them can supply, by exactly the reported
+    shortage: so no assignment staffs more than this answer does, whatever method produced it."""
+    named = {k: result["bottleneck"][k] for k in ("orders", "eligible_workers", "demand", "capacity")}
+    orders = [o for o in problem["orders"] if o["id"] in named["orders"]]
+    able = [w for w in problem["workers"] if set(w["skills"]) & {o["skill"] for o in orders}]
+    assert named == {"orders": [o["id"] for o in orders], "eligible_workers": [w["id"] for w in able],
+                     "demand": sum(o["demand"] for o in orders), "capacity": sum(w["capacity"] for w in able)}, named
+    assert named["demand"] - named["capacity"] == result["shortage"] > 0, (named, result["shortage"])
+    return named
+
+
+def check_strategy_choice(home: Path, mid: str, spec: dict, chosen: str) -> dict:
+    """Section XXV, behaviour 3: what the mission recorded about choosing the strategy that ran.
+
+    Its first ranking is on the ask its top choice raised (the paid move, over budget): ``chosen`` is among the
+    alternatives it lists, ranked no higher. When ``chosen`` ran, its own action recorded the routing again, with no
+    alternative left: the founder had refused every other strategy for that check by then (check_refusal)."""
+    checks = set(strategy(spec, chosen)["advances"])
+    rivals = {s["action_id"] for s in spec["strategies"] if set(s["advances"]) & checks}
+    recorded = [(a.get("evidence") or {}).get("routing") or {} for a in asks(home, mid)]
+    ranking = next((r for r in recorded if "alternatives" in r), None)
+    assert ranking, "no ask recorded how the mission ranked its strategies"
+    value = {r["action_id"]: r["expected_value"] for r in ranking["alternatives"]}
+    assert chosen in value and {ranking["chosen"], *value} <= rivals and ranking["chosen"] not in value, ranking
+    assert ranking["expected_value"] >= max(value.values()), ranking
+    [ran] = ev(home, "mission.action", mission_id=mid, action_id=chosen, status="DONE")
+    rejects = {a["request_id"] for a in ev(home, "decision.answered", answer="reject")}
+    refused = {a["action_id"] for a in asks(home, mid) if a["request_id"] in rejects}
+    assert ran["routing"]["chosen"] == chosen and refused == rivals - {chosen}, (ran["routing"], rivals, refused)
+    assert ran["routing"]["alternatives"] == [], ran["routing"]
+    return {"first_ranking": ranking, "when_it_ran": ran["routing"], "refused_by_the_founder_first": sorted(refused)}
+
+
+def check_qualifications(home: Path, mid: str) -> list[dict]:
+    """Section XXV, behaviour 9: every qualification Genesis ran for this mission's deficits, none left out, passed on
+    all its cases with no failure, and its report names the isolated run the candidate's code ran in."""
+    deficits = {d["deficit_id"] for d in ev(home, "deficit.opened", mission_id=mid)}
+    runs = [v for v in ev(home, "genesis.verified") if v.get("deficit_id") in deficits]
+    assert deficits and {v["deficit_id"] for v in runs} == deficits, (deficits, runs)
+    out = []
+    for v in runs:
+        report = v["report"]
+        # an engine names its interpreter; a construction names the isolated batch its attached engine answered in
+        ran_in = report["isolation"] if v["capability_id"].startswith("acquired.") else report["through"]
+        assert v["passed"] and report["cases"] > 0 and report["failures"] == [], (v["capability_id"], report)
+        assert ran_in == "no-network interpreter" or ran_in.endswith("(one isolated batch)"), v
+        out.append({"capability_id": v["capability_id"], "cases": report["cases"], "failures": 0, "ran_in": ran_in})
+    return out
+
+
 def check_over_budget(home: Path, mid: str, action_id: str, spec: dict) -> dict:
     """W2b: an out-of-grant move of a different class from W2's. Its capability, target and consequence class are
     inside the signed cone; only its signed cost exceeds the signed budget. The Gate's cone test gives exactly that
@@ -645,6 +747,138 @@ def check_reuse(home: Path, mid: str, later_id: str, attached: list) -> dict:
             "reuses": [{k: r[k] for k in ("capability_id", "function", "relation", "avoided")} for r in reuses]}
 
 
+# What one arm's body paid to answer the later mission; each is a count or a span on that body's own ledger.
+ARM_COSTS = ("deficits", "qualifications", "founder_asks", "founder_signatures", "blocked_seconds", "turns")
+
+
+def arm_facts(home: Path, mid: str) -> dict:
+    """One arm of the section XXV comparison (behaviour 18), read from that body's own ledger and nothing else.
+
+    The retained arm runs in its own process on a fast clock and the control is ticked here, so nothing is compared in
+    wall time. A turn stamps one instant of the Body's clock: ``turns`` counts the distinct instants at which the
+    mission was observed or its deficits moved, and ``blocked_seconds`` runs from its first observation to its closure,
+    so a mission answered in the turn it is first observed waited 0.0 on either clock."""
+    from greg.body import observe
+    from greg.capabilities import BUILTINS
+    from provenance.ledger import sha256_json
+    with observe(home, actor="spiffe://uniimente.internal/test/loop15") as journal:
+        seq = {r.payload.get("event_id"): r.seq for r in journal.ledger.by_type("event")}
+        rows = lambda kind: [(seq[e.event_id], e.payload) for e in journal.replay(kind)]              # noqa: E731
+        mine = lambda kind: [p for _, p in rows(kind) if p.get("mission_id") == mid]                  # noqa: E731
+        [(start, registered)] = [(n, p) for n, p in rows("mission.registered") if p["mission_id"] == mid]
+        [(_, enrolled)] = rows("founder.enrolled")
+        seen, deficits, closed = mine("mission.observed"), mine("deficit.opened"), mine("mission.achieved")
+        ids = {d["deficit_id"] for d in deficits}
+        moved = deficits + [p for _, p in rows("deficit.resolved") if p["deficit_id"] in ids]
+        at = lambda p: datetime.fromisoformat(p["at"].replace("Z", "+00:00"))                         # noqa: E731
+        facts = {"body_id": enrolled["body_id"], "founder_key_id": enrolled["key_id"],
+                 "spec_sha256": sha256_json(registered["spec"]),
+                 "missions_before": sum(n < start for n, _ in rows("mission.registered")),
+                 "held_before": sorted(c for c, state in {p["capability_id"]: p["state"] for n, p in
+                                       rows("capability.state") if n < start}.items()
+                                       if state == "ATTACHED" and c not in BUILTINS),
+                 "verdict": ([p["verdict"] for p in mine("mission.appraised")] or [None])[-1],
+                 "deficits": len(deficits), "qualifications": sum(n > start for n, _ in rows("genesis.verified")),
+                 "founder_asks": len(mine("decision.requested")),
+                 "founder_signatures": sum(n > start and p["kind"] != "MISSION" for n, p in rows("command.accepted")),
+                 "blocked_seconds": (at(closed[0]) - at(seen[0])).total_seconds() if closed else None,
+                 "turns": len({p["at"] for p in seen + moved})}
+    last = T.compilations(home, mid.removeprefix("m:compiled-"))[-1]["receipt"]
+    return {**facts, "state": last["state"], "method": last["method_or_composition_selected"],
+            "staffed": (last.get("result") or {}).get("staffed")}
+
+
+def run_control(home: Path, key, later: dict, read_roots: list, max_turns: int = 8) -> dict:
+    """A comparison arm: the signed later mission, same founder key and organs in reach, on a new body with no history,
+    run to its own verdict (an arm stopped early is a straw man). The founder answers each attach ask within the turn
+    it is raised and signs nothing unasked: the fastest founder a body can have, so the wait is a lower bound."""
+    from greg.body import Body, init_body
+    from greg.founder import public_bytes
+    from tests.greg_fixtures import Clock, signed
+    mid, clock, answered = later["mission_id"], Clock(), []
+    body_id = init_body(home, read_roots=[str(p) for p in read_roots])["body_id"]
+    with Body(home) as body:
+        body.enroll_founder(public_bytes(key.public_key()).hex())
+    T.drop_atomic(home, signed(key, body_id, "MISSION", later), "1-later.json")
+    with Body(home, clock=clock) as body:
+        body.boot()
+        for _ in range(max_turns):
+            body.tick()
+            if any(e.payload["mission_id"] == mid for e in body.journal.replay("mission.appraised")):
+                return arm_facts(home, mid)
+            for ask in (e.payload for e in body.journal.replay("decision.requested")):
+                for c in ask["evidence"]["registered"] if ask["kind"] == "CAPABILITY_ATTACH" else ():
+                    if c["state"] == "VERIFIED" and c["capability_id"] not in answered:
+                        answered.append(c["capability_id"])
+                        T.drop_atomic(home, signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id":
+                                                   c["capability_id"]}), f"2-attach-{len(answered)}.json")
+            clock.advance(31)
+    pytest.fail(f"the arm reached no verdict in {max_turns} turns; it is no baseline")
+
+
+def answered_right(name: str, arm: dict, optimum: int) -> None:
+    assert (arm["verdict"], arm["state"], arm["staffed"]) == ("VERIFIED", "ANSWERED", optimum), \
+        (f"the {name} arm did not answer correctly", arm, optimum)
+
+
+def check_against_control(treated: dict, control: dict, optimum: int) -> dict:
+    """W8: the later mission cost less on the body that kept the capability than on one that never formed it.
+
+    Falsified if the pair is not fair (another mission, another founder, one body, or a history on the control), if
+    either arm is a straw man (no VERIFIED answer, or not the independent optimum), if they did not both answer by the
+    method the first body kept (then the method, not its retention, could explain the gain), or if any cost is not
+    strictly lower."""
+    same = ("spec_sha256", "founder_key_id")
+    assert all(treated[k] == control[k] for k in same) and treated["body_id"] != control["body_id"], \
+        ("not the same mission and founder on two bodies", treated, control)
+    assert treated["held_before"] and not control["held_before"] and not control["missions_before"], \
+        ("not one body that kept a capability and one with no history", treated, control)
+    answered_right("treated", treated, optimum)
+    answered_right("control", control, optimum)
+    assert treated["method"] == control["method"] and treated["method"] in treated["held_before"], \
+        ("not answered on both bodies by the method the first one kept", treated["method"], control["method"])
+    not_lower = {k: (treated[k], control[k]) for k in ARM_COSTS if not treated[k] < control[k]}
+    assert not not_lower, ("retention did not lower", not_lower)
+    return {k: {"retained": treated[k], "fresh_body": control[k]} for k in ARM_COSTS}
+
+
+def check_against_presigned(treated: dict, presigned: dict, optimum: int) -> dict:
+    """W8's simplest rival: sign auto_attach with the later mission instead of keeping anything. A fresh body then asks
+    the founder nothing either, so what retention saves against it is the forming and its turns, never a question."""
+    answered_right("presigned", presigned, optimum)
+    assert not presigned["held_before"] and not presigned["missions_before"], presigned
+    assert presigned["founder_asks"] == presigned["founder_signatures"] == 0, presigned
+    saved = {k: {"retained": treated[k], "presigned": presigned[k]} for k in ARM_COSTS if treated[k] < presigned[k]}
+    assert set(saved) == set(ARM_COSTS) - {"founder_asks", "founder_signatures"}, saved
+    return saved
+
+
+def hostile_controls(treated: dict, control: dict, optimum: int) -> dict:
+    """The comparison must fail on damaged copies of these same facts, each for its own reason."""
+    pair, history, method, dear = ("same mission and founder", "with no history", "method the first one kept",
+                                   "retention did not lower")
+    cases = {
+        "a different later mission": ({}, {"spec_sha256": "0" * 64}, pair),
+        "another founder's body": ({}, {"founder_key_id": "ed25519:other"}, pair),
+        "one body compared with itself": ({}, {"body_id": treated["body_id"]}, pair),
+        "a body that kept nothing": ({"held_before": []}, {}, history),
+        "a control that held the capability": ({}, {"held_before": treated["held_before"]}, history),
+        "a control with an earlier mission": ({}, {"missions_before": 1}, history),
+        "cheaper but wrong": ({"staffed": optimum - 1}, {}, "treated arm did not answer correctly"),
+        "cheaper but unanswered": ({"state": "CAPABILITY_DEFICIT"}, {}, "treated arm did not answer correctly"),
+        "a control that never answered": ({}, {"verdict": None}, "control arm did not answer correctly"),
+        "a control answered by another method": ({}, {"method": "other"}, method),
+        "both answered by a method nobody kept": ({"method": "other"}, {"method": "other"}, method),
+        "a body that kept the capability and paid again": ({k: control[k] for k in ARM_COSTS}, {}, dear),
+        **{f"no saving in {k}": ({k: control[k]}, {}, dear) for k in ARM_COSTS},
+    }
+    for name, (a, b, why) in cases.items():
+        with pytest.raises(AssertionError, match=why):
+            check_against_control({**treated, **a}, {**control, **b}, optimum)
+            pytest.fail(f"the comparison accepted {name}")
+    return {"refused": sorted(cases)}
+
+
 def check_trace(trace: dict, mid: str, refused_requests: list) -> dict:
     """W5: the founder's own CLI view (greg foundry trace) shows the closure's DONE actions and the refusal."""
     spans = trace["missions"][mid]["spans"]
@@ -749,12 +983,12 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
 
     from greg import goal_gravity as gg
     from greg import templates
-    from greg.body import Body, Layout, observe
+    from greg.body import Layout, observe
     from greg.capabilities import BUILTINS
     from greg.founder import generate_founder_key, load_founder_key
     from greg.missions import MissionBook, bound_value
     from provenance.ledger import sha256_json
-    from tests.greg_fixtures import Clock, make_body, signed
+    from tests.greg_fixtures import make_body, signed
     from tests.integration.test_greg_mind_constructs_capability import STAFFING
     from tests.integration.test_one_machine import KERNEL, greg, sandbox_repo, start_body, wait_for
 
@@ -852,6 +1086,11 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert at_kill["commission"] == [] and not (order_root / "evidence.json").exists()
 
     # ---- P4: recovery, closure, appraisal, settlement, then extra ticks ---------------------------------------
+    # W1c: the founder's own detach of the construction this mission stands on, signed two days ago for one hour, is
+    # delivered only now, with the mission interrupted and open
+    T.drop_atomic(home, signed(key, body_id, "CAPABILITY_DETACH", {"capability_id": attached[-1]},
+                               now=datetime.now(timezone.utc) - timedelta(days=2), ttl=timedelta(hours=1)),
+                  "5-stale-detach.json")
     body = start_body(home, worker, log)
     W(lambda: ev(home, "mission.appraised", mission_id=MID), "closure and the separate-process appraisal", body,
       timeout=300)
@@ -886,24 +1125,21 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     reappraised = _appraise(SimpleNamespace(home=home), MID)
 
     # ---- P5: 14-15. a second, fresh mission routes by retained evidence --------------------------------------
-    later = templates.compiled_question(problem_id=LATER_ID, data={**STAFFING, "orders": STAFFING["orders"][:2]},
-                                        allow_construction=True)   # as test_one_machine.py's later mission
+    # signed as the first mission was: without auto_attach, so on either body only the founder attaches
+    fresh = {**STAFFING, "orders": STAFFING["orders"][:2]}
+    later = templates.compiled_question(problem_id=LATER_ID, data=fresh)
+    assert "auto_attach" not in later
     later_id = later["mission_id"]
     T.drop_atomic(home, signed(key, body_id, "MISSION", later), "5-later.json")
     verified_before = len(ev(home, "genesis.verified"))
     body = start_body(home, worker, log)
     W(lambda: ev(home, "mission.appraised", mission_id=later_id), "the later mission", body)
     stop(home, body, greg)
-    control = tmp_path / "control"
-    control.mkdir()
-    c_home, c_key, c_body, _ = make_body(control)
-    T.drop_atomic(c_home, signed(c_key, c_body, "MISSION", later), "1-later.json")
-    clock = Clock()
-    with Body(c_home, clock=clock) as cbody:
-        cbody.boot()
-        for _ in range(4):
-            cbody.tick()
-            clock.advance(31)
+    # W8: the same signed mission on a body with no history, then on another whose founder pre-signs auto_attach
+    c_home, reach = tmp_path / "control", [data, *organ_roots(organs)]
+    fresh_body = run_control(c_home, key, later, reach)
+    presigned = run_control(tmp_path / "presigned", key, templates.compiled_question(
+        problem_id=LATER_ID, data=fresh, allow_construction=True), reach)
     # W5: the founder's own CLI view of the mission, read from the stopped body (as he would run it)
     traced = greg(home, "foundry", "trace", "--mission", MID)
     assert traced.returncode == 0, traced.stderr
@@ -965,14 +1201,16 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert answer["receipt"]["result"]["staffed"] == 8 and answer["receipt"]["authority_created"] is False
     steps[3] = {"name": "the Mind compiles with provenance", "events": [ref(first_compile)], "compile_receipts": [
         {"ledger_seq": c["seq"], "state": c["receipt"]["state"], "receipt_id": c["receipt"]["receipt_id"]} for c in comps],
-        "methods_considered": first_receipt["methods_considered"], "authority_created": False}
+        "methods_considered": first_receipt["methods_considered"], "authority_created": False,
+        "bottleneck": check_bottleneck(answer["receipt"]["result"], STAFFING),
+        "strategy": check_strategy_choice(home, MID, spec, "compile")}
     steps[4] = {"name": "existing capabilities searched first", "events": [ref(r) for r in ev(home, "genesis.route")
                                                                            if r.get("mission_id", MID) == MID][:8],
                 "first_compile_state": first_receipt["state"]}
     steps[5] = {"name": "a typed deficit", "events": [ref(d) for d in deficits],
                 "functions": [d["function"] for d in deficits]}
     steps[6] = {"name": "Genesis forms the capability", "events": [ref(v) for v in verified],
-                "capabilities": [v["capability_id"] for v in verified]}
+                "capabilities": [v["capability_id"] for v in verified], "qualified": check_qualifications(home, MID)}
     steps[7] = {"name": "attach only on the founder's signed command",
                 "events": [ref(a) for a in attach_asks] + [ref(r) for r in rejected] + [ref(s) for s in states],
                 "forged_attach_refused": rejected[0]["reason"][:160]}
@@ -1117,8 +1355,8 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     assert control_comps[0]["receipt"]["state"] == "CAPABILITY_DEFICIT"
     assert [d["function"] for d in ev(c_home, "deficit.opened")][:1] == ["assignment.staffing"]
     later_answer = later_comps[0]["receipt"]["result"]
-    fresh = later["success_checks"][0]["sensor"]["params"]["compile"]["data"]
-    assert fresh != STAFFING and later_answer["staffed"] == best_staffing(fresh), "the later answer is not optimal"
+    assert fresh == later["success_checks"][0]["sensor"]["params"]["compile"]["data"] != STAFFING
+    assert later_answer["staffed"] == best_staffing(fresh), "the later answer is not optimal"
     steps[14] = {"name": "retained evidence changes a later decision",
                  "events": [ref(e) for e in ev(home, "mission.appraised", mission_id=later_id)],
                  "same_body_first_compile": {"state": "ANSWERED", "method":
@@ -1130,7 +1368,7 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
                  "answer": {"staffed": later_answer["staffed"]},
                  "independent_check": "exhaustive search over every feasible assignment (no GREG code)"}
 
-    # ================================================================ directive section 11 (W1-W7), same ledger
+    # ================================================================ directive section 11 and XXV (W1-W8), same ledger
     s11 = {}
     # W1 (behaviour 7): the re-delivered copies changed nothing: no second registration, attach state as it was, no
     # new intent, action, Gate grant, receipt or settlement, and the goal was neither woken nor pulled again
@@ -1142,6 +1380,9 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     dup_obs = check_intake_duplicate(home, intake, redropped_files)
     s11["W1b"] = {"behaviours": [7], "name": "a duplicate data-plane observation is retained once",
                   "events": [{"event_id": intake["event_id"]}], **dup_obs}
+    # W1c (section XXV, behaviour 13): the stale detach was refused as expired and detached nothing
+    s11["W1c"] = {"behaviours": ["XXV.13"], "name": "a signed command arriving after its life ended changes nothing",
+                  **check_stale_command(home, MID, "5-stale-detach.json")}
     # W2 (behaviours 9, 8): the Gate admits nothing outside the grant: the founder refused, no grant was issued, and
     # the in-cone compile ran only after his refusal (its UNCERTAIN -> RECONCILED -> DONE path is asserted above)
     refusal = check_refusal(home, MID, OFFSITE)
@@ -1171,6 +1412,13 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
     # W4 (behaviour 12): measured reuse; falsification conditions in check_reuse
     reuse = check_reuse(home, MID, later_id, attached)
     s11["W4"] = {"behaviours": [12], "name": "retained capability makes the later mission measurably cheaper", **reuse}
+    # W8 (section XXV, behaviour 18): against a body that never formed it, and against a founder who pre-signs
+    optimum, kept = best_staffing(fresh), arm_facts(home, later_id)
+    s11["W8"] = {"behaviours": ["XXV.18"], "name": "the later mission costs less than on a body that never formed it",
+                 "costs": check_against_control(kept, fresh_body, optimum), "independent_optimum": optimum,
+                 "saved_against_presigned_auto_attach": check_against_presigned(kept, presigned, optimum),
+                 "arms": {"retained": kept, "fresh_body": fresh_body, "presigned": presigned},
+                 **hostile_controls(kept, fresh_body, optimum)}
     # W5 (behaviour 10): the first answer is the independent optimum, and the founder's CLI trace shows the closure
     first_answered = next(c for c in comps if c["receipt"]["state"] == "ANSWERED")
     first_staffed = first_answered["receipt"]["result"]["staffed"]
@@ -1204,13 +1452,14 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
             ids = [e["event_id"] for e in step.get("events", [])]
             print(f"  {n:>2} {step['name']}: {step['status']}; events {ids[:4]}{' ...' if len(ids) > 4 else ''}"
                   + (f"; GAP: {step['gap'][:90]}..." if "gap" in step else ""))
-        print("SECTION 11 behaviours on the same ledger:")
+        print("SECTION 11 (and XXV) behaviours on the same ledger:")
         for w, item in s11.items():
             ids = [e["event_id"] for e in item.get("events", [])]
             print(f"  {w} (behaviour {', '.join(map(str, item['behaviours']))}) {item['name']}: {item['status']}"
                   + (f"; events {ids[:4]}" if ids else "") + f"; GAP: {item['gap'][:90]}...")
         print(f"  W3 states: {s11['W3']['states']}")
         print(f"  W4 first mission {reuse['first_mission']} vs later mission {reuse['later_mission']}")
+        print(f"  W8 retained vs fresh body: {s11['W8']['costs']}")
     evidence = os.environ.get("GREG_LOOP15_EVIDENCE")
     if evidence:
         out = Path(evidence)

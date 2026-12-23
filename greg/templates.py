@@ -1447,6 +1447,33 @@ PLAN_CHALLENGE_BUDGET_S = 60.0   # the compile's default 20 s finished two of it
 PLAN_CHALLENGED_STAKES = ("external_contact", "financial", "irreversible")   # greg/cognition/compiler.py HIGH_CONSEQUENCE
 
 
+PLAN_CHALLENGE = re.compile(r"^challenge\s+(?:it|the plan|this plan)(?:\s+as\s+an?\s+(?P<stakes>[a-z][a-z _-]*?)"
+                            r"\s+(?:plan|decision))?$", re.IGNORECASE)
+
+
+def _plan_challenge_sentence(text: str):
+    """The founder's own request for a challenge, read from the words: ``Challenge it as a financial plan.``
+    Returns the words without that sentence, and the stakes it names (None when no sentence asks). A request that
+    names no stakes is a question for the founder, never a default."""
+    kept, asked = [], []
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", text):
+        if (m := PLAN_CHALLENGE.match(sentence.strip().rstrip(".!?;").strip())):
+            asked.append(m["stakes"])
+        else:
+            kept.append(sentence)
+    if not asked:
+        return text, None
+    if len(asked) > 1:
+        raise ValueError("ask for the challenge once, naming the plan's stakes")
+    if asked[0] is None:
+        raise ValueError("What does this plan risk? Write 'Challenge it as a financial plan.', or name it as an "
+                         "irreversible or an external contact plan; GREG audits the plan against those stakes")
+    stakes = re.sub(r"[ -]+", "_", asked[0].strip().lower())
+    if stakes not in PLAN_STAKES:
+        raise ValueError(f"stakes: one of {', '.join(s.replace('_', ' ') for s in PLAN_STAKES)}")
+    return " ".join(k.strip() for k in kept if k.strip()), stakes
+
+
 def _challenge_data(params: dict) -> dict:
     """The words plan in the cognition compile's terms, for a challenge of the same plan: every quantity needs a
     stated range there (``day between 0 and 100.``), because the compile's independent checks reason over bounded
@@ -1477,7 +1504,8 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
     step runs first; the plan is solved only once every input is available, and the plan never
     reads a value the founder's table does not name.
 
-    ``challenge`` adds a read-only second look at the same plan through the cognition compile: a
+    ``challenge`` (or, in the words themselves, ``Challenge it as a financial plan.``) adds a read-only second
+    look at the same plan through the cognition compile: a
     few of its numbers are moved, one at a time (at most four, the likeliest to bind first; the receipt names the
     rest as unchallenged), to find the ones the decision hinges on, and the plan is audited
     against what its ``stakes`` require (for a financial plan, a tail bound and fresh evidence for its
@@ -1488,8 +1516,14 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
         raise ValueError("a plan of 1-4000 characters is required")
     if stakes not in PLAN_STAKES:
         raise ValueError(f"stakes: one of {', '.join(PLAN_STAKES)}")
+    words, asked = _plan_challenge_sentence(text)
+    if asked is not None:
+        if challenge and stakes != asked:
+            raise ValueError(f"the words ask for a {asked} challenge and the caller for a {stakes} one: state the "
+                             "stakes once")
+        challenge, stakes = True, asked
     declared = _plan_inputs(inputs or {})
-    params = read_plan_words(text, inputs=frozenset(declared))
+    params = read_plan_words(words, inputs=frozenset(declared))
     used = {c["rhs"]["$input"] for c in params["constraints"] if isinstance(c["rhs"], dict)}
     if unused := sorted(set(declared) - used):
         raise ValueError(f"declared inputs no limit names: {', '.join(unused)}")

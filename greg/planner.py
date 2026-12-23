@@ -624,6 +624,8 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
             spec = templates.plan_in_words(text=text)
         except ValueError as exc:
             return {"status": "NEEDS_INPUT", "origin": "template:plan-in-words", "questions": [str(exc)]}
+        stakes = next((c["sensor"]["params"]["compile"]["geometry"]["consequence_class"]
+                       for c in spec["success_checks"] if c["check_id"] == "challenged"), None)
         return _proposal(spec, "template:plan-in-words", notes=[
             "read-only: GREG computes and shows the plan; it buys, makes or moves nothing",
             "the controlled language is read without a model; a sentence it cannot read stops the plan",
@@ -631,7 +633,11 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
             "GREG has no built-in LP engine: it looks for an installed open-source one (SciPy HiGHS, OR-Tools "
             "GLOP), qualifies it, and asks you to attach it, showing its version and license",
             "the plan counts only if GREG's own duality certificate proves no plan does better; if no plan meets "
-            "every limit, GREG proves that and names the limits in conflict"])
+            "every limit, GREG proves that and names the limits in conflict"] + ([
+            (f"you asked for a challenge: GREG also moves up to four of the plan's numbers, one at a time, to find "
+             f"one the plan hinges on, and audits it against what a {stakes.replace('_', ' ')} plan requires; its "
+             "receipt names every number it did not try and what the plan overlooked; the mission closes only with "
+             "the certificate and at least one completed re-run")] if stakes else []))
     if getattr(ctx, "hosted", None) and (proposal := _hosted_route(text, ctx)) is not None:
         return proposal                     # a tool on a hosted MCP server the founder logged in to or registered
     if MCP_WORDS.search(text) and (proposal := _mcp_route(text, ctx)) is not None:

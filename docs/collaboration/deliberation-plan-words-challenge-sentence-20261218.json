@@ -1,0 +1,225 @@
+{
+  "decision_id": "DELIB-20261218-PLAN-WORDS-CHALLENGE-SENTENCE",
+  "title": "Mind item 3: the founder's words ask for the challenge and name its stakes",
+  "problem": "On #495's head plan_in_words(challenge=True) runs the challenge, but the founder's own words could not reach it: the planner's words route called plan_in_words(text=...) with no challenge, and a sentence asking for one was unread, which stopped the plan.",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 3: \"GREG should turn a plain-English goal into a plan, notice what it overlooked, recruit the right model or solver, challenge its best answer, and create or acquire a missing tool when existing ones fail.\"",
+    "founder directive 2026-11-22, item 1: \"Ask me when my judgment, authority, or information is actually needed. Ask one precise question, then continue the parts that can move independently.\"",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION",
+    "INTENT-0030"
+  ],
+  "baseline": "The challenge is reachable only from code, never from the founder's words.",
+  "alternatives": [
+    {
+      "name": "Challenge every words plan whose words mention money",
+      "description": "Infer the stakes from words such as 'spend' or '$'.",
+      "advantages": [
+        "No sentence to learn"
+      ],
+      "disadvantages": [
+        "Guessing the stakes is the founder's judgment taken by a keyword match",
+        "An unrelated mention of money would change the plan's checks"
+      ],
+      "revival_evidence": "founder asks for stakes inferred from the words"
+    },
+    {
+      "name": "A command-line flag",
+      "description": "greg mission new plan --challenge --stakes financial.",
+      "advantages": [
+        "Explicit"
+      ],
+      "disadvantages": [
+        "The founder's plain words, the route item 3 names, still cannot ask"
+      ],
+      "revival_evidence": "a scripted caller that needs it"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "The founder's words plan is never challenged.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "Item 3's 'challenge its best answer' stays out of reach of the founder's own words"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "Typing 'Challenge it as a financial plan.' after a plan now gives the same mission as challenge=True, stakes='financial'; without stakes GREG asks one question naming the choices.",
+      "material_concerns": [
+        "the founder learns one more sentence"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_challenge_sentence.py",
+        "greg/templates.py",
+        "greg/planner.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "One sentence reader in front of the existing words reader; the plan, its checks and its mission id are exactly those of the argument.",
+      "material_concerns": [
+        "the sentence is removed before the plan is read, so it cannot become an unread sentence"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_challenge_sentence.py",
+        "greg/templates.py",
+        "greg/planner.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "A request without stakes, two requests, a disagreement with the caller's argument and stakes the compile will not re-run are each refused with the reason.",
+      "material_concerns": [
+        "a misspelled stakes word is refused, not guessed"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_challenge_sentence.py",
+        "greg/templates.py",
+        "greg/planner.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "No new dependency, capability or authority; the route stays read-only; one CI step and a mutation gate.",
+      "material_concerns": [
+        "none"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_challenge_sentence.py",
+        "greg/templates.py",
+        "greg/planner.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "The founder decides the stakes; GREG never assumes them, and the receipt shows the challenge it ran.",
+      "material_concerns": [
+        "none"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_challenge_sentence.py",
+        "greg/templates.py",
+        "greg/planner.py"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The founder's sentence produces the challenged mission, which runs to ACHIEVED on a real body",
+      "tier": "sandbox_execution",
+      "reference": "tests/integration/test_greg_plan_words_challenge_sentence.py",
+      "finding": "8 tests; 7 of 8 fail on 36b26cb1 (the unchanged-plan guard passes both before and after)"
+    },
+    {
+      "claim": "Each part of the reader is needed",
+      "tier": "sandbox_execution",
+      "reference": "scripts/ci/check_plan_words_challenge_sentence_mutants.py",
+      "finding": "6/6 mutants caught"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Only the plan route reads the sentence",
+      "tier": "sandbox_execution",
+      "reference": "tests/integration/test_greg_plan_words_challenge_sentence.py",
+      "finding": "other words routes do not offer a challenge"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "The founder asks for the challenge in the words and names its stakes.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The words route reaches the challenge without code",
+        "amplified_value": "item 3 from plain English"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "The sentence is fixed controlled language",
+        "severity": "low",
+        "response_type": "evidence",
+        "redesigned_response": "an unread variant is refused with the sentence to write"
+      }
+    ],
+    "comparisons": {
+      "baseline": "challenge from code only",
+      "do_nothing": "challenge from code only",
+      "simplest_viable_alternative": "one sentence read before the plan (chosen)",
+      "strongest_competing_architecture": "stakes inferred from the words",
+      "reversible_experiment": "git revert"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Stakes inferred from the words",
+        "rejection_reason": "the stakes are the founder's judgment",
+        "revival_evidence": "founder asks for it"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked an ignored sentence, dropped stakes, a default for missing stakes, the sentence left in the plan's words, a second sentence and a disagreeing argument.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "A sentence such as 'Please challenge it.' is unread",
+        "strengthening_response": "accepted: the refusal quotes it and shows the sentence to write"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "accepted",
+        "rationale": "the planning language is read without a model",
+        "owner": "GREG maintainers",
+        "review_trigger": "founder writes the request another way"
+      }
+    ],
+    "final_design": "A 'Challenge it as a <stakes> plan.' sentence sets challenge and stakes in plan_in_words; without stakes it is a question; the planner's words route notes the challenge.",
+    "residual_risks": [
+      {
+        "risk": "Challenge stays opt-in",
+        "owner": "GREG maintainers",
+        "mitigation": "the sentence makes opting in one line",
+        "review_trigger": "founder decides the default"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Additive. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A challenge run with stakes the founder did not state",
+    "A words plan whose checks change without a challenge sentence"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

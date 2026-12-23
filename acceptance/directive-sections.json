@@ -504,7 +504,8 @@
    "source": "this map's review (2026-10-30), section 15 (not in the gap map)",
    "depends_on": [
     "WU-01"
-   ]
+   ],
+   "closed_by": "branch claude/s15-a-w3-20261216: greg/path.py admit_work/admit_all check each proposed work item against the active node read from the same ledger; off it, only one of OFF_NODE_REASONS with its facts checked against the path and evidence refs is admitted, and 'the destination contains it' is refused (DESTINATION_IS_NOT_A_REASON); tests/unit/test_off_node_admission.py. Placements in the inheritance record classify lineages, not work, and are not routed through it"
   },
   {
    "id": "S69-A",
@@ -1431,7 +1432,7 @@
   {
    "n": 15,
    "heading": "BACKCAST FROM WHAT EXISTS",
-   "status": "PARTIAL",
+   "status": "DONE",
    "asks": [
     {
      "id": "S15.A1",
@@ -1476,11 +1477,17 @@
       "greg/path.json"
      ],
      "evidence": [
-      "tests/unit/test_developmental_inheritance.py::test_an_availability_decision_opens_a_pull_forward_seam_without_changing_the_primary_node"
+      "tests/unit/test_developmental_inheritance.py::test_an_availability_decision_opens_a_pull_forward_seam_without_changing_the_primary_node",
+      "tests/unit/test_off_node_admission.py::test_off_node_work_is_admitted_for_each_of_the_five_reasons_and_the_primary_node_does_not_move",
+      "tests/unit/test_off_node_admission.py::test_off_node_work_without_one_of_the_five_reasons_is_refused",
+      "tests/unit/test_off_node_admission.py::test_a_named_reason_is_checked_against_the_path_not_trusted",
+      "tests/unit/test_off_node_admission.py::test_malformed_work_is_refused_and_work_on_the_active_node_needs_no_reason",
+      "tests/unit/test_off_node_admission.py::test_a_seam_already_pulled_forward_by_an_open_decision_is_reported_open",
+      "tests/unit/test_off_node_admission.py::test_admission_is_read_only_and_says_it_grants_no_authority"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
+     "coverage": "covered",
      "lines": [
       "Do not attempt Node 8 because the destination contains Node 8.",
       "* clears the active gate;",
@@ -1488,12 +1495,7 @@
       "* removes a blocker;",
       "* protects validated capability;",
       "* produces decisive evidence."
-     ],
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Only a pull-forward seam is admitted by rule; nothing checks other off-node work against the five reasons",
-      "unit": "S15-A"
-     }
+     ]
     }
    ]
   },

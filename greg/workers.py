@@ -235,24 +235,23 @@ def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[
     A root that is a keeper (``_keep``) is left to end by itself: every orphan lands on it, so nothing slips out
     between two passes, and it reaps the dead, which would otherwise stay as zombies until init took them. It is
     killed only when it has not ended a second after its last process did."""
-    kept, idle = root in _KEEPERS, 0
+    kept = root in _KEEPERS
     me = {os.getpid(), os.getppid()}
     marker = f"{LEASE_MARKER}={token}".encode() if token else None
     killed: list[int] = []
-    while rounds > 0:
+    for _ in range(rounds):
         table = _proc_table()
         targets = ((_descendants(root, table) | (_carrying(marker, table) if marker else set())) - me) - {root}
         if not targets:
-            if kept and root in table and idle < 50:
-                idle += 1
+            waited = 0
+            while kept and root in _proc_table() and waited < 50:
+                waited += 1
                 time.sleep(0.02)
-                continue
-            if root in table:
+            if root in _proc_table():
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.kill(root, signal.SIGKILL)
                     killed.append(root)
             break
-        rounds -= 1
         if root in table and not kept:               # a worker that is its own root could otherwise start more
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.kill(root, signal.SIGSTOP)

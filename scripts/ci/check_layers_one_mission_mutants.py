@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/integration/test_greg_mind_layers_one_mission.py"
 LAYERS = f"{TESTS}::test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_for"
+ONCE = f"{TESTS}::test_a_step_that_still_falls_short_with_its_method_runs_again_once_not_for_ever"
 M = "greg/missions.py"
 MUTANTS = [
     ("a chain that waited for its methods is blamed once they arrive", M,
@@ -45,7 +46,7 @@ MUTANTS = [
      "                and True:", LAYERS),
     ("one ask releases a retry again and again", M,
      "            if ask.get(\"request_id\") in used:\n                continue",
-     "            if False:\n                continue", LAYERS),
+     "            if False:\n                continue", ONCE),
 ]
 
 

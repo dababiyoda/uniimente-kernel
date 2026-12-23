@@ -548,6 +548,26 @@ def test_a_receipted_interrupt_that_reported_spending_over_its_cap_books_what_it
         body.close()
 
 
+def test_the_appraiser_verifies_a_closure_that_booked_a_reported_overspend(tmp_path, monkeypatch):
+    """Cap $0.50, budget $2.00, the interrupted run reported $0.80. The engine books the $0.80 it reported and the retry
+    fits. The appraiser reads the same report from the dispatch's own receipt, so the truthful booking stands. Re-derived
+    at the signed cap, as an interrupted dispatch with no report is, it would refute this closure as a false account."""
+    worker = _InterruptedOnceWorker(reported_usd=0.80)
+    body, clock, answer = _paid_body(tmp_path, monkeypatch, worker, budget=2.0)
+    try:
+        _ticks(body, clock, 3)
+        [request] = _requests(body)
+        answer(request, "reconcile_not_executed")
+        _ticks(body, clock, 8)
+        actions = [e.payload for e in body.journal.replay("mission.action")]
+        assert [a["status"] for a in actions] == ["UNCERTAIN", "RECONCILED_NOT_EXECUTED", "DONE"]
+        assert actions[1]["cost_usd"] == 0.8 and actions[1]["overspend_usd"] == 0.3
+        [appraised] = [e.payload for e in body.journal.replay("mission.appraised")]
+        assert appraised["verdict"] == "VERIFIED", appraised.get("findings")
+    finally:
+        body.close()
+
+
 def test_the_appraiser_refutes_a_closure_that_released_a_metered_not_executed_cap_and_retried(tmp_path, monkeypatch):
     """Budget $0.50, the first $0.50 run interrupted, the ask disclosed that "not executed" books $0.50. An engine
     that settles it at $0.00 (the pre-H.G4 rule) retries inside the cone with no approval and claims ACHIEVED; the

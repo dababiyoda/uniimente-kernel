@@ -51,6 +51,7 @@ from urllib.parse import urlsplit
 import os
 from pathlib import Path
 import sys
+import time
 
 from greg import service
 from greg.body import (Body, BodyError, Layout, init_body, morning_projection, observe, send_signed,
@@ -1442,26 +1443,32 @@ def main(argv=None) -> int:
         elif args.cmd == "run":
             if args.clear_stop:
                 Layout(home).stop_file.unlink(missing_ok=True)
-            builder = None
-            if args.builder == "claude-code":
-                from greg.builders import ClaudeCodeBuilder
-                builder = ClaudeCodeBuilder()
-            elif args.builder == "models":
-                builder = _model_builder
-            body = None
+            began = time.monotonic()
+            stopped = Layout(home).stop_file.exists()        # before anything can fail, and before anything starts
+
+            def end_stopped() -> int:
+                time.sleep(max(0.0, service.START_SECONDS + 0.5 - (time.monotonic() - began)))
+                return 0
             try:
-                body = Body(home, builder=builder)
-                return body.run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+                builder = None
+                if args.builder == "claude-code":
+                    from greg.builders import ClaudeCodeBuilder
+                    builder = ClaudeCodeBuilder()
+                elif args.builder == "models":
+                    builder = _model_builder
+                code = Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+                return end_stopped() if code == 0 and Layout(home).stop_file.exists() else code
             except Exception as exc:
-                # A runtime that cannot start must still honour a STOP. The loop reads the STOP file only once the
-                # ledger is open, so without this a stopped body whose ledger does not verify exits in error, and its
-                # supervisor restarts it for ever. Nothing was opened, so nothing is recorded; the reason is printed.
-                if (body is not None and body.ledger is not None) or not Layout(home).stop_file.exists():
+                # A STOP that was there before the start holds whatever keeps the body from starting: a history that
+                # does not verify, a missing key, a broken configuration, an absent builder. The loop reads the STOP
+                # file only once all of that worked, so without this the process ends in error and its supervisor
+                # starts it again. A body that was running when it failed was not stopped: that stays an error.
+                if not stopped:
                     raise
                 print(f"greg: stopped (STOP file). The runtime could not start either: {type(exc).__name__}: {exc}\n"
                       f"greg: to examine this body, copy {home} and run greg --home COPY black-start",
                       file=sys.stderr)
-                return 0
+                return end_stopped()
         elif args.cmd == "service":
             target = service.install(Path(home), args.platform, remote=args.remote, builder=args.builder,
                                      target_dir=Path(args.target_dir) if args.target_dir else None)

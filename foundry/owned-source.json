@@ -16,6 +16,7 @@
     "acceptance/final_report.py",
     "acceptance/missions.json",
     "acceptance/missions.schema.json",
+    "acceptance/section11.json",
     "adapters/README.md",
     "adapters/__init__.py",
     "adapters/bridge_transport.py",

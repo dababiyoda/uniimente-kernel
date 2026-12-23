@@ -13,10 +13,13 @@ running; only what needed that credential stops.
 | GREG's file, used by a tool | the next use is refused |
 | GREG's file, a model key | the next model call is not made, also in a build that is already running |
 | the host's keyring, used by a tool | the next use is refused |
-| the host's keyring, a model key | at the first model call or turn after at most 60 seconds (`HOST_STORE_RECHECK_SECONDS`) |
+| the host's keyring, a model key | the next model call is not made, also in a build that is already running |
 
 The same applies to a credential that is replaced or passes its expiry date. A keyring that is locked or does not
-answer counts as withdrawn; the key is taken again once the keyring answers.
+answer counts as withdrawn; the key is taken again within about a minute of the keyring answering.
+
+A name kept in both places: `greg secret remove` keeps it removed. The keyring's copy is used again only after
+`greg secret remove <name> --use-host-copy`.
 
 **What stays possible**
 
@@ -40,4 +43,4 @@ elsewhere keeps working until you do:
 
 GREG does not revoke keys at a vendor: that is an external account change and no authority for it exists.
 
-Tests: `tests/unit/test_greg_credential_withdrawal.py`, `tests/unit/test_greg_credential_use.py`.
+Tests: `tests/unit/test_greg_credential_use.py`, `tests/unit/test_greg_host_credential_store.py`.

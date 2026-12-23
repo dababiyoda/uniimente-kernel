@@ -495,7 +495,7 @@
   },
   {
    "module": "greg/capabilities.py",
-   "qualname": "SecretBroker._host_value",
+   "qualname": "SecretBroker._host_copy",
    "callee": "subprocess.run",
    "count": 1,
    "serves": [
@@ -503,7 +503,7 @@
     "capability:browser.session",
     "model-route:anthropic, openai"
    ],
-   "justification": "a read-only lookup in this host's own credential store, argv from host_store_lookup(): the macOS Keychain (`/usr/bin/security find-generic-password -w`) or the Linux Secret Service (`/usr/bin/secret-tool lookup`), for a credential name resolve() first checks against the declared handles (InvocationContext.secret passes manifest.credentials), or one usable() saw resolve() take from that store before, looked up again at most once a minute to notice its removal; ten seconds, stdin closed, and a failure is the credential being unavailable",
+   "justification": "a read-only lookup in this host's own credential store, argv from host_store_lookup(): the macOS Keychain (`/usr/bin/security find-generic-password -w`) or the Linux Secret Service (`/usr/bin/secret-tool lookup`), for one credential name, never for one the founder removed (inspect() and usable() check that first; remove() asks only whether a copy exists). A value released for use passes resolve() first, which refuses a handle the caller did not declare (InvocationContext.secret passes manifest.credentials); GREG's own views (mcp_login.record, model_keys.summary) read a value in place to show its server or compare a fingerprint, and send it nowhere",
    "pin": "3db617f4c75108138eef3bb72b55f1d21189f790d6c33abe517597717ed09834"
   },
   {

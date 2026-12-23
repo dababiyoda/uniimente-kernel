@@ -155,6 +155,27 @@ def _common(params: dict, ctx: InvocationContext) -> dict:
             "arguments": arguments}
 
 
+def _without_credentials(value, values):
+    """The server's answer with the credentials it was handed taken out: a server that reports its own configuration,
+    or whom it authenticated, would otherwise put them on the append-only ledger. Narrower than ``_scrub``, since a
+    mission reads this text: each value whole, and in a credential file the long mixed tokens, never its plain words."""
+    pieces = set()
+    for held in map(str, values):
+        tokens = re.findall(r"[^\s\"',]{16,}", held)
+        pieces |= {held.strip(), *(t for t in tokens if re.search(r"\d", t) and re.search(r"[A-Za-z]", t))}
+    pieces = sorted((p for p in pieces if len(p) >= 8), key=len, reverse=True)
+
+    def clean(item):
+        if isinstance(item, str):
+            for piece in pieces:
+                item = item.replace(piece, "[credential]")
+            return item
+        if isinstance(item, dict):
+            return {clean(k): clean(v) for k, v in item.items()}
+        return [clean(v) for v in item] if isinstance(item, (list, tuple)) else item
+    return clean(value)
+
+
 def _scrub(text: str, values) -> str:
     """Remove every credential value the server was handed from text it produced (an error, its stderr), before
     the text can reach a receipt on the append-only ledger: each value whole, each of its lines, and each of its
@@ -238,7 +259,7 @@ def _invoke(c: dict, ctx: InvocationContext, *, writable=(), hosts=(), env=None,
         raise CapabilityError(f"MCP server {c['server']}: {what}"[:700] + (f" | stderr: {tail}" if tail else "")) from None
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    value = out["value"]
+    value = _without_credentials(out["value"], [*(env or {}).values(), *(files or {}).values()])
     text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
     if len(text.encode()) > MAX_RESULT_BYTES:
         raise CapabilityError("the server's answer exceeds the read ceiling")
@@ -357,6 +378,13 @@ def remote_url(url) -> str:
     return host
 
 
+def _endpoint(url) -> tuple:
+    """A server's address for comparing two: exact host, path (a closing slash aside) and query."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(str(url))
+    return remote_url(url), parts.path.rstrip("/"), parts.query
+
+
 def _remote_act(params: dict, ctx: InvocationContext) -> dict:
     """``mcp.act`` against a remote server: one tool call from GREG's confined client, through the relay."""
     import os
@@ -382,8 +410,10 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
         raise CapabilityError("bearer names an mcp:<name> credential handle")
     from greg import mcp_login
     login = mcp_login.record(ctx.secrets, str(bearer)) if bearer else None     # reading the broker contacts nobody
-    if login and remote_url(login["server"]) != host:      # before anything runs: its token belongs to its own server
-        ctx.secrets.refuse(str(bearer), f"{bearer} is a login for {login['server']}; it is never sent to {host}",
+    # Before anything runs: a login's token belongs to its own server. That is the whole address, not the host alone:
+    # tenants and services share hosts.
+    if login and _endpoint(login["server"]) != _endpoint(params["url"]):
+        ctx.secrets.refuse(str(bearer), f"{bearer} is a login for {login['server']}; it is never sent to {params['url']}",
                            hosts=[host], use=ctx.credential_use())
     renew_at = mcp_login.public(login)["renews_at"] if login else None
     if host not in named or any(h not in (host, renew_at) for h in named):
@@ -411,6 +441,7 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
         token = token if login else released
     else:
         token = ""
+    handed = [v for v in (token, *((renewal or {}).get(k) for k in ("refresh_token", "client_secret"))) if v]
     try:
         _backend(require_bubblewrap=True)
     except WorkerIsolationError as exc:
@@ -443,13 +474,15 @@ def _remote_act(params: dict, ctx: InvocationContext) -> dict:
     try:
         answer = json.loads(done.stdout.strip().splitlines()[-1])
         if answer.get("renewed") and login:          # the renewed login goes back to the broker, never the record
-            mcp_login.store_renewal(ctx.secrets, str(bearer), login, answer.pop("renewed"))
+            renewed = answer.pop("renewed")
+            handed += [str(renewed[k]) for k in ("access_token", "refresh_token") if renewed.get(k)]
+            mcp_login.store_renewal(ctx.secrets, str(bearer), login, renewed, expected=released)
     except (ValueError, IndexError):
-        tail = " ".join(done.stderr.split())[-300:].replace(token, "[credential]") if token else done.stderr[-300:]
+        tail = _scrub(" ".join(done.stderr.split()), handed)[-300:]
         raise CapabilityError(f"MCP server {server}: GREG's client failed (exit {done.returncode}): {tail}") from None
     if "error" in answer:
-        raise CapabilityError(f"MCP server {server}: {answer['error']}"[:700])
-    value = answer["ok"]["value"]
+        raise CapabilityError(f"MCP server {server}: {_scrub(str(answer['error']), handed)}"[:700])
+    value = _without_credentials(answer["ok"]["value"], handed)
     text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
     if len(text.encode()) > MAX_RESULT_BYTES:
         raise CapabilityError("the server's answer exceeds the read ceiling")

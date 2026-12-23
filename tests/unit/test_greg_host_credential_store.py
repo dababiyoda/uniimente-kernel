@@ -42,8 +42,20 @@ out = {"kept": ask("openai_api_key"), "undeclared": ask("openai_api_key", ()),
        "another_app": ask("anthropic_api_key"), "file_written": broker.path.exists()}
 broker.put("openai_api_key", "from-the-file")
 out["both"] = ask("openai_api_key")
+if os.environ["CONFINED"]:            # what a tool server GREG confines gets from the same unlocked keyring
+    import subprocess
+    from foundry.systems.relay_door import namespace_argv
+    inside = subprocess.run(namespace_argv(chdir="/", tmp_roots=()) + ["/usr/bin/secret-tool", "lookup", "service",
+                            "uniimente.greg", "account", "openai_api_key"], capture_output=True, text=True, timeout=30)
+    out["confined"] = [inside.returncode, inside.stdout, "onnect" in inside.stderr]
 print("RESULT " + json.dumps(out))
 """
+
+
+def namespaces_work() -> bool:
+    bwrap = shutil.which("bwrap")
+    return bool(bwrap) and subprocess.run([bwrap, "--unshare-user", "--unshare-net", "--ro-bind", "/", "/", "--",
+                                           "/usr/bin/true"], capture_output=True, timeout=10).returncode == 0
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux") or not all(shutil.which(n) for n in NEEDS),
@@ -53,11 +65,15 @@ def test_a_credential_kept_in_a_real_linux_keyring_is_read_for_the_capability_th
     for name in ("run", "data"):
         (tmp_path / name).mkdir(mode=0o700)
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path / "run"),
-           "XDG_DATA_HOME": str(tmp_path / "data"), "PYTHONPATH": str(ROOT), "PYTHON": sys.executable, "PROBE": PROBE}
+           "XDG_DATA_HOME": str(tmp_path / "data"), "PYTHONPATH": str(ROOT), "PYTHON": sys.executable, "PROBE": PROBE,
+           "CONFINED": "1" if namespaces_work() else ""}
     run = subprocess.run(["dbus-run-session", "--", "sh", "-c", SESSION], cwd=tmp_path, env=env, capture_output=True,
                          text=True, timeout=60)
     [line] = [x for x in run.stdout.splitlines() if x.startswith("RESULT ")] or [pytest.fail(run.stdout + run.stderr)]
-    assert json.loads(line[7:]) == {
+    result = json.loads(line[7:])
+    if env["CONFINED"]:
+        assert result.pop("confined") == [1, "", True]                        # it could not connect, so read nothing
+    assert result == {
         "kept": "from-the-keyring", "file_written": False,                    # read where it is, never copied out
         "undeclared": "refused: credential 'openai_api_key' not declared by this capability",
         "another_app": "refused: credential 'anthropic_api_key' unavailable",  # only the uniimente.greg service

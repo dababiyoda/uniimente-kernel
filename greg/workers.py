@@ -652,6 +652,7 @@ def _confined(cwd: Path, binary, read_files=()) -> tuple:
     try:
         grants = isolation.worker_grants(cwd, binaries=[binary], read_files=read_files)
         libc = isolation._libc()
+        no_host_sockets = isolation.host_socket_filter()      # the keyring and the agents: Landlock leaves them open
     except isolation.IsolationError as exc:
         raise WorkerError(f"the worker cannot be confined, so it is refused: {exc}") from None
 
@@ -660,10 +661,15 @@ def _confined(cwd: Path, binary, read_files=()) -> tuple:
     def preexec():
         _die_with_body()
         isolation.restrict(grants, libc, scope=scope)
+        if no_host_sockets:
+            no_host_sockets()
 
     return preexec, {"filesystem": "landlock", "abi": status["abi"], "writable": [str(cwd)],
                      "readable": sorted(str(p) for p in grants if p != cwd.resolve()),
-                     "signals": isolation.signals_record(scope)}
+                     "signals": isolation.signals_record(scope),
+                     "host_sockets": ("denied" if no_host_sockets else
+                                      "reachable: libseccomp is not installed, so this worker can use an unlocked "
+                                      "keyring or agent of this user")}
 
 
 def _worker_env(workspace: Path) -> dict:

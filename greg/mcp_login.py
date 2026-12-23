@@ -49,12 +49,14 @@ def expired(login: dict, *, now: float | None = None, margin: float = 60.0) -> b
     return at is not None and (now if now is not None else time.time()) + margin >= float(at)
 
 
-def store_renewal(broker, handle: str, login: dict, tokens: dict) -> None:
-    """Keep a renewed token response (rotating the refresh token when the service sent a new one)."""
+def store_renewal(broker, handle: str, login: dict, tokens: dict, *, expected: str | None = None) -> bool:
+    """Keep a renewed token response (rotating the refresh token when the service sent a new one). ``expected``: the
+    record the call started with. If the founder removed or replaced it meanwhile, the renewal is dropped."""
     fresh = {**login["tokens"], **{k: v for k, v in tokens.items() if v is not None}}
     expires_in = tokens.get("expires_in")
-    broker.put(handle, json.dumps({**login, "tokens": fresh, "scope": tokens.get("scope", login.get("scope")),
-                                   "expires_at": time.time() + float(expires_in) if expires_in else None}))
+    return broker.put(handle, json.dumps({**login, "tokens": fresh, "scope": tokens.get("scope", login.get("scope")),
+                                   "expires_at": time.time() + float(expires_in) if expires_in else None}),
+                      expected=expected)
 
 
 class _Storage:

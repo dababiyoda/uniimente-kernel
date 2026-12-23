@@ -141,7 +141,9 @@ def _run(probe=""):
               .replace('"__REPO_ROOT__"', repr(REPO_ROOT))
               .replace("__REPO_ROOT__", repr(REPO_ROOT))
               .replace("__PROBE__", probe))
-    return subprocess.run([sys.executable, "-c", script],
+    # -B: the interpreter's own bytecode cache is not work of the engines. Without it the first import in a fresh
+    # checkout writes .pyc files and fails this test, unless something warmed the cache (as in #502's sibling).
+    return subprocess.run([sys.executable, "-B", "-c", script],
                           capture_output=True, text=True, timeout=900)
 
 

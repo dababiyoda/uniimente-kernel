@@ -53,6 +53,8 @@ conflict-resolution hierarchy).
 | Fact | Value |
 |---|---|
 | Tests | `python -m pytest` (deps `requirements-dev.txt`); about 90 minutes in full. Run the files that import what you changed first. Frozen-history tests need `git fetch --unshallow` |
+| What tests may use of your machine | nothing personal: `conftest.py` gives each run an empty home and removes credentials, keyring and agents, for the tests and every process they start. `GREG_TESTS_USE_HOST=home,credentials,agents` (any of the three) gives them back by name |
+| Heavy checks side by side | `python scripts/data_exposure_ledger.py --check` peaks at 4.5 GB and takes 5 to 6 minutes; two at once take no longer than one, so run one per 4.5 GB free |
 | Constitutional integrity | `python -m governance.integrity --check` |
 | Verifier | `python verifier/v2/verify.py` (V1–V5) |
 | Before running tests | `python scripts/dev_env_check.py` names missing modules, a tmpfs `/tmp`, a shallow clone and missing bubblewrap, pdftotext or Playwright: failures that come from the machine, not the code |

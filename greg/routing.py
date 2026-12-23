@@ -37,7 +37,7 @@ FAILURE = {"REFUSED", "UNAVAILABLE", "UNCERTAIN", "RECONCILED_NOT_EXECUTED"}
 EFFECT_CHECKS = ("checks_rederived_from_receipts", "world_reobserved")  # appraiser checks a capability owns
 
 
-RECONCILIATION_ROUTES = ("founder_reconciliation", "standing_reconciliation")
+RECONCILIATION_ROUTES = ("founder_reconciliation", "standing_reconciliation", "retry_reconciliation")
 
 
 def founder_reconciled(action: dict) -> bool:

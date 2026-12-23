@@ -40,6 +40,8 @@ python -m pytest tests/unit/test_pilot_underwriting.py tests/unit/test_greg_pilo
    asked for a new strategy. It is now tried again after a growing back-off, at most `OUTAGE_LIMIT` (5) times in a
    row, then counts as failed as before. Every `transient` raise site in `greg/` was checked: each refuses before
    acting or is read-only computation.
+   Superseded 2026-12-23: the integration line's rule replaced this one. GREG retries for as long as the outage
+   lasts, with a delay capped at one hour, and does not ask the founder.
 
 ## Transfer measured
 

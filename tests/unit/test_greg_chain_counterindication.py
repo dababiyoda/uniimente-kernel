@@ -50,17 +50,44 @@ def trend_and_noise(n=120, seed=3):
     return [round(80 + 0.3 * t + rnd.gauss(0, 4), 2) for t in range(n)]
 
 
-def test_a_weekly_patterned_history_is_refused_before_the_forecaster_runs():
+def five_day(n=90):
+    """An exact 5-step cycle: strongly seasonal at a short period no admitted forecaster measured."""
+    return [round(40 + 0.25 * d + (6, -3, 2, -5, 4)[d % 5], 2) for d in range(n)]
+
+
+def test_a_weekly_patterned_history_never_reaches_the_damped_trend_forecaster():
     r = allocate(WEEKLY)
     assert r["state"] == "STAGE_ABSTAINED" and r["answer"] is None, (r["state"], r.get("answer"))
-    assert "COUNTERINDICATED strong seasonality (period 7" in r["reason"]
-    assert not any(s["stage"].startswith("forecast") for s in r["stages"])     # no forecast, no order, no "proven"
+    # since admission v14 a fundamental period of 7 is measured: the request goes to the short-cycle genome, which is
+    # withheld until the founder attaches it, so the stage abstains naming it - never the non-seasonal forecaster
+    assert "CAPABILITY_DEFICIT" in r["reason"] and "cognition.forecast_short_cycle_quantile" in r["reason"]
+    stage, = r["stages"]                                                 # no order, no "proven"
+    assert stage["abstention_state"] == "CAPABILITY_DEFICIT" and stage.get("method") != "cognition.forecast_quantile"
     screen, = r["screens"]
     assert screen["input"] == "degreaser" and screen["period"] == 7 and screen["counterindicated"] is True
+    assert screen["routed_to"] == "forecast_short_cycle_distribution"
+
+
+def test_an_unmeasured_short_period_is_still_refused_before_any_forecaster_runs():
+    r = allocate(five_day())
+    assert r["state"] == "STAGE_ABSTAINED" and r["answer"] is None
+    assert "COUNTERINDICATED strong seasonality (period 5" in r["reason"]
+    assert "the short-cycle genome periods 7 and 14" in r["reason"]
+    assert not any(s["stage"].startswith("forecast") for s in r["stages"])
+
+
+def test_once_attached_the_short_cycle_genome_answers_the_rehearsal_history():
+    registry = attached(*R2.EVAL_ATTACH, "cognition.forecast_short_cycle_quantile")
+    r = reason({"problem_id": "supply:order", "chain": {"recipe": "forecast_then_allocate", "payload": {
+        "demand_histories": [{"name": "degreaser", "history": WEEKLY, "over_cost": 4, "under_cost": 30}],
+        "newsvendor": {"capacity": 400, "weeks": 2, "scenarios": 5}}}}, registry=registry)
+    assert r["state"] == "ANSWERED", r.get("reason")
+    assert r["stages"][0]["method"] == "cognition.forecast_short_cycle_quantile"
+    assert r["stages"][0]["verifier"] == "STRUCTURALLY_VERIFIED"
 
 
 def test_the_staffing_recipe_reads_the_same_screen():
-    r = staff([round(v * 2) for v in WEEKLY])
+    r = staff([round(v * 2) for v in five_day()])
     assert r["state"] == "STAGE_ABSTAINED" and "COUNTERINDICATED strong seasonality" in r["reason"]
     assert not r["stages"]
 
@@ -150,11 +177,13 @@ def test_once_attached_the_seasonal_genome_answers_both_recipes():
     assert s["state"] == "ANSWERED" and s["stages"][0]["method"] == "cognition.forecast_seasonal_quantile"
 
 
-def test_a_short_cycle_misread_as_its_multiple_is_still_refused():
+def test_a_short_cycle_misread_as_its_multiple_routes_by_its_fundamental():
     from greg.cognition.composition import fundamental_period, seasonality
     rounded = [round(v * 2) for v in WEEKLY]      # whole counts: rounding lifts 21 a hair above 7
     assert seasonality(rounded)[0] == 21
     assert fundamental_period(rounded, *seasonality(rounded)) == 7
     r = staff(rounded)
-    assert r["state"] == "STAGE_ABSTAINED" and "(period 7," in r["reason"] and "measured periods 18-52" in r["reason"]
-    assert not r["stages"]
+    assert r["state"] == "STAGE_ABSTAINED" and "cognition.forecast_short_cycle_quantile" in r["reason"]
+    screen, = r["screens"]
+    assert screen["period"] == 21 and screen["fundamental_period"] == 7
+    assert screen["routed_to"] == "forecast_short_cycle_distribution"

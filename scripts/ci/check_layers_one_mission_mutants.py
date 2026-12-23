@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/integration/test_greg_mind_layers_one_mission.py"
+STEP = "tests/integration/test_greg_released_step_only.py"
 LAYERS = f"{TESTS}::test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_for"
 ONCE = f"{TESTS}::test_a_step_that_still_falls_short_with_its_method_runs_again_once_not_for_ever"
 M = "greg/missions.py"
@@ -27,8 +28,30 @@ MUTANTS = [
      "            attached = self._release_attached(m, now)    # what they read may be a step that waited for its method\n",
      "            attached = []\n", LAYERS),
     ("a released step's old empty answer is taken for a broken sensor", M,
-     '        if any(set(s["advances"]) & errors for s in m.spec["strategies"] if s["action_id"] in m.rerun):\n',
-     "        if False:\n", LAYERS),
+     '                    if s["action_id"] in m.rerun and set(s["advances"]) & errors}\n',
+     "                    if False}\n", LAYERS),
+    ("a release lets another route take the turn", M,
+     '            if only is not None and s["action_id"] not in only:\n                continue\n', "",
+     f"{STEP}::test_the_released_step_runs_before_any_other_route_to_the_same_check"),
+    ("a release opens every unread check", M,
+     "            step = self._pursue(m, now, errors & advanced, evidence, only=released)",
+     "            step = self._pursue(m, now, errors, evidence)",
+     f"{STEP}::test_attaching_a_method_never_repeats_an_outside_act_that_already_ran"),
+    ("a chain that is the only work never resumes", M,
+     '                    m.rerun.add(m.blocker.get("action_id"))\n', "                    pass\n",
+     f"{STEP}::test_a_chain_that_is_the_only_work_resumes_once_its_methods_are_attached"),
+    ("a chain gets a second retry", M,
+     '        used |= {e.payload["blocker"].get("request_id") for e', '        _ = {e.payload["blocker"].get("request_id") for e',
+     f"{STEP}::test_a_chain_that_still_falls_short_ran_once_without_its_methods_and_once_with_them"),
+    ("a release cut short by a crash is lost", M,
+     "        if unfinished:\n            return unfinished\n", "",
+     f"{STEP}::test_a_body_stopped_between_the_release_and_the_unblock_finishes_the_release"),
+    ("a declined chain waits for good", M,
+     '            if (self.book.answers.get(b.get("request_id")) or {}).get("answer") == "reject":\n', "            if False:\n",
+     f"{STEP}::test_declining_a_chains_methods_lets_the_mission_try_its_other_strategies"),
+    ("a released step that cannot run asks for strategies", M,
+     '        if not candidates and only is not None:\n', "        if False:\n",
+     f"{STEP}::test_a_released_step_that_cannot_run_yet_leaves_a_broken_sensor_reported_as_one"),
     ("a step released early waits out the old slot", M,
      "            if attached:                             # released early: the step must not wait out the old slot\n",
      "            if False:\n", LAYERS),
@@ -42,8 +65,8 @@ MUTANTS = [
      '            if all(self.registry.state.get(c) == "ATTACHED" for c in caps):',
      '            if any(self.registry.state.get(c) == "ATTACHED" for c in caps) or True:', LAYERS),
     ("the founder's attach waits for the next cadence slot", M,
-     '                and not (m.blocker.get("type") == "decision" and self._attached_since(m)):',
-     "                and True:", LAYERS),
+     '                         and (self._unfinished_release(m) or self._attached_since(m))):',
+     "                         and False):", LAYERS),
     ("one ask releases a retry again and again", M,
      "            if ask.get(\"request_id\") in used:\n                continue",
      "            if False:\n                continue", ONCE),

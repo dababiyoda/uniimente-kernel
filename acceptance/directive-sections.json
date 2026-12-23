@@ -3408,15 +3408,17 @@
       "greg/planner.py",
       "greg/sop.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_sop_from_words.py::test_a_ratified_sop_drafts_later_requests_without_a_model_and_cuts_cost_per_outcome",
+      "tests/unit/test_greg_sop_from_words.py::test_words_fit_a_procedure_only_exactly_and_never_two_ways",
+      "tests/unit/test_greg_sop_first_planning.py::test_typed_inputs_come_from_the_words_and_no_paid_route_is_reached",
+      "tests/unit/test_greg_sop_first_planning.py::test_words_that_fit_two_procedures_ask_which_and_reach_no_paid_route",
+      "tests/unit/test_greg_sop_first_planning.py::test_words_that_restate_no_procedure_go_on_to_the_other_routes"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Planning never consults ratified SOPs first",
-      "unit": "S40-A"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S40.A5",

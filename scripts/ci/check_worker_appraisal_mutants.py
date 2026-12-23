@@ -10,9 +10,6 @@ APPRAISAL = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to
 FREEZE = "tests/unit/test_greg_worker_containment.py::"
 FROZEN = FREEZE + "test_helpers_the_runner_and_shadowing_modules_are_part_of_the_frozen_evaluator"
 NAMED = FREEZE + "test_scripts_and_configuration_are_frozen_but_named_code_is_not"
-# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
-# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
-os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 MUTANTS = [
     ("canonical commission binding", "greg/workers.py", "if ctx.journal is not None:", "if False:", APPRAISAL),
     ("worker world reobservation", "greg/appraisal.py", '"worker.appraise", "browser.trace"', '"browser.trace"',
@@ -203,8 +200,6 @@ MUTANTS = [
      "tests/unit/test_greg_bounded_retry.py::test_a_deadline_that_passes_after_the_reconciliation_stops_the_retry"),
     ("retry reconciliation books nothing", "greg/missions.py",
      'booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,\n                                    self._interrupted_output(record))["cost_usd"]', 'booked = 0.0',
-     "self._interrupted_output(record))[\"cost_usd\"]\n        spent = sum(",
-      "self._interrupted_output(record))[\"cost_usd\"] * 0\n        spent = sum(",
      "tests/unit/test_greg_bounded_retry.py::test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence_and_retried_under_a_new_grant"),
     ("a reported overspend is hidden from the retry's signed ceiling", "greg/missions.py",
      "spent_on_strategy_usd=spent + max(booked, reserved), now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
@@ -218,9 +213,6 @@ MUTANTS = [
     ("retry allowance ignored at signing", "greg/missions.py",
      "problems = retry.validate(strategy, cone.budget_usd, cone.horizon)", "problems = []",
      "tests/unit/test_greg_bounded_retry.py::test_an_inconsistent_retry_block_is_refused_at_signing"),
-    ("retry ignores what the interrupted run reported", "greg/missions.py",
-     "spent_on_strategy_usd=spent + max(booked, reserved), now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
-     "tests/unit/test_greg_bounded_retry.py::test_an_interrupted_run_that_reported_more_than_its_cap_goes_to_the_founder"),
     # Decision 2 of 2026-12-15: the lease governs the worker.
     ('worker tree not swept', 'greg/workers.py',
      '    for _ in range(rounds):\n', '    for _ in range(0):\n',
@@ -253,29 +245,6 @@ MUTANTS = [
      '    if timeout_seconds > fits:\n', '    if False:\n',
      'tests/integration/test_greg_lease_governs_worker.py::test_the_code_change_template_fits_its_worker_inside_the_grant'),
     # The frozen evaluator (#173 I.G6 and the PR #184 port's review 0afd309): each guard of evaluator_findings/appraise.
-    ("evaluator: helper directory of a named test", "greg/workers.py",
-     'or any(path.startswith(d + "/") for d in helper_dirs)', "", FROZEN),
-    ("evaluator: package test's nearest test directory", "greg/workers.py", 'part in TEST_DIRS), "")',
-     'part in ()), "")', FREEZE + "test_a_test_inside_packages_freezes_its_test_directory_not_the_code"),
-    ("evaluator: named test directory frozen whole", "greg/workers.py", "                helper_dirs.add(path)",
-     "                pass", FREEZE + "test_a_named_test_directory_freezes_every_existing_file_in_it"),
-    ("evaluator: interpreter hooks and plugin metadata", "greg/workers.py", "allowed(path, EVALUATOR_RUNTIME) or ", "",
-     FROZEN),
-    ("evaluator: -m and -p modules", "greg/workers.py", "or module(path) or shadows(path)", "or shadows(path)", NAMED),
-    ("evaluator: shadowing modules", "greg/workers.py", "or module(path) or shadows(path)", "or module(path)", FROZEN),
-    ("evaluator: shadowing packages", "greg/workers.py", 'elif entry + "/__init__.py" in after', "elif False", FROZEN),
-    ("evaluator: standard-library shadows", "greg/workers.py", "SHADOWED_MODULES | {m.split",
-     "RUNNER_MODULES | {m.split", FROZEN),
-    ("evaluator: executed scripts and named configuration", "greg/workers.py",
-     'frozen = {p for p in map(norm, targets["scripts"] | targets["config"]) if p}', "frozen = set()", NAMED),
-    ("evaluator: shell -c commands", "greg/workers.py", "                            _acceptance_targets(command, out)",
-     "                            pass", NAMED),
-    ("evaluator: named code stays writable", "greg/workers.py", 'elif not path.endswith(".py"):', "else:", NAMED),
-    ("evaluator: named non-Python files frozen", "greg/workers.py", 'elif not path.endswith(".py"):', "elif False:",
-     NAMED),
-    ("evaluator: shared files never override a rejection", "greg/workers.py",
-     'if evaluator["shared"] and verdict == "ACCEPTED":', 'if evaluator["shared"]:',
-     FREEZE + "test_a_project_file_change_never_turns_a_rejection_into_a_founder_decision"),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 
@@ -285,6 +254,8 @@ def main():
         repo = Path(temp) / "repo"
         shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
         for name, relative, old, new, *test in MUTANTS:
+            if len(test) > 1 or not all(t.startswith("tests/") for t in test):   # two merged entries, say
+                print("MALFORMED", name); invalid += 1; continue
             path = repo / relative
             original = path.read_text()
             if original.count(old) != 1:

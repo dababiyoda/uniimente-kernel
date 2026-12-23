@@ -552,7 +552,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Enforced for missions, the completion contract and this map; no inflation guard reads the other machine-readable claims (foundry/completion.py, greg/metrics.py, path evidence_status) on one ladder",
       "unit": "WU-13"
-     }
+     },
+     "lines": [
+      "Do not inflate present capability merely because the destination is ambitious."
+     ]
     },
     {
      "id": "S1.A3",
@@ -616,7 +619,11 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "L.L3 is partial at BODY_VERIFIED: in the real-process run the Learning link is a tally (missions.json L.L3)"
-     }
+     },
+     "lines": [
+      "* computational systems;",
+      "* software;"
+     ]
     },
     {
      "id": "S2.A2",
@@ -655,7 +662,11 @@
        "tests/unit/test_greg_platform.py::test_guardrail_growth_is_not_self_preservation",
        "tests/unit/test_greg_platform.py::test_guardrail_autonomy_is_not_authority"
       ]
-     }
+     },
+     "lines": [
+      "Do not confuse this appearance with biological consciousness.",
+      "Do not allow increasing operational capability to become increasing constitutional sovereignty."
+     ]
     },
     {
      "id": "S2.A4",
@@ -692,7 +703,16 @@
      "blocker": {
       "class": "EXTERNAL",
       "reason": "Needs money, hardware, real accounts, legal principals and real people; they are recorded as horizons only"
-     }
+     },
+     "lines": [
+      "* economic systems;",
+      "* businesses;",
+      "* economic resources;",
+      "* multiple physical computing bodies;",
+      "* sensors;",
+      "* actuators;",
+      "* future robotics;"
+     ]
     }
    ]
   },
@@ -720,7 +740,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "The guards scan top-level greg/*.py and filenames only; adapters/, foundry/ and organs are not checked",
       "unit": "S3-A"
-     }
+     },
+     "lines": [
+      "* a second consequence gate;"
+     ]
     },
     {
      "id": "S3.A2",
@@ -797,7 +820,10 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "I.I6 is partial: expired, consumed and rotated-out authority are refused only at UNIT or SANDBOX tier; A1+ autonomy issuance still names its authorizer by caller string (I.G5)"
-     }
+     },
+     "lines": [
+      "* time-bounded where appropriate;"
+     ]
     },
     {
      "id": "S4.A3",
@@ -950,7 +976,12 @@
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "lines": [
+      "* supersedes that intended effect;",
+      "* abandons it;",
+      "* an old implementation was wrong;"
+     ]
     },
     {
      "id": "S6.A3",
@@ -1011,7 +1042,27 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "The guard reads the path's own horizons, not the 2026-10-28 text's section-7 list",
       "unit": "S7-A"
-     }
+     },
+     "lines": [
+      "* broad computer operation;",
+      "* persistent autonomous goal pursuit;",
+      "* large heterogeneous tool ecosystems;",
+      "* dynamic agent organizations;",
+      "* human-AI institutions;",
+      "* complete business operation;",
+      "* functional regeneration;",
+      "* self-repair;",
+      "* multi-device embodiment;",
+      "* multiple physical bodies;",
+      "* distributed compute;",
+      "* economic compounding;",
+      "* community feedback;",
+      "* robotics;",
+      "* physical-world actuation;",
+      "* increasingly general resourcefulness;",
+      "* Jarvis-like integrated behavior;",
+      "* future-technology absorption;"
+     ]
     }
    ]
   },
@@ -1054,7 +1105,15 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Frontier backcasts carry them; non-frontier horizons that are not CURRENTLY_BUILDABLE lack enabling interfaces and falsification conditions",
       "unit": "MU-F"
-     }
+     },
+     "lines": [
+      "* intended effect;",
+      "* dependency chain;",
+      "* nearest achievable precursor;",
+      "* enabling interfaces;",
+      "* evidence required;",
+      "* conditions that would make it feasible;"
+     ]
     }
    ]
   },
@@ -1076,7 +1135,22 @@
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "lines": [
+      "* organism;",
+      "* egregore;",
+      "* morphogenesis;",
+      "* cells;",
+      "* tissues;",
+      "* organs;",
+      "* nervous system;",
+      "* immune system;",
+      "* metabolism;",
+      "* regeneration;",
+      "* healing;",
+      "* embodiment;",
+      "* immortality;"
+     ]
     },
     {
      "id": "S9.A2",
@@ -1202,7 +1276,23 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Records use several field dialects and no contract or validator covers them all",
       "unit": "MU-F"
-     }
+     },
+     "lines": [
+      "* unique ID;",
+      "* faithful statement;",
+      "* source lineage;",
+      "* intended observable effect;",
+      "* affected systems;",
+      "* lifecycle state;",
+      "* authority level;",
+      "* consequence class;",
+      "* implementation references;",
+      "* evidence;",
+      "* conflicts;",
+      "* owner;",
+      "* review trigger;",
+      "* unresolved questions."
+     ]
     },
     {
      "id": "S11.A2",
@@ -1221,7 +1311,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Only GREG's own coding workers are kept off docs/intent; no check fails when a commit edits or deletes founder words",
       "unit": "S11-B"
-     }
+     },
+     "lines": [
+      "Do not silently rewrite history."
+     ]
     }
    ]
   },
@@ -1244,7 +1337,10 @@
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "lines": [
+      "* hardware;"
+     ]
     },
     {
      "id": "S12.A2",
@@ -1681,7 +1777,10 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "C.R1 is partial at BODY tier, and a goal-requested formation is formation only, shown in-process"
-     }
+     },
+     "lines": [
+      "Do not build interesting technology and then search for a reason to use it."
+     ]
     },
     {
      "id": "S18.A2",
@@ -1797,7 +1896,10 @@
      "blocker": {
       "class": "FOUNDER_ONLY",
       "reason": "Needs the designated device and real founder-signed long-horizon goals"
-     }
+     },
+     "lines": [
+      "* years;"
+     ]
     }
    ]
   },
@@ -1837,7 +1939,10 @@
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
      "coverage": "covered",
-     "note": "Beating the baseline is executed; the statement of what no source does alone is required (a construction that states none is integration) and recorded with the qualification, and is evidenced by the beaten baseline and the certificate rather than run as a separate competitor."
+     "note": "Beating the baseline is executed; the statement of what no source does alone is required (a construction that states none is integration) and recorded with the qualification, and is evidenced by the beaten baseline and the certificate rather than run as a separate competitor.",
+     "lines": [
+      "Do not merely connect products or repositories."
+     ]
     }
    ]
   },
@@ -2262,7 +2367,17 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Mission Control shows five capability classes, not the KNOWN..VERIFIED readiness, and blockers are untyped",
       "unit": "MU-B"
-     }
+     },
+     "lines": [
+      "* blockers;",
+      "* capabilities;",
+      "* compute;",
+      "* security;",
+      "* evidence;",
+      "* decisions required;",
+      "* authority;",
+      "* system health."
+     ]
     },
     {
      "id": "S26.A4",
@@ -2594,7 +2709,10 @@
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "lines": [
+      "* what should be changed;"
+     ]
     },
     {
      "id": "S30.A2",
@@ -2675,7 +2793,10 @@
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
      "coverage": "covered",
-     "note": "Met only at the static ceiling: its tests need bubblewrap namespaces and skipped in the local run of 2026-10-30."
+     "note": "Met only at the static ceiling: its tests need bubblewrap namespaces and skipped in the local run of 2026-10-30.",
+     "lines": [
+      "* APIs;"
+     ]
     },
     {
      "id": "S31.A2",
@@ -2706,7 +2827,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "browser.session's tests skip at module level, here because no Chromium is installed and in CI because Playwright is not, and it has no method-level gate",
       "unit": "WU-10"
-     }
+     },
+     "lines": [
+      "* browser protocols;"
+     ]
     },
     {
      "id": "S31.A4",
@@ -2741,7 +2865,13 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "macOS-only routes exist; none for Linux",
       "unit": "D31-D"
-     }
+     },
+     "lines": [
+      "* OS automation;",
+      "* Accessibility;",
+      "* pointer input;",
+      "* keyboard input;"
+     ]
     },
     {
      "id": "S31.A6",
@@ -2825,7 +2955,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "No readiness ladder",
       "unit": "MU-B"
-     }
+     },
+     "lines": [
+      "Do not count raw number of tools as success."
+     ]
     }
    ]
   },
@@ -2854,7 +2987,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Handles resolve only when declared; no filesystem assertion that a worker or node environment holds no vault file",
       "unit": "MU-C"
-     }
+     },
+     "lines": [
+      "Do not place all secrets in one universally readable environment."
+     ]
     },
     {
      "id": "S33.A2",
@@ -2936,7 +3072,16 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Channels are checked one by one; no conformance test covers every ingress",
       "unit": "D34-A"
-     }
+     },
+     "lines": [
+      "* webpages;",
+      "* emails;",
+      "* documents;",
+      "* search results;",
+      "* model output;",
+      "* API responses;",
+      "* social content."
+     ]
     },
     {
      "id": "S34.A3",
@@ -2958,7 +3103,11 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "$from_action substitutes values only; the browser action program is not yet protected from it",
       "unit": "WU-10"
-     }
+     },
+     "lines": [
+      "* grant permissions;",
+      "* authorize consequential action."
+     ]
     }
    ]
   },
@@ -2985,7 +3134,15 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "I.I5 and C.R9 are partial: provider workers' network is not confined and OS confinement needs kernel support (I.I5), and on the Genesis builder route the solution source sits in the test and the function-to-solution mapping is prewritten (C.R9). For worker orders, I.G8 is closed by founder-signed held-out cases the worker never sees (tests/unit/test_greg_held_out_acceptance.py); I.G7 is closed: frozen pytest commands are judged by a parent that never runs the worker's code (tests/unit/test_greg_evaluator_sovereignty.py); I.G10 remains: an order accepted only by tests the worker wrote is still ACCEPTED automatically; I.G11 remains: a few proxy questions (type(), callable(), path-versus-handle identity) are answered in the parent"
-     }
+     },
+     "lines": [
+      "* isolated workspace;",
+      "* frozen acceptance criteria;",
+      "* restricted secrets;",
+      "* restricted filesystem;",
+      "* restricted egress;",
+      "* resource limits;"
+     ]
     },
     {
      "id": "S35.A2",
@@ -3043,7 +3200,10 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "I.I3 is partial: an order accepted only by tests the worker wrote is still ACCEPTED automatically (I.G10); frozen pytest commands (I.G7, closed: tests/unit/test_greg_evaluator_sovereignty.py) and founder-signed held-out cases (I.G8, closed: tests/unit/test_greg_held_out_acceptance.py) are judged by a parent that never runs the worker's code; I.G11: type(), callable() and identity between a module attribute and a returned object are still answered by the parent's proxy"
-     }
+     },
+     "lines": [
+      "* independent appraisal;"
+     ]
     }
    ]
   },
@@ -3070,7 +3230,16 @@
       "class": "FOUNDER_ONLY",
       "reason": "The gate hardening for a consequence class escalated inside the commit window waits on the founder's INTEGRITY_AUTHORIZE (I.G1, draft #182)",
       "record": "gap:I.G1"
-     }
+     },
+     "lines": [
+      "* authority is narrow;",
+      "* important effects are mediated;",
+      "* replay is controlled;",
+      "* target-bound permissions;",
+      "* nonces;",
+      "* freshness;",
+      "* commit-time revalidation;"
+     ]
     },
     {
      "id": "S36.A2",
@@ -3090,7 +3259,10 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "BODY-EVIDENCE rests on I.I2, partial: only altered ledger history is refused in a real process"
-     }
+     },
+     "lines": [
+      "* tampering is detectable;"
+     ]
     },
     {
      "id": "S36.A3",
@@ -3302,7 +3474,20 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Foundry #48 teams declare most fields but commission no real workers on GREG's path",
       "unit": "WU-03"
-     }
+     },
+     "lines": [
+      "* workers;",
+      "* scoped tasks;",
+      "* context;",
+      "* allowed tools;",
+      "* data boundaries;",
+      "* budgets;",
+      "* leases;",
+      "* consequence ceilings;",
+      "* output contracts;",
+      "* evaluation;",
+      "* termination conditions."
+     ]
     },
     {
      "id": "S39.A2",
@@ -3319,7 +3504,12 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "No organization-versus-simpler gate and no N5 predicate",
       "unit": "WU-04"
-     }
+     },
+     "lines": [
+      "* single worker;",
+      "* static workflow;",
+      "* simpler organization."
+     ]
     },
     {
      "id": "S39.A3",
@@ -3395,7 +3585,14 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "The trend measures interventions and model cost only",
       "unit": "S40-B"
-     }
+     },
+     "lines": [
+      "* model cost per outcome;",
+      "* worker calls per outcome;",
+      "* failure rate;",
+      "* recovery burden;",
+      "* founder interventions."
+     ]
     },
     {
      "id": "S40.A4",
@@ -3453,7 +3650,11 @@
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "lines": [
+      "* identity;",
+      "* legitimate refusal;"
+     ]
     },
     {
      "id": "S41.A2",
@@ -3470,7 +3671,12 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "One named person per mission; no roster, hours or cross-person dependencies",
       "unit": "S41-A"
-     }
+     },
+     "lines": [
+      "* roles;",
+      "* working hours;",
+      "* coordination;"
+     ]
     },
     {
      "id": "S41.A3",
@@ -3552,7 +3758,13 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "No settlement turns community claims into learning",
       "unit": "S42-A"
-     }
+     },
+     "lines": [
+      "* provenance is preserved;",
+      "* manipulation is controlled;",
+      "* evidence strength is known;",
+      "* the resulting change survives appropriate testing or real-world outcome evaluation."
+     ]
     },
     {
      "id": "S42.A3",
@@ -3568,7 +3780,14 @@
      "blocker": {
       "class": "EXTERNAL",
       "reason": "Needs real participants measured over time with lawful data access"
-     }
+     },
+     "lines": [
+      "* more capable;",
+      "* more informed;",
+      "* more financially resilient;",
+      "* more trusted;",
+      "* more eligible;"
+     ]
     },
     {
      "id": "S42.A4",
@@ -3651,7 +3870,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Escalation exists when a function is declared professional.*; nothing screens a deliverable for a regulated domain",
       "unit": "S43-A"
-     }
+     },
+     "lines": [
+      "* issue detection;"
+     ]
     },
     {
      "id": "S43.A4",
@@ -3674,7 +3896,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Corrections after delivery are recorded, propagated and put to the founder; a corrected claim does not yet hold a later mission that consumes its output, and settlement does not yet skip the outcomes a cause contains",
       "unit": "S45-A"
-     }
+     },
+     "lines": [
+      "* correction handling."
+     ]
     },
     {
      "id": "S43.A5",
@@ -3812,7 +4037,10 @@
      "tier": "SANDBOX_VERIFIED",
      "coverage": "covered",
      "tests_tier": "SANDBOX_VERIFIED",
-     "note": "Freshness is shown per delivered claim (confirmed_at, fresh_until) and a passed expiry is a recorded cause; the body sees a later reading only when a signed mission reads the source again."
+     "note": "Freshness is shown per delivered claim (confirmed_at, fresh_until) and a passed expiry is a recorded cause; the body sees a later reading only when a signed mission reads the source again.",
+     "lines": [
+      "* preserve corrections;"
+     ]
     },
     {
      "id": "S45.A4",
@@ -3830,7 +4058,10 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "B.B5 is partial: epistemic-limit fields are not asserted in a real Body process (B.G6)"
-     }
+     },
+     "lines": [
+      "* expose uncertainty;"
+     ]
     },
     {
      "id": "S45.A5",
@@ -3876,7 +4107,11 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Revenue is not net of refunds and chargebacks",
       "unit": "WU-07"
-     }
+     },
+     "lines": [
+      "* obligations;",
+      "* reserves;"
+     ]
     },
     {
      "id": "S46.A2",
@@ -3950,7 +4185,13 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "BODY-RECOVERY rests on H requirements partial at their tiers (H.3 SANDBOX only; H.G7, H.G12, H.G14)"
-     }
+     },
+     "lines": [
+      "* processes;",
+      "* models;",
+      "* providers;",
+      "* tools;"
+     ]
     },
     {
      "id": "S47.A2",
@@ -4271,7 +4512,11 @@
      "blocker": {
       "class": "FOUNDER_ONLY",
       "reason": "No physical consequence class exists; adding one needs the founder's ruling, hardware and a safety case"
-     }
+     },
+     "lines": [
+      "* robotics;",
+      "* richer sensors;"
+     ]
     }
    ]
   },
@@ -4298,7 +4543,14 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "The singleton check matches filenames in the Kernel tree; it does not read code for a second grant issuer or gate",
       "unit": "S3-A"
-     }
+     },
+     "lines": [
+      "* constitutional law;",
+      "* authority semantics;",
+      "* institutional identity;",
+      "* consequence controls;",
+      "* canonical shared contracts;"
+     ]
     },
     {
      "id": "S51.A2",
@@ -4571,7 +4823,10 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "Several partial ladders, each enforced in its own domain; no crosswalk or guard over all claims",
       "unit": "WU-13"
-     }
+     },
+     "lines": [
+      "Do not collapse these."
+     ]
     },
     {
      "id": "S56.A2",
@@ -4612,7 +4867,14 @@
      "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "lines": [
+      "* a real founder-authorized mission;",
+      "* legitimate founder identity;",
+      "* approval boundaries respected;",
+      "* evidence sufficient for appraisal;",
+      "* simulated missions;"
+     ]
     },
     {
      "id": "S57.A2",
@@ -4733,7 +4995,11 @@
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "N6 needs a named person but no AI worker",
       "unit": "WU-04"
-     }
+     },
+     "lines": [
+      "* AI workers",
+      "* QA"
+     ]
     },
     {
      "id": "S58.A4",
@@ -4767,7 +5033,10 @@
      "blocker": {
       "class": "FOUNDER_ONLY",
       "reason": "Founder-tier closures of N2, N3, N6 and N8 on the designated device, with real buyers, workers and hardware"
-     }
+     },
+     "lines": [
+      "* real human worker"
+     ]
     }
    ]
   },
@@ -4857,7 +5126,15 @@
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
      "coverage": "covered",
-     "note": "Met only at the static ceiling: its tests need Playwright and a Chromium binary and skipped on every host this map was checked on (local run 2026-10-30; CI installs Playwright for collection only)."
+     "note": "Met only at the static ceiling: its tests need Playwright and a Chromium binary and skipped on every host this map was checked on (local run 2026-10-30; CI installs Playwright for collection only).",
+     "lines": [
+      "* evidence;",
+      "* alternatives;",
+      "* costs;",
+      "* expected effect;",
+      "* uncertainty;",
+      "* authority requirements."
+     ]
     },
     {
      "id": "S60.A2",
@@ -5054,7 +5331,13 @@
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "lines": [
+      "* did it work;",
+      "* did it remain inside authority;",
+      "* did recovery work;",
+      "* did evidence match reality?"
+     ]
     },
     {
      "id": "S64.A2",
@@ -5085,7 +5368,13 @@
      "blocker": {
       "class": "EXTERNAL",
       "reason": "Needs real customers and payment accounts"
-     }
+     },
+     "lines": [
+      "* did they remain;",
+      "* did they benefit;",
+      "* did trust improve;",
+      "* did revenue settle;"
+     ]
     },
     {
      "id": "S64.A4",
@@ -5137,7 +5426,10 @@
       "reason": "Every deliberation record in the tree is now checked by the founder's two-pass validator, but three earlier records it refuses are listed rather than fixed (their authors' records), a material decision that has no record at all is not detected, and the validator sees manufactured consensus only as declared dissent with its entries erased",
       "unit": "S65-A"
      },
-     "tests_tier": "UNIT_VERIFIED"
+     "tests_tier": "UNIT_VERIFIED",
+     "lines": [
+      "Do not manufacture consensus."
+     ]
     }
    ]
   },
@@ -5228,7 +5520,10 @@
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
       "reason": "BODY-SHUTDOWN rests on K requirements partial at BODY tier; no per-function pause and detach route"
-     }
+     },
+     "lines": [
+      "* cannot be removed;"
+     ]
     },
     {
      "id": "S67.A3",
@@ -5710,7 +6005,10 @@
      "blocker": {
       "class": "FOUNDER_ONLY",
       "reason": "Needs the founder's grants, real accounts and customers"
-     }
+     },
+     "lines": [
+      "* manages distribution;"
+     ]
     }
    ]
   },

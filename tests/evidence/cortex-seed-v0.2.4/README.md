@@ -23,8 +23,8 @@ any goal. Its verdict is unchanged, because the proof is valid. The verifier now
 
 - `tests/unit/test_solver_conclusions.py`: 29 tests.
 - `scripts/ci/check_solver_conclusions_mutants.py`: 15 of 15 faults caught.
-- `cortex/evaluation/freeze-v0.2.4.json` and `cortex/evaluation/seed_genome/freeze-v15.json`: new manifests beside the
-  old ones. The seed's only changed inputs are `cortex/contracts.py` (the version) and its own runner.
+- `cortex/evaluation/freeze-v0.2.4.json` and `cortex/evaluation/seed_genome/freeze-v16.json`: new manifests beside the
+  old ones (v16 replaces this change's first seal, kept as `freeze-v15-pr564.json`: v15 went to #521). The seed's only changed inputs are `cortex/contracts.py` (the version) and its own runner.
 - `heldout-results.json`: the 42 held-out items were **already seen** under 0.2.1 to 0.2.3. This is a regression check,
   not a fresh claim. Every score, state and outcome equals the 0.2.3 record.
 

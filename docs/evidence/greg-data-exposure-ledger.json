@@ -26544,10 +26544,10 @@
      "b3b2702f8ac2406e32ec8e22969a45f9db766789"
     ],
     "lines": [
-     84
+     85
     ],
     "path": "tests/unit/test_greg_forecast_seasonal_genome.py",
-    "sha256": "sha256:33dd46f57513d3f8e458b04c2223a7e773c672a8dd105b968bc359946a442037"
+    "sha256": "sha256:42d7a90ec3d34f241be1e1ec78ee542e0ad11c767de31f91e0d139b27a22a893"
    },
    "exposure_commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
    "family": null,
@@ -26563,14 +26563,14 @@
     "prng": [],
     "resolved": true
    },
-   "id": "#179|tests/unit/test_greg_forecast_seasonal_genome.py|dev|-|greg.cognition.genomes.forecasting_seasonal:instance:84",
+   "id": "#179|tests/unit/test_greg_forecast_seasonal_genome.py|dev|-|greg.cognition.genomes.forecasting_seasonal:instance:85",
    "lineages": [
     "#179"
    ],
    "looked_at": true,
    "looked_at_basis": "a test asserts on these instances",
    "n": 10,
-   "part": "greg.cognition.genomes.forecasting_seasonal:instance:84",
+   "part": "greg.cognition.genomes.forecasting_seasonal:instance:85",
    "present_in": [],
    "program": "test fixture",
    "role": "dev",

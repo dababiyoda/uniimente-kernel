@@ -805,7 +805,7 @@ def render_proposal(console: Console, pid: str) -> bytes:
     out = [f"<h1>Proposal</h1><section><p class=muted>You asked:</p><p>{_e(entry['text'])}</p>"
            f"<p class=muted>Route: {_e(p.get('origin'))} · status <b>{_e(p['status'])}</b></p></section>"]
     if p["status"] != "PROPOSED":
-        detail = p.get("why") or "; ".join(p.get("questions", []))
+        detail = "; ".join(p.get("questions", [])) or p.get("why", "")          # what GREG asks him comes before why no route took it
         problems = "".join(f"<li>{_e(x)}</li>" for x in p.get("problems", []))
         out.append(f"<section><p>{_e(detail)}</p><ul>{problems}</ul><a href=/>Back</a></section>")
         if p.get("reading"):                 # one tap to accept GREG's reading, or his correction of it; it comes back as his own request

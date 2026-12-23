@@ -40,19 +40,39 @@ MAX_HORIZON = timedelta(days=7)
 DAILY = re.compile(r"\b(every|each)\s+(morning|day|night)\b|\bdaily\b|\bnightly\b", re.I)
 BRIEF = re.compile(r"\b(brief|pull requests?|prs?|ci|checks?|failing|stale|state of (my )?(repos|repositories)|"
                    r"what needs my (attention|decision))\b", re.I)
-# "check" and "brief summary" are what anyone says about anything: alone they ask for an engineering brief only when the
-# request also names a repository or says what checks do.
-LOOSE_BRIEF = re.compile(r"\bbrief\s+(?:(?:thank[- ]you|cover|follow[- ]up|welcome|intro\w*|\w+ing)\s+)?(?:summary|overview|email|e-mail|note|message|reply|description|explanation|answer|letter)\b|\bchecks?\b", re.I)
+# These words are also everyday words. NOT_A_BRIEF is taken out before BRIEF is looked for: a brief e-mail, a failing dishwasher, a payroll check.
+NOT_A_BRIEF = re.compile(
+    r"\bbrief\s+(?!engineering\b)(?:[\w-]+\s+){0,2}?(?:email|e-mail|note|message|reply|answer|letter|chat|call|meeting|visit|break|moment|pause|history|intro\w*|text|post|caption|card|bio|speech|toast|thanks|talk|stop|word|sentence|paragraph)s?\b|"
+    r"\b(?:be|keep (?:it|this|that|them)|make (?:it|this|that)|short and|but|very|nice and|quite|stay)\s+brief\b|\bbrief\s+(?:to|for)\s+(?:the |my |our |a |an )?(?!me\b|us\b|today\b|this\b|tomorrow\b|now\b)(?:\w+er|\w+or|\w+ist|client|team|agency|judge|court|staff|crew)\b|"
+    r"\b(?:legal|creative|design|court|amicus)\s+brief\b|"
+    r"\bfailing\s+(?!checks?\b|builds?\b|tests?\b|ci\b|prs?\b|pull\b|jobs?\b|workflows?\b|pipelines?\b|on\b|in\b|at\b|across\b|right\b|now\b|today\b|this\b|and\b|or\b|for\b|since\b|anywhere\b|again\b|repo)\w+|"
+    r"\bstale\s+(?!prs?\b|pull\b|branch|issues?\b|repo|on\b|in\b|at\b|across\b|and\b|or\b|drafts?\b|reviews?\b|work\b|code\b|checks?\b)\w+|"
+    r"\bpr\s+(?:statement|agency|firm|person|crisis|campaign|stunt|people|manager|team|release|copy|plan|angle|disaster)\b|"
+    r"\b(?:payroll|background|health|gut|credit|reference|paper|cashier['\u2019]?s|bank|safety|spell|sound|rain|coat|department|insurance|pay|id|mic)\s+checks?\b|\bchecks?\s+(?:bounced|cleared|to the|for \$|in the mail)\b|"
+    r"\b(?:write|cut|cash|mail|deposit|sign)\s+(?:\w+\s+){0,2}(?:an?|the|this|that)?\s*checks?\b(?!\s+(?:that|which|fail))", re.I)
+# "check" and "brief summary" are what anyone says about anything. They ask for an engineering brief when the request says what checks do or
+# names repositories in so many words (REPOSITORY_WORDS), or when every other word of it is one of restate.BRIEF_WORDS.
+LOOSE_BRIEF = re.compile(r"\bbrief\s+(?:(?!engineering\b|standing\b|daily\b|morning\b)[\w-]+\s+)?(?:summary|overview|description|explanation)\b|\bchecks?\b", re.I)
 REPOSITORY_WORDS = re.compile(r"\brepo(?:s|sitory|sitories)?\b|\b(?:failing|failed|broken|red|green|required|status|ci)\s+checks?\b|"
-                              r"\bchecks?\b[^.?!]{0,24}\b(?:fail\w*|pass\w*|red|green|broken|ok|okay)\b|"
-                              r"\bmy (?:code|projects?)\b|\bcheck (?:everything|both|all)\b|\bdaily brief\b|\boverview of everything\b|\bgithub\b|\bbuilds?\b|\bhow are (?:the|my) checks\b|\bdaily check\b(?! (?:of|for|that|the)\b)", re.I)
+                              r"\bchecks?\b[^.?!]{0,24}\b(?:fail\w*|pass\w*|red|green)\b|\bmy (?:code|projects?)\b|\bgithub\b", re.I)
+BRIEF_ABOUT = re.compile(r"\bchecks\b|\b(?:the|my|our|any) (?:code|codebase|builds?|ci|repos?)\b|\b(?:everything|anything|something) (?:broke\w*|is broken|wrong|is wrong|fail\w*|ok|okay)\b|\bcheck (?:everything|both|all)\b|\bfor (?:problems|issues)\b|"
+                         r"\ba check breaks?\b|\b(?:daily|nightly|morning) check\b|\boverview of everything\b|\bbuilds?\b", re.I)
 GUARD = re.compile(r"\b(pins?|pinned|consisten\w*|drift|boundary package|guard)\b", re.I)
 NOTE = re.compile(r"\b(note|write down|remember)\b", re.I)
+# "don't write down ...", "delete the note that says ...", "did you remember ...?": the word is there and no note is wanted
+NOT_A_NOTE = re.compile(r"\b(?:(?:don|didn|doesn|won)['\u2019]?t|do not|never|delete|remove|erase|throw (?:out|away)|get rid of|stop)\b[^.;?!]{0,30}\b(?:note|write down|remember)|"
+                        r"(?:^|[.!?;,]\s*)(?:did|do|does|have|has|can|what|who|where|when|why|is|was)\b[^.;?!]{0,30}\b(?:note|remember)\b[^.;!]*\?|"
+                        r"\bremember (?:when|how|that (?:time|day)|the (?:time|day))\b|\bnote (?:on|for|to|in|at) (?!self\b|me\b|myself\b)(?:the |my |our |his |her |their )?\w+", re.I)
 SHA256 = re.compile(r"\b([0-9a-fA-F]{64})\b")
 WORD_LIMIT = re.compile(r"\b(under|at most|no more than|fewer than|below)\s+(\d{1,7})\s+words?\b", re.I)
 FILE_PATH = re.compile(r"(~?/[^\s'\"“”]+)")
 CODE_WORK = re.compile(r"^\s*(?:improve|change|fix|modify|update|extend)\s+(?:the\s+)?(?P<name>[\w.-]+)"
                        r"(?:\s+(?:repo|repository|code(?:base)?))?\s*[:\u2014-]\s*(?P<objective>\S.*)$", re.I | re.S)
+# "Update billing: Mrs. Alvarez wants her invoices by mail" is about a desk, not a repository: one of these in the change says it is code
+CODE_WORDS = re.compile(r"[`_#{}()=]|\b\w+\.[a-z]{1,4}\b|\b(?:tests?|bugs?|functions?|class(?:es)?|modules?|endpoints?|apis?|pages?|buttons?|links?|typos?|readme|docs?|documentation|css|html|json|sql|scripts?|files?|errors?|crash\w*|"
+                        r"exceptions?|log ?ins?|logs?|logging|imports?|builds?|lint\w*|types?|config\w*|versions?|dependenc\w+|packages?|checkout|forms?|fields?|quer(?:y|ies)|databases?|tables?|migrations?|timeouts?|retr(?:y|ies)|"
+                        r"parsers?|routes?|cli|commands?|flags?|comments?|refactor\w*|renam\w+|code|cod(?:e|ing)|variables?|constants?|caches?|headers?|footers?|menus?|screens?|ui|servers?|clients?|requests?|respons\w+|values?|"
+                        r"strings?|numbers?|totals?|returns?|calculat\w+|round\w*|valid\w+|pars\w+|sort\w*|render\w*|loads?|loading|slow|faster|performance|memory|security|coverage)\b", re.I)
 MENTIONS = re.compile(r"\b(?:mention(?:s|ed)?|contain(?:s|ed)?|include(?:s|d)?)\b", re.I)
 # A phrase to search for: double or curly quotes, or single quotes that stand at word boundaries, so the apostrophe in
 # "doesn't" or "server's" never opens a phrase and one inside 'don't panic' never closes it.
@@ -142,20 +162,30 @@ def _proposal(spec: dict, origin: str, *, notes=(), questions=(), status="PROPOS
 
 
 def _two_files(text: str, ctx: PlannerContext, origin: str) -> dict | None:
-    """A question when a request names two files GREG can read: "never mind a.txt: is b.txt ..." does not mean the first."""
-    bare, files = restate.URL.sub(" ", text), []
+    """A question when a request names two files: "never mind a.txt: is b.txt ..." does not mean the first, and a second file that is
+    not here must not be passed over. A file of checksums beside the file to verify is where the value came from, not a second file."""
+    bare, files, missing = restate.URL.sub(" ", text), [], []
     if origin == "template:file-search":                # here quotes hold what to look for, not files
         bare = PHRASE.sub(" ", bare)
     for m in restate.PATH.finditer(bare):
+        name = m[0].rstrip(".:")
+        if origin == "template:verify-download" and restate.SUMS.search(name):
+            continue
         try:
-            file = Path(m[0].rstrip(".:")).expanduser().resolve()
+            file = Path(name).expanduser().resolve()
             readable = file.is_file() and any(Path(r).expanduser().resolve() in file.parents for r in ctx.read_roots)
         except (OSError, ValueError, RuntimeError):
             continue
         if readable and file not in files:
             files.append(file)
-    return None if len(files) < 2 else {"status": "NEEDS_INPUT", "origin": origin, "questions": [
-        f"You named {len(files)} files: {', '.join(map(str, files[:4]))}. GREG checks one at a time. Which one? Ask again with only that file."]}
+        elif not readable and file not in missing and re.search(r"/[^/]+\.[A-Za-z]\w{0,4}$", name):
+            missing.append(file)
+    if len(files) + len(missing) < 2 or not files:
+        return None
+    gone = f" It cannot read {', '.join(map(str, missing[:3]))}." if missing else ""
+    return {"status": "NEEDS_INPUT", "origin": origin, "questions": [
+        f"You named {len(files) + len(missing)} files: {', '.join(map(str, [*files, *missing][:4]))}.{gone} GREG checks one at a time, and keeps its record in its own "
+        "folder. Which one should it check? Ask again with only that file."]}
 
 
 def _readable_file(text: str, ctx: PlannerContext, origin: str):
@@ -615,19 +645,26 @@ def _mcp_act_route(text: str, name: str, server: dict, tool: dict, arguments: di
 
 
 def _asks_for_brief(text: str, ctx: PlannerContext) -> bool:
-    if BRIEF.search(LOOSE_BRIEF.sub(" ", text)):
+    if (m := re.search(r"\bbrief\s+(?:note|report|update|e-?mail)\s+(?:on|about)\s+(\S.*)", text, re.I | re.S)) and any(_names(m[1], n, r.get("github")) for n, r in ctx.repos().items()):
         return True
-    return bool(BRIEF.search(text)) and (bool(REPOSITORY_WORDS.search(text)) or any(
-        _names(text, name) and re.search(rf"\b(?:brief|checks?)\b(?:\s+\w+){{0,3}}?\s+(?:on|of|about|for|in|at|over)\s+(?:the |my |our )?\S*{re.escape(name)}\b|"
-                                         rf"\b(?:check|checks)\s+(?:the |my |our )?\S*{re.escape(name)}\b|\b{re.escape(name)}\b[^.?!]{{0,20}}\bchecks?\b", text, re.I)
-        for name in ctx.repos()))
+    text = NOT_A_BRIEF.sub(" ", PHRASE.sub(" ", text))
+    if not BRIEF.search(text):
+        return False
+    if BRIEF.search(LOOSE_BRIEF.sub(" ", text)) or REPOSITORY_WORDS.search(text):
+        return True
+    named = [n for n, r in ctx.repos().items() if _names(text, n, r.get("github"))]
+    if not named and not BRIEF_ABOUT.search(text) and not re.search(r"\bbrief (?:\w+ )?(?:summary|overview)\b|\b(?:check|checks)\b.*\b(?:organs?|branch(?:es)?|merge conflicts?|broken|broke)\b", text, re.I):
+        return False
+    rest = re.sub(r"\S*/\S*", " ", text)
+    for n in named:
+        rest = re.sub(rf"(?<![\w-]){re.escape(n)}(?![\w-])", " ", rest, flags=re.I)
+    return all(w in restate.BRIEF_WORDS for w in re.findall(r"[^\W\d_]+", rest.lower()))
 
 
-def _names(text: str, repository: str) -> bool:
-    """Whether the words name this repository: the whole name, said by itself or as the end of a path."""
-    name = re.escape(repository)
-    return bool(re.search(rf"(?<![\w-]){name}(?![\w-])", FILE_PATH.sub(" ", text), re.I)) or any(
-        re.search(rf"/{name}(?:\.git)?/?[.,;:?!)]*$", path, re.I) for path in FILE_PATH.findall(text))
+def _names(text: str, repository: str, github: str | None = None) -> bool:
+    """Whether the words name this repository: the whole name, by itself or as one part of a path or link, or its name on GitHub."""
+    known = {repository, *([github, github.rpartition("/")[2]] if github else [])}
+    return any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])(?!\.(?!git\b)[A-Za-z0-9])", text, re.I) for n in known)
 
 
 def template_route(text: str, ctx: PlannerContext) -> dict | None:
@@ -635,7 +672,7 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
         return _code_work_route(text, work, ctx)
     if SHA256.search(text):                 # a published digest: verification, never a repository brief
         return _verify_route(text, ctx)
-    if (limit := WORD_LIMIT.search(text)) and FILE_PATH.search(text):
+    if (limit := WORD_LIMIT.search(PHRASE.sub(lambda m: m[0] if FILE_PATH.fullmatch(m[0][1:-1]) else " ", text))) and FILE_PATH.search(text):
         return _words_route(text, ctx, limit)
     if SCHEDULE.search(text):               # a schedule in the controlled language: the cortex composition
         try:
@@ -709,7 +746,7 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
         return proposal                     # whether a file of any size mentions, or never mentions, a phrase
     if _asks_for_brief(text, ctx):
         repos = ctx.repos()
-        named = {n: r for n, r in repos.items() if _names(text, n)}
+        named = {n: r for n, r in repos.items() if _names(text, n, r.get("github"))}
         chosen = named or repos
         if not chosen:
             return {"status": "NEEDS_INPUT", "origin": "template:engineering-brief",
@@ -727,7 +764,8 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
         return {"status": "NEEDS_INPUT", "origin": "template:repo-guardian",
                 "questions": ["Which Kernel boundary package commit (40 hex) and version must every organ pin? "
                               "Use `greg mission new repo-guardian --pin ... --version ...` once known."]}
-    if NOTE.search(text):
+    if NOTE.search(text) and not NOT_A_NOTE.search(PHRASE.sub(" ", text)) and not (
+            FILE_PATH.search(text) and PHRASE.search(text) and not re.match(r"\s*(?:please\s+)?(?:note|write down|remember|(?:make|take|leave|add|write|save) (?:me )?a note)\b", text, re.I)):
         quoted = PHRASE.search(text)
         if not quoted or ctx.workspace is None:
             return {"status": "NEEDS_INPUT", "origin": "template:workspace-note",
@@ -742,6 +780,14 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
 
 def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
     name = work.group("name").lower()
+    if m := re.search(r"\b(?:don['\u2019]?t|do not) (?:change|touch|edit|do) (?:anything|a thing|it|that|any of it)\b|\bleave (?:it|that|them) (?:alone|as (?:it|they))\b|\bjust tell me\b|"
+                      r"\bactually,? no\b|\bnever ?mind\b|\bnot yet\b|\bhold off\b", work.group("objective"), re.I):
+        return {"status": "NEEDS_INPUT", "origin": "template:code-change", "questions": [
+            f"You also said \"{m[0]}\". This would send a coding worker to change {work.group('name')}. Say only the change you want, or ask for an engineering brief on it."]}
+    if not CODE_WORDS.search(work.group("objective")) and not re.search(r"\b(?:repo|repository|code|codebase)\b", text[:work.start("objective")], re.I):
+        reading = f"Change {work.group('name')} code: {work.group('objective').strip()}"
+        return {"status": "NEEDS_INPUT", "origin": "template:code-change", "reading": reading, "questions": [
+            f"Do you mean the code of {work.group('name')}? Nothing in the rest says so, and this would send a coding worker to change it. If you do, send: {reading}"]}
     repos = ctx.repos()
     chosen = {n: r for n, r in repos.items() if n.lower() == name}
     if not chosen and name in ("greg", "uniimente", "kernel"):   # GREG's own code lives in the Kernel repository
@@ -1071,6 +1117,9 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
             proposal["spec"]["provenance"]["model_calls"] = counted.calls if counted else 0
         return proposal
     proposal = template_route(text, ctx)
+    if proposal is not None:
+        briefed = ctx.repos() if proposal["origin"] == "template:engineering-brief" else {}
+        proposal = restate.second_look(text, proposal, {n: (r.get("github") or "").rpartition("/")[2] for n, r in briefed.items()})
     if transport is not None and restate.may_help(text, proposal):      # a job GREG can do, said in other words: rewritten, then read above
         try:
             restated = restate.route(lines, ctx, lambda system, user: _complete(counted, system, user), template_route)
@@ -1081,11 +1130,15 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     if proposal is not None:
         return proposal
     if transport is None:
-        loose, repos = re.search(r"\bbrief (?:summary|overview)\b|\bchecks?\b", text, re.I), ctx.repos()
-        reading = f"Give me an engineering brief on {' and '.join(repos)}." if loose and repos and not FILE_PATH.search(text) else ""
-        return {"status": "NEEDS_INPUT" if reading else "NO_ROUTE", "origin": "planner",
-                **({"questions": [f"GREG did not understand that. Do you want an engineering brief on {' and '.join(repos)}? If so, send: {reading}"],
-                    "reading": reading} if reading else {}),
+        loose = bool(LOOSE_BRIEF.search(NOT_A_BRIEF.sub(" ", PHRASE.sub(" ", text)))) and not FILE_PATH.search(text)
+        repos = ctx.repos() if loose else {}
+        named = [n for n, r in repos.items() if _names(text, n, r.get("github"))] or list(repos)
+        reading = f"{'Every morning give' if DAILY.search(text) else 'Give'} me an engineering brief on {' and '.join(named)}." if loose and repos else ""
+        unsure = [f"GREG did not understand that. It can give you an engineering brief on {' and '.join(named)}. If that is what you want, send: {reading}"] if reading else [
+            "GREG did not understand that. If it is about code: no Git repositories are visible under GREG's read roots. Which folders should GREG read? "
+            "(re-create the body with --read-root, or name them)"] if loose else []
+        return {"status": "NEEDS_INPUT" if unsure else "NO_ROUTE", "origin": "planner",
+                **({"questions": unsure} if unsure else {}), **({"reading": reading} if reading else {}),
                 "why": "no template matches and no model route is configured",
                 "known_templates": sorted(templates.TEMPLATES),
                 "enable_model_route": "select a locally installed open model: greg model set --route ollama "

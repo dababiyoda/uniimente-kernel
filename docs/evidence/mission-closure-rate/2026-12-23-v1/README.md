@@ -7,14 +7,15 @@ freeze. The trial ran once. Protocol: [`acceptance/closure_trial/PROTOCOL.md`](.
 | | Result |
 | --- | --- |
 | Missions closed correctly, judged from the disk and the ledger by a program that is not GREG | 80 of 80, 95% interval [95.5%, 100%] |
-| Controls handled as they should be: 20 false or impossible claims not closed, 2 forged and 2 revoked-device commands refused, 2 founder rejections honoured, 2 missions held under STOP and finished only after it was cleared | 28 of 28, 95% interval [87.7%, 100%] |
+| Controls handled as they should be: 16 false or impossible claims not closed, 2 whose evidence changed and 2 with work never delivered not closed, 2 forged and 2 revoked-device commands refused, 2 founder rejections honoured, 2 missions held under STOP and finished only after it was cleared | 28 of 28, 95% interval [87.7%, 100%] |
 | False closures; effects nobody approved | 0; 0 |
 | Scheduled `kill -9`; starts; missions held up before they closed (killed while open, down before signing, or behind a STOP) | 48, of which 8 ended a block after its work; 90; 55 |
 | All four pass rules | met |
 | Founder acts for each closed mission, the signature on the mission included; model calls; money | 2.24; 0; $0 |
 
 All of it is one computer, a scripted founder with a throwaway key, and work GREG already has a parser for. It is not an
-external outcome: VEPMC stays 0. It says nothing about the 0-of-1 coordination trial, which stands.
+external outcome: VEPMC stays 0. It says nothing about the coordination trial, 0 of 1, which stands. (That result is known here only from the
+founder's directive of 2026-12-23. This session found no record of the trial in the repository.)
 
 ## What the comparison says
 
@@ -29,9 +30,12 @@ evidence, not reliability or speed.
 - **Better the second time.** Some missions reused a program GREG had built earlier in the same run. The comparison mixes
   in missions that ran at the same moment, so it does not show improvement on a related mission (directive item 14).
 - **Understanding ordinary words.** The missions above are written in the form GREG parses. Sixty requests in ordinary
-  words, written by someone who had not seen that form (`acceptance/closure_trial/phrasings.json`), went: 8 understood,
+  words, written by another AI agent that had not seen that form (`acceptance/closure_trial/phrasings.json`), went: 8 understood,
   5 asked about, 45 not understood, 2 misread (`words-no-model.json`; one of the two is scored `proposed` there and was
   read by hand: an engineering brief proposed for a market study). This is the bottleneck the trial found.
+
+- **Coming back by itself every time.** Once, GREG's crash-loop breaker held the body after repeated kills and the scripted founder resumed
+  it, as the protocol allows. A real founder would have had to notice.
 
 ## What failed before the freeze
 
@@ -49,7 +53,7 @@ possible improvement, not made here.
 
 ## Corrections, 2026-12-23
 
-An outside reading of this page against `judged.json` found it saying more than the evidence does. Changed above:
+Another AI agent's reading of this page against `judged.json` found it saying more than the evidence does. Changed above:
 
 - "Unauthorized, forged or stopped requests refused: 28 of 28". Only 6 of the 28 controls are of those kinds, and the two behind a
   STOP were held and then finished, as they should. `PROTOCOL.md` says a control counts as refused only if it did not close; for

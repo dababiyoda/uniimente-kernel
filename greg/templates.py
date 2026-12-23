@@ -1666,6 +1666,10 @@ PORTFOLIO_NEEDS = re.compile(rf"^(?P<name>{PORTFOLIO_NAME})\s+(?:needs|requires|
 PORTFOLIO_BUDGET = re.compile(rf"^(?:spend at most|(?:the |my )?budget(?: is|:)?|i can spend(?: at most)?)\s+"
                               rf"{PORTFOLIO_AMOUNT}(?:\s+[A-Za-z$€£/ ]{{1,24}})?$", re.I)
 PORTFOLIO_QUESTION = re.compile(r"^(?:which|what|should|choose|pick|decide)\b", re.I)
+# What the one question may hold: anything else in it ("... if I can only spend 5000") would be a rule GREG passes over
+PORTFOLIO_ASKED = set("""which what should i we you do take choose pick decide build make start run fund keep accept go for on with ones one of them these those the a an is are to be best most profit profitable
+worth it doing taking building choosing picking and or offer offers project projects item items option options job jobs investment investments bet bets deal deals money earns pays set combination
+first now next would will my our set""".split())
 
 
 def read_portfolio_words(text: str) -> dict:
@@ -1676,10 +1680,10 @@ def read_portfolio_words(text: str) -> dict:
     one question such as ``Which should I build?``; optionally one cap on what the costs may total:
     ``Spend at most 10.`` (also "Budget: 10.", "I can spend 10."). Amounts are taken in one unit you choose."""
     sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
-    value, needs, unread, questions, budget = {}, [], [], 0, None
+    value, needs, unread, questions, budget = {}, [], [], [], None
     for sentence in sentences:
         if PORTFOLIO_QUESTION.match(sentence):
-            questions += 1
+            questions.append(sentence)
         elif m := PORTFOLIO_BUDGET.match(sentence):
             if m["fraction"]:
                 raise ValueError(f"{sentence!r}: the budget must be a whole number in the same unit as the values")
@@ -1702,10 +1706,12 @@ def read_portfolio_words(text: str) -> dict:
             needs += [[m["name"], n] for n in names]
         else:
             unread.append(sentence)
+    known = PORTFOLIO_ASKED | {w for n in value for w in re.findall(r"[a-z]+|\d+", n.lower())}
+    unread += [q for q in questions if set(re.findall(r"[a-z]+|\d+", q.lower())) - known]      # "... if I can only spend 5000"
     if unread:
         raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
                          + ". Write 'Offer1 earns 5.', 'Platform costs 6.' and 'Offer1 needs Platform.'")
-    if questions > 1:
+    if len(questions) > 1:
         raise ValueError("ask one portfolio question at a time")
     if not any(v > 0 for v in value.values()):
         raise ValueError("state at least one item that earns something ('Offer1 earns 5.')")

@@ -126,12 +126,17 @@ little. It is a small set by one author; it measures the planner, not a founder'
 
 ## A third set, for a different mechanism
 
+("Outside", "somebody", "authors" and "reviews" on this page are other AI agents, started by the same session. None is a person.)
+
 Written down before the set was opened. Set 2 showed the checks refusing right rewritings. Repairs were then written against two
 development pools of requests by outside authors and measured on two pools nobody had read
 (`tests/unit/restate_pool.json`, 352 requests in all). On the pools that were read, refusals of right rewritings fell from 38 to 15
 and from 43 to 23 of 56. On the unread pools they went from 47 to 45 and from 40 to 38. The rules had learned the text, not the
 language. An outside review then showed that several of them let wrong rewritings through, so they were taken out again. What does
 carry over is that wrong rewritings stay refused (0 to 2 of 56 in every pool, read or not).
+(Correction, 2026-12-23: "of 56" leaves out the repository requests of each pool, which GREG cannot read without his folders; so do the
+practice figures below. The repaired rules were never committed, so the four pairs of numbers in this paragraph cannot be reproduced from
+this repository. The model's replies behind the practice figures were not kept here either. Read all of them as notes, not evidence.)
 
 The code scored here therefore does something else when it cannot confirm a reading made only of what the founder said: it shows
 the reading, and he accepts or corrects it in one reply. Nothing is proposed until he does, and he still signs.
@@ -159,6 +164,8 @@ route does not read that list.)
 
 Rule A is set 2's rule, doubled: at least 48 of the 96 understood, at least 24 more than the line without a model, at most
 6 of the 144 misread.
+(Rule A as first pushed, in `e3e32fd9` at 19:20 UTC, compared with the better of the line's two arms. It was changed to the line without a
+model in `5ae0f1eb` at 19:31, when the line's model arm was cut to a sample. That was before any request was put to the new code, and it made the rule easier.)
 (Correction, added with the note above: only the numbers are doubled. Set 2 compared with the line using the same model; this compares
 with the line without one, which is easier to beat.)
 
@@ -207,7 +214,7 @@ rule below was pushed and before the set was opened. The rule and its numbers we
 The set: `phrasings-4a.json` (sha256 `87f896f4babdd40658ae76ed0000be166294d061a60a5ee70daeef4598069e05`) and `phrasings-4b.json` (sha256
 `818d2e9657d05757f9123f845b7ba0135f15434770483e82677dc44d2dd9b881`), written and cross-checked like set 3 by four agents told to read nothing. 144
 requests, 96 that can be understood and 48 (`ask`), some of which now carry one more wish that the job alone would not honour. Two arms,
-every request once: the line at `321f3aac` without a model, and this branch's code, at the commit named in the next section before the set is opened, with `qwen3.5:4b` and
+every request once: the line at `321f3aac` without a model, and this branch's code, at the commit named at the end of this section before the set is opened, with `qwen3.5:4b` and
 `OLLAMA_CONTEXT_LENGTH=16384`. The planner is handed the capabilities a real body has.
 
 Rule C, all three:

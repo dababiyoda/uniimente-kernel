@@ -238,10 +238,18 @@ one machine, the state of a repository. **That reading is always shown to the fo
 sends it back as it stands, or corrected, and GREG's own parser then reads what he sent. Signing, authority and budgets are unchanged.
 
 GREG compares the reading with his words, without a model, to show him less that is wrong and to say what to look at: a reading with a
-number, name or file he never gave is not shown; a doubt GREG has is said beside it; and so are the parts of his request that the reading
-takes nothing from, or only some of. None of this proves the reading right. Three outside reviews each found requests whose meaning got
-past the checks, which is why he always sees it. What the sentences cannot say ("either one", "two hours longer", "by noon", "and email it") and
-what only he can settle come back as a question. Each such request costs one or two model calls on whichever route the founder chose.
+number, file or word he never gave is not shown (two of his words joined into one name, such as `delivery_truck`, are doubted when they stood
+apart); a doubt GREG has is said beside it; and so are the parts of his request that the reading takes nothing from, or only some of. None of
+this proves the reading right, and most right readings carry a doubt too (about three in four on the practice requests), so a doubt means
+"look here", not "this is wrong". What the sentences cannot say ("either one", "two hours longer", "by noon", "and email it") and
+what only he can settle come back as a question; one the model wrote is said to be the model's. Such a request costs one or two calls on
+whichever model route the founder chose, and up to four when it is none of these jobs and goes on to the drafting of a whole mission.
+
+**GREG's own keyword routes are held to the same questions**, with or without a model. "Brief", "check", "under 500 words" or a SHA-256 value
+used to start a mission whatever else was said: "a brief on everything except billing" covered billing, "stop the daily brief" started one, and
+"if it matches, install it" lost the installing. Now a mission starts at once only when the rest of the request is the story around it, which
+is named beside the mission; otherwise GREG says what it would leave out and offers the plain sentence to send back. Reviews by other AI
+agents, not people, found requests that got past each earlier version. There will be more.
 
 ### Optional open-weight local cognition
 

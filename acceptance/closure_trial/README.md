@@ -10,7 +10,7 @@ how, and what was fixed beforehand. Results live under `docs/evidence/mission-cl
 | `judge.py` | Judges the evidence left behind; imports nothing from the machine |
 | `forge.py` | Falsifies finished evidence and checks that the judge notices |
 | `baseline.py` | One careful script that knows the ten jobs, put through the same trial |
-| `phrasings.py`, `phrasings.json`, `phrasings-2.json`, `phrasings-3a.json`, `phrasings-3b.json` | Requests in ordinary words, and what the planner makes of them with or without a local model |
+| `phrasings.py`, `phrasings*.json` | Requests in ordinary words, and what the planner makes of them with or without a local model. A set is added here only after it has been scored; until then `PROTOCOL.md` holds its SHA-256 |
 | `report.py` | Rates, exact intervals, severities, pass rules |
 
 ```

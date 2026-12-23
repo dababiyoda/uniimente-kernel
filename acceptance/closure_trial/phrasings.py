@@ -1,8 +1,8 @@
-"""How many plainly worded requests the machine turns into the right mission, with no model configured.
+"""How many plainly worded requests the machine turns into the right mission, with no model or with a local one (``--model``).
 
 The sixty requests in ``phrasings.json`` were written by an agent told to read nothing, who knew only the eight kinds of
 job and twenty open-ended ones a founder might delegate. Each carries what a careful assistant would take it to mean.
-Four outcomes, and only the first is a success (an open-ended request that gets a proposal is ``proposed`` until a
+Five outcomes, and only the first is a success (an open-ended request that gets a proposal is ``proposed`` until a
 person has read it against the outcome written beside it):
 
   right     the proposed mission has exactly the meaning written down beside the request

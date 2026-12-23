@@ -1,6 +1,6 @@
 """Ordinary words, rewritten by a model into sentences GREG already reads, then read by GREG's own parser.
 
-Alfonso writes "the magazine won't take anything over 1200 words, does ~/essay.txt fit?". GREG can do that job, but its
+Suppose he writes "the magazine won't take anything over 1200 words, does ~/essay.txt fit?". GREG can do that job, but its
 planner reads only a small controlled language. A model he selected (a free local one is enough) rewrites the request;
 it plans nothing. The rewriting is GREG's *reading* of his words, and it is always shown to him before it can become a
 mission: he sends it back as it stands or corrected, and GREG's own parser reads what he sent as if he had typed it.
@@ -14,10 +14,12 @@ What stands between the model and him, with no model:
   such sentence can say (either/or, a deadline, two machines, "2 more than", "and email it"). A slip the model can put
   right is sent back to it once. What only he can settle (an ``Ask``) goes to him, never to the model: told that a right
   rewriting is wrong, a model obliges;
-* ``unused`` points at the parts of his request that the reading takes nothing from, or only some of.
+* ``unused`` points at the parts of his request that the reading takes nothing from, or only some of;
+* a question the model wrote itself is not checked, only cleaned, and he is told that it is the model's.
 
 None of this proves a reading right, and an earlier version that acted at once when every check agreed was got past three
-times by outside reviewers. So nothing here ever returns a mission.
+times by reviewers (other AI agents). So no model's reading ever becomes a mission here. ``second_look`` puts the same questions to
+GREG's own keyword routes: there a mission may stand, but not one that drops something he asked for.
 
 The prompt fits the 4,096-token context Ollama uses by default; the whole-mission prompt of ``planner.model_route`` does
 not. A request that is none of these jobs is left to the routes after this one.
@@ -39,6 +41,8 @@ HERE = re.compile(r"does not exist on this body|may only read under")          #
 RETRY = {KINDS[k] for k in ("check_file", "word_limit", "network", "plan", "portfolio", "schedule")} | {
     "template:repo-guardian", "template:workspace-note", "template:delivery-in-words"}
 MAX_REQUEST = 2000          # characters: longer requests do not fit beside the examples in a small local context
+SUMS = re.compile(r"(?:sums?(?:\.txt)?|\.sha\d*(?:sum)?|\.asc|\.sig|\.md5)$", re.I)          # a file of checksums, not a file to check
+UNSEEN = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ud800-\udfff]")      # controls, direction marks, broken halves of characters
 LIKELY = re.compile(r"\d|/|[\"\u201c]|\b(?:route|words?|hours?)\b", re.I)
 REPOSITORY = re.compile(r"\b(?:repos?|repository|repositories|codebase|code)\b", re.I)
 
@@ -178,6 +182,9 @@ USED = {k: set(v.split()) for k, v in {        # what each kind's fixed sentence
     "portfolio": "earn earns pay pays bring brings cost costs need needs spend budget most best worth than doing only once",
     "schedule": "hour hours shift takes one single finish finishes finished earliest average total completion lowest soonest sum everything gets start until once after before ahead follow follows then wait waits",
     "repositories": "repo repos repository repositories codebase state status brief engineering doing going"}.items()}
+OWNED = re.compile(r"\b(?:i|we) (?:already |now |just )?(?:have|did|got|own|built|bought|paid for) (?:the|a|an|our|my) \w+", re.I)
+WISH = re.compile(r"\b(?:have|has|had|got|need|needs|want|wants) to\b|\b(?:want|wants|must|gotta|early|earlier|first|last|later|soon|sooner|soonest|definitely|no matter what|regardless|either way|skip|leave|can wait)\b", re.I)
+THEN = re.compile(r"\b(?:and|then)\s+(?:then\s+)?(?:run|do|start|begin|get|go|order|book|buy|make|set|put)\s+(?:it|them|that|those|going|started|on|ahead|up)\b[^.;?!,]{0,30}", re.I)
 HOLE = re.compile(r"\b(?:await\w*|(?:not|isn['\u2019]?t|hasn['\u2019]?t been) (?:yet )?(?:known|decided|settled|confirmed|sure|certain)|(?:don|doesn|didn)['\u2019]?t (?:know|remember|recall)|no idea|unknown|tbd|tbc|to be (?:confirmed|decided)|"
                   r"haven['\u2019]?t (?:got|heard|decided|measured|worked out)|can['\u2019]?t (?:remember|recall)|forg[eo]t(?:ten)?|escapes me|waiting (?:on|for) (?:a |the )?(?:quote|price|number|figure)s?)\b"
                   r"(?!\s+(?:which|what|how|where|who|about|to\b))", re.I)
@@ -598,7 +605,11 @@ def outside(text: str, kind: str) -> str:
     if m := re.search(ACT % (CHANGES if kind == "repositories" else SENDS if kind in ("network", "plan", "portfolio", "schedule") else WRITES), re.sub(r"[\w-]+\.[A-Za-z]\w{1,4}\b", "FILE", bare), re.I):
         return Beside(f"it can check or compute this, and that is all: \"{m[0].strip(' .,;!?')}\" would be a separate job")
     files = kind in ("check_file", "word_limit", "file_search")
-    if files and len(set(said.paths)) > 1:
+    if files and (m := re.search(PATH.pattern + r"[(\[{][^\s]*", said.whole)):
+        return f"it cannot read the file name \"{m[0]}\"; give the file a name without brackets"
+    if files and (m := re.search(r"(?:^|[.!?;,]\s*|\b(?:please|pls|you|to|and|then)\s+)(?:have|get|keep|bring|hold|take)\s+PATH\s+(?:never|not|down|say|says|at|to|under|below|within|mention)\b", said.about, re.I)):
+        return Beside(f"it can check the file, and will not change it: \"{m[0].strip(' .,;!?').replace('PATH', 'the file')}\" may ask for more")
+    if files and len({p for p in said.paths if kind != "check_file" or not SUMS.search(p)}) > 1:
         return Beside("it checks one file at a time; ask about each file by itself")
     if files and (m := re.search(rf"\b{PART}\b[^.;?!,]{{0,20}}\b(?:in|of|from|on|inside)\s+(?:\w+\s+){{0,3}}PATH|\b(?:excluding|without|except|apart from|not counting|not including|"
                                  rf"(?:don['\u2019]?t|not) (?:count|include)|minus|leaving out)\s+(?:\w+\s+){{0,2}}{PART}\b|"
@@ -658,10 +669,16 @@ def _circle(pairs: set) -> list:
     for a, b in pairs:
         after.setdefault(a, set()).add(b)
 
+    clear = set()                                       # names known to lead to no circle: visited once, however many ways lead there
+
     def walk(at, path):
         if at in path:
             return path[path.index(at):]
-        return next((c for b in sorted(after.get(at, ())) if (c := walk(b, [*path, at]))), [])
+        if at in clear:
+            return []
+        found = next((c for b in sorted(after.get(at, ())) if (c := walk(b, [*path, at]))), [])
+        clear.update([] if found else [at])
+        return found
     return next((c for a in sorted(after) if (c := walk(a, []))), [])
 
 
@@ -738,6 +755,12 @@ def problems(text: str, sentences: list[str], kind: str) -> list[str]:
     out += [Foreign(f"{n} is not in your words") for n in dict.fromkeys(names) if n not in seen and not out]
     if out:
         return out
+    spoken = [w.lower() for w in re.findall(r"[A-Za-z]+|\d+", said.text)]
+    for n in dict.fromkeys(names):                      # "delivery_truck", from a delivery contract in one place and a truck in another
+        parts = [w for w in re.split(r"[_-]", n) if w]
+        at = [[i for i, w in enumerate(spoken) if _same(p, w)] for p in parts]
+        if len(parts) > 1 and all(at) and not any(all(any(abs(i - j) <= 3 for j in row) for row in at) for i in at[0]):
+            out.append(Ask(f"is {n} one thing, or did you name them apart"))
     wish = re.sub(r"\bat (?:least|most)\b", " ", said.text, flags=re.I)                 # a limit is not a goal
     for goal, evidence in GOALS.items():
         if (goal.endswith("ize") and kind != "plan") or not re.search(rf"\b{goal}\b", " ".join(sentences), re.I) or re.search(evidence, wish, re.I):
@@ -746,6 +769,16 @@ def problems(text: str, sentences: list[str], kind: str) -> list[str]:
         kept = Foreign if opposite and re.search(GOALS[opposite], wish, re.I) else str
         out.append(kept(f"you did not say the goal is to {goal}" if goal.endswith("ize") else f"you did not ask for the {goal}"))
     return out + {"network": _about_links, "plan": _about_plan, "portfolio": _about_items, "schedule": _about_items}[kind](said, read, kind)
+
+
+def _window(clause: str, strange: list) -> str:
+    """A long clause cut to the words the reading does not use, not to its beginning."""
+    clause = " ".join(clause.split())
+    if len(clause) <= 160:
+        return clause
+    first = next((i for w in strange if isinstance(w, str) and (i := clause.lower().find(w.lower())) >= 0), 0)
+    start = max(0, min(first - 30, len(clause) - 150))
+    return "..." * (start > 0) + clause[start:start + 150].strip() + "..." * (start + 150 < len(clause))
 
 
 def unused(text: str, sentences: list[str], kind: str) -> tuple[list[str], list[str]]:
@@ -775,11 +808,14 @@ def unused(text: str, sentences: list[str], kind: str) -> tuple[list[str], list[
         strange += re.findall(r"[^\w\s.,;:?!'\"()\u2018\u2019\u201c\u201d$\u00a3\u20ac/&-]|-(?=\s*\d)|\b(?:or|if)\b", here)          # signs, arrows, "or", "if"
         if set(found) <= GREETING and not mine and not files:
             continue
+        wish = not files and kind in ("network", "plan", "portfolio", "schedule") and used and not LINK.search(words) and (
+            WISH.search(words) or kind == "portfolio" and OWNED.search(words) if not mine and (kind == "schedule" or not goal.search(words)) else re.search(r"\b(?:have|has|had|need|want|got) to (?:\w+ ){0,2}(?:both|all|each|every)\b", words))
+        then = kind in ("network", "plan", "portfolio", "schedule") and THEN.search(words)
         if not used and not (goal.search(words) and not strange):
-            nothing.append(" ".join(here.split()))
-        elif strange or not mine and not files and not goal.search(words) and not LINK.search(words) and any(
+            nothing.append(_window(here, strange))
+        elif strange or wish or then or not mine and not files and not goal.search(words) and not LINK.search(words) and any(
                 not _forms(w) & (named | PLAIN) for w in found):                                               # "i have to go through the inn"
-            part.append(" ".join(here.split()))
+            part.append(_window(here, strange or [then[0]] if strange or then else []))
     return nothing, part + [m[0] for m in URL.finditer(text)]
 
 
@@ -1231,10 +1267,10 @@ def _for_solver(sentences: list[str], kind: str) -> list[str]:
 def _left_out(text: str, sentences: list[str], kind: str) -> str:
     """What the reading leaves out, said to him; empty when it uses everything."""
     def listed(parts, most):
-        shown = [f'"{x[:117] + "..." if len(x) > 120 else x}"' for x in parts[:most]]
+        shown = [f'"{x}"' for x in parts[:most]]
         return ", ".join(shown) + (f" and {len(parts) - most} more" if len(parts) > most else "")
     nothing, part = unused(text, sentences, kind)
-    return " ".join([f"It takes nothing from: {listed(nothing, 8)}."] * bool(nothing) + [f"It may miss something in: {listed(part, 4)}."] * bool(part))
+    return " ".join([f"It takes nothing from: {listed(nothing, 20)}."] * bool(nothing) + [f"It may miss something in: {listed(part, 20)}."] * bool(part))
 
 
 def _his_numbers(text: str, sentences: list[str], kind: str) -> bool:
@@ -1282,18 +1318,165 @@ def _reply(raw: str) -> tuple:
     from greg.planner import _first_json_object
     answer = _first_json_object(raw)
     kind, sentences, question = answer.get("kind"), answer.get("sentences"), answer.get("question")
+    if isinstance(sentences, list):
+        sentences = [UNSEEN.sub(" ", s) if isinstance(s, str) else s for s in sentences]
     if kind in ("unclear", "none") and isinstance(kind, str):
-        return kind, [], question.strip()[:300] if isinstance(question, str) else ""
+        return kind, [], " ".join(UNSEEN.sub(" ", question).split())[:300] if isinstance(question, str) else ""
     if not isinstance(kind, str) or kind not in KINDS or not isinstance(sentences, list) or not 0 < len(sentences) <= 80 \
             or not all(isinstance(s, str) and len(s) <= 400 for s in sentences):
         raise ValueError("the reply is not a rewriting")
     return kind, tidy(sentences, kind), ""
 
 
+# GREG's own keyword routes take a few words and pass over the rest. The same questions are put to them as to a model's reading.
+KEYWORD = {KINDS[k]: k for k in ("check_file", "word_limit", "file_search", "repositories")}
+STOP = re.compile(r"\b(?:stop|cancel|end|pause|quit|turn off|switch off|drop|kill|unsubscribe|no more|(?:don|doesn|didn|won|shouldn)['\u2019]?t|do not|never|not any ?more|no longer)\b(?:\W+\w+){0,5}?\W+(?:"
+                  r"briefs?|briefing|reports?|daily|nightly|sending|send|check|checking|look|looking|tell|brief me|bother|touch|run|do|need|want)\b|\b(?:brief|report|check)s?\b[^.;?!]{0,24}\b(?:any ?more|no longer|is off|cancell?ed)\b", re.I)
+TIMES = re.compile(r"\b(?:every|each) (?:other|second|third|few|\d+|two|three|four|six|twelve|week\w*|month|hour|year|quarter|afternoon|evening|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|minute|half)\b|\b(?:weekly|hourly|monthly|"
+                   r"fortnightly|quarterly|yearly)\b|\b(?:on|every) (?:mon|tues|wednes|thurs|fri|satur|sun)days\b|\b(?:twice|once|three times) (?:a|per|every) (?:day|week|month|hour)\b|\b(?:at|by|before|after) (?:\d{1,2}(?::\d\d)?(?:\s*(?:am|pm|o'?clock))?|noon|midnight|breakfast|lunch|dinner|work)\b|"
+                   r"\buntil\b|\bunless\b|\bonly (?:if|when)\b|\bas soon as\b|\bthe moment\b|\bstarting (?:from |on )?(?:tomorrow|next|mon|tues|wed|thu|fri|sat|sun)\w*", re.I)
+APART = r"(?:except(?: for)?|excluding|but not|not|without|other than|apart from|instead of|ignor\w+|skip\w*|leav\w+ out|leave out|forget(?: about)?|minus|aside from|besides|rather than|but|nor)"
+FOR_WHOM = set("""a an the this that my our your his her their its me us you it all any every each some one both everything anything something what which who how open stale failing old new latest recent
+merged unmerged draft pending red green broken passing own git github code same main other whole entire current active ci pr prs pull request requests check checks repo repos repository repositories
+project projects codebase codebases branch branches build builds status state brief briefs report reports work things stuff today tomorrow yesterday overnight week month morning night day now please and or
+with for on of in at about across to from is are was be been do does did doing going not no so if when then than also plus just only here there greg kernel organ organs last next""".split())
+
+
+# With those, every word a request for a brief may hold and still start one by itself. Any other word is something the brief leaves out.
+ABOUT_CODE = re.compile(r"\b(?:brief\w*|checks?|prs?|pull requests?|repo\w*|builds?|ci|branch\w*|failing|stale|attention)\b", re.I)
+BRIEF_WORDS = FOR_WHOM | set("""briefing summary overview description health healthy attention needs need needed wrong broke breaks waiting left ok okay fine good bad well running run runs failed failure failures fail
+fails pass passed working works engineering standing daily nightly mornings nights days weeks since lately recently let know tell show give send want like quick quickly get got getting
+happening happened look looks looking stand stands where overall conflict conflicts result results many urgent decision decide see list issues issue problem problems change changes changed
+update updates review reviews email mail page two three still would will can could may again thanks thank hi hello hey s t re ve ll m d i he she they we him them has have had having whats
+eng pls plz called named kindly first second third those these being by after before through more too covering cover covered alone shape st nd rd th four five six bit little kind sort sure
+write up make put together prepare produce generate deliver provide go over out whether nothing tonight break breaking fixing fixed summarize summarise merge timed say ran regress regressed""".split())
+# A part of his words that asks for something more, rather than telling the story around it
+MORE = re.compile(r"\b(?:if|unless|either way|otherwise|go ahead|what i (?:really |actually )?(?:want|need|mean)\w*)\b|(?:^|[.!?;,:]\s*|\b(?:and|then|to|please|pls|you|just|also|so|go|let's)\s+)(?:let|tell|give|show|help|remind|explain|find out|figure out|look up|"
+                  r"call|ask|run|install|open|start|stop|order|pay|make sure|put|write|keep|add|send|get|book|buy|close|say|list|pick|plan|schedule|fix|leave|skip|drop|move)\s+\w+|\b(?:i|we) (?:really |also |just |still )?(?:want|need|wanna)\b", re.I)
+SAME = re.compile(r"\b(?:same|match\w*|check\w*|verif\w+|confirm\w*|intact|genuine|real|changed?|altered|tampered|corrupt\w*|still|right|correct|ok|okay|safe|good)\b", re.I)          # what a check of a file against its digest answers
+
+
+def _standing(spec: dict) -> bool:
+    return spec["closure"]["kind"] != "bounded"
+
+
+def own_reading(text: str, proposal: dict) -> str:
+    """What one of GREG's keyword routes took from his words, as the fixed sentence that says it; empty for any other route."""
+    kind, spec = KEYWORD.get(proposal.get("origin")), proposal.get("spec")
+    if kind is None or proposal["status"] != "PROPOSED" or not spec:
+        return ""
+    if kind == "repositories":
+        names = [r["name"] for r in spec["strategies"][0]["params"]["local"]]
+        return ("Every morning give" if _standing(spec) else "Give") + f" me an engineering brief on {' and '.join(names)}."
+    check = spec["success_checks"][0]
+    params, value = check["sensor"].get("params", {}), check["predicate"].get("value")
+    path = next((p for p in Said(text).paths if Path(p).name == Path(params.get("path", "")).name), params.get("path", ""))
+    if kind == "check_file":
+        return f"Verify {path} against SHA-256 {value}."
+    if kind == "word_limit":
+        given = {n.value for n in Said(text).numbers}
+        return f"Is {path} at most {value} words?" if value in given or value + 1 not in given else f"Is {path} under {value + 1} words?"
+    phrases = ", ".join(f'"{p}"' for p in params.get("phrases", []))
+    return f"Confirm {path} {'mentions' if value else 'never mentions'} {phrases}."
+
+
+def _brief_doubt(text: str, chosen: list, visible) -> tuple[str, list]:
+    """Why a brief on these repositories may not be what he asked, and the repositories to offer instead; no model."""
+    said, names = Said(text), {n.lower(): n for n in visible}
+    whole = re.sub(r"https?://\S+", lambda m: m[0].replace("/", " "), said.whole)
+    any_name = "|".join(sorted((re.escape(n) for n in visible), key=len, reverse=True)) or r"(?!)"
+    out = {names[m[1].lower()] for m in re.finditer(rf"\b{APART}\s+(?:(?:for|the|my|our|on|about|including|counting|in|with)\s+)*({any_name})(?![\w-])", whole, re.I)}
+    out |= {names[m[1].lower()] for m in re.finditer(rf"(?<![\w-])({any_name})\b[^.;?!,]{{0,16}}?\b(?:is\s*n['\u2019]?t in|is not in|not in it|out of it|aside|excluded|can wait|not to be (?:covered|included|in))\b", whole, re.I)}
+    if m := STOP.search(said.text):
+        return f"\"{m[0].strip()}\" sounds like ending something or leaving it alone, and this starts a new brief. A running one is paused or ended on its own page", []
+    if out:
+        rest = [n for n in (visible if re.search(r"\b(?:every\w*|all|any\w*|both|rest|others?)\b", said.text, re.I) else chosen) if n not in out]
+        return f"you want {' and '.join(sorted(out))} left out", rest
+    if m := TIMES.search(said.text):
+        return f"it can brief you once, or every day without an end, and cannot take \"{m[0]}\" into account", chosen
+    asks = re.sub(r"\b(?:send|give|write|get|text|make|draft|put together|pull together|prepare)\s+(?:me|us)\b", " ", said.text, flags=re.I)
+    asks = re.sub(r"\b(?:write|draft|make|create|prepare|put together)\s+(?:up\s+)?(?:(?:me|us|out|up)\s+)?(?:an?|the|one|my|our)?\s*(?:\w+\s+){0,2}(?:brief\w*|summary|overview|report)\b", " ", asks, flags=re.I)
+    if m := re.search(ACT % WRITES.replace("|summari[sz]e", ""), re.sub(r"[\w-]+\.[A-Za-z]\w{1,4}\b", "FILE", asks), re.I):
+        return f"a brief only reports: \"{m[0].strip(' .,;!?')}\" would be a separate job", chosen
+    unseen = []
+    for m in re.finditer(r"\b(?:on|about|of|for|across|in|over|cover|covering|repositories|repos\s*[,:(]|repos)\s+((?:(?:the|my|our)\s+)?[\w./-]+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)(?:(?:the|my|our)\s+)?[\w./-]+)*)(\s+(?:repo\w*|codebases?|prs?|pull requests?|branch(?:es)?|builds?|checks?))?", whole, re.I):
+        words = [w.rstrip("/.").rpartition("/")[2] for w in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*", re.sub(r"\b(?:the|my|our)\s+", "", m[1], flags=re.I))]
+        known = [w for w in words if w.lower() in names or any(w.lower() == n.lower() + "s" for n in names)]
+        if m[2] or known:                               # said to be a repository, or named beside one
+            unseen += [w for w in words if w and w not in known and w.lower() not in BRIEF_WORDS and not w.isdigit() and not any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", w, re.I) for n in names)]
+    if not any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", whole, re.I) for n in names) and (
+            m := re.search(r"\bbrief(?:ing)?\s+(?:me\s+|us\s+)?(?:on|about|of)\s+(?:(?:the|my|our)\s+)?([\w.-]+)", whole, re.I)) and m[1].lower().rstrip(".") not in BRIEF_WORDS:
+        unseen.append(m[1].rstrip("."))
+    if unseen:
+        return f"GREG cannot see a repository called {' or '.join(dict.fromkeys(unseen))}; it can see {', '.join(visible)}", chosen
+    known = re.compile(rf"(?<![\w-])(?:{any_name})(?![\w-])|\S*/\S*|#\d+", re.I)
+    other = []
+    for start, end in said.clauses or [(0, len(whole))]:
+        clause = said.whole[start:end]
+        words = [w for w in re.findall(r"[^\W\d_]+|\d+", re.sub(r"['\u2019](?:s|t|re|ve|ll|m|d)\b", " ", known.sub(" ", clause))) if w.lower() not in BRIEF_WORDS]
+        if words and (MORE.search(clause) or known.search(clause) or ABOUT_CODE.search(clause)):       # not the story around it
+            other += words
+    if other:
+        about = any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", whole, re.I) for n in names) or re.search(r"\b(?:repo\w*|engineering|prs?|pull requests?|builds?|ci|code\w*|github|checks|branch\w*)\b", whole, re.I)
+        return f"a brief lists open pull requests, failing checks and stale work, and takes nothing from {', '.join(chr(34) + w + chr(34) for w in dict.fromkeys(other[:8]))}", chosen if about else []
+    return "", chosen
+
+
+def second_look(text: str, proposal: dict, visible: dict | None = None) -> dict:
+    """GREG's own keyword routes, held to what a model's reading is held to; ``visible`` are the repositories GREG can see, with their GitHub names.
+
+    Where his words say something the mission would not do, he gets a question with the reading beside it instead of a mission. A mission that
+    passes says which parts of his words it took nothing from."""
+    try:
+        reading = own_reading(text, proposal)
+        if not reading or re.sub(r"\W+", " ", text).strip().lower() == re.sub(r"\W+", " ", reading).strip().lower():
+            return proposal
+        kind, chosen = KEYWORD[proposal["origin"]], []
+        plain = re.sub(r"^Every morning give", "Give", reading)
+        if kind == "word_limit":                        # "24/7" and "12/24" are not other limits
+            text = re.sub(r"(?<![\w/])\d{1,2}/\d{1,2}(?:/\d{2,4})?(?![\w/])", " ", text)
+        if kind == "file_search":                       # a path in quotes is what to look for here, not a second file
+            from greg.planner import PHRASE
+            text, plain = (PHRASE.sub(lambda m: m[0][0] + m[0][1:-1].lstrip("~/").replace("/", " ") + m[0][-1], x) for x in (text, plain))
+            if " never mentions " in plain:             # neither "a" nor "b": the same as none of them
+                text = re.sub(r"([\"'\u201d\u2019])\s*,?\s*n?or\s+(?=[\"'\u201c\u2018])", r"\1, ", text)
+        if kind == "repositories":
+            chosen = _brief_names(plain)
+            for name, other in (visible or {}).items():     # "acme-web" on GitHub, "billing" in his folder
+                text = re.sub(rf"(?<![\w-]){re.escape(other)}(?![\w-])", name, text, flags=re.I) if other and other.lower() not in {n.lower() for n in visible} else text
+            doubt, offer = _brief_doubt(text, chosen, list(visible or {}))
+            reading = reading.replace(" and ".join(chosen), " and ".join(offer)) if offer else ""
+        else:
+            found = [f for f in problems(text, [plain], kind) if isinstance(f, (Ask, Foreign)) and not (      # its route settled which way "not" goes
+                kind == "file_search" and re.fullmatch(r"should (?:\".*\"|each phrase) be in the file, or not", f))]
+            against = re.search(r"\b(?:is|be|are|was|isn|aren|wasn)(?:\s+(?:not|never)|['\u2019]?t)\s+(?:that|this|the (?:old|same|previous|last)|one of|still the)\b|\bdiffer\w*\b|\bdifferent (?:from|to|than)\b|"
+                                r"\b(?:old|previous|former|last|earlier) (?:\w+ )?(?:was|had|is|one|build|version|release)\b|\bno longer\b|\bused to\b", Said(text).text, re.I) if kind == "check_file" else None
+            more = [x for x in unused(text, [plain], kind)[0] if MORE.search(x) and not (kind == "check_file" and SAME.search(x))]
+            also = re.search(r"\b(?:and|then|also)\s+(?:please\s+)?(?:let|tell|ask|call|remind|give|show)\s+(?!me\b|us\b)(?:\w+\s+){1,2}[^.;?!,]{0,40}", Said(text).text, re.I)     # "and let Priya know by email"
+            more = more or ([also[0].strip()] if also else [])
+            doubt = outside(text, kind) or "; ".join(found) or (f"it can only say whether they match, and you said \"{against[0]}\"" if against else "") or (
+                Beside(f"it would do nothing about {', '.join(chr(34) + x + chr(34) for x in more[:4])}") if more else "")
+            if any(isinstance(f, (Foreign, Settle)) for f in found) or isinstance(doubt, str) and doubt and not isinstance(doubt, Beside) and not found and not against or (
+                    kind == "file_search" and re.search(r"[\"'\u201d\u2019]\s*,?\s*(?:and/)?or\s", text)):          # "a or b" is not both
+                reading = ""
+    except (ValueError, KeyError, TypeError, IndexError, RecursionError) as exc:      # what it cannot check, it does not start
+        doubt, reading = f"it could not check what this would leave out of your words ({str(exc)[:80]})", ""
+    if not doubt:
+        nothing = [] if kind == "repositories" and len(Said(text).clauses) < 2 else unused(text, [plain], kind)[0]
+        return {**proposal, "notes": [*proposal.get("notes", []), "not part of this mission, from your words: " + ", ".join(f'"{x}"' for x in nothing[:8])]} if nothing else proposal
+    asked = {"status": "NEEDS_INPUT", "origin": proposal["origin"], "questions": [f"GREG stopped before making this a mission: {doubt}." + (
+        f" GREG's reading: {reading} What is not in it will not be done. If it is what you mean, send it as it stands; if not, correct it and send that." if reading else " Say it in other words.")]}
+    return {**asked, "reading": reading} if reading else asked
+
+
 def may_help(text: str, proposal: dict | None) -> bool:
     """Whether to try a rewriting after GREG's own routes: nothing matched, or a question that comes from not understanding."""
     if proposal is None:
         return True
+    if proposal["status"] == "PROPOSED":                # a schedule the scheduler cannot read would only stop later and ask
+        return proposal["origin"] == KINDS["schedule"] and bool(_unreadable(text))
+    if proposal.get("reading"):
+        return False
     question = " ".join(proposal.get("questions", []))
     folder = question.endswith(" does not exist on this body.") and Path(question.removesuffix(" does not exist on this body.")).is_dir()
     return proposal["status"] == "NEEDS_INPUT" and proposal["origin"] in RETRY and (      # "essay.txt in ~/docs": it took the folder for the file
@@ -1349,7 +1532,8 @@ def route(text: str, ctx, complete, read) -> dict | None:
                 wrong, other = hint, kind == "none"
                 continue
             if kind == "unclear" and question and first is None and not other:     # after a failed try, what GREG found is the better question
-                return {"status": "NEEDS_INPUT", "origin": origin, "questions": [question]}
+                asks = question if question.endswith("?") and not re.search(r"\bGREG\b", question, re.I) else "Which number, name or goal is missing?"
+                return {"status": "NEEDS_INPUT", "origin": origin, "questions": [f"GREG has no reading of this yet. The model that reads your words asks: {asks}"]}
             if kind not in KINDS:
                 break
             sentences = _his_names(text, [_his_path(text, x) for x in sentences], kind)

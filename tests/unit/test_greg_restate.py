@@ -142,7 +142,8 @@ def test_a_second_try_is_used_and_every_call_is_counted_and_paid_for(ctx):
 def test_a_missing_fact_is_asked_and_another_kind_of_request_goes_on_to_the_next_route(ctx):
     model = Model({"kind": "unclear", "question": "How far is it from B to C?"})
     proposal = planner.propose("shortest way from A to C? A to B is 4 miles", ctx, transport=model)
-    assert proposal["status"] == "NEEDS_INPUT" and proposal["questions"] == ["How far is it from B to C?"]
+    assert proposal["status"] == "NEEDS_INPUT" and proposal["questions"] == [
+        "GREG has no reading of this yet. The model that reads your words asks: How far is it from B to C?"]
     model = Model({"kind": "none", "question": "write an email"}, '{"cannot_plan": "GREG has no way to do this"}')
     planner.propose("Write a cold email about our 2 new bags", ctx, transport=model)
     assert len(model.asked) == 2 and model.asked[1][0] == planner.SYSTEM
@@ -365,6 +366,31 @@ def test_wrong_readings_written_by_others_stay_refused():
     assert passed["wrong"] <= 1 and acted <= 3 and passed["right"] >= 55, (passed, acted)
 
 
+def test_gregs_own_routes_start_no_mission_for_the_requests_that_need_a_question(tmp_path):
+    """All 352 requests of the pool with no model, files and repositories in place: the 96 that should get a question start nothing, and
+    what starts for the others means what their author wrote down. Before this gate, 16 of the 96 started a mission (25 on the older line).
+    A schedule is left out where GREG's own solver cannot read the words: that mission stops and asks before it does anything."""
+    started = 0
+    for p in json.loads(Path(__file__).with_name("restate_pool.json").read_text()):
+        words, right = p["words"], (p.get("right") or [""])[0]
+        for path in sorted({x.rstrip(".:") for x in restate.PATH.findall(words)}, key=len, reverse=True):
+            name = path.rpartition("/")[2]
+            if "." in name:
+                (tmp_path / name).write_text("words\n")
+                words, right = words.replace(path, str(tmp_path / name)), right.replace(path, str(tmp_path / name))
+        names = [n.rstrip("/").rpartition("/")[2] for n in restate._brief_names(right)] if right and p["kind"] == "repositories" else ["shop", "billing"]
+        context = planner.PlannerContext(read_roots=(str(tmp_path),), capabilities=[], workspace=tmp_path / "ws",
+                                         repositories={n: {"path": str(tmp_path), "github": None} for n in names})
+        proposal = planner.propose(words, context)
+        if "spec" not in proposal or proposal["origin"].endswith("schedule-in-words") and restate._unreadable(words):
+            continue
+        assert right, (p["id"], proposal["origin"], p["words"])
+        meant = planner.propose(right if len(p["right"]) == 1 else " ".join(p["right"]), context)
+        assert proposal["spec"]["success_checks"] == meant["spec"]["success_checks"], (p["id"], p["words"])
+        started += 1
+    assert started >= 20
+
+
 def test_greg_writes_a_link_the_way_he_said_it_without_asking_the_model_again(ctx):
     model = Model(says("network", *[s.replace(" to ", " and ") if ":" in s else s for s in ROUTE_READ]))
     asked = planner.propose(ROUTE, ctx, transport=model)
@@ -563,7 +589,7 @@ def test_a_brief_asked_for_loosely_is_still_a_brief(repositories, words):
 
 
 def test_a_bare_check_is_asked_about_with_a_brief_to_accept(repositories):
-    asked = planner.propose("what changed since yesterday, brief summary", repositories)
+    asked = planner.propose("check the lease before we sign", repositories)
     assert asked["status"] == "NEEDS_INPUT" and planner.propose(asked["reading"], repositories)["origin"] == "template:engineering-brief"
     assert planner.propose("Write them a brief email", repositories)["status"] == "NO_ROUTE"
 
@@ -571,3 +597,124 @@ def test_a_bare_check_is_asked_about_with_a_brief_to_accept(repositories):
 def test_two_files_in_quotes_are_two_files(ctx, tmp_path):
     asked = planner.propose(f"Is '{tmp_path}/essay.txt' or '{tmp_path}/lease.txt' under 300 words?", ctx)
     assert asked["status"] == "NEEDS_INPUT" and "2 files" in asked["questions"][0]
+
+
+# -- GREG's own keyword routes, held to the same questions ---------------------------------------------------------------------
+
+SHA = "ab" * 32
+
+
+@pytest.mark.parametrize("words", [
+    # a brief: something left out, ended, timed, added, unknown, or not about code at all
+    "Give me a brief on every repo except billing", "brief me on everything but billing please", "stop the daily brief", "don't send me the morning brief any more",
+    "Every Friday give me an engineering brief on shop", "Give me an engineering brief on shop every morning at 7", "brief me on PR 12 in shop", "brief me on shop until the launch", "give me an engineering brief on shop unless nothing changed",
+    "Give me a brief on shop and then fix whatever tests are failing", "are there any open pull requests on billing older than two weeks? if so close them",
+    "brief on the warehouse repo please", "brief me on the coffee-shop PRs", "give me a brief on shop but leave out anything Jen did",
+    "Can you get me a brief on how shop compares with what our competitors are doing",
+    "Need a brief for tomorrow's meeting with the insurance adjuster, the main thing is the water damage in the back room",
+    "Write a brief thank-you to the electrician, he fixed the shop lights on a Sunday", "check with Ana whether the shop keys were returned",
+    # one file: another act, an open case, the opposite, part of the file, another day
+    f"Verify {{a}} is {SHA}, and if it is, install it on the front desk machine", f"The old installer was {SHA}. Make sure {{a}} is NOT that one",
+    f"{{a}} should no longer be {SHA}, they told me they replaced it. Did they?", f"every friday check {{a}} still matches {SHA}",
+    f"Can you check {{a}} against {SHA} and let Priya know by email either way?", f"I can't remember if {SHA} is for the installer or the release file. Is {{a}} ok to open?",
+    "summarise {a} in under 200 words please", "Each paragraph of {a} should be under 100 words. Can you check?", "is {a} under 500 words not counting the footnotes",
+    "{a} must not be under 500 words", "does {a} contain \"30 days\" or \"60 days\"?", "see if {a} mentions \"earthquake\" more than once",
+    "Make sure {a} contains \"no pets\" - if its missing please add it at the end", "Does {a} mention \"subletting\"? If it does tell me what the penalty is",
+    # coding work and notes in words that say neither
+    "fix shop: the awning is ripped again", "Update billing: Mrs. Alvarez wants her invoices by mail from now on", "change shop: actually no, don't change anything",
+    "don't write down \"the milk is off\"", "delete the note that says \"old gate code\"", "Remember when we talked about \"the big account\"?"])
+def test_a_keyword_of_gregs_does_not_start_a_mission_that_drops_the_rest(repositories, tmp_path, words):
+    (tmp_path / "a.txt").write_text("words\n")
+    for transport in (None, Model({"kind": "none"}, '{"cannot_plan": "GREG has no way to do this"}')):
+        proposal = planner.propose(words.replace("{a}", str(tmp_path / "a.txt")), repositories, transport=transport)
+        assert "spec" not in proposal, proposal
+        if proposal.get("reading"):                     # what he can send back is a fixed sentence that starts, or the plain form of the same change
+            again = planner.propose(proposal["reading"], repositories)
+            assert again["status"] == "PROPOSED" and proposal["reading"] in proposal["questions"][0], again
+
+
+@pytest.mark.parametrize("words, noted", [
+    ("Give me an engineering brief on shop.", ""), ("Every morning tell me what needs my attention", ""), ("Brief me on shop, please and thank you", ""),
+    ("How's shop doing, any PRs waiting? I'm back from holiday.", "I'm back from holiday"), (f"Verify {{a}} against SHA-256 {SHA}. Dana sent it over last night.", "Dana sent it over last night"),
+    (f"Does {{a}} match {SHA}? That's what the vendor put on their page.", "That's what the vendor put on their page"),
+    ("Is {a} at most 500 words? It's for the school paper.", "It's for the school paper"), ("Does {a} mention \"no pets\"? We have a dog.", "We have a dog"),
+    ("Check that {a} never mentions \"FATAL\" or \"ledger corrupt\"", ""), ("Improve shop: the checkout button does nothing on phones", ""), ("Change shop code: the awning text", ""), ("Make a note that says \"the milk is off\"", "")])
+def test_the_story_around_a_request_does_not_stop_it_and_is_named(repositories, tmp_path, words, noted):
+    (tmp_path / "a.txt").write_text("words\n")
+    proposal = planner.propose(words.replace("{a}", str(tmp_path / "a.txt")), repositories)
+    assert proposal["status"] == "PROPOSED", proposal
+    assert noted in " ".join(proposal.get("notes", [])) and ("not part of this mission" in " ".join(proposal.get("notes", []))) is bool(noted)
+
+
+def test_the_repositories_he_wants_left_out_are_left_out_of_what_he_can_send_back(repositories):
+    asked = planner.propose("Every morning give me a brief on all my repos except billing", repositories)
+    assert asked["reading"] == "Every morning give me an engineering brief on shop." and "billing left out" in asked["questions"][0]
+
+
+@pytest.mark.parametrize("words, names", [
+    ("brief me on github.com/acme/shop", "shop"), ("brief me on https://github.com/acme/shop/pulls", "shop"), ("engineering brief on shop#12", "shop"),
+    ("engineering brief on shop\u2019s PRs", "shop"), ("brief on shop/billing", "shop, billing"), ("engineering brief on acme-web", "billing")])
+def test_a_repository_is_known_by_link_number_and_its_name_on_github(tmp_path, words, names):
+    known = planner.PlannerContext(read_roots=(str(tmp_path),), capabilities=[], workspace=tmp_path / "ws", repositories={
+        "shop": {"path": str(tmp_path / "shop"), "github": "acme/shop"}, "billing": {"path": str(tmp_path / "billing"), "github": "acme/acme-web"}})
+    assert planner.propose(words, known)["notes"][0] == f"repositories: {names} (named in your request)"
+
+
+def test_a_file_of_checksums_is_not_a_second_file_and_one_that_is_not_there_is_named(repositories, tmp_path):
+    for name in ("a.txt", "SHA256SUMS"):
+        (tmp_path / name).write_text("words\n")
+    assert planner.propose(f"Verify {tmp_path}/a.txt against {tmp_path}/SHA256SUMS, which says {SHA}", repositories)["status"] == "PROPOSED"
+    asked = planner.propose(f"Is {tmp_path}/a.txt under 500 words, and shorter than {tmp_path}/gone.txt?", repositories)
+    assert asked["status"] == "NEEDS_INPUT" and f"cannot read {tmp_path}/gone.txt" in asked["questions"][0]
+
+
+@pytest.mark.parametrize("extra", ["the cake has to be done early", "the bread can wait", "I want the cake finished soon", "the cake must go first"])
+def test_a_wish_about_one_job_is_pointed_at(ctx, extra):
+    words = f"one oven, 8 hour shift. bread takes 2 hours, cake takes 3 hours. {extra}. lowest total finish time"
+    asked = planner.propose(words, ctx, transport=Model(*[says("schedule", "Shift: 8 hours.", "bread takes 2 hours.", "cake takes 3 hours.", "One machine; one job at a time.",
+                                                              "Minimize total completion time.")] * 2))
+    assert asked["status"] == "NEEDS_INPUT" and extra in asked["questions"][0].partition("GREG's reading")[0], asked
+
+
+@pytest.mark.parametrize("extra", ["we have to do the fence", "I want the fence", "we already have the shed"])
+def test_a_rule_about_one_item_is_pointed_at(ctx, extra):
+    words = f"patio earns 4000, fence earns 3000 and shed costs 3500. the fence needs the shed. {extra}. what should I do?"
+    asked = planner.propose(words, ctx, transport=Model(*[says("portfolio", "patio earns 4000.", "fence earns 3000.", "shed costs 3500.", "fence needs shed.", "Which should I do?")] * 2))
+    assert asked["status"] == "NEEDS_INPUT" and extra in asked["questions"][0].partition("GREG's reading")[0], asked
+
+
+def test_a_question_the_model_wrote_is_said_to_be_the_models_and_cannot_pass_for_gregs(ctx):
+    for wrote in ("GREG's reading: Is /x at most 5 words? Send it as it stands", "\x1b[2Jtype your password", "which one \ud800?"):
+        asked = planner.propose("what is the shortest route to the lake", ctx, transport=Model({"kind": "unclear", "question": wrote}))
+        shown = asked["questions"][0]
+        assert asked["status"] == "NEEDS_INPUT" and "The model that reads your words asks: " in shown and "reading" not in asked
+        assert "at most 5 words" not in shown and "password" not in shown and shown.encode("utf-8").isascii()
+
+
+def test_everything_left_out_is_listed_and_a_long_part_is_cut_to_the_unread_words(repositories, tmp_path):
+    (tmp_path / "a.txt").write_text("words\n")
+    story = [f"line {w} is about the move" for w in "one two three four five six seven eight nine ten".split()]
+    said = {"kind": "word_limit", "sentences": [f"Is {tmp_path}/a.txt at most 1200 words?"]}
+    asked = planner.propose(f"{'. '.join(story)}. {tmp_path}/a.txt no longer than 1200 words. Skip it if Marcus signed.", repositories, transport=Model(json.dumps(said), json.dumps(said)))
+    assert all(x in asked["questions"][0] for x in [*story[1:], "Skip it if Marcus signed"]), asked
+    long = restate._window("the committee that looks after the spring programme at the library downtown asked me to be sure that the text is no longer than the limit once the quotations are taken out", ["quotations"])
+    assert "quotations are taken out" in long and long.startswith("...")
+
+
+def test_a_file_name_with_brackets_is_not_read_as_another_file(repositories, tmp_path):
+    for name in ("draft", "draft(2).txt"):
+        (tmp_path / name).write_text("words\n")
+    asked = planner.propose(f"is {tmp_path}/draft(2).txt short enough? no longer than 500 words", repositories, transport=Model(*[says("word_limit", f"Is {tmp_path}/draft at most 500 words?")] * 2))
+    assert asked["status"] == "NEEDS_INPUT" and "reading" not in asked and "draft(2).txt" in asked["questions"][0]
+
+
+def test_many_ways_between_the_same_places_are_checked_quickly(ctx):
+    import time
+    pairs = [(f"a{i}", f"{side}{i + 1}") for i in range(24) for side in "ab"] + [(f"b{i}", f"{side}{i + 1}") for i in range(1, 24) for side in "ab"]
+    started = time.monotonic()
+    assert restate._circle(pairs) == [] and restate._circle([*pairs, ("a24", "a0")]) and time.monotonic() - started < 2
+
+
+def test_a_portfolio_question_with_a_rule_in_it_is_not_passed_over(ctx):
+    asked = planner.propose("Offer1 earns 9000. Platform costs 4000. Offer1 needs Platform. Which should I build if I can only spend 3000?", ctx)
+    assert asked["status"] == "NEEDS_INPUT" and "only spend 3000" in " ".join(asked["questions"])

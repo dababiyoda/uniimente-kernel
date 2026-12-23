@@ -2215,7 +2215,8 @@ class MissionEngine:
                       if s["action_id"] != action_id and s.get("capability") and checks <= set(s.get("advances") or [])
                       and s["action_id"] not in m.excluded and s["action_id"] not in m.failed]
             return judgment.forecast(self.journal, capability=capability, checks=list(checks), others=others, now=now,
-                                     resolves_by=m.spec["light_cone"]["horizon"], book=self.book)
+                                     resolves_by=m.spec["light_cone"]["horizon"], book=self.book,
+                                     cadence_seconds=m.spec["closure"].get("cadence_seconds", 3600))
         except Exception as exc:
             self.journal.record("judgment.unavailable", {"mission_id": m.mission_id, "action_id": action_id,
                                                          "why": f"{type(exc).__name__}: {exc}"[:300]})

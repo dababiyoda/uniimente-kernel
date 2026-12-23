@@ -124,11 +124,12 @@ def test_a_pass_seen_before_the_answer_grades_nothing(tmp_path):
 
 
 def test_only_a_measured_failure_near_the_deadline_is_a_miss():
-    j = {"checks": ["c", "d"], "as_of": "2026-01-01T00:00:00Z", "resolves_by": "2026-01-11T00:00:00Z"}
+    j = {"checks": ["c", "d"], "as_of": "2026-01-01T00:00:00Z", "resolves_by": "2026-01-11T00:00:00Z",
+         "final_seconds": 86400}
     now = instant("2026-01-12T00:00:00Z")
     seen = lambda check, passed, day="10", **kw: {"check_id": check, "passed": passed, "at": f"2026-01-{day}T12:00:00Z",
                                                   "detail": "read", **kw}
-    observed = lambda *o: judgment._observed(j, list(o), now=now)
+    observed = lambda *o, **kw: judgment._observed(j, list(enumerate(o)), now=now, **kw)
     assert observed() == ("UNRESOLVED", None)
     assert observed(seen("c", True)) == ("UNRESOLVED", None)
     assert observed(seen("c", True), seen("d", False)) == ("RESOLVED", False)
@@ -139,6 +140,10 @@ def test_only_a_measured_failure_near_the_deadline_is_a_miss():
                    {"detail": "sensor inconclusive (incomplete evidence)"}):
         assert observed(seen("c", True), seen("d", False, **unread)) == ("UNRESOLVED", None)
         assert observed(seen("c", True), seen("c", False, **unread), seen("d", True)) == ("RESOLVED", True)
+    # once an action approved in another ask has run, neither outcome is this answer's
+    assert observed(seen("c", True), seen("d", True), others_ran=[0]) == ("CONFOUNDED", None)
+    assert observed(seen("c", True), seen("d", False), others_ran=[5]) == ("CONFOUNDED", None)
+    assert observed(seen("c", True), seen("d", True), others_ran=[5]) == ("RESOLVED", True)          # it ran afterwards
     # both must hold together: c had drifted by the time d passed
     assert observed(seen("c", True), seen("c", False), seen("d", True)) == ("RESOLVED", False)
 
@@ -252,7 +257,7 @@ def test_swapping_the_model_changes_no_forecast(tmp_path):
                 assert "other:1b" in json.dumps(body.journal.replay("model.configured")[-1].payload)
         propose(home, key, body_id, clock, "m:two")
         j = dict(ask(home, "m:two")["judgment"])
-        j.pop("resolves_by"), j.pop("as_of")
+        j.pop("resolves_by"), j.pop("as_of"), j.pop("final_seconds")
         forecasts.append(j)
     assert forecasts[0] == forecasts[1] and forecasts[0]["if"]["approve"]["p"] > 0.5
 
@@ -428,8 +433,12 @@ def test_the_engine_does_the_same_whatever_the_forecast_says(tmp_path, monkeypat
             r = next(iter(body.engine.book.open_requests()))
         decide(home, key, body_id, clock, r["request_id"], "approve")
         with Body(home) as body:
-            histories.append(([e.type for e in body.journal.replay("") if not e.type.startswith("greg.judgment")],
-                              r["recommendation"], body.engine.book.missions["m:one"].status))
+            did = [(e.payload["action_id"], e.payload["capability"], e.payload["status"])
+                   for e in body.journal.replay("mission.action")]
+            histories.append(([e.type for e in body.journal.replay("") if not e.type.startswith("greg.judgment")], did,
+                              {k: v for k, v in asks.surface(r).items() if k not in (
+                                  "forecast_sealed", "request_id", "bound_params", "deadline")},
+                              body.engine.book.missions["m:one"].status))
     assert histories[0] == histories[1] == histories[2]
 
 
@@ -494,20 +503,58 @@ def test_an_unsigned_ending_or_an_unreceipted_reading_changes_no_grade(tmp_path)
     assert (graded["state"], graded["occurred"]) == ("RESOLVED", False)
 
 
-def test_an_approval_undone_before_it_was_used_is_censored(tmp_path):
-    """The book says so (a revoked phone, a restore, a regression); the forecast must not score it as an approval."""
-    from greg.missions import MissionBook
-    home, key, body_id, clock = start(tmp_path)
-    r = ask(home)
-    rid = r["request_id"]
-    envelope = signed(key, body_id, "DECISION", {"request_id": rid, "answer": "approve", "reason": "t"})
-    with Body(home, clock=clock) as body:
-        body.apply(envelope)
-        book = MissionBook(body.journal)
-        assert book.answers[rid]["answer"] == "approve"
-        book.voided[rid] = {"why": "device revoked"}
-        [unused] = judgment.rows(body.journal, now=late(r), book=book)
-    assert (unused["state"], unused["grade"]) == ("CENSORED", None)
+def test_an_approval_revoked_unused_stays_censored_when_the_same_action_is_approved_again(tmp_path):
+    """A phone approves, its key is revoked before use, GREG asks again and the founder's own approval runs."""
+    from tests.unit.test_greg_revoked_device_authority import World, asked, open_asks
+    world = World(tmp_path)
+    with world.body() as body:
+        phone = world.enroll(body, "phone")
+        _, first = asked(world, body)
+        body.apply(world.approve(first["request_id"], key=phone))
+        body.apply(world.revoke("phone"))
+        states = lambda: {r["request_id"]: r["state"] for r in judgment.rows(body.journal, now=world.clock())}
+        assert states()[first["request_id"]] == "CENSORED"
+        world.tick(body, 3)
+        [second] = open_asks(body, "m:gated")
+        body.apply(world.approve(second["request_id"]))
+        world.tick(body, 4)
+        assert states() == {first["request_id"]: "CENSORED", second["request_id"]: "RESOLVED"}   # one action, one score
+
+
+def test_a_first_way_that_failed_is_not_credited_with_the_second_ways_success(tmp_path):
+    ways = [write_strategy("w1", "c.txt", "wrong", ["c"]), write_strategy("w2", "c.txt", "ok", ["c"])]
+    home, key, body_id, clock = start(tmp_path, strategies=ways)
+    first = ask(home)
+    decide(home, key, body_id, clock, first["request_id"], "approve")
+    clock.advance(7200)
+    run(home, clock, 6)
+    second = ask(home)
+    assert (first["action_id"], second["action_id"]) == ("w1", "w2")
+    decide(home, key, body_id, clock, second["request_id"], "approve")
+    clock.advance(7200)
+    run(home, clock, 4)
+    assert row(home, first["request_id"], clock())["state"] == "CONFOUNDED"
+    assert row(home, second["request_id"], clock())["occurred"] is True
+
+
+def test_too_many_unseen_outcomes_support_no_position_and_no_success(tmp_path, monkeypatch):
+    home, _, _, clock = start(tmp_path)
+    seen = scored(0.5, "approve", [True] * 9) + scored(0.5, "reject", [False] * 9)
+    unseen = [{**r, "state": "UNRESOLVED", "grade": None, "internal": None} for r in scored(0.5, "approve", [True] * 6)]
+    monkeypatch.setattr(judgment, "rows", lambda journal, **kw: seen)
+    assert stated(home, clock)["position"] == "approve"
+    monkeypatch.setattr(judgment, "rows", lambda journal, **kw: seen + unseen)
+    assert stated(home, clock)["position"] is None
+    assert judgment._coverage(seen + unseen)["approve"]["share_resolved"] == 0.6
+    assert judgment.versus(pool(0.8, 0.7, [True] * 200), "constant", covered=False)["verdict"] == "too many unresolved"
+
+
+def test_the_final_window_fits_how_often_the_mission_is_observed(tmp_path):
+    home, _, _, clock = start(tmp_path)
+    ends = iso(clock() + timedelta(days=2))
+    assert stated(home, clock, resolves_by=ends)["final_seconds"] == pytest.approx(17280)                # a tenth
+    assert stated(home, clock, resolves_by=ends, cadence_seconds=86400)["final_seconds"] == pytest.approx(108000)
+    assert stated(home, clock, resolves_by=ends, cadence_seconds=864000)["final_seconds"] == pytest.approx(172800)
 
 
 def test_a_forecast_this_code_cannot_read_is_listed_not_dropped(tmp_path, monkeypatch):

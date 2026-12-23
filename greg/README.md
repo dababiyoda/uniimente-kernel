@@ -224,7 +224,8 @@ not show it: you see it after you answer, so it cannot steer you, and agreement 
 | What should change | the frozen rule: suspend, diagnose, replace or retire |
 
 **The forecaster today is simple history: how often the checks came true after the same answer. It is not GREG's
-integrated judgment.** The single-model and institutional forecasts are declared ABSENT. Twenty missions are an exploratory
+integrated judgment.** The single-model and institutional forecasts are declared ABSENT. Failures go unseen more easily than
+successes, so below 80% of due forecasts resolved nothing counts as good. Twenty missions are an exploratory
 checkpoint; retention needs 200 on outside evidence and an advantage over every baseline. If it is shown to be worse
 at 20 or more, GREG takes no position while it keeps being scored. `scripts/judgment_power.py` shows what each number
 of missions can tell. A fault in this code costs an ask its forecast, on the record, and never the ask.

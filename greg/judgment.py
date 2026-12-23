@@ -18,8 +18,8 @@ unobserved counterfactual and stays one. A good score says the forecast was good
   is a founder-signed report that declares an outside source; it is ``record_held`` when GREG also holds the cited
   record and finds the quoted words in it. Neither is independent verification of the outcome, and none is claimed.
   ``founder_reported`` is testimony: kept, never counted.
-* **Unknown stays unknown.** See ``resolution`` in the protocol: UNRESOLVED, CENSORED and DISPUTED score nothing, and
-  an ask whose forecast cannot be read is listed as INVALID, never dropped.
+* **Unknown stays unknown.** See ``resolution`` in the protocol: UNRESOLVED, CENSORED, CONFOUNDED and DISPUTED score
+  nothing. Misses go unseen more easily than hits, so below a floor of coverage no result counts as good; and an ask whose forecast cannot be read is listed as INVALID, never dropped.
 
 Nothing here creates authority, changes an ask's scope digest, or feeds routing, approval or autonomy. A fault here
 costs an ask its forecast (``judgment.unavailable``), never the ask.
@@ -29,7 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from greg import routing
@@ -43,7 +43,8 @@ ANSWERS = ("approve", "reject")
 MARGIN, PULL, ENOUGH = (PROTOCOL["position"][k] for k in ("margin", "pull", "outcomes_per_answer"))
 EXPLORATORY, CONFIRMATORY, EFFECT = (PROTOCOL["decisions"][k] for k in (
     "exploratory_missions", "confirmatory_missions", "smallest_effect"))
-WINDOW = PROTOCOL["resolution"]["final_share"]
+WINDOW, CADENCES = PROTOCOL["resolution"]["final_share"], PROTOCOL["resolution"]["final_cadences"]
+COVERAGE = PROTOCOL["decisions"]["coverage_floor"]
 BASELINES = ("constant", "base_rate", "capability_history")
 SOURCES = ("external_record", "sensor_observation", "founder_reported")
 OUTSIDE = ("external_record", "sensor_observation")
@@ -92,21 +93,39 @@ def _history(capability: str, others: list[str], records: dict, base: dict) -> d
     return {"approve": of(capability), "reject": max(map(of, others)) if others else base["reject"]}
 
 
+def _coverage(all_rows: list[dict]) -> dict:
+    """Of the forecasts past their deadline or already true, per answer, how many were resolved either way."""
+    out = {}
+    for a in ANSWERS:
+        mine = [r["state"] for r in all_rows if r["same_protocol"] and r["answer"] == a]
+        counts = {s: mine.count(s) for s in ("RESOLVED", "UNRESOLVED", "CENSORED", "CONFOUNDED", "DISPUTED", "OPEN")}
+        due = counts["RESOLVED"] + counts["UNRESOLVED"]
+        out[a] = {**counts, "share_resolved": round(counts["RESOLVED"] / due, 4) if due else None}
+    return out
+
+
+def _covered(coverage: dict, answers=ANSWERS) -> bool:
+    return all(coverage[a]["share_resolved"] is not None and coverage[a]["share_resolved"] >= COVERAGE for a in answers)
+
+
 def forecast(journal, *, capability: str, checks: list, others: list[str], resolves_by: str, now: datetime,
-             book=None) -> dict | None:
+             cadence_seconds: float = 3600, book=None) -> dict | None:
     """The forecast an APPROVAL ask carries, or None when the action advances no signed check."""
     checks = sorted({c for c in checks if isinstance(c, str)})
     if not checks or _when(resolves_by) is None:
         return None
     # ``now`` matters: without it no missed deadline is known, and only the successes would be learned from
-    past = [r for r in rows(journal, now=now, book=book) if r["grade"] and r["same_protocol"]]
+    all_rows = rows(journal, now=now, book=book)
+    past = [r for r in all_rows if r["grade"] and r["same_protocol"]]
     by_answer = {a: _expected(a, capability, past) for a in ANSWERS}
     base = {a: _share([r["occurred"] for r in past if r["answer"] == a]) for a in ANSWERS}
     gap = by_answer["approve"]["p"] - by_answer["reject"]["p"]
     worse = suspended(past)
-    held = abs(gap) >= MARGIN and all(by_answer[a]["basis"]["all_outcomes"] >= ENOUGH for a in ANSWERS)
+    period = max(0.0, (_when(resolves_by) - now).total_seconds())
+    held = abs(gap) >= MARGIN and _covered(_coverage(all_rows)) and all(by_answer[a]["basis"]["all_outcomes"] >= ENOUGH for a in ANSWERS)
     return {"version": VERSION, "protocol": PROTOCOL_DIGEST, "forecaster": "outcome_history", "model": None,
-            "as_of": iso(now), "category": capability, "checks": checks, "resolves_by": resolves_by, "if": by_answer,
+            "as_of": iso(now), "category": capability, "checks": checks, "resolves_by": resolves_by,
+            "final_seconds": min(period, max(period * WINDOW, cadence_seconds * CADENCES)), "if": by_answer,
             "baselines": {"constant": {a: 0.5 for a in ANSWERS}, "base_rate": base,
                           "capability_history": _history(capability, others, routing.track_record(journal), base)},
             "position": ("approve" if gap > 0 else "reject") if held and not worse else None,
@@ -119,7 +138,8 @@ def _invalid(j) -> str | None:
         if j["version"] != VERSION:
             return "sealed by another version of the forecaster"
         sound = (isinstance(j["protocol"], str) and bool(j["checks"]) and _when(j["as_of"]) is not None
-                 and _when(j["resolves_by"]) is not None and j["position"] in (None, *ANSWERS)
+                 and _when(j["resolves_by"]) is not None and type(j["final_seconds"]) in (int, float)
+                 and j["final_seconds"] >= 0 and j["position"] in (None, *ANSWERS)
                  and all(type(p) is float and 0 < p < 1 for a in ANSWERS
                          for p in (j["if"][a]["p"], *(j["baselines"][b][a] for b in BASELINES))))
     except (KeyError, TypeError):
@@ -186,14 +206,17 @@ def _reports(journal) -> dict:
 
 # -- grading ----------------------------------------------------------------------------------------------
 
-def _observed(j: dict, observations: list, *, now: datetime | None) -> tuple[str, bool | None]:
+def _observed(j: dict, observations: list, *, now: datetime | None, others_ran: list = ()) -> tuple[str, bool | None]:
     """(state, occurred) from the signed checks as measured after the answer and by the deadline.
 
-    A hit needs every check seen passing together. A miss needs a check whose last reading, taken in the final share
-    of the period, was failing: a failure seen early and then nobody looking is UNRESOLVED."""
+    A hit needs every check seen passing together. A miss needs a check whose last reading, taken in the sealed final
+    window, was failing: a failure seen early and then nobody looking is UNRESOLVED. ``others_ran``: positions at
+    which an action the founder approved in another ask ran; from the first of them on, nothing here is this answer's."""
     from greg.missions import measured
-    asked, due, latest = _when(j["as_of"]), _when(j["resolves_by"]), {}
-    for o in observations:
+    due, latest, confounded = _when(j["resolves_by"]), {}, min(others_ran, default=None)
+    for place, o in observations:
+        if confounded is not None and place > confounded:
+            return "CONFOUNDED", None
         at = _when(o.get("at"))
         if o.get("check_id") in j["checks"] and measured(o) and not o.get("failure_class") and not o.get("declined") \
                 and at is not None and at <= due:
@@ -202,13 +225,16 @@ def _observed(j: dict, observations: list, *, now: datetime | None) -> tuple[str
                 return "RESOLVED", True
     if now is None or now < due:
         return "OPEN", None
-    late = due - (due - asked) * WINDOW
+    if confounded is not None:
+        return "CONFOUNDED", None
+    late = due - timedelta(seconds=j["final_seconds"])
     return ("RESOLVED", False) if any(not p and at >= late for p, at in latest.values()) else ("UNRESOLVED", None)
 
 
 def _facts(journal, place: dict) -> tuple[dict, dict, set]:
     """Receipted observations and founder-signed endings by mission, and the actions that ran, with their positions.
-    A row that is malformed, or has no receipt or signature behind it, is not evidence here."""
+    A row that is malformed, cites no retained receipt, or has no signature behind it, is not evidence here. The
+    receipt is shown to exist; what it says is not judged again (the engine judged it when it wrote the row)."""
     from greg.founder import accepted_body
     from greg.goal_gravity import signed_commands
     observed, ended, ran, endings = {}, {}, set(), None
@@ -255,6 +281,13 @@ def rows(journal, *, now: datetime | None = None, book=None) -> list[dict]:
     answered = {(e.payload.get("request_id"), str(e.payload.get("command_digest"))): place[e.event_id]
                 for e in journal.replay("decision.answered") if isinstance(e.payload.get("request_id"), str)}
     observed, ended, ran = _facts(journal, place)
+    approved = {}                                      # mission -> request id -> action the founder approved in it
+    for rid, a in book.answers.items():
+        if a.get("answer") == "approve" and rid in book.requests:
+            approved.setdefault(book.requests[rid].get("mission_id"), {})[rid] = book.requests[rid].get("action_id")
+    dropped = {}
+    for e in journal.replay("decision.withdrawn"):
+        dropped.setdefault(str(e.payload.get("request_id")), place[e.event_id])
     reports, out = _reports(journal), []
     for e in asked:
         p, j = e.payload, e.payload["judgment"]
@@ -276,9 +309,15 @@ def rows(journal, *, now: datetime | None = None, book=None) -> list[dict]:
         since = answered[(rid, str(counted["command_digest"]))]
         row.update(answer=answer, position=j["position"], p=j["if"][answer]["p"],
                    disagreed=None if j["position"] is None else j["position"] != answer)
-        used = any(m == mid and a == p.get("action_id") and at > since for m, a, at in ran)
-        voided = answer == "approve" and not used and (rid in book.voided or rid in book.withdrawn)
-        state, internal = _observed(j, [o for at, o in observed.get(mid, []) if since < at], now=now)
+        action = p.get("action_id")
+        until = dropped.get(rid)
+        used = until is not None and any(m == mid and a == action and since < at < until for m, a, at in ran)
+        # the book voids only authority that was never used; a withdrawal is judged by what ran before it
+        voided = answer == "approve" and (rid in book.voided or (rid in book.withdrawn and not used))
+        others = {a for other, a in approved.get(mid, {}).items() if other != rid and a != action
+                  or other != rid and answer == "reject"}
+        state, internal = _observed(j, [(at, o) for at, o in observed.get(mid, []) if since < at], now=now,
+                                    others_ran=[at for m, a, at in ran if m == mid and a in others and at > since])
         mine = reports.get(rid, [])
         testimony = {r["occurred"] for r in mine if r["source"] not in OUTSIDE}
         said = {r["occurred"] for r in mine if r["source"] in OUTSIDE}
@@ -310,9 +349,9 @@ def _by_mission(pairs) -> list[float]:
     return [sum(v) / len(v) for _, v in sorted(missions.items())]
 
 
-def versus(pool: list[dict], baseline: str) -> dict:
+def versus(pool: list[dict], baseline: str, *, covered: bool = True) -> dict:
     """Forecast minus baseline Brier, averaged within each mission, with a bootstrap interval over missions. Rows
-    where both said the same number compare nothing and are left out, and counted."""
+    where both said the same number compare nothing and are left out, and counted. Without coverage nothing is better."""
     differ = [r for r in pool if r["baselines"][baseline] is not None]
     d = _by_mission((r["mission_id"], r["brier"] - r["baselines"][baseline]) for r in differ)
     n = len(d)
@@ -325,7 +364,7 @@ def versus(pool: list[dict], baseline: str) -> dict:
     mean, low, high = sum(d) / n, means[int(0.025 * draws)], means[int(0.975 * draws) - 1]
     if n >= EXPLORATORY:
         out["verdict"] = ("worse" if low > 0 and mean >= EFFECT else "exploratory: no verdict yet" if n < CONFIRMATORY
-                          else "better" if high < 0 and mean <= -EFFECT else "no demonstrated difference")
+                          else "too many unresolved" if not covered else "better" if high < 0 and mean <= -EFFECT else "no demonstrated difference")
     return {**out, "difference": round(mean, 4), "interval": [round(low, 4), round(high, 4)]}
 
 
@@ -340,9 +379,9 @@ def _brief(pool: list[dict]) -> dict:
     return {"n": len(pool), "missions": len(d), "brier": round(sum(d) / len(d), 4) if d else None}
 
 
-def _score(pool: list[dict]) -> dict:
+def _score(pool: list[dict], covered: bool) -> dict:
     from memory.causal import CausalMemory        # the Kernel's calibration table, not a second one
-    return {**_brief(pool), "versus": {b: versus(pool, b) for b in BASELINES},
+    return {**_brief(pool), "versus": {b: versus(pool, b, covered=covered) for b in BASELINES},
             "calibration": CausalMemory.calibrate([(r["p"], r["occurred"]) for r in pool]) if pool else None,
             "by_category": {c: _brief([r for r in pool if r["category"] == c]) for c in sorted(
                 {r["category"] for r in pool})}}
@@ -361,7 +400,9 @@ def report(journal, *, now: datetime, all_rows: list[dict] | None = None) -> dic
     held = [r for r in ours if r["disagreed"] is not None]
     run = next((i for i, r in enumerate(reversed(held)) if r["disagreed"]), len(held))
     answered = [r for r in all_rows if r["answer"]]
-    scored = _score(outside)
+    coverage = _coverage(all_rows)
+    covered = _covered(coverage, [a for a in ANSWERS if any(r["answer"] == a for r in answered)])
+    scored = _score(outside, covered)
     return {"graded_by_outside_evidence": len(outside),
             "evidence": {**classes, "independently_verified": 0,
                          "founder_testimony_not_counted": sum(r["founder_testimony"] is not None for r in all_rows)},
@@ -372,7 +413,7 @@ def report(journal, *, now: datetime, all_rows: list[dict] | None = None) -> dic
             "asks_without_forecast_after_a_fault": len(journal.replay("judgment.unavailable")),
             "suspended": suspended(all_rows),
             "retain_eligible": all(v["verdict"] == "better" for v in scored["versus"].values()),
-            "outside": scored, "internal": _score(inside),
+            "outside": scored, "internal": _score(inside, covered), "coverage": coverage,
             "contradicted": [r["request_id"] for r in ours if r["internal"] and r["outside"]
                              and r["internal"]["occurred"] != r["outside"]["occurred"]],
             "founder": {"approved": sum(r["answer"] == "approve" for r in answered), "answered": len(answered),

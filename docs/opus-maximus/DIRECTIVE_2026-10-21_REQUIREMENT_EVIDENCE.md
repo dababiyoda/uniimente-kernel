@@ -16,11 +16,12 @@ The directive asks for "one requirement-to-evidence table covering every section
 ## Evidence binding
 
 **Tree:** product code at `4227a8ac`, #196's head on 2026-12-23. The branch that carries this table adds records, two adversarial-matrix rows and one test. It changes no product code.
+#196 has since moved to `7342c18f`, which this branch now contains. Results below stay bound to the commit they name.
 
 | Run | Whose | Result |
 |---|---|---|
 | Canonical CI on `4227a8ac` | CI | Every job green except job 11 (browser tests) |
-| Job 11 on `4227a8ac` | CI, reproduced by this session | Fails. The test's stand-in DALEOBANKS ledger has no `record()`, which the bridge calls. The repair is claimed on #96 (comment 7995215696) |
+| Job 11 on `4227a8ac` | CI, reproduced by this session | Fails. The test's stand-in DALEOBANKS ledger has no `record()`, which the bridge calls. Repaired on #196 by `13a08b2c`. CI has not yet reported on the repaired head |
 | Full suite with the real organs | #196's receipt, not re-run here | 12,380 passed, 60 skipped, 9 expected failures, 0 failed |
 | Adversarial matrix, every row, with the real organs at CI's pins | This session | 150 passed, 0 failed, 0 skipped at `6d0ab1f4`. The record it replaces was from `74b1ff9`. A first attempt failed 2 cases because an organ environment still held an older boundary package; the pinned one was installed and every row run again |
 | #184's regression tests that #196 lacks by name (59), on `4227a8ac` | This session | Several fail on behaviour. Draft #504 combines the seven open PRs that fix them |
@@ -107,7 +108,7 @@ The directive asks for "one requirement-to-evidence table covering every section
 | ID | Requirement | Status | Evidence | Owner / blocker |
 |---|---|---|---|---|
 | S5.1 | Pin source heads before integration; record conflict decisions and preserved behavior | MET | `docs/collaboration/INTEGRATION-196-HANDOFF-2026-10-22.md` | Integrator |
-| S5.2 | Pin the candidate commit; run the full checks, whole-machine proofs, hostile cases and mutation gates | PARTIAL | See "Evidence binding". Job 11 is red on `4227a8ac` | Claimed on #96 |
+| S5.2 | Pin the candidate commit; run the full checks, whole-machine proofs, hostile cases and mutation gates | PARTIAL | See "Evidence binding". Job 11 was red on `4227a8ac` and is repaired on #196; a green CI run on the new head is still owed | Integrator |
 | S5.3 | Bind results to commit and environment; older greens stay historical | MET | Each result above names its commit and who ran it. The matrix's earlier observed run was from `74b1ff9`; it is now from this tree | Agent |
 | S5.4 | Do not weaken tests, relabel failures or expand skips | MET | This branch changes no existing test or skip. Job 11 is reported as failing | Agent |
 | S5.5 | Investigate environmental failures (text truncated here) | UNKNOWN | The sentence is cut off in the preserved text | Founder: re-supply the text |

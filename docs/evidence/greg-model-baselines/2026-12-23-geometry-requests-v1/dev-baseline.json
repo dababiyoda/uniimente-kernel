@@ -1,0 +1,113 @@
+{
+ "grammar_only": {
+  "accepted_correct": 0.0,
+  "accepted_wrong": 0.0,
+  "answers": {
+   "GD-001": null,
+   "GD-002": null,
+   "GD-003": null,
+   "GD-004": null,
+   "GD-005": null,
+   "GD-006": null,
+   "GD-007": null,
+   "GD-008": null,
+   "GD-009": null,
+   "GD-010": null,
+   "GD-011": null,
+   "GD-012": null,
+   "GD-013": null,
+   "GD-014": null,
+   "GD-015": null,
+   "GD-016": null,
+   "GD-017": null,
+   "GD-018": null,
+   "GD-019": null,
+   "GD-020": null,
+   "GD-021": null,
+   "GD-022": null,
+   "GD-023": null,
+   "GD-024": null,
+   "GD-025": null,
+   "GD-026": null,
+   "GD-027": null,
+   "GD-028": null
+  },
+  "by_stratum": {
+   "causal": {
+    "accepted_correct": 0.0,
+    "n": 6
+   },
+   "estimation": {
+    "accepted_correct": 0.0,
+    "n": 6
+   },
+   "formal": {
+    "accepted_correct": 0.0,
+    "n": 6
+   },
+   "strategic": {
+    "accepted_correct": 0.0,
+    "n": 6
+   }
+  },
+  "n": 28,
+  "n_geometry": 24
+ },
+ "labels": "builder provisional, not gold",
+ "partition": "dev",
+ "schema": "greg-geometry-dev-baseline/1",
+ "template_router": {
+  "accepted_correct": 1.0,
+  "accepted_wrong": 0.0,
+  "answers": {
+   "GD-001": "causal",
+   "GD-002": "deductive_logical",
+   "GD-003": "strategic",
+   "GD-004": "strategic",
+   "GD-005": "other",
+   "GD-006": "causal",
+   "GD-007": "other",
+   "GD-008": "optimization",
+   "GD-009": "estimate",
+   "GD-010": "estimate",
+   "GD-011": "estimate",
+   "GD-012": "strategic",
+   "GD-013": "constraint_feasibility",
+   "GD-014": "other",
+   "GD-015": "causal",
+   "GD-016": "deductive_logical",
+   "GD-017": "causal",
+   "GD-018": "other",
+   "GD-019": "estimate",
+   "GD-020": "optimization",
+   "GD-021": "strategic",
+   "GD-022": "constraint_feasibility",
+   "GD-023": "estimate",
+   "GD-024": "strategic",
+   "GD-025": "causal",
+   "GD-026": "strategic",
+   "GD-027": "causal",
+   "GD-028": "estimate"
+  },
+  "by_stratum": {
+   "causal": {
+    "accepted_correct": 1.0,
+    "n": 6
+   },
+   "estimation": {
+    "accepted_correct": 1.0,
+    "n": 6
+   },
+   "formal": {
+    "accepted_correct": 1.0,
+    "n": 6
+   },
+   "strategic": {
+    "accepted_correct": 1.0,
+    "n": 6
+   }
+  },
+  "n": 28,
+  "n_geometry": 24
+ }
+}

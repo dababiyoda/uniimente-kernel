@@ -217,15 +217,15 @@
  "counts": {
   "by_lineage": {
    "#158": 394,
-   "#179": 113,
+   "#179": 116,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 150,
    "canary": 1,
-   "dev": 297,
-   "held-out": 71,
+   "dev": 298,
+   "held-out": 73,
    "review-pilot": 14,
    "train": 9
   },
@@ -236,16 +236,16 @@
    "admission held-out / #179": 44,
    "canary / #158": 1,
    "dev / #158": 248,
-   "dev / #179": 26,
+   "dev / #179": 27,
    "dev / both": 23,
    "held-out / #158": 13,
-   "held-out / #179": 39,
+   "held-out / #179": 41,
    "held-out / both": 19,
    "review-pilot / #158": 14,
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 549,
+  "exposures": 552,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -314,10 +314,10 @@
    },
    "#179": {
     "glob": "docs/evidence/.*/PREREGISTRATION\\.md",
-    "matched": 3,
+    "matched": 5,
     "missing": [],
     "no_declaration": [],
-    "parsed": 3
+    "parsed": 5
    }
   },
   "admission freezes (#158 form)": {
@@ -365,14 +365,14 @@
    },
    "#179": {
     "glob": "cortex/evaluation/(?!genome_admission/).*(freeze|prereg)[^/]*\\.json",
-    "matched": 25,
+    "matched": 27,
     "missing": [],
     "no_declaration": [
      "cortex/evaluation/composition_lift/freeze-v7.json",
      "cortex/evaluation/composition_lift/prereg-v7.json",
      "cortex/evaluation/pr155_f8_fallback_diagnostic/prereg-draft.json"
     ],
-    "parsed": 22
+    "parsed": 24
    }
   }
  },
@@ -23078,6 +23078,151 @@
   },
   {
    "artifact": {
+    "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+    "path": "cortex/evaluation/model_baselines/freeze-crossgeo-v0.4.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:b1a343e986e3106482828b900dfb07621db628150db57689c40431c69fcffb4f"
+   },
+   "exposure_commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+   "family": null,
+   "generator": {
+    "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+    "files": [
+     {
+      "path": "cortex/evaluation/build_suites.py",
+      "sha256": "sha256:8115c7feae736c8878e56d4c1879fe7974b06f9a87768973cb57ff6f805b9187"
+     },
+     {
+      "path": "cortex/evaluation/crossgeo_suite.py",
+      "sha256": "sha256:b5b464a62182d4dded70d9352165334cf1eeb86db2e7329f3c8206981ac85699"
+     },
+     {
+      "path": "cortex/evaluation/model_baselines/suites/crossgeo-heldout-v0.4.json",
+      "sha256": "sha256:f195a3f0f5e2c63224b0091d48eb6d659d4fdb25a07a4715e2ca01698d43a5fd"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/build_suites.py@sha256:8115c7feae736c8878e56d4c1879fe7974b06f9a87768973cb57ff6f805b9187|cortex/evaluation/crossgeo_suite.py@sha256:b5b464a62182d4dded70d9352165334cf1eeb86db2e7329f3c8206981ac85699|cortex/evaluation/model_baselines/suites/crossgeo-heldout-v0.4.json@sha256:f195a3f0f5e2c63224b0091d48eb6d659d4fdb25a07a4715e2ca01698d43a5fd",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/model_baselines/freeze-crossgeo-v0.4.json|held-out|-|suite:cortex/evaluation/model_baselines/suites/crossgeo-heldout-v0.4.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:425f9a599d6c2a8a7daed4162c852537e2285f1e6a33fc5b7e5b368fcbb4f37b",
+    "n": 88,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/model_baselines/suites/crossgeo-heldout-v0.4.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 88,
+   "part": "suite:cortex/evaluation/model_baselines/suites/crossgeo-heldout-v0.4.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex crossgeo",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
+    "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+    "path": "cortex/evaluation/model_baselines/freeze-geometry-requests-v1.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:23213f3afa3fa1d6f9e60b248eeedd2e331d1cb3203aa2372c5e3cb38fbca795"
+   },
+   "exposure_commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+   "family": null,
+   "generator": {
+    "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+    "files": [
+     {
+      "path": "cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json",
+      "sha256": "sha256:55ec7488a333ce70d613e42097dbf462b774fa3228848d4a18e0749d3ef9b23a"
+     },
+     {
+      "path": "cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json",
+      "sha256": "sha256:fe89dd81b8c33e00adf4476eda04138f3452b1a57d7e4b68d9c61b7eb31221de"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json@sha256:55ec7488a333ce70d613e42097dbf462b774fa3228848d4a18e0749d3ef9b23a|cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json@sha256:fe89dd81b8c33e00adf4476eda04138f3452b1a57d7e4b68d9c61b7eb31221de",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/model_baselines/freeze-geometry-requests-v1.json|dev|-|suite:cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json:dev",
+   "items": {
+    "ids_sha256": "sha256:877ff3021c19e8a4bd342880686e97a2c974b257ffb23b9f5a5a378fb4ecf891",
+    "n": 28,
+    "partition": "dev",
+    "suite": "cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development partition",
+   "n": 28,
+   "part": "suite:cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json:dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "evaluation",
+   "role": "dev"
+  },
+  {
+   "artifact": {
+    "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+    "path": "cortex/evaluation/model_baselines/freeze-geometry-requests-v1.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:23213f3afa3fa1d6f9e60b248eeedd2e331d1cb3203aa2372c5e3cb38fbca795"
+   },
+   "exposure_commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+   "family": null,
+   "generator": {
+    "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+    "files": [
+     {
+      "path": "cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json",
+      "sha256": "sha256:55ec7488a333ce70d613e42097dbf462b774fa3228848d4a18e0749d3ef9b23a"
+     },
+     {
+      "path": "cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json",
+      "sha256": "sha256:fe89dd81b8c33e00adf4476eda04138f3452b1a57d7e4b68d9c61b7eb31221de"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json@sha256:55ec7488a333ce70d613e42097dbf462b774fa3228848d4a18e0749d3ef9b23a|cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json@sha256:fe89dd81b8c33e00adf4476eda04138f3452b1a57d7e4b68d9c61b7eb31221de",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/model_baselines/freeze-geometry-requests-v1.json|held-out|-|suite:cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:cc3b59645a7494ed058183a5c3979cd49af78a60989a7d46f2e6cfeb3f40934c",
+    "n": 72,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 72,
+   "part": "suite:cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "evaluation",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
     "commit": "85ce2750203097177ce752bf7e50a8bc8c9cda17",
     "path": "cortex/evaluation/pr155_crowd_sparse/freeze-v1.json",
     "read_at": "HEAD",
@@ -27947,6 +28092,22 @@
    "not_in_any_exposure": [],
    "path": "docs/evidence/greg-genome-admission/2026-11-05-v10/PREREGISTRATION.md",
    "sha256": "sha256:fb702a95a29fe615c5a3409cddada117db1bd8ac9a8b8e84db8ab4d99d00d25a"
+  },
+  {
+   "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+   "declared_ranges": [],
+   "lineage": "#179",
+   "not_in_any_exposure": [],
+   "path": "docs/evidence/greg-model-baselines/2026-12-23-crossgeo-v0.4/PREREGISTRATION.md",
+   "sha256": "sha256:dfcb2c08b77184b69af786254ce355b49cc9cd52fe93851cc012ba9c55cecb27"
+  },
+  {
+   "commit": "2ee8173fb7faa6b1f8c5e0206fa1a9d46e270cea",
+   "declared_ranges": [],
+   "lineage": "#179",
+   "not_in_any_exposure": [],
+   "path": "docs/evidence/greg-model-baselines/2026-12-23-geometry-requests-v1/PREREGISTRATION.md",
+   "sha256": "sha256:ce6700194e6452dc04d44bb61fa2222f788a9a10b5cc5603ae413560ec1f52a6"
   }
  ],
  "reservations": {

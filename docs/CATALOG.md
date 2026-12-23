@@ -18,14 +18,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 252 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 530 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 534 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
-| Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 87 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -532,6 +532,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-model-baselines/2026-12-23-geometry-requests-v1`](evidence/greg-model-baselines/2026-12-23-geometry-requests-v1/PREREGISTRATION.md) | 2 | 2026-12-23 | Pre-registration: geometry from plain-language requests (B.G7) |
+| [`evidence/greg-model-baselines/2026-12-23-crossgeo-v0.4`](evidence/greg-model-baselines/2026-12-23-crossgeo-v0.4/PREREGISTRATION.md) | 1 | 2026-12-23 | Pre-registration: text-prediction baselines on cross-geometry v0.4 (B.G1) |
 | [`evidence/organ-observer-2026-12-15/pass-after.log`](evidence/organ-observer-2026-12-15/pass-after.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-observer-2026-12-15/mutants.log`](evidence/organ-observer-2026-12-15/mutants.log) | 1 | 2026-12-15 |  |
 | [`evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log`](evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log) | 1 | 2026-12-15 |  |
@@ -750,6 +752,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`evidence/oss-metabolism-201-fixes/MODEL_WEIGHT_LICENSES.md`](evidence/oss-metabolism-201-fixes/MODEL_WEIGHT_LICENSES.md) | 1 |  | Model-weight licenses: the license an installed Ollama model carries |
 | [`evidence/oss-metabolism-201-fixes/LICENSE_EXPRESSIONS.md`](evidence/oss-metabolism-201-fixes/LICENSE_EXPRESSIONS.md) | 1 |  | License expression semantics: fixes to #201 (SPDX-1 to SPDX-7) |
 | [`evidence/oss-metabolism-201-fixes/BINARY_LICENSE_POLICY.md`](evidence/oss-metabolism-201-fixes/BINARY_LICENSE_POLICY.md) | 1 |  | Binary license policy: four options measured for founder decision D-LIC-2 |
+| [`evidence/greg-model-baselines/README.md`](evidence/greg-model-baselines/README.md) | 1 |  | Model-gated evaluations (acceptance B.G1 and B.G7) |
 | [`evidence/greg-mind-evidence-index.json`](evidence/greg-mind-evidence-index.json) | 1 |  |  |
 | [`evidence/greg-data-exposure-ledger.json`](evidence/greg-data-exposure-ledger.json) | 1 |  |  |
 | [`evidence/acceptance/README.md`](evidence/acceptance/README.md) | 1 |  | Acceptance runs |
@@ -1042,6 +1045,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`constitution/README.md`](../constitution/README.md) | constitution/ |
 | [`contracts/README.md`](../contracts/README.md) | contracts/ |
 | [`cortex/README.md`](../cortex/README.md) | cortex/ |
+| [`cortex/evaluation/model_baselines/LABELLING-GUIDE.md`](../cortex/evaluation/model_baselines/LABELLING-GUIDE.md) | Labelling guide: geometry of founder-style requests (B.G7) |
 | [`deploy/README.md`](../deploy/README.md) | deploy/ |
 | [`developmental/README.md`](../developmental/README.md) | Developmental Substrate — MICA/CDPE TARGET_FORM_001 |
 | [`egregore/README.md`](../egregore/README.md) | ADE-1 standing cognition |

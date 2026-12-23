@@ -1,0 +1,42 @@
+{
+ "schema": "greg-geometry-labels/1",
+ "partition": "dev",
+ "status": "SINGLE_LABELLER_PROVISIONAL_NOT_GOLD",
+ "labeller": {
+  "id": "builder-bg7-20261223",
+  "kind": "agent_session",
+  "wrote_requests": true,
+  "wrote_proposer": true
+ },
+ "suite_sha256": "sha256:55ec7488a333ce70d613e42097dbf462b774fa3228848d4a18e0749d3ef9b23a",
+ "labels": {
+  "GD-001": "causal",
+  "GD-002": "deductive_logical",
+  "GD-003": "strategic",
+  "GD-004": "strategic",
+  "GD-005": "other",
+  "GD-006": "causal",
+  "GD-007": "other",
+  "GD-008": "optimization",
+  "GD-009": "estimate",
+  "GD-010": "estimate",
+  "GD-011": "estimate",
+  "GD-012": "strategic",
+  "GD-013": "constraint_feasibility",
+  "GD-014": "other",
+  "GD-015": "causal",
+  "GD-016": "deductive_logical",
+  "GD-017": "causal",
+  "GD-018": "other",
+  "GD-019": "estimate",
+  "GD-020": "optimization",
+  "GD-021": "strategic",
+  "GD-022": "constraint_feasibility",
+  "GD-023": "estimate",
+  "GD-024": "strategic",
+  "GD-025": "causal",
+  "GD-026": "strategic",
+  "GD-027": "causal",
+  "GD-028": "estimate"
+ }
+}

@@ -152,4 +152,23 @@ def test_one_signed_mission_runs_goal_to_updated_goal_and_the_founder_can_trace_
     spans = json.loads(capsys.readouterr().out)["missions"][MID]["spans"]    # the founder interface's trace
     acted = {s["capability"] for s in spans if s["kind"] == "mission.action" and s["status"] == "DONE"}
     assert {"cognition.seed.solve", "venture.assess", "fs.write"} <= acted, acted
+    assert [s["kind"] for s in spans].count("mission.blocked") == 1          # answered only after the mission waited
     founder_trace(spans, rid, shipped)
+
+
+def test_an_answer_given_before_the_mission_waits_for_it_ships_the_write_once_and_records_no_block(
+        tmp_path, organs, capsys):
+    """A real body under load can be answered between the ask and the block (seen in CI on #488): nothing is lost."""
+    world = WholeWorld(tmp_path, organs)
+    world.start()
+    rid, _ = expected_w2_request(world)
+    world.tick(1)
+    assert [a["request_id"] for a in world.w2_requests()] == [rid] and not world.events("mission.blocked")
+    assert not (world.ws / "d.txt").exists()
+    world.submit("DECISION", {"request_id": rid, "answer": "approve", "reason": "ship it"})
+    world.tick(8)
+    assert (world.ws / "d.txt").read_text() == "shipped" and not world.events("mission.blocked")
+    [shipped] = [a for a in world.events("mission.action") if a["action_id"] == "w2" and a["status"] == "DONE"]
+    capsys.readouterr()
+    assert cli.main(["--home", str(world.home), "foundry", "trace", "--mission", MID]) == 0
+    founder_trace(json.loads(capsys.readouterr().out)["missions"][MID]["spans"], rid, shipped["receipt"], blocked=False)

@@ -117,3 +117,16 @@ def test_a_dropped_or_repeated_line_is_reported(audit):
 def test_the_completion_verdict_never_reads_the_audit():
     for path in (ROOT / "acceptance").glob("*.py"):
         assert "directive-line-audit" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_every_line_the_recheck_credits_is_named_by_that_ask_and_no_other_is(audit):
+    """The map names a rechecked line only on the asks the recheck says hold it, and those asks are its own section's."""
+    named = {}
+    for section in MAP["sections"]:
+        for ask in section["asks"]:
+            for line in ask.get("lines", []):
+                named.setdefault((section["n"], line), set()).add(ask["id"])
+    rows = {(s["n"], r["line"]): r["recheck"] for s in audit["sections"] for r in s["lines"] if "recheck" in r}
+    assert rows and all(r["reason"].strip() for r in rows.values())
+    held = {key: set(r["asks"]) for key, r in rows.items() if r["verdict"] == "HOLDS"}
+    assert {key: named.get(key) for key in held} == held

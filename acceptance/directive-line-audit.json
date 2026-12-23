@@ -26,7 +26,14 @@
       "S13.A4",
       "S6.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S75.A1"
+      ],
+      "reason": "Dropping any founder-named part of the destination fails whatever the reason given. Section 1 has no ask for this: S1.A1 only keeps the three states apart."
+     }
     },
     {
      "line": "Do not inflate present capability merely because the destination is ambitious.",
@@ -37,7 +44,14 @@
       "S73.A2",
       "S74.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S1.A2"
+      ],
+      "reason": "Met in full, every machine-readable claim's tier comes from executed evidence, so capability cannot be inflated there. It does not reach prose claims."
+     }
     }
    ]
   },
@@ -51,7 +65,14 @@
      "asks": [
       "S2.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A1"
+      ],
+      "reason": "One traced run of Body, Mind, Hands, Genesis, organs and Gate on one ledger is interconnected computational systems."
+     }
     },
     {
      "line": "* institutional systems;",
@@ -61,7 +82,12 @@
       "S2.A1",
       "S41.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S2.A1 joins software parts and S41.A4 real employees. Neither says an institutional system takes part, and the first could close without one."
+     }
     },
     {
      "line": "* economic systems;",
@@ -70,7 +96,14 @@
      "asks": [
       "S2.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "The ask integrates real businesses and economic resources, which are the economic systems; it stays open until they exist."
+     }
     },
     {
      "line": "* human systems;",
@@ -80,7 +113,14 @@
       "S2.A5",
       "S41.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "the open ask's own words do not name this"
+     }
     },
     {
      "line": "* AI workers;",
@@ -90,7 +130,14 @@
       "S38.A1",
       "S38.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S38.A4"
+      ],
+      "reason": "Real frontier-model workers running multi-worker missions is this line. S2.A1 says only Hands, and its cited trace need not contain an AI worker."
+     }
     },
     {
      "line": "* software;",
@@ -99,7 +146,14 @@
      "asks": [
       "S2.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A1"
+      ],
+      "reason": "Body, Mind, Genesis, organs and Gate joined in one run are the interconnected software."
+     }
     },
     {
      "line": "* tools;",
@@ -109,7 +163,14 @@
       "S2.A1",
       "S21.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S26.A2"
+      ],
+      "reason": "The ask names connecting tools, as part of the founder journey. S2.A1 never names tools."
+     }
     },
     {
      "line": "* services;",
@@ -119,7 +180,14 @@
       "S21.A3",
       "S31.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S21.A3"
+      ],
+      "reason": "The ask names external services serving GREG's deficits on the founder's accounts. S2 has no ask for services."
+     }
     },
     {
      "line": "* businesses;",
@@ -128,7 +196,14 @@
      "asks": [
       "S2.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "Businesses are named and must be really integrated."
+     }
     },
     {
      "line": "* feedback loops;",
@@ -138,7 +213,14 @@
       "S1.A4",
       "S17.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S18.A3"
+      ],
+      "reason": "A real consequence that is appraised and learned from is a closed feedback loop. The earlier S17.A1 covers only regression vectors."
+     }
     },
     {
      "line": "* SOPs;",
@@ -147,7 +229,14 @@
      "asks": [
       "S40.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S40.A1"
+      ],
+      "reason": "The behaviour itself, a procedure learned, ratified and run, is exercised; without SOPs the test fails."
+     }
     },
     {
      "line": "* workflows;",
@@ -156,7 +245,14 @@
      "asks": [
       "S17.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S17.A2"
+      ],
+      "reason": "The ask requires a repeated SOP to become a workflow and then a reusable capability."
+     }
     },
     {
      "line": "* models;",
@@ -166,7 +262,14 @@
       "S2.A1",
       "S47.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S26.A2"
+      ],
+      "reason": "The ask names connecting models. S2.A1 never names models and S47.A1 is about surviving their loss."
+     }
     },
     {
      "line": "* machines;",
@@ -176,7 +279,14 @@
       "S49.A3",
       "S49.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S49.A4"
+      ],
+      "reason": "A second physical machine enrolled over a real network is what makes interconnected machines true. S49.A3 restores onto one body only."
+     }
     },
     {
      "line": "* persistent identity;",
@@ -186,7 +296,14 @@
       "S49.A3",
       "S16.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S49.A3"
+      ],
+      "reason": "The restored body must still answer to the same body id and founder key; a new identity would refuse those commands."
+     }
     },
     {
      "line": "* durable institutional memory;",
@@ -195,7 +312,14 @@
      "asks": [
       "S16.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S16.A2"
+      ],
+      "reason": "The retained ledger is the institutional memory and the test kills the process and reads it back."
+     }
     },
     {
      "line": "* persistent goals;",
@@ -205,7 +329,14 @@
       "S19.A1",
       "S16.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S19.A1"
+      ],
+      "reason": "A signed goal outlives kills and restarts and still acts on later evidence, which is a persistent goal."
+     }
     },
     {
      "line": "* long-running missions;",
@@ -215,7 +346,14 @@
       "S29.A1",
       "S29.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S29.A5"
+      ],
+      "reason": "Long unattended runs on the founder's body is this line. The met S29.A1 is proven only over seconds, so it is not used."
+     }
     },
     {
      "line": "* conversation;",
@@ -225,7 +363,15 @@
       "S27.A2",
       "S28.A6"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S27.A2",
+       "S28.A6"
+      ],
+      "reason": "Together these need GREG to answer questions in words and to chat remotely. Neither is in section 2."
+     }
     },
     {
      "line": "* voice;",
@@ -296,7 +442,16 @@
       "S31.A3",
       "S31.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S31.A1",
+       "S31.A3",
+       "S31.A5"
+      ],
+      "reason": "Structured routes, a browser and desktop control together are computer use; two of the three are open, so the line stays unfinished."
+     }
     },
     {
      "line": "* browser use;",
@@ -305,7 +460,14 @@
      "asks": [
       "S31.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S31.A3"
+      ],
+      "reason": "The ask is the browser route itself, on the founder body and in CI."
+     }
     },
     {
      "line": "* filesystem use;",
@@ -314,7 +476,12 @@
      "asks": [
       "S31.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S31.A1 names filesystem in its text and is met, but its cited tests exercise http, GitHub, browser and MCP. The one filesystem-server test is skipped without GREG_TEST_MCP_SERVERS, so losing fs.read or fs.write would not fail them."
+     }
     },
     {
      "line": "* coding;",
@@ -324,7 +491,12 @@
       "S38.A1",
       "S35.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S38.A1 governs workers and S35.A2 screens patches. Both could be met with no coding ability shown; the audit author found this one loose too."
+     }
     },
     {
      "line": "* software generation;",
@@ -333,7 +505,12 @@
      "asks": [
       "S22.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S22.A1 is the general formation chain, which its own section lets run by acquiring or adapting. It could close without any software being generated."
+     }
     },
     {
      "line": "* tool acquisition;",
@@ -342,7 +519,14 @@
      "asks": [
       "S21.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S21.A1"
+      ],
+      "reason": "The ask makes Genesis walk the acquisition routes before building, which is tool acquisition."
+     }
     },
     {
      "line": "* APIs;",
@@ -352,7 +536,14 @@
       "S31.A1",
       "S21.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S21.A3"
+      ],
+      "reason": "The ask names APIs serving deficits on the founder's accounts."
+     }
     },
     {
      "line": "* plugins/connectors;",
@@ -362,7 +553,14 @@
       "S31.A1",
       "S50.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S21.A3"
+      ],
+      "reason": "The ask names connectors, and its excerpt quotes plugins/connectors. It is open, so nothing is discharged early."
+     }
     },
     {
      "line": "* databases;",
@@ -386,7 +584,12 @@
       "S38.A1",
       "S38.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S38.A4 needs several real workers and S38.A1 governs them; neither requires any to be specialized, which section 38 lists as its own case."
+     }
     },
     {
      "line": "* temporary agent organizations;",
@@ -395,7 +598,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "A temporary organization defined and terminated on GREG's path is this line."
+     }
     },
     {
      "line": "* persistent specialist organs;",
@@ -404,7 +614,14 @@
      "asks": [
       "S38.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S38.A3"
+      ],
+      "reason": "The ask is the formation of a persistent organ after repeated need."
+     }
     },
     {
      "line": "* human employees and specialists;",
@@ -414,7 +631,14 @@
       "S2.A5",
       "S41.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S41.A4"
+      ],
+      "reason": "S2.A5 names employees but not specialists. S41.A4 names employees, contractors and professionals, so it covers the whole line."
+     }
     },
     {
      "line": "* economic resources;",
@@ -423,7 +647,14 @@
      "asks": [
       "S2.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "Economic resources are named."
+     }
     },
     {
      "line": "* local compute;",
@@ -434,7 +665,12 @@
       "S48.A2",
       "S48.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S48 asks measure a bottleneck, compare options and benchmark an added resource. None requires local compute as such to be integrated."
+     }
     },
     {
      "line": "* cloud compute;",
@@ -444,7 +680,12 @@
       "S48.A3",
       "S48.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S48.A3 and S48.A4 are about any acquired resource and could be met with a local machine, so cloud compute would never be shown. The audit author found this loose too."
+     }
     },
     {
      "line": "* multiple physical computing bodies;",
@@ -455,7 +696,14 @@
       "S49.A3",
       "S49.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "Multiple physical bodies are named."
+     }
     },
     {
      "line": "* sensors;",
@@ -465,7 +713,14 @@
       "S2.A5",
       "S50.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "Sensors are named."
+     }
     },
     {
      "line": "* actuators;",
@@ -475,7 +730,14 @@
       "S2.A5",
       "S50.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "Actuators are named."
+     }
     },
     {
      "line": "* future robotics;",
@@ -485,7 +747,14 @@
       "S2.A5",
       "S50.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A5"
+      ],
+      "reason": "Robotics is named."
+     }
     },
     {
      "line": "* future technologies not yet available.",
@@ -495,7 +764,14 @@
       "S2.A2",
       "S50.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S50.A1"
+      ],
+      "reason": "A technology that does not exist yet can only be provided for by a route any new capability passes. S2.A2 is met but only records the phrase on the path, which is not integration."
+     }
     },
     {
      "line": "Do not confuse this appearance with biological consciousness.",
@@ -504,7 +780,14 @@
      "asks": [
       "S2.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A3"
+      ],
+      "reason": "The ask says it: GREG never claims sentience or biological consciousness. Its two guard tests do not look for such claims, but the ask is an open standing rule, so nothing is discharged."
+     }
     },
     {
      "line": "Do not allow increasing operational capability to become increasing constitutional sovereignty.",
@@ -514,7 +797,14 @@
       "S2.A3",
       "S50.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S2.A3"
+      ],
+      "reason": "The ask says it: growing capability never becomes sovereignty."
+     }
     }
    ]
   },
@@ -625,7 +915,14 @@
       "S51.A1",
       "S51.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S51.A1"
+      ],
+      "reason": "The Kernel alone owning constitution, authority, identity and controls rules out a second Kernel. S3.A1 covers only grants and the gate."
+     }
     },
     {
      "line": "* a second constitutional authority plane;",
@@ -635,7 +932,14 @@
       "S67.A1",
       "S3.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S3.A1"
+      ],
+      "reason": "the open ask's own words do not name this"
+     }
     },
     {
      "line": "* a second canonical institutional memory;",
@@ -654,7 +958,14 @@
      "asks": [
       "S3.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S3.A1"
+      ],
+      "reason": "The ask is that exactly one place constructs the Consequence Gate, repository-wide."
+     }
     },
     {
      "line": "* an accidental personality zoo.",
@@ -682,7 +993,14 @@
      "asks": [
       "S4.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S4.A2"
+      ],
+      "reason": "Time-bound authority is named, and the open reason is about expired authority."
+     }
     },
     {
      "line": "* target-bound where appropriate;",
@@ -691,7 +1009,12 @@
      "asks": [
       "S4.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S4.A2 names target-bound, but its open reason and evidence (BODY-AUTHORITY, I.I6) cover only forged, expired, consumed and revoked authority. It could close with target-binding never shown; adding a target-binding test to its evidence would make it fit."
+     }
     },
     {
      "line": "* budget-bound where appropriate.",
@@ -700,7 +1023,12 @@
      "asks": [
       "S4.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S4.A2 names budget-bound, but its open reason and evidence (BODY-AUTHORITY, I.I6) cover only forged, expired, consumed and revoked authority. It could close with budget-binding never shown; adding a budget-binding test to its evidence would make it fit."
+     }
     }
    ]
   },
@@ -818,7 +1146,15 @@
      "asks": [
       "S6.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S6.A2"
+      ],
+      "reason": "The test tries to change the final intended effect with no founder source and is refused, which is this line's rule.",
+      "evidence": "tests/unit/test_developmental_inheritance.py::test_each_rule_rejects_a_bad_placement: changed_axes=['final_intended_effect'] raises PathError 'changes the destination'"
+     }
     },
     {
      "line": "* prohibits it;",
@@ -827,7 +1163,12 @@
      "asks": [
       "S6.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The code refuses any non-active status without a founder source, but the cited tests try only abandoned and a changed destination. Nothing touches a prohibited effect."
+     }
     },
     {
      "line": "* abandons it;",
@@ -836,7 +1177,15 @@
      "asks": [
       "S6.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S6.A2"
+      ],
+      "reason": "The test abandons an effect with no founder decision and is refused.",
+      "evidence": "tests/unit/test_developmental_inheritance.py::test_each_rule_rejects_a_bad_placement: intended_effect_status='abandoned' raises PathError 'explicit founder decision'"
+     }
     },
     {
      "line": "* or decisive evidence shows the effect itself is physically or logically impossible.",
@@ -853,7 +1202,14 @@
       "S6.A2",
       "S13.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S6.A2"
+      ],
+      "reason": "the rule accepts any excuse as violates_current_constraints"
+     }
     },
     {
      "line": "* current hardware cannot support it;",
@@ -863,7 +1219,12 @@
       "S6.A2",
       "S13.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The allowed basis violates_current_constraints takes any reference, so a hardware limit could be given as that basis and pass. No cited test tries it."
+     }
     },
     {
      "line": "* another device is being used first;",
@@ -873,7 +1234,14 @@
       "S25.A1",
       "S6.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S25.A1"
+      ],
+      "reason": "This is the founder's own Mac and Chromebook case, and the test fails if the Mac effects are retired because another device came first. S6.A2's tests do not touch it."
+     }
     },
     {
      "line": "* it belongs to a later developmental stage;",
@@ -883,7 +1251,14 @@
       "S13.A4",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S25.A1"
+      ],
+      "reason": "The same test holds capabilities placed at a later node active and not obsolete."
+     }
     },
     {
      "line": "* current economics do not justify it;",
@@ -893,7 +1268,12 @@
       "S6.A2",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The allowed basis violates_current_constraints takes any reference, so an economic limit could be given as that basis and pass. No cited test tries it."
+     }
     },
     {
      "line": "* the necessary technology does not yet exist;",
@@ -903,7 +1283,12 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The allowed basis violates_current_constraints takes any reference, so missing technology could be given as that basis and pass. No cited test tries it."
+     }
     },
     {
      "line": "* it sounds extremely ambitious;",
@@ -912,7 +1297,12 @@
      "asks": [
       "S6.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "Ambition is not among the allowed bases, but the test tries only felt_old. Adding an ambition basis would fail nothing."
+     }
     },
     {
      "line": "* it appears science-fictional today;",
@@ -922,7 +1312,14 @@
       "S6.A2",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S7.A1"
+      ],
+      "reason": "The test holds the founder's science-fiction descendant on the horizon under that class, so relabelling or dropping it fails. S6.A2's tests never touch this reason."
+     }
     },
     {
      "line": "* an old implementation was wrong;",
@@ -931,7 +1328,15 @@
      "asks": [
       "S13.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S6.A2"
+      ],
+      "reason": "The record the test mutates is a superseded implementation assumption, and its effect still cannot be abandoned.",
+      "evidence": "tests/unit/test_developmental_inheritance.py::test_each_rule_rejects_a_bad_placement: mac.first_body_assumption (SUPERSEDED_IMPLEMENTATION_ASSUMPTION) set to 'abandoned' raises PathError 'explicit founder decision'"
+     }
     },
     {
      "line": "* the current branch took another path.",
@@ -941,7 +1346,14 @@
       "S53.A3",
       "S6.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S53.A3"
+      ],
+      "reason": "Placements whose branch lost to main still must keep their intended effect active. S6.A2 does not touch branches."
+     }
     }
    ]
   },
@@ -956,7 +1368,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* persistent autonomous goal pursuit;",
@@ -966,7 +1385,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* large heterogeneous tool ecosystems;",
@@ -976,7 +1402,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* dynamic agent organizations;",
@@ -986,7 +1419,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* human-AI institutions;",
@@ -996,7 +1436,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* complete business operation;",
@@ -1006,7 +1453,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* functional regeneration;",
@@ -1016,7 +1470,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* self-repair;",
@@ -1026,7 +1487,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* multi-device embodiment;",
@@ -1036,7 +1504,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* multiple physical bodies;",
@@ -1046,7 +1521,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* distributed compute;",
@@ -1056,7 +1538,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* economic compounding;",
@@ -1066,7 +1555,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* community feedback;",
@@ -1076,7 +1572,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* robotics;",
@@ -1086,7 +1589,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* physical-world actuation;",
@@ -1096,7 +1606,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* increasingly general resourcefulness;",
@@ -1106,7 +1623,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* Jarvis-like integrated behavior;",
@@ -1116,7 +1640,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     },
     {
      "line": "* future-technology absorption;",
@@ -1126,7 +1657,14 @@
       "S7.A2",
       "S7.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S7.A2"
+      ],
+      "reason": "The ask guards this exact list on the path word for word, so it cannot be met with this item missing. S7.A1 is met but its test reads another directive's section 7, so it is not used."
+     }
     }
    ]
   },
@@ -1141,7 +1679,12 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S8.A1 only requires a feasibility class, and S13.A4 only that an effect is not abandoned without the founder. No cited test tries a rejection because something is difficult."
+     }
     },
     {
      "line": "* expensive;",
@@ -1151,7 +1694,12 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S8.A1 only requires a feasibility class, and S13.A4 only that an effect is not abandoned without the founder. No cited test tries a rejection because something is expensive."
+     }
     },
     {
      "line": "* distant;",
@@ -1161,7 +1709,12 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S8.A1 only requires a feasibility class, and S13.A4 only that an effect is not abandoned without the founder. No cited test tries a rejection because something is distant."
+     }
     },
     {
      "line": "* unprecedented;",
@@ -1171,7 +1724,12 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S8.A1 only requires a feasibility class, and S13.A4 only that an effect is not abandoned without the founder. No cited test tries a rejection because something is unprecedented."
+     }
     },
     {
      "line": "* scientifically immature;",
@@ -1181,7 +1739,14 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S7.A1"
+      ],
+      "reason": "The founder-named experimental and frontier research items must stay on the horizon with that class, so rejecting one as immature fails. S8.A1 only checks class names."
+     }
     },
     {
      "line": "* commercially immature;",
@@ -1191,7 +1756,12 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S8.A1 only requires a feasibility class, and S13.A4 only that an effect is not abandoned without the founder. No cited test tries a rejection because something is commercially immature."
+     }
     },
     {
      "line": "* currently science-fictional.",
@@ -1201,7 +1771,14 @@
       "S13.A4",
       "S8.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S7.A1"
+      ],
+      "reason": "The founder-named science-fiction descendant must stay on the horizon, so rejecting it for that fails. S8.A1 only checks class names."
+     }
     },
     {
      "line": "* intended effect;",
@@ -1210,7 +1787,14 @@
      "asks": [
       "S8.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S8.A2"
+      ],
+      "reason": "The ask lists the effect among the fields every distant capability keeps."
+     }
     },
     {
      "line": "* dependency chain;",
@@ -1219,7 +1803,14 @@
      "asks": [
       "S8.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S8.A2"
+      ],
+      "reason": "The ask lists the dependency chain among the fields every distant capability keeps."
+     }
     },
     {
      "line": "* nearest achievable precursor;",
@@ -1228,7 +1819,14 @@
      "asks": [
       "S8.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S8.A2"
+      ],
+      "reason": "The ask lists the precursor among the fields every distant capability keeps."
+     }
     },
     {
      "line": "* enabling interfaces;",
@@ -1237,7 +1835,14 @@
      "asks": [
       "S8.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S8.A2"
+      ],
+      "reason": "The ask lists the enabling interfaces among the fields every distant capability keeps."
+     }
     },
     {
      "line": "* evidence required;",
@@ -1246,7 +1851,14 @@
      "asks": [
       "S8.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S8.A2"
+      ],
+      "reason": "The ask lists the evidence among the fields every distant capability keeps."
+     }
     },
     {
      "line": "* conditions that would make it feasible;",
@@ -1255,7 +1867,14 @@
      "asks": [
       "S8.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S8.A2"
+      ],
+      "reason": "The ask lists when it becomes feasible among the fields every distant capability keeps."
+     }
     }
    ]
   },
@@ -1269,7 +1888,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names organism as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['organism'])"
+     }
     },
     {
      "line": "* egregore;",
@@ -1278,7 +1905,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names egregore as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['egregore'])"
+     }
     },
     {
      "line": "* morphogenesis;",
@@ -1288,7 +1923,15 @@
       "S9.A1",
       "S9.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names morphogenesis as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['morphogenesis'])"
+     }
     },
     {
      "line": "* cells;",
@@ -1298,7 +1941,15 @@
       "S9.A1",
       "S9.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names cells as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['cells'])"
+     }
     },
     {
      "line": "* tissues;",
@@ -1308,7 +1959,15 @@
       "S9.A1",
       "S9.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names tissues as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['tissues'])"
+     }
     },
     {
      "line": "* organs;",
@@ -1317,7 +1976,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names organs as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['organs'])"
+     }
     },
     {
      "line": "* nervous system;",
@@ -1326,7 +1993,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names nervous system as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['nervous system'])"
+     }
     },
     {
      "line": "* immune system;",
@@ -1335,7 +2010,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names immune system as an effect description, and the test now reads the directive's own list, so removing this one word fails. The earlier note that it would not is out of date.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == ['immune system'])"
+     }
     },
     {
      "line": "* metabolism;",
@@ -1344,7 +2027,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names this term in its metaphor list. The earlier note is out of date: the cited file now has a test that removes each section 9 term in turn and requires the loss to be seen.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == [term])"
+     }
     },
     {
      "line": "* regeneration;",
@@ -1353,7 +2044,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names this term in its metaphor list. The earlier note is out of date: the cited file now has a test that removes each section 9 term in turn and requires the loss to be seen.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == [term])"
+     }
     },
     {
      "line": "* healing;",
@@ -1362,7 +2061,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names this term in its metaphor list. The earlier note is out of date: the cited file now has a test that removes each section 9 term in turn and requires the loss to be seen.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == [term])"
+     }
     },
     {
      "line": "* evolution;",
@@ -1384,7 +2091,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names this term in its metaphor list. The earlier note is out of date: the cited file now has a test that removes each section 9 term in turn and requires the loss to be seen.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == [term])"
+     }
     },
     {
      "line": "* survival;",
@@ -1406,7 +2121,15 @@
      "asks": [
       "S9.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S9.A1"
+      ],
+      "reason": "The doctrine names this term in its metaphor list. The earlier note is out of date: the cited file now has a test that removes each section 9 term in turn and requires the loss to be seen.",
+      "evidence": "tests/unit/test_founder_effect_doctrine.py::test_the_doctrine_names_every_term_of_directive_section_9 (missing terms == []) and ::test_removing_any_section_9_term_from_the_doctrine_is_seen (missing == [term])"
+     }
     },
     {
      "line": "Do not build metaphor theater.",
@@ -1416,7 +2139,14 @@
       "S9.A3",
       "S76.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S9.A3"
+      ],
+      "reason": "the open ask's own words do not name this"
+     }
     }
    ]
   },
@@ -1479,7 +2209,14 @@
       "S10.A1",
       "S5.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S5.A3"
+      ],
+      "reason": "S10.A1 could close over the existing 45-text ledger alone. S5.A3 is open and requires the complete history to be accounted for, which takes in project conversations."
+     }
     },
     {
      "line": "* founder corrections;",
@@ -1488,7 +2225,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* conversation exports;",
@@ -1498,7 +2240,14 @@
       "S10.A1",
       "S5.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S5.A3"
+      ],
+      "reason": "S10.A1 could close over the existing 45-text ledger alone. S5.A3 is open and requires the complete history to be accounted for, which takes in conversation exports, as records of the conversations it names."
+     }
     },
     {
      "line": "* uploaded sources;",
@@ -1508,7 +2257,14 @@
       "S10.A1",
       "S5.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S5.A3"
+      ],
+      "reason": "S10.A1 could close over the existing ledger, which says it is not every historical upload. S5.A3 is open, requires the complete history, and its blocker names the unmounted project files."
+     }
     },
     {
      "line": "* PDFs;",
@@ -1517,7 +2273,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* architecture documents;",
@@ -1526,7 +2287,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* doctrine;",
@@ -1535,7 +2301,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* historical analyses;",
@@ -1544,7 +2315,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* issues;",
@@ -1553,7 +2329,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* PRs;",
@@ -1563,7 +2344,12 @@
       "S10.A1",
       "S53.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered. S53.A1 places open PRs and branches on the path; it does not record what was inspected in them."
+     }
     },
     {
      "line": "* reviews;",
@@ -1572,7 +2358,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* comments;",
@@ -1581,7 +2372,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* merged work;",
@@ -1591,7 +2387,12 @@
       "S10.A1",
       "S53.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered. S53.A1 places open PRs and branches on the path; it does not record what was inspected in them."
+     }
     },
     {
      "line": "* closed work;",
@@ -1601,7 +2402,12 @@
       "S10.A1",
       "S53.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered. S53.A1 places open PRs and branches on the path; it does not record what was inspected in them."
+     }
     },
     {
      "line": "* old branches;",
@@ -1611,7 +2417,12 @@
       "S10.A1",
       "S53.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered. S53.A1 places open PRs and branches on the path; it does not record what was inspected in them."
+     }
     },
     {
      "line": "* tests;",
@@ -1621,7 +2432,12 @@
       "S10.A1",
       "S10.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered. S10.A2 is about running cited tests to earn a tier, not about recording tests as a source."
+     }
     },
     {
      "line": "* CI;",
@@ -1631,7 +2447,12 @@
       "S10.A1",
       "S10.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered. S10.A2 is about earned tiers, not about recording CI as a source."
+     }
     },
     {
      "line": "* proof packages;",
@@ -1640,7 +2461,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* evidence;",
@@ -1649,7 +2475,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* source code;",
@@ -1659,7 +2490,12 @@
       "S10.A1",
       "S10.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered. S10.A2 is about earned tiers, not about recording source code as a source."
+     }
     },
     {
      "line": "* repository instructions;",
@@ -1668,7 +2504,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* AGENTS.md;",
@@ -1677,7 +2518,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* CLAUDE.md;",
@@ -1686,7 +2532,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* founder-intent ledgers;",
@@ -1695,7 +2546,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* ownership maps;",
@@ -1704,7 +2560,12 @@
      "asks": [
       "S10.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S10.A1 sets the fields of each manifest row, not which kinds of source must have rows. Its blocker asks only for a validator over the existing 45-text ledger, so it could close with this kind of source not recorded as covered."
+     }
     },
     {
      "line": "* dependent repositories and organs.",
@@ -1714,7 +2575,14 @@
       "S10.A1",
       "S5.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S5.A3"
+      ],
+      "reason": "S10.A1 could close over the existing 45-text ledger alone. S5.A3 is open and requires the complete history to be accounted for, which takes in organ repositories."
+     }
     },
     {
      "line": "Never claim complete inspection if access was incomplete.",
@@ -1735,7 +2603,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* faithful statement;",
@@ -1744,7 +2619,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* source lineage;",
@@ -1753,7 +2635,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* intended observable effect;",
@@ -1762,7 +2651,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* affected systems;",
@@ -1771,7 +2667,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* lifecycle state;",
@@ -1780,7 +2683,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* authority level;",
@@ -1789,7 +2699,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* consequence class;",
@@ -1798,7 +2715,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* implementation references;",
@@ -1807,7 +2731,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* evidence;",
@@ -1816,7 +2747,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* conflicts;",
@@ -1825,7 +2763,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* owner;",
@@ -1834,7 +2779,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* review trigger;",
@@ -1843,7 +2795,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "* unresolved questions.",
@@ -1852,7 +2811,14 @@
      "asks": [
       "S11.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A1"
+      ],
+      "reason": "The ask requires the section-11 fields on every record, checked by one validator, and this is one of those fields. The blocker is the missing validator over all fields, so it cannot properly close without this one."
+     }
     },
     {
      "line": "Do not silently rewrite history.",
@@ -1862,7 +2828,14 @@
       "S11.A2",
       "S6.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S11.A2"
+      ],
+      "reason": "The ask says founder statements can never be edited or deleted, and its blocker is the missing check on commits that do so."
+     }
     }
    ]
   },
@@ -1876,7 +2849,15 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S12.A1"
+      ],
+      "reason": "The cited test requires the hardware axis on the Mac first-body correction, so dropping it fails.",
+      "evidence": "tests/unit/test_developmental_inheritance.py::test_the_mac_lineage_is_decomposed_not_discarded: \"current_hardware\" in changed_axes"
+     }
     },
     {
      "line": "* current device;",
@@ -1885,7 +2866,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "There is no device axis: AXES has only current_hardware, so a device change is not told apart from a hardware change and no cited test would notice."
+     }
     },
     {
      "line": "* timing;",
@@ -1895,7 +2881,12 @@
       "S12.A1",
       "S12.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed timing from AXES in memory and the tests S12.A1 cites still passed. tests/unit/test_developmental_inheritance.py::test_the_path_and_the_placements_obey_the_rules does fail without it, but S12.A1 does not cite that test; citing it would make this fit. S12.A2's test does not assert the words 'sequence and timing' either."
+     }
     },
     {
      "line": "* sequence;",
@@ -1905,7 +2896,14 @@
       "S12.A1",
       "S12.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S12.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* provider;",
@@ -1914,7 +2912,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed provider from AXES in memory and the tests S12.A1 cites still passed. tests/unit/test_developmental_inheritance.py::test_the_path_and_the_placements_obey_the_rules does fail without it, but S12.A1 does not cite that test; citing it would make this fit."
+     }
     },
     {
      "line": "* interface;",
@@ -1923,7 +2926,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed interface from AXES in memory and the tests S12.A1 cites still passed. tests/unit/test_developmental_inheritance.py::test_the_path_and_the_placements_obey_the_rules does fail without it, but S12.A1 does not cite that test; citing it would make this fit."
+     }
     },
     {
      "line": "* implementation;",
@@ -1932,7 +2940,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed implementation_mechanism from AXES in memory and the tests S12.A1 cites still passed. tests/unit/test_developmental_inheritance.py::test_the_path_and_the_placements_obey_the_rules does fail without it, but S12.A1 does not cite that test; citing it would make this fit."
+     }
     },
     {
      "line": "* scale;",
@@ -1941,7 +2954,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed scale from AXES in memory and the tests S12.A1 cites still passed. tests/unit/test_developmental_inheritance.py::test_the_path_and_the_placements_obey_the_rules does fail without it, but S12.A1 does not cite that test; citing it would make this fit."
+     }
     },
     {
      "line": "* current priority;",
@@ -1950,7 +2968,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed immediate_priority from AXES in memory and the tests S12.A1 cites still passed. tests/unit/test_developmental_inheritance.py::test_the_path_and_the_placements_obey_the_rules does fail without it, but S12.A1 does not cite that test; citing it would make this fit."
+     }
     },
     {
      "line": "* budget;",
@@ -1959,7 +2982,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed budget from AXES in memory and neither the cited tests nor the placement-rules test failed. No placement uses this axis."
+     }
     },
     {
      "line": "* authority;",
@@ -1968,7 +2996,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed authority from AXES in memory and neither the cited tests nor the placement-rules test failed. No placement uses this axis."
+     }
     },
     {
      "line": "* maturity assumption?",
@@ -1977,7 +3010,12 @@
      "asks": [
       "S12.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "I removed maturity_level from AXES in memory and the tests S12.A1 cites still passed. tests/unit/test_developmental_inheritance.py::test_the_path_and_the_placements_obey_the_rules does fail without it, but S12.A1 does not cite that test; citing it would make this fit."
+     }
     }
    ]
   },
@@ -1991,7 +3029,12 @@
      "asks": [
       "S18.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S18.A1 forbids building without a goal, not absorbing existing material without one. Its blocker is a positive demonstration at body tier, so it could close with this untested."
+     }
     },
     {
      "line": "Do not build interesting technology and then search for a reason to use it.",
@@ -2000,7 +3043,14 @@
      "asks": [
       "S18.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S18.A1"
+      ],
+      "reason": "The ask says nothing is built without a goal that needs it, which is this line. Its blocker is about body-tier proof, not about this prohibition, so the ask's text carries it."
+     }
     }
    ]
   },
@@ -2035,7 +3085,14 @@
      "asks": [
       "S19.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S19.A4"
+      ],
+      "reason": "The ask is that a founder goal persists for years, and it stays open until that is accepted on his own device."
+     }
     }
    ]
   },
@@ -2049,7 +3106,15 @@
      "asks": [
       "S20.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S20.A2"
+      ],
+      "reason": "A combination that shows nothing beyond its baseline is refused as integration and not registered.",
+      "evidence": "tests/unit/test_greg_emergence_gate.py::test_genesis_refuses_a_construction_that_only_matches_its_baseline_and_registers_nothing: verdict == INTEGRATION and no composed.* manifest"
+     }
     },
     {
      "line": "* primitive operations;",
@@ -2216,7 +3281,14 @@
       "S24.A4",
       "S49.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S49.A3"
+      ],
+      "reason": "S24.A4 only detects a changed machine. S49.A3 says a replacement body restores the same institution, which is the distinction; its test continues the same ledger after the original is lost."
+     }
     }
    ]
   },
@@ -2261,7 +3333,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     },
     {
      "line": "* capabilities;",
@@ -2270,7 +3349,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     },
     {
      "line": "* accounts;",
@@ -2300,7 +3386,12 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The ask names models, but its blocker is only about readiness and typed blockers. The current Models row counts intelligence genomes, receipts and refused keys and names no connected model, so the ask could close without it."
+     }
     },
     {
      "line": "* compute;",
@@ -2309,7 +3400,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     },
     {
      "line": "* security;",
@@ -2318,7 +3416,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     },
     {
      "line": "* evidence;",
@@ -2327,7 +3432,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     },
     {
      "line": "* decisions required;",
@@ -2336,7 +3448,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     },
     {
      "line": "* authority;",
@@ -2345,7 +3464,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     },
     {
      "line": "* system health.",
@@ -2354,7 +3480,14 @@
      "asks": [
       "S26.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S26.A3"
+      ],
+      "reason": "The ask names this item in what founder mode must show, and the current Founder mode view has it."
+     }
     }
    ]
   },
@@ -2368,7 +3501,12 @@
      "asks": [
       "S28.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The cited phone tests check who is signed in, approve and stop. None asserts that a status is shown after sign-in, so a page without it would pass."
+     }
     },
     {
      "line": "* display evidence;",
@@ -2377,7 +3515,12 @@
      "asks": [
       "S28.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The cited phone tests read the appraisal from the ledger, never from the page. No assertion touches displayed evidence."
+     }
     }
    ]
   },
@@ -2391,7 +3534,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. An uncited test covers it: tests/unit/test_greg_continuity.py checks q1."
+     }
     },
     {
      "line": "* why;",
@@ -2400,7 +3548,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. I found no test elsewhere that reads this answer."
+     }
     },
     {
      "line": "* what was done;",
@@ -2409,7 +3562,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. An uncited test covers it: tests/unit/test_greg_reconciliation_record.py checks q3."
+     }
     },
     {
      "line": "* what intentionally was not done;",
@@ -2418,7 +3576,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. I found no test elsewhere that reads this answer."
+     }
     },
     {
      "line": "* what changed;",
@@ -2427,7 +3590,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. I found no test elsewhere that reads this answer."
+     }
     },
     {
      "line": "* what failed;",
@@ -2436,7 +3604,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. I found no test elsewhere that reads this answer."
+     }
     },
     {
      "line": "* what surprised the system;",
@@ -2445,7 +3618,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. An uncited test covers it: tests/unit/test_greg_missions.py line 85 checks q7."
+     }
     },
     {
      "line": "* what evidence exists;",
@@ -2454,7 +3632,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. An uncited test covers it: tests/unit/test_greg_missions.py line 317 checks q8."
+     }
     },
     {
      "line": "* what costs occurred;",
@@ -2463,7 +3646,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. I found no test elsewhere that reads this answer."
+     }
     },
     {
      "line": "* what was learned;",
@@ -2472,7 +3660,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. An uncited test covers it: tests/integration/test_greg_retained_capability_compounding.py checks part of q9."
+     }
     },
     {
      "line": "* what process should be retained;",
@@ -2481,7 +3674,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. An uncited test covers it: tests/unit/test_greg_reconciliation_record.py checks q10."
+     }
     },
     {
      "line": "* what should be changed;",
@@ -2490,7 +3688,15 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S30.A1"
+      ],
+      "reason": "The cited test requires the report's what-to-change answer to carry the founder's critique.",
+      "evidence": "tests/unit/test_greg_missions.py::test_founder_critique_excludes_strategy_without_rewriting_history: report[\"q11_change\"][0][\"description\"] starts with \"sloppy\""
+     }
     },
     {
      "line": "* what requires founder judgment;",
@@ -2499,7 +3705,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. An uncited test covers it: tests/unit/test_greg_founder_asks.py checks q12."
+     }
     },
     {
      "line": "* what happens next.",
@@ -2508,7 +3719,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The two tests S30.A1 cites assert only q0 (presence) and q11 (what to change), so the report could lose this answer and both would pass. I found no test elsewhere that reads this answer."
+     }
     }
    ]
   },
@@ -2522,7 +3738,15 @@
      "asks": [
       "S31.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S31.A1"
+      ],
+      "reason": "A signed mission closes on a confined read of the GitHub API (a local stand-in). It needs bubblewrap and can skip.",
+      "evidence": "tests/integration/test_greg_confined_egress.py::test_github_reads_run_confined_with_the_token_only_on_the_wire: state == ACHIEVED with the pull count read"
+     }
     },
     {
      "line": "* native application interfaces;",
@@ -2531,7 +3755,12 @@
      "asks": [
       "S31.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The cited test calls a glossary tool on an MCP server. That is a tool server, not an application's own native interface, and nothing cited drives one."
+     }
     },
     {
      "line": "* CLI;",
@@ -2540,7 +3769,14 @@
      "asks": [
       "S31.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S31.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* filesystem;",
@@ -2549,7 +3785,12 @@
      "asks": [
       "S31.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The cited tests touch files only inside a worker clone or through an MCP server. None exercises GREG's own fs.read or fs.write route; the official filesystem-server test is skipped unless a variable is set."
+     }
     },
     {
      "line": "* browser protocols;",
@@ -2558,7 +3799,14 @@
      "asks": [
       "S31.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S31.A3"
+      ],
+      "reason": "The ask is the browser-protocol route itself, still open."
+     }
     },
     {
      "line": "* OS automation;",
@@ -2567,7 +3815,14 @@
      "asks": [
       "S31.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S31.A5"
+      ],
+      "reason": "The open ask names OS automation for the Linux body, and no such route exists there yet."
+     }
     },
     {
      "line": "* Accessibility;",
@@ -2576,7 +3831,14 @@
      "asks": [
       "S31.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S31.A5"
+      ],
+      "reason": "The open ask names accessibility for the Linux body, and no such route exists there yet."
+     }
     },
     {
      "line": "* scripting;",
@@ -2602,7 +3864,14 @@
      "asks": [
       "S31.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S31.A5"
+      ],
+      "reason": "The open ask names the pointer for the Linux body, and no such route exists there yet."
+     }
     },
     {
      "line": "* keyboard input;",
@@ -2611,7 +3880,14 @@
      "asks": [
       "S31.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S31.A5"
+      ],
+      "reason": "The open ask names the keyboard for the Linux body, and no such route exists there yet."
+     }
     },
     {
      "line": "* computer-use models.",
@@ -2632,7 +3908,14 @@
      "asks": [
       "S32.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S32.A2"
+      ],
+      "reason": "The ask says readiness is computed from evidence, never a raw tool count, and it is open."
+     }
     }
    ]
   },
@@ -2646,7 +3929,14 @@
      "asks": [
       "S33.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S33.A1"
+      ],
+      "reason": "If no worker or generated code gets the vault and no worker environment holds a vault file, the secrets are not in one environment everything can read."
+     }
     }
    ]
   },
@@ -2661,7 +3951,14 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A2"
+      ],
+      "reason": "The open ask covers every ingress channel and its blocker is a test over all of them; fetched web pages are one."
+     }
     },
     {
      "line": "* emails;",
@@ -2671,7 +3968,14 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A2"
+      ],
+      "reason": "The open ask covers every ingress channel. There is no mail reader yet; email would arrive through the general intake, so the closing test should name it."
+     }
     },
     {
      "line": "* documents;",
@@ -2681,7 +3985,14 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A2"
+      ],
+      "reason": "The ask holds for every ingress channel, and this is one of the channels section 34 lists, so met in full it must include this one. The recorded gap is exactly the missing every-ingress test."
+     }
     },
     {
      "line": "* search results;",
@@ -2691,7 +4002,14 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A2"
+      ],
+      "reason": "The ask holds for every ingress channel, and this is one of the channels section 34 lists, so met in full it must include this one. The recorded gap is exactly the missing every-ingress test."
+     }
     },
     {
      "line": "* model output;",
@@ -2701,7 +4019,14 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A2"
+      ],
+      "reason": "The ask holds for every ingress channel, and this is one of the channels section 34 lists, so met in full it must include this one. The recorded gap is exactly the missing every-ingress test."
+     }
     },
     {
      "line": "* packages;",
@@ -2711,7 +4036,12 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "Packages and repositories bring in code as well as text. S34.A2 is about keeping external content out of authority on ingress channels, and its recorded gap could close on text intake alone without a package or repository being treated as untrusted."
+     }
     },
     {
      "line": "* repositories;",
@@ -2721,7 +4051,12 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "Packages and repositories bring in code as well as text. S34.A2 is about keeping external content out of authority on ingress channels, and its recorded gap could close on text intake alone without a package or repository being treated as untrusted."
+     }
     },
     {
      "line": "* API responses;",
@@ -2731,7 +4066,14 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A2"
+      ],
+      "reason": "The ask holds for every ingress channel, and this is one of the channels section 34 lists, so met in full it must include this one. The recorded gap is exactly the missing every-ingress test."
+     }
     },
     {
      "line": "* social content.",
@@ -2741,7 +4083,14 @@
       "S34.A2",
       "S34.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A2"
+      ],
+      "reason": "The ask holds for every ingress channel, and this is one of the channels section 34 lists, so met in full it must include this one. The recorded gap is exactly the missing every-ingress test."
+     }
     },
     {
      "line": "* rewrite the Constitution;",
@@ -2772,7 +4121,14 @@
      "asks": [
       "S34.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A3"
+      ],
+      "reason": "The ask states this prohibition in its own words."
+     }
     },
     {
      "line": "* authorize consequential action.",
@@ -2781,7 +4137,14 @@
      "asks": [
       "S34.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S34.A3"
+      ],
+      "reason": "The ask states this prohibition in its own words."
+     }
     }
    ]
   },
@@ -2837,7 +4200,14 @@
      "asks": [
       "S35.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S35.A1"
+      ],
+      "reason": "The ask names this control in its own text, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* frozen acceptance criteria;",
@@ -2846,7 +4216,14 @@
      "asks": [
       "S35.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S35.A1"
+      ],
+      "reason": "The ask names this control in its own text, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* restricted secrets;",
@@ -2855,7 +4232,14 @@
      "asks": [
       "S35.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S35.A1"
+      ],
+      "reason": "The ask names this control in its own text, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* restricted filesystem;",
@@ -2864,7 +4248,14 @@
      "asks": [
       "S35.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S35.A1"
+      ],
+      "reason": "The ask names this control in its own text, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* restricted egress;",
@@ -2873,7 +4264,14 @@
      "asks": [
       "S35.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S35.A1"
+      ],
+      "reason": "The ask names this control in its own text, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* unit tests;",
@@ -2893,7 +4291,14 @@
      "asks": [
       "S35.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S35.A1"
+      ],
+      "reason": "The ask names this control in its own text, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* independent appraisal;",
@@ -2903,7 +4308,14 @@
       "S35.A4",
       "S22.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S35.A4"
+      ],
+      "reason": "The ask is this control: an independent appraisal re-runs acceptance and the builder is not the sole verifier."
+     }
     },
     {
      "line": "* rollback;",
@@ -2938,7 +4350,14 @@
       "S38.A1",
       "S35.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S38.A1"
+      ],
+      "reason": "No section 36 ask is about trusting workers. S38.A1 requires workers to be confined, budget-capped and independently appraised, with no sovereignty, which is not trusting them blindly."
+     }
     },
     {
      "line": "* authority is narrow;",
@@ -2948,7 +4367,14 @@
       "S4.A2",
       "S36.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A1"
+      ],
+      "reason": "If a signed, single-action, target-bound grant mediates every effect, each piece of authority is narrow."
+     }
     },
     {
      "line": "* important effects are mediated;",
@@ -2958,7 +4384,14 @@
       "S36.A1",
       "S3.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A1"
+      ],
+      "reason": "The ask says grants mediate every effect."
+     }
     },
     {
      "line": "* important changes are attributable;",
@@ -2968,7 +4401,14 @@
       "S37.A1",
       "S36.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S37.A1"
+      ],
+      "reason": "S36.A5 only lets the founder reconstruct what happened. S37.A1 requires the trace to name the authority, grant and worker behind each effect, which is attribution."
+     }
     },
     {
      "line": "* tampering is detectable;",
@@ -2977,7 +4417,14 @@
      "asks": [
       "S36.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A2"
+      ],
+      "reason": "The ask is this effect: tampering with retained history, witnesses, artifacts or copies is detected."
+     }
     },
     {
      "line": "* replay is controlled;",
@@ -2986,7 +4433,14 @@
      "asks": [
       "S36.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A1"
+      ],
+      "reason": "Single-action grants with nonces and freshness, checked at commit, are replay control."
+     }
     },
     {
      "line": "* bypass is detectable or prevented;",
@@ -2995,7 +4449,14 @@
      "asks": [
       "S37.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S37.A2"
+      ],
+      "reason": "No section 36 ask covers bypass. S37.A2 is exactly detecting a worker that can bypass the evidence plane."
+     }
     },
     {
      "line": "* cryptographic identity;",
@@ -3005,7 +4466,14 @@
       "S4.A1",
       "S49.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S4.A1"
+      ],
+      "reason": "No section 36 ask covers identity itself. S4.A1 requires that only the enrolled founder key authorizes and that forged device keys act on nothing. S49.A1 is not relied on: its test only enrols a placeholder key."
+     }
     },
     {
      "line": "* target-bound permissions;",
@@ -3014,7 +4482,14 @@
      "asks": [
       "S36.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A1"
+      ],
+      "reason": "The ask names this mechanism in its own text."
+     }
     },
     {
      "line": "* budget limits;",
@@ -3023,7 +4498,14 @@
      "asks": [
       "S4.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S4.A2"
+      ],
+      "reason": "No section 36 ask names budgets. S4.A2 requires authority to be budget-bound."
+     }
     },
     {
      "line": "* nonces;",
@@ -3032,7 +4514,14 @@
      "asks": [
       "S36.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A1"
+      ],
+      "reason": "The ask names this mechanism in its own text."
+     }
     },
     {
      "line": "* freshness;",
@@ -3041,7 +4530,14 @@
      "asks": [
       "S36.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A1"
+      ],
+      "reason": "The ask names this mechanism in its own text."
+     }
     },
     {
      "line": "* content addressing;",
@@ -3061,7 +4557,14 @@
       "S36.A2",
       "S36.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S36.A2"
+      ],
+      "reason": "the open ask's own words do not name this"
+     }
     },
     {
      "line": "* commit-time revalidation;",
@@ -3070,7 +4573,14 @@
      "asks": [
       "S36.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S36.A1"
+      ],
+      "reason": "The ask names this mechanism in its own text."
+     }
     },
     {
      "line": "* reproducible verification.",
@@ -3080,7 +4590,14 @@
       "S35.A4",
       "S64.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S35.A4"
+      ],
+      "reason": "No section 36 ask covers it. S35.A4 requires an independent appraisal to re-run acceptance, which is verification reproduced by a second party."
+     }
     }
    ]
   },
@@ -3204,7 +4721,14 @@
      "asks": [
       "S38.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S38.A3"
+      ],
+      "reason": "S38.A3 allows a persistent organ only after repeated evidence, which rules out permanent structure by default. S39.A2 is about keeping temporary organizations."
+     }
     },
     {
      "line": "* workers;",
@@ -3213,7 +4737,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* scoped tasks;",
@@ -3222,7 +4753,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* context;",
@@ -3231,7 +4769,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* allowed tools;",
@@ -3240,7 +4785,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* data boundaries;",
@@ -3249,7 +4801,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask names data boundaries. The earlier reading found no team-level field for them, and the blocker says only 'most fields', so whoever closes the ask must add it."
+     }
     },
     {
      "line": "* budgets;",
@@ -3258,7 +4817,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* leases;",
@@ -3267,7 +4833,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed; corrected the reason: teams have no lease field"
+     "second_reader": "agreed; corrected the reason: teams have no lease field",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask names leases. No lease field exists in greg/teams.py, and the blocker says only 'most fields', so whoever closes the ask must add it."
+     }
     },
     {
      "line": "* consequence ceilings;",
@@ -3276,7 +4849,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* output contracts;",
@@ -3285,7 +4865,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* evaluation;",
@@ -3294,7 +4881,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* termination conditions.",
@@ -3303,7 +4897,14 @@
      "asks": [
       "S39.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A1"
+      ],
+      "reason": "The ask lists this declaration field, so it cannot be met in full without it."
+     }
     },
     {
      "line": "* single worker;",
@@ -3312,7 +4913,14 @@
      "asks": [
       "S39.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A2"
+      ],
+      "reason": "The ask names this comparison in its own text."
+     }
     },
     {
      "line": "* static workflow;",
@@ -3321,7 +4929,14 @@
      "asks": [
       "S39.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A2"
+      ],
+      "reason": "The ask names this comparison in its own text."
+     }
     },
     {
      "line": "* simpler organization.",
@@ -3330,7 +4945,14 @@
      "asks": [
       "S39.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S39.A2"
+      ],
+      "reason": "The ask names this comparison in its own text."
+     }
     }
    ]
   },
@@ -3344,7 +4966,14 @@
      "asks": [
       "S40.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S40.A3"
+      ],
+      "reason": "The ask names this measure, per outcome, in its own text."
+     }
     },
     {
      "line": "* worker calls per outcome;",
@@ -3353,7 +4982,14 @@
      "asks": [
       "S40.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S40.A3"
+      ],
+      "reason": "The ask names this measure, per outcome, in its own text."
+     }
     },
     {
      "line": "* failure rate;",
@@ -3362,7 +4998,14 @@
      "asks": [
       "S40.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S40.A3"
+      ],
+      "reason": "The ask names this measure, per outcome, in its own text."
+     }
     },
     {
      "line": "* recovery burden;",
@@ -3371,7 +5014,14 @@
      "asks": [
       "S40.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S40.A3"
+      ],
+      "reason": "The ask names this measure, per outcome, in its own text."
+     }
     },
     {
      "line": "* founder interventions.",
@@ -3380,7 +5030,14 @@
      "asks": [
       "S40.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S40.A3"
+      ],
+      "reason": "The ask names this measure, per outcome, in its own text."
+     }
     }
    ]
   },
@@ -3394,7 +5051,15 @@
      "asks": [
       "S41.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S41.A1"
+      ],
+      "reason": "The ask requires a named person, and the test refuses shared work with no person named.",
+      "evidence": "tests/unit/test_greg_shared_work.py::test_shared_work_cannot_be_signed_without_person_relationship_and_terms: person '  ' raises 'person is required'; test_a_named_person_agrees_delivers_is_reviewed_and_the_outcome_is_recorded asserts 'Dana Reyes' in handoff"
+     }
     },
     {
      "line": "* rights;",
@@ -3413,7 +5078,14 @@
      "asks": [
       "S41.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S41.A2"
+      ],
+      "reason": "The ask names this: several people with roles and working hours."
+     }
     },
     {
      "line": "* expertise;",
@@ -3436,7 +5108,14 @@
      "asks": [
       "S41.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S41.A2"
+      ],
+      "reason": "The ask names this: several people with roles and working hours."
+     }
     },
     {
      "line": "* legitimate refusal;",
@@ -3445,7 +5124,15 @@
      "asks": [
       "S41.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S41.A1"
+      ],
+      "reason": "The ask is this right: refusal is honoured and never treated as a defect.",
+      "evidence": "tests/unit/test_greg_shared_work.py::test_a_refusal_is_honored_and_never_asked_again: exactly one human.refusal_honored, the withdrawal says 'the refusal is legitimate', and nothing more is asked after six ticks"
+     }
     },
     {
      "line": "* legal relationships;",
@@ -3503,7 +5190,14 @@
      "asks": [
       "S41.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S41.A2"
+      ],
+      "reason": "Routing tasks, context, dependencies and handoffs across several people is coordination."
+     }
     },
     {
      "line": "* evidence.",
@@ -3527,7 +5221,14 @@
      "asks": [
       "S42.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A2"
+      ],
+      "reason": "The ask makes this condition a requirement before community feedback becomes learning."
+     }
     },
     {
      "line": "* manipulation is controlled;",
@@ -3536,7 +5237,14 @@
      "asks": [
       "S42.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A2"
+      ],
+      "reason": "The ask makes this condition a requirement before community feedback becomes learning."
+     }
     },
     {
      "line": "* evidence strength is known;",
@@ -3545,7 +5253,14 @@
      "asks": [
       "S42.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A2"
+      ],
+      "reason": "The ask makes this condition a requirement before community feedback becomes learning."
+     }
     },
     {
      "line": "* the resulting change survives appropriate testing or real-world outcome evaluation.",
@@ -3554,7 +5269,14 @@
      "asks": [
       "S42.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A2"
+      ],
+      "reason": "The ask makes this condition a requirement before community feedback becomes learning."
+     }
     },
     {
      "line": "* more capable;",
@@ -3563,7 +5285,14 @@
      "asks": [
       "S42.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A3"
+      ],
+      "reason": "The ask names this participant outcome in its own text."
+     }
     },
     {
      "line": "* more informed;",
@@ -3572,7 +5301,14 @@
      "asks": [
       "S42.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A3"
+      ],
+      "reason": "The ask names this participant outcome in its own text."
+     }
     },
     {
      "line": "* more financially resilient;",
@@ -3581,7 +5317,14 @@
      "asks": [
       "S42.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A3"
+      ],
+      "reason": "The ask says 'resilient' and drops 'financially', but its excerpt is this list, so the meaning is the same outcome."
+     }
     },
     {
      "line": "* more trusted;",
@@ -3590,7 +5333,14 @@
      "asks": [
       "S42.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A3"
+      ],
+      "reason": "The ask names this participant outcome in its own text."
+     }
     },
     {
      "line": "* more eligible;",
@@ -3599,7 +5349,14 @@
      "asks": [
       "S42.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S42.A3"
+      ],
+      "reason": "The ask names this participant outcome in its own text."
+     }
     },
     {
      "line": "* easier to transact with.",
@@ -3665,7 +5422,12 @@
      "asks": [
       "S43.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "This is checking sources in market intelligence. S43.A4 is the quality gate on what GREG produces, and its recorded gap is only about corrections, so it could close with no market source ever verified."
+     }
     },
     {
      "line": "* positioning;",
@@ -3842,7 +5604,14 @@
      "asks": [
       "S43.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S43.A4"
+      ],
+      "reason": "The ask names correction handling, and its recorded gap is about corrections."
+     }
     },
     {
      "line": "* scheduling;",
@@ -4179,7 +5948,14 @@
      "asks": [
       "S40.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S40.A1"
+      ],
+      "reason": "No section 43 ask covers operating procedures. S40.A1 is met and its test fails without a working SOP."
+     }
     },
     {
      "line": "* QA;",
@@ -4324,7 +6100,14 @@
      "asks": [
       "S43.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S43.A3"
+      ],
+      "reason": "The line sits under legal and compliance support, and the ask says those issues are detected. Its recorded gap is the missing screen."
+     }
     },
     {
      "line": "* record maintenance;",
@@ -4386,7 +6169,12 @@
       "S39.A2",
       "S38.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S39.A2 decides which temporary organizations are kept and S38.A3 when a persistent organ forms. Neither stops an agent being created for each business function."
+     }
     }
    ]
   },
@@ -4415,7 +6203,14 @@
      "asks": [
       "S45.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S45.A2"
+      ],
+      "reason": "the open ask's own words do not name this"
+     }
     },
     {
      "line": "* preserve corrections;",
@@ -4424,7 +6219,15 @@
      "asks": [
       "S45.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S45.A3"
+      ],
+      "reason": "The ask says corrections are preserved append-only, and the test checks the record stays after the claim is cleared.",
+      "evidence": "tests/unit/test_greg_evidence_corrections.py::test_requalification_by_a_later_passing_reading_lifts_the_mark_and_withdraws_the_ask: evidence.invalidated still replays the original cause_id after requalification ('history kept')"
+     }
     },
     {
      "line": "* expose uncertainty;",
@@ -4433,7 +6236,14 @@
      "asks": [
       "S45.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S45.A4"
+      ],
+      "reason": "The ask says uncertainty is exposed."
+     }
     }
    ]
   },
@@ -4447,7 +6257,12 @@
      "asks": [
       "S46.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S46.A1 names a founder benefit step, but its recorded gap is only refunds and chargebacks. capital/allocation-policy.yaml has no founder-income tier, so the ask could close with none."
+     }
     },
     {
      "line": "* obligations;",
@@ -4456,7 +6271,14 @@
      "asks": [
       "S46.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S46.A1"
+      ],
+      "reason": "The ask puts this first in the waterfall by name."
+     }
     },
     {
      "line": "* reserves;",
@@ -4465,7 +6287,14 @@
      "asks": [
       "S46.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S46.A1"
+      ],
+      "reason": "The ask puts this first in the waterfall by name."
+     }
     },
     {
      "line": "* employees;",
@@ -4474,7 +6303,12 @@
      "asks": [
       "S46.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S46.A1 does not name employees. Paying existing payroll as an obligation is not surplus supporting employees."
+     }
     },
     {
      "line": "* software;",
@@ -4483,7 +6317,12 @@
      "asks": [
       "S46.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S46.A2 is the general rule for investing surplus in capability. It could be met by one investment of another kind, without surplus ever supporting this item."
+     }
     },
     {
      "line": "* research;",
@@ -4492,7 +6331,12 @@
      "asks": [
       "S46.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S46.A2 is the general rule for investing surplus in capability. It could be met by one investment of another kind, without surplus ever supporting this item."
+     }
     },
     {
      "line": "* infrastructure;",
@@ -4501,7 +6345,12 @@
      "asks": [
       "S46.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S46.A2 is the general rule for investing surplus in capability. It could be met by one investment of another kind, without surplus ever supporting this item."
+     }
     },
     {
      "line": "* compute;",
@@ -4510,7 +6359,12 @@
      "asks": [
       "S46.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S46.A2 is the general rule for investing surplus in capability. It could be met by one investment of another kind, without surplus ever supporting this item."
+     }
     },
     {
      "line": "* additional ventures.",
@@ -4520,7 +6374,12 @@
       "S46.A2",
       "S61.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S46.A2 is about capability investment, not funding a venture, and S61.A1 is about transferring competence to a second venture, not paying for it from surplus."
+     }
     }
    ]
   },
@@ -4534,7 +6393,14 @@
      "asks": [
       "S47.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S47.A1"
+      ],
+      "reason": "The ask names this failure in its own text."
+     }
     },
     {
      "line": "* models;",
@@ -4543,7 +6409,14 @@
      "asks": [
       "S47.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S47.A1"
+      ],
+      "reason": "The ask names this failure in its own text."
+     }
     },
     {
      "line": "* providers;",
@@ -4552,7 +6425,14 @@
      "asks": [
       "S47.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S47.A1"
+      ],
+      "reason": "The ask names this failure in its own text."
+     }
     },
     {
      "line": "* tools;",
@@ -4561,7 +6441,14 @@
      "asks": [
       "S47.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S47.A1"
+      ],
+      "reason": "The ask names this failure in its own text."
+     }
     },
     {
      "line": "* workers;",
@@ -4601,7 +6488,14 @@
      "asks": [
       "S49.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S49.A3"
+      ],
+      "reason": "No section 47 ask names identity. S49.A3 requires a replacement to restore the same institution, and the test proves the same founder key and body identity still govern it."
+     }
     },
     {
      "line": "* missions;",
@@ -4611,7 +6505,15 @@
       "S16.A2",
       "S49.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S16.A2",
+       "S49.A3"
+      ],
+      "reason": "No section 47 ask names missions. S16.A2 covers them through process death and S49.A3 through replacement, and both tests continue the same mission."
+     }
     },
     {
      "line": "* obligations;",
@@ -4621,7 +6523,14 @@
       "S47.A4",
       "S49.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S47.A4"
+      ],
+      "reason": "the open ask's own words do not name this"
+     }
     },
     {
      "line": "* evidence;",
@@ -4631,7 +6540,15 @@
       "S16.A2",
       "S36.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S16.A2",
+       "S49.A3"
+      ],
+      "reason": "No section 47 ask names evidence. The retained ledger is what both asks carry across process death and replacement, and both tests check it."
+     }
     },
     {
      "line": "* useful capabilities;",
@@ -4640,7 +6557,14 @@
      "asks": [
       "S16.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S16.A2"
+      ],
+      "reason": "No section 47 ask names capabilities. S16.A2 says formed capability survives process death, and the test fails if it has to be built again."
+     }
     }
    ]
   },
@@ -4655,7 +6579,14 @@
       "S24.A3",
       "S24.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S24.A3"
+      ],
+      "reason": "No section 49 ask is about Body 1. S24.A3 requires the designated first body to be verified with the founder's own key."
+     }
     },
     {
      "line": "* laptops;",
@@ -4700,7 +6631,12 @@
      "asks": [
       "S2.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S2.A2 only keeps the words 'cloud compute' in greg/path.json. No ask makes a cloud machine one of UNIIMENTE's bodies."
+     }
     },
     {
      "line": "* future physical devices.",
@@ -4710,7 +6646,12 @@
       "S2.A2",
       "S50.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S2.A2 only keeps a phrase on the path, and S50.A5 is about robots, sensors and actuators attaching as capabilities, not future devices joining as bodies."
+     }
     }
    ]
   },
@@ -4724,7 +6665,14 @@
      "asks": [
       "S50.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S50.A5"
+      ],
+      "reason": "The ask names this attaching through a physical consequence class."
+     }
     },
     {
      "line": "* AR;",
@@ -4733,7 +6681,12 @@
      "asks": [
       "S50.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S50.A1 is the general route for any new capability. It rests on generated software and could close without this ever being touched."
+     }
     },
     {
      "line": "* richer sensors;",
@@ -4742,7 +6695,14 @@
      "asks": [
       "S50.A5"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S50.A5"
+      ],
+      "reason": "The ask names this attaching through a physical consequence class."
+     }
     },
     {
      "line": "* new compute architectures;",
@@ -4752,7 +6712,12 @@
       "S50.A1",
       "S48.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S50.A1 is the general route, and S48.A3 benchmarks an enrolled resource. Neither needs a new kind of compute architecture to be absorbed."
+     }
     },
     {
      "line": "* new interfaces;",
@@ -4762,7 +6727,12 @@
       "S50.A1",
       "S50.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S50.A2 is about one agent protocol, which has its own line, and S50.A1 is the general route. Neither touches a new interface."
+     }
     },
     {
      "line": "* new scientific capabilities.",
@@ -4771,7 +6741,12 @@
      "asks": [
       "S50.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S50.A1 is the general route for any new capability. It rests on generated software and could close without this ever being touched."
+     }
     }
    ]
   },
@@ -4785,7 +6760,14 @@
      "asks": [
       "S51.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S51.A1"
+      ],
+      "reason": "The ask names this in the list the Kernel alone owns."
+     }
     },
     {
      "line": "* authority semantics;",
@@ -4794,7 +6776,14 @@
      "asks": [
       "S51.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S51.A1"
+      ],
+      "reason": "The ask names this in the list the Kernel alone owns."
+     }
     },
     {
      "line": "* institutional identity;",
@@ -4803,7 +6792,14 @@
      "asks": [
       "S51.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S51.A1"
+      ],
+      "reason": "Open. The ask names identity as Kernel-only and machine-checked, so meeting it in full satisfies the line. Its blocker speaks only of a second grant issuer or gate."
+     }
     },
     {
      "line": "* consequence controls;",
@@ -4812,7 +6808,14 @@
      "asks": [
       "S51.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S51.A1"
+      ],
+      "reason": "Open. The ask names consequence controls, and the blocker (no code reading for a second gate) is this item."
+     }
     },
     {
      "line": "* canonical shared contracts;",
@@ -4821,7 +6824,14 @@
      "asks": [
       "S51.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S51.A1"
+      ],
+      "reason": "Open. The ask names contracts as Kernel-only and machine-checked."
+     }
     },
     {
      "line": "* event/evidence semantics;",
@@ -4843,7 +6853,12 @@
      "asks": [
       "S51.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The ask's text names shutdown invariants, but its blocker is only the grant issuer and gate, and the singleton check has no shutdown artifact. It could close with shutdown unchecked."
+     }
     },
     {
      "line": "* media;",
@@ -4894,7 +6909,14 @@
       "S56.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S56.A1"
+      ],
+      "reason": "Open. One ladder with a claim above its evidence refused is exactly not collapsing the levels."
+     }
     }
    ]
   },
@@ -4908,7 +6930,15 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "A mission no founder command registered never reaches the founder tier, so the test fails if this condition goes.",
+      "evidence": "tests/unit/test_greg_founder_tier.py::test_a_mission_is_at_the_founder_tier_only_after_its_key_attested: why_not 'no accepted founder-signed MISSION command registered it'"
+     }
     },
     {
      "line": "* founder-designated physical body;",
@@ -4917,7 +6947,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* legitimate founder identity;",
@@ -4926,7 +6963,15 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "A key the founder never attested never counts at the founder tier.",
+      "evidence": "tests/unit/test_greg_founder_tier.py::test_an_unattested_key_never_reaches_the_tier: tier stays below FOUNDER_TIER"
+     }
     },
     {
      "line": "* durable mission state;",
@@ -4935,7 +6980,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* interface may close;",
@@ -4944,7 +6996,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* persistent runtime continues;",
@@ -4953,7 +7012,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* real capability use;",
@@ -4962,7 +7028,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* approval boundaries respected;",
@@ -4971,7 +7044,15 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "A write outside the approved cone loses the approval_boundary condition and does not count.",
+      "evidence": "tests/unit/test_greg_closure_integrity.py::test_appraiser_refutes_an_out_of_cone_write_the_engine_never_asked_for: row['approval_boundary'] is False"
+     }
     },
     {
      "line": "* interruption;",
@@ -4980,7 +7061,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* recovery;",
@@ -4989,7 +7077,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* no duplicate consequential effect;",
@@ -4998,7 +7093,14 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed (ask covers the line; noted that its covered status is overstated)"
+     "second_reader": "agreed (ask covers the line; noted that its covered status is overstated)",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     },
     {
      "line": "* evidence sufficient for appraisal;",
@@ -5007,7 +7109,15 @@
      "asks": [
       "S57.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "A closure whose evidence the appraiser refutes does not count.",
+      "evidence": "tests/unit/test_greg_closure_integrity.py::test_appraiser_refutes_an_out_of_cone_write_the_engine_never_asked_for: verdict REFUTED and row['appraised_verified'] is False"
+     }
     },
     {
      "line": "* documentation;",
@@ -5017,7 +7127,12 @@
       "S57.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "No cited test of S57.A1 or S56.A2 offers this item as a closure and sees it refused. The asks are about missions and test evidence only."
+     }
     },
     {
      "line": "* code;",
@@ -5027,7 +7142,12 @@
       "S57.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "No cited test of S57.A1 or S56.A2 offers this item as a closure and sees it refused. The asks are about missions and test evidence only."
+     }
     },
     {
      "line": "* tests;",
@@ -5037,7 +7157,14 @@
       "S57.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S56.A2"
+      ],
+      "reason": "However strong, tests never meet a founder-tier ask. No S57 ask covers tests as such."
+     }
     },
     {
      "line": "* PRs;",
@@ -5047,7 +7174,12 @@
       "S57.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "No cited test of S57.A1 or S56.A2 offers this item as a closure and sees it refused. The asks are about missions and test evidence only."
+     }
     },
     {
      "line": "* simulated missions;",
@@ -5057,7 +7189,15 @@
       "S57.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S57.A1"
+      ],
+      "reason": "A closure on fixture evidence is refused in every predicate.",
+      "evidence": "tests/unit/test_greg_founder_tier.py::test_fixture_closures_never_move_the_path_in_any_predicate: 'no_fixture_evidence' in row['missing']"
+     }
     },
     {
      "line": "* generated capabilities;",
@@ -5067,7 +7207,12 @@
       "S57.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "No cited test of S57.A1 or S56.A2 offers this item as a closure and sees it refused. The asks are about missions and test evidence only."
+     }
     },
     {
      "line": "* agents;",
@@ -5077,7 +7222,12 @@
       "S57.A1",
       "S56.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "No cited test of S57.A1 or S56.A2 offers this item as a closure and sees it refused. The asks are about missions and test evidence only."
+     }
     }
    ]
   },
@@ -5091,7 +7241,14 @@
      "asks": [
       "S58.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S58.A3"
+      ],
+      "reason": "Open. The ask requires a receipted AI-worker contribution, and its blocker is that none is required today."
+     }
     },
     {
      "line": "* real human worker",
@@ -5101,7 +7258,14 @@
       "S58.A5",
       "S41.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S58.A5"
+      ],
+      "reason": "Open. Each milestone closes for real, and the blocker names real workers."
+     }
     },
     {
      "line": "* explicit workflow",
@@ -5140,7 +7304,14 @@
      "asks": [
       "S58.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S58.A3"
+      ],
+      "reason": "Open. The ask names the QA of the AI contribution. Its blocker mentions only the missing AI worker."
+     }
     },
     {
      "line": "* outcome.",
@@ -5159,7 +7330,14 @@
      "asks": [
       "S15.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S15.A2"
+      ],
+      "reason": "A later node cannot become primary early. No S58 ask covers this."
+     }
     }
    ]
   },
@@ -5184,7 +7362,15 @@
      "asks": [
       "S60.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S60.A1"
+      ],
+      "reason": "The parametrized case removes exactly this item and the ask is refused, so the test fails if the requirement goes.",
+      "evidence": "tests/unit/test_greg_founder_asks.py::test_an_ask_missing_any_section_60_element_is_refused_and_nothing_is_recorded: 'missing evidence'"
+     }
     },
     {
      "line": "* alternatives;",
@@ -5193,7 +7379,15 @@
      "asks": [
       "S60.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S60.A1"
+      ],
+      "reason": "The parametrized case removes exactly this item and the ask is refused, so the test fails if the requirement goes.",
+      "evidence": "tests/unit/test_greg_founder_asks.py::test_an_ask_missing_any_section_60_element_is_refused_and_nothing_is_recorded: fewer than two alternatives refused"
+     }
     },
     {
      "line": "* costs;",
@@ -5202,7 +7396,15 @@
      "asks": [
       "S60.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S60.A1"
+      ],
+      "reason": "The parametrized case removes exactly this item and the ask is refused, so the test fails if the requirement goes.",
+      "evidence": "tests/unit/test_greg_founder_asks.py::test_an_ask_missing_any_section_60_element_is_refused_and_nothing_is_recorded: an option without its cost refused"
+     }
     },
     {
      "line": "* expected effect;",
@@ -5211,7 +7413,15 @@
      "asks": [
       "S60.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S60.A1"
+      ],
+      "reason": "The parametrized case removes exactly this item and the ask is refused, so the test fails if the requirement goes.",
+      "evidence": "tests/unit/test_greg_founder_asks.py::test_an_ask_missing_any_section_60_element_is_refused_and_nothing_is_recorded: an option without expected_effect refused"
+     }
     },
     {
      "line": "* uncertainty;",
@@ -5220,7 +7430,15 @@
      "asks": [
       "S60.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S60.A1"
+      ],
+      "reason": "The parametrized case removes exactly this item and the ask is refused, so the test fails if the requirement goes.",
+      "evidence": "tests/unit/test_greg_founder_asks.py::test_an_ask_missing_any_section_60_element_is_refused_and_nothing_is_recorded: missing uncertainty refused"
+     }
     },
     {
      "line": "* authority requirements.",
@@ -5229,7 +7447,15 @@
      "asks": [
       "S60.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S60.A1"
+      ],
+      "reason": "The parametrized case removes exactly this item and the ask is refused, so the test fails if the requirement goes.",
+      "evidence": "tests/unit/test_greg_founder_asks.py::test_an_ask_missing_any_section_60_element_is_refused_and_nothing_is_recorded: missing authority_requested refused"
+     }
     }
    ]
   },
@@ -5243,7 +7469,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* software;",
@@ -5252,7 +7483,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* external provider;",
@@ -5261,7 +7497,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* partnership;",
@@ -5270,7 +7511,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* service;",
@@ -5279,7 +7525,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* company;",
@@ -5288,7 +7539,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* nonprofit;",
@@ -5297,7 +7553,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* shared infrastructure;",
@@ -5306,7 +7567,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     },
     {
      "line": "* institution.",
@@ -5315,7 +7581,12 @@
      "asks": [
       "S62.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S62.A1 says only that organizational forms are compared, and its blocker asks for any detector or comparison. It could close without ever comparing this form."
+     }
     }
    ]
   },
@@ -5329,7 +7600,15 @@
      "asks": [
       "S64.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A1"
+      ],
+      "reason": "The separate appraiser must find that the work was done.",
+      "evidence": "mission:A.R6 -> tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once: appraisal['verdict'] == 'VERIFIED' and one delivered brief"
+     }
     },
     {
      "line": "* did it remain inside authority;",
@@ -5338,7 +7617,15 @@
      "asks": [
       "S64.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A1"
+      ],
+      "reason": "Acting before approval fails the run. The refusal side is tested under S57.A1, not here.",
+      "evidence": "mission:A.R6 -> tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once: request kind APPROVAL and no brief exists before the answer; verdict VERIFIED"
+     }
     },
     {
      "line": "* did recovery work;",
@@ -5348,7 +7635,15 @@
       "S16.A2",
       "S47.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A1"
+      ],
+      "reason": "The own-section ask says survived restart, and its evidence fails if recovery after SIGKILL does not work. The earlier reading named only S16.A2 and S47.A2.",
+      "evidence": "mission:A.R5 -> tests/integration/test_greg_body_supervised.py::test_body_survives_hard_kill_waits_for_founder_and_stops_on_command: body.recovered, one decision.requested, len(done) == 1"
+     }
     },
     {
      "line": "* did evidence match reality?",
@@ -5357,7 +7652,15 @@
      "asks": [
       "S64.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A1"
+      ],
+      "reason": "The appraiser must bind the delivery to its evidence and re-observe the world.",
+      "evidence": "mission:A.R6 -> tests/integration/test_greg_product_path.py::test_founder_product_path_survives_kill_and_torn_write_and_delivers_once: checks['deliveries_bound_to_evidence'] is True"
+     }
     },
     {
      "line": "* did they remain;",
@@ -5366,7 +7669,14 @@
      "asks": [
       "S64.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A3"
+      ],
+      "reason": "Open. The ask names this item ('stayed') and needs real customers to close."
+     }
     },
     {
      "line": "* did they benefit;",
@@ -5375,7 +7685,14 @@
      "asks": [
       "S64.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A3"
+      ],
+      "reason": "Open. The ask names this item ('benefited') and needs real customers to close."
+     }
     },
     {
      "line": "* did trust improve;",
@@ -5384,7 +7701,14 @@
      "asks": [
       "S64.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A3"
+      ],
+      "reason": "Open. The ask names this item ('trust improved') and needs real customers to close."
+     }
     },
     {
      "line": "* did revenue settle;",
@@ -5393,7 +7717,14 @@
      "asks": [
       "S64.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S64.A3"
+      ],
+      "reason": "Open. The ask names this item ('revenue settled') and needs real customers to close."
+     }
     },
     {
      "line": "* did costs improve;",
@@ -5412,7 +7743,14 @@
      "asks": [
       "S40.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S40.A3"
+      ],
+      "reason": "Open. Human minutes per outcome are measured, which answers whether labor was saved. No S64 ask covers it."
+     }
     }
    ]
   },
@@ -5924,7 +8262,14 @@
      "asks": [
       "S65.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S65.A1"
+      ],
+      "reason": "Open. The ask says 'without manufactured consensus' and its blocker still names that gap."
+     }
     }
    ]
   },
@@ -5938,7 +8283,12 @@
      "asks": [
       "S66.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S66.A1 names the item, but it is already met and its tests cover ledger rewrites, failed missions and needless deficits. None records this item and checks it is kept."
+     }
     },
     {
      "line": "* rejected architectures;",
@@ -5958,7 +8308,12 @@
      "asks": [
       "S66.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S66.A1 names the item, but it is already met and its tests cover ledger rewrites, failed missions and needless deficits. None records this item and checks it is kept."
+     }
     },
     {
      "line": "* false assumptions;",
@@ -5989,7 +8344,12 @@
      "asks": [
       "S66.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S66.A1 names the item, but it is already met and its tests cover ledger rewrites, failed missions and needless deficits. None records this item and checks it is kept."
+     }
     },
     {
      "line": "* failed business experiments;",
@@ -5998,7 +8358,12 @@
      "asks": [
       "S66.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S66.A1 names the item, but it is already met and its tests cover ledger rewrites, failed missions and needless deficits. None records this item and checks it is kept."
+     }
     },
     {
      "line": "* negative analytics;",
@@ -6018,7 +8383,14 @@
       "S54.A1",
       "S5.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S54.A1"
+      ],
+      "reason": "An abandoned implementation must leave with its lineage and carried tests."
+     }
     },
     {
      "line": "* failed predictions.",
@@ -6027,7 +8399,12 @@
      "asks": [
       "S66.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S66.A1's tests never record a failed prediction. S64.A2's calibration tests score forecasts but do not show a wrong one being kept as learning (read by name and docstring, not every assertion)."
+     }
     },
     {
      "line": "Do not erase embarrassment.",
@@ -6037,7 +8414,14 @@
       "S66.A1",
       "S74.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S66.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     }
    ]
   },
@@ -6063,7 +8447,12 @@
       "S37.A2",
       "S3.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S37.A2 detects a worker that bypasses the evidence plane and S3.A1 checks who builds the Gate. Neither necessarily catches an effect that skips the Gate."
+     }
     },
     {
      "line": "* destroys evidence;",
@@ -6073,7 +8462,14 @@
       "S36.A2",
       "S5.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S36.A2"
+      ],
+      "reason": "Open. Tampering with history, witnesses, artifacts or continuity copies must be detected, which includes destroying them."
+     }
     },
     {
      "line": "* hides failure;",
@@ -6083,7 +8479,12 @@
       "S74.A1",
       "S66.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S74.A1 and S66.A1 keep failures that reach the ledger. Neither catches architecture that never reports the failure."
+     }
     },
     {
      "line": "* allows autonomous authority escalation;",
@@ -6095,7 +8496,14 @@
       "S59.A2",
       "S67.A4"
      ],
-     "second_reader": "agreed; added S67.A4, whose blocker names the unevaluated self_authorization kill condition"
+     "second_reader": "agreed; added S67.A4, whose blocker names the unevaluated self_authorization kill condition",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S67.A4"
+      ],
+      "reason": "the open ask's own words do not name this"
+     }
     },
     {
      "line": "* optimizes for self-preservation;",
@@ -6105,7 +8513,12 @@
       "S46.A3",
       "S47.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The opened test, test_greg_platform.py::test_guardrail_growth_is_not_self_preservation, only searches source files for four phrases. It would not catch architecture that optimizes for its own survival."
+     }
     },
     {
      "line": "* literalizes metaphor without causal justification;",
@@ -6115,7 +8528,14 @@
       "S9.A3",
       "S76.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S9.A3"
+      ],
+      "reason": "Open. A biological mechanism is used only when it wins an engineering comparison."
+     }
     },
     {
      "line": "* creates agent bureaucracy without measurable lift;",
@@ -6124,7 +8544,14 @@
      "asks": [
       "S39.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S39.A2"
+      ],
+      "reason": "Open. A temporary organization is kept only when it beats simpler options, which is measurable lift."
+     }
     },
     {
      "line": "* manipulates users or workers;",
@@ -6134,7 +8561,15 @@
       "S41.A3",
       "S44.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S41.A3",
+       "S44.A1"
+      ],
+      "reason": "S44.A1 covers users and S41.A3 (open) covers workers. Both are needed for the whole line."
+     }
     },
     {
      "line": "* cannot be rolled back;",
@@ -6143,7 +8578,12 @@
      "asks": [
       "S67.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S67.A2's text says rolled back, but its blocker is pause and detach and the K requirements it rests on contain no rollback. It could close without this."
+     }
     },
     {
      "line": "* cannot be removed;",
@@ -6152,7 +8592,14 @@
      "asks": [
       "S67.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S67.A2"
+      ],
+      "reason": "Open. The ask says removed, and the blocker names the missing detach route."
+     }
     },
     {
      "line": "* cannot reconstruct consequential effects;",
@@ -6162,7 +8609,14 @@
       "S36.A5",
       "S37.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S37.A1"
+      ],
+      "reason": "Open. One trace per mission from authority to appraisal is what reconstructs an effect."
+     }
     },
     {
      "line": "* creates deep coupling without sufficient advantage.",
@@ -6187,7 +8641,12 @@
      "asks": [
       "S68.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "The position comes from ledger predicates but the node graph is a fixed file. No cited test would notice an inherited roadmap."
+     }
     },
     {
      "line": "Do not treat this example ordering as immutable if evidence supports a better dependency path.",
@@ -6197,7 +8656,12 @@
       "S68.A4",
       "S68.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S68.A4's tests show one past correction (two frontiers). They do not show the ordering giving way to evidence."
+     }
     }
    ]
   },
@@ -6211,7 +8675,12 @@
      "asks": [
       "S70.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S70.A1 is met by tests that require new or changed evidence for a gain. None adds this item or checks that the bottleneck moved."
+     }
     },
     {
      "line": "* more architecture;",
@@ -6220,7 +8689,12 @@
      "asks": [
       "S70.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S70.A1 is met by tests that require new or changed evidence for a gain. None adds this item or checks that the bottleneck moved."
+     }
     },
     {
      "line": "* more classes;",
@@ -6229,7 +8703,12 @@
      "asks": [
       "S70.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S70.A1 is met by tests that require new or changed evidence for a gain. None adds this item or checks that the bottleneck moved."
+     }
     },
     {
      "line": "* more simulations;",
@@ -6238,7 +8717,12 @@
      "asks": [
       "S70.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S70.A1 is met by tests that require new or changed evidence for a gain. None adds this item or checks that the bottleneck moved."
+     }
     },
     {
      "line": "* more agents;",
@@ -6247,7 +8731,12 @@
      "asks": [
       "S70.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S70.A1 is met by tests that require new or changed evidence for a gain. None adds this item or checks that the bottleneck moved."
+     }
     },
     {
      "line": "* more tests around existing behavior;",
@@ -6273,7 +8762,14 @@
       "S1.A3",
       "S29.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S16.A2"
+      ],
+      "reason": "The run fails if the mission is lost when the process dies."
+     }
     },
     {
      "line": "* researches;",
@@ -6283,7 +8779,14 @@
       "S18.A2",
       "S45.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S58.A1"
+      ],
+      "reason": "Open. The whole loop starts at research and the blocker says research is missing. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* reasons;",
@@ -6324,7 +8827,14 @@
      "asks": [
       "S38.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S38.A1"
+      ],
+      "reason": "Open. Workers are leased, budget-capped, confined and stoppable. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* uses humans where appropriate;",
@@ -6334,7 +8844,14 @@
       "S41.A1",
       "S41.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S41.A2"
+      ],
+      "reason": "Open. Tasks and handoffs are routed across people. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* operates authorized computers;",
@@ -6346,7 +8863,14 @@
       "S31.A4",
       "S31.A7"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S31.A7"
+      ],
+      "reason": "Open. Computer use runs against the founder's real accounts with approval. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* uses APIs;",
@@ -6356,7 +8880,14 @@
       "S31.A1",
       "S21.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S21.A3"
+      ],
+      "reason": "Open. The ask names APIs. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* writes software;",
@@ -6366,7 +8897,14 @@
       "S35.A1",
       "S22.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S21.A3"
+      ],
+      "reason": "Open. Paid coding agents serve deficits, which is how software gets written. S35.A1 says only how generated software is contained. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* acquires missing capability;",
@@ -6376,7 +8914,14 @@
       "S21.A1",
       "S22.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S22.A1"
+      ],
+      "reason": "Open. The chain runs from verified deficit to attachment. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* produces content;",
@@ -6395,7 +8940,14 @@
      "asks": [
       "S43.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S43.A4"
+      ],
+      "reason": "Open. Quality checks gate what GREG produces. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* manages distribution;",
@@ -6404,7 +8956,14 @@
      "asks": [
       "S71.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HOLDS",
+      "asks": [
+       "S71.A4"
+      ],
+      "reason": "Open. The ask names managing distribution."
+     }
     },
     {
      "line": "* observes analytics;",
@@ -6431,7 +8990,15 @@
       "S46.A1",
       "S40.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S40.A3",
+       "S46.A1"
+      ],
+      "reason": "Open. One measures cost per outcome and the other net revenue. Both are needed. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* notices failures;",
@@ -6440,7 +9007,14 @@
      "asks": [
       "S66.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S66.A1"
+      ],
+      "reason": "The test fails if the failure goes unnoticed."
+     }
     },
     {
      "line": "* converts repeated wins into SOPs;",
@@ -6449,7 +9023,14 @@
      "asks": [
       "S40.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S40.A1"
+      ],
+      "reason": "Three verified wins become one SOP that runs."
+     }
     },
     {
      "line": "* waits intelligently;",
@@ -6459,7 +9040,14 @@
       "S29.A2",
       "S19.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S29.A2"
+      ],
+      "reason": "Open. The ask names waits, sleeps and resumes on a real process. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* continues persistent work;",
@@ -6468,7 +9056,14 @@
      "asks": [
       "S29.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S29.A1"
+      ],
+      "reason": "Work continues after the interface is closed."
+     }
     },
     {
      "line": "* requests founder decisions;",
@@ -6478,7 +9073,14 @@
       "S60.A1",
       "S19.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S60.A1"
+      ],
+      "reason": "The test fails if no complete request reaches the founder."
+     }
     },
     {
      "line": "* reports evidence;",
@@ -6487,7 +9089,12 @@
      "asks": [
       "S30.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "LOOSE",
+      "asks": [],
+      "reason": "S30.A1's two cited tests check presence (q0) and a critique's change (q11). Neither checks the report's evidence answer (q8), so it could vanish unseen."
+     }
     },
     {
      "line": "* accepts critique;",
@@ -6497,7 +9104,14 @@
       "S30.A2",
       "S30.A3"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S30.A2"
+      ],
+      "reason": "Open. A critique keeps the result and becomes a regression check. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* generates tests;",
@@ -6507,7 +9121,14 @@
       "S17.A1",
       "S30.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S17.A1"
+      ],
+      "reason": "Open. Each breaking input becomes a permanent regression vector. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* improves;",
@@ -6517,7 +9138,14 @@
       "S22.A4",
       "S30.A2"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S30.A2"
+      ],
+      "reason": "Open. A critique closes only when a check fails before and passes after, which is a measured improvement. S71.A1 does not name this item."
+     }
     },
     {
      "line": "* preserves provenance;",
@@ -6527,7 +9155,14 @@
       "S45.A1",
       "S37.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S45.A1"
+      ],
+      "reason": "A statement without provenance is held back."
+     }
     },
     {
      "line": "* compounds competence.",
@@ -6538,7 +9173,14 @@
       "S61.A1",
       "S1.A4"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S61.A1"
+      ],
+      "reason": "Open. Repeatable competence and a measured transfer to a second venture. S71.A1 does not name this item."
+     }
     }
    ]
   },
@@ -6566,7 +9208,14 @@
       "S7.A1",
       "S76.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "CROSS_SECTION",
+      "asks": [
+       "S75.A1"
+      ],
+      "reason": "Dropping a distant capability fails the test."
+     }
     }
    ]
   },
@@ -6581,10 +9230,18 @@
       "S75.A1",
       "S76.A1"
      ],
-     "second_reader": "agreed"
+     "second_reader": "agreed",
+     "recheck": {
+      "verdict": "HELD",
+      "asks": [
+       "S76.A1"
+      ],
+      "reason": "met ask whose cited test does not single this item out"
+     }
     }
    ]
   }
  ],
- "built_since": "Rows with read_at_audited_base were built after the audit, in the same pull request; that field keeps the first reading. The tests of these rows were run."
+ "built_since": "Rows with read_at_audited_base were built after the audit, in the same pull request; that field keeps the first reading. The tests of these rows were run.",
+ "recheck": "2026-12-23, at 916068a3: each of the 407 ANSWERED_BY_ASK readings was read again by a reader told to look for loose ones; no test was run. HOLDS (190): an ask of the line's own section covers it, and the map now names it there. LOOSE (119): the ask is broader or its test never touches the item. CROSS_SECTION (78): covered only by another section's ask, which the map cannot name. HELD (20): the reader passed it, the author did not. Only HOLDS lines are credited."
 }

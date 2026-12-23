@@ -122,19 +122,20 @@ SAFE_METHODS = ("GET", "HEAD")
 PAGE_LIMITS = """(() => {
 for (const name of ["Worker", "SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport",
                     "WebSocketStream", "fetchLater"]) { try { delete globalThis[name]; } catch (e) {} }
-const fixed = (on, name, value) => Object.defineProperty(on, name, {value, writable: false, configurable: false});
-fixed(Navigator.prototype, "sendBeacon", () => false);
+const send = globalThis.fetch;       // what can still send once its page is gone: a beacon, a kept-alive fetch
+Navigator.prototype.sendBeacon = () => false;
+globalThis.fetch = function (input, init) { return send.call(globalThis, input, {...init, keepalive: false}); };
 const stop = e => e.stopImmediatePropagation(), listen = EventTarget.prototype.addEventListener;
-const guard = () => { for (const type of ["pagehide", "beforeunload", "visibilitychange", "freeze", "pageswap"])
-  listen.call(globalThis, type, stop, true); };
-guard();
-for (const name of ["open", "write", "writeln"]) {      // each can wipe the window's listeners
+const guard = view => { for (const type of ["pagehide", "beforeunload", "visibilitychange", "freeze", "pageswap"])
+  if (view) listen.call(view, type, stop, true); };
+guard(globalThis);
+for (const name of ["open", "write", "writeln"]) {      // each can wipe its own window's listeners
   const original = Document.prototype[name];
-  fixed(Document.prototype, name, function (...args) {
+  Document.prototype[name] = function (...args) {
     const out = original.apply(this, args);
-    guard();
+    guard(this.defaultView);
     return out;
-  });
+  };
 }
 })()"""
 # Chromium's own reports (a policy violation, a crash, a network error) are POSTs routing never sees: off. The last
@@ -384,7 +385,7 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                           "args": ["--no-sandbox", "--proxy-server={door}", "--proxy-bypass-list=<-loopback>",
                                    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]}
             # A shared worker's requests never reach context.route, so the gate above cannot see them: none may start.
-            launch["args"] = [*launch["args"], "--disable-shared-workers",
+            launch["args"] = [*launch["args"], "--disable-shared-workers", "--no-pings",
                               "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                               "--disable-features=" + ",".join(FEATURES_OFF)]
             pw = stack.enter_context(sync_playwright())
@@ -466,8 +467,8 @@ def session(params: dict, ctx: InvocationContext) -> dict:
               "network_closed_before_credential": current["credential"],
               "consequence_gate": "page methods allowlisted (read, page input); page and frame requests are gated to "
                                   "GET/HEAD; a page's WebSocket sends nothing after the first input; what that gate "
-                                  "cannot see is switched off: workers, WebRTC, WebTransport, beacons, leave-page "
-                                  "handlers and Chromium's own reports; no network at all once a credential is typed",
+                                  "cannot see is switched off: workers, WebRTC, WebTransport, beacons, kept-alive "
+                                  "writes, leave-page handlers and Chromium's own reports; no network at all once a credential is typed",
               "allowed_origins": sorted(f"{h}:{p}" for h, p in origins), "browser": "chromium via Playwright",
               "egress": ("relay: only the signed origins, every connection journaled" if confined
                          else "local proxy: only the signed origins"),
@@ -532,7 +533,7 @@ def _run_step(page, step: dict, ctx: InvocationContext, trace_dir: Path, index: 
     if op in ("fill", "type"):
         if "secret" in step:
             try:
-                text = ctx.secret(str(step["secret"]))
+                text = ctx.secret(str(step["secret"]), hosts=sorted({h for h, _ in origins}))
             except CapabilityError as exc:
                 raise BoundaryStop("AUTHORITY_BOUNDARY", f"step {index} needs credential "
                                                          f"{step['secret']!r}: {exc}") from exc

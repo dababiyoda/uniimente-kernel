@@ -220,6 +220,31 @@ def test_every_held_step_is_asked_about_and_each_ask_ends_with_its_mission(tmp_p
         body.close()
 
 
+def test_a_held_step_never_keeps_another_signed_way_from_running(tmp_path):
+    """Last review of #445: a strategy that became runnable after the block never ran, even once the ask was rejected."""
+    import copy
+    body, key, body_id, clock, src, out = held_and_rejected(tmp_path)
+    try:
+        spec, second = copier(body.layout.home, src, "m:alt")
+        ready = second.parent / "ready.txt"
+        alt = copy.deepcopy(spec["strategies"][0])
+        alt.pop("bind")
+        alt.update(action_id="alt", requires=["ready"])
+        alt["params"]["content"] = "alpha by the other way"
+        spec["strategies"].append(alt)
+        spec["success_checks"].append(note_check("ready", ready, "yes"))
+        body.apply(signed(key, body_id, "MISSION", spec, now=clock.now))
+        ticks(body, clock, 4)
+        assert body.engine.book.missions["m:alt"].blocker["action_id"] == "copy" and not second.exists()
+        ready.parent.mkdir(parents=True, exist_ok=True)
+        ready.write_text("yes")
+        ticks(body, clock, 4)
+        assert second.read_text() == "alpha by the other way"
+        assert [r for r in correction_asks(body, "CORRECTED_INPUT") if r["mission_id"] == "m:alt"] == []
+    finally:
+        body.close()
+
+
 def test_consumption_hold_reads_recorded_facts_only_and_an_approve_covers_one_step_and_cause():
     from tests.unit.test_greg_evidence_corrections import NOW, World, file_read
     w = World()

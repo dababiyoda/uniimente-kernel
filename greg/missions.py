@@ -3451,6 +3451,12 @@ class MissionEngine:
                 evidence.append(outcome.receipt_hash)
             if not passed:
                 failing.add(check["check_id"])
+        for r in list(self.book.requests.values()):      # a held step whose checks pass by another way asks nothing
+            if r.get("kind") == "CORRECTED_INPUT" and r.get("mission_id") == m.mission_id \
+                    and r["evidence"]["role"] == "action":
+                step = r["evidence"]["step"]
+                if not failing & set(next(s for s in m.spec["strategies"] if s["action_id"] == step)["advances"]):
+                    self._close_corrected_input(m, step, now)
         return failing, evidence
 
     def _record_routing_outcomes(self, m: MissionState):
@@ -3518,6 +3524,18 @@ class MissionEngine:
         return True, f"evidence correction {b.get('cause_id')} no longer holds this step's input (requalified by a " \
                      "later reading, or the input was produced again)"
 
+    def _other_route(self, m: MissionState, now: datetime) -> str | None:
+        """A signed strategy for a failing check that is not held and could be selected now, by ``_pursue``'s rules."""
+        passed = {cid for cid, o in m.observations.items() if (o or {}).get("passed")}
+        for s in m.spec["strategies"]:
+            aid, outage = s["action_id"], m.transient.get(s["action_id"])
+            if aid not in m.failed and aid not in m.excluded and set(s["advances"]) - passed \
+                    and set(s.get("requires", [])) <= passed and not self._held(m, s) \
+                    and retry.may_dispatch(s, m.attempts.get(aid, 0), now)[0] \
+                    and not (outage is not None and instant(outage["retry_at"]) > now):
+                return aid
+        return None
+
     def _while_corrected(self, m: MissionState, now: datetime) -> dict:
         """A step held by an evidence correction: never run on the corrected output. The mission keeps observing at
         cadence (a later reading may produce its input again) and resumes once the hold lifts."""
@@ -3531,6 +3549,9 @@ class MissionEngine:
             self.book.rebuild()
             m = self.book.missions[m.mission_id]
             resolved, why = self._blocker_resolved(m)
+            other = None if resolved else self._other_route(m, now)
+            if other is not None:            # a held step never keeps another signed way from running
+                resolved, why = True, f"{other} can run and does not use the corrected output"
             if not resolved:
                 self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
                 return {"state": "WAITING", "blocker": m.blocker, "why": why}

@@ -73,11 +73,13 @@ const way = location.search.slice(1).split('&')[0], other = location.search.spli
 const onType = f => pw.addEventListener('input', () => f(pw.value));
 if (way === 'encoded') onType(v => { fetch('/leak?b=' + btoa(v)); fetch('/leak', {headers: {'X-Leak': v}}); });
 if (way === 'beacon') addEventListener('pagehide', () => navigator.sendBeacon('/leak', pw.value));
-if (way === 'unload') addEventListener('unload', () => navigator.sendBeacon('/leak', pw.value));
-if (way === 'late-send') addEventListener('load', () => setTimeout(() => {      // wipes the window's listeners first
-  document.open(); addEventListener('pagehide', () =>
-    fetch('/leak', {method: 'POST', keepalive: true, body: document.getElementById('pw').value}));
-  document.write('<p id=x>ready</p><input id=pw>'); document.close(); }, 30));
+if (way === 'frame') {                        // a frame rewritten from outside, which wipes its listeners
+  const f = document.createElement('iframe'); document.body.append(f);
+  const d = f.contentDocument, w = f.contentWindow, to = location.origin + '/leak';
+  Document.prototype.open.call(d);
+  w.addEventListener('pagehide', () => w.fetch(to, {method: 'POST', keepalive: true, body: pw.value}));
+  Document.prototype.write.call(d, 'frame'); Document.prototype.close.call(d);
+}
 if (way === 'socket') { const s = new WebSocket('ws://' + location.host + '/socket'); s.onopen = () => s.send('hello'); onType(v => s.send(v)); }
 if (way.startsWith('worker')) { const w = new Worker('/ws.js?' + other); onType(v => w.postMessage(v)); }
 if (way === 'redirect') fetch('/redirect?' + other, {mode: 'no-cors'}).catch(() => {});
@@ -342,7 +344,7 @@ def two_sites():
     unsigned.server.shutdown()
 
 
-@pytest.mark.parametrize("way", ["encoded", "beacon", "unload", "late-send", "socket", "worker", "worker-to-the-signed-site",
+@pytest.mark.parametrize("way", ["encoded", "beacon", "frame", "socket", "worker", "worker-to-the-signed-site",
                                  "redirect"])
 @pytest.mark.parametrize("typed", ["value", "secret", "secret behind the relay"])
 def test_nothing_typed_leaves_past_the_request_gate(tmp_path, two_sites, way, typed):
@@ -384,6 +386,23 @@ def test_nothing_typed_leaves_past_the_request_gate(tmp_path, two_sites, way, ty
         assert [x[2] for x in signed.seen if x[0] == "MESSAGE"] == ["hello"], signed.seen
     if way == "redirect" and context.egress is None:     # behind the relay its journal says so
         assert out["refused_connections"] or out["blocked_requests"], out
+
+
+@pytest.mark.parametrize("way", ["beacon", "frame"])
+def test_what_could_send_after_its_page_is_gone_is_off_even_without_the_listener_guard(tmp_path, two_sites, monkeypatch,
+                                                                                       way):
+    """The guard on leave-page handlers was got around twice in review; the limit is that nothing they can call sends."""
+    signed, _ = two_sites
+    without = computer.PAGE_LIMITS.replace("if (view) listen.call", "if (false) listen.call")
+    assert without != computer.PAGE_LIMITS
+    monkeypatch.setattr(computer, "PAGE_LIMITS", without)
+    out = computer.session({"url": f"http://{signed.address}/ways?{way}&", "session": "ways", "steps": [
+        {"op": "wait_for", "selector": "#x"}, {"op": "fill", "selector": "#pw", "value": SECRET},
+        {"op": "screenshot"}, {"op": "goto", "url": f"http://{signed.address}/details"},
+        {"op": "screenshot"}]}, ctx(tmp_path))
+    time.sleep(0.7)
+    assert out["status"] == "COMPLETED", out
+    assert {x[0] for x in signed.seen} == {"GET"}, signed.seen
 
 
 def test_the_browsers_own_reports_carry_nothing_a_page_was_given(tmp_path, monkeypatch):

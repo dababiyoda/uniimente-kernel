@@ -1837,15 +1837,17 @@ class MissionEngine:
                                                               "command_digest": command_digest}, key=command_digest)
             self.book.rebuild()
         if state in ("ABANDONED", "SUPERSEDED"):
-            # The founder ended the mission: its own attach asks no longer ask for anything. Only those: an ended
-            # mission's compensations still wait for approvals of their own, and a body-level attach ask (no
+            # The founder ended the mission: its own attach asks and its follow-up no longer ask for anything. Only
+            # those: an ended mission's compensations still wait for approvals of their own, and a body-level attach ask (no
             # mission_id) may stand for other missions. Dated by the end itself, so a replay records the same fact.
             for request in self.book.open_requests():
-                if request.get("kind") == "CAPABILITY_ATTACH" and request.get("mission_id") == mid:
+                if request.get("mission_id") == mid and (
+                        request.get("kind") == "CAPABILITY_ATTACH"
+                        or (request.get("evidence") or {}).get("function") == people.FOLLOW_UP):
                     rid = request["request_id"]
                     self.journal.record("decision.withdrawn", {
                         "request_id": rid, "mission_id": mid, "at": ended.occurred_at,
-                        "why": f"the founder ended the mission ({state}); this attach was asked only for it",
+                        "why": f"the founder ended the mission ({state}); this was asked only for it",
                         "evidence": {"command_digest": command_digest}}, key=[rid, "withdrawn", "mission-ended"])
             self.book.rebuild()
 
@@ -2455,6 +2457,10 @@ class MissionEngine:
             return {"state": "BLOCKED", "blocker": m.blocker}
         if m.blocker and m.blocker.get("type") == "outage":
             return self._after_outage(m, now)
+        if m.blocker and m.blocker.get("contact") and not self._blocker_resolved(m)[0]:
+            held = self._person_hold(m, self._blocked_step(m), now)
+            if held is not None:      # the approval was asked under a consent that no longer stands
+                return self._person_held(m, held, now, [])
         if m.blocker and m.blocker.get("failing_checks") and not self._blocker_resolved(m)[0]:
             return self._watch_while_blocked(m, now)
         if m.blocker:
@@ -3026,12 +3032,7 @@ class MissionEngine:
         if m.blocker["type"] == "human_work" and failing & set(m.blocker["failing_checks"]):
             held = self._person_hold(m, self._blocked_step(m), now)
             if held is not None:      # consent withdrawn, or the evidence expired, while the ask was open
-                why = f"{held}; GREG asks nothing more for this step while that stands"
-                self._withdraw_person_asks(m, now, why, evidence)
-                self._unblock(m, why)
-                self.book.rebuild()
-                self._schedule(self.book.missions[m.mission_id], now, 0)
-                return {"state": "PERSON_HELD", "why": held}
+                return self._person_held(m, held, now, evidence)
         if m.blocker.get("sensing"):
             # A sensing block waits only while its checks stay unread. Once they read again the question is moot,
             # whatever the reading says: the mission resumes and decides on the measured world (a failing check is
@@ -3090,6 +3091,14 @@ class MissionEngine:
             return {"state": "RESUMED", "still_failing": sorted(failing)}
         return self._setpoint_reached(self.book.missions[m.mission_id], now, evidence)
 
+    def _person_held(self, m: MissionState, held: str, now: datetime, evidence: list) -> dict:
+        why = f"{held}; GREG asks nothing more for this step while that stands"
+        self._withdraw_person_asks(m, now, why, evidence)
+        self._unblock(m, why)
+        self.book.rebuild()
+        self._schedule(self.book.missions[m.mission_id], now, 0)
+        return {"state": "PERSON_HELD", "why": held}
+
     def _blocked_step(self, m: MissionState) -> dict:
         return next((s for s in m.spec["strategies"] if s["action_id"] == m.blocker.get("action_id")), {})
 
@@ -3114,19 +3123,22 @@ class MissionEngine:
         """Withdraw the ask of the step the mission waits on and its follow-up, or only the follow-up."""
         for r in self.book.open_requests():
             follow_up = (r.get("evidence") or {}).get("function") == people.FOLLOW_UP
-            if r.get("mission_id") == m.mission_id and r.get("kind") == "HUMAN_WORK" \
-                    and (follow_up or not only_follow_up and r["request_id"] == m.blocker["request_id"]):
+            if r.get("mission_id") == m.mission_id and (follow_up or not only_follow_up and r["request_id"] == m.blocker["request_id"]):
                 self.journal.record("decision.withdrawn", {"request_id": r["request_id"], "mission_id": m.mission_id,
                                                            "why": why, "evidence": evidence, "at": iso(now)},
                                     key=[r["request_id"], "withdrawn"])
 
     def _follow_up(self, m: MissionState, now: datetime):
-        """One follow-up, as a step for Alfonso, once the signed silence has passed; GREG contacts no one. A reply
-        recorded while it is open withdraws it."""
+        """One follow-up, as a step for Alfonso, once the signed silence has passed; GREG contacts no one. A reply, or
+        the end of the person's consent, while it is open withdraws it."""
         s = self._blocked_step(m)
         if "follow_up" not in s:
             return
-        if people.replied(self.journal, self.book, m):
+        person = people.person_of(m.spec)
+        refused = person and people.contact_refusal(self.journal, person, now, consent_needed=bool(m.spec.get("person")))
+        if refused:
+            self._withdraw_person_asks(m, now, f"{refused}, so no follow-up is asked", [], only_follow_up=True)
+        elif people.replied(self.journal, self.book, m):
             self._withdraw_person_asks(m, now, "they replied, so no follow-up is asked", [], only_follow_up=True)
         elif people.follow_up_due(self.journal, self.book, m, s, now):
             days = s["follow_up"]["after_days"]
@@ -3229,6 +3241,7 @@ class MissionEngine:
         honored = next((e.payload for e in self.journal.replay("human.refusal_honored")
                         if e.payload["mission_id"] == m.mission_id and e.payload["action_id"] == aid), honored)
         self.journal.record("human.refusal_honored", honored, key=[m.mission_id, aid, "refusal"])
+        self._withdraw_person_asks(m, now, why, honored["evidence"], only_follow_up=True)
         self.journal.record("decision.withdrawn", {"request_id": rid, "mission_id": m.mission_id, "why": why,
                                                    "evidence": honored["evidence"], "at": iso(now)},
                             key=[rid, "withdrawn"])
@@ -4121,7 +4134,7 @@ class MissionEngine:
                                 requested={"contact": person["id"], "role": person["role"], "target": s["target"],
                                            "consequence_class": "external_contact", "cost_usd": 0.0},
                                 now=now, params={"mission_id": m.mission_id, "contact": person})
-            self._block(m, {"type": "decision", "request_id": rid, "action_id": s["action_id"],
+            self._block(m, {"type": "decision", "request_id": rid, "action_id": s["action_id"], "contact": person["id"],
                             "why": [f"contacting {person['id']} needs your approval"],
                             "reconsider": "founder approves or rejects this contact"})
             return {"state": "WAITING", "blocker": m.blocker}

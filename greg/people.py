@@ -55,8 +55,14 @@ class PeopleError(ValueError):
 
 
 def person_id(name: str) -> str:
-    """The identifier a name is kept under: accents folded; a name with no Latin letters, or too long, by its digest."""
-    name = " ".join(str(name).split())
+    """The identifier a name is kept under: accents folded; a name with no Latin letters, or too long, by its digest.
+
+    One name typed two ways is one identifier: composed or decomposed letters, invisible characters, and any
+    apostrophe, hyphen or dash. A withdrawal recorded under one spelling must hold the next case under the other."""
+    typed = unicodedata.normalize("NFKC", str(name))
+    words = "".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in typed
+                    if unicodedata.category(c) != "Cf").split()
+    name = " ".join(words) or typed
     folded = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")
     digest = hashlib.sha256(name.casefold().encode()).hexdigest()[:8]
@@ -304,7 +310,8 @@ def silent_since(journal: Journal, m, strategy: dict) -> datetime | None:
 
 
 def follow_up_due(journal: Journal, book, m, strategy: dict, now: datetime) -> bool:
-    """Whether the one follow-up is raised now; the caller has already seen that no reply is on record."""
+    """Whether the one follow-up is raised now; the caller has already seen that the person may be contacted and that
+    no reply is on record."""
     if any(r.get("mission_id") == m.mission_id and (r.get("evidence") or {}).get("function") == FOLLOW_UP
            for r in book.requests.values()):
         return False                                                   # raised once, whatever became of it
@@ -313,9 +320,7 @@ def follow_up_due(journal: Journal, book, m, strategy: dict, now: datetime) -> b
             or seen[-1]["declined"] or seen[-1]["inconclusive"]:
         return False                                                   # not known, this pass, that they did not decline
     since = silent_since(journal, m, strategy)
-    person = person_of(m.spec)
-    return since is not None and now >= since + timedelta(days=strategy["follow_up"]["after_days"]) \
-        and not (person and contact_refusal(journal, person, now, consent_needed=bool(m.spec.get("person"))))
+    return since is not None and now >= since + timedelta(days=strategy["follow_up"]["after_days"])
 
 
 # -- customer questions --------------------------------------------------------------------------
@@ -359,7 +364,8 @@ def answer_text(case: dict, question: dict) -> str:
     terms = case_terms(case)
     return (f"# Answer {question_ref(question)}\n\nFrom the terms signed for {terms['reference']}:\n\n"
             + "".join(f"- {t}: {terms[t]}\n" for t in question["terms"])
-            + f"\nIf this answers your question, reply: CONFIRMED {question_ref(question)}\n")
+            # The words that close the question never stand together here: a reply that only quotes this is no yes.
+            + f"\nIf this answers your question, reply with the word CONFIRMED, then {question_ref(question)}.\n")
 
 
 def question_ref(question: dict) -> str:

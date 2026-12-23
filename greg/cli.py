@@ -208,7 +208,10 @@ def _drop(home: str, kind: str, body: dict, args) -> Path:
 
 def _sha256_of(path: str) -> str:
     import hashlib
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError as exc:
+        raise BodyError(f"cannot read {path}: {exc.strerror}") from None
 
 
 def _known_person(home: str, spec: dict) -> None:

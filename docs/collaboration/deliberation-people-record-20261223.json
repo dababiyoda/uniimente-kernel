@@ -172,8 +172,20 @@
    "tier": "unit_test"
   },
   {
+   "claim": "What is already open ends when contact must stop",
+   "finding": "An open follow-up is withdrawn on withdrawal, erasure, expiry, refusal and abandonment; an open approval of a contact is withdrawn with the consent, and asked again after a new one",
+   "reference": "tests/unit/test_greg_people.py::test_an_open_follow_up_is_withdrawn_when_contact_must_stop",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A withdrawal holds however the name is typed",
+   "finding": "Six pairs of spellings (apostrophe, dash, invisible character, composed and decomposed letters) give one identifier",
+   "reference": "tests/unit/test_greg_people.py::test_one_name_typed_two_ways_is_one_person",
+   "tier": "unit_test"
+  },
+  {
    "claim": "Each guard is load-bearing",
-   "finding": "57 of 57 mutants caught, run in parts with one worker",
+   "finding": "64 of 64 mutants caught; the review added eight and removed one whose guard had become a repeat",
    "reference": "scripts/ci/check_people_mutants.py",
    "tier": "unit_test"
   }
@@ -189,6 +201,24 @@
    "claim": "The question match is deliberately narrow",
    "finding": "Words outside a short English list send the question to Alfonso, including most real questions and any other language",
    "reference": "tests/unit/test_greg_people.py::test_a_question_the_terms_do_not_answer_goes_to_alfonso",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "An independent review reached the first kill criterion",
+   "finding": "On 1eb87d8a a follow-up already open stayed open after the person withdrew, was erased or declined, and after the mission was abandoned; the README said an open ask was withdrawn. An open approval of a contact also stayed open. Fixed in the second commit",
+   "reference": "tests/unit/test_greg_people.py::test_an_open_follow_up_is_withdrawn_when_contact_must_stop",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "One name could be two people",
+   "finding": "On 1eb87d8a O'Brien typed with a curly apostrophe, a name with an en dash, and decomposed letters each got another identifier, so a withdrawal did not hold the next case. Fixed in the second commit",
+   "reference": "tests/unit/test_greg_people.py::test_a_withdrawal_holds_the_next_case_under_another_spelling",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A reply that quoted the answer closed the question",
+   "finding": "On 1eb87d8a the answer held the exact words that close the question, so 'no' above a quoted email read as a confirmation. The answer no longer holds them together. The match is still a phrase search: 'I will not say CONFIRMED <ref>' would close it",
+   "reference": "tests/unit/test_greg_people.py::test_a_question_about_the_terms_is_answered_with_the_signed_terms_and_closes_on_confirmation",
    "tier": "unit_test"
   }
  ],
@@ -275,6 +305,12 @@
     "category": "dependency",
     "statement": "N3 would count a withdrawn follow-up as missing work, and N6 would count a case with declined_if as shared work",
     "strengthening_response": "greg/path.py excludes both, each with a test and a mutant"
+   },
+   {
+    "id": "W4",
+    "category": "fragility",
+    "statement": "The hold was read when a step was chosen, not for asks already open beside the blocked step",
+    "strengthening_response": "The follow-up and the contact approval are re-read at each observation and withdrawn when the record says stop"
    }
   ],
   "residual_risks": [
@@ -289,6 +325,12 @@
     "mitigation": "Question missions use fs.search, which keeps no text",
     "owner": "greg maintainers",
     "review_trigger": "A case that holds sensitive personal text"
+   },
+   {
+    "risk": "Two spellings that differ by a letter, a middle name or an initial are still two people",
+    "mitigation": "greg people list shows every identifier; the record shown before signing is empty for a new one",
+    "owner": "greg maintainers",
+    "review_trigger": "A withdrawal that did not hold a later case"
    }
   ],
   "pass_1_disadvantage_dispositions": [

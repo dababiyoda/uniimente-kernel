@@ -136,6 +136,8 @@ def test_names_become_identifiers_without_merging_different_people():
     assert people.person_id("Zoë Núñez") == "zoe-nunez"
     assert people.person_id("田中 未来") != people.person_id("鈴木 一郎")
     assert people.PERSON.fullmatch(people.person_id("田中 未来"))
+    assert people.person_id("किरण") != people.person_id("कुरण")                # vowel signs are part of a name
+    assert people.person_id("???") != people.person_id("!!!")
     long = "An Association With A Very Long Registered Name For The Study Of "
     assert people.person_id(long + "Bees") != people.person_id(long + "Trees") and len(people.person_id(long + "Bees")) <= 60
 
@@ -368,6 +370,58 @@ def sent(world, days=3, **kw):
     return mid, folder
 
 
+@pytest.mark.parametrize("one,other", [
+    ("Sean O'Brien", "Sean O\u2019Brien"), ("Ann Smith-Jones", "Ann Smith\u2013Jones"), ("Ada Okoro", "Ada\u200b Oko\u00adro"),
+    ("Zo\u00eb", "Zoe\u0308"), ("\u0439 \u042e\u0440\u0438\u0439", "\u0438\u0306 \u042e\u0440\u0438\u0438\u0306"),
+    ("\uae40\ubbfc\uc218", "\u1100\u1175\u11b7\u1106\u1175\u11ab\u1109\u116e")])
+def test_one_name_typed_two_ways_is_one_person(one, other):
+    assert one != other and people.person_id(one) == people.person_id(other)
+
+
+def test_a_withdrawal_holds_the_next_case_under_another_spelling(world):
+    world.person(people.person_id("Sean O'Brien"), "withdraw")
+    mid, _, _ = world.case(buyer="Sean O\u2019Brien")
+    world.tick()
+    assert world.functions(mid) == [] and world.open(mid) == ["NO_STRATEGY"]
+
+
+@pytest.mark.parametrize("end", ["withdraw", "erase", "expire", "decline", "abandon"])
+def test_an_open_follow_up_is_withdrawn_when_contact_must_stop(world, end):
+    if end == "expire":
+        world.consent("ada-okoro", days=5)
+    mid, folder = sent(world)
+    world.tick(3, 3.1)
+    assert world.open(mid) == ["human.await_reply", "human.follow_up"]
+    if end == "decline":
+        (folder / "declined.txt").write_text("no thank you CASE-AUDIT-ONE")
+    elif end == "abandon":
+        world.send("LIFECYCLE", {"mission_id": mid, "state": "ABANDONED"})
+    elif end != "expire":
+        world.person("ada-okoro", end)
+    world.tick(3, 3)
+    assert "human.follow_up" not in world.open(mid)
+    assert world.functions(mid).count("human.follow_up") == 1
+
+
+def test_an_open_approval_of_a_contact_is_withdrawn_with_the_consent_it_was_asked_under(world):
+    world.person("mika-tanaka", "declare", roles=["creator"], terms_sha256=TERMS)
+    world.consent("mika-tanaka")
+    mid, _ = world.partner()
+    world.tick()
+    asked = world.asks(mid, "APPROVAL")[0]["request_id"]
+    world.person("mika-tanaka", "withdraw")
+    world.tick()
+    assert world.open(mid) == ["NO_STRATEGY"]
+    with pytest.raises(MissionError, match="request withdrawn"):
+        world.send("DECISION", {"request_id": asked, "answer": "approve"})
+    world.consent("mika-tanaka")                                    # consented again: asked again, and only then contacted
+    world.tick()
+    assert world.open(mid) == ["APPROVAL"] and world.functions(mid) == []
+    world.send("DECISION", {"request_id": world.asks(mid, "APPROVAL")[-1]["request_id"], "answer": "approve"})
+    world.tick()
+    assert world.open(mid) == ["human.agree_terms"]
+
+
 def test_one_follow_up_is_raised_after_the_signed_silence(world):
     mid, folder = sent(world)
     world.tick(3, 2.8)
@@ -477,6 +531,9 @@ def test_a_question_about_the_terms_is_answered_with_the_signed_terms_and_closes
     (folder / "confirmed.txt").write_text(f"about {ref}: my phone is 555 0100 and I am still confused")
     world.tick()
     assert world.body.engine.book.missions[mid].status == "ACTIVE"            # a reply is not a confirmation
+    (folder / "confirmed.txt").write_text("No, I still do not know.\n" + "".join(f"> {x}\n" for x in answer.splitlines()))
+    world.tick()
+    assert world.body.engine.book.missions[mid].status == "ACTIVE"            # nor is a reply that quotes the answer
     (folder / "confirmed.txt").write_text(f"CONFIRMED {ref}, my phone is 555 0100")
     world.tick(4)
     assert world.record("ada-okoro")["missions"][1]["outcome"] == "completed"
@@ -585,6 +642,7 @@ def test_the_command_line_reaches_every_act(tmp_path, capsys):
                              "partnership", "--role", "creator", "--terms", str(doc), "--function", "human.teach",
                              "--acceptance", "taught", "--print-only"))
     assert partner["person"] == {"id": "mika", "role": "creator", "terms_sha256": digest}
+    assert "cannot read" in run("people", "consent", "Mika", "--evidence", str(tmp_path / "absent"), "--until", until, *key, code=2)
     run("people", "withdraw", "Ada Okoro", *key)
     run("people", "erase", "Ada Okoro", *key)
     world.clock.now += timedelta(seconds=5)

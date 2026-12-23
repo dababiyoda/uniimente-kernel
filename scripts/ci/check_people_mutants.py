@@ -75,11 +75,9 @@ MUTANTS = [
     (P, "the silence must have passed", 'now >= since + timedelta(days=strategy["follow_up"]["after_days"])', "True"),
     (P, "a customer's question is a reply",
      'or any((o.spec.get("question") or {}).get("case") == m.mission_id for o in book.missions.values())', ""),
-    (P, "a withdrawal stops it",
-     '        and not (person and contact_refusal(journal, person, now, consent_needed=bool(m.spec.get("person"))))', "        and True"),
     (P, "an unreadable refusal stops it", 'or seen[-1]["declined"] or seen[-1]["inconclusive"]:', "or False:"),
     (M, "a reply stops a follow-up and withdraws an open one",
-     "        if people.replied(self.journal, self.book, m):\n", "        if False:\n"),
+     "        elif people.replied(self.journal, self.book, m):\n", "        elif False:\n"),
     (M, "the reply closes the follow-up with the step",
      "            self._withdraw_person_asks(m, now, why, evidence, only_follow_up=True)\n", "            pass\n"),
     (M, "a follow-up needs a start and a refusal",
@@ -99,6 +97,19 @@ MUTANTS = [
     (T, "only the customer's confirmation closes it", '"confirmed.txt", f"CONFIRMED {ref}"', '"confirmed.txt", ref'),
     (T, "a question file is bounded and plain",
      "if path.is_symlink() or not path.is_file() or path.stat().st_size > people.MAX_QUESTION_BYTES:", "if not path.is_file():"),
+    (P, "a reply that quotes the answer is no confirmation", "reply with the word CONFIRMED, then {", "reply with CONFIRMED {"),
+    # what is already open when contact must stop
+    (M, "a withdrawal stops a follow-up and withdraws an open one", """        if refused:
+            self._withdraw_person_asks(m, now, f"{refused}, so""", """        if False:
+            self._withdraw_person_asks(m, now, f"{refused}, so"""),
+    (M, "an open follow-up ends with a refusal",
+     '        self._withdraw_person_asks(m, now, why, honored["evidence"], only_follow_up=True)\n', ""),
+    (M, "an open follow-up ends with the mission",
+     '                        or (request.get("evidence") or {}).get("function") == people.FOLLOW_UP):', "                        ):"),
+    (M, "an open approval ends with the consent", 'if m.blocker and m.blocker.get("contact") and not', "if False and not"),
+    (P, "one name typed two ways is one person", 'typed = unicodedata.normalize("NFKC", str(name))', "typed = str(name)"),
+    (P, "an invisible character does not split a person", 'if unicodedata.category(c) != "Cf").split()', ").split()"),
+    (P, "vowel signs are part of a name", 'c.isalnum() or unicodedata.category(c)[0] == "M"', "c.isalnum()"),
     # the joined record
     (P, "a second case finds the first",
      "if person_of(m.spec) == person and registered", "if m.mission_id == person and registered"),

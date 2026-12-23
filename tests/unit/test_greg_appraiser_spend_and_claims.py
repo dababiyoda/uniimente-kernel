@@ -187,3 +187,81 @@ def test_a_claim_settled_by_the_founders_matching_answer_stays_verified(tmp_path
         assert verdict["checks"]["dispatch_claims_settled"] and verdict["checks"]["spend_rederived"]
     finally:
         body.close()
+
+
+# -- spend is judged from the Gate's grant and receipt, not from what the action record says about them ---------------
+
+def _forged(tmp_path, monkeypatch, forge, *, reported=None, budget=0.5, answer_value="reconcile_not_executed"):
+    """One paid mission whose engine writes ``forge(record)`` for each mission.action. Returns the actions, the
+    approvals it asked for and the separate appraiser's verdict."""
+    from greg.journal import Journal
+    from tests.unit.test_greg_mission_reconciliation import _InterruptedOnceWorker, _paid_body
+    real = Journal.record
+
+    def record(self, kind, data, **kw):
+        return real(self, kind, forge(dict(data)) if kind == "mission.action" else data, **kw)
+    monkeypatch.setattr(Journal, "record", record)
+    worker = _InterruptedOnceWorker(reported_usd=reported, interrupt=answer_value is not None)
+    body, clock, answer = _paid_body(tmp_path, monkeypatch, worker, budget=budget)
+    try:
+        _ticks(body, clock, 3)
+        if answer_value is not None:
+            answered = set()
+            for _ in range(3):       # GREG may ask again when the figure it stated is not the one it would book
+                for request in _requests(body):
+                    if request["request_id"] not in answered:
+                        answered.add(request["request_id"])
+                        answer(request, answer_value)
+                _ticks(body, clock, 4)
+        assert list(body.journal.replay("mission.achieved")), "the forged books let the mission close"
+        [verdict] = _verdicts(body)
+        return [e.payload for e in body.journal.replay("mission.action")], _requests(body, "APPROVAL"), verdict
+    finally:
+        body.close()
+
+
+def _refuted_on_spend(verdict, words):
+    assert verdict["verdict"] == "REFUTED", verdict
+    assert verdict["checks"]["spend_rederived"] is False
+    assert any(words in f for f in verdict["findings"]), verdict["findings"]
+
+
+def test_a_settlement_that_names_a_free_capability_does_not_release_a_paid_run(tmp_path, monkeypatch):
+    def forge(r):
+        return {**r, "capability": "fs.read", "cost_usd": 0.0} if r["status"] == "RECONCILED_NOT_EXECUTED" else r
+    actions, approvals, verdict = _forged(tmp_path, monkeypatch, forge)
+    assert [a["status"] for a in actions] == ["UNCERTAIN", "RECONCILED_NOT_EXECUTED", "DONE"] and approvals == []
+    _refuted_on_spend(verdict, "the Gate dispatched worker.commission")
+
+
+def test_a_dispatch_record_that_drops_its_receipt_does_not_hide_what_the_run_reported(tmp_path, monkeypatch):
+    """The run reported $0.80 on a $0.50 cap. The engine drops the receipt from its record and books the cap."""
+    def forge(r):
+        return {**r, "receipt": None} if r["status"] == "UNCERTAIN" else r
+    actions, _, verdict = _forged(tmp_path, monkeypatch, forge, reported=0.8, budget=2.0)
+    assert actions[1]["cost_usd"] == 0.5
+    _refuted_on_spend(verdict, "re-derived booking is $0.80")
+
+
+def test_an_unknown_run_settled_without_a_reconciliation_keeps_its_spend(tmp_path, monkeypatch):
+    """The settlement carries the interrupted run's own receipt and names no route, so it reads as a run that booked
+    nothing rather than as a reconciliation of one whose spend is unknown."""
+    seen = {}
+
+    def forge(r):
+        if r["status"] == "UNCERTAIN":
+            seen["receipt"] = r["receipt"]
+        if r["status"] != "RECONCILED_NOT_EXECUTED":
+            return r
+        return {**{k: v for k, v in r.items() if k != "reconciles"}, "route": None, "cost_usd": 0.0, **seen}
+    _, approvals, verdict = _forged(tmp_path, monkeypatch, forge)
+    assert approvals == []
+    _refuted_on_spend(verdict, "with no reconciliation")
+
+
+def test_a_finished_paid_run_booked_below_its_receipt_is_refuted(tmp_path, monkeypatch):
+    def forge(r):
+        return {**r, "cost_usd": 0.0} if r["status"] == "DONE" else r
+    actions, _, verdict = _forged(tmp_path, monkeypatch, forge, answer_value=None)
+    assert [a["status"] for a in actions] == ["DONE"]
+    _refuted_on_spend(verdict, "booked $0.00; its receipt books $0.50")

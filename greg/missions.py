@@ -2586,13 +2586,28 @@ class MissionEngine:
                     return True, f"recovered and eligible again: {fresh[0]}"
                 return False, why
             return ok, why
-        if b["type"] == "no_strategy":
-            return True, "re-evaluate strategies at cadence"
+        if b["type"] == "no_strategy":           # its one cause (``_observe``): lifted only once that cause is gone
+            sensor = self._unobservable(m)
+            return (False, sensor) if sensor else (True, "every check's sensor is read-only now")
         if b["type"] == "outage":                # _after_outage re-runs the search when its back-off elapses
             return False, "host outage: the search re-runs after the back-off"
         if b["type"] == "human_work":            # an answer is not the work; only observing the deliverable is
             return False, f"awaiting the deliverable for {b['function']}; GREG does not perform or fake it"
         return False, "unknown blocker"
+
+    @staticmethod
+    def _not_read_only(manifest) -> str:
+        return f"sensor {manifest.capability_id} is not read-only"
+
+    def _unobservable(self, m: MissionState) -> str | None:
+        """Why this mission cannot be observed: a check whose sensor could change the world, by the rule ``_observe``
+        blocks on. None when every sensor that resolves is read-only. Only a new signed MISSION or another capability
+        changes the answer, so the block stays one retained fact instead of being lifted and raised every tick."""
+        for check in m.current_checks():
+            manifest = self._resolve(check["sensor"])[0]
+            if manifest is not None and manifest.consequence_class != "read_only":
+                return self._not_read_only(manifest)
+        return None
 
     def _schedule(self, m: MissionState, now: datetime, seconds: int):
         at = iso(now + timedelta(seconds=seconds))
@@ -2974,8 +2989,8 @@ class MissionEngine:
             return None
         record = record or {}
         reserved = float(record.get("reserved_usd", signed_cost(m.spec, aid)) or 0.0)
-        # what the founder's "not executed" would book: a provider report over the cap is booked as reported, so it
-        # counts against the signed ceiling below and leaves no room for the retry (the founder then decides)
+        # The figure every "not executed" books (reconciled_booking): the cap, or the run's own report when it is higher.
+        # Counted against the signed ceiling too, so a run that overspent leaves no room and the founder is asked.
         booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,
                                     self._interrupted_output(record))["cost_usd"]
         spent = sum(float(e.payload.get("cost_usd", 0.0) or 0.0) for e in self.journal.replay("mission.action")
@@ -2984,7 +2999,7 @@ class MissionEngine:
         proof = retry.proof(strategy=s, capability_id=manifest.capability_id,
                             consequence_class=manifest.consequence_class,
                             mission_workspace=self.workspace_root / m.mission_id.replace(":", "_"), attempt=attempt,
-                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + booked, now=now)
+                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + max(booked, reserved), now=now)
         if not proof["holds"]:
             return None
         self.journal.record("mission.action", {
@@ -3221,7 +3236,7 @@ class MissionEngine:
                 self._deficit(m, sensor, now, purpose=f"sensor for {check['check_id']}")
                 return None, None
             if manifest.consequence_class != "read_only":
-                self._block(m, {"type": "no_strategy", "why": f"sensor {manifest.capability_id} is not read-only"})
+                self._block(m, {"type": "no_strategy", "why": self._not_read_only(manifest)})
                 return None, None
             # A new observation must not reuse a prior sensor receipt merely
             # because the wall clock repeated its timestamp (clock freeze/NTP).

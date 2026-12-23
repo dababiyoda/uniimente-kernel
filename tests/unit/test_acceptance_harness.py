@@ -205,7 +205,9 @@ def test_body_verified_needs_a_cited_node_that_drives_a_real_body_process(manife
                for p in a.problems(claimed))
     # A link at BODY tier is held to the same rule.
     link = copy.deepcopy(manifest)
-    link["missions"][11]["trace"][0]["tier"] = "BODY_VERIFIED"
+    goal, process = link["missions"][11]["trace"][0], "tests/integration/test_whole_machine_trace_process.py::"
+    assert goal["tier"] == "BODY_VERIFIED" and any(t.startswith(process) for t in goal["proof"])
+    goal["proof"] = [t for t in goal["proof"] if not t.startswith(process)]
     assert any(p.startswith("L.trace Goal: BODY_VERIFIED needs") for p in a.problems(link))
     # Unregistering the only real-process file a requirement cites leaves it in-process.
     unregistered = copy.deepcopy(manifest)
@@ -650,8 +652,10 @@ def test_the_contract_declares_the_machine_incomplete_and_claims_nothing_beyond_
         assert fn["implementation"] not in a.BEYOND_TESTS
 
 
-AUDITED_PARTIAL = ("A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "C.R8", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
-                   "I.I2", "I.I7", "I.I8")
+# C.R8 and I.I2 left this list on 2026-12-23: tests/integration/test_greg_evidence_body_process.py shows each clause
+# the audit named on a real Body process.
+AUDITED_PARTIAL = ("A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
+                   "I.I7", "I.I8")
 # Audited partial, closed since: the real-process tests that show the clause the audit found below BODY_VERIFIED.
 _AUTHORITY, _STOP = "tests/integration/test_greg_authority_process.py::", "tests/integration/test_greg_stop_mid_tick_process.py::"
 _FORGED = _AUTHORITY + "test_forged_goals_approvals_grants_and_device_keys_act_on_nothing_and_the_genuine_ones_still_work"

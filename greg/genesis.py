@@ -1592,10 +1592,14 @@ class Genesis:
                 self._route(deficit_id, "installed_software", "founder-detached; explicit attach required",
                             manifest.capability_id)
                 continue
-            if self._recorded_qualification(deficit_id, manifest.capability_id) is not None:
+            prior = self._recorded_qualification(deficit_id, manifest.capability_id)
+            unregistered = prior is not None and prior["passed"] and manifest.capability_id not in self.registry.state
+            if prior is not None and not unregistered:
                 self._route(deficit_id, "installed_software", f"{candidate.binary_name} was verified earlier on this "
                             "deficit (recorded; not re-run)", manifest.capability_id)
                 continue
+            # Verified on this deficit but never registered (the body stopped between the two journal writes): the
+            # record names no binary hash, so the frozen oracle runs again before this binary is registered.
             try:
                 passed, report = self._verify(function, candidate, binary, seed, manifest)
             except CapabilityError as exc:
@@ -1603,10 +1607,27 @@ class Genesis:
                     self._route(deficit_id, "installed_software", f"{candidate.binary_name} not evaluated: host "
                                 f"outage ({str(exc)[:200]})", None)
                 raise
-            self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
-                                                     "passed": passed, "report": report,
-                                                     "verifier": "frozen oracle, independent of candidate"},
-                                key=[deficit_id, manifest.capability_id])
+            if unregistered:
+                # The re-verification is evidence about this exact binary: its own fact, keyed by the binary's hash,
+                # so the registered binary cites it and a failed re-run supersedes the earlier pass.
+                binary_sha256 = manifest.provenance["binary_sha256"]
+                self.journal.record("genesis.verified", {"deficit_id": deficit_id,
+                                                         "capability_id": manifest.capability_id,
+                                                         "passed": passed, "report": report,
+                                                         "binary_sha256": binary_sha256,
+                                                         "reverified_after": "qualified but not registered "
+                                                                             "(the body stopped between the writes)",
+                                                         "verifier": "frozen oracle, independent of candidate"},
+                                    key=[deficit_id, manifest.capability_id, "reverified", binary_sha256])
+                self._route(deficit_id, "installed_software", f"{candidate.binary_name} was verified earlier on this "
+                            f"deficit but not registered; re-verified: {'passed' if passed else 'failed'} "
+                            f"({len(report.get('failures', []))} failures)", manifest.capability_id)
+            else:
+                self.journal.record("genesis.verified", {"deficit_id": deficit_id,
+                                                         "capability_id": manifest.capability_id,
+                                                         "passed": passed, "report": report,
+                                                         "verifier": "frozen oracle, independent of candidate"},
+                                    key=[deficit_id, manifest.capability_id])
             if not passed:
                 self._route(deficit_id, "installed_software", f"{candidate.binary_name} failed verification", None)
                 continue
@@ -1877,23 +1898,32 @@ class Genesis:
                             manifest.capability_id)
                 continue
             prior = self._recorded_qualification(deficit_id, manifest.capability_id, card["package_digest"])
-            if prior is not None:
+            if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):
                 self._route(deficit_id, "installed_package", f"{candidate.distribution} "
                             f"{'qualified' if prior['passed'] else 'failed qualification'} earlier on this deficit "
                             "(recorded; not re-run)", manifest.capability_id)
                 continue
-            try:
-                passed, report = qualify_package(function, candidate, card, seed)
-            except CapabilityError as exc:
-                if exc.failure_class == "transient":
-                    self._route(deficit_id, "installed_package", f"{candidate.distribution} not evaluated: host "
-                                f"outage ({str(exc)[:200]})", None)
-                raise
-            self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
-                                                     "passed": passed, "report": report, "mechanism": card,
-                                                     "verifier": "frozen oracle and GREG certificate, independent of "
-                                                                 "the package"},
-                                key=[deficit_id, manifest.capability_id, card["package_digest"]])
+            if prior is not None:
+                # Qualified on this deficit with these exact pinned files, but never registered: the body stopped
+                # between the two journal writes. The recorded qualification stands (same package digest), so the
+                # package is registered from it, not skipped for a weaker candidate or the builder.
+                passed, report = True, prior["report"]
+                self._route(deficit_id, "installed_package", f"{candidate.distribution} qualified earlier on this "
+                            "deficit but was not registered (recorded; not re-run)", manifest.capability_id)
+            else:
+                try:
+                    passed, report = qualify_package(function, candidate, card, seed)
+                except CapabilityError as exc:
+                    if exc.failure_class == "transient":
+                        self._route(deficit_id, "installed_package", f"{candidate.distribution} not evaluated: host "
+                                    f"outage ({str(exc)[:200]})", None)
+                    raise
+                self.journal.record("genesis.verified", {"deficit_id": deficit_id,
+                                                         "capability_id": manifest.capability_id,
+                                                         "passed": passed, "report": report, "mechanism": card,
+                                                         "verifier": "frozen oracle and GREG certificate, independent "
+                                                                     "of the package"},
+                                    key=[deficit_id, manifest.capability_id, card["package_digest"]])
             if not passed:
                 self._route(deficit_id, "installed_package", f"{candidate.distribution} failed qualification", None)
                 continue

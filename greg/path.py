@@ -249,6 +249,80 @@ def business_loop_closed(journal: Journal) -> dict:
                    structural=bool(cases), passed=passed, refused=refused)
 
 
+# Stage groups in loop order; within a group order is free (a case invoiced after delivery is paid after the buyer
+# confirms, greg/templates.py business_case payment_terms), but every stage of a group precedes every stage after it.
+WHOLE_LOOP_STAGES = (("researched",), ("offer_qa",), ("paid", "outcome_confirmed"), ("measured",), ("interpreted",))
+
+
+def business_whole_loop(journal: Journal) -> dict:
+    """The business whole loop of directive section 58, closed twice in a row with the second iteration improved.
+
+    research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
+    business/customer result -> preserved causal episode. Each iteration is a whole-loop business case
+    (greg/templates.py ``business_iteration``) that ``business_loop_closed`` counts as closed, whose stages were
+    each first observed passing in that order: a person's research, the offer checked against the signed price,
+    payment reconciled, the buyer's confirmation, the outcome records counted against the target signed before any
+    was counted, then GREG's interpretation. The improvement is a second iteration that names the first as its
+    prior, states its change, was registered only after the first's interpretation, and met a strictly higher target.
+    The episode is the pair, read back from the ledger. That the higher bar was met *because of* the change is not
+    identified here; that the customers are real is Alfonso's acceptance of each case, as in N3.
+    """
+    seq = {r.payload.get("event_id"): r.seq for r in journal.ledger.by_type("event")}
+    closed = {c["mission_id"] for c in business_loop_closed(journal)["cases"]}
+    registered = {e.payload["mission_id"]: (seq.get(e.event_id, 0), e.payload["spec"])
+                  for e in journal.replay("mission.registered")}
+    first_pass = {}
+    for e in journal.replay("mission.observed"):
+        if e.payload["passed"]:
+            first_pass.setdefault((e.payload["mission_id"], e.payload["check_id"]), seq.get(e.event_id, 0))
+    iterations, incomplete = {}, []
+    for mid, (_, spec) in registered.items():
+        inputs = (spec.get("provenance") or {}).get("inputs") or {}
+        if not inputs.get("whole_loop"):
+            continue
+        missing = [] if mid in closed else ["case_not_closed"]
+        at = [[first_pass.get((mid, stage)) for stage in group] for group in WHOLE_LOOP_STAGES]
+        missing += [f"stage_not_observed:{s}" for group, seen in zip(WHOLE_LOOP_STAGES, at)
+                    for s, a in zip(group, seen) if a is None]
+        seen = [[a for a in group if a is not None] for group in at]
+        if any(max(early) > min(late) for i, early in enumerate(seen) if early
+               for late in seen[i + 1:] if late):
+            missing.append("stages_out_of_order")
+        if missing:
+            incomplete.append({"mission_id": mid, "missing": missing})
+        else:
+            iterations[mid] = {"target": inputs["target"], "prior": inputs.get("prior"),
+                               "change": inputs.get("change"), "interpreted_at": at[-1][0]}
+    episodes = []
+    for mid, it in iterations.items():
+        prior = it["prior"]
+        if prior is None:
+            continue
+        why = []
+        if prior not in iterations:
+            why.append(f"prior_not_a_closed_iteration:{prior}")
+        else:
+            if registered[mid][0] <= iterations[prior]["interpreted_at"]:
+                why.append("registered_before_prior_interpretation")
+            if not it["target"] > iterations[prior]["target"]:
+                why.append("target_not_higher_than_prior")
+        if why:
+            incomplete.append({"mission_id": mid, "missing": why})
+            continue
+        episodes.append({"prior": prior, "next": mid, "change": it["change"],
+                         "targets": [iterations[prior]["target"], it["target"]],
+                         "stages": [s for group in WHOLE_LOOP_STAGES for s in group]})
+    missing = [] if episodes else ["no second whole-loop iteration met a higher target after interpreting the first"]
+    passed, refused = _at_founder_tier(journal, {f"{e['prior']}->{e['next']}": [e["prior"], e["next"]]
+                                                 for e in episodes})
+    return _tiered({"value": len(passed), "structural_value": len(episodes), "episodes": episodes,
+                    "iterations": sorted(iterations), "incomplete": incomplete, **({"missing": missing} if missing else {}),
+                    "reality": "stage order, reconciliation, measured counts against pre-signed targets and GREG's own "
+                               "effects are proven from the ledger; that the change caused the higher count is not "
+                               "identified, and that the customers are real is attested by Alfonso's acceptance"},
+                   structural=bool(episodes), passed=passed, refused=refused)
+
+
 def _acceptances(journal: Journal, missions) -> list[str]:
     """Critique ids of Alfonso's signed accepting critiques of these missions' closures (or appraisals).
 

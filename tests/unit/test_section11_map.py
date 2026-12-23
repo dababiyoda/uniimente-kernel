@@ -144,10 +144,10 @@ def test_section11_map_matches_the_wording_and_the_connected_mission():
 
 
 def test_statuses_are_the_recorded_ones():
-    """The honest reading once W2c runs: 5 and 7 partial (G1; W7), the rest shown; changing one
-    is a deliberate edit."""
+    """The honest reading since #367 (a founder attach closes its deficit): 7 partial (W7, an organ outage), the rest
+    shown; changing one is a deliberate edit."""
     by = {r["number"]: r["status"] for r in load_map()["behaviours"]}
-    assert {n for n, s in by.items() if s == "partial"} == {5, 7}
+    assert {n for n, s in by.items() if s == "partial"} == {7}
     assert {n for n, s in by.items() if s == "open"} == set()
 
 
@@ -203,7 +203,7 @@ def test_fails_on_wording_count_status_and_shown_with_open_work():
     rows[0]["status"] = "done"
     rows[9]["open_work"] = "someone, someday"
     rows[2]["gap"] = "methods are not shown"
-    rows[4]["open_work"] = ""
+    rows[4].update(status="partial", open_work="")                       # whatever its real status is
     found = problems(doc, sources)
     assert any(p.startswith("7: wording differs") for p in found)
     assert any(p.startswith("1: status 'done'") for p in found)

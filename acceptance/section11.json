@@ -65,7 +65,7 @@
   {
    "number": 5,
    "founder_wording": "The system identifies and correctly handles a missing capability, if encountered.",
-   "status": "partial",
+   "status": "shown_in_connected_mission",
    "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
    "step_map_keys": [
     "4",
@@ -74,10 +74,10 @@
     "7",
     "section11.W6"
    ],
-   "shown": "Shown: the catalog is searched first (genesis.route), typed deficits name assignment.staffing then graph.max_flow, Genesis qualifies both, nothing attaches before the founder's signed CAPABILITY_ATTACH (a forged attach is refused), and each capability blocker is lifted by its own mission.unblocked after the attach and before the first ANSWERED compile.",
+   "shown": "The catalog is searched first (genesis.route), typed deficits name assignment.staffing then graph.max_flow, Genesis qualifies both, nothing attaches before the founder's signed CAPABILITY_ATTACH (a forged attach is refused), and before the first ANSWERED compile each capability blocker is lifted by its own mission.unblocked and each deficit is closed by its own deficit.resolved, which names the founder's attach command by digest and a capability Genesis verified for that same deficit.",
    "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
-   "gap": "deficit.resolved is not recorded when a founder-signed attach resolves the deficit, so 'correctly handles' is shown through mission.unblocked only, not through the deficit's own closure record; section11.W6: no deficit.resolved is recorded for a founder-attached construction (greg/genesis.py records it only on auto-attach and on restart completion of one), so the resume is shown by mission.unblocked of the original mission's capability blockers, not by deficit.resolved; showing deficit.resolved here needs a product change",
-   "open_work": "G1 (product change: record deficit.resolved when a founder-signed CAPABILITY_ATTACH resolves a deficit, then assert it in W6): claimed on board #96, comment 7720641903, by session_012cg2bknzWBFYr1ZucX4Bru"
+   "gap": "section11.W6: the founder's attach is a per-test key answering at once, and both functions were formed from engines already in the catalog; a deficit whose capability must be written by a builder, or whose attach the founder rejects, is not run here",
+   "open_work": null
   },
   {
    "number": 6,
@@ -109,7 +109,7 @@
    "shown": "Shown: SIGKILLs and restarts move nothing and re-ask nothing (steps 1, 2); a SIGKILL with the worker in flight leaves the commission UNCERTAIN, never retried blind, settled RECONCILED_NOT_EXECUTED then DONE once (steps 10, 11); byte-identical re-delivered signed commands (MISSION, GOAL, attach, DECISION) change nothing (W1); a duplicate data-plane observation is retained once (W1b).",
    "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
    "gap": "unavailable dependencies are not shown in the connected mission (no organ or tool outage is injected); step 2: the observation is a local file drop (greg intake): a local process stands in for an external feed, and no connector delivers it from outside the host. The wake is timing only: it changes when the mission observes, never what it may do; step 10: a SIGKILL on a Linux test host, not on the founder's device; section11.W1: duplicates are byte-identical signed commands re-dropped into the inbox (duplicate data-plane intake is W1b); an unavailable dependency (the other half of behaviour 7) is not exercised here; section11.W1b: the duplicate observation is re-dropped after closure with the same `greg intake` (same source, same bytes): dataplane.ingest returns the retained record, so no second external.ingested exists. Once the mission is achieved a second record might not wake or pull anything anyway, so the unchanged wakes and pulls are corroboration, not the proof; the proof is the one record. Dedup is keyed on (source, content sha256): the same text from another source is a new observation by design",
-   "open_work": "W7 (an organ outage / unavailable dependency inside the connected mission, with recovery asserted on ledger events): claimed on board #96, comment 7720693556, by session_01GRT2jX7cQXwvMkn64ZgvLk"
+   "open_work": "W7 (an organ outage / unavailable dependency inside the connected mission, with recovery asserted on ledger events): the mission engine's retry is #370 (open); the connected proof is built on top of it by session_01KucyfnCuSTnjx5Fa6T4A3d, board #96 comment 7995174548"
   },
   {
    "number": 8,
@@ -180,9 +180,9 @@
     "14",
     "15"
    ],
-   "shown": "greg.compounding.retained_reuse credits reuse from the first mission to the later one: the later mission pays 0 builder calls, cost, verifications and deficits, avoids at least the verifications the formation ran, and needs fewer founder asks; a fresh control body opens a deficit on the same later mission.",
+   "shown": "greg.compounding.retained_reuse credits reuse from the first mission to the later one: the later mission pays 0 builder calls, cost, verifications and deficits, avoids at least the verifications the formation ran and a positive wait, and needs fewer founder asks; a fresh control body opens a deficit on the same later mission.",
    "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
-   "gap": "section11.W4: both formations were founder-attached and cost no builder call or money, so what reuse avoided is one verification, one deficit and the founder's asks per function, not spend (blocked_seconds reads 0.0 here); step 14: the changed decision is capability retention (the formed construction is reused); settled outcomes alone do not reorder a choice here (one fit for this geometry); step 15: the fresh work is a second synthetic staffing request, not founder work; no external verification",
+   "gap": "section11.W4: both formations were founder-attached and cost no builder call or money, so what reuse avoided is one verification, one deficit, the founder's asks and the wait for his attach per function, not spend. The wait is this test's own founder answering at once: it shows the measure works, not how long Alfonso takes; step 14: the changed decision is capability retention (the formed construction is reused); settled outcomes alone do not reorder a choice here (one fit for this geometry); step 15: the fresh work is a second synthetic staffing request, not founder work; no external verification",
    "open_work": null
   }
  ]

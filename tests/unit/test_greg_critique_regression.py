@@ -91,7 +91,7 @@ def test_a_check_that_never_failed_proves_nothing_and_leaves_the_regression_open
     rig.criticize(rig.watch("correct"))
     rig.turn()
     assert not rig.events("critique.regression_closed")
-    assert "never measured a failure" in rig.open_in_report()[0]["check"]["why_open"]
+    assert "never measured a failure since" in rig.open_in_report()[0]["check"]["why_open"]
 
 
 @pytest.mark.parametrize("unread", [{"failure_class": "timeout"}, {"declined": "deficit"},
@@ -139,6 +139,20 @@ def test_a_finished_mission_observes_nothing_more_so_its_check_is_refused(rig):
     rig.send("LIFECYCLE", {"mission_id": MID, "state": "ABANDONED", "reason": "done"})
     assert rig.criticize(target) is None
     assert "observes nothing more" in str(rig.events("command.rejected")[-1].payload)
+
+
+def test_a_critique_of_later_work_does_not_inherit_a_failure_already_fixed(rig):
+    """Found in review by another session: reading [fail, pass, ...], then a critique of the finished work, closed on
+    the next pass although nothing had changed."""
+    rig.watch("wrong")
+    rig.say("correct")
+    rig.criticize(rig.events("mission.observed")[-1].event_id)
+    rig.turn()
+    assert not rig.events("critique.regression_closed")
+    assert "never measured a failure since" in rig.open_in_report()[0]["check"]["why_open"]
+    rig.say("wrong")                                                       # now it does show it ...
+    rig.say("correct")                                                     # ... and is fixed
+    assert len(rig.events("critique.regression_closed")) == 1
 
 
 # -- the signed review -------------------------------------------------------------------------------------

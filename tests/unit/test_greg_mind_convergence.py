@@ -92,7 +92,7 @@ def test_one_evolution_controller_is_reachable_from_runtime():
     imported only by its historical runner (and its own tests)."""
     # every source tree but tests, docs and the lineage archive (review of #179, L7: a top-level package and a
     # dynamic import by string both escaped the narrower scan)
-    skip = {"tests", "docs", "lineage-archive", "node_modules", ".git"}
+    skip = {"tests", "docs", "lineage-archive", "node_modules", ".git", ".claude"}   # .claude: agents' local worktrees
     sources = [p for p in ROOT.rglob("*.py") if not skip & set(p.relative_to(ROOT).parts[:1])
                and "__pycache__" not in p.parts]
     importers = sorted(str(p.relative_to(ROOT)) for p in sources if _imports_module(p, "evolution_routing"))

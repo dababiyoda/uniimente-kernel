@@ -2,6 +2,18 @@
 
 # Founder Intent Ledger
 
+## Integrate what is built, and measure it — 2026-12-23
+
+`INTENT-20261223-FOUNDER-EXECUTION-DIRECTIVE` ([record](intent/INTENT-20261223-FOUNDER-EXECUTION-DIRECTIVE.json), [excerpts and digest](intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md)): chat intent evidence, not founder authentication.
+
+- **#445 may close its eight asks together** ([ruling](deliberations/FOUNDER-RULING-2026-12-23-eight-ask-closure.md)). The five-ask limit stays the rule and its check is unchanged.
+- **Integration before breadth.** "Measure it rather than assuming it." First measurement: [institutional state](collaboration/INSTITUTIONAL-STATE-2026-12-23.md).
+- **One failed case does not void a venture** unless it breaches a material trust, legal, safety or economic threshold. It stays visible. Owner: #506.
+- **WU-09:** the [authorization request](collaboration/WU-09-AUTHORIZATION-REQUEST-2026-12-23.md) is prepared, unsigned.
+- **Principal metric:** "Verified, founder-aligned, integrated institutional capabilities delivered per unit of time." "Establish the baseline before inventing targets."
+
+**Changed axis:** immediate priority and sequence. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 
 `INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).

@@ -14,10 +14,10 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 226 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
-| [`deliberations`](#founder-rulings) | 1 | Founder rulings |
+| [`deliberations`](#founder-rulings) | 2 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
@@ -87,10 +87,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (38)
+### Intent record (39)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-20261223-FOUNDER-EXECUTION-DIRECTIVE.json`](intent/INTENT-20261223-FOUNDER-EXECUTION-DIRECTIVE.json) | 2026-12-23 | Founder execution directive: eight-ask closure for #445, measured integration, material trust breaches, WU-09 request, f |
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
 | [`intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json`](intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json) | 2026-11-11 | Revoking a device voids its unused authority; completed effects and history stay; a suspected compromise opens a review |
@@ -130,10 +131,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (51)
+### Verbatim founder source (52)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md`](intent/sources/FOUNDER-EXECUTION-DIRECTIVE-2026-12-23-source.md) | 2026-12-23 | Founder execution directive of 2026-12-23: excerpts, headings and digest |
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |
@@ -411,10 +413,13 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (55)
+### Other (58)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/WU-09-AUTHORIZATION-REQUEST-2026-12-23.md`](collaboration/WU-09-AUTHORIZATION-REQUEST-2026-12-23.md) | 2026-12-23 | WU-09: authorization request for bounded autonomy, 2026-12-23 |
+| [`collaboration/INSTITUTIONAL-STATE-2026-12-23.md`](collaboration/INSTITUTIONAL-STATE-2026-12-23.md) | 2026-12-23 | Where the institution stands, 2026-12-23 |
+| [`collaboration/INSTITUTIONAL-STATE-2026-12-23.json`](collaboration/INSTITUTIONAL-STATE-2026-12-23.json) | 2026-12-23 |  |
 | [`collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md`](collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md) | 2026-11-12 | Dispositions and review-found defect classes, 2026-11-12 |
 | [`collaboration/CONTEXT-ROUTE-2026-11-12.md`](collaboration/CONTEXT-ROUTE-2026-11-12.md) | 2026-11-12 | Context route, source access and propagation receipt |
 | [`collaboration/ACCESS-BOUNDARY-2026-11-12.md`](collaboration/ACCESS-BOUNDARY-2026-11-12.md) | 2026-11-12 | Access boundary of this session, as inspected on 2026-11-12 (16:20-16:30 UTC) |
@@ -491,10 +496,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder rulings
 
-### Founder decisions and rulings (1)
+### Founder decisions and rulings (2)
 
 | File | Date | Title |
 |---|---|---|
+| [`deliberations/FOUNDER-RULING-2026-12-23-eight-ask-closure.md`](deliberations/FOUNDER-RULING-2026-12-23-eight-ask-closure.md) | 2026-12-23 | Founder ruling, 2026-12-23: #445 may close its eight asks together |
 | [`deliberations/FOUNDER-RULING-2026-08-23-infinite-goal-chase.md`](deliberations/FOUNDER-RULING-2026-08-23-infinite-goal-chase.md) | 2026-08-23 | FOUNDER RULING — Infinite Goal Chase, 2026-08-23 |
 
 ## Measured evidence (frozen runs, admissions, proofs)

@@ -13,8 +13,6 @@ Two measurements from the body ledger. GREG moves no money and allocates nothing
    a second venture is a capability transplant. It counts when at least two of its runs there
    closed N3 and they cost fewer founder interventions, less model spend or less time per verified
    outcome than the runs that taught it, with no run failing appraisal or being rejected.
-3. **Trust floor.** Neither a transfer nor a surplus counts while any case either venture ran is refuted,
-   rejected by Alfonso or no longer replicates (``trust_breaches``). Trust is a floor, not a term in a sum.
 """
 from __future__ import annotations
 
@@ -32,10 +30,9 @@ MIN_TRANSFER_RUNS = 2
 
 
 def reinvestable(row: dict) -> bool:
-    """True only when a signed waterfall leaves a positive surplus (an amount, never a string match) in a venture
-    whose trust floor holds (``trust_breaches``)."""
+    """True only when a signed waterfall leaves a positive surplus (an amount, never a string match)."""
     value = row.get("surplus_for_reinvestment")
-    return value is not None and Decimal(value) > 0 and not row.get("trust_breaches")
+    return value is not None and Decimal(value) > 0
 
 
 class BooksError(ValueError):
@@ -95,50 +92,6 @@ def _closed_cases(journal: Journal) -> dict:
     return out
 
 
-def trust_breaches(journal: Journal) -> dict[str, list[dict]]:
-    """venture -> its business cases whose trust is broken now: the floor under every compounding claim (S44.A2).
-
-    Revenue counts only closed, verified, accepted cases, so a venture could gain by its good cases while the failed
-    ones simply left the sum. This reads every case the venture ran. A case breaches while:
-
-    - its latest independent appraisal is REFUTED;
-    - Alfonso's latest judgment of its closure is a rejection;
-    - a later reading failed to replicate what its delivery rests on (greg/corrections.py REPLICATION_FAILED).
-
-    The floor is zero open breaches: no amount of revenue buys one off. A breach ends only by its own evidence (a
-    later VERIFIED appraisal, a later acceptance, a requalified reading); history is never edited."""
-    ventures = {}
-    for e in journal.replay("mission.registered"):
-        spec = e.payload["spec"]
-        if spec.get("venture") and any(c["sensor"].get("capability") == "business.reconcile"
-                                       for c in spec.get("success_checks", [])):
-            ventures[e.payload["mission_id"]] = spec["venture"]
-    if not ventures:
-        return {}
-    why = {mid: {} for mid in ventures}
-    closures = {e.event_id: e.payload["mission_id"] for kind in ("mission.achieved", "mission.appraised")
-                for e in journal.replay(kind) if e.payload["mission_id"] in ventures}
-    latest = {e.payload["mission_id"]: e for e in journal.replay("mission.appraised")
-              if e.payload["mission_id"] in ventures and e.payload.get("verdict") in ("VERIFIED", "REFUTED")}
-    for mid, e in latest.items():
-        if e.payload["verdict"] == "REFUTED":
-            why[mid]["refuted"] = e.event_id
-    judged = {closures[e.payload["target_event_id"]]: e for e in journal.replay("critique.recorded")
-              if e.payload.get("verdict") in ("accept", "reject") and e.payload["target_event_id"] in closures}
-    for mid, e in judged.items():
-        if e.payload["verdict"] == "reject":
-            why[mid]["founder_rejected"] = e.event_id
-    from greg import corrections
-    for cause_id, mid in corrections.open_causes(journal, "REPLICATION_FAILED").items():
-        if mid in why:
-            why[mid]["not_replicated"] = cause_id
-    out = {}
-    for mid in sorted(why):
-        if why[mid]:
-            out.setdefault(ventures[mid], []).append({"mission_id": mid, "breaches": why[mid]})
-    return out
-
-
 class _Sink:
     """The treasury's ledger interface, kept in memory: these are projections, not postings."""
 
@@ -159,13 +112,12 @@ def books(journal: Journal) -> list[dict]:
             entry["revenue"] += amount
             entry["cases"].append(mid)
     protected = protected_tiers()
-    broken = trust_breaches(journal)
     out = []
     for key in sorted(set(revenue) | set(signed)):
         venture, currency = key
         total = revenue.get(key, {"revenue": Decimal(0), "cases": []})
         row = {"venture": venture, "currency": currency, "verified_revenue": str(total["revenue"].quantize(CENT)),
-               "cases": sorted(total["cases"]), "trust_breaches": broken.get(venture, [])}
+               "cases": sorted(total["cases"])}
         if key not in signed:
             row.update(surplus_for_reinvestment=None,
                        why="no signed TREASURY_REQUIREMENTS: obligations and reserves are unknown, so no surplus "
@@ -208,7 +160,6 @@ def transfers(journal: Journal) -> list[dict]:
     from greg import sop
     specs = {e.payload["mission_id"]: e.payload["spec"] for e in journal.replay("mission.registered")}
     closed = _closed_cases(journal)
-    broken = trust_breaches(journal)
     out = []
     for entry in sop.trend(journal)["procedures"]:
         if entry["state"] != "RATIFIED":
@@ -233,19 +184,16 @@ def transfers(journal: Journal) -> list[dict]:
             higher = [f for f, m in measures.items() if None not in m.values()
                       and list(m.values())[1] > list(m.values())[0] and f != "hours_to_close"]
             quality = not entry["sop_runs"]["quality_failures"]
-            distrusted = sorted({source, target} & set(broken))       # both ends of the claim keep the floor
             row = {"procedure_id": entry["procedure_id"], "from_venture": source, "to_venture": target,
                    "runs": len(runs), "missions": [r["mission_id"] for r in runs],
                    "taught": [r["mission_id"] for r in taught], "per_outcome": measures,
-                   "lower": lower, "quality_held": quality, "trust_held": not distrusted,
-                   "faster_or_cheaper": bool(lower) and not higher and quality and not distrusted
-                   and len(runs) >= MIN_TRANSFER_RUNS}
+                   "lower": lower, "quality_held": quality,
+                   "faster_or_cheaper": bool(lower) and not higher and quality and len(runs) >= MIN_TRANSFER_RUNS}
             if not row["faster_or_cheaper"]:
                 row["why_not"] = ([f"{len(runs)} of {MIN_TRANSFER_RUNS} closed runs in {target}"]
                                   if len(runs) < MIN_TRANSFER_RUNS else []) + \
                                  (["no measure fell"] if not lower else []) + \
                                  ([f"{', '.join(higher)} rose"] if higher else []) + \
-                                 (["quality not held"] if not quality else []) + \
-                                 ([f"trust floor broken in {', '.join(distrusted)}"] if distrusted else [])
+                                 (["quality not held"] if not quality else [])
             out.append(row)
     return out

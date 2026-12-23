@@ -21,6 +21,7 @@ from greg.journal import Journal, iso, utcnow
 from provenance.ledger import sha256_json
 
 EVIDENCE_TYPES = ("founder_judgment", "objective_failure")
+BREACHES = ("trust", "legal", "safety")      # a rejection so marked ends the venture's claim (greg/trust_floors.py)
 VERDICTS = ("reject", "accept", "note")
 
 
@@ -169,10 +170,12 @@ def mark_reviewed(journal: Journal, report: dict) -> None:
 def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
     """Apply a founder-signed critique without rewriting the criticized history."""
     required = {"target_event_id", "verdict", "evidence_type", "text"}
-    if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "attention", "failure_claim"}:
+    if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "attention", "failure_claim", "breach"}:
         raise CritiqueError("critique needs target_event_id, verdict, evidence_type, text")
     if body["verdict"] not in VERDICTS or body["evidence_type"] not in EVIDENCE_TYPES:
         raise CritiqueError("unknown verdict or evidence type")
+    if "breach" in body and (body["verdict"] != "reject" or body["breach"] not in BREACHES):
+        raise CritiqueError(f"breach marks a rejection as one of {list(BREACHES)}")
     target = next((e for e in journal.replay() if e.event_id == body["target_event_id"]), None)
     if target is None:
         raise CritiqueError("critique must reference a retained event")
@@ -180,7 +183,8 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
     record = {"critique_id": critique_id, "target_event_id": target.event_id,
               "target_event_hash": journal.event_hash(target.event_id), "target_type": target.type,
               "verdict": body["verdict"], "evidence_type": body["evidence_type"], "text": body["text"][:4000],
-              "command_digest": command_digest, "history_rewritten": False}
+              "command_digest": command_digest, "history_rewritten": False,
+              **({"breach": body["breach"]} if "breach" in body else {})}
     # Typed evidence for greg.improvement: a preference label is what Alfonso wants; a failure claim is a
     # statement about the world to verify independently. Neither is recorded as truth.
     from greg import improvement

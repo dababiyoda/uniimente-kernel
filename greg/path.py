@@ -479,26 +479,30 @@ def venture_compounding(journal: Journal) -> dict:
     twice, as closed N3 cases in another venture, with fewer founder interventions, less model
     spend or less time per outcome and no quality failure. The books run that venture's reconciled
     revenue through capital/allocation-policy.yaml against the amounts Alfonso signed; GREG moves
-    and allocates no money. Revenue on which a trust floor is broken (greg/trust_floors.py: an outcome rejected or
-    refuted, or paid for and never delivered) funds nothing. Whether a second venture could stand alone is Alfonso's
+    and allocates no money. Revenue of a case whose trust floor is broken (greg/trust_floors.py: an outcome rejected
+    or refuted, or paid for and never delivered) funds nothing, and a material breach in either venture ends the claim. Whether a second venture could stand alone is Alfonso's
     judgment.
     """
     from greg import venture_books
     moved = venture_books.transfers(journal)
-    proven = [t for t in moved if t["faster_or_cheaper"]]
     ledgers = venture_books.books(journal)
+    broken = {b["venture"] for b in ledgers if b.get("trust_floors") == "BROKEN"}
+    proven = [t for t in moved if t["faster_or_cheaper"]]
+    discredited = sorted({t["from_venture"] for t in proven if t["from_venture"] in broken})
+    proven = [t for t in proven if t["from_venture"] not in broken]      # what a broken venture taught proves nothing
     funded = [b for b in ledgers if b["venture"] in {t["to_venture"] for t in proven}
               and venture_books.reinvestable(b)]
     missing = []
     if not moved:
         missing.append("no ratified procedure from one venture has run in another")
+    elif discredited and not proven:
+        missing.append(f"trust floor broken in {', '.join(discredited)}, the venture that taught the procedure")
     elif not proven:
         missing.append("no transplant was faster or cheaper: " + "; ".join(
             f"{t['procedure_id']} {t['from_venture']}->{t['to_venture']}: {', '.join(t.get('why_not', []))}"
             for t in moved))
     if proven and not funded:
-        distrusted = sorted({b["venture"] for b in ledgers if b.get("trust_floors") == "BROKEN"
-                             and b["venture"] in {t["to_venture"] for t in proven}})
+        distrusted = sorted(broken & {t["to_venture"] for t in proven})
         missing.append("the second venture's verified revenue leaves no surplus after signed obligations and "
                        "reserves (or none were signed)" + (f"; trust floor broken in {', '.join(distrusted)}"
                                                            if distrusted else ""))

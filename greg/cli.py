@@ -683,6 +683,8 @@ def main(argv=None) -> int:
             q.add_argument("event_id"); q.add_argument("--verdict", required=True)
             q.add_argument("--evidence-type", required=True); q.add_argument("--text", required=True)
             q.add_argument("--exclude-strategy", action="store_true"); q.add_argument("--regression")
+            q.add_argument("--breach", choices=("trust", "legal", "safety"),
+                           help="with --verdict reject: this failure ends the venture's claim, whatever else it earned")
             q.add_argument("--missed", action="append", default=None,
                            help="brief label: a key the brief should have flagged (owner/repo#N or local:NAME)")
             q.add_argument("--noise", action="append", default=None,
@@ -1346,6 +1348,8 @@ def main(argv=None) -> int:
                 body["exclude_strategy"] = True
             if args.regression:
                 body["regression"] = args.regression
+            if args.breach:
+                body["breach"] = args.breach
             if args.missed is not None or args.noise is not None:
                 body["attention"] = {"missed": args.missed or [], "noise": args.noise or []}
             if args.claim_failing:

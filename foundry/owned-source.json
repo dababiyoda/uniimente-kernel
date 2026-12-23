@@ -373,6 +373,7 @@
     "foundry/distribution.py",
     "foundry/intake.py",
     "foundry/lawful_leverage.py",
+    "foundry/leverage_attack.py",
     "foundry/mcp/__init__.py",
     "foundry/mcp/ecosystem_server.py",
     "foundry/mcp/foundry_server.py",

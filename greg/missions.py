@@ -3917,15 +3917,12 @@ class MissionEngine:
                 return None
             prepared = {"kind": "MISSION", "body": successor[0], "founder_supplies": successor[1]}
             recommendation = (f"sign the prepared successor {successor[0]['mission_id']}, supplying "
-                              f"{', '.join(r['inputs'])}" if r["kind"] == "SUPPLY_INPUTS" else
+                              f"{', '.join(dict.fromkeys(x['from'] for x in successor[1]))}" if r["kind"] == "SUPPLY_INPUTS" else
                               f"sign the prepared successor {successor[0]['mission_id']}, declared {r['declare']}")
             bounded = r.get("bounded") if r["kind"] == "SUPPLY_INPUTS" else None
             if bounded:
                 # the compiler's bounded answer says whether the value matters across the mission's declared range
-                recommendation += (f"; the answer changes inside {bounded['range']}: {bounded['would_overturn']}"
-                                   if bounded["answer_depends"] else
-                                   f"; any {bounded['unknown']} in {bounded['range']} gives the same answer at every "
-                                   f"computed value ({bounded['coverage']})")
+                recommendation += "; " + resolutions.bounded_sentence(bounded)
         rid = self._request(m, kind="NO_STRATEGY", scope_digest=scope, action_id=aid,
                             why=f"{aid} abstained: {r['why']}"[:400], recommendation=recommendation[:400],
                             alternatives=["sign the prepared command", "revise the mission yourself",
@@ -3964,9 +3961,11 @@ class MissionEngine:
             root = [key, i, *prefix, wrap]
             target = step["params"][wrap]
             if r["kind"] == "SUPPLY_INPUTS":
-                part = r["inputs"][0]
-                supplies.append({"path": [*root, "payload" if wrap == "problem" else "data", part], "from": part})
-                if wrap == "compile" and part in (target.get("bounds") or {}):
+                # one method needs every input it lacks; the cortex's parts are alternatives, so one is enough
+                parts = r["inputs"] if r.get("needs_all") else r["inputs"][:1]
+                supplies += [{"path": [*root, "payload" if wrap == "problem" else "data", part], "from": part}
+                             for part in parts]
+                if wrap == "compile" and set(parts) & set(target.get("bounds") or {}):
                     # the founder states the value the bound stood in for; the compiler refuses a bound on an input
                     # the request carries, so the successor would fail on the founder's own answer
                     target.pop("bounds")

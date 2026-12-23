@@ -4,7 +4,9 @@ A cognition receipt that abstains already says why (the cortex's disposition and
 information, derived geometry and capability deficit), but in a form only a careful reader can act on. ``derive``
 turns that into one typed ``resolution`` on the receipt:
 
-* ``SUPPLY_INPUTS``: a route that answers the declared class exists, and the request carries none of its input;
+* ``SUPPLY_INPUTS``: a route that answers the declared class exists, and the request lacks its input: every one of
+  ``inputs`` when ``needs_all`` (one compiled method reads them all), else the first (each cortex part has its own
+  route, so the parts are alternatives);
 * ``CORRECT_DECLARATION``: the request's own inputs fit another class than the one declared;
 * ``ATTACH``: the capability that answers is built and verified, and only the founder's detach withholds it;
 * ``SELECT_LOCAL_MODEL``: the answering route needs a local model no one has selected;
@@ -147,10 +149,8 @@ def from_compile(receipt: dict) -> dict | None:
             # the question (the cortex part of the declared class would ask for a different problem)
             why = f"{partly[0].get('method')} answers {declared} and lacks {partly[0]['missing_inputs']}"
             if bounded:
-                why += (f"; across the declared range {bounded['range']} the answer "
-                        + ("changes: " + bounded["would_overturn"] if bounded["answer_depends"] else
-                           "is the same at every computed value"))
-            return _resolution("SUPPLY_INPUTS", why, inputs=list(partly[0]["missing_inputs"]),
+                why += "; " + bounded_sentence(bounded)
+            return _resolution("SUPPLY_INPUTS", why, inputs=list(partly[0]["missing_inputs"]), needs_all=True,
                                epistemic_class=declared, **({"bounded": bounded} if bounded else {}))
         parts = _parts_for(declared)
         if parts:
@@ -160,7 +160,7 @@ def from_compile(receipt: dict) -> dict | None:
         if lacking:
             return _resolution("SUPPLY_INPUTS", f"{lacking[0].get('method')} answers {declared} and lacks "
                                                 f"{lacking[0]['missing_inputs']}", inputs=list(lacking[0]["missing_inputs"]),
-                               epistemic_class=declared)
+                               needs_all=True, epistemic_class=declared)
     return None
 
 
@@ -177,10 +177,22 @@ def _bounded(finding) -> dict | None:
     if not isinstance(finding, dict) or not isinstance(finding.get("unknown"), str):
         return None
     changes = [c.get("between") for c in finding.get("change_points") or [] if isinstance(c, dict)]
-    return {"unknown": finding["unknown"], "range": finding.get("range"), "answer_depends": bool(changes),
+    return {"unknown": finding["unknown"], "range": finding.get("range"),
+            # no change point is agreement only when something was computed and answered (decisive_fact is then None)
+            "answer_depends": bool(changes) or finding.get("decisive_fact") is not None,
             "change_points": changes, "conditional_recommendation": finding.get("conditional_recommendation"),
             "would_overturn": str(finding.get("would_overturn") or "")[:400],
             "coverage": str(finding.get("coverage") or "")[:400], "not_run": finding.get("not_run")}
+
+
+def bounded_sentence(bounded: dict) -> str:
+    """What the bounded answer tells the founder about the value asked for: whether it matters in the range."""
+    if bounded["change_points"]:
+        return f"the answer changes inside {bounded['range']}: {bounded['would_overturn']}"
+    if bounded["answer_depends"]:
+        return f"no value computed in {bounded['range']} settles the answer: {bounded['would_overturn']}"
+    return (f"any {bounded['unknown']} in {bounded['range']} gives the same answer at every computed value "
+            f"({bounded['coverage']})")
 
 
 def check(resolution) -> dict | None:

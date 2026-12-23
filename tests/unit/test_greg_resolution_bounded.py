@@ -21,13 +21,13 @@ QUEUE = {"arrival_rate": 30, "mean_service_time": 0.1, "target_wait": 0.05}
 MID = "m:staffing"
 
 
-def _run(bounds=None, *, supply=None):
+def _run(bounds=None, *, supply=None, data=None):
     from greg.body import Body
     from tests.greg_fixtures import Clock, drop, make_body, mission, signed
     home, key, body_id, _ = make_body(Path(tempfile.mkdtemp(prefix="resolution-bounded-")))
     drop(home, signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": "cognition.queue_erlang"}),
          name="a0-attach.json")
-    compile_ = {"geometry": {"geometry": "prediction"}, "data": dict(QUEUE)}
+    compile_ = {"geometry": {"geometry": "prediction"}, "data": dict(QUEUE if data is None else data)}
     if bounds is not None:
         compile_["bounds"] = bounds
     params = {"problem_id": "t:staffing", "compile": compile_}
@@ -54,7 +54,7 @@ def _run(bounds=None, *, supply=None):
                 node = successor
                 for k in s["path"][:-1]:
                     node = node[k]
-                node[s["path"][-1]] = supply
+                node[s["path"][-1]] = supply[s["from"]] if isinstance(supply, dict) else supply
             drop(home, signed(key, body_id, "MISSION", successor), name="zz-founder.json")
             for _ in range(4):
                 body.tick()
@@ -108,3 +108,48 @@ def test_the_producer_prefers_the_bounded_unknown_and_leaves_an_empty_request_to
     empty = {"state": "ABSTAIN", "geometry": {"geometry": "prediction"},
              "missing_information": [{"method": "cognition.pattern", "missing_inputs": ["observations"]}]}
     assert resolution.from_compile(empty)["inputs"] == ["claim"]     # nothing supplied: the cortex part, as before
+
+
+def test_two_missing_inputs_are_both_asked_for_and_the_signed_successor_answers():
+    """Review of #404 (7744613345): the ask said to supply both inputs, and gave a place for only the first, twice.
+    The founder's signature on it could not make the step answer."""
+    out = _run(data={"arrival_rate": 30, "mean_service_time": 0.1}, supply={"target_wait": 0.05,
+                                                                          "max_wait_probability": 0.2})
+    ask = out["ask"]
+    assert "supplying max_wait_probability, target_wait" in ask["recommendation"]
+    slots = ask["prepared_command"]["founder_supplies"]
+    assert sorted(s["from"] for s in slots) == ["max_wait_probability"] * 2 + ["target_wait"] * 2
+    assert len({json.dumps(s["path"]) for s in slots}) == 4                 # the check's request and the strategy's
+    assert out["status"][f"{MID}-r1"] == "ACHIEVED"
+
+
+def test_cortex_parts_are_alternatives_and_one_place_is_offered():
+    """Each cortex part is read by a route that answers alone, so the founder is asked for one, and told that one."""
+    from greg.missions import MissionEngine
+
+    class M:
+        mission_id = "m:x"
+        params = {"problem": {"payload": {}}}
+        spec = {"mission_id": "m:x", "strategies": [{"capability": "cognition.solve", "params": params}],
+                "success_checks": []}
+
+    class E:
+        class book:
+            missions = {}
+
+    r = {"kind": "SUPPLY_INPUTS", "inputs": ["formal_model", "schedule_request"]}
+    _, slots = MissionEngine._successor(E, M, {"params": M.params}, r)
+    assert [s["from"] for s in slots] == ["formal_model"]
+
+
+def test_a_range_nothing_was_computed_in_is_never_said_to_give_one_answer():
+    """A thinking budget that ran out, or a range the method answers nowhere in, finds no change point either."""
+    receipt = {"state": "ABSTAIN", "geometry": {"geometry": "prediction"},
+               "missing_information": [{"method": "cognition.queue_erlang", "missing_inputs": ["max_wait_probability"]}],
+               "bounded_answer": {"unknown": "max_wait_probability", "range": [0.1, 0.3], "change_points": [],
+                                  "decisive_fact": "max_wait_probability", "coverage": "computed at [] only",
+                                  "would_overturn": "nothing was computed (BUDGET_EXHAUSTED)"}}
+    r = resolution.from_compile(receipt)
+    assert r["bounded"]["answer_depends"] is True
+    assert "same answer" not in r["why"] and "nothing was computed" in r["why"]
+    assert resolution.bounded_sentence(r["bounded"]).startswith("no value computed in [0.1, 0.3] settles the answer")

@@ -1,0 +1,117 @@
+{
+ "rule": "Findings of acceptance/registers.py that stand, each with its reason. Shrink-only: a finding not listed here fails `python -m acceptance check`, an entry that matches no finding fails it too, and tests/unit/test_status_registers.py pins the count.",
+ "exceptions": [
+  {
+   "file": "docs/collaboration/deliberation-foundry-09-oci-completion-20261026.json",
+   "pointer": "/evidence/4/claimed_tier",
+   "kind": "ABOVE_EVIDENCE",
+   "value": "real_external_effect",
+   "reason": "A hosted CI run of this repository's own code is recorded as real_external_effect, which on the ladder is EXTERNALLY_VERIFIED. It is a sandbox run (BODY_VERIFIED at most). The record is its contributor's and already on the shrink-only list of tests/unit/test_deliberation_records.py, so it is listed, not rewritten"
+  },
+  {
+   "file": "docs/collaboration/deliberation-foundry-09-oci-completion-20261026.json",
+   "pointer": "/evidence/6/claimed_tier",
+   "kind": "ABOVE_EVIDENCE",
+   "value": "real_external_effect",
+   "reason": "A hosted CI run of this repository's own code is recorded as real_external_effect, which on the ladder is EXTERNALLY_VERIFIED. It is a sandbox run (BODY_VERIFIED at most). The record is its contributor's and already on the shrink-only list of tests/unit/test_deliberation_records.py, so it is listed, not rewritten"
+  },
+  {
+   "file": "docs/collaboration/deliberation-foundry-09-oci-completion-20261026.json",
+   "pointer": "/evidence/8/claimed_tier",
+   "kind": "ABOVE_EVIDENCE",
+   "value": "real_external_effect",
+   "reason": "A hosted CI run of this repository's own code is recorded as real_external_effect, which on the ladder is EXTERNALLY_VERIFIED. It is a sandbox run (BODY_VERIFIED at most). The record is its contributor's and already on the shrink-only list of tests/unit/test_deliberation_records.py, so it is listed, not rewritten"
+  },
+  {
+   "file": "docs/collaboration/deliberation-foundry-09-oci-completion-20261026.json",
+   "pointer": "/evidence/7/claimed_tier",
+   "kind": "UNMAPPED_VALUE",
+   "value": "prose_claim",
+   "reason": "prose_claim is not a tier of the deliberation validator; the record is its contributor's and already on the shrink-only list of tests/unit/test_deliberation_records.py"
+  },
+  {
+   "file": "docs/collaboration/deliberation-kimi-2026-08-22.json",
+   "pointer": "/evidence/2/claimed_tier",
+   "kind": "UNMAPPED_VALUE",
+   "value": "prose_claim",
+   "reason": "prose_claim is not a tier of the deliberation validator; the record is its contributor's and already on the shrink-only list of tests/unit/test_deliberation_records.py"
+  },
+  {
+   "file": "docs/collaboration/deliberation-revoked-device-authority-20261111.json",
+   "pointer": "/authority_impact/level",
+   "kind": "UNMAPPED_VALUE",
+   "value": "narrowing of delegated device authority inside greg/; no constitutional artifact, grant or command kind changes",
+   "reason": "a sentence where the protocol has standard or constitutional; the record is on the shrink-only list of tests/unit/test_deliberation_records.py"
+  },
+  {
+   "file": "docs/intent/INTENT-20260930-MASTER-BUILD-GATE.json",
+   "pointer": "/authority_level",
+   "kind": "UNMAPPED_VALUE",
+   "value": "active development requirement; runtime founder commands require independent authentication",
+   "reason": "Founder-intent record: a sentence where the schema has a word (active_requirement). It states no level of evidence"
+  },
+  {
+   "file": "docs/intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json",
+   "pointer": "/authority_level",
+   "kind": "UNMAPPED_VALUE",
+   "value": "active_requirement; implemented as a sandbox draft for founder review",
+   "reason": "Founder-intent record: active_requirement followed by a sentence. It states no level of evidence"
+  },
+  {
+   "file": "docs/intent/INTENT-2026-09-30-MASTER-BUILD-DIRECTIVE.json",
+   "pointer": "/clauses/1/reality_status",
+   "kind": "NAMES_NO_LEVEL",
+   "value": "ONE VERIFIED LOOP (N3), REPEATABLE COMPETENCE (N4) and REUSABLE CAPABILITIES -> SECOND VENTURE -> MEASURE TRANSFER ADVANTAGE (N7) have ledger predicates and mac",
+   "reason": "Founder-intent record; the sentence describes what the clause covers and names no level, so it claims none (its strongest truthful level is not stated)"
+  },
+  {
+   "file": "docs/intent/INTENT-2026-09-30-MASTER-BUILD-DIRECTIVE.json",
+   "pointer": "/clauses/4/reality_status",
+   "kind": "NAMES_NO_LEVEL",
+   "value": "software questions measured by VEPMC conditions and presence; business and strategy questions not yet measurable",
+   "reason": "Founder-intent record; the sentence describes what the clause covers and names no level, so it claims none (its strongest truthful level is not stated)"
+  },
+  {
+   "file": "docs/intent/INTENT-2026-09-30-MASTER-BUILD-DIRECTIVE.json",
+   "pointer": "/clauses/5/reality_status",
+   "kind": "NAMES_NO_LEVEL",
+   "value": "egregore/local_console.py and its synthetic development session, tests, driver and fixture left the active tree (last commit 6e0533f); its intended effect (foun",
+   "reason": "Founder-intent record; the sentence describes what the clause covers and names no level, so it claims none (its strongest truthful level is not stated)"
+  },
+  {
+   "file": "docs/intent/INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION.json",
+   "pointer": "/implementation_state",
+   "kind": "NAMES_NO_LEVEL",
+   "value": "in progress 2026-10-14: P6 v3 measured (natural family F6 lifts; natural families 1 of 2); genome admission v2 measured (21 of 32 admitted; basal_bayes_filter s",
+   "reason": "Founder-intent record; the sentence describes measured progress and names no level, so it claims none (its strongest truthful level is not stated)"
+  },
+  {
+   "file": "docs/intent/INTENT-20261014-MIND-LINEAGE-CONVERGENCE.json",
+   "pointer": "/implementation_state",
+   "kind": "NAMES_NO_LEVEL",
+   "value": "Track A in progress: snapshot branches claude/lineage-snapshot-pr158-7e0daaf and claude/lineage-snapshot-pr155-ba8d990, and pinned base claude/greg-mind-base-92",
+   "reason": "Founder-intent record; the sentence describes work in progress and names no level, so it claims none (its strongest truthful level is not stated)"
+  },
+  {
+   "file": "organs/kernel.manifest.yaml",
+   "pointer": "/capabilities/12/lifecycle",
+   "kind": "ABOVE_EVIDENCE",
+   "value": "TESTED",
+   "reason": "The lifecycle says TESTED and the manifest contract has no field to cite a test, so the implementation path it cites establishes INTEGRATED. Closing it needs an evidence field in contracts/organ-manifest.schema.json"
+  },
+  {
+   "file": "organs/kernel.manifest.yaml",
+   "pointer": "/capabilities/13/lifecycle",
+   "kind": "ABOVE_EVIDENCE",
+   "value": "TESTED",
+   "reason": "The lifecycle says TESTED and the manifest contract has no field to cite a test, so the implementation path it cites establishes INTEGRATED. Closing it needs an evidence field in contracts/organ-manifest.schema.json"
+  },
+  {
+   "file": "organs/kernel.manifest.yaml",
+   "pointer": "/capabilities/14/lifecycle",
+   "kind": "ABOVE_EVIDENCE",
+   "value": "TESTED",
+   "reason": "The lifecycle says TESTED and the manifest contract has no field to cite a test, so the implementation path it cites establishes INTEGRATED. Closing it needs an evidence field in contracts/organ-manifest.schema.json"
+  }
+ ]
+}

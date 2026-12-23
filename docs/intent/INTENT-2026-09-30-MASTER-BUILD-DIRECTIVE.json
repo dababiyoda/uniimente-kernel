@@ -43,7 +43,9 @@
         "greg/briefs.py",
         "greg/cli.py",
         "greg/templates.py",
-        "greg/capabilities.py"
+        "greg/capabilities.py",
+        "tests/unit/test_greg_founder_asks.py",
+        "tests/integration/test_greg_phone_asks.py"
       ],
       "tests": [
         "tests/unit/test_greg_founder_asks.py",

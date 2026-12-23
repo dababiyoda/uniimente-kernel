@@ -60,7 +60,9 @@
     "greg/body.py",
     "greg/tribunal.py",
     "greg/doctor.py",
-    "greg/CHROMEBOOK_FIRST_MISSION.md"
+    "greg/CHROMEBOOK_FIRST_MISSION.md",
+    "tests/unit/test_greg_presence.py",
+    "tests/integration/test_greg_vepmc_path.py"
   ],
   "reality_status": "active; implementation UNIT-TESTED and INTEGRATION-TESTED in this container; not FOUNDER-USED; VEPMC = 0"
 }

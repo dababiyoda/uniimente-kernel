@@ -539,18 +539,21 @@
      "excerpt": "Tested does not mean real-world verified.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/registers.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified"
+      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
+      "tests/unit/test_status_registers.py::test_no_status_claim_in_this_repository_is_above_what_it_cites",
+      "tests/unit/test_status_registers.py::test_a_claim_above_what_it_cites_is_refused"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Enforced for missions, the completion contract and this map; no inflation guard reads the other machine-readable claims (foundry/completion.py, greg/metrics.py, path evidence_status) on one ladder",
+      "reason": "acceptance/registers.py holds every machine-readable status claim to the kind of evidence it cites, on the one ladder (a test never reaches real-world verified). Still open: outside missions, the completion contract and this map that level is a static ceiling; no recorded run of the cited tests lowers a claim whose test fails or skips",
       "unit": "WU-13"
      }
     },
@@ -4558,20 +4561,22 @@
      "excerpt": "Every major status claim must identify its strongest truthful evidence level.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/registers.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused"
+      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused",
+      "tests/unit/test_status_registers.py::test_no_status_claim_in_this_repository_is_above_what_it_cites",
+      "tests/unit/test_status_registers.py::test_a_claim_above_what_it_cites_is_refused",
+      "tests/unit/test_status_registers.py::test_a_cited_reference_that_is_not_there_is_refused",
+      "tests/unit/test_status_registers.py::test_a_new_status_value_is_refused",
+      "tests/unit/test_status_registers.py::test_the_view_prints_every_claim_and_check_and_claims_fail_on_a_finding"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Several partial ladders, each enforced in its own domain; no crosswalk or guard over all claims",
-      "unit": "WU-13"
-     }
+     "coverage": "covered",
+     "note": "`python -m acceptance claims` prints every machine-readable status claim with its strongest truthful level; `check` refuses one above what it cites. 16 findings that stood on 2026-12-23 are listed with reasons in acceptance/status-exceptions.json (shrink-only): 6 levels above their evidence, 5 unmapped values, 5 sentences that name no level"
     },
     {
      "id": "S56.A2",

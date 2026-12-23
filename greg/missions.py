@@ -27,10 +27,13 @@ import os
 import dataclasses
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+import fnmatch
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -64,6 +67,20 @@ RETRY_BACKOFF_SECONDS = 60
 def retry_delay(streak: int) -> int:
     """Seconds to wait before re-attempting after ``streak`` consecutive unknown outcomes (1-based)."""
     return 0 if streak <= 1 else RETRY_BACKOFF_SECONDS * 2 ** (streak - 2)
+
+
+# A dependency outage (section 11, behaviour 7): a dispatch REFUSED with ``failure_class`` "transient" (an organ that
+# timed out or would not start, isolation the host cannot give now) says nothing about the strategy. The strategy is
+# kept and retried after a growing back-off, capped, for as long as the outage lasts; an alternative runs meanwhile;
+# no deficit, quarantine or NO_STRATEGY ask follows from it. Nothing ran to completion, so the retry is no blind
+# re-execution of a consequence: the dependency refused before any effect was recorded.
+TRANSIENT_BACKOFF_SECONDS = 60
+TRANSIENT_BACKOFF_CAP = 3600
+
+
+def transient_delay(streak: int) -> int:
+    """Seconds before a strategy refused by ``streak`` consecutive dependency outages (1-based) is tried again."""
+    return min(TRANSIENT_BACKOFF_SECONDS * 2 ** (max(streak, 1) - 1), TRANSIENT_BACKOFF_CAP)
 
 # Asks no DECISION can close. An expired mandate is renewed only by a new signed MISSION, or ended by a
 # LIFECYCLE abandon/supersede; an "approve" here changed nothing and left the mission blocked with no
@@ -449,16 +466,25 @@ def compensation_attempt(action_id: str, original_receipt) -> str:
     return f"compensate:{action_id}:{original_receipt}"
 
 
-def reconciliation_terms(capability: str | None, reserved: float) -> tuple[str, dict]:
+def reconciliation_terms(capability: str | None, reserved: float, output=None) -> tuple[str, dict]:
     """What every RECONCILIATION ask tells the founder before they answer: what to do, and what each answer books.
-    A metered capability's provider may have spent while it ran, so "not executed" does not release its cap."""
+    A metered capability's provider may have spent while it ran, so "not executed" does not release its cap.
+    ``output`` is the interrupted run's collected output, when it left a receipt: the figures are the ones the
+    settlement books (``reconciled_booking``), so an overspend it reported is in the question, not only in the books."""
     metered = capability in METERED_SPEND
+    books = {a: reconciled_booking(capability, a, reserved, output) for a in ("reconcile_executed",
+                                                                              "reconcile_not_executed")}
+    over = books["reconcile_executed"]
     recommendation = "inspect the retained evidence, then state whether it executed"
-    if metered:
+    if metered and over["overspend_usd"] is not None:
+        recommendation += (f". {capability} is metered and its interrupted run reported ${over['cost_usd']:.2f}, over its "
+                           f"signed cap of ${reserved:.2f}: either answer books ${over['cost_usd']:.2f} as spent; 'not "
+                           "executed' settles only whether its effect happened, and a new run spends again")
+    elif metered:
         recommendation += (f". {capability} is metered: its provider may have spent while it ran, so either answer "
                            f"books ${reserved:.2f}, its signed cap, as spent; 'not executed' settles only whether its "
                            "effect happened, and a new run spends again")
-    return recommendation, {"reconcile_executed": reserved, "reconcile_not_executed": reserved if metered else 0.0}
+    return recommendation, {answer: booking["cost_usd"] for answer, booking in books.items()}
 
 
 def metered_spend(capability_id: str, output, cap_usd: float) -> dict:
@@ -487,6 +513,26 @@ def metered_spend(capability_id: str, output, cap_usd: float) -> dict:
                 "spend_basis": "provider_reported: over the signed cap"}
     return {"cost_usd": round(float(reported), 6), "cost_cap_usd": cap, "provider_reported_usd": float(reported),
             "spend_basis": "provider_reported"}
+
+
+def reconciled_booking(capability: str | None, answer: str, worst: float, output=None) -> dict:
+    """What the founder's reconciliation answer books for one UNCERTAIN dispatch, as the engine records it and the
+    separate appraiser re-derives it (acceptance H.G4).
+
+    "Executed" books the signed cap (its spend was never measured). "Not executed" settles the effect, not the
+    money: a metered capability (a paid worker) may have spent while its provider ran, so it books the cap too;
+    any other capability releases it. ``output`` is a receipted interrupt's collected output: its provider report
+    is stated, and one over the cap is booked as reported, with the overspend (never below what the provider said
+    it spent, as ``metered_spend`` books a DONE run; merge review of e410977), so the budget bounds a retry."""
+    worst = float(worst)
+    booked = answer == "reconcile_executed" or capability in METERED_SPEND
+    reported = metered_spend(capability, output, worst)["provider_reported_usd"] \
+        if output is not None and capability in METERED_SPEND else None
+    out = {"booked": booked, "provider_reported_usd": reported, "cost_usd": worst if booked else 0.0,
+           "overspend_usd": None}
+    if booked and reported is not None and reported > worst + 1e-9:
+        out.update(cost_usd=round(float(reported), 6), overspend_usd=round(float(reported) - worst, 6))
+    return out
 
 
 def disagreement(output) -> dict | None:
@@ -1028,6 +1074,8 @@ class MissionState:
     # ran). A retry-safe dispatch is never reconciled, so its reservation stands.
     reserved: dict = field(default_factory=dict)
     uncertain_streak: dict = field(default_factory=dict)  # action_id -> consecutive dispatches of unknown outcome
+    # action_id -> {"streak", "retry_at", "why"} while its latest dispatch was refused by a dependency outage
+    transient: dict = field(default_factory=dict)
     ended_command: str | None = None    # digest of the command that ended the mission (ABANDONED or SUPERSEDED)
     # Set when the device key whose command ended the mission is revoked (MissionBook._revoked): from then on a
     # compensation the Gate had not dispatched runs only on an approval of its exact scope, never on that command.
@@ -1129,7 +1177,7 @@ def rank_key(s: dict, index: int, failing: set, manifest, record: dict | None, v
 
 
 def first_choice(spec: dict, failing: set, *, manifest_for, records: dict, failed=(), excluded=(),
-                 held=()) -> str | None:
+                 held=(), demotions: dict | None = None) -> str | None:
     """The strategy the mission's own selection ranks first for these failing checks, or None.
 
     The candidates are ``_pursue``'s: strategies advancing a failing check, not failed, not excluded, whose
@@ -1144,8 +1192,9 @@ def first_choice(spec: dict, failing: set, *, manifest_for, records: dict, faile
             continue
         manifest = manifest_for(s)
         key = rank_key(s, index, failing, manifest, records.get(manifest.capability_id) if manifest else None, value)
-        ranked.append((*key[:3], s["action_id"]))
-    return min(ranked)[3] if ranked else None
+        demoted = improvement.demotion_rank(spec, s, demotions) if demotions else 0
+        ranked.append((demoted, *key[:3], s["action_id"]))
+    return min(ranked)[4] if ranked else None
 
 
 def strategy_scope(m: "MissionState | None", manifests: dict, action_id: str, *, now: datetime) -> dict:
@@ -1208,6 +1257,22 @@ def signed_answer(signed: dict, request_id: str, answer: Any) -> dict | None:
 GATE_SCOPE_ASKS = ("APPROVAL", "SENSOR_SCOPE")
 RECONCILIATION_ASKS = ("RECONCILIATION",)
 NO_AUTHORITY_ASKS = ("NO_STRATEGY", "SENSOR_FAILURE", "COMPUTE", "BODY_AVAILABILITY")
+# REINVESTMENT (greg.reinvestment) is added on its own line so the revoked-device mutants' anchor above stays exact.
+NO_AUTHORITY_ASKS += ("REINVESTMENT",)
+
+
+def post_action_deficit(output) -> dict | None:
+    """The compiler's deficit in a DONE receipt (a missing function), as Genesis receives it, or None."""
+    if not isinstance(output, dict) or output.get("state") != "CAPABILITY_DEFICIT":
+        return None
+    deficit = output.get("capability_deficit")
+    if not isinstance(deficit, dict) or not deficit.get("function"):
+        return None
+    return {**deficit, "acquisition_candidates": output.get("acquisition_candidates") or []}
+
+
+def deficit_purpose(cognition: dict) -> str:
+    return f"cognition for {cognition.get('purpose', 'a cognitive request')}"[:200]
 
 
 def unused_authority(request: dict, answer: dict, *, consumed: bool, reconciled: bool) -> str | None:
@@ -1445,8 +1510,8 @@ class MissionBook:
             payer = self.missions.get(self._deficit_of.get(data.get("deficit_id")))
             if payer is not None:
                 payer.spent_usd += float(data.get("cost_usd") or 0.0)
-                if kind == "genesis.built":
-                    payer.reserved.pop(("genesis", data["deficit_id"], data.get("build")), None)
+                # either settles its call (a billed failure is booked here, before its genesis.build_failed)
+                payer.reserved.pop(("genesis", data["deficit_id"], data.get("build")), None)
             return
         if kind in ("genesis.build_started", "genesis.build_failed"):
             # A builder call is reserved on the cone at the ceiling it was given until it settles (built, or
@@ -1520,6 +1585,8 @@ class MissionBook:
         elif kind == "mission.action":
             aid = data["action_id"]
             m.attempts[aid] = data["attempt"] + 1
+            if data.get("failure_class") != "transient":
+                m.transient.pop(aid, None)
             slot = (aid, data["attempt"])
             if data["status"] == "UNCERTAIN":
                 # The dispatch may have taken effect: its signed cap is reserved until reconciled. #184-era records
@@ -1562,6 +1629,12 @@ class MissionBook:
                     current = {c["check_id"] for c in m.current_checks()}
                     m.collateral[aid] = {c for c, o in m.observations.items()
                                          if o["passed"] and c in current and c not in strategy["advances"]}
+            elif data["status"] in ("REFUSED", "UNAVAILABLE") and data.get("failure_class") == "transient":
+                # A dependency outage: the strategy is kept, not failed, and is selectable again at retry_at.
+                streak = m.transient.get(aid, {}).get("streak", 0) + 1
+                wait = (data.get("retry") or {}).get("retry_in_seconds", transient_delay(streak))
+                m.transient[aid] = {"streak": streak, "why": "; ".join(data["reasons"])[:300],
+                                    "retry_at": iso(instant(data["at"]) + timedelta(seconds=wait))}
             elif data["status"] in ("REFUSED", "UNAVAILABLE"):
                 m.failed[aid] = "; ".join(data["reasons"])[:300]
             elif data["status"] == "RECONCILED_NOT_EXECUTED":
@@ -1768,6 +1841,213 @@ def _mechanism_summary(provenance: dict) -> dict:
                                for k in ("verdict", "class", "reason", "obligations")}}
 
 
+# -- the multi-person work fabric (directive section 41, ask S41.A2) ---------------------------------------------
+# A person's step (asks.human_work) used to be one ask addressed to "a person". With a roster on the ledger, GREG also
+# routes that step: to someone whose role covers its function, preferring who is working now, then whose next working
+# window opens first, then whoever holds the fewest open handoffs. The handoff carries the step's context (purpose,
+# rationale, where the deliverable is observed) and its dependencies: the earlier person steps whose deliverables this
+# one requires, with who did them and where their work sits, so work passes between people with what they need.
+# A roster grants nothing: GREG contacts, hires and pays no one, and the founder's HUMAN_WORK ask stands unchanged.
+# Working hours shape only when a handoff is put in front of a person (``work_queue``), never whether it exists.
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+ROSTER_LIMIT = 200
+
+
+class RosterError(ValueError):
+    pass
+
+
+def _minutes(value, where: str) -> int:
+    text = str(value)
+    if len(text) != 5 or text[2] != ":" or not (text[:2] + text[3:]).isdigit():
+        raise RosterError(f"{where} is HH:MM")
+    hour, minute = int(text[:2]), int(text[3:])
+    if hour > 23 or minute > 59:
+        raise RosterError(f"{where} is HH:MM")
+    return hour * 60 + minute
+
+
+def _zone(name: str):
+    try:
+        return ZoneInfo(str(name))
+    except Exception as exc:                       # ZoneInfoNotFoundError, ValueError on a malformed key
+        raise RosterError(f"unknown time zone {name!r}") from exc
+
+
+def validate_roster(roster: dict) -> dict:
+    """The founder's roster in its canonical form, or RosterError. Each person names the roles they hold as patterns
+    over person-only functions (``professional.legal_*``, ``human.photograph_meter``) and the hours they work."""
+    if not isinstance(roster, dict) or not isinstance(roster.get("people"), list) or not roster["people"]:
+        raise RosterError("a roster is {'people': [...]} with at least one person")
+    if len(roster["people"]) > ROSTER_LIMIT:
+        raise RosterError(f"a roster holds at most {ROSTER_LIMIT} people")
+    people, seen = [], set()
+    for index, person in enumerate(roster["people"]):
+        where = f"people[{index}]"
+        if not isinstance(person, dict):
+            raise RosterError(f"{where} is an object")
+        pid, name = str(person.get("person_id") or ""), " ".join(str(person.get("name") or "").split())
+        if not pid or len(pid) > 64 or not all(c.isalnum() or c in "-_." for c in pid) or pid in seen:
+            raise RosterError(f"{where}.person_id is a unique id of letters, digits, '-', '_' or '.'")
+        if not name or len(name) > 200:
+            raise RosterError(f"{where}.name is required (at most 200 characters)")
+        roles = person.get("roles")
+        if not isinstance(roles, list) or not roles or not all(isinstance(r, str) for r in roles):
+            raise RosterError(f"{where}.roles is a non-empty list of function patterns")
+        for role in roles:
+            # a role covers work only a person may do; a pattern that could match a software function grants nothing
+            literal = role[:min([role.index(c) for c in "*?[" if c in role] or [len(role)])]
+            if asks.human_work(literal) is None or len(role) > 120:
+                raise RosterError(f"{where}.roles: {role!r} is not a pattern over human.* or professional.* work")
+        hours = person.get("hours")
+        if not isinstance(hours, dict):
+            raise RosterError(f"{where}.hours is {{tz, days, start, end}}")
+        _zone(hours.get("tz"))
+        days = hours.get("days")
+        if not isinstance(days, list) or not days or any(d not in WEEKDAYS for d in days) or len(set(days)) != len(days):
+            raise RosterError(f"{where}.hours.days lists distinct days among {WEEKDAYS}")
+        start, end = _minutes(hours.get("start"), f"{where}.hours.start"), _minutes(hours.get("end"), f"{where}.hours.end")
+        if start >= end:
+            raise RosterError(f"{where}.hours: start is before end on the same day")
+        seen.add(pid)
+        people.append({"person_id": pid, "name": name, "roles": sorted(set(roles)),
+                       "hours": {"tz": str(hours["tz"]), "days": [d for d in WEEKDAYS if d in days],
+                                 "start": str(hours["start"]), "end": str(hours["end"])}})
+    return {"people": people}
+
+
+def holds_role(person: dict, function: str) -> bool:
+    return any(fnmatch.fnmatchcase(function, role) for role in person["roles"])
+
+
+def on_hours(hours: dict, now: datetime) -> bool:
+    local = now.astimezone(_zone(hours["tz"]))
+    minute = local.hour * 60 + local.minute
+    return WEEKDAYS[local.weekday()] in hours["days"] and \
+        _minutes(hours["start"], "start") <= minute < _minutes(hours["end"], "end")
+
+
+def next_window(hours: dict, now: datetime) -> datetime:
+    """The UTC instant this person's working hours next hold (``now`` itself when they hold now)."""
+    if on_hours(hours, now):
+        return now.astimezone(timezone.utc)
+    zone, start = _zone(hours["tz"]), _minutes(hours["start"], "start")
+    local = now.astimezone(zone)
+    for offset in range(8):
+        day = (local + timedelta(days=offset)).date()
+        if WEEKDAYS[day.weekday()] not in hours["days"]:
+            continue
+        opens = datetime(day.year, day.month, day.day, start // 60, start % 60, tzinfo=zone)
+        if opens > local:
+            return opens.astimezone(timezone.utc)
+    raise RosterError("no working window within a week")   # unreachable for a validated roster
+
+
+def route_step(roster: dict, function: str, now: datetime, load: dict) -> tuple[dict | None, list[dict]]:
+    """(chosen person, every candidate considered with why) for one person's step. None when no one holds the role."""
+    considered = []
+    for person in roster["people"]:
+        if not holds_role(person, function):
+            continue
+        opens = next_window(person["hours"], now)
+        considered.append({"person_id": person["person_id"], "on_hours": opens <= now.astimezone(timezone.utc),
+                           "available_from": iso(opens), "open_handoffs": load.get(person["person_id"], 0)})
+    ranked = sorted(considered, key=lambda c: (not c["on_hours"], c["available_from"], c["open_handoffs"],
+                                               c["person_id"]))
+    chosen = next((p for p in roster["people"] if ranked and p["person_id"] == ranked[0]["person_id"]), None)
+    return chosen, ranked
+
+
+OPEN_HANDOFF = ("READY", "OFF_HOURS", "WAITING")
+
+
+def handoff_states(journal: Journal) -> dict:
+    """request_id -> the state of every routed handoff, read in ledger order. DECLINED: the person's refusal was
+    honored. DELIVERED: every check its deliverable is observed by passed after it was routed, and then its ask
+    closed (or the mission was achieved). WITHDRAWN: its ask closed for another reason (a sensor read again, a
+    restore, a revocation) with the deliverable not observed. ENDED: its mission was abandoned or superseded first.
+    OPEN otherwise. Only an observed deliverable makes a handoff DELIVERED: a closed ask alone never does."""
+    states, remaining, by_mission = {}, {}, {}
+    for event in journal.replay(""):
+        kind, p = event.type[len("greg."):], event.payload
+        if kind == "work.handoff_routed":
+            rid = p["request_id"]
+            states[rid] = "OPEN"
+            remaining[rid] = {c["check_id"] for c in p["context"]["deliverable_observed_by"]}
+            remaining[rid] = remaining[rid] or None          # nothing observes it: it can never be DELIVERED
+            by_mission.setdefault(p["mission_id"], []).append(rid)
+            continue
+        open_here = [r for r in by_mission.get(p.get("mission_id"), []) if states[r] == "OPEN"]
+        if kind == "mission.observed" and p.get("passed") is True:
+            for rid in open_here:
+                if remaining[rid] is not None:
+                    remaining[rid].discard(p.get("check_id"))
+        elif kind == "human.refusal_honored" and states.get(p.get("request_id")) == "OPEN":
+            states[p["request_id"]] = "DECLINED"
+        elif kind == "decision.withdrawn" and states.get(p.get("request_id")) == "OPEN":
+            rid = p["request_id"]
+            states[rid] = "DELIVERED" if remaining[rid] == set() else "WITHDRAWN"
+        elif kind == "mission.achieved":
+            for rid in open_here:
+                states[rid] = "DELIVERED" if remaining[rid] == set() else "ENDED"
+        elif kind == "mission.lifecycle" and p.get("state") in ("ABANDONED", "SUPERSEDED"):
+            for rid in open_here:
+                states[rid] = "ENDED"
+    return states
+
+
+def handoff_state(journal: Journal, handoff: dict) -> str:
+    """One handoff's state (``handoff_states``)."""
+    return handoff_states(journal).get(handoff["request_id"], "OPEN")
+
+
+def work_queue(journal: Journal, now: datetime, person_id: str | None = None, *,
+               overdue_after: timedelta | None = None) -> list[dict]:
+    """Every routed handoff with its state at ``now``: OPEN work is READY in the person's working hours and OFF_HOURS
+    outside them (with when it becomes ready), and WAITING while a dependency from another person is undelivered.
+    With ``overdue_after``, an undelivered handoff that later steps of its mission wait on (``unblocks``) and that has
+    stood open longer than that since it became available is marked ``overdue_blocker``: the founder's cue, never a
+    reminder GREG sends anyone. Closed work keeps its ``handoff_states`` state (DELIVERED, DECLINED, WITHDRAWN,
+    ENDED) and is never READY or overdue: a handoff of an abandoned mission is not put in front of anyone. With
+    ``person_id``, only that person's handoffs, oldest first. Read-only: it derives everything from the ledger."""
+    routed = [e.payload for e in journal.replay("work.handoff_routed")]
+    states = handoff_states(journal)
+    rows = []
+    for h in routed:
+        if person_id is not None and h["person"]["person_id"] != person_id:
+            continue
+        state = states[h["request_id"]]
+        waiting = [d for d in h["depends_on"] if states.get(d.get("request_id")) not in ("DELIVERED", None)]
+        if state == "OPEN":
+            state = "WAITING" if waiting else ("READY" if on_hours(h["person"]["hours"], now) else "OFF_HOURS")
+        overdue = overdue_after is not None and state in ("READY", "OFF_HOURS") and bool(h.get("unblocks")) and \
+            now - instant(h["available_from"]) > overdue_after
+        rows.append({**h, "state": state, "waiting_on": waiting, "overdue_blocker": overdue,
+                     **({"ready_at": iso(next_window(h["person"]["hours"], now))} if state == "OFF_HOURS" else {})})
+    return rows
+
+
+def chain_deficit(receipt: dict, registry) -> dict:
+    """The withheld methods a composed chain's recipe needs, shaped as the receipt ``_cognition_ask`` reads.
+
+    A chain stops at its first abstaining stage, so asking only for that stage's method would interrupt the founder
+    once per stage. Every operation the recipe lists is mapped to the catalogued families that run it; those built
+    and verified but not attached are named together."""
+    from greg.cognition.catalog import FAMILIES
+    from greg.cognition.composition import RECIPES
+    recipe = receipt.get("recipe")
+    operations = RECIPES.get(recipe, {}).get("operations", ()) if isinstance(recipe, str) else ()
+    rows = []
+    for family, spec in sorted(FAMILIES.items()):
+        cid = "cognition." + family
+        if set(spec[1]) & set(operations) and cid in registry.manifests and registry.state.get(cid) != "ATTACHED":
+            rows.append({"method": cid, "eligible": False, "reason": f"state {registry.state.get(cid)}"})
+    stage = next((st.get("stage") for st in receipt.get("stages") or []
+                  if st.get("abstention_state") == "CAPABILITY_DEFICIT"), None)
+    return {"alternative_methods_considered": rows, "chain_recipe": recipe, "abstained_stage": stage,
+            "epistemic_class": f"composed ({recipe})", "missing_information": [str(receipt.get("reason", ""))]}
+
+
 class MissionEngine:
     """One tick = one bounded turn of every active mission's feedback loop."""
 
@@ -1869,6 +2149,21 @@ class MissionEngine:
             self.journal.record("decision.answered", record)
         self.book.rebuild()
 
+    # -- the multi-person work fabric (section 41): a roster the founder sets, read by every later routing ---------
+    def set_roster(self, roster: dict, command_digest: str) -> dict:
+        """Record the founder's roster (``validate_roster``). The latest one routes later handoffs; a handoff already
+        routed keeps the person and hours it was routed with. A roster grants no authority and contacts no one."""
+        roster = validate_roster(roster)
+        self.journal.record("work.roster", {"roster": roster, "roster_digest": sha256_json(roster),
+                                            "command_digest": command_digest,
+                                            "authority": "none: GREG contacts, hires and pays no one"},
+                            key=[command_digest, sha256_json(roster)])
+        return roster
+
+    def roster(self) -> dict | None:
+        latest = self.journal.replay("work.roster")
+        return latest[-1].payload if latest else None
+
     def exclude_strategy(self, mission_id: str, action_id: str, reason: str, critique_ref: str):
         self.journal.record("mission.strategy_excluded", {"mission_id": mission_id, "action_id": action_id,
                                                           "reason": reason[:300], "critique_ref": critique_ref},
@@ -1963,7 +2258,7 @@ class MissionEngine:
         held = {s["action_id"] for s in m.spec["strategies"] if set(s["advances"]) & checks and self._held(m, s)}
         first = first_choice(m.spec, checks, manifest_for=self._manifest_for,
                              records=routing.track_record(self.journal), failed=m.failed, excluded=m.excluded,
-                             held=held)
+                             held=held, demotions=improvement.strategy_demotions(self.journal))
         if first != action_id:
             raise MissionError(f"for {', '.join(sorted(checks))} the mission's own selection runs {first} first, not "
                                f"{action_id}: it would ask for (or run) {first}, so an approve of {action_id} could "
@@ -2248,6 +2543,10 @@ class MissionEngine:
                 return False, "the request was withdrawn: " + str(self.book.withdrawn[b["request_id"]].get("why"))[:200]
             answer = self.book.answers.get(b["request_id"])
             return (answer is not None, f"founder answered {answer['answer']}" if answer else "awaiting founder")
+        if b["type"] == "capability" and b.get("capabilities"):     # a chain's withheld methods: every one must run
+            unusable = [c for c in b["capabilities"] if not self.registry.usable(c)[0]]
+            return (not unusable, f"every method the chain needs is attached" if not unusable
+                    else f"still withheld: {', '.join(unusable)}")
         if b["type"] == "capability":
             ok, why = self.registry.usable(b["capability_id"]) if b.get("capability_id") else (False, "none")
             if not ok and self.genesis is not None and b.get("function"):
@@ -2341,7 +2640,8 @@ class MissionEngine:
             return False
 
     def _prepare(self, m: MissionState, now: datetime) -> dict:
-        """Permitted preparation while the founder decides (a goal pulled this mission; Mission F).
+        """Permitted preparation while the founder decides (a goal pulled this mission, Mission F; or, with no pull,
+        the mission's own observation slot came due: founder directive 2026-11-22, Mind item 1).
 
         The mission re-observes its current checks through the Gate and pursues the failing checks the
         awaited strategy does not advance, with in-cone static strategies only. The decision stays open
@@ -2379,8 +2679,27 @@ class MissionEngine:
                 return done                  # e.g. an uncertain outcome now needs reconciliation
         self.journal.record("mission.prepared", {"mission_id": m.mission_id, "awaiting": rid, "pull": m.pull,
                                                  "still_failing": sorted(failing), "at": iso(now)},
-                            key=[m.mission_id, "prepared", m.pull])
+                            key=[m.mission_id, "prepared", m.pull if m.pull is not None else ["cadence", iso(now)]])
         return {"state": "WAITING", "blocker": m.blocker, "prepared": True, "still_failing": sorted(failing)}
+
+    def _observation_due(self, m: MissionState, now: datetime) -> bool:
+        """An unpulled preparation pass is due once per cadence from the last one for the open question.
+
+        Timed from its own ``mission.prepared`` record, never by moving ``next_observe_at``: an answer the founder
+        signs in between is acted on at once, not after the slot a preparation pass would have pushed out."""
+        if m.next_observe_at and now < datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")):
+            return False
+        rid = m.blocker["request_id"]
+        last = [e.payload["at"] for e in self.journal.replay("mission.prepared")
+                if e.payload["mission_id"] == m.mission_id and e.payload.get("awaiting") == rid
+                and e.payload.get("pull") is None]
+        # The first pass is timed from the ask itself: the ask re-observed every check, so a pass on the next tick
+        # would only re-read them (a cognition sensor would re-run its compile).
+        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")
+        if not since:
+            return True
+        cadence = m.spec["closure"].get("cadence_seconds", 3600)
+        return now >= datetime.fromisoformat(since.replace("Z", "+00:00")) + timedelta(seconds=cadence)
 
     def _step(self, m: MissionState, now: datetime) -> dict:
         if m.status in TERMINAL:
@@ -2421,6 +2740,9 @@ class MissionEngine:
         if recovered is not None:
             return recovered
         resumed = self._resume_unsettled(m, now)     # no blocker: a question a crash lost comes first
+        if resumed is not None:
+            return resumed
+        resumed = self._resume_interrupted_deficit(m, now)   # killed inside the search an action's deficit started
         if resumed is not None:
             return resumed
         m = self._withdraw_spent_paid_asks(m, now)   # a paid ask the mission's spend has made unfundable
@@ -2473,8 +2795,12 @@ class MissionEngine:
                                           keep=m.blocker.get("attach_candidates", ()))
                 return {"state": "BLOCKED", "blocker": m.blocker}
             if not resolved:
-                if m.pull is not None and self._awaiting_approval(m):
+                if self._awaiting_approval(m) and (m.pull is not None or self._observation_due(m, now)):
                     # Preparation dispatches while the APPROVAL stays open: a question a crash lost comes first.
+                    # A goal's pull brings it forward; without one it runs at the mission's own cadence, so the
+                    # founder's one open question never idles the checks the awaited move does not advance
+                    # (founder directive 2026-11-22, Mind item 1: "ask one precise question, then continue the
+                    # parts that can move independently").
                     resumed = self._resume_unsettled(m, now, displace=True)
                     if resumed is not None:
                         return resumed
@@ -2614,7 +2940,8 @@ class MissionEngine:
         reserved = record.get("reserved_usd")
         capability = manifest.capability_id if manifest is not None else record.get("capability")
         # What the founder learns before answering, from #178's one wording (a metered run's cap is booked either way).
-        recommendation, booked_by_answer = reconciliation_terms(capability, float(reserved or 0.0))
+        recommendation, booked_by_answer = reconciliation_terms(capability, float(reserved or 0.0),
+                                                                self._interrupted_output(record))
         rid = self._request(m, kind="RECONCILIATION", scope_digest=scope_digest, action_id=aid,
                             why="an action may or may not have executed before an interruption"
                             + ("; GREG could not settle it under your standing mandate: " + ", ".join(unmet)
@@ -2642,16 +2969,19 @@ class MissionEngine:
             return None
         record = record or {}
         reserved = float(record.get("reserved_usd", signed_cost(m.spec, aid)) or 0.0)
+        # what the founder's "not executed" would book: a provider report over the cap is booked as reported, so it
+        # counts against the signed ceiling below and leaves no room for the retry (the founder then decides)
+        booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,
+                                    self._interrupted_output(record))["cost_usd"]
         spent = sum(float(e.payload.get("cost_usd", 0.0) or 0.0) for e in self.journal.replay("mission.action")
                     if e.payload.get("mission_id") == m.mission_id and e.payload.get("action_id") == aid
                     and e.payload.get("status") in ("DONE", "RECONCILED_NOT_EXECUTED"))
         proof = retry.proof(strategy=s, capability_id=manifest.capability_id,
                             consequence_class=manifest.consequence_class,
                             mission_workspace=self.workspace_root / m.mission_id.replace(":", "_"), attempt=attempt,
-                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + reserved, now=now)
+                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + booked, now=now)
         if not proof["holds"]:
             return None
-        booked = reserved if manifest.capability_id in METERED_SPEND else 0.0
         self.journal.record("mission.action", {
             "mission_id": m.mission_id, "action_id": aid, "attempt": attempt,
             "status": "RECONCILED_NOT_EXECUTED", "capability": manifest.capability_id,
@@ -3259,6 +3589,63 @@ class MissionEngine:
             return None, None, cid
         return self.registry.manifests[cid], self.registry.adapters[cid], None
 
+    def _resume_interrupted_deficit(self, m: MissionState, now: datetime) -> dict | None:
+        """The body stopped while Capability Genesis searched for a function an action's receipt named missing.
+
+        The action's DONE record is written before that search runs (``_act``), so a restart finds the action
+        spent, nothing formed and no blocker: the strategy is then excluded as ineffective and the founder is asked
+        NO_STRATEGY about a mission GREG had not finished working on. The search re-runs instead, from the
+        retained receipt, under the same mission. It is handled once anything after that action answers it: the
+        mission blocked, the deficit resolved, or a capability for the function attached."""
+        if m.blocker is not None or self.genesis is None:
+            return None
+        # Only a stopped process leaves the search unfinished (a live body runs it inline after the action), so
+        # each mission is looked at once per process, on its first unblocked step, not on every tick.
+        checked = self.__dict__.setdefault("_formation_resume_checked", set())
+        if m.mission_id in checked:
+            return None
+        checked.add(m.mission_id)
+        events = self.journal.replay()
+        last = next((i for i in range(len(events) - 1, -1, -1)
+                     if events[i].type == "greg.mission.action" and events[i].payload.get("mission_id") == m.mission_id),
+                    None)
+        if last is None:
+            return None
+        action = events[last].payload
+        if action.get("status") != "DONE" or not action.get("receipt"):
+            return None
+        record = self.journal.ledger.find(action["receipt"])
+        output = (record.payload.get("result") or {}).get("output") if record is not None else None
+        cognition = post_action_deficit(output)
+        if cognition is None:
+            return None
+        function = cognition["function"]
+        # Only this function's deficit counts: the search may resolve an engine's deficit on the way (a
+        # construction's engine) and still stop before the function itself is formed.
+        opened = {e.payload.get("deficit_id"): e.payload.get("function") for e in events
+                  if e.type == "greg.deficit.opened"}
+        for e in events[last + 1:]:
+            p = e.payload
+            if p.get("mission_id") != m.mission_id:
+                continue
+            if e.type == "greg.mission.blocked" or (e.type == "greg.deficit.resolved" and
+                                                    opened.get(p.get("deficit_id")) == function):
+                return None
+        if self.genesis.find_attached(function) is not None:
+            return None
+        purpose = deficit_purpose(cognition)
+        self.journal.record("mission.resumed_formation", {
+            "mission_id": m.mission_id, "action_id": action.get("action_id"), "receipt": action["receipt"],
+            "function": function, "at": iso(now),
+            "why": "the body stopped while Capability Genesis searched for the function this action's receipt "
+                   "named missing; the search re-runs from that receipt"},
+            key=[m.mission_id, action["receipt"], "resumed_formation", iso(now)])
+        if self._deficit(m, {"function": function}, now, cognition=cognition, purpose=purpose) is None:
+            return {"state": "BLOCKED", "blocker": m.blocker}
+        self._schedule(m, now, 0)
+        return {"state": "ACTED", "action": action.get("action_id"), "status": "DONE",
+                "resumed": f"Capability Genesis for {function} after a restart"}
+
     def _deficit(self, m: MissionState, spec: dict, now: datetime, *, purpose: str, cognition: dict | None = None):
         function = spec.get("function") or self.registry.manifests.get(spec.get("capability"), None)
         function = function.function if hasattr(function, "function") else (function or spec.get("capability"))
@@ -3309,6 +3696,39 @@ class MissionEngine:
             self._block(m, blocker)
             return None, True
 
+    def _interrupted_output(self, dispatch: dict):
+        """The collected output of an interrupted run that left a receipt (its provider's report), else None."""
+        receipt = self.office.ledger.find(dispatch["receipt"]) if dispatch.get("receipt") else None
+        return (receipt.payload.get("result") or {}).get("output") \
+            if receipt is not None and receipt.record_type == "receipt" else None
+
+    def _reask_reconciliation(self, m: MissionState, aid: str, uncertain: dict, capability: str | None,
+                              now: datetime, why: str, *, terms: str | None = None) -> dict:
+        """The retained answer cannot settle the dispatch ``uncertain`` (its UNCERTAIN record): lift the block and ask
+        about that dispatch again, with what each answer books. ``terms`` salts the request, so a second question
+        about the same dispatch is not the one already answered."""
+        self._unblock(m, why)
+        self.book.rebuild()
+        m = self.book.missions[m.mission_id]
+        dispatch = {"attempt": uncertain["attempt"], "proposal_id": uncertain.get("proposal_id"),
+                    "grant_id": uncertain.get("grant_id")}
+        reserved = m.reserved.get((aid, uncertain["attempt"]), signed_cost(m.spec, aid))
+        recommendation, booked_by_answer = reconciliation_terms(capability, reserved,
+                                                                self._interrupted_output(uncertain))
+        again = self._request(m, kind="RECONCILIATION", scope_digest=uncertain.get("scope_digest") or "",
+                              action_id=aid, why="an action may or may not have executed before an interruption",
+                              recommendation=recommendation,
+                              alternatives=["reconcile_executed", "reconcile_not_executed"],
+                              requested={"action_id": aid, **dispatch}, now=now,
+                              instance=dispatch if terms is None else {**dispatch, "terms": terms},
+                              evidence={"dispatch": dispatch, "reasons": list(uncertain.get("reasons", []))[:3],
+                                        "reserved_usd": reserved, "booked_usd_by_answer": booked_by_answer})
+        self._block(m, {"type": "reconciliation", "request_id": again, "action_id": aid, **dispatch,
+                        "scope_digest": uncertain.get("scope_digest"), "capability": capability,
+                        "why": "uncertain completion; no blind retry",
+                        "reconsider": "founder reconciliation decision"})
+        return {"state": "BLOCKED", "blocker": m.blocker}
+
     def _record_reconciliation(self, m: MissionState, now: datetime) -> dict | None:
         """Record the founder's answer about one UNCERTAIN dispatch (the blocker's request), for a live mission
         or one that ended while the question was open. Returns a state when the founder must be asked again.
@@ -3328,26 +3748,9 @@ class MissionEngine:
                         if e.payload.get("request_id") == rid]
             latest = uncertain[-1].payload
             if answered and answered[0] < seq[uncertain[-1].event_id]:
-                self._unblock(m, "the retained reconciliation answered an earlier dispatch; asking about this one")
-                self.book.rebuild()
-                m = self.book.missions[m.mission_id]
-                dispatch = {"attempt": latest["attempt"], "proposal_id": latest.get("proposal_id"),
-                            "grant_id": latest.get("grant_id")}
-                reserved = m.reserved.get((aid, latest["attempt"]), signed_cost(m.spec, aid))
-                recommendation, booked_by_answer = reconciliation_terms(latest.get("capability"), reserved)
-                again = self._request(m, kind="RECONCILIATION", scope_digest=latest.get("scope_digest") or "",
-                                      action_id=aid,
-                                      why="an action may or may not have executed before an interruption",
-                                      recommendation=recommendation,
-                                      alternatives=["reconcile_executed", "reconcile_not_executed"],
-                                      requested={"action_id": aid, **dispatch}, now=now, instance=dispatch,
-                                      evidence={"dispatch": dispatch, "reasons": list(latest.get("reasons", []))[:3],
-                                                "reserved_usd": reserved, "booked_usd_by_answer": booked_by_answer})
-                self._block(m, {"type": "reconciliation", "request_id": again, "action_id": aid, **dispatch,
-                                "scope_digest": latest.get("scope_digest"), "capability": latest.get("capability"),
-                                "why": "uncertain completion; no blind retry",
-                                "reconsider": "founder reconciliation decision"})
-                return {"state": "BLOCKED", "blocker": m.blocker}
+                return self._reask_reconciliation(m, aid, latest, latest.get("capability"), now,
+                                                  "the retained reconciliation answered an earlier dispatch; asking "
+                                                  "about this one")
         attempt = m.blocker.get("attempt", m.attempts.get(aid, 1) - 1)
         # The record reconciles the UNCERTAIN dispatch of this attempt: it names the capability that dispatch
         # actually used (a strategy may name only a function), never the strategy's spec.
@@ -3363,23 +3766,49 @@ class MissionEngine:
         # collected: "not executed" settles the effect, not the money, so its unmeasured spend is booked at the
         # signed cap instead of being released as zero (acceptance H.G4).
         booked = executed or capability in METERED_SPEND
+        disclosed = (((self.book.requests.get(rid) or {}).get("evidence") or {})
+                     .get("booked_usd_by_answer") or {}).get(answer)
+        booking = reconciled_booking(capability, answer, worst, self._interrupted_output(dispatch))
+        if booked and disclosed != booking["cost_usd"] and (not executed or disclosed is not None):
+            # The founder is never booked a figure other than the one they answered. An ask that stated a figure the
+            # settlement would not book (the cap, where the run reported more) is asked again with the real one. And:
+            # Asked before the disclosure (code from before H.G4): the founder answered "not executed" without being
+            # told it keeps a metered cap booked, so that answer books nothing on its own. Ask once more about this
+            # dispatch, with the terms; the cap stays reserved as unknown spend meanwhile. ("Executed" booked the cap
+            # under the old rule too, so its answer was given on the terms it settles at.)
+            return self._reask_reconciliation(m, aid, {**dispatch, "attempt": attempt}, capability, now,
+                                              "the answered reconciliation did not state what it books; asking "
+                                              "again with the terms", terms="booked_usd_by_answer" if booking["cost_usd"] == worst
+                                              else f"booked_usd_by_answer:{booking['cost_usd']}")
+        # A receipted interrupt (a cancellable worker stopped itself, its report collected) carries the provider's
+        # report: stated as given, though an interrupted run's report does not bound what it spent; one over the
+        # cap is booked as reported, never the cap in its place (reconciled_booking).
+        receipt = self.office.ledger.find(dispatch["receipt"]) if dispatch.get("receipt") else None
+        reported, over = booking["provider_reported_usd"], booking["overspend_usd"]
+        measured = None if reported is None else (f"its receipted run reported ${reported:.2f} before it was "
+                                                  "interrupted, which does not bound what an interrupted run spent")
         settled = {"mission_id": m.mission_id, "action_id": aid, "attempt": attempt,
                    "status": "DONE" if executed else "RECONCILED_NOT_EXECUTED",
                    "capability": capability, "route": "founder_reconciliation",
                    "dispatch_route": dispatch.get("route"), "receipt": None, "at": iso(now),
-                   "reasons": ["founder reconciliation: " + answer], "cost_usd": worst if booked else 0.0}
+                   "reasons": ["founder reconciliation: " + answer], "cost_usd": booking["cost_usd"]}
         if "proposal_id" in m.blocker:
             settled.update(reconciles={k: m.blocker.get(k) for k in ("request_id", "proposal_id", "grant_id")},
                            scope_digest=m.blocker.get("scope_digest"))
-        if executed:       # it executed, but its spend was never measured: book the signed cap
-            settled.update(cost_cap_usd=worst, provider_reported_usd=None,
+        if over is not None:   # it reported spending more than signed: that spend is booked, with the overspend
+            settled.update(cost_cap_usd=worst, provider_reported_usd=reported, overspend_usd=over,
+                           spend_basis="provider_reported: over the signed cap; founder reconciliation: " + answer
+                                       + f"; {measured}, so at least the reported spend is booked")
+        elif executed:     # it executed, but its spend was never measured: book the signed cap
+            settled.update(cost_cap_usd=worst, provider_reported_usd=reported,
                            spend_basis="signed_cap: founder reconciled the dispatch as executed; "
-                                       "its spend was never measured")
+                                       + (measured or "its spend was never measured"))
         elif booked:
-            settled.update(cost_cap_usd=worst, provider_reported_usd=None,
-                           spend_basis="signed_cap: the dispatch was claimed and never receipted, so whether its "
-                                       "metered provider ran (the body may have stopped before it started) and what "
-                                       "it spent are unknown; not executed settles its effect, not that possible spend")
+            settled.update(cost_cap_usd=worst, provider_reported_usd=reported, spend_basis="signed_cap: " + (
+                measured or ("its receipted run was interrupted with no provider report" if receipt is not None
+                             else "the dispatch was claimed and never receipted")
+                + ", so whether its metered provider ran (the body may have stopped before it started) and what it "
+                  "spent are unknown") + "; not executed settles its effect, not that possible spend")
         self.journal.record("mission.action", settled, key=[m.mission_id, aid, "reconciled", rid])
         return None
 
@@ -3562,6 +3991,7 @@ class MissionEngine:
                     {"option": "revise the mission so this step is not needed", "cost": "none",
                      "expected_effect": "a new signed MISSION replaces this one; nothing runs for this step"},
                     self._abandon_option(m)]})
+        self._route_handoff(m, spec, function, rid, checks, purpose, now)
         self._block(m, {"type": "human_work", "request_id": rid, "function": function, "resource": resource,
                         "action_id": spec.get("action_id"),
                         "why": f"{function} is work only {who} may do",
@@ -3569,6 +3999,63 @@ class MissionEngine:
                         "reconsider": "the deliverable is observed by the mission's own checks, or you revise or "
                                       "abandon the mission"})
         return None
+
+    def _route_handoff(self, m: MissionState, spec: dict, function: str, rid: str, checks: list, purpose: str,
+                       now: datetime) -> dict | None:
+        """Route one person's step through the roster, once per ask (``route_step``). The handoff names the person,
+        the step's context and the earlier person steps it depends on, with who did them and where their work is
+        observed. No roster: nothing is routed and the founder's ask stands alone, as before. No one holding the
+        role: the gap is recorded, and the ask still stands."""
+        for kind in ("work.handoff_routed", "work.handoff_unrouted"):
+            retained = self.journal.retained(kind, rid)
+            if retained is not None:
+                return retained.payload
+        current = self.roster()
+        if current is None:
+            return None
+        action_id = spec.get("action_id")
+        requires, advances = set(spec.get("requires") or []), set(spec.get("advances") or [])
+        unblocks = sorted(s["action_id"] for s in m.spec["strategies"] if s["action_id"] != action_id
+                          and (advances & set(s.get("requires") or [])))
+        upstream = sorted({s["action_id"] for s in m.spec["strategies"] if s["action_id"] != action_id
+                           and (requires & set(s.get("advances") or []))} | handoff_producers(spec))
+        routed = {}
+        for e in self.journal.replay("work.handoff_routed"):
+            if e.payload["mission_id"] == m.mission_id:
+                routed[e.payload["action_id"]] = e.payload
+        context = {"purpose": purpose, "function": function, "rationale": spec.get("rationale", ""),
+                   "mission_effect": m.spec.get("intended_effect", ""), "deliverable_observed_by": checks}
+        load = {}
+        for h in work_queue(self.journal, now):
+            if h["state"] in OPEN_HANDOFF:
+                load[h["person"]["person_id"]] = load.get(h["person"]["person_id"], 0) + 1
+        person, considered = route_step(current["roster"], function, now, load)
+        if person is None:
+            record = {"request_id": rid, "mission_id": m.mission_id, "action_id": action_id, "function": function,
+                      "roster_digest": current["roster_digest"], "context": context,
+                      "why": f"no one on the roster holds a role covering {function}; the founder's ask stands",
+                      "at": iso(now)}
+            self.journal.record("work.handoff_unrouted", record, key=rid)
+            return record
+        depends_on = []
+        for aid in upstream:
+            if aid in routed:
+                prior = routed[aid]
+                depends_on.append({"action_id": aid, "request_id": prior["request_id"],
+                                   "person_id": prior["person"]["person_id"], "name": prior["person"]["name"],
+                                   "cross_person": prior["person"]["person_id"] != person["person_id"],
+                                   "deliverable_observed_by": prior["context"]["deliverable_observed_by"]})
+        [chosen] = [c for c in considered if c["person_id"] == person["person_id"]]
+        record = {"request_id": rid, "mission_id": m.mission_id, "action_id": action_id, "function": function,
+                  "roster_digest": current["roster_digest"],
+                  "person": {k: person[k] for k in ("person_id", "name", "hours")},
+                  "role": next(r for r in person["roles"] if fnmatch.fnmatchcase(function, r)),
+                  "available_from": chosen["available_from"], "considered": considered,
+                  "handoff_from": sorted({d["person_id"] for d in depends_on}) or ["founder"],
+                  "context": context, "depends_on": depends_on, "unblocks": unblocks,
+                  "contact": "none; GREG contacts no one: the founder passes this handoff on", "at": iso(now)}
+        self.journal.record("work.handoff_routed", record, key=rid)
+        return record
 
     def _executed(self, m: MissionState) -> list[tuple[dict, str]]:
         """(latest DONE record, consequence class) of each executed strategy that is not read-only, in execution
@@ -3911,11 +4398,22 @@ class MissionEngine:
         order = ("DEFAULT_FOR_GEOMETRY", "NICHE_CAPABILITY", "EXPERIMENTAL", "NOT_INVENTORIED")
         admissible = sorted((f for f in families if f["admission"] in order), key=lambda f: order.index(f["admission"]))
         best = admissible[0] if admissible else None
+        chain = receipt.get("chain_recipe")
+        # More than one method, or a chain whose stages only work together: one grant over all of them, signed
+        # once, instead of one attach (and one more interruption) per method (greg/method_grant.py).
+        together = ("greg grant --id " + f"{m.mission_id.removeprefix('m:')}-{aid}"[:64] + " "
+                    + " ".join(f"--capability {c}" for c in waiting)
+                    + f" --days 7 --purpose 'read-only methods for {aid} of {m.mission_id}' --print-only"
+                    " (review it, then sign it without --print-only)") if chain or len(waiting) > 1 else None
         return self._request(
             m, kind="CAPABILITY_ATTACH", scope_digest=sha256_json({"cognition": waiting}), action_id=aid,
-            why=f"{aid} needed {receipt.get('epistemic_class')} cognition; the eligible families are built and "
+            why=(f"{aid} composes {chain}; its stages need {len(waiting)} built, verified methods that are not "
+                 f"attached, so the chain abstained at {receipt.get('abstained_stage')}") if chain else
+                f"{aid} needed {receipt.get('epistemic_class')} cognition; the eligible families are built and "
                 "verified but not attached, so the receipt abstained",
-            recommendation=(f"attach {best['capability']} (native-benchmark admission: {best['admission']}) with: "
+            recommendation=(f"attach the {len(waiting)} methods together, once, in one bounded read-only grant: "
+                            f"{together}") if together else
+                           (f"attach {best['capability']} (native-benchmark admission: {best['admission']}) with: "
                             f"greg attach {best['capability']}") if best else
                            "do not attach: every eligible family lost to a simpler method on its own benchmark; "
                            "revise the mission's operation",
@@ -3925,7 +4423,12 @@ class MissionEngine:
                       "expected_effect": "the next attempt is answered by the attached family and re-verified by the "
                                          "independent checker; the mission's own success checks still decide",
                       "uncertainty": "admission was measured on synthetic native benchmarks, not on this mission's data",
-                      "options": [{"option": f"greg attach {f['capability']}", "cost": "none in money",
+                      "options": ([{"option": together, "cost": "none in money; read-only methods only, for 7 "
+                                                                 "days, revocable with greg grant-revoke",
+                                    "expected_effect": "every listed method becomes routable at once; the mission "
+                                                       "selects and combines them without asking again"}]
+                                  if together else []) +
+                                 [{"option": f"greg attach {f['capability']}", "cost": "none in money",
                                    "expected_effect": f"{f['capability']} becomes routable ({f['admission']})"}
                                   for f in admissible[:3]] +
                                  [{"option": "do nothing: the mission tries its other strategies", "cost": "none",
@@ -3971,12 +4474,17 @@ class MissionEngine:
         # (preparation leaves out the checks the awaited move advances; review of #209, E2).
         unmeasured = set(getattr(self, "sensor_errors", ())) - failing
         unproven = failing | unmeasured | set(getattr(self, "observed_failing", ()))
+        cooling = {}                         # action_id -> retry_at, for strategies a dependency outage refused
         for index, s in enumerate(m.spec["strategies"]):
             gain = len(set(s["advances"]) & failing)
             if not gain or s["action_id"] in m.failed or s["action_id"] in m.excluded:
                 continue
             if not retry.may_dispatch(s, m.attempts.get(s["action_id"], 0), now)[0]:
                 continue           # a signed retry allowance spent or past its deadline: the founder decides
+            outage = m.transient.get(s["action_id"])
+            if outage is not None and instant(outage["retry_at"]) > now:
+                cooling[s["action_id"]] = outage["retry_at"]
+                continue
             if prepare_for is not None and (s["action_id"] == prepare_for or not self._inside_cone(m, s, now)):
                 continue
             if set(s.get("requires", [])) & unproven:
@@ -3995,6 +4503,12 @@ class MissionEngine:
             candidates.append((neg_expected, route, index, s, estimate))
         if not candidates and prepare_for is not None:
             return {"state": "NOTHING_TO_PREPARE"}
+        if not candidates and cooling:
+            # Every remaining route waits out a dependency outage (section 11, behaviour 7): GREG looks again when
+            # the earliest back-off ends. The founder is not asked for a strategy; none of them failed.
+            first = min(cooling.values(), key=instant)
+            self._schedule(m, now, max(1, math.ceil((instant(first) - now).total_seconds())))
+            return {"state": "DEPENDENCY_RETRY", "actions": sorted(cooling), "retry_at": first}
         waits_on = {c for cs in held.values() for c in cs}
         if not candidates and held and waits_on <= set(getattr(self, "awaiting_repair", ())):
             # Every remaining route waits only on a check whose formed sensor capability faulted for the first time
@@ -4072,12 +4586,17 @@ class MissionEngine:
             self._block(m, {"type": "decision", "request_id": rid, "why": "no admissible strategy",
                             "failing_checks": sorted(failing), "reconsider": "founder revises mission"})
             return {"state": "BLOCKED", "blocker": m.blocker}
-        candidates.sort(key=lambda c: c[:3])
+        # A retained cross-mission demotion (greg/improvement.py) reorders admitted strategies; it removes none.
+        demotions = improvement.strategy_demotions(self.journal)
+        demoted = {c[3]["action_id"] for c in candidates if improvement.demotion_rank(m.spec, c[3], demotions)}
+        candidates.sort(key=lambda c: (c[3]["action_id"] in demoted, *c[:3]))
         s = candidates[0][3]
         routing_decision = {"chosen": s["action_id"], "expected_value": round(-candidates[0][0], 4),
                             "reliability": round(candidates[0][4], 4),
                             "alternatives": [{"action_id": c[3]["action_id"], "expected_value": round(-c[0], 4),
                                               "reliability": round(c[4], 4)} for c in candidates[1:6]]}
+        if demoted:
+            routing_decision["demoted"] = sorted(demoted)
         manifest, adapter, _ = self._resolve(s)
         if manifest is None and prepare_for is not None:
             return {"state": "NOTHING_TO_PREPARE"}
@@ -4255,6 +4774,13 @@ class MissionEngine:
                 streak = m.uncertain_streak.get(aid, 0) + 1
                 record["retry"] = {"consecutive_unknown": streak, "limit": RETRY_LIMIT,
                                    "retry_in_seconds": retry_delay(streak) if streak < RETRY_LIMIT else None}
+        if outcome.status in ("REFUSED", "UNAVAILABLE") and outcome.failure_class is not None:
+            record["failure_class"] = outcome.failure_class
+            if outcome.failure_class == "transient":
+                streak = m.transient.get(aid, {}).get("streak", 0) + 1     # this record is the latest of the streak
+                record["retry"] = {"consecutive_transient": streak, "retry_in_seconds": transient_delay(streak),
+                                   "why": "a dependency outage, not evidence against the strategy: it is tried "
+                                          "again after the back-off, an alternative runs meanwhile"}
         if bindings:
             record["bindings"] = bindings
         if budget_capped:
@@ -4317,16 +4843,34 @@ class MissionEngine:
         if outcome.status == "DONE" and isinstance(outcome.output, dict) \
                 and outcome.output.get("abstention_state") == "CAPABILITY_DEFICIT":
             self._cognition_ask(m, aid, outcome.output, now)
-        deficit = outcome.output.get("capability_deficit") if outcome.status == "DONE" and \
-            isinstance(outcome.output, dict) and outcome.output.get("state") == "CAPABILITY_DEFICIT" else None
-        if isinstance(deficit, dict) and deficit.get("function"):
+        # A composed chain that abstained at a stage for want of an attached method (2026-11-22): it used to raise
+        # no attach ask at all, so the mission ran out of strategies and asked NO_STRATEGY, which no founder answer
+        # could resolve. Now one ask names every withheld method the chain's stages need.
+        elif outcome.status == "DONE" and isinstance(outcome.output, dict) \
+                and outcome.output.get("state") == "STAGE_ABSTAINED" and any(
+                    st.get("abstention_state") == "CAPABILITY_DEFICIT" for st in outcome.output.get("stages") or []):
+            need = chain_deficit(outcome.output, self.registry)
+            rid = self._cognition_ask(m, aid, need, now)
+            waiting = [r["method"] for r in need["alternative_methods_considered"]]
+            if rid and waiting:
+                # The mission waits on those methods, not on its strategy: the strategy did not fail, its methods were
+                # withheld. Blaming it would leave the mission on NO_STRATEGY, which a later attach or grant could
+                # not lift. It resumes once every named method can run, however they were attached.
+                self._block(m, {"type": "capability", "request_id": rid, "action_id": aid,
+                                "capability_id": waiting[0], "capabilities": waiting,
+                                "why": f"{aid} waits on {len(waiting)} withheld methods its {need['chain_recipe']} "
+                                       "chain needs",
+                                "reconsider": "every listed method is attached (one greg grant, or greg attach each)"})
+                return {"state": "BLOCKED", "blocker": m.blocker}
+        cognition = post_action_deficit(outcome.output) if outcome.status == "DONE" else None
+        if cognition is not None:
             # Directive 2026-10-07 section 24: no current intelligence fits the residual geometry, so the one
             # Capability Genesis loop searches for it under this mission's authority, else asks the founder once.
             # The deficit is the missing function, not the (attached) solver that reported it: only a capability
             # attached for that function or one of the candidates Genesis named for it clears the blocker.
-            cognition = {**deficit, "acquisition_candidates": outcome.output.get("acquisition_candidates") or []}
-            if self._deficit(m, {"function": deficit["function"]}, now, cognition=cognition,
-                             purpose=f"cognition for {deficit.get('purpose', 'a cognitive request')}"[:200]) is None:
+            # A body stopped inside this search resumes it on restart (``_resume_interrupted_deficit``).
+            if self._deficit(m, {"function": cognition["function"]}, now, cognition=cognition,
+                             purpose=deficit_purpose(cognition)) is None:
                 return {"state": "BLOCKED", "blocker": m.blocker}
         # DONE: re-observe next tick to verify the effect in the world; REFUSED/
         # UNAVAILABLE: the failure is retained and an alternative is tried next.

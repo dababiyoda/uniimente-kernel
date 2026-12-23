@@ -96,8 +96,30 @@ RESTORE_LIFTS = "a BODY_RESUME signed by the founder key and issued after the re
 # one is final.
 APPRAISER_VERDICTS = ("VERIFIED", "VERIFIED_UNMET", "REFUTED")
 APPRAISAL_ATTEMPTS = 3
+# A run that gave no verdict may have held the loop for up to APPRAISAL_TIMEOUT_SECONDS. So that a hung appraiser
+# cannot hold the loop tick after tick (a founder STOP or pause waits behind it), a tick runs no further appraiser
+# once one run in it gave no verdict after holding the loop APPRAISAL_HELD_SECONDS or more (a run that failed at once
+# cost the loop nothing, and the tick's other closures are still judged), and a closure's next run after any run that
+# gave no verdict waits APPRAISAL_RETRY_SECONDS * 2**(attempt-1) after that run's recorded time (read from the
+# ledger, so a restart keeps the wait). The bound and the final UNAVAILABLE are unchanged (acceptance H.G7).
+APPRAISAL_RETRY_SECONDS = 300
+APPRAISAL_HELD_SECONDS = 10
 STOP_JOIN_SECONDS = 60       # a stopped body waits this long for its interrupted workers to record their outcomes
 APPRAISAL_TIMEOUT_SECONDS = 120
+
+
+def _appraisal_retry_due(failed: dict) -> datetime:
+    """When the closure whose latest run (``failed``, a mission.appraisal_unavailable payload) gave no verdict may be
+    appraised again: APPRAISAL_RETRY_SECONDS * 2**(attempt-1) after that run's recorded time. A record without a
+    readable time (written before the time was kept) is due at once: the bound still ends its retries."""
+    try:
+        at = datetime.fromisoformat(str(failed.get("at")).replace("Z", "+00:00"))
+    except ValueError:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    attempt = failed.get("attempt") if isinstance(failed.get("attempt"), int) and failed["attempt"] > 0 else 1
+    return at + timedelta(seconds=APPRAISAL_RETRY_SECONDS * 2 ** (attempt - 1))
 
 
 def not_run_by_appraiser(verdict) -> dict:
@@ -744,6 +766,8 @@ class Body:
             self.registry.set_state(cid, state)
             self.journal.record("capability.state", {"capability_id": cid, "state": state, "by": "founder command",
                                                      "command_digest": digest}, key=[cid, state, digest])
+            if state == "ATTACHED":   # an open deficit this attach clears is resolved now (packet G1)
+                self.genesis.founder_attached(cid, now)
             return {"capability_id": cid, "state": state}
         if kind == "BODY_PAUSE":
             self.journal.record("body.paused", {"command_digest": digest}, key=digest)
@@ -1137,6 +1161,7 @@ class Body:
         since. It is the older closure, and several readers take a mission's latest appraisal on the ledger
         (greg/sop.py verified_appraisals, greg/metrics.py, greg/routing.py): the appraisal of the mission's newest
         closure is the one they should find."""
+        self._appraiser_gave_no_verdict = False     # set by a run in this tick that held the loop and gave no verdict
         self._appraise_reattached(now)
         self._appraise_new_closures(now)
 
@@ -1219,11 +1244,18 @@ class Body:
                 **({"closure_event": closure_event} if closure_event else {})},
                 key=[mid, "appraised", closure_event or last["head"], *again])
             return
+        if getattr(self, "_appraiser_gave_no_verdict", False):
+            return                                  # a run in this tick held the loop and gave no verdict
+        if unavailable and now < _appraisal_retry_due(unavailable[-1]):
+            return                                  # the failed run's back-off has not elapsed
+        started = self.monotonic()
         verdict = self.appraise(mid, closure_event=closure_event)
         key = [mid, "appraised", closure_event or verdict["head"], *again]
         if appraiser_answered(verdict):
             self.journal.record("mission.appraised", verdict, key=key)
             return
+        if self.monotonic() - started >= APPRAISAL_HELD_SECONDS:
+            self._appraiser_gave_no_verdict = True
         attempt, why = len(prior) + 1, verdict["findings"][0]
         self.journal.record("mission.appraisal_unavailable", {
             "mission_id": mid, **({"closure_event": closure_event} if closure_event else {}), "attempt": attempt,
@@ -1552,6 +1584,9 @@ def _attach_waiting(journal, achieved: set) -> list[dict]:
     attaching is its own signed command. Derived from the ledger, so a mission stays unblockable from the console
     after an answer given there or on the phone (which can never attach)."""
     mission_of = {e.payload["deficit_id"]: e.payload.get("mission_id") for e in journal.replay("deficit.opened")}
+    # a mission the founder ended (abandoned or superseded) waits for nothing, as an achieved one does not
+    achieved = set(achieved) | {e.payload["mission_id"] for e in journal.replay("mission.lifecycle")
+                                if e.payload.get("state") in ("ABANDONED", "SUPERSEDED")}
     resolved = {e.payload["deficit_id"] for e in journal.replay("deficit.resolved")}
     latest = {}
     for e in journal.replay("capability.state"):

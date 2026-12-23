@@ -56,6 +56,7 @@ to keep the ledger and the step map.
 from __future__ import annotations
 
 from collections import Counter
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -165,12 +166,12 @@ S11_GAPS = {
     "W3": "the five states are a test-side projection over existing records (mission.dispatching, APPROVAL asks, "
           "grant_dispatch, receipt, mission.action, mission.observed); GREG has no such projection of its own",
     "W4": "both formations were founder-attached and cost no builder call or money, so what reuse avoided is one "
-          "verification, one deficit and the founder's asks per function, not spend (blocked_seconds reads 0.0 here)",
+          "verification, one deficit, the founder's asks and the wait for his attach per function, not spend. The "
+          "wait is this test's own founder answering at once: it shows the measure works, not how long Alfonso takes",
     "W5": "the trace is the Foundry's correlation over the ledger, not an independent reader",
-    "W6": "no deficit.resolved is recorded for a founder-attached construction (greg/genesis.py records it only on "
-          "auto-attach and on restart completion of one), so the resume is shown by mission.unblocked of the "
-          "original mission's capability blockers, not by deficit.resolved; showing deficit.resolved here needs a "
-          "product change",
+    "W6": "the founder's attach is a per-test key answering at once, and both functions were formed from engines "
+          "already in the catalog; a deficit whose capability must be written by a builder, or whose attach the "
+          "founder rejects, is not run here",
 }
 
 
@@ -567,12 +568,18 @@ def check_reuse(home: Path, mid: str, later_id: str, attached: list) -> dict:
 
     Falsified if: no reuse is credited from this mission to the later one; the later mission paid anything for the
     function (a builder call, a cost, a verification, a deficit of its own); what it avoided is not at least the
-    verifications the formation actually ran on this ledger; or the later mission needed as many founder asks."""
+    verifications the formation actually ran on this ledger, or not the time the deficit held this mission (at least
+    the ledger span from deficit.opened to deficit.resolved); or the later mission needed as many founder asks."""
     from greg.body import observe
     from greg.compounding import retained_reuse
     with observe(home, actor="spiffe://uniimente.internal/test/loop15") as journal:
         measured = retained_reuse(journal)
+        emitted = {(e.payload["deficit_id"], kind): datetime.fromisoformat(e.occurred_at)
+                   for kind in ("deficit.opened", "deficit.resolved") for e in journal.replay(kind)}
     deficits = {d["deficit_id"]: d["function"] for d in ev(home, "deficit.opened", mission_id=mid)}
+    assert all((did, "deficit.resolved") in emitted for did in deficits), ("a deficit was never closed", deficits, emitted)
+    waited = {fn: (emitted[did, "deficit.resolved"] - emitted[did, "deficit.opened"]).total_seconds()
+              for did, fn in deficits.items()}
     ran = Counter(deficits[v["deficit_id"]] for v in ev(home, "genesis.verified") if v.get("deficit_id") in deficits)
     formed = {f["function"]: f for f in measured["formed"] if f["mission_id"] == mid}
     reuses = [r for r in measured["reuses"] if r["formed_in"] == mid and r["reused_in"] == later_id]
@@ -582,6 +589,8 @@ def check_reuse(home: Path, mid: str, later_id: str, attached: list) -> dict:
                                       "blocked_seconds": 0.0, "deficits_opened": 0}, r
         paid = max(1, ran[r["function"]], formed[r["function"]]["acquisition"]["verifications"])
         assert r["avoided"]["verifications"] >= paid, (r, ran)
+        # the wait it avoided is priced on one clock (#365): positive, and no less than the ledger's own span
+        assert waited[r["function"]] > 0 and r["avoided"]["blocked_seconds"] >= waited[r["function"]] - 0.001, (r, waited)
     assert not ev(home, "deficit.opened", mission_id=later_id)
     first_asks, later_asks = len(asks(home, mid)), len(asks(home, later_id))
     assert later_asks < first_asks, (first_asks, later_asks)
@@ -607,7 +616,8 @@ def check_trace(trace: dict, mid: str, refused_requests: list) -> dict:
 
 def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) -> dict:
     """W6: Genesis's result resumes the ORIGINAL mission: each capability blocker its deficits raised is lifted
-    (mission.unblocked of that mission) after the founder's attach, and before the first ANSWERED compile."""
+    (mission.unblocked of that mission) after the founder's attach, and before the first ANSWERED compile; and each
+    deficit is closed by its own deficit.resolved, which names the founder command that attached its capability (#367)."""
     pos = positions(home)
     deficits = ev(home, "deficit.opened", mission_id=mid)
     states = [s for s in ev(home, "capability.state", state="ATTACHED") if s["capability_id"] in attached]
@@ -641,9 +651,18 @@ def check_resume(home: Path, mid: str, attached: list, first_answered_seq: int) 
         own = [pos[s["event_id"]] for s in states if serves.get(s["capability_id"]) == fn]
         assert own and min(own) < last, (fn, own, last)
     assert max(pos[u["event_id"]] for u in lifted) < first_answered_seq
+    # one closure record per deficit, tied to its cause: the founder's attach command, by digest, of a capability
+    # Genesis verified for that same deficit; written after that attach and before the first ANSWERED compile
+    resolved = ev(home, "deficit.resolved", mission_id=mid)
+    assert sorted(r["deficit_id"] for r in resolved) == sorted(function_of), (resolved, function_of)
+    for r in resolved:
+        [attach] = [s for s in states if s["capability_id"] == r["capability_id"]]
+        assert r["by"] == attach["by"] == "founder command" and r["command_digest"] == attach["command_digest"], (r, attach)
+        assert r["command_digest"] and serves[r["capability_id"]] == function_of[r["deficit_id"]], (r, serves)
+        assert pos[attach["event_id"]] < pos[r["event_id"]] < first_answered_seq, (r, attach)
     return {"lifted": [{"event_id": u["event_id"], "function": u["resolved"]["function"], "why": u["why"]}
                        for u in lifted], "first_answered_compile_seq": first_answered_seq,
-            "deficit_resolved_records": len(ev(home, "deficit.resolved", mission_id=mid))}
+            "resolved": [{k: r[k] for k in ("event_id", "deficit_id", "capability_id")} for r in resolved]}
 
 
 # ---------------------------------------------------------------------------------------------- the episode
@@ -1080,8 +1099,9 @@ def test_one_mission_crosses_all_fifteen_steps(tmp_path, capsys):
                  "cli": "greg foundry trace --mission " + MID,
                  **check_trace(json.loads(traced.stdout), MID, refusal["request_ids"] + over["request_ids"])}
     # W6 (behaviour 5): what Genesis formed resumes the original mission before its first answered compile
+    resume = check_resume(home, MID, attached, first_answered["seq"])
     s11["W6"] = {"behaviours": [5], "name": "the deficit's resolution resumes the original mission",
-                 **check_resume(home, MID, attached, first_answered["seq"])}
+                 "events": [{"event_id": r["event_id"]} for r in resume["resolved"]], **resume}
     for w, item in s11.items():
         item["status"] = "SHOWN"
         item["gap"] = S11_GAPS[w]

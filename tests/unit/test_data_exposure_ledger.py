@@ -173,3 +173,49 @@ def test_counts_add_up_and_every_role_is_known():
     assert sum(LEDGER["counts"]["by_role"].values()) == len(recs)
     assert {r["role"] for r in recs} <= set(L.ROLES)
     assert all(r["lineages"] in ([L.L158], [L.L179], [L.L158, L.L179]) for r in recs)
+
+
+FAKE = "greg.cognition.genomes.search:mcts_instance"
+
+
+def _aliasing_with(monkeypatch, tmp_path, code, digests):
+    """``aliasing`` over one fake generator on seeds 5-7, with a record of ``digests`` made from ``code``. Returns
+    (its result, the seeds generated live)."""
+    path = tmp_path / "samples.json"
+    path.write_text(json.dumps({"generators": {FAKE: {"code": code, "digests": digests}}}))
+    live = tmp_path / "live"
+    live.mkdir()
+
+    def generator(seed):
+        (live / str(seed)).touch()                       # sampled in a worker process
+        return {"seed": seed}
+    monkeypatch.setattr(L, "SAMPLES", path)
+    monkeypatch.setattr(L, "_generator_code", lambda key: "sha256:now")
+    monkeypatch.setattr(L, "current_generators", lambda: {FAKE: generator})
+    return L.aliasing([5, 6, 7]), sorted(int(p.name) for p in live.iterdir())
+
+
+def _true(seed):
+    return L.instance_digest(lambda s: {"seed": s}, seed)
+
+
+def test_recorded_samples_replace_only_the_slow_seeds_of_unchanged_code(monkeypatch, tmp_path):
+    result, live = _aliasing_with(monkeypatch, tmp_path, "sha256:now", {str(s): _true(s) for s in (5, 6, 7)})
+    assert live == [6] and result["generators_sampled"] == 1 and not result["within_generator_duplicates"]
+
+
+def test_recorded_samples_are_ignored_once_the_generator_code_changes(monkeypatch, tmp_path):
+    result, live = _aliasing_with(monkeypatch, tmp_path, "sha256:before", {str(s): "same" for s in (5, 6, 7)})
+    assert live == [5, 6, 7] and not result["within_generator_duplicates"]
+
+
+def test_a_recorded_sample_that_disagrees_with_live_output_is_refused(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="differ from the generator's live output"):
+        _aliasing_with(monkeypatch, tmp_path, "sha256:now", {"5": _true(5), "6": "0" * 64, "7": _true(7)})
+
+
+def test_the_committed_samples_cover_every_sample_seed_of_the_current_code():
+    """Stale or partial records stay correct (they are generated live) but cost CI about 17 minutes:
+    rebuild with ``python scripts/data_exposure_ledger.py --record-samples``."""
+    assert set(L.RECORDED) <= set(L.current_generators())
+    assert set(L.recorded_samples()) == {(key, s) for key in L.RECORDED for s in L.SAMPLE_SEEDS}

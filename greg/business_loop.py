@@ -291,12 +291,10 @@ def after_life(params: dict) -> dict:
     if missing:
         return _undecided(path, f"statement lacks the signed columns {missing}", sha256=digest)
     minor = bool(params.get("minor_units"))
-    # the reference as a whole token: CASE-X-1 must not net the refunds of CASE-X-10 (a substring would)
-    wanted = re.compile(r"(?<!\w)" + re.escape(canon(reference)) + r"(?!\w)")
     payments, refunds, chargebacks, reversed_, unreconciled, foreign = [], [], [], [], [], []
     for index, row in enumerate(rows):
         described = canon(row.get(columns["reference"]) or "")
-        if not wanted.search(described):
+        if not carries_reference(described, reference):     # not CASE-X-10, nor its sibling CASE-X-1-B
             continue
         amount = parse_amount(row.get(columns["amount"]), minor_units=minor)
         line = {"row": index + 2, "amount": str(amount), "text": described[:120]}

@@ -70,6 +70,12 @@ def test_another_case_whose_reference_begins_with_this_one_is_never_netted_again
     assert kept["rows_read"] == 4 and not kept["unreconciled"]
 
 
+@pytest.mark.parametrize("sibling", [f"{REF}-B", f"{REF}/2", f"A-{REF}"])
+def test_a_sibling_cases_refund_is_never_netted_against_this_case(tmp_path, sibling):
+    kept = life(tmp_path, PAID + f"2026-10-09,Refund {sibling},-300.00,USD\n")
+    assert (kept["state"], kept["net"]) == ("RETAINED", "300.00")
+
+
 @pytest.mark.parametrize("rows, why", [
     (PAID + f"2026-10-09,Refund {REF},-100.00,EUR\n", "nothing nets across currencies"),
     (PAID + PAID, "must still match exactly once"),

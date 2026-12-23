@@ -81,3 +81,11 @@ def test_a_challenge_sentence_given_twice_or_with_the_argument_disagreeing_is_re
         plan_in_words(text=PLAN + " Challenge it as a financial plan. Challenge it as an irreversible plan.")
     with pytest.raises(ValueError, match="stakes"):
         plan_in_words(text=PLAN + " Challenge it as a financial plan.", challenge=True, stakes="irreversible")
+
+
+def test_a_decimal_is_not_the_end_of_a_sentence():
+    """At db10f276 the reader split "4.5" into "4." and "5", so every challenged plan holding a decimal was refused."""
+    plan = "Maximize 2.5 x + 1.25 y. x + y <= 4.5. x between 0 and 3.5. y between 0 and 9."
+    asked = plan_in_words(text=plan + "\nChallenge it as a financial plan.")
+    assert asked["mission_id"] == plan_in_words(text=plan, challenge=True)["mission_id"]
+    assert asked["strategies"][0]["params"]["constraints"][0]["rhs"] == 4.5

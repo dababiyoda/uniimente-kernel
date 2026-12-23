@@ -29,6 +29,8 @@ MUTANTS = [
      "    if asked[0] is None and False:\n", ASK),
     ("the sentence stays in the words the plan reads", T, "    params = read_plan_words(words,",
      "    params = read_plan_words(text,", LIVE),
+    ("a decimal point ends a sentence", T, '(?<=[.!?;])\\s+|\\n+", text)', '(?<=[.!?;])\\s*|\\n+", text)',
+     f"{TESTS}::test_a_decimal_is_not_the_end_of_a_sentence"),
     ("a second sentence silently wins", T, "    if len(asked) > 1:\n", "    if False:\n", ONCE),
     ("the words and the argument may disagree", T, "        if challenge and stakes != asked:\n",
      "        if False:\n", ONCE),

@@ -1371,7 +1371,7 @@ def _plan_challenge_sentence(text: str):
     Returns the words without that sentence, and the stakes it names (None when no sentence asks). A request that
     names no stakes is a question for the founder, never a default."""
     kept, asked = [], []
-    for sentence in re.split(r"(?<=[.!?;\n])\s*", text):
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", text):
         if (m := PLAN_CHALLENGE.match(sentence.strip().rstrip(".!?;").strip())):
             asked.append(m["stakes"])
         else:

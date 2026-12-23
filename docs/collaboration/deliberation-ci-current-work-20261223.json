@@ -315,7 +315,7 @@
  },
  "dissent": {
   "present": true,
-  "handling": "Recorded; the second commit can be left out",
+  "handling": "Recorded. On 2026-12-23 the founder decided that both changes go in together and that tests/unit runs once per change. The decision stays EXPERIMENT until jobs 1 and 9 have each passed once on this pull request and the wait has been measured",
   "entries": [
    {
     "role": "Adversarial Reviewer",
@@ -324,6 +324,38 @@
     "evidence_threshold": "one week of runs after the first commit",
     "owner": "integrator of #196",
     "review_trigger": "intake of this PR"
+   },
+   {
+    "role": "Founder-Intent Steward",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "It is what section XXIV of the directive orders, and no test, job or gate is dropped",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "intake of this PR"
+   },
+   {
+    "role": "Systems Architect",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "The group names are exact for every event, and a test fails when a new workflow leaves them out",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "a sixth workflow starts on pull requests"
+   },
+   {
+    "role": "Operator and Maintainer",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "Runners are the scarce resource today, and waiting for a trial costs more runs than the change can lose",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "two weeks after adoption, when the wait is measured"
+   },
+   {
+    "role": "Evidence and Welfare Guardian",
+    "position": "RETAIN now, not as a trial.",
+    "rationale": "A cancelled run already counts as unfinished everywhere the repository reads it, so no result is misread",
+    "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
+    "owner": "integrator of #196",
+    "review_trigger": "a cancelled run is cited as a pass"
    }
   ]
  },

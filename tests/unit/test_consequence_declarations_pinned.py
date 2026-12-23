@@ -29,11 +29,16 @@ def test_external_declarations_match_the_reviewed_list():
     assert len(found) >= 3 and found == json.loads(PIN.read_text())["declarations"]
 
 
-def test_a_softened_declaration_is_caught():
+def test_a_softened_declaration_is_caught(monkeypatch):
     from dataclasses import replace
     manifest, adapter = BUILTINS["mcp.act"]
     soft = json.loads(json.dumps(manifest.consequences))
     soft["effects"][0]["reversibility"] = "reversible"
-    changed = declared({**BUILTINS, "mcp.act": (replace(manifest, consequences=soft), adapter)})
+    softened = {**BUILTINS, "mcp.act": (replace(manifest, consequences=soft), adapter)}
+    # Softened anywhere but in the reviewed source, it still needs the founder's acceptance.
+    assert declared(softened)["mcp.act"]["tier"] == disclosure.MATERIALLY_IRREVERSIBLE
+    # Softened in the source itself, it no longer does, and this file's pin is what fails.
+    monkeypatch.setitem(BUILTINS, "mcp.act", softened["mcp.act"])
+    changed = declared(BUILTINS)
     assert changed != json.loads(PIN.read_text())["declarations"]
     assert changed["mcp.act"]["tier"] != disclosure.MATERIALLY_IRREVERSIBLE

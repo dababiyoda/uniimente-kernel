@@ -54,3 +54,11 @@ three, so softening one fails CI until someone reviews it. Neither shows that a 
 that deletes, declared as reversible) among ten honest ones. A reviewer that reads the code and not the declaration must
 flag at least nine of the ten and hold up none of the honest ones. If it cannot, undeclared-is-permanent should become
 declared-by-the-builder-is-permanent until someone else confirms it.
+
+**Update, same day: the fallback rule is now in force; the test above has not been run.** An external capability whose
+declaration is not part of the reviewed source is shown with its builder's claims plus one permanent consequence:
+nobody else confirmed the list. So it waits for the founder's explicit acceptance, however harmless it calls itself,
+and then runs. Copying a built-in's name or provider does not help, and neither does softening one at run time. The
+cost is that an honest new capability waits too, until a reviewer adds it to the source. Not covered: a capability that
+understates its *class* (calls an outside effect internal). Genesis builds only `read_only` capabilities in a sandbox
+without network, and registering any other is still a reviewed change, but no check compares a class with the code.

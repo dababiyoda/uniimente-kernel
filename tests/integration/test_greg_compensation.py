@@ -13,7 +13,7 @@ import pytest
 
 from greg import asks
 from greg.body import Body
-from greg.capabilities import CapabilityManifest
+from greg.capabilities import BUILTINS, CapabilityManifest
 from greg.missions import MissionError, validate_mission
 from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
 
@@ -123,7 +123,8 @@ def test_a_compensation_outside_the_scope_by_then_runs_only_after_an_exact_scope
     assert note.read_text() == "original"
 
 
-def test_an_uncompensable_external_effect_is_put_to_the_founder_and_nothing_runs(tmp_path):
+def test_an_uncompensable_external_effect_is_put_to_the_founder_and_nothing_runs(tmp_path, monkeypatch):
+    monkeypatch.setitem(BUILTINS, "test.contact", (CONTACT, None))      # the double's declaration counts as reviewed
     home, key, body_id, _ = make_body(tmp_path)
     mid = "m:compensate-contact"
     calls = []

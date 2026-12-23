@@ -78,6 +78,11 @@ class CapabilityError(RuntimeError):
 AVAILABLE_AT_CALL_TIME: dict = {}
 
 
+UNCONFIRMED = {"effect": "Only this capability's builder says what it causes. Nobody else has confirmed that list is "
+                         "complete, so it may do more, permanently.",
+               "reversibility": "irreversible", "correction": "none is known"}
+
+
 @dataclass
 class CapabilityManifest:
     capability_id: str                 # e.g. "fs.read"
@@ -145,13 +150,19 @@ class CapabilityManifest:
     def disclosure(self, *, target: str, cost_usd: float, expected_outcome: str) -> dict | None:
         """What a person is told before this capability acts outside the institution (policy/disclosure.py), or None
         for an internal one. It comes from the registered manifest, never from the mission or its author. A
-        capability that declares nothing is disclosed as permanent."""
+        capability that declares nothing is disclosed as permanent. So is one whose declaration only its own builder
+        has made: what it says is shown, and until it is part of the reviewed source (BUILTINS, pinned by
+        tests/security/consequence-declarations.json) the founder also accepts that nobody else confirmed it."""
         if self.consequence_class not in consequence_disclosure.EXTERNAL_CLASSES:
             return None
         cost = float(cost_usd)
+        effects = list(self.consequences.get("effects", []))
+        reviewed = BUILTINS.get(self.capability_id)
+        if effects and (reviewed is None or reviewed[0].digest() != self.digest()):
+            effects.append(UNCONFIRMED)
         return consequence_disclosure.build(
             action=f"{self.description} ({self.capability_id} on {target})", intended_outcome=expected_outcome,
-            effects=self.consequences.get("effects", []), parties=self.consequences.get("parties", ["not declared"]),
+            effects=effects, parties=self.consequences.get("parties", ["not declared"]),
             systems=[target, *self.egress_allowlist],
             resources=[f"at most ${cost:.2f} of the mission's budget" if cost > 0 else "none: it spends no money"],
             information=list(self.data_classes) or ["the parameters shown with this request"],

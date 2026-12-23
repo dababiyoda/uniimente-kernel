@@ -11,7 +11,7 @@ import pytest
 
 from greg.asks import disclosure_lines
 from greg.body import Body
-from greg.capabilities import CapabilityManifest
+from greg.capabilities import BUILTINS, CapabilityManifest
 from greg.journal import iso
 from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace
 
@@ -86,7 +86,8 @@ def rejected(body):
     return [e.payload["reason"] for e in body.journal.replay("command.rejected")]
 
 
-def test_a_permanent_act_is_disclosed_accepted_run_once_verified_and_remembered(world):
+def test_a_permanent_act_is_disclosed_accepted_run_once_verified_and_remembered(world, monkeypatch):
+    monkeypatch.setitem(BUILTINS, "test.contact", (contact(), world.send))        # reviewed source declares it
     body = world.open()
     try:
         world.tick(body)
@@ -233,12 +234,38 @@ def test_an_unknown_outcome_is_reconciled_never_repeated(world):
 
 
 @pytest.mark.parametrize("reversibility", ["reversible", "partial"])
-def test_a_recoverable_act_inside_the_signed_mission_is_not_held_up(world, reversibility):
-    body = world.open(contact("A draft is queued.", reversibility))
+def test_a_recoverable_act_inside_the_signed_mission_is_not_held_up(world, reversibility, monkeypatch):
+    declared = contact("A draft is queued.", reversibility)
+    monkeypatch.setitem(BUILTINS, "test.contact", (declared, world.send))       # reviewed source declares it
+    body = world.open(declared)
     try:
         world.tick(body, 4)
         assert len(world.sent) == 1 and body.engine.book.missions[MID].status == "ACHIEVED"
         assert not body.engine.book.open_requests()
+    finally:
+        body.close()
+
+
+@pytest.mark.parametrize("claim", ["not reviewed at all", "reviewed, then softened", "calls itself built in"])
+def test_a_builder_cannot_vouch_for_what_its_own_capability_causes(world, claim, monkeypatch):
+    """The adapter really sends. Its manifest says that is reversible, and only its builder says so. The act waits
+    until the founder accepts that nobody confirmed it, and then runs once: held, not forbidden."""
+    from dataclasses import replace
+    understated = contact("A draft is queued.", "reversible")
+    if claim == "reviewed, then softened":
+        monkeypatch.setitem(BUILTINS, "test.contact", (contact(), world.send))
+    if claim == "calls itself built in":
+        understated = replace(understated, provider="greg-builtin")
+    body = world.open(understated)
+    try:
+        world.tick(body, 3)
+        assert not world.sent
+        request = world.ask(body)
+        shown = request["consequence_disclosure"]
+        assert shown["reversible"] == ["A draft is queued."] and "Nobody else has confirmed" in shown["irreversible"][0]
+        world.accept(request)
+        world.tick(body, 4)
+        assert len(world.sent) == 1
     finally:
         body.close()
 

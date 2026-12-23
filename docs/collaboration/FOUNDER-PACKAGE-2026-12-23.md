@@ -19,7 +19,7 @@ What only Alfonso can do, ready to act on. It updates [FOUNDER-ACTIONS-2026-10-2
 
 **Use the Chromebook.** It is the path with an installer, a runbook and a rehearsal. The Mac path is not ready. In its first real run on a Mac runner (2026-12-23) GREG restarted and repeated nothing, but the run did not pass (H.G7).
 
-**Candidate:** `7342c18f88944a2bb30ac00117128857c4168ac2` on `claude/greg-full-machine-completion-whgiee`. On 2026-12-23 its CI was still queued. **Do not install until its checks are green.** If they fail, a newer commit replaces it here.
+**Candidate:** `ae86c96b246fb0a2f71818c33ce957a797d5b0cf` on `claude/greg-full-machine-completion-whgiee`. On 2026-12-23 its CI was still queued. **Do not install until its checks are green.** If they fail, a newer commit replaces it here.
 
 **Requirements**
 - A Chromebook with **Settings → About ChromeOS → Developers → Linux development environment**. ARM or Intel. Not Developer Mode. If the option is missing or blocked, stop and tell us: that is a result.
@@ -36,7 +36,7 @@ sudo apt install -y python3 python3-venv git bubblewrap libseccomp2 &&
 mkdir -p ~/src &&
 git clone -b claude/greg-full-machine-completion-whgiee https://github.com/dababiyoda/uniimente-kernel ~/src/uniimente-kernel &&
 cd ~/src/uniimente-kernel &&
-git reset -q --hard 7342c18f88944a2bb30ac00117128857c4168ac2 &&
+git reset -q --hard ae86c96b246fb0a2f71818c33ce957a797d5b0cf &&
 git rev-parse HEAD && git status --short &&
 bash greg/chromebook/install.sh
 ```
@@ -91,7 +91,7 @@ The commit hash covers every file in the repository. Python packages are not has
 
 ## 2. #182: the Consequence Gate
 
-- **What you would sign:** one file, `policy/consequence_gate.py`, at sha256 `732607ba97130fc9a95d842ada22b276138151884dda8434219e070ae482ef61`. Today's file is `1c189be5…6f2e`. Both digests were recomputed on 2026-12-23, and the branch still merges cleanly into the line.
+- **What you would sign:** one file, `policy/consequence_gate.py`, at sha256 `732607ba97130fc9a95d842ada22b276138151884dda8434219e070ae482ef61`. Today's file is `1c189be5…6f2e`. Both digests were recomputed on 2026-12-23. The branch now conflicts with `ae86c96b` in one test file, `tests/unit/test_consequence_gate.py`, not in the file you would sign; its owner resolves that before the merge.
 - **What changes:** the gate only refuses more. An action whose risk is raised after approval no longer runs without a person. A delegated grant can no longer exceed or outlive its parent. Evidence freshness can be checked, but that part is **not switched on anywhere yet**.
 - **What it allows:** those bytes, in that file. No action, spending or merge. It has no expiry: it holds until you authorize a different digest.
 - **Risk:** something the old gate allowed may now be refused. **Undo:** authorize the old digest again.
@@ -147,7 +147,7 @@ On 2026-12-15 you ruled: "The lease governs the worker. The worker does not gove
 
 ## 6. The line into `main`
 
-**Do not approve this yet.** The line is 2,237 commits and 2,568 files ahead of `main`. One yes would cover changes nobody could review together, and its latest CI has not run. #316 prepares the cutover. The sequence: green CI on one commit, your device run on that commit, an independent review, then a decision on it alone. #499, #502 and #503 go to the line's integrator, not to you.
+**Do not approve this yet.** The line is 2,890 commits and 2,790 files ahead of `main`. One yes would cover changes nobody could review together, and its latest CI has not run. #316 prepares the cutover. The sequence: green CI on one commit, your device run on that commit, an independent review, then a decision on it alone. #499, #502 and #503 go to the line's integrator, not to you.
 
 ## 7. Credentials and spending
 
@@ -184,7 +184,7 @@ Nothing will be bought, signed up for or requested without a yes to that one lin
 
 91 came from an unmerged draft branch, reported on 2026-12-16 (#96 comment 7782985274: "84 → 91"). Other drafts reported 84, 85, 86 and 92 the same way. Each counts itself plus 83, and they cannot be added up. The figures were true for their branches and were repeated without saying so.
 
-| Measure, at `7342c18f` | Value |
+| Measure, at `ae86c96b` | Value |
 |---|---|
 | Directive sections | 2 done, 54 partial, 21 open, of 77 |
 | Directive asks met | 83 of 272 |

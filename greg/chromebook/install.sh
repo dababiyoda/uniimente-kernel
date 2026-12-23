@@ -18,6 +18,20 @@
 # missing, and GREG asks before any function needs it. Skip it with --no-engines. GREG
 # itself never installs or downloads anything; this script runs only when you run it.
 #
+# Download-and-verify bundle (S26-A, the PACKAGED tier). The same script makes and installs a bundle, so the
+# founder needs no clone and no knowledge of the repository's layout:
+#
+#   bash greg/chromebook/install.sh --make-bundle DIR      (a maintainer, in a clean checkout of the reviewed commit)
+#       writes DIR/greg-bundle-<commit>.tar.gz and its .sha256: a reproducible archive of every tracked file, with
+#       BUNDLE.json (commit, branch) and BUNDLE-SHA256SUMS (one digest per file) inside it.
+#   bash install.sh --bundle FILE_OR_HTTPS_URL --sha256 HEX [options]   (the founder; install.sh alone suffices)
+#       fetches the bundle, refuses it unless its sha256 is HEX (published with the bundle, out of band), refuses
+#       any member outside its one top folder or that is not a plain file or folder, extracts it to
+#       ~/.uniimente/releases/HEX, refuses it unless every file matches BUNDLE-SHA256SUMS and no file is unlisted,
+#       then runs the installer inside that verified release with the remaining options. Nothing from the bundle
+#       runs before both checks pass. `greg bundle verify` re-checks the installed release at any time.
+# The digest proves the bytes are the published ones; it does not prove who published them (no signature yet).
+#
 # Ported mechanisms (INTENT-2026-09-30-DEVELOPMENTAL-INHERITANCE): Python 3.11+
 # selection and a durable greg command come from the Mac runbook repairs in PR #122
 # (commit ea95ebb); the command is a wrapper on PATH instead of a shell alias.
@@ -54,8 +68,151 @@ Usage: bash greg/chromebook/install.sh [options]
   --no-confined-egress  do not confine GREG's network behind its egress relay (on by default when this machine can)
   --no-passphrase       UNPROTECTED founder key (tests only; never for Alfonso's key)
   --allow-other-linux   run outside ChromeOS Linux (the body will not be your Chromebook)
+Bundle (download and verify instead of a clone):
+  --bundle FILE|URL     install from a GREG bundle (a local file or an https:// URL)
+  --sha256 HEX          the bundle's published sha256 (required with --bundle)
+  --releases DIR        where verified releases are kept (default ~/.uniimente/releases)
+  --make-bundle DIR     write a bundle of this checkout's commit into DIR and stop
+  --allow-dirty         with --make-bundle: bundle tracked files that differ from the commit (marked dirty)
 EOF
 }
+
+# --- Bundle mode (S26-A). Parsed first: --make-bundle and --bundle never reach the install steps below. --------
+BUNDLE_SRC=""; BUNDLE_SHA=""; RELEASES="$HOME/.uniimente/releases"; MAKE_BUNDLE=""; ALLOW_DIRTY=0
+PASS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --bundle|--sha256|--releases|--make-bundle)
+      [ $# -ge 2 ] || { echo "option $1 needs a value" >&2; usage >&2; exit 64; }
+      case "$1" in
+        --bundle) BUNDLE_SRC="$2" ;; --sha256) BUNDLE_SHA="$2" ;;
+        --releases) RELEASES="$2" ;; --make-bundle) MAKE_BUNDLE="$2" ;;
+      esac
+      shift 2 ;;
+    --allow-dirty) ALLOW_DIRTY=1; shift ;;
+    *) PASS+=("$1"); shift ;;
+  esac
+done
+set -- ${PASS[@]+"${PASS[@]}"}
+
+bundle_stop() { printf 'STOP: %s\n' "$1" >&2; exit "${2:-18}"; }
+
+if [ -n "$MAKE_BUNDLE" ]; then
+  [ -z "$BUNDLE_SRC" ] || bundle_stop "--make-bundle and --bundle are separate steps." 64
+  command -v git >/dev/null 2>&1 || bundle_stop "git is needed to make a bundle." 11
+  git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || bundle_stop "$REPO is not a git checkout; a bundle is made from one." 11
+  COMMIT="$(git -C "$REPO" -c core.fsmonitor=false rev-parse HEAD)"
+  BRANCH="$(git -C "$REPO" -c core.fsmonitor=false rev-parse --abbrev-ref HEAD)"
+  EPOCH="$(git -C "$REPO" -c core.fsmonitor=false log -1 --format=%ct HEAD)"
+  DIRTY=false
+  if [ -n "$(git -C "$REPO" -c core.fsmonitor=false status --porcelain --untracked-files=no)" ]; then
+    [ "$ALLOW_DIRTY" = 1 ] || bundle_stop "Tracked files differ from $COMMIT. A bundle names one commit: commit or stash the changes, or pass --allow-dirty to make one marked dirty." 19
+    DIRTY=true
+  fi
+  STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
+  TOP="$STAGE/uniimente-kernel"; mkdir -p "$TOP"
+  LIST="$STAGE/files"
+  # Every tracked file present on disk; a tracked symlink is refused, since the manifest covers plain files only.
+  LINKS=""
+  while IFS= read -r -d '' f; do
+    if [ -L "$REPO/$f" ]; then LINKS="$LINKS $f"; elif [ -f "$REPO/$f" ]; then printf '%s\0' "$f" >> "$LIST"; fi
+  done < <(cd "$REPO" && git -c core.fsmonitor=false ls-files -z)
+  [ -z "$LINKS" ] || bundle_stop "Tracked symlinks cannot be bundled:$LINKS" 19
+  [ -s "$LIST" ] || bundle_stop "No tracked files to bundle." 19
+  tar -C "$REPO" --null -T "$LIST" -cf - | tar -C "$TOP" -xf -
+  SHORT="${COMMIT:0:12}"; [ "$DIRTY" = true ] && SHORT="$SHORT-dirty"
+  printf '{"format": "greg-bundle/1", "commit": "%s", "branch": "%s", "dirty": %s}\n' "$COMMIT" "$BRANCH" "$DIRTY" > "$TOP/BUNDLE.json"
+  (cd "$TOP" && find . -type f ! -path ./BUNDLE-SHA256SUMS -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum --) > "$STAGE/sums"
+  mv "$STAGE/sums" "$TOP/BUNDLE-SHA256SUMS"
+  mkdir -p "$MAKE_BUNDLE"
+  NAME="greg-bundle-$SHORT.tar.gz"
+  # Reproducible: sorted names, fixed owner, the commit's time on every member, no gzip timestamp.
+  tar -C "$STAGE" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$EPOCH" --mode='u+rw,go+r,go-w' \
+      --format=gnu -cf - uniimente-kernel | gzip -n -9 > "$MAKE_BUNDLE/$NAME"
+  (cd "$MAKE_BUNDLE" && sha256sum -- "$NAME" > "$NAME.sha256")
+  DIGEST="$(cut -d' ' -f1 "$MAKE_BUNDLE/$NAME.sha256")"
+  FILES="$(wc -l < "$TOP/BUNDLE-SHA256SUMS" | tr -d ' ')"
+  echo "Bundle: $MAKE_BUNDLE/$NAME"
+  if [ "$DIRTY" = true ]; then echo "Commit: $COMMIT ($BRANCH), DIRTY: tracked files differ from this commit"
+  else echo "Commit: $COMMIT ($BRANCH)"; fi
+  echo "Files: $FILES"
+  echo "sha256: $DIGEST"
+  echo "Install it with: bash install.sh --bundle $NAME --sha256 $DIGEST"
+  exit 0
+fi
+
+if [ -n "$BUNDLE_SRC" ]; then
+  [ -n "$BUNDLE_SHA" ] || bundle_stop "--bundle needs --sha256 <the digest published with the bundle>. Nothing was downloaded or installed." 64
+  BUNDLE_SHA="$(printf '%s' "$BUNDLE_SHA" | tr 'A-F' 'a-f')"
+  printf '%s' "$BUNDLE_SHA" | grep -Eq '^[0-9a-f]{64}$' || bundle_stop "--sha256 must be 64 hexadecimal characters. Nothing was downloaded or installed." 64
+  command -v sha256sum >/dev/null 2>&1 || bundle_stop "sha256sum is missing (coreutils)." 11
+  WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+  printf '\n== Bundle: fetch\n'
+  case "$BUNDLE_SRC" in
+    https://*)
+      command -v curl >/dev/null 2>&1 || bundle_stop "curl is missing. In the Linux terminal: sudo apt install -y curl" 11
+      curl -fsSL --proto '=https' --tlsv1.2 -o "$WORK/bundle.tar.gz" -- "$BUNDLE_SRC" \
+        || bundle_stop "Could not download $BUNDLE_SRC. Nothing was installed." 18 ;;
+    *://*) bundle_stop "Only https:// downloads are accepted ($BUNDLE_SRC). Nothing was downloaded or installed." 64 ;;
+    *) [ -f "$BUNDLE_SRC" ] || bundle_stop "No bundle file at $BUNDLE_SRC. Nothing was installed." 64
+       cp -- "$BUNDLE_SRC" "$WORK/bundle.tar.gz" ;;
+  esac
+  printf '\n== Bundle: verify\n'
+  GOT="$(sha256sum -- "$WORK/bundle.tar.gz" | cut -d' ' -f1)"
+  [ "$GOT" = "$BUNDLE_SHA" ] || bundle_stop "The bundle's sha256 is $GOT, not the published $BUNDLE_SHA. It was refused: nothing was extracted or installed." 18
+  echo "sha256 matches the published digest."
+  # Every member must be a plain file or folder inside the one top folder: no absolute path, no '..', no link or device.
+  tar -tzvf "$WORK/bundle.tar.gz" > "$WORK/members" 2>/dev/null \
+    || bundle_stop "The bundle is not a readable tar.gz archive. Nothing was installed." 18
+  tar -tzf "$WORK/bundle.tar.gz" > "$WORK/names" 2>/dev/null \
+    || bundle_stop "The bundle is not a readable tar.gz archive. Nothing was installed." 18
+  BAD="$(cut -c1 "$WORK/members" | grep -v -x -e '-' -e 'd' | head -n 1 || true)"
+  [ -z "$BAD" ] || bundle_stop "The bundle holds a member that is not a plain file or folder (type $BAD). Refused; nothing was installed." 18
+  BAD="$(grep -v -E '^uniimente-kernel(/|$)' "$WORK/names" | head -n 1 || true)"
+  [ -z "$BAD" ] || bundle_stop "The bundle holds a member outside uniimente-kernel/: $BAD. Refused; nothing was installed." 18
+  BAD="$(grep -E '(^|/)\.\.(/|$)' "$WORK/names" | head -n 1 || true)"
+  [ -z "$BAD" ] || bundle_stop "The bundle holds a member with '..' in its path: $BAD. Refused; nothing was installed." 18
+  mkdir -p "$RELEASES"
+  RELEASE="$RELEASES/$BUNDLE_SHA"
+  check_release() {  # $1: an extracted release folder; $2: "fresh" right after extraction. Every file listed and
+                     # matching; nothing unlisted.
+    if [ ! -f "$1/BUNDLE-SHA256SUMS" ] || [ ! -f "$1/BUNDLE.json" ]; then echo "no BUNDLE-SHA256SUMS or BUNDLE.json"; return 1; fi
+    if ! (cd "$1" && sha256sum -c --strict --quiet BUNDLE-SHA256SUMS) > "$WORK/sumcheck" 2>&1; then
+      echo "files differ from BUNDLE-SHA256SUMS: $(head -n 3 "$WORK/sumcheck" | tr '\n' ' ')"; return 1
+    fi
+    (cd "$1" && sed 's/^[0-9a-f]\{64\}  //' BUNDLE-SHA256SUMS | LC_ALL=C sort) > "$WORK/listed"
+    # __pycache__ holds bytecode Python writes at run time, so a release that has run is allowed it. A fresh
+    # extraction is not: a bundle carries tracked files only, and a planted .pyc would run in place of its source.
+    if [ "${2:-}" = fresh ]; then
+      (cd "$1" && find . ! -type d ! -path ./BUNDLE-SHA256SUMS -printf '%P\n' | LC_ALL=C sort) > "$WORK/present"
+    else
+      (cd "$1" && find . -name __pycache__ -type d -prune -o ! -type d ! -path ./BUNDLE-SHA256SUMS -printf '%P\n' \
+        | LC_ALL=C sort) > "$WORK/present"
+    fi
+    if ! cmp -s "$WORK/listed" "$WORK/present"; then
+      echo "files present but not listed, or listed but missing: $(LC_ALL=C comm -3 "$WORK/listed" "$WORK/present" | head -n 3 | tr -s '\t\n' '  ')"
+      return 1
+    fi
+  }
+  if [ -d "$RELEASE" ]; then
+    WHY="$(check_release "$RELEASE")" || bundle_stop "The release already at $RELEASE no longer matches its bundle ($WHY). It was left unchanged for you to inspect; nothing was installed." 18
+    echo "Release $RELEASE is already here and still verifies."
+  else
+    PARTIAL="$RELEASES/.partial-$BUNDLE_SHA-$$"
+    rm -rf "$PARTIAL"; mkdir -p "$PARTIAL"
+    tar -xzf "$WORK/bundle.tar.gz" -C "$PARTIAL" --no-same-owner \
+      || { rm -rf "$PARTIAL"; bundle_stop "The bundle did not extract. Nothing was installed." 18; }
+    WHY="$(check_release "$PARTIAL/uniimente-kernel" fresh)" \
+      || { rm -rf "$PARTIAL"; bundle_stop "The bundle's contents do not match its own manifest ($WHY). Refused; nothing was installed." 18; }
+    mv "$PARTIAL/uniimente-kernel" "$RELEASE"
+    rm -rf "$PARTIAL"
+    echo "Verified $(wc -l < "$RELEASE/BUNDLE-SHA256SUMS" | tr -d ' ') files against BUNDLE-SHA256SUMS; release at $RELEASE."
+  fi
+  [ -f "$RELEASE/greg/chromebook/install.sh" ] || bundle_stop "The verified bundle has no greg/chromebook/install.sh." 18
+  printf '\n== Installing from the verified release\n'
+  rm -rf "$WORK"; trap - EXIT          # exec replaces this shell, so its EXIT trap would never clean up
+  GREG_BUNDLE_SHA256="$BUNDLE_SHA" exec bash "$RELEASE/greg/chromebook/install.sh" ${PASS[@]+"${PASS[@]}"}
+fi
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -131,10 +288,17 @@ command -v git >/dev/null 2>&1 || fail "git is missing. In the Linux terminal: s
 echo "Using $PY ($("$PY" -c 'import sys; print(sys.version.split()[0])'))"
 # The acceptance report binds to this commit (greg acceptance: code.commit); the review candidate is named in
 # greg/chromebook/REVIEW_BRANCH.
-CODE_COMMIT="$(git -C "$REPO" -c core.fsmonitor=false rev-parse HEAD 2>/dev/null || echo unknown)"
-CODE_BRANCH="$(git -C "$REPO" -c core.fsmonitor=false rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
 REVIEW_BRANCH="$(cat "$REPO/greg/chromebook/REVIEW_BRANCH" 2>/dev/null || echo unknown)"
-echo "Installing code $CODE_COMMIT (branch $CODE_BRANCH)."
+if [ -f "$REPO/BUNDLE.json" ] && [ ! -e "$REPO/.git" ]; then
+  # A verified bundle (S26-A): no git checkout, so its commit comes from the manifest the bundle carried.
+  CODE_COMMIT="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$REPO/BUNDLE.json")"
+  CODE_BRANCH="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["branch"])' "$REPO/BUNDLE.json")"
+  echo "Installing verified bundle ${GREG_BUNDLE_SHA256:-(digest not given)} of code $CODE_COMMIT (branch $CODE_BRANCH)."
+else
+  CODE_COMMIT="$(git -C "$REPO" -c core.fsmonitor=false rev-parse HEAD 2>/dev/null || echo unknown)"
+  CODE_BRANCH="$(git -C "$REPO" -c core.fsmonitor=false rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+  echo "Installing code $CODE_COMMIT (branch $CODE_BRANCH)."
+fi
 [ "$CODE_BRANCH" = "$REVIEW_BRANCH" ] || echo "NOTE: the review candidate is $REVIEW_BRANCH; this checkout is $CODE_BRANCH."
 
 step "3/8 Environment"
@@ -192,11 +356,16 @@ mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/greg" <<EOF
 #!/bin/sh
 # Written by greg/chromebook/install.sh. Runs GREG from $REPO for the body at $GREG_HOME_DIR.
+# -P: the current directory never shadows that code (a folder holding another greg/ would otherwise run instead).
 export PYTHONPATH="$REPO\${PYTHONPATH:+:\$PYTHONPATH}"
-exec "$GREG_PY" -m greg --home "$GREG_HOME_DIR" "\$@"
+exec "$GREG_PY" -P -m greg --home "$GREG_HOME_DIR" "\$@"
 EOF
 chmod 755 "$BIN_DIR/greg"
 GREG="$BIN_DIR/greg"
+if [ -f "$REPO/BUNDLE-SHA256SUMS" ]; then
+  "$GREG" bundle verify >/dev/null || fail "The installed release at $REPO no longer matches its bundle manifest (run: greg bundle verify)." 18
+  echo "greg bundle verify: the release matches its manifest."
+fi
 case ":$PATH:" in
   *":$BIN_DIR:"*) echo "greg is on your PATH." ;;
   *) echo "Wrote $GREG. Open a new terminal (or run: export PATH=\"$BIN_DIR:\$PATH\") to use 'greg'." ;;

@@ -1,16 +1,19 @@
 """Routing integrity through the real ``openai`` and ``anthropic`` SDK clients.
 
 The SDKs are optional product dependencies; requirements-dev.txt installs them so CI runs these tests.
-Each client talks to an in-process HTTP stub (httpx MockTransport), so the error objects,
+Each client talks to an in-process HTTP stub (httpx2 MockTransport, the SDKs' own HTTP library), so the error objects,
 request shapes and response parsing are the SDKs' own. No network, no key, no spend.
 """
 import json
 
 import pytest
 
-httpx = pytest.importorskip("httpx")
 openai = pytest.importorskip("openai")
 anthropic = pytest.importorskip("anthropic")
+try:                        # the client library the installed SDKs use; both moved from httpx to httpx2
+    import httpx2 as httpx
+except ImportError:
+    import httpx
 
 from greg import models  # noqa: E402
 

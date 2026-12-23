@@ -206,3 +206,14 @@ def test_workspace_without_salience_falls_back_to_the_roster_order():
     out = workspace_arbitration.solve(data, {})
     assert all(v is None for v in out["certificate"]["saliences"].values())
     assert out["certificate"]["winner"] == workspace_arbitration.ROSTER[0]
+
+
+def test_v14_heldout_seeds_are_fresh_by_seed_and_by_data_identity():
+    from greg.cognition.genomes import admission as A
+    heldout, v14 = set(range(3030, 3060)), A.EVIDENCE / "2026-12-23-v14"
+    # ranges no freeze on this branch records: the lost v12 run, v13 (#437) and its claimed neighbours
+    elsewhere = {*range(2300, 2330), *range(2500, 2690), *range(2700, 2860)}
+    others = A.spent_seeds(exclude=v14) | elsewhere
+    assert not heldout & (others | set(A.DEV_SEEDS) | set(A.P8_RESERVED))
+    assert A.reused_instances(["forecast_short_cycle_quantile", "meta_workspace_arbitration"], sorted(heldout),
+                              others) == {}

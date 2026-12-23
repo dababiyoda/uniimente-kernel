@@ -23,6 +23,8 @@ with this line's mission engine and Capability Genesis (which consumed abstentio
 """
 from __future__ import annotations
 
+import json
+
 KINDS = ("SUPPLY_INPUTS", "CORRECT_DECLARATION", "ATTACH", "SELECT_LOCAL_MODEL", "HUMAN_HANDOFF", "FORM")
 AUTHORITY = "none: a proposal read from the receipt; GREG acts only on a signed founder command"
 # The payload part each cortex solver organ reads, by the cortex's own route policy (cortex/routing.py _route_parts;
@@ -109,6 +111,68 @@ def from_cortex(receipt: dict, payload: dict) -> dict | None:
                                declare=fits[0], declared=klass)
         return _resolution("FORM", f"no catalogued route answers {klass}")
     return None
+
+
+RECORDED_SHOWN = 3            # distinct values quoted per input, the latest signed first
+RECORDED_CHARS = 200          # a longer value is named by its mission, never quoted in part
+
+
+def recorded_inputs(resolution: dict, missions, accepted: dict, revoked: set) -> dict:
+    """What missions the founder signed already state for the inputs this resolution asks for: input -> the distinct
+    values, each with the mission and when it was signed. A value counts only in a request of the same shape and the
+    same declared class, from a mission whose signing key is not revoked. ``accepted`` maps a command digest to its
+    ``command.accepted`` record. A name is all that matches: whether it is the same quantity is the founder's to say,
+    so nothing here is filled in anywhere."""
+    found: dict[str, dict] = {}
+    for m in missions:
+        signed = accepted.get(m.command_digest)
+        if signed is None or signed.get("founder_key_id") in revoked:
+            continue
+        steps = [x.get("params") for x in m.spec.get("strategies") or [] if x.get("capability") == "cognition.solve"]
+        steps += [x["sensor"].get("params") for x in m.spec.get("success_checks") or []
+                  if (x.get("sensor") or {}).get("capability") == "cognition.solve"]
+        for params in steps:
+            for wrap, holder in (("compile", "data"), ("problem", "payload")):
+                request = (params or {}).get(wrap)
+                if not isinstance(request, dict) or not isinstance(request.get(holder), dict):
+                    continue
+                stated = request[holder]
+                declared = (request.get("geometry") or {}).get("geometry") if wrap == "compile" else \
+                    (stated.get("declared") or {}).get("epistemic_class")
+                if declared != resolution.get("epistemic_class"):
+                    continue
+                for name in set(resolution.get("inputs") or []) & set(stated):
+                    text = json.dumps(stated[name], sort_keys=True)
+                    row = {"mission_id": m.mission_id, "signed_at": signed.get("accepted_at")}
+                    if len(text) <= RECORDED_CHARS and not _has_text(stated[name]):
+                        row["value"] = stated[name]
+                    else:                             # words, or too long: point at the mission instead
+                        text = m.mission_id
+                    held = found.setdefault(name, {}).get(text)
+                    if held is None or str(held["signed_at"]) < str(row["signed_at"]):
+                        found[name][text] = row
+    out = {}
+    for name, rows in sorted(found.items()):
+        latest = sorted(rows.values(), key=lambda r: (str(r["signed_at"]), r["mission_id"]), reverse=True)
+        out[name] = {"distinct": len(latest), "latest": latest[:RECORDED_SHOWN]}
+    return out
+
+
+def _has_text(value) -> bool:
+    if isinstance(value, dict):
+        return any(_has_text(v) for v in value.values())
+    return isinstance(value, str) or isinstance(value, list) and any(_has_text(v) for v in value)
+
+
+def recorded_sentences(recorded: dict) -> list[str]:
+    """One line per input for the founder: the values on record and where. It quotes, and recommends none of them."""
+    lines = []
+    for name, found in recorded.items():
+        shown = "; ".join((f"{json.dumps(r['value'])} in {r['mission_id']}" if "value" in r else f"see {r['mission_id']}")
+                          + f" (signed {str(r['signed_at'])[:10]})" for r in found["latest"])
+        more = f", and {found['distinct'] - len(found['latest'])} more" if found["distinct"] > len(found["latest"]) else ""
+        lines.append(f"for {name}, you have already signed: {shown}{more}. Use one only if it is the same quantity here")
+    return lines
 
 
 def receipt_unanswered(receipt: dict) -> bool:

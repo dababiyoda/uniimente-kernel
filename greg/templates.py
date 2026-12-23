@@ -678,7 +678,7 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
 
 def request_case(*, reference: str, request: str, rulebook: Path, folder: Path, statement: str = "statement.csv",
                  columns: dict | None = None, minor_units: bool = False, horizon_days: float = 45,
-                 venture: str | None = None, preapprove_packet: bool = False) -> dict:
+                 venture: str | None = None, preapprove_packet: bool = False, case: str | None = None) -> dict:
     """One request-led case, as a founder-signed mission: a third party asks to be paid for completed work.
 
     Incoming request -> evidence extraction -> missing information -> eligibility -> routing -> completion evidence
@@ -693,6 +693,10 @@ def request_case(*, reference: str, request: str, rulebook: Path, folder: Path, 
     the person asked always has the assessment it rests on; a step whose precondition stops holding is withdrawn
     (greg/missions.py) and the mission re-plans.
 
+    ``case`` names this case where several share one reference (draw 5 of a contract): an earlier draw is then not a
+    duplicate of it, and a posting an earlier draw settled is not this one's. A rulebook that decides duplicates
+    itself gets its own check and its own person's step, so a duplicate is referred, never declined.
+
     ``preapprove_packet`` puts the packet write in the cone; by default the cone is read-only and the packet write
     stops for the founder's approval of its exact scope (once: later packets of the same mission use the same scope)."""
     from greg.cases import load_rulebook
@@ -706,6 +710,9 @@ def request_case(*, reference: str, request: str, rulebook: Path, folder: Path, 
     reference, request = " ".join(str(reference).split()), " ".join(str(request).split())
     if len(reference) < 6 or len(reference) > 80:
         raise ValueError("reference is the case reference the documents carry (6 to 80 characters)")
+    case = " ".join(str(case or "").split())
+    if len(case) > 60:
+        raise ValueError("case names one case of the reference (at most 60 characters)")
     if not request or len(request) > 200:
         raise ValueError("request names the request this mission answers (at most 200 characters)")
     if Path(statement).name != statement or statement.startswith("."):
@@ -713,9 +720,9 @@ def request_case(*, reference: str, request: str, rulebook: Path, folder: Path, 
     if venture is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", venture):
         raise ValueError("venture is a short lowercase name (letters, digits, hyphens)")
     slug = re.sub(r"[^a-z0-9]+", "-", reference.lower()).strip("-")[:40]
-    mission_id = f"m:request-{slug}-{hashlib.sha256(request.encode()).hexdigest()[:8]}"
+    mission_id = f"m:request-{slug}-{hashlib.sha256((request + (chr(10) + case if case else '')).encode()).hexdigest()[:8]}"
     params = {"rulebook": str(rulebook), "rulebook_sha256": hashlib.sha256(data).hexdigest(), "folder": str(folder),
-              "reference": reference, "statement": str(folder / statement),
+              "reference": reference, **({"case": case} if case else {}), "statement": str(folder / statement),
               **({"columns": columns} if columns else {}), **({"minor_units": True} if minor_units else {})}
     sensor = {"capability": "case.assess", "target": f"fs:{folder.name}", "params": params}
 
@@ -728,18 +735,22 @@ def request_case(*, reference: str, request: str, rulebook: Path, folder: Path, 
     def person(action_id, function, advances, requires, rationale):
         return {"action_id": action_id, "function": function, "target": f"person:{function}", "advances": advances,
                 "requires": requires, "rationale": rationale}
+    named = f"{reference} ({case})" if case else reference
+    first = ["first_request"] if "duplicate" in book else []
     return {
         "mission_id": mission_id,
-        "founder_expression": (f"Assess request {request!r} for case {reference} under rulebook {book['rulebook']} "
+        "founder_expression": (f"Assess request {request!r} for case {named} under rulebook {book['rulebook']} "
                                f"{book['version']} ({label}); route it as the rulebook says, and settle only what "
                                "the evidence makes eligible and a statement shows paid."),
-        "intended_effect": (f"case {reference} is assessed from its documents with every fact sourced, routed as the "
+        "intended_effect": (f"case {named} is assessed from its documents with every fact sourced, routed as the "
                             "rulebook says, and closes only when eligible, accepted and a payment is reconciled; "
                             "GREG writes only case packets and contacts, commits to and pays no one"),
         "priority": 70, "closure": {"kind": "bounded", "cadence_seconds": 3600},
         "success_checks": [
             check("request_recorded", f"a request carrying {reference} is on file on channel {channel}",
                   "request_recorded", True),
+            *([check("first_request", "the request does not repeat one the rulebook finds already on file",
+                     "duplicate", False)] if first else []),
             check("evidence_complete", "no fact the decision waits on is unknown", "unresolved", []),
             check("undisputed", "no conflict between documents and no dispute the rulebook names", "disputes", []),
             check("eligible", "every rule of the rulebook is met", "eligibility", "eligible"),
@@ -762,7 +773,10 @@ def request_case(*, reference: str, request: str, rulebook: Path, folder: Path, 
             # the rulebook's "decline" route: a person tells the requester, citing the failed rules; corrected
             # documents, if they come, make the same case eligible again (whether a declined case should end its
             # mission is the founder's: abandon it, as today)
-            person("decline", "human.decline", ["eligible"], ["packet_current"],
+            *([person("refer-duplicate", "human.refer_to_existing", ["first_request"], ["packet_current"],
+                      "the request repeats one already on file: refer the requester to the one the latest case packet "
+                      "names, and settle nothing for this one; GREG tells no one")] if first else []),
+            person("decline", "human.decline", ["eligible"], ["packet_current", *first],
                    "the case is declined under the rulebook: tell the requester, citing each rule the latest case "
                    f"packet names as not met; if they send corrected documents, save them into {folder}; GREG tells "
                    "no one"),
@@ -784,7 +798,8 @@ def request_case(*, reference: str, request: str, rulebook: Path, folder: Path, 
                        "budget_usd": 0, "horizon": _horizon(horizon_days)},
         **({"venture": venture} if venture else {}),
         "provenance": {"origin": "template:request-case", "planner": "greg.templates/1",
-                       "inputs": {"reference": reference, "request": request, "rulebook": book["rulebook"],
+                       "inputs": {"reference": reference, **({"case": case} if case else {}), "request": request,
+                                  "rulebook": book["rulebook"],
                                   "rulebook_version": book["version"], "rulebook_sha256": params["rulebook_sha256"],
                                   "label": label}},
     }

@@ -514,7 +514,9 @@ def main(argv=None) -> int:
             q.add_argument("--purpose", help="human-work: what the work is for, in your words")
             q.add_argument("--deliverable", default="deliverable.pdf",
                            help="human-work: file name the person's deliverable is saved as in the mission folder")
-            q.add_argument("--case", help="business-case: a short case name (becomes the payment reference)")
+            q.add_argument("--case", help="business-case: a short case name (becomes the payment reference); "
+                                          "request-case: which case of the reference this is, where several share "
+                                          "one (for example: draw 5)")
             q.add_argument("--buyer", help="business-case: the named buyer or stakeholder")
             q.add_argument("--offer", help="business-case: what is offered")
             q.add_argument("--price", help="business-case: price, e.g. 250 or 249.99")
@@ -839,7 +841,7 @@ def main(argv=None) -> int:
                     spec = templates.request_case(reference=args.reference, request=args.request,
                                                   rulebook=Path(args.rulebook), folder=Path(args.case_folder),
                                                   statement=args.statement, venture=args.venture,
-                                                  preapprove_packet=args.preapprove_packet)
+                                                  preapprove_packet=args.preapprove_packet, case=args.case)
                 elif args.target == "cognition":
                     if not args.problem:
                         raise BodyError('cognition needs --problem')

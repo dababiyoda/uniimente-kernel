@@ -21,7 +21,9 @@ are not assumed: the signed mission names which columns hold amount, currency an
 """
 from __future__ import annotations
 
+from collections import Counter
 import csv
+from datetime import date
 from decimal import Decimal, InvalidOperation
 import hashlib
 import io
@@ -76,8 +78,23 @@ def parse_amount(text: str, *, minor_units: bool = False) -> Decimal | None:
     return value / 100 if minor_units else value
 
 
+def _row_digest(row: dict) -> str:
+    return hashlib.sha256(repr(sorted(row.items(), key=lambda kv: str(kv[0]))).encode()).hexdigest()
+
+
+def _row_date(text) -> date | None:
+    try:
+        return date.fromisoformat(str(text or "").strip())
+    except ValueError:
+        return None
+
+
 def reconcile(params: dict, ctx: InvocationContext) -> dict:
-    """Match exactly one statement row to the signed price, currency and case reference."""
+    """Match exactly one statement row to the signed price, currency and case reference.
+
+    ``not_before`` (YYYY-MM-DD): a posting dated earlier is not this case's; one whose date cannot be read is a near
+    miss, never a match. ``claimed_rows``: rows (row_sha256) other cases of the reference already settled, each taken
+    out once, so two identical postings still settle two cases."""
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
     expected = parse_amount(str(params["amount"]))
     if expected is None or expected <= 0:
@@ -87,6 +104,10 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     if len(reference) < 6:
         raise CapabilityError("the case reference must be at least 6 characters, or unrelated rows could match")
     columns = {**DEFAULT_COLUMNS, **(params.get("columns") or {})}
+    not_before = date.fromisoformat(str(params["not_before"])) if params.get("not_before") else None
+    if not_before:
+        columns.setdefault("date", "date")
+    claimed = Counter(params.get("claimed_rows") or [])
     if not path.is_file():   # no statement yet is a measurement of the world, not a sensor failure
         return {"path": str(path), "exists": False, "matched": False, "matches": 0, "rows_read": 0,
                 "detail": "no statement exported yet"}
@@ -112,7 +133,17 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
             continue
         if not carries_reference(row.get(columns["reference"]) or "", reference):
             continue        # only inside a longer reference: another case's posting (LD-2401170 for LD-240117)
+        if claimed[digest := _row_digest(row)] > 0:
+            claimed[digest] -= 1
+            continue        # another case of this reference already settled on it
+        dated = _row_date(row.get(columns["date"])) if not_before else None
+        if dated is not None and dated < not_before:
+            continue        # before this case's work was done: an earlier case's posting
         amount = parse_amount(row.get(columns["amount"]), minor_units=minor)
+        if not_before and dated is None:
+            near.append({"row": index + 2, "amount": str(amount), "currency": row.get(columns["currency"]),
+                         "date": "not readable"})
+            continue
         same_currency = (row.get(columns["currency"]) or "").strip().upper() == currency
         if amount == expected and same_currency:
             hits.append((index, row))
@@ -124,7 +155,7 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     if len(hits) == 1:
         index, row = hits[0]
         return {**result, "matched": True, "row": index + 2,
-                "row_sha256": hashlib.sha256(repr(sorted(row.items())).encode()).hexdigest(),
+                "row_sha256": _row_digest(row),
                 # the row's own values as exported, so an actual is read from the statement, never from the estimate
                 "posting": {name: row.get(column) for name, column in columns.items()},
                 "detail": f"one posting of {expected} {currency} carries {reference}"}
@@ -132,5 +163,6 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
         return {**result, "matched": False, "rows": [i + 2 for i, _ in hits],
                 "detail": f"ambiguous: {len(hits)} postings match; GREG will not pick one or count twice"}
     return {**result, "matched": False, "near_misses": near[:5],
-            "detail": ("rows carry the reference but differ in amount or currency" if near
+            "detail": ("rows carry the reference but their date cannot be read" if any("date" in n for n in near)
+                       else "rows carry the reference but differ in amount or currency" if near
                        else "no posting carries the case reference")}

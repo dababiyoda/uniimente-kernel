@@ -38,10 +38,10 @@ MUTANTS = [
      '            conflicts.append(fact)\n            continue\n', '            pass\n'),
     # duplicate detection
     ("an earlier case for the same reference is not found", "greg/cases.py",
-     'if theirs is not None and reference_key(theirs) == wanted:', 'if False:'),
+     'if theirs is not None and tuple(map(reference_key, theirs)) == wanted:', 'if False:'),
     ("only a case the template made is an earlier case", "greg/cases.py",
-     'theirs = case_reference(data.get("spec") or {})',
-     'theirs = case_reference(data.get("spec") or {}) if ((data.get("spec") or {}).get("provenance") or {}).get('
+     'theirs = case_identity(data.get("spec") or {})',
+     'theirs = case_identity(data.get("spec") or {}) if ((data.get("spec") or {}).get("provenance") or {}).get('
      '"origin") == "template:request-case" else None'),
     ("a reference written with a non-breaking hyphen is another reference", "greg/business_loop.py",
      'kept = ("-" if unicodedata.category(c) == "Pd" or c in _MINUS else c for c in folded',
@@ -199,7 +199,7 @@ MUTANTS = [
      '        for kind, source in sorted(record["sources"].items()):', '        for kind, source in record["sources"].items():'),
     # the appraiser re-reads the case and re-renders each packet (lens 2 F3)
     ("the appraiser does not re-observe case.assess", "greg/appraisal.py",
-     '"institution.appraise", "organ.status", "case.assess"}', '"institution.appraise", "organ.status"}'),
+     '                "case.assess"}', '                "institution.appraise"}'),
     ("the appraiser does not re-render case packets", "greg/appraisal.py",
      '"organs.exchange": "greg.organ_exchange", "case.packet": "greg.cases"}', '"organs.exchange": "greg.organ_exchange"}'),
     ("the appraiser does not check the packet's assessment digest", "greg/cases.py",

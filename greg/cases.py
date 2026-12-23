@@ -35,6 +35,12 @@ latest packet is current. An earlier packet is never overwritten.
 Text in documents is data: only the keys the rulebook declares are read, an instruction-shaped line steers nothing,
 and a document the data plane quarantines contributes no fact. The documents and rulebooks this module was built and
 tested with are synthetic.
+
+A rulebook that declares ``"language": 2`` is read by greg/case_language.py: rules over many items, lookups by value
+and named values, each rule waiting only on what its outcome depends on. It may also name a **duplicate** condition
+(a fifth state: decided first, and no other rule is then evaluated), tie a dispute to the **rule** it leaves open, and
+read payment only for an eligible case. A mission may sign a ``case`` beside the reference (draw 5 of one contract):
+earlier cases are then the same case, and a posting another case of the reference already settled is that case's.
 """
 from __future__ import annotations
 
@@ -53,10 +59,11 @@ from greg.capabilities import CapabilityError, InvocationContext, _inside, bound
 from greg.textform import canon
 from provenance.digests import sha256_json
 
-RENDERER = "greg.cases/3"   # 2: absence, undecidable rules, unread conflicts; 3: a sequence, a basis, attributed text
+RENDERER = "greg.cases/4"   # 3: a sequence, a basis, attributed text; 4: language 2, a case beside the reference, and an
+#                             acceptance line that says what is on file and what is not
 TYPES = ("text", "amount", "number", "percent", "date", "yes_no")
 STATES = ("eligible", "ineligible", "undetermined", "disputed")
-BUILTIN = {"mission": ("reference",), "ledger": ("earlier cases",)}   # sources that are not documents
+BUILTIN = {"mission": ("reference", "case"), "ledger": ("earlier cases",)}   # sources that are not documents
 YES, NO = {"yes", "y", "true"}, {"no", "n", "false"}
 FUNCTIONS = ("sum", "count", "min", "max", "abs", "date")
 NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
@@ -196,6 +203,11 @@ def load_rulebook(data: bytes) -> dict:
         raise CapabilityError(f"the rulebook is not JSON: {exc}") from None
     if not isinstance(book, dict):
         raise CapabilityError("the rulebook is a JSON object")
+    language = book.get("language", 1)
+    if type(language) is not int or language not in (1, 2):
+        raise CapabilityError("the rulebook's language is 1 (the default) or 2")
+    if language == 1 and (used := [f for f in ("tables", "values", "duplicate") if f in book]):
+        raise CapabilityError(f"the rulebook uses {', '.join(used)}, which needs \"language\": 2")
     for field in ("rulebook", "version", "label"):
         if not isinstance(book.get(field), str) or not book[field].strip():
             raise CapabilityError(f"the rulebook states its {field}")
@@ -251,27 +263,42 @@ def load_rulebook(data: bytes) -> dict:
             if not isinstance(ident, str) or not ident or ident in seen:
                 raise CapabilityError(f"every {where} has its own id")
             seen.add(ident)
+            if "name" in item and item["name"] not in facts:
+                raise CapabilityError(f"{where} {ident} names a fact the rulebook does not declare")
+            if language == 2:
+                continue        # greg/case_language.py checks its condition, below
+            if "rule" in item:
+                raise CapabilityError(f"{where} {ident} names a rule, which needs \"language\": 2")
             needs = _needs(item, facts, f"{where} {ident}")
             if not _names(item.get("condition")) <= set(needs):
                 raise CapabilityError(f"{where} {ident} reads a fact it does not list in needs")
             _typecheck(item["condition"], facts)
-            if "name" in item and item["name"] not in facts:
-                raise CapabilityError(f"{where} {ident} names a fact the rulebook does not declare")
     acceptance = book.get("acceptance")
-    if not isinstance(acceptance, dict) or not _names(acceptance.get("condition")) <= set(
+    if language == 2:
+        from greg.case_language import check_book
+        if not isinstance(acceptance, dict):
+            raise CapabilityError("the rulebook says when completion counts as accepted (acceptance: condition)")
+        check_book(book)
+    elif not isinstance(acceptance, dict) or not _names(acceptance.get("condition")) <= set(
             _needs(acceptance, facts, "acceptance")):
         raise CapabilityError("the rulebook says when completion counts as accepted (acceptance: needs, condition)")
-    _typecheck(acceptance["condition"], facts)
+    if language == 1:
+        _typecheck(acceptance["condition"], facts)
     settlement = book.get("settlement")
     if not isinstance(settlement, dict) or any(settlement.get(k) not in facts for k in ("amount", "currency")):
         raise CapabilityError("the rulebook names the amount and currency facts a settlement reconciles")
+    if "not_before" in settlement and (facts.get(settlement["not_before"]) or {}).get("type") != "date":
+        raise CapabilityError("the settlement's not_before is a date fact: a posting dated earlier is not this case's")
     if any(f not in facts for f in (book.get("estimate") or [])):
         raise CapabilityError("the estimate column lists declared facts only")
     routing = book.get("routing")
-    if not isinstance(routing, list) or sorted(r.get("state") for r in routing if isinstance(r, dict)) != sorted(STATES) \
+    states = STATES + (("duplicate",) if "duplicate" in book else ())
+    if not isinstance(routing, list) or sorted(str(r.get("state")) for r in routing if isinstance(r, dict)) != sorted(states) \
             or any(not isinstance(r.get("route"), str) or not isinstance(r.get("action"), str) for r in routing):
-        raise CapabilityError(f"the routing table gives each of {STATES} once, in precedence order, with its route "
+        raise CapabilityError(f"the routing table gives each of {states} once, in precedence order, with its route "
                               "and action")
+    if "duplicate" in book and routing[0]["state"] != "duplicate":
+        raise CapabilityError("the routing table gives duplicate first: it is decided before any other rule")
     return book
 
 
@@ -565,23 +592,46 @@ def _requests(journal, channel: str, reference: str) -> list | None:
             if e.payload.get("channel") == channel and carries_reference(str(e.payload.get("content", "")), reference)]
 
 
-def case_reference(spec: dict) -> str | None:
-    """The case reference a mission assesses: what its case.assess checks read, signed in the mission, whatever made
-    it (the request-case template, a ratified procedure's run, a hand-written spec). None: not a case."""
-    references = {(check.get("sensor") or {}).get("params", {}).get("reference")
-                  for check in spec.get("success_checks") or [] if isinstance(check, dict)
-                  and (check.get("sensor") or {}).get("capability") == "case.assess"}
-    return next(iter(references)) if len(references) == 1 and isinstance(next(iter(references)), str) else None
+def case_identity(spec: dict) -> tuple[str, str] | None:
+    """(reference, case) a mission assesses: what its case.assess checks read, signed in the mission, whatever made it
+    (the request-case template, a ratified procedure's run, a hand-written spec). ``case`` is "" where the reference
+    alone names the case. None: not a case."""
+    read = [(check.get("sensor") or {}).get("params") or {} for check in spec.get("success_checks") or []
+            if isinstance(check, dict) and (check.get("sensor") or {}).get("capability") == "case.assess"]
+    found = {(p.get("reference"), p.get("case") or "") for p in read}
+    one = next(iter(found)) if len(found) == 1 else (None, None)
+    return one if all(isinstance(part, str) for part in one) else None
 
 
-def _earlier_cases(journal, reference: str, mission_id: str) -> list | None:
-    """Case missions (case_reference) registered on this body before this one for the same reference that are open
-    or settled (abandoned and superseded ones are neither), first first. References are compared by
+def _claimed_postings(journal, reference: str, case: str, mission_id: str) -> list[str]:
+    """The statement rows (row_sha256, one entry per row) other cases of this reference already read as their payment,
+    from their latest receipted assessment. One posting settles one case."""
+    from greg.business_loop import reference_key
+    if journal is None or not case:
+        return []
+    others, claimed = {}, []
+    for event in journal.replay("mission.registered"):
+        identity = case_identity(event.payload.get("spec") or {})
+        if identity and event.payload.get("mission_id") != mission_id and identity[1] \
+                and reference_key(identity[0]) == reference_key(reference) \
+                and reference_key(identity[1]) != reference_key(case):
+            others[event.payload["mission_id"]] = True
+    for other in others:
+        seen = _receipts(journal, other, "case.assess")
+        output = ((seen[-1][1].payload.get("result") or {}).get("output") or {}) if seen else {}
+        row = ((output.get("payment") or {}).get("actual") or {}).get("row_sha256")
+        claimed += [row] if row else []
+    return claimed
+
+
+def _earlier_cases(journal, reference: str, mission_id: str, case: str = "") -> list | None:
+    """Case missions (case_identity) registered on this body before this one for the same reference and case that are
+    open or settled (abandoned and superseded ones are neither), first first. Both are compared by
     business_loop.reference_key. None: this reading has no journal."""
     from greg.business_loop import reference_key
     if journal is None:
         return None
-    wanted, cases, closed, earlier = reference_key(reference), [], {}, True
+    wanted, cases, closed, earlier = (reference_key(reference), reference_key(case)), [], {}, True
     for event in journal.replay("mission."):
         data = event.payload
         mid = data.get("mission_id")
@@ -589,8 +639,8 @@ def _earlier_cases(journal, reference: str, mission_id: str) -> list | None:
             earlier = earlier and mid != mission_id   # only those registered before this mission count as earlier
             if not earlier:
                 continue
-            theirs = case_reference(data.get("spec") or {})
-            if theirs is not None and reference_key(theirs) == wanted:
+            theirs = case_identity(data.get("spec") or {})
+            if theirs is not None and tuple(map(reference_key, theirs)) == wanted:
                 cases.append({"mission_id": mid, "registered_event": event.event_id})
         elif event.type == "greg.mission.achieved":
             closed.setdefault(mid, "settled")
@@ -604,26 +654,30 @@ def _earlier_cases(journal, reference: str, mission_id: str) -> list | None:
     return found
 
 
-def _payment(book: dict, facts: dict, params: dict, reference: str, ctx: InvocationContext) -> dict:
+def _payment(book: dict, facts: dict, params: dict, reference: str, ctx: InvocationContext, claimed=()) -> dict:
     """The statement read by business.reconcile's own matching, as observed or not known, with the reason."""
     from greg.business_loop import parse_amount, reconcile
     settle = book["settlement"]
     if not params.get("statement"):
         return {"state": "unknown", "observed": False, "decided": False,
                 "reason": "not known: no statement file was signed with this assessment"}
-    needs = {settle[k]: list(book["facts"][settle[k]]["from"]) for k in ("amount", "currency")}
+    needs = {settle[k]: list(book["facts"][settle[k]]["from"]) for k in ("amount", "currency", "not_before")
+             if k in settle}
     env, missing, conflicts, _ = _resolve(needs, facts)
-    if missing or conflicts or env.get(settle["amount"]) is None or not isinstance(env.get(settle["currency"]), str):
+    if missing or conflicts or env.get(settle["amount"]) is None or not isinstance(env.get(settle["currency"]), str) \
+            or ("not_before" in settle and env.get(settle["not_before"]) is None):
         return {"state": "unknown", "observed": False, "decided": False,
-                "reason": "the amount or currency to reconcile is not known yet: " + "; ".join(
+                "reason": "what to reconcile is not known yet: " + "; ".join(
                     [f"{m['fact']} ({m['document']}): {m['reason']}" for m in missing]
                     + [f"{c}: documents disagree" for c in conflicts]) if missing or conflicts else
-                "the amount or currency to reconcile is not known yet"}
+                "what to reconcile is not known yet"}
     amount, currency = env[settle["amount"]], env[settle["currency"]]
     try:
         seen = reconcile({"path": params["statement"], "amount": format(amount, "f"), "currency": currency,
                           "reference": reference, **({"columns": params["columns"]} if params.get("columns") else {}),
-                          **({"minor_units": True} if params.get("minor_units") else {})}, ctx)
+                          **({"minor_units": True} if params.get("minor_units") else {}),
+                          **({"not_before": env[settle["not_before"]].isoformat()} if "not_before" in settle else {}),
+                          **({"claimed_rows": claimed} if claimed else {})}, ctx)
     except (CapabilityError, OSError) as exc:
         return {"state": "unknown", "observed": False, "decided": False, "expected": format(amount, "f"),
                 "currency": currency, "reason": f"the statement could not be reconciled: {exc}"[:300]}
@@ -651,23 +705,35 @@ def _payment(book: dict, facts: dict, params: dict, reference: str, ctx: Invocat
     return {**expected, "state": "unknown", "observed": False, "decided": True, "reason": why}
 
 
+def _deciding(rule: dict) -> str:
+    """What a language-2 rule failed on, for the person who tells the requester; language 1 rules are as before."""
+    read = rule.get("decided_by") or {}
+    return " [" + ", ".join(f"{k}: {v}" for k, v in list(read.items())[:12]) + (", ..." if len(read) > 12 else "") + "]" \
+        if read else ""
+
+
 def _route(book: dict, eligibility: str, disputes: list, disputes_unknown: list, failed: list, unresolved: list,
-           duplicates: list, undecidable: list, other_conflicts: list) -> dict:
-    holds = {"disputed": bool(disputes), "ineligible": eligibility == "ineligible",
+           duplicates: list, undecidable: list, other_conflicts: list, duplicate: dict | None) -> dict:
+    holds = {"duplicate": eligibility == "duplicate",
+             "disputed": bool(disputes), "ineligible": eligibility == "ineligible",
              "undetermined": eligibility == "undetermined" or (eligibility == "eligible" and bool(disputes_unknown)),
              "eligible": eligibility == "eligible" and not disputes_unknown}
     entry = next(r for r in book["routing"] if holds[r["state"]])
     unread = f"; documents disagree on {', '.join(c['fact'] for c in other_conflicts)}, which no rule reads (shown " \
              "in the packet, not held)" if other_conflicts else ""
-    reasons = {"disputed": "; ".join(d["name"] for d in disputes),
-               "ineligible": "; ".join(f"rule {r['id']} not met: {r['description']}" for r in failed)
+    reasons = {"duplicate": f"{(duplicate or {}).get('description') or 'the rulebook reads it as a duplicate'} (" + ", ".join(
+                   f"{k}: {v}" for k, v in sorted(((duplicate or {}).get("facts_used") or {}).items())) + ")"
+               + (f"; first case with this reference: {duplicates[0]['mission_id']} ({duplicates[0]['state']})"
+                  if duplicates else ""),
+               "disputed": "; ".join(d["name"] for d in disputes),
+               "ineligible": "; ".join(f"rule {r['id']} not met: {r['description']}" + _deciding(r) for r in failed)
                + (f"; first case with this reference: {duplicates[0]['mission_id']} ({duplicates[0]['state']})"
                   if duplicates else ""),
                "undetermined": "; ".join(unresolved + undecidable) or "; ".join(disputes_unknown)
                or "a rule cannot be decided on the facts it has",
                "eligible": "every rule is met" + unread}
     return {"state": entry["state"], "route": entry["route"], "action": entry["action"],
-            "reason": reasons[entry["state"]][:1000]}
+            "reason": reasons[entry["state"]][:1000 if book.get("language", 1) == 1 else 4000]}
 
 
 def assess(params: dict, ctx: InvocationContext) -> dict:
@@ -683,22 +749,48 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
     reference = " ".join(str(params["reference"]).split())
     if len(reference) < 6:
         raise CapabilityError("the case reference must be at least 6 characters")
+    case, two = " ".join(str(params.get("case") or "").split()), book.get("language") == 2
     journal = ctx.journal
-    duplicates = _earlier_cases(journal, reference, ctx.mission_id)
+    duplicates = _earlier_cases(journal, reference, ctx.mission_id, case)
     docs = {kind: _read_document(kind, spec, folder) for kind, spec in book["documents"].items()}
-    builtin = {"mission": {"reference": reference},
+    builtin = {"mission": {"reference": reference, "case": case or None},
                "ledger": {"earlier cases": len(duplicates) if duplicates is not None else None}}
     facts = _facts(book, docs, builtin)
-    rules = []
-    for rule in book["rules"]:
-        needs = _needs(rule, book["facts"], f"rule {rule['id']}")
-        rules.append({"id": rule["id"], "description": rule.get("description", ""),
-                      **evaluate(rule["condition"], needs, facts)})
+    tables, reading = {}, None
+    if two:
+        from greg.case_language import Reading, check_book, read_tables, shown_tables
+        tables = read_tables(book, docs)
+        reading = Reading(book, facts, tables)
+
+    def judge(item: dict, where: str) -> dict:
+        return reading.evaluate(item["condition"]) if two else \
+            evaluate(item["condition"], _needs(item, book["facts"], where), facts)
+
+    # The duplicate condition is decided before any rule: a duplicate evaluates no other rule and settles nothing.
+    duplicate = {"description": book["duplicate"].get("description", ""), **judge(book["duplicate"], "duplicate")} \
+        if "duplicate" in book else None
+    is_duplicate = duplicate is not None and duplicate["state"] == "met"
+    rules = [{"id": rule["id"], "description": rule.get("description", ""),
+              **({"state": "not_evaluated", "facts_used": {}} if is_duplicate else judge(rule, f"rule {rule['id']}"))}
+             for rule in book["rules"]]
+    dispute_checks = [] if is_duplicate else [
+        {"id": item["id"], "description": item.get("description", ""), **judge(item, f"dispute {item['id']}")}
+        for item in book.get("disputes") or []]
+    contested = {item.get("rule") for item, seen in zip(book.get("disputes") or [], dispute_checks)
+                 if seen["state"] == "met"}
+    for rule in rules:
+        if rule["id"] in contested:
+            rule["state"] = "disputed"      # its outcome turns on the contested fact: neither met nor not met
+        elif two and rule["state"] == "not_met":
+            rule["decided_by"] = rule["facts_used"]
     failed = [r for r in rules if r["state"] == "not_met"]
-    eligibility = "ineligible" if failed else "undetermined" if any(r["state"] == "unknown" for r in rules) \
-        else "eligible"
-    needed = {f for item in (book["rules"] + (book.get("disputes") or []) + [book["acceptance"]])
-              for f in item["needs"]} | {book["settlement"][k] for k in ("amount", "currency")}
+    open_rules = any(r["state"] in ("unknown", "disputed") for r in rules)
+    eligibility = "duplicate" if is_duplicate else \
+        "undetermined" if duplicate is not None and duplicate["state"] == "unknown" else \
+        "ineligible" if failed else "undetermined" if open_rules else "eligible"
+    needed = check_book(book) if two else {f for item in (book["rules"] + (book.get("disputes") or [])
+                                                         + [book["acceptance"]]) for f in item["needs"]}
+    needed |= {book["settlement"][k] for k in ("amount", "currency")}
     conflicts = [{"fact": f, "values": facts[f]["conflict"]} for f in sorted(needed) if facts[f]["state"] == "conflict"]
     # documents that disagree on a fact no rule, dispute, acceptance or settlement reads: shown, never silently
     # dropped; whether such a disagreement should hold a case is the rulebook's to say (it would read the fact)
@@ -708,10 +800,10 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
                  "name": f"{c['fact']}: " + " vs ".join(f"{v['value']} ({v.get('file', v['document'])}"
                                                          + (f" line {v['line']})" if v.get("line") else ")")
                                                          for v in c["values"])} for c in conflicts]
-    disputes_unknown, dispute_checks = [], []
-    for item in book.get("disputes") or []:
-        seen = evaluate(item["condition"], _needs(item, book["facts"], f"dispute {item['id']}"), facts)
-        dispute_checks.append({"id": item["id"], "description": item.get("description", ""), **seen})
+    if is_duplicate:
+        disputes, other_conflicts = [], conflicts + other_conflicts     # shown; nothing is held on them
+    disputes_unknown = []
+    for item, seen in zip(book.get("disputes") or [], dispute_checks):
         if seen["state"] == "met":
             named = facts.get(item.get("name"), {})
             value = next((v["value"] for s in named.get("sources", {}).values() if s["state"] == "value"
@@ -724,29 +816,40 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
                 [f"{m['fact']} ({m['document']}): {m['reason']}" for m in seen["missing"]]
                 + [f"{c}: documents disagree" for c in seen["conflicts"]] + ([seen["reason"]] if "reason" in seen
                                                                              else [])))
-    acceptance = {"description": book["acceptance"].get("description", ""),
-                  **evaluate(book["acceptance"]["condition"], _needs(book["acceptance"], book["facts"], "acceptance"),
-                             facts)}
+    acceptance = {"description": book["acceptance"].get("description", ""), **judge(book["acceptance"], "acceptance")}
     accepted = {"met": True, "not_met": False}.get(acceptance["state"])
     unresolved = []
-    if eligibility != "ineligible":
+    if eligibility not in ("ineligible", "duplicate"):
         gaps = [m for r in rules if r["state"] == "unknown" for m in r["missing"]] if eligibility == "undetermined" \
             else []
-        gaps += [m for d in dispute_checks if d["state"] == "unknown" for m in d["missing"]]
+        # a dispute that waits on what its own rule already waits on is not a second ask
+        waits = {r["id"] for r in rules if r["state"] == "unknown"}
+        gaps += [m for item, d in zip(book.get("disputes") or [], dispute_checks)
+                 if d["state"] == "unknown" and item.get("rule") not in waits for m in d["missing"]]
+        gaps += duplicate["missing"] if duplicate is not None and duplicate["state"] == "unknown" else []
         gaps += acceptance.get("missing", []) if acceptance["state"] == "unknown" else []
         unresolved = sorted({f"{m['fact']} from {m['document']}: {m['reason']}" for m in gaps})
     # A condition the facts on file cannot decide although none is missing (two kinds of value compared, a division
     # by zero, an order on an absent optional document): no fact is missing, and the evidence is not complete
     # either. The requester cannot supply it; the rulebook decides it.
     undecidable = []
-    if eligibility != "ineligible":
+    if eligibility not in ("ineligible", "duplicate"):
         waiting = ([("rule " + r["id"], r) for r in rules] if eligibility == "undetermined" else []) \
-            + [("dispute " + d["id"], d) for d in dispute_checks] + [("acceptance", acceptance)]
+            + [("dispute " + d["id"], d) for d in dispute_checks] + [("acceptance", acceptance)] \
+            + ([("duplicate", duplicate)] if duplicate is not None else [])
         undecidable = [f"{name} cannot be decided on the facts on file (no fact is missing; the rulebook decides "
                        f"it, not the requester): {item['reason']}" for name, item in waiting
                        if item["state"] == "unknown" and item.get("reason")]
-    payment = _payment(book, facts, params, reference, ctx)
-    if duplicates:
+    if two and (eligibility != "eligible" or disputes or disputes_unknown):
+        # Only an eligible case has a settlement to reconcile: a statement row is never matched to another one, even
+        # when its amount looks right.
+        payment = {"state": "not_applicable", "observed": False, "decided": True,
+                   "reason": f"not applicable: the case is {eligibility if eligibility != 'eligible' else 'held'}, so there "
+                             "is no settlement to reconcile"}
+    else:
+        payment = _payment(book, facts, params, reference, ctx,
+                           _claimed_postings(journal, reference, case, ctx.mission_id))
+    if duplicates and payment["state"] != "not_applicable":
         # a posting carrying this reference belongs to the earlier case: it is never counted a second time here
         first = duplicates[0]
         payment = {**{k: v for k, v in payment.items() if k != "actual"}, "state": "unknown", "observed": False,
@@ -770,7 +873,7 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
                   "unknown": [] if payment["state"] == "observed" else [{"reason": payment["reason"]}]}
     request = _requests(journal, book["request"]["channel"], reference)
     route = _route(book, eligibility, disputes, disputes_unknown, failed, unresolved, duplicates or [], undecidable,
-                   other_conflicts)
+                   other_conflicts, duplicate)
     shown_docs = {k: {key: v for key, v in d.items() if key != "text"} for k, d in docs.items()}
     out = {"synthetic_label": book["label"], "reference": reference, "mission_id": ctx.mission_id,
            "rulebook": {"name": book["rulebook"], "version": book["version"], "path": str(rulebook_path),
@@ -787,6 +890,12 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
            "payment_observed": payment["state"] == "observed", "projection": projection,
            "request": {"channel": book["request"]["channel"], "records": request},
            "request_recorded": bool(request), "route": route}
+    if case:
+        out["case"] = case
+    if two:
+        out.update(tables=shown_tables(tables), values=[] if is_duplicate else reading.values())
+    if duplicate is not None:
+        out.update(duplicate=is_duplicate, duplicate_check=duplicate)
     # The case's basis: everything assessed except which intake messages carry the reference. A reminder changes no
     # fact, rule, route or check (request_recorded stays in it), so it makes no new packet and lapses no one's step.
     out["basis_digest"] = basis_digest(out)
@@ -803,7 +912,8 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
                                     ("unresolved", bool(undecidable) and not unresolved),
                                     ("disputes", bool(disputes_unknown)), ("accepted", accepted is None),
                                     ("payment_observed", not payment["decided"]),
-                                    ("request_recorded", request is None), ("duplicates", duplicates is None))
+                                    ("request_recorded", request is None), ("duplicates", duplicates is None),
+                                    ("duplicate", duplicate is not None and duplicate["state"] == "unknown"))
                  if open_}
     out["complete"] = not undecided
     if undecided:
@@ -884,6 +994,11 @@ def changes(before: dict | None, after: dict) -> list[str]:
         a, b = before["facts"].get(fact, {}), after["facts"].get(fact, {})
         if _fact_view(a) != _fact_view(b):
             out.append(f"fact {fact}: {_fact_view(a)} -> {_fact_view(b)}")
+    cells = [{f"{t}[{i}].{c}": cell.get("value", cell["state"]) for t, table in (a.get("tables") or {}).items()
+              for i, row in table["rows"].items() for c, cell in row.items()} for a in (before, after)]
+    for cell in sorted(set(cells[0]) | set(cells[1])):
+        if cells[0].get(cell) != cells[1].get(cell):
+            out.append(f"{cell}: {cells[0].get(cell, 'not listed')} -> {cells[1].get(cell, 'not listed')}")
     rules_before = {r["id"]: r["state"] for r in before["rules"]}
     for rule in after["rules"]:
         if rules_before.get(rule["id"]) != rule["state"]:
@@ -923,12 +1038,15 @@ def _accepted_line(a: dict) -> str:
         return "not known"
     if a["accepted"]:
         return "yes"
-    files = [a["documents"][k]["file"] for entry in acceptance.get("absent", []) for k in entry["documents"]
-             if k in a["documents"]]
-    if files:
-        return f"not yet: no written acceptance is on file ({', '.join(sorted(set(files)))} not on file)"
-    used = ", ".join(f"{k}: {v}" for k, v in sorted(acceptance.get("facts_used", {}).items()))
-    return f"no, the written response does not accept completion ({used})"
+    files = sorted({a["documents"][k]["file"] for entry in acceptance.get("absent", []) for k in entry["documents"]
+                    if k in a["documents"]})
+    used = ", ".join(f"{k}: {v}" for k, v in sorted(acceptance.get("facts_used", {}).items()) if v is not None)
+    if files and not used:
+        return f"not yet: no written acceptance is on file ({', '.join(files)} not on file)"
+    if files:       # part of the evidence is on file and part is not: say both, never that nothing is on file
+        return f"no: on file, {used}; not on file, {', '.join(files)}"
+    return f"no, the written response does not accept completion ({used})" if used else \
+        "no: the rulebook's acceptance condition is not met"
 
 
 def _json(content: dict) -> str:
@@ -948,6 +1066,8 @@ def render(content: dict) -> str:
              f"**{a['route']['route']}** ({a['route']['state']}): {a['route']['action']}", "",
              f"Why: {a['route']['reason']}", "",
              f"Eligibility: **{a['eligibility']}**", "", "## Request", ""]
+    if a.get("case"):
+        lines[2:2] = [f"Case: **{a['case']}** of {a['reference']}", ""]
     records = a["request"]["records"]
     if records is None:
         lines.append("Not read: this assessment had no journal.")
@@ -966,6 +1086,14 @@ def render(content: dict) -> str:
         used = ", ".join(f"{k}={'absent (not on file)' if v is None else v}"
                          for k, v in sorted(rule["facts_used"].items()))
         lines.append(f"| {rule['id']}: {rule['description']} | {rule['state']} | {used} | {waiting} |")
+    if a.get("duplicate_check"):
+        seen = a["duplicate_check"]
+        lines += ["", f"Duplicate, decided first: **{seen['state']}**. {seen['description']} (" + ", ".join(
+            f"{k}: {v}" for k, v in sorted(seen["facts_used"].items())) + ")"]
+    if a.get("values"):
+        lines += ["", "## Computed", ""]
+        lines += [f"- {v['name']}: " + (str(v["value"]) if v["state"] == "known" else f"not known ({v['reason']})")
+                  + (f" ({v['description']})" if v["description"] else "") for v in a["values"]]
     lines += ["", "## Unresolved facts", ""]
     lines += [f"- {u}" for u in a["unresolved"]] or ([] if a.get("undecidable") else ["None the decision waits on."])
     if a.get("undecidable"):
@@ -999,6 +1127,13 @@ def render(content: dict) -> str:
                 cells.append(f"{source['state']} ({kind}" + (f": {source['reason']}" if source.get("reason") else "")
                              + (f"; the line reads {source['text']!r}" if source.get("text") else "") + ")")
         lines.append(f"| {fact} | {record['state']} | {'; '.join(cells)} |")
+    for name, table in sorted((a.get("tables") or {}).items()):
+        lines += ["", f"### {name} ({table['file']}: {table['state']}"
+                  + (f", {table['reason']}" if table.get("reason") else "") + ")", ""]
+        lines += [f"- {i}: " + "; ".join(
+            f"{c} {cell['value']} (line {cell['line']})" if cell["state"] == "value" else
+            f"{c} not known ({cell['reason']}" + (f"; the line reads {cell['text']!r}" if cell.get("text") else "") + ")"
+            for c, cell in sorted(row.items())) for i, row in sorted(table["rows"].items())] or ["None listed."]
     lines += ["", "## Completion", "", f"Accepted: {_accepted_line(a)}"
               + (f" ({a['acceptance']['description']})" if a["acceptance"].get("description") else ""), "",
               "## Accounting projection", "",

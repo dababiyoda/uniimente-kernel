@@ -1474,6 +1474,106 @@ def _plan_challenge_sentence(text: str):
     return " ".join(k.strip() for k in kept if k.strip()), stakes
 
 
+PLAN_MEASURED = re.compile(rf"^(?P<name>{PLAN_NAME})\s+is\s+measured\s+(?:at|as)\s+(?P<values>[-\d.,\s]+?(?:\s+and\s+"
+                           rf"{PLAN_NUMBER})?)(?:\s+with\s+noise\s+(?P<noise>{PLAN_NUMBER})"
+                           rf"(?:\s+and\s+drift\s+(?P<drift>{PLAN_NUMBER}))?)?$", re.IGNORECASE)
+PLAN_VOTED = re.compile(rf"^(?P<name>{PLAN_NAME})\s+is\s+voted\s+(?P<votes>\S.*)$", re.IGNORECASE)
+PLAN_VOTE = re.compile(rf"(?:^|\s+and\s+)(?P<choice>{PLAN_NAME})\s+by\s+", re.IGNORECASE)
+PLAN_VOTER = re.compile(rf"^(?P<who>{PLAN_NAME})(?:\s*\((?P<source>[^()]{{1,64}})\))?$")
+PLAN_QUORUM = re.compile(rf"^(?P<name>{PLAN_NAME})\s+needs\s+(?P<voters>\d+)\s+voters?\s+and\s+(?P<share>\d+(?:\.\d+)?)"
+                         r"\s*%\s+agreement$", re.IGNORECASE)
+PLAN_MEANS = re.compile(rf"^(?P<name>{PLAN_NAME})\s+means\s+(?P<cases>\S.*)$", re.IGNORECASE)
+PLAN_CASE = re.compile(rf"^(?P<value>{PLAN_NUMBER})\s+when\s+(?P<choice>{PLAN_NAME})$", re.IGNORECASE)
+PLAN_READINGS = (3, 40)
+
+
+def _measured_input(name: str, m) -> dict:
+    """``agents is measured at 41, 43, 40 with noise 2.``: a tracker with the founder's own noise figure."""
+    readings = [_plan_number(v) for v in re.split(r"\s*,\s*|\s+and\s+", m["values"].strip()) if v.strip()]
+    low, high = PLAN_READINGS
+    if not low <= len(readings) <= high:
+        raise ValueError(f"{name} needs at least {low} and at most {high} readings; the words give {len(readings)}")
+    if m["noise"] is None:
+        raise ValueError(f"How far off is one reading of {name}, typically? Add it: '{name} is measured at "
+                         f"{', '.join(f'{r:g}' for r in readings)} with noise 2.'")
+    noise, drift = float(m["noise"]), float(m["drift"] or 0)
+    if noise <= 0 or drift < 0:
+        raise ValueError(f"{name}: noise is above 0 and drift is 0 or more")
+    return {"step": {"capability": "cognition.solve", "target": f"cognition:measure-{name}",
+                     "params": {"problem_id": f"measure:{name}", "operation": "kalman_track",
+                                "data": {"dt": 1.0, "measurements": readings, "q": drift ** 2, "r": noise ** 2}}},
+            "field": f"output.positions.{len(readings) - 1}", "type": "number"}
+
+
+def _voted_input(name: str, votes: str, quorum, means) -> dict:
+    """``site is voted open by ana (door), ben (camera) and closed by dee (phone).``: a quorum under the founder's
+    rule. Where each voter's knowledge comes from is stated, because votes that share a source are not independent."""
+    marks = list(PLAN_VOTE.finditer(votes))
+    if not marks or marks[0].start() != 0:
+        raise ValueError(f"write the vote as '{name} is voted open by ana (door), ben (camera) and closed by dee (phone).'")
+    observations = []
+    for mark, following in zip(marks, [*marks[1:], None]):
+        for part in re.split(r"\s*,\s*|\s+and\s+", votes[mark.end():following.start() if following else None].strip()):
+            voter = PLAN_VOTER.match(part)
+            if not voter:
+                raise ValueError(f"{name}: could not read the voter {part[:60]!r}; write 'ana (door)'")
+            if voter["source"] is None:
+                raise ValueError(f"How does {voter['who']} know about {name}? Name the source, as '{voter['who']} "
+                                 "(door)'; votes that share a source do not count as independent")
+            observations.append({"observer_id": voter["who"], "independence_group": voter["source"].strip().lower(),
+                                 "choice": mark["choice"].lower(), "weight": 1.0})
+    for key, what in (("observer_id", "voter"), ("independence_group", "source")):
+        seen = [o[key] for o in observations]
+        if repeated := sorted({v for v in seen if seen.count(v) > 1}):
+            raise ValueError(f"{name}: the same {what} is counted twice ({', '.join(repeated)}); a quorum counts each once")
+    if quorum is None:
+        raise ValueError(f"How many voters decide {name}, and how much must they agree? Write '{name} needs 3 voters "
+                         "and 70% agreement.'")
+    if int(quorum["voters"]) < 2 or not 50 <= float(quorum["share"]) <= 100:
+        raise ValueError(f"{name}: a quorum needs at least 2 voters and 50% to 100% agreement")
+    choices = sorted({o["choice"] for o in observations})
+    example = f"'{name} means {' and '.join(f'{i} when {c}' for i, c in enumerate(choices))}.'"
+    if means is None:
+        raise ValueError(f"What number does each choice of {name} stand for? Write {example}")
+    cases = {}
+    for part in re.split(r"\s*,\s*|\s+and\s+", means["cases"].strip()):
+        case = PLAN_CASE.match(part)
+        if not case or case["choice"].lower() in cases:
+            raise ValueError(f"{name}: could not read {part[:60]!r}; give each choice one number, as {example}")
+        cases[case["choice"].lower()] = _plan_number(case["value"])
+    if missing := [c for c in choices if c not in cases]:
+        raise ValueError(f"What number does {name} stand for when {missing[0]}? Every voted choice needs one, as {example}")
+    return {"step": {"capability": "cognition.solve", "target": f"cognition:vote-{name}",
+                     "params": {"problem_id": f"vote:{name}", "operation": "quorum",
+                                "data": {"observations": observations, "minimum_independent": int(quorum["voters"]),
+                                         "threshold": float(quorum["share"]) / 100}}},
+            "field": "output.choice", "type": "string", "cases": cases}
+
+
+def _plan_input_sentences(text: str):
+    """The founder's own declarations of where a limit's number comes from, read from the words. Returns the words
+    without those sentences and the inputs they declare, in ``plan_in_words``' own form. What a declaration leaves
+    out (noise, a source, the quorum, a meaning) is a question for the founder, never a default."""
+    kept, found = [], {"measured": {}, "voted": {}, "needs": {}, "means": {}}
+    readers = {"measured": PLAN_MEASURED, "voted": PLAN_VOTED, "needs": PLAN_QUORUM, "means": PLAN_MEANS}
+    for sentence in (s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text)):
+        kind, m = next(((k, m) for k, r in readers.items() if (m := r.match(sentence))), (None, None))
+        if m is None:
+            kept.append(sentence)
+            continue
+        if m["name"] in found[kind] or (kind in ("measured", "voted")
+                                        and m["name"] in {**found["measured"], **found["voted"]}):
+            raise ValueError(f"say where {m['name']} comes from once")
+        found[kind][m["name"]] = m
+    if orphans := sorted((set(found["needs"]) | set(found["means"])) - set(found["voted"])):
+        raise ValueError(f"the words say what {orphans[0]} needs or means but not how it was voted: write "
+                         f"'{orphans[0]} is voted open by ana (door), ben (camera) and closed by dee (phone).'")
+    inputs = {name: _measured_input(name, m) for name, m in found["measured"].items()}
+    inputs.update({name: _voted_input(name, m["votes"], found["needs"].get(name), found["means"].get(name))
+                   for name, m in found["voted"].items()})
+    return (". ".join(s for s in kept if s) + "." if inputs else text), inputs
+
+
 def _challenge_data(params: dict) -> dict:
     """The words plan in the cognition compile's terms, for a challenge of the same plan: every quantity needs a
     stated range there (``day between 0 and 100.``), because the compile's independent checks reason over bounded
@@ -1502,7 +1602,9 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
     ``inputs`` lets a limit in the words name a number the same mission produces: a sensed count, or
     a collective's choice read through the founder's table of what each choice means. Each input's
     step runs first; the plan is solved only once every input is available, and the plan never
-    reads a value the founder's table does not name.
+    reads a value the founder's table does not name. The words can declare one themselves: ``agents is
+    measured at 41, 43, 40 with noise 2.`` or ``site is voted open by ana (door), ben (camera) and closed by dee
+    (phone). site needs 3 voters and 70% agreement. site means 4 when open and 0 when closed.``
 
     ``challenge`` (or, in the words themselves, ``Challenge it as a financial plan.``) adds a read-only second
     look at the same plan through the cognition compile: a
@@ -1522,7 +1624,10 @@ def plan_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = Fal
             raise ValueError(f"the words ask for a {asked} challenge and the caller for a {stakes} one: state the "
                              "stakes once")
         challenge, stakes = True, asked
-    declared = _plan_inputs(inputs or {})
+    words, spoken = _plan_input_sentences(words)
+    if twice := sorted(set(spoken) & set(inputs or {})):
+        raise ValueError(f"{', '.join(twice)}: declared in the words and by the caller; declare it once")
+    declared = _plan_inputs({**(inputs or {}), **spoken})
     params = read_plan_words(words, inputs=frozenset(declared))
     used = {c["rhs"]["$input"] for c in params["constraints"] if isinstance(c["rhs"], dict)}
     if unused := sorted(set(declared) - used):

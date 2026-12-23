@@ -1,0 +1,231 @@
+{
+  "decision_id": "DELIB-20261223-PLAN-WORDS-DECLARE-INPUTS",
+  "title": "Mind items 1 and 3: the founder's words declare a measured or voted input",
+  "problem": "#494 binds a plan's limit to a sensed count or a collective's choice, but only from code. A sentence in the founder's words saying where a number comes from was unread, which stopped the plan.",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 3: \"GREG should turn a plain-English goal into a plan, notice what it overlooked, recruit the right model or solver, challenge its best answer, and create or acquire a missing tool when existing ones fail.\"",
+    "founder directive 2026-11-22, item 1: \"Ask me when my judgment, authority, or information is actually needed. Ask one precise question, then continue the parts that can move independently.\"",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION",
+    "INTENT-0030"
+  ],
+  "baseline": "Inputs are declared only by a caller of plan_in_words; the planner's words route passes none.",
+  "alternatives": [
+    {
+      "name": "A model reads free-form descriptions of the source",
+      "description": "Let the model route turn any phrasing into an inputs table.",
+      "advantages": [
+        "No sentences to learn"
+      ],
+      "disadvantages": [
+        "The noise, sources and quorum could be invented rather than asked",
+        "Spends on a paid route"
+      ],
+      "revival_evidence": "founder authorizes a model route and finds the sentences too rigid"
+    },
+    {
+      "name": "Average the readings",
+      "description": "Use the mean of the readings as the limit.",
+      "advantages": [
+        "No tracker to attach"
+      ],
+      "disadvantages": [
+        "Readings that contradict their stated noise would still give a number",
+        "The basal layer would stay out of the words route"
+      ],
+      "revival_evidence": "founder plans whose readings never drift"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "A plan in words uses only typed numbers.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "The basal and collective layers stay out of reach of the founder's own words"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "The founder types the readings or the vote with the plan, and one signed mission measures, votes and plans.",
+      "material_concerns": [
+        "four sentence forms to learn"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_declare_inputs.py",
+        "greg/templates.py",
+        "greg/planner.py",
+        "greg/pipeline.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "The sentences compile to #494's existing inputs table and existing operations (kalman_track, quorum). The one core change lets a handoff read a list item by index, as mission checks already do.",
+      "material_concerns": [
+        "a reading count fixes the index read"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_declare_inputs.py",
+        "greg/templates.py",
+        "greg/planner.py",
+        "greg/pipeline.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "Missing noise, too few readings, an unnamed or repeated source, a repeated voter, a missing quorum rule and a choice without a meaning are each one question. A split vote or readings that contradict their noise leave the plan unsolved.",
+      "material_concerns": [
+        "source independence is the founder's word, not verified"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_declare_inputs.py",
+        "greg/templates.py",
+        "greg/planner.py",
+        "greg/pipeline.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "No new dependency or capability. The tracker and the collective still need the founder's attach.",
+      "material_concerns": [
+        "none"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_declare_inputs.py",
+        "greg/templates.py",
+        "greg/planner.py",
+        "greg/pipeline.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "The proposal says a measured number is a best estimate, not a safe lower bound, and that independence is taken on the founder's word.",
+      "material_concerns": [
+        "none"
+      ],
+      "evidence_refs": [
+        "tests/integration/test_greg_plan_words_declare_inputs.py",
+        "greg/templates.py",
+        "greg/planner.py",
+        "greg/pipeline.py"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The founder's words measure, vote and plan on one real body",
+      "tier": "sandbox_execution",
+      "reference": "tests/integration/test_greg_plan_words_declare_inputs.py",
+      "finding": "19 tests; 18 fail on db10f276 (the unchanged-plan guard passes on both)"
+    },
+    {
+      "claim": "Each question and boundary is needed",
+      "tier": "sandbox_execution",
+      "reference": "scripts/ci/check_plan_words_declare_inputs_mutants.py",
+      "finding": "11 mutants, each named with the test that must catch it"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "The plan can exceed the true capacity",
+      "tier": "sandbox_execution",
+      "reference": "tests/integration/test_greg_plan_words_declare_inputs.py",
+      "finding": "the limit is the tracker's best estimate, which is above the true value about half the time; stated in the proposal"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "The words route reaches the basal and collective layers.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "One typed request uses sensing, a collective, an acquired solver and a challenge",
+        "amplified_value": "item 3 from plain English, not from code"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "A best estimate used as a hard limit can be optimistic",
+        "severity": "medium",
+        "response_type": "evidence",
+        "redesigned_response": "the proposal states it, and the challenge moves the limit to show whether the plan hinges on it"
+      }
+    ],
+    "comparisons": {
+      "baseline": "typed numbers only",
+      "do_nothing": "typed numbers only",
+      "simplest_viable_alternative": "sentences that compile to the existing inputs table (chosen)",
+      "strongest_competing_architecture": "a model reads free text",
+      "reversible_experiment": "git revert"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Average the readings",
+        "rejection_reason": "gives a number even when the readings contradict their noise",
+        "revival_evidence": "founder prefers it"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked assumed noise, noise read as a variance, too few readings, unnamed and shared sources, an assumed quorum, a choice without a meaning, double declarations, orphan rules, the planner route and a list index past the end. The decimal in 'means 4.5' exposed a defect in #498's challenge reader, fixed there.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "The founder may want a cautious limit rather than the best estimate",
+        "strengthening_response": "accepted and disclosed; a stated confidence level is the next step if the founder wants it"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "accepted",
+        "rationale": "choosing a safety margin is the founder's judgment",
+        "owner": "GREG maintainers",
+        "review_trigger": "a plan that failed because a measured limit was too high"
+      }
+    ],
+    "final_design": "Sentences for a measured input (readings, noise, optional drift) and a voted input (voters with sources, quorum rule, meaning of each choice) compile to plan_in_words' inputs table; anything missing is one question.",
+    "residual_risks": [
+      {
+        "risk": "Declared sources may not be independent",
+        "owner": "Alfonso Lopez",
+        "mitigation": "the proposal says GREG takes the founder's word",
+        "review_trigger": "a vote whose sources shared a cause"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Additive. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A noise figure, source, quorum or meaning the founder did not state",
+    "A plan solved from a vote without quorum or from readings the tracker refused"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

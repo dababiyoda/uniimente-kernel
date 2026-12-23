@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 234 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 235 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -188,10 +188,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (84)
+### Deliberation (five lenses, two passes) (85)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-plan-words-declare-inputs-20261223.json`](collaboration/deliberation-plan-words-declare-inputs-20261223.json) | 2026-12-23 | Mind items 1 and 3: the founder's words declare a measured or voted input |
 | [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
 | [`collaboration/deliberation-plan-words-challenge-sentence-20261218.json`](collaboration/deliberation-plan-words-challenge-sentence-20261218.json) | 2026-12-18 | Mind item 3: the founder's words ask for the challenge and name its stakes |
 | [`collaboration/deliberation-plan-words-reads-inputs-20261217.json`](collaboration/deliberation-plan-words-reads-inputs-20261217.json) | 2026-12-17 | Mind item 3: a plan in plain words reads sensed and collective inputs on the same mission |

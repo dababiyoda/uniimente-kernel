@@ -99,7 +99,7 @@ def test_live_anchor_passes(tmp_path):
 def test_moved_code_makes_the_anchor_stale(tmp_path):
     root = _mini(tmp_path, "if is_ok():\n    pass\n", GATE, RUNS)
     assert review.gate_liveness(root)["check_demo_mutants.py"]["stale"] == [
-        {"target": "pkg/mod.py", "anchor": "if ok:"}]
+        {"target": "pkg/mod.py", "anchor": "if ok:", "sites": 0}]
 
 
 def test_anchor_at_two_sites_is_advisory_not_stale(tmp_path):
@@ -107,6 +107,23 @@ def test_anchor_at_two_sites_is_advisory_not_stale(tmp_path):
     row = review.gate_liveness(root)["check_demo_mutants.py"]
     assert row["stale"] == [] and row["multi_site"][0]["sites"] == 2
 
+
+@pytest.mark.parametrize("rule", ["from mutation_harness import run\n", "def f(s, old):\n    return s.count(old) != 1\n",
+                                  "def f(s, old):\n    assert s.count(old) == 1\n"])
+def test_an_anchor_at_two_sites_is_stale_where_the_gate_wants_one(tmp_path, rule):
+    """The gate fails on it, but only after a long run. On 321f3aac this check passed while the cortex gate was red:
+    its anchor had come to match two places in greg/genesis.py."""
+    root = _mini(tmp_path, "if ok:\n    a()\nif ok:\n    b()\n", rule + GATE, RUNS)
+    row = review.gate_liveness(root)["check_demo_mutants.py"]
+    assert [x["sites"] for x in row["stale"]] == [2] and row["multi_site"] == []
+
+
+@pytest.mark.parametrize("op", ["copy_def", "copy_body", "append_body", "copy_class", "append_class", "seal"])
+def test_the_name_an_operation_copies_is_not_an_anchor(tmp_path, op):
+    """The canonical-owner guard gate copies definitions by name; 15 of its names read as anchors matching many places."""
+    gate = f'MUTANTS = [("copied", [("{op}", "pkg/mod.py", "form", "pkg/other.py")], "t")]\n'
+    root = _mini(tmp_path, "def form():\n    return form\n", gate, RUNS)
+    assert review.gate_liveness(root)["check_demo_mutants.py"]["anchors_checked"] == 0
 
 def test_a_gate_no_workflow_runs_is_unwired(tmp_path):
     root = _mini(tmp_path, "if ok:\n", GATE, "")

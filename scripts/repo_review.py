@@ -207,8 +207,8 @@ KEPT_UNWIRED_GATES = {
 _PATHLIKE = re.compile(r"^(-{1,2}\w[\w-]*|[\w./-]+\.(py|js|json|md|ya?ml|txt)(::\S+)?)$")      # or a command option
 
 
-# Mutation operations whose text is added rather than found: what follows the path is not an anchor.
-NEW_TEXT_OPS = ("append", "create")
+# Mutation operations that add text or copy a definition by name: what follows the path is not an anchor.
+NEW_TEXT_OPS = ("append", "create", "copy_def", "copy_body", "append_body", "copy_class", "append_class", "seal")
 
 
 def _gate_tree(gate: Path) -> ast.Module | None:
@@ -260,6 +260,15 @@ def _uses_runner(tree: ast.Module) -> bool:
                for n in ast.walk(tree))
 
 
+def _wants_one_site(tree: ast.Module) -> bool:
+    """Whether the gate itself refuses an anchor found more than once: the shared runner does, and so does a gate that
+    compares a ``.count(...)`` with 1."""
+    return _uses_runner(tree) or any(
+        isinstance(n, ast.Compare) and isinstance(n.left, ast.Call) and getattr(n.left.func, "attr", "") == "count"
+        and isinstance(n.ops[0], (ast.Eq, ast.NotEq)) and getattr(n.comparators[0], "value", None) == 1
+        for n in ast.walk(tree))
+
+
 def _gate_anchors(gate: Path, root: Path) -> list[tuple[str, str]]:
     """(target file, anchor text) pairs a mutation gate names in text this reader can read (``_text``).
 
@@ -267,8 +276,7 @@ def _gate_anchors(gate: Path, root: Path) -> list[tuple[str, str]]:
     non-path string, is read with it as an anchor. A mutant that starts with its target and has four entries is
     ``(target, name, old, new)``, the shared runner's order, with the anchor third, unless the gate keeps its own loop
     and some such mutant's second entry occurs in its target: that gate names it last. Anything else is not inspected,
-    so this never reports a false stale; text an ``append`` or ``create`` operation adds (NEW_TEXT_OPS) is not an
-    anchor.
+    so this never reports a false stale; what an operation in NEW_TEXT_OPS adds or names is not an anchor.
     """
     tree = _gate_tree(gate)
     if tree is None:
@@ -280,7 +288,7 @@ def _gate_anchors(gate: Path, root: Path) -> list[tuple[str, str]]:
     name_second = _uses_runner(tree) or not any(v[1] in (root / v[0]).read_text(encoding="utf-8") for v in targeted)
     for vals in rows:
         for i, target in enumerate(vals[:-1]):
-            if i and vals[i - 1] in NEW_TEXT_OPS:              # ("append"|"create", path, text): new text, no anchor
+            if i and vals[i - 1] in NEW_TEXT_OPS:              # ("append", path, text), ("copy_def", path, name): no anchor
                 break
             if not (target and target.endswith(".py") and (root / target).is_file()):
                 continue
@@ -366,9 +374,10 @@ def _switched_off(part: dict) -> bool:
 def gate_liveness(root: Path = ROOT) -> dict:
     """Static health of every scripts/ci/check_*mutant*.py gate.
 
-    stale: an anchor that no longer occurs in its target, the failure CI reports
+    stale: an anchor that no longer occurs in its target, or occurs more than once
+    where the gate wants exactly one (``_wants_one_site``), the failure CI reports
     as STALE only after a long run; multi_site: an anchor that occurs more than
-    once (the gate mutates every site; advisory); mutants: how many it lists
+    once in a gate that mutates every site (advisory); mutants: how many it lists
     (none proves nothing); wired: a workflow step runs it without being asked
     (``_workflow_commands``), so a mention in a comment, a step's name or a
     manual-only workflow is not wiring; runs_what_it_wrote: see that function.
@@ -376,12 +385,13 @@ def gate_liveness(root: Path = ROOT) -> dict:
     commands = _workflow_commands(root)
     gates = {}
     for gate in sorted((root / "scripts" / "ci").glob("check_*mutant*.py")):
-        anchors = _gate_anchors(gate, root)
+        anchors, tree = _gate_anchors(gate, root), _gate_tree(gate)
+        one = tree is not None and _wants_one_site(tree)
         counts = [(t, a, (root / t).read_text(encoding="utf-8").count(a)) for t, a in anchors]
         gates[gate.name] = {
             "anchors_checked": len(counts),
-            "stale": [{"target": t, "anchor": a[:80]} for t, a, c in counts if c == 0],
-            "multi_site": [{"target": t, "anchor": a[:80], "sites": c} for t, a, c in counts if c > 1],
+            "stale": [{"target": t, "anchor": a[:80], "sites": c} for t, a, c in counts if c == 0 or one and c > 1],
+            "multi_site": [{"target": t, "anchor": a[:80], "sites": c} for t, a, c in counts if c > 1 and not one],
             "runs_what_it_wrote": _runs_what_it_wrote(gate),
             "mutants": max(_mutants_listed(gate), len(counts)),      # an anchor read is a mutant listed
             "wired": re.search(rf"python3?\b[^\n;&|]*\bscripts/ci/{re.escape(gate.name)}\b", commands) is not None,

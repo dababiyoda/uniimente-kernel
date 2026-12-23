@@ -112,7 +112,15 @@ LIVENESS_MUTANTS = [
     (REVIEW, "the shared runner's order is not read", "anchor = vals[2] if name_second", "anchor = vals[2] if False"),
     (REVIEW, "a named constant is not read", "        return names.get(node.id)\n", "        return None\n"),
     (REVIEW, "an anchor that left its target is not reported",
-     'for t, a, c in counts if c == 0],', 'for t, a, c in counts if False],'),
+     'for t, a, c in counts if c == 0 or one and c > 1],', 'for t, a, c in counts if one and c > 1],'),
+    (REVIEW, "an anchor at two sites passes in a gate that wants one",
+     'for t, a, c in counts if c == 0 or one and c > 1],', 'for t, a, c in counts if c == 0],'),
+    (REVIEW, "a gate's own exactly-one rule is not seen", '    return _uses_runner(tree) or any(\n        isinstance(n, ast.Compare)',
+     '    return _uses_runner(tree) or any(\n        False and isinstance(n, ast.Compare)'),
+    (REVIEW, "the shared runner's exactly-one rule is not seen", '    return _uses_runner(tree) or any(\n        isinstance(n, ast.Compare)',
+     '    return any(\n        isinstance(n, ast.Compare)'),
+    (REVIEW, "a definition copied by name is read as an anchor",
+     '"append", "create", "copy_def", "copy_body",', '"append", "create",'),
 ]
 GROWTH_MUTANTS = [
     (REVIEW, "a new unwired gate joins the kept list in the same change",

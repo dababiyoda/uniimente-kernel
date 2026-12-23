@@ -139,7 +139,8 @@ METABOLISM_TESTS = ["tests/unit/test_greg_license_expressions.py", "tests/unit/t
                     "tests/unit/test_greg_license_qualification.py",
                     "tests/unit/test_greg_open_source_genesis.py", "tests/unit/test_greg_license_use_context.py",
                     "tests/unit/test_greg_genesis_restore.py", "tests/unit/test_greg_binary_failure_types.py",
-                    "tests/unit/test_greg_document_phrase.py", "tests/unit/test_greg_genesis_discovery.py"]
+                    "tests/unit/test_greg_document_phrase.py", "tests/unit/test_greg_genesis_discovery.py",
+                    "tests/unit/test_greg_genesis_oracle_frozen.py"]
 OSS_MUTANTS = [
     ("certificate skips edge feasibility", "greg/cognition/network.py",
      "if exact[b] > exact[a] + w + tolerance(exact[a] + w):", "if False:"),
@@ -772,6 +773,13 @@ BINARY_PACKAGE_MUTANTS = [
 ]
 
 METABOLISM_MUTANTS = [
+    # the acceptance oracle is frozen first and recomputable (acceptance C.G7)
+    ("a contract's frozen digest leaves out the held-out vectors", "greg/genesis.py",
+     '"vector_digest": sha256_json([contract["examples"], contract["held_out"]])',
+     '"vector_digest": sha256_json([contract["examples"]])'),
+    ("a catalogued oracle's seed is not derived from the deficit", "greg/genesis.py",
+     '        seed = int(sha256_json({"deficit": deficit_id})[7:15], 16)\n        acceptance = {"oracle":',
+     '        seed = 0\n        acceptance = {"oracle":'),
     # license qualification (directive 2026-10-22, 5.3 and 6): legally qualified is a separate state
     ("an uncleared license still auto-attaches", "greg/genesis.py",
      "allowed = (not cognition and licensed", "allowed = (not cognition and True"),
@@ -943,9 +951,9 @@ METABOLISM_MUTANTS = [
     ("restrictive wording inside a model license text is not read", "greg/licensing.py",
      "    for pattern, cls in RIDERS:\n        if cls != NOT_OPEN:", "    for pattern, cls in ():\n        if cls != NOT_OPEN:"),
     ("a Llama community license is not recognised", "greg/licensing.py",
-     '(r"(?<![a-z0-9])llama-?[2-9](?:\.[0-9]+)?(?![0-9])", NOT_OPEN), ', ""),
+     '(r"(?<![a-z0-9])llama-?[2-9](?:\\.[0-9]+)?(?![0-9])", NOT_OPEN), ', ""),
     ("an OpenRAIL license is not recognised", "greg/licensing.py",
-     '          (r"(?<![a-z])(?:open-?)?rail(?:-m|-license|-[0-9.]+|\+\+)?(?![a-z])", NOT_OPEN),\n', ""),
+     '          (r"(?<![a-z])(?:open-?)?rail(?:-m|-license|-[0-9.]+|\\+\\+)?(?![a-z])", NOT_OPEN),\n', ""),
     ("a part of a word reads as a rider in a full text", "greg/licensing.py",
      "if m.end() == len(norm) or not norm[m.end()].isalpha():", "if True:"),
     ("the GPL-2 distribution clause reads as a use restriction", "greg/licensing.py",

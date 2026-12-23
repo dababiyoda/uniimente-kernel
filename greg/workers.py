@@ -39,7 +39,8 @@ conservative full-cap reservation when unknown.
 from __future__ import annotations
 
 import contextlib
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
+from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 import hashlib
 import json
@@ -57,7 +58,7 @@ import time
 
 from greg import evidence_strength, isolation
 from greg.capabilities import CapabilityError, InvocationContext, _inside
-from greg.worker_isolation import WorkerIsolationError, envelope_cannot_confine, prepare_worker
+from greg.worker_isolation import LEASE_MARKER, WorkerIsolationError, envelope_cannot_confine, prepare_worker
 
 # Surfaces a worker may never change on its own: authority, permission semantics, approval
 # rules, shutdown, evidence retention, capability promotion, founder intent and this fabric.
@@ -173,6 +174,83 @@ def kill_live_workers(threads=None) -> list[int]:
     return groups
 
 
+# LEASE_MARKER (greg/worker_isolation.py): set in every supervised child's environment; one random token per run
+
+
+def _proc_table() -> dict[int, int]:
+    """pid -> parent pid, from /proc (Linux); empty where there is no /proc."""
+    table = {}
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return table
+    for name in names:
+        if not name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{name}/stat", "rb") as f:
+                stat = f.read()
+            fields = stat[stat.rindex(b")") + 2:].split()
+            if fields[0] != b"Z":                     # a zombie is already dead; only its parent can reap it
+                table[int(name)] = int(fields[1])
+        except (OSError, ValueError, IndexError):
+            continue
+    return table
+
+
+def _descendants(root: int, table: dict[int, int]) -> set[int]:
+    children: dict[int, list[int]] = {}
+    for pid, parent in table.items():
+        children.setdefault(parent, []).append(pid)
+    found, frontier = set(), [root]
+    while frontier:
+        for child in children.get(frontier.pop(), ()):
+            if child not in found:
+                found.add(child)
+                frontier.append(child)
+    return found
+
+
+def _carrying(token: bytes, table: dict[int, int]) -> set[int]:
+    """Processes whose environment carries this run's lease token: what a worker started that has since left its
+    process tree (a setsid'd and orphaned grandchild is reparented to init). One that scrubbed its environment and
+    left the tree is out of reach without a PID namespace (bubblewrap) or a cgroup: a stated limit."""
+    found = set()
+    for pid in table:
+        try:
+            with open(f"/proc/{pid}/environ", "rb") as f:
+                if token in f.read().split(b"\0"):
+                    found.add(pid)
+        except OSError:
+            continue
+    return found
+
+
+def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[int]:
+    """Kill everything a supervised worker started (decision 2 of 2026-12-15: at its lease's end the worker's whole
+    process tree dies). Descendants are found by parent links before the leader dies and frozen (SIGSTOP) so they
+    cannot fork away, then killed; processes that already left the tree are found by the lease token in their
+    environment. Repeated until a pass finds nothing. Returns the pids signalled."""
+    me = {os.getpid(), os.getppid()}
+    marker = f"{LEASE_MARKER}={token}".encode() if token else None
+    killed: list[int] = []
+    for _ in range(rounds):
+        table = _proc_table()
+        targets = (_descendants(root, table) | ({root} if root in table else set())
+                   | (_carrying(marker, table) if marker else set())) - me
+        if not targets:
+            break
+        for pid in targets:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(pid, signal.SIGSTOP)
+        for pid in targets:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(pid, signal.SIGKILL)
+                killed.append(pid)
+        time.sleep(0.02)
+    return killed
+
+
 def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout, cwd, env,
                    preexec_fn=None, close_fds=True, stop_check=None, pass_fds=()):
     """Cancellable child supervision with file-backed, bounded stdout/stderr (extracted from #157).
@@ -186,6 +264,8 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
         if input is not None:
             incoming.write(input.encode() if isinstance(input, str) else input)
         incoming.seek(0)
+        token = os.urandom(16).hex()
+        env = {**(os.environ if env is None else env), LEASE_MARKER: token}
         proc = subprocess.Popen(argv, stdin=incoming, stdout=outgoing, stderr=errors, cwd=cwd, env=env,
                                 preexec_fn=preexec_fn, close_fds=close_fds, pass_fds=tuple(pass_fds),
                                 start_new_session=True)
@@ -210,16 +290,19 @@ def supervised_run(argv, *, input=None, capture_output=True, text=False, timeout
             return subprocess.CompletedProcess(argv, proc.returncode, output[0], output[1])
         finally:
             _dead(proc.pid)
+            # The whole tree first, while parent links still lead from the leader to what it started: a descendant
+            # that called setsid has left the process group, and killpg alone would miss it.
+            kill_worker_tree(proc.pid, token)
             if proc.poll() is None:
                 _kill_process_group(proc)
             else:
                 # The leader exited, but anything it started is still in its session's process group
-                # (start_new_session: pgid == pid). Kill it too (as foundry_bridge does). A descendant
-                # that called setsid itself has left the group and needs a cgroup to be reached.
+                # (start_new_session: pgid == pid). Kill it too (as foundry_bridge does).
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
                 except (ProcessLookupError, PermissionError):
                     pass
+                kill_worker_tree(proc.pid, token)
 
 
 def _tracked_run(argv, *, timeout, env, text=True) -> subprocess.CompletedProcess:
@@ -1053,6 +1136,70 @@ def scope_findings(names: list[str], order_allowed: tuple, max_files: int | None
 
 # -- the capability adapter ---------------------------------------------------------------
 
+def _utcnow():
+    """GREG's clock for a worker's lease (the collector's reading; the appraisal re-derives it from the ledger)."""
+    return datetime.now(timezone.utc)
+
+
+# Decision 2 of 2026-12-15: the lease governs the worker. The grant's expiry is the authoritative end; GREG reads
+# it against a monotonic clock started at commission, so a wall clock that jumps back cannot extend a lease, and one
+# that jumps forward can only end it early (the Gate itself reads the wall clock).
+LEASE_COMMIT_MARGIN = 120       # seconds kept after the worker for collection, acceptance tests and the commit
+LEASE_COMMIT_RESERVE = 15       # seconds the acceptance tests leave for the commit
+MIN_WORKER_SECONDS = 30         # below this GREG abstains rather than start a worker it would have to kill
+
+
+class LeaseClock:
+    """A lease's remaining seconds: the lesser of the monotonic and the wall-clock readings of one expiry."""
+
+    def __init__(self, expiry, wall_now, mono_now):
+        self.expiry = expiry
+        self.mono_deadline = None if expiry is None else mono_now + (expiry - wall_now).total_seconds()
+
+    def remaining(self, wall_now=None, mono_now=None):
+        if self.expiry is None:
+            return None
+        wall = (self.expiry - (wall_now or _utcnow())).total_seconds()
+        mono = self.mono_deadline - (time.monotonic() if mono_now is None else mono_now)
+        return min(wall, mono)
+
+    def expired(self, wall_now=None, mono_now=None) -> bool:
+        left = self.remaining(wall_now, mono_now)
+        return left is not None and left <= 0
+
+
+def lease_plan(timeout_seconds: int, remaining) -> dict:
+    """What the lease lets the worker have, decided before anything is cloned, launched or spent: the signed timeout
+    when it fits with the collection margin, a deadline clamped inside the lease, or an abstention. GREG never
+    extends a lease; a longer one is a separate founder authorization, which no worker can create."""
+    plan = {"expected_seconds": timeout_seconds, "margin_seconds": LEASE_COMMIT_MARGIN,
+            "remaining_lease_seconds": None if remaining is None else round(remaining, 3)}
+    if remaining is None:
+        return {**plan, "decision": "no_expiry", "worker_seconds": timeout_seconds}
+    budget = remaining - LEASE_COMMIT_MARGIN
+    if budget >= timeout_seconds:
+        return {**plan, "decision": "within_lease", "worker_seconds": timeout_seconds}
+    if budget >= MIN_WORKER_SECONDS:
+        return {**plan, "decision": "clamped", "worker_seconds": max(1, int(budget))}
+    return {**plan, "decision": "abstained", "worker_seconds": 0,
+            "why": (f"the lease leaves {max(0.0, remaining):.0f}s; the worker needs at least {MIN_WORKER_SECONDS}s "
+                    f"plus {LEASE_COMMIT_MARGIN}s to collect, test and commit. GREG abstains before cloning or "
+                    "spending: decompose the work into smaller orders, or the founder authorizes a longer lease")}
+
+
+def _instant(text):
+    """An ISO time as an aware datetime, or None when absent or unreadable."""
+    try:
+        when = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+
+
+def _iso(when) -> str:
+    return when.isoformat().replace("+00:00", "Z")
+
+
 def _order_dir(ctx: InvocationContext, order: str) -> Path:
     return _inside(ctx.workspace / "work-orders" / order, (ctx.workspace,))
 
@@ -1066,6 +1213,13 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         raise WorkerError(why)
     root = _order_dir(ctx, order.order)
     evidence_path = root / "evidence.json"
+    expires_at = ctx.grant_expires_at or None
+    expiry = _instant(expires_at)
+    clock = LeaseClock(expiry, _utcnow(), time.monotonic())
+    plan = lease_plan(order.timeout_seconds, clock.remaining())
+    if plan["decision"] == "abstained":
+        raise WorkerError(plan["why"])               # nothing cloned, launched or spent: a refusal books nothing
+    run_order = replace(order, timeout_seconds=plan["worker_seconds"]) if plan["decision"] == "clamped" else order
     # Every grant runs its own worker in a fresh clone. Evidence an earlier grant left (a body stopped after
     # writing it but before the Gate's receipt, then reconciled "not executed") is never returned as this grant's
     # result: its grant has no receipt, so the bound appraisal rejects it, and this grant's receipt would record a
@@ -1075,10 +1229,18 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         shutil.rmtree(root)
     root.mkdir(parents=True)
     work = root / ("repo" if order.mode == "repository" else "work")
+    # The lease ends when its single-action grant does (acceptance D.G7). A worker still runs under a grant that
+    # expires before its timeout; what it returns after the expiry is LEASE_EXPIRED: kept, booked, never committed,
+    # and never accepted by the independent appraisal (which reads the expiry and the receipt time from the ledger).
+    started_at = _utcnow()
     lease = {"order": order.order, "order_digest": order.digest(), "grant_id": order.grant_id,
              "authority_ref": order.authority_ref, "mission_id": order.mission_id,
              "provider": order.provider, "max_budget_usd": order.max_budget_usd,
              "timeout_seconds": order.timeout_seconds, "workspace": str(work),
+             "expires_at": expires_at, "started_at": _iso(started_at),
+             "timeout_within_lease": None if expiry is None else
+             started_at + timedelta(seconds=order.timeout_seconds) <= expiry,
+             "plan": plan, "worker_deadline_seconds": plan["worker_seconds"],
              "authority_created": False, "push_rights": False, "secrets": "none",
              "acceptance": order.acceptance,
              "evaluator": "worker.appraise; every sentence answered by the Mind's evidence family (cognition.evidence)"
@@ -1106,11 +1268,11 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
     shutil.copytree(work / ".git", trusted_metadata, symlinks=True)
     trusted_digest = _tree_digest(trusted_metadata)
     try:
-        report = provider.run(order, work, stop_check=ctx.stop_check,
+        report = provider.run(run_order, work, stop_check=ctx.stop_check,
                               **({"egress": ctx.egress} if ctx.egress is not None else {}),
                               **({"confinement": ctx.worker_confinement} if isinstance(
                                   provider, (ClaudeCodeWorker, CliAgentWorker)) else {})) if isinstance(
-            provider, (ClaudeCodeWorker, CliAgentWorker, ScriptWorker)) else provider.run(order, work)
+            provider, (ClaudeCodeWorker, CliAgentWorker, ScriptWorker)) else provider.run(run_order, work)
     except WorkerIsolationError as exc:
         # Confinement was refused before a provider process was launched; no spend occurred.
         raise WorkerError(str(exc)) from exc
@@ -1123,6 +1285,24 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         report = WorkerReport(order.provider, order.provider, -1, 0.0, None,
                               error=f"worker failed with {type(exc).__name__}: {str(exc)[:300]}",
                               isolation=getattr(exc, "isolation", None) or {}, interrupted=not governed)
+    finished_at = _utcnow()
+    lease_state = {"expires_at": expires_at, "finished_at": _iso(finished_at),
+                   "within_lease": expiry is None or (finished_at < expiry and not clock.expired()),
+                   "decision": plan["decision"], "worker_seconds": plan["worker_seconds"]}
+    # Stopped by the lease, not by its own signed timeout: the clamped deadline ended it. A provider GREG cannot
+    # prove inert may still be acting remotely (a cancelled CLI does not cancel its provider's run): its outcome is
+    # uncertain and reconciled before anything else runs. An inert worker's stop is a plain lease expiry.
+    lease_stopped = (plan["decision"] == "clamped" and report.error is not None
+                     and f"exceeded {plan['worker_seconds']}s" in report.error)
+    remote_cancellation = None
+    if lease_stopped:
+        lease_state["stopped_by_lease"] = True
+        if getattr(type(provider), "CONSEQUENCE_INERT", False) is True:
+            lease_state["within_lease"] = False
+        else:
+            report.interrupted = True
+            remote_cancellation = ("not guaranteed: the worker's local process tree was killed at its lease deadline, "
+                                   "but its provider gives no cancellation receipt; reconciled before further execution")
     spend = worker_spend(report.cost_usd, order.max_budget_usd)
     (root / "worker-report.json").write_text(json.dumps({**asdict(report), "cost_usd": spend["reported_usd"],
                                                          "spend": spend}, indent=2, sort_keys=True, default=str))
@@ -1149,9 +1329,15 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
     findings = scope_findings(names, order.allowed_paths, order.acceptance.get("max_changed_files"))
     commands = acceptance_commands(order.acceptance, names) if order.mode == "repository" else []
     stopped_for_spend = spend["status"] in ("invalid", "over_cap")
-    stopped = stopped_for_spend or collection_error is not None or report.interrupted or report.error is not None
+    stopped = (stopped_for_spend or collection_error is not None or report.interrupted or report.error is not None
+               or not lease_state["within_lease"])
     collected = _tree_digest(metadata) if names and commands and not stopped else None
-    tests = run_tests(commands, work, timeout=min(order.timeout_seconds, 1200), stop_check=ctx.stop_check,
+    left = clock.remaining()
+    test_seconds = min(order.timeout_seconds, 1200) if left is None else \
+        min(order.timeout_seconds, 1200, int(left - LEASE_COMMIT_RESERVE))
+    if names and commands and not stopped and test_seconds < 1:
+        lease_state["within_lease"], stopped = False, True     # no lease left to test and commit in
+    tests = run_tests(commands, work, timeout=test_seconds, stop_check=ctx.stop_check,
                       confinement=ctx.worker_confinement) if (
         names and commands and not stopped) else []
     # GREG's acceptance run executes the worker's test code. If that code rewrote the clone's .git
@@ -1173,6 +1359,8 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         if target is not None and target.is_file():
             data = target.read_bytes()
             output_file = {"path": str(target), "sha256": _sha(data), "bytes": len(data)}
+    if not stopped and clock.expired():                # the last word before a commit: the lease's, not the worker's
+        lease_state["within_lease"], stopped = False, True
     branch = commit = None
     if names and not stopped:
         branch = "greg/" + order.order
@@ -1193,12 +1381,17 @@ def commission(params: dict, ctx: InvocationContext) -> dict:
         status = "FAILED"
     if stopped_for_spend:
         status = "BUDGET_EXCEEDED" if spend["status"] == "over_cap" else "SPEND_INVALID"
+    if not lease_state["within_lease"]:
+        status = "LEASE_EXPIRED"
     if report.interrupted:
         status = "UNCERTAIN"
     summary = {
         "work_order": order.order, "status": status, "mode": order.mode, "mission_id": order.mission_id,
         "grant_id": order.grant_id, "order_digest": order.digest(), "repo": order.repo,
         "base_commit": base_commit, "branch": branch, "commit": commit, "changed_files": names,
+        "lease": lease_state, "remote_cancellation": remote_cancellation,
+        # Anything that came back outside its lease is kept as evidence only: never committed, never ACCEPTED.
+        "quarantined": status in ("LEASE_EXPIRED",) or lease_stopped,
         "patch_path": str(root / "change.patch"), "patch_sha256": _sha(patch_bytes),
         "output": output_file, "scope": findings, "greg_tests": tests,
         "greg_tests_passed": bool(tests) and all(t["passed"] for t in tests),
@@ -1320,6 +1513,7 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
         return {"order": order_name, "verdict": "REJECTED",
                 "findings": ["retained work order does not match its frozen digest"]}
     receipt_binding = "standalone appraisal: canonical commission receipt unavailable"
+    outlived = None
     if ctx.journal is not None:
         receipts = [r for r in ctx.journal.ledger.by_type("receipt")
                     if r.payload.get("grant_id") == order.get("grant_id")]
@@ -1332,7 +1526,7 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
                 or ctx.mission_id and order.get("mission_id") != ctx.mission_id):
             return {"order": order_name, "verdict": "REJECTED",
                     "findings": ["retained work order differs from its canonical commission receipt"]}
-        for field in ("patch_sha256", "changed_files", "base_commit", "commit", "spend"):
+        for field in ("patch_sha256", "changed_files", "base_commit", "commit", "spend", "lease"):
             if canonical.get(field) != summary.get(field):
                 return {"order": order_name, "verdict": "REJECTED",
                         "findings": [f"retained {field} differs from the canonical commission receipt"]}
@@ -1340,7 +1534,28 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
             return {"order": order_name, "verdict": "REJECTED",
                     "findings": ["retained spend differs from the canonical commission receipt"]}
         receipt_binding = "frozen work order and collected artifact bound to canonical commission receipt"
+        # Re-derived from the canonical ledger, not the collector (acceptance D.G7): the grant's issue record
+        # holds its expiry and the Gate stamped the receipt; an action receipted at or after the expiry ran
+        # past the authority it was dispatched under.
+        issued = [r.payload.get("expires_at") for r in ctx.journal.ledger.by_type("event")
+                  if r.payload.get("type") == "greg.authority.grant_issued"
+                  and r.payload.get("grant_id") == order.get("grant_id")]
+        expiry, stamped = _instant(issued[0]) if len(issued) == 1 else None, _instant(receipts[0].ts_utc)
+        if expiry is not None and stamped is not None and stamped >= expiry:
+            outlived = (f"the commission was receipted at {receipts[0].ts_utc}, after its grant expired at "
+                        f"{issued[0]}: the result came back outside its lease")
     findings, verdict, mind = [], "ACCEPTED", {}
+    lease = summary.get("lease")
+    if isinstance(lease, dict) and lease.get("within_lease") is False:
+        findings.append(f"the worker returned at {lease.get('finished_at')}, after its lease expired at "
+                        f"{lease.get('expires_at')}")
+        verdict = "REJECTED"
+    if outlived is not None:
+        findings.append(outlived)
+        verdict = "REJECTED"
+    if summary.get("quarantined"):
+        findings.append("the result came back outside its lease and is kept only as quarantined evidence")
+        verdict = "REJECTED"
     # A contract the mission signed into this sensor's params is checked before it is used, then applies.
     signed = params.get("bound_claims")
     if signed is not None:

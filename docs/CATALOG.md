@@ -15,17 +15,17 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 240 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 522 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 25 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
-| Elsewhere (`*.md`) | 85 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -188,7 +188,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (73)
+### Deliberation (five lenses, two passes) (86)
 
 | File | Date | Title |
 |---|---|---|
@@ -196,10 +196,16 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
 | [`collaboration/deliberation-w2-bounded-retry-20261215.json`](collaboration/deliberation-w2-bounded-retry-20261215.json) | 2026-12-15 | A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted a |
+| [`collaboration/deliberation-s65a-decision-record-honesty-20261215.json`](collaboration/deliberation-s65a-decision-record-honesty-20261215.json) | 2026-12-15 | Detect a material decision with no deliberation record and consensus the record manufactures, beside the founder's uncha |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
+| [`collaboration/deliberation-overlooked-20261215.json`](collaboration/deliberation-overlooked-20261215.json) | 2026-12-15 | The compile audits the requirements its own plan set, and names the ones its answer overlooked |
+| [`collaboration/deliberation-next-route-20261215.json`](collaboration/deliberation-next-route-20261215.json) | 2026-12-15 | When the selected cognition route refuses the inputs, the founder-attached formed engine for that geometry answers |
+| [`collaboration/deliberation-model-route-qualification-20261215.json`](collaboration/deliberation-model-route-qualification-20261215.json) | 2026-12-15 | A model route a founder-signed selection names is qualified by a known-answer probe before its first real prompt |
+| [`collaboration/deliberation-item3-one-mission-20261215.json`](collaboration/deliberation-item3-one-mission-20261215.json) | 2026-12-15 | Mind item 3 on one mission: a composed candidate of #408, #434 and the overlooked audit, and the fix composing found |
 | [`collaboration/deliberation-intent-opus-absolutum-20261215.json`](collaboration/deliberation-intent-opus-absolutum-20261215.json) | 2026-12-15 | Record the founder directive OPUS MAXIMUS ABSOLUTUM of 2026-12-15 as an intent record, with its full text held until the |
 | [`collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json`](collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json) | 2026-12-15 | A routing outcome is recorded once per execution; a material change supersedes it, wording churn does not |
+| [`collaboration/deliberation-gap-w2-ci-require-gates-20261215.json`](collaboration/deliberation-gap-w2-ci-require-gates-20261215.json) | 2026-12-15 | Every test require switch is turned on where CI runs the test |
 | [`collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json`](collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json) | 2026-12-15 | Goal Gravity retention on a GREG body references GREG's one registry, and a later goal's mission executes the retained i |
 | [`collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json`](collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json) | 2026-12-15 | Mission J: a retained capability is executed for a later goal (G5, partly) and learning is proven on a real Body process |
 | [`collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json`](collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json) | 2026-12-15 | Held-out acceptance cases judged by a parent that never runs the worker's code |
@@ -211,12 +217,19 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json`](collaboration/deliberation-gap-a-g3-mission-a-harness-20261215.json) | 2026-12-15 | One whole-machine Mission A harness with three failure injections on one supervised Body |
 | [`collaboration/deliberation-g1-founder-attach-resolves-20261215.json`](collaboration/deliberation-g1-founder-attach-resolves-20261215.json) | 2026-12-15 | A founder attach that clears a deficit records deficit.resolved with the original-mission resume |
 | [`collaboration/deliberation-ended-mission-attach-ask-20261215.json`](collaboration/deliberation-ended-mission-attach-ask-20261215.json) | 2026-12-15 | A mission the founder ended stops asking him to attach a capability for it |
+| [`collaboration/deliberation-continue-while-asking-20261215.json`](collaboration/deliberation-continue-while-asking-20261215.json) | 2026-12-15 | An open APPROVAL no longer idles a mission's other checks |
+| [`collaboration/deliberation-challenge-leaves-20261215.json`](collaboration/deliberation-challenge-leaves-20261215.json) | 2026-12-15 | GREG challenges its best answer one number at a time, and names the number its decision hinges on |
+| [`collaboration/deliberation-bounded-unknown-20261215.json`](collaboration/deliberation-bounded-unknown-20261215.json) | 2026-12-15 | A compile request that lacks one input the founder can bound gets a bounded, conditional answer |
+| [`collaboration/deliberation-bottleneck-attribution-20261215.json`](collaboration/deliberation-bottleneck-attribution-20261215.json) | 2026-12-15 | GREG attributes mission waiting to its causes and asks about a human or recurring bottleneck |
 | [`collaboration/deliberation-appraiser-backoff-20261215.json`](collaboration/deliberation-appraiser-backoff-20261215.json) | 2026-12-15 | A hung appraiser no longer holds the Body's main loop (acceptance H.G7 residual) |
 | [`collaboration/deliberation-anchor-deadline-20261215.json`](collaboration/deliberation-anchor-deadline-20261215.json) | 2026-12-15 | The RFC 3161 anchor call gets a wall-clock deadline; its interruptions are proven on a real Body (acceptance H.G7, ancho |
+| [`collaboration/deliberation-targeted-challenges-20261122.json`](collaboration/deliberation-targeted-challenges-20261122.json) | 2026-11-22 | Evidence-package responses name the committed claims they contest (SG-A42) |
 | [`collaboration/deliberation-worker-team-20261121.json`](collaboration/deliberation-worker-team-20261121.json) | 2026-11-21 | worker.team: one signed action fields a temporary worker team (Foundry #48) under one grant |
+| [`collaboration/deliberation-mw-c-owner-guard-20261121.json`](collaboration/deliberation-mw-c-owner-guard-20261121.json) | 2026-11-21 | MW-C: extend the canonical-owner guard that #253 landed to copies of registered bodies anywhere in the tree, pin undecid |
 | [`collaboration/deliberation-genesis-build-off-turn-20261121.json`](collaboration/deliberation-genesis-build-off-turn-20261121.json) | 2026-11-21 | Run a Genesis builder call off the Body's turn (S38-A follow-up) |
 | [`collaboration/deliberation-black-start-core-20261121.json`](collaboration/deliberation-black-start-core-20261121.json) | 2026-11-21 | A read-only black-start core over a copied body home (acceptance H.G13) |
 | [`collaboration/deliberation-w5-ledger-memory-20261113.json`](collaboration/deliberation-w5-ledger-memory-20261113.json) | 2026-11-13 | Whiteboard W5: what bounds a body's evidence-ledger memory, after option 1 (#211) halved it. Outcome: RETAIN the correct |
+| [`collaboration/deliberation-w4-gate-claim-lookup-20261113.json`](collaboration/deliberation-w4-gate-claim-lookup-20261113.json) | 2026-11-13 | Whiteboard W4: the 3-line Consequence Gate claim-lookup patch and the SR002 / integrity pin |
 | [`collaboration/deliberation-w3-ledger-hot-path-20261113.json`](collaboration/deliberation-w3-ledger-hot-path-20261113.json) | 2026-11-13 | Whiteboard W3: keep or revert the ledger hot-path changes e2440a6, bd0c17d and 3884493 on the #196 line |
 | [`collaboration/deliberation-autonomy-signed-issuance-20261113.json`](collaboration/deliberation-autonomy-signed-issuance-20261113.json) | 2026-11-13 | Autonomy above A0 is issued only on the founder's signed AUTONOMY_GRANT for that exact subject, tuple and level (accepta |
 | [`collaboration/deliberation-context-source-export-20261112.json`](collaboration/deliberation-context-source-export-20261112.json) | 2026-11-12 | Publish the eleven exact project source originals after explicit founder approval |
@@ -328,20 +341,23 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/LINEAGE-AUDIT-20260930.json`](collaboration/LINEAGE-AUDIT-20260930.json) | 2026-09-30 |  |
 | [`collaboration/VALIDATION.md`](collaboration/VALIDATION.md) |  | Collaboration rollout validation |
 
-### Requirements and coverage (5)
+### Requirements and coverage (7)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/MIND-COVERAGE-2026-12-15.md`](collaboration/MIND-COVERAGE-2026-12-15.md) | 2026-12-15 | GREG Mind coverage, carried forward to 2026-12-15 |
+| [`collaboration/MIND-COVERAGE-2026-12-15.json`](collaboration/MIND-COVERAGE-2026-12-15.json) | 2026-12-15 |  |
 | [`collaboration/MIND-COVERAGE-2026-10-21.md`](collaboration/MIND-COVERAGE-2026-10-21.md) | 2026-10-21 | GREG Mind coverage against the founder's specification, 2026-10-21 |
 | [`collaboration/MIND-COVERAGE-2026-10-21.json`](collaboration/MIND-COVERAGE-2026-10-21.json) | 2026-10-21 | GREG Polyintelligence Mind coverage against the founder's source specification |
 | [`collaboration/requirements-greg-seed-genome-20261001.json`](collaboration/requirements-greg-seed-genome-20261001.json) | 2026-10-01 |  |
 | [`collaboration/full-machine-verified-checkpoints-20261001.json`](collaboration/full-machine-verified-checkpoints-20261001.json) | 2026-10-01 |  |
 | [`collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json`](collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json) | 2026-09-30 |  |
 
-### Inventory, map and register (8)
+### Inventory, map and register (9)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/PR70-PR87-MECHANISM-MAP-2026-12-16.md`](collaboration/PR70-PR87-MECHANISM-MAP-2026-12-16.md) | 2026-12-16 | #70 and #87: mechanism map against the integration line (2026-12-16) |
 | [`collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md`](collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md) | 2026-12-15 | The 23 "blocked" acceptance gaps, one by one (2026-12-15) |
 | [`collaboration/CONTRIBUTOR-PAIN-POINTS-2026-11-05.md`](collaboration/CONTRIBUTOR-PAIN-POINTS-2026-11-05.md) | 2026-11-05 | Contributor pain points — register, 2026-11-05 |
 | [`collaboration/LOOP-15-MAP-2026-10-22.md`](collaboration/LOOP-15-MAP-2026-10-22.md) | 2026-10-22 | The 15-step loop on the joined tree (#196), 2026-10-22 |
@@ -411,7 +427,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (55)
+### Other (56)
 
 | File | Date | Title |
 |---|---|---|
@@ -465,6 +481,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/REPOSITORY-SNAPSHOT.json`](collaboration/REPOSITORY-SNAPSHOT.json) |  |  |
 | [`collaboration/RELEASE-EXCLUSIONS.json`](collaboration/RELEASE-EXCLUSIONS.json) |  |  |
 | [`collaboration/RECEIPT.md`](collaboration/RECEIPT.md) |  | Collaboration receipt v2 |
+| [`collaboration/RECEIPT-CONTRACT.md`](collaboration/RECEIPT-CONTRACT.md) |  | Collaboration receipt contract (generated) |
 | [`collaboration/PR113-TO-114-SUPERSESSION.md`](collaboration/PR113-TO-114-SUPERSESSION.md) |  | PR #113 → #114 supersession accounting (mechanism level) |
 | [`collaboration/PR112-SUPERSESSION.md`](collaboration/PR112-SUPERSESSION.md) |  | PR #112 supersession accounting (mechanism level) |
 | [`collaboration/KERNEL-PR-PLACEMENTS.json`](collaboration/KERNEL-PR-PLACEMENTS.json) |  |  |
@@ -501,6 +518,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/greg-composition-lift/2026-12-15-v7`](evidence/greg-composition-lift/2026-12-15-v7/README.md) | 3 | 2026-12-15 | P6 v7: F9, GREG lays its own Canonical CI runs onto K runners — pre-registered, frozen, held-out pending |
+| [`evidence/canonical-owner-guard-2026-11-21/README.md`](evidence/canonical-owner-guard-2026-11-21/README.md) | 1 | 2026-11-21 | Registered-body guard, exact pins and history guard (MW-C, 2026-11-21) |
 | [`evidence/live-pr-placement/2026-11-13`](evidence/live-pr-placement/2026-11-13/README.md) | 5 | 2026-11-13 | Section 53 placement from live state, 2026-11-13: stacks through a merged parent |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-rss.json) | 1 | 2026-11-13 |  |
 | [`evidence/ledger-memory-w5-2026-11-13/f383fd26-heap-attribution.json`](evidence/ledger-memory-w5-2026-11-13/f383fd26-heap-attribution.json) | 1 | 2026-11-13 |  |

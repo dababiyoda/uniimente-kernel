@@ -13,7 +13,8 @@ In each, the Body is inside ``worker.commission`` (not retry-safe): the `codex` 
 tests/integration/test_greg_codex_stub_supervised.py hangs in its WorkOrder. Each asserts that one Body at a time
 writes the ledger, that the restarted Body records ``body.recovered`` and continues the ledger from its last record,
 that the commission is UNCERTAIN with one RECONCILIATION ask and is not dispatched again, and that a signed
-``reconcile_not_executed`` allows exactly one re-commission before the mission closes.
+``reconcile_not_executed`` allows exactly one re-commission before the mission closes (on macOS: before its result is
+held for the founder, because that host cannot confine the acceptance re-run).
 
 They load a service under GREG's real label into the current user's supervisor, so they run only where
 GREG_TEST_USER_SUPERVISOR=1 (a disposable host: .github/workflows/user-supervisor.yml) and refuse to start when that
@@ -36,8 +37,9 @@ import time
 
 import pytest
 
-from greg import service, templates
-from tests.integration.test_greg_codex_stub_supervised import Supervised, actions, dispatches, make_repo, wait_for
+from greg import isolation, service, templates
+from tests.integration.test_greg_codex_stub_supervised import (OBSERVER, Supervised, actions, dispatches, make_repo, observe,
+                                                               wait_for)
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED = os.environ.get("GREG_TEST_USER_SUPERVISOR") == "1"
@@ -167,7 +169,9 @@ class Run:
                         / "repo" / "pkg" / "partial_edit.py")
 
     def read(self) -> dict:
-        return self.sv.read(self.mid)
+        with observe(self.sv.home, actor=OBSERVER) as journal:
+            stopped = [e.payload for e in journal.replay("body.stopped")]
+        return {**self.sv.read(self.mid), "body.stopped": stopped}
 
     def submit_and_hang(self, body: int) -> str:
         """Submit the mission to the running Body ``body``; return the grant its hanging worker runs under."""
@@ -181,8 +185,9 @@ class Run:
         self.sv.set_stub("normal")               # the double's next run, if the founder allows one, does the work
         return grant
 
-    def assert_recovered_not_repeated(self, body: int, grant: str) -> None:
-        """The Body ``body`` took over from the first one; the founder then allows one re-commission."""
+    def assert_recovered_not_repeated(self, body: int, grant: str, *, asked_to_stop: bool = False) -> None:
+        """The Body ``body`` took over from the first one; the founder then allows one re-commission. A supervisor that
+        asked the first Body to stop (SIGTERM) ended it cleanly: that is a recorded stop, not a crash to recover from."""
         wait_for(lambda: self.sv.heartbeat()["pid"] == body, what="the restarted Body's heartbeat")
         [ask] = wait_for(lambda: [r for r in self.read()["decision.requested"] if r["kind"] == "RECONCILIATION"],
                          what="the reconciliation request")
@@ -191,9 +196,12 @@ class Run:
         state = self.read()
         first, second = state["body.booted"]
         assert second["pid"] == body and self.supervisor.pid() == body
-        [recovered] = state["body.recovered"]
-        assert recovered["boot_id"] == second["boot_id"]
-        assert recovered["previous_unfinished_boots"] == [first["boot_id"]]
+        if asked_to_stop:
+            assert state["body.recovered"] == [] and [x["boot_id"] for x in state["body.stopped"]] == [first["boot_id"]]
+        else:
+            [recovered] = state["body.recovered"]
+            assert recovered["boot_id"] == second["boot_id"]
+            assert recovered["previous_unfinished_boots"] == [first["boot_id"]]
         assert second["ledger_head_at_boot"] != first["ledger_head_at_boot"] and state["chain"][0]
         assert [d["grant_id"] for d in dispatches(state, self.mid, "commission-worker")] == [grant], \
             "the in-flight commission is not dispatched again"
@@ -203,7 +211,19 @@ class Run:
         assert ask["authority_requested"]["grant_id"] == grant
 
         self.sv.signed("decide", ask["request_id"], "reconcile_not_executed", "--reason", "its worker is gone")
-        wait_for(lambda: self.read()["mission.achieved"], timeout=180, what="mission closure")
+        # GREG accepts a worker's change by itself only where the OS can confine the re-run of its frozen tests. macOS
+        # has no Landlock, so there the finished work is held for the founder: recovery is the same, closure is not.
+        held = [] if isolation.available().get("available") else ["'NEEDS_FOUNDER_DECISION' == 'ACCEPTED'"]
+
+        def settled(state):
+            asks = [r for r in state["decision.requested"] if r["kind"] == "NO_STRATEGY"]
+            return any(held[0] in json.dumps(r["evidence"]) for r in asks) if held else state["mission.achieved"]
+        try:
+            wait_for(lambda: settled(self.read()), timeout=180, what="mission closure, or its result held for the founder")
+        except AssertionError as late:           # a runner is gone afterwards: say what the mission was waiting for
+            now = self.read()
+            raise AssertionError(f"{late}; still running: {stubs(self.sv)}; asks: {now['decision.requested'][1:]}; "
+                                 f"actions: {actions(now, self.mid, 'commission-worker')}"[:6000]) from None
         final = self.read()
         commissions = [d["grant_id"] for d in dispatches(final, self.mid, "commission-worker")]
         assert len(commissions) == 2 and commissions[0] == grant, "exactly one re-commission"
@@ -270,6 +290,17 @@ def test_systemd_restarts_a_killed_body_and_leaves_a_stopped_one_down(systemd):
 
 
 @linux
+def test_a_unit_that_systemd_stops_mid_work_is_a_clean_stop_and_still_repeats_nothing(systemd):
+    """The polite interruption, as unloading a launchd agent is on macOS."""
+    body = loaded(systemd)
+    grant = systemd.submit_and_hang(body)
+    out("systemctl", "--user", "stop", "greg-body.service")
+    wait_for(lambda: not running(body), what="the stopped unit's Body to exit")
+    again = loaded(systemd)
+    systemd.assert_recovered_not_repeated(again, grant, asked_to_stop=True)
+
+
+@linux
 def test_a_systemd_unit_stands_by_for_a_body_started_by_hand_then_takes_over(systemd):
     env = {**os.environ, "PATH": f"{systemd.sv.bin}:{os.environ['PATH']}", "PYTHONPATH": str(ROOT)}
     by_hand = subprocess.Popen([sys.executable, "-m", "greg", "--home", str(systemd.sv.home), "run"], cwd=ROOT,
@@ -297,7 +328,7 @@ def test_an_unloaded_launchd_agent_recovers_when_it_is_loaded_again(launchd):
     wait_for(lambda: not stubs(launchd.sv), what="the end of the unloaded Body's worker")
     again = loaded(launchd)
     assert again != body
-    launchd.assert_recovered_not_repeated(again, grant)
+    launchd.assert_recovered_not_repeated(again, grant, asked_to_stop=True)
 
 
 @macos

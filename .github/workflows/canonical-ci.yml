@@ -214,6 +214,8 @@ jobs:
         run: python scripts/ci/check_revoked_device_mutants.py
       - name: Signed autonomy issuance mutations (autonomy above A0 only on the founder's signed AUTONOMY_GRANT for that exact tuple and level; a name alone issues nothing)
         run: python scripts/ci/check_autonomy_signed_issuance_mutants.py
+      - name: Configuration adoption mutations (a retained evolved configuration answers only on the founder's signature of its digest; its canary keeps it or returns the incumbent)
+        run: python scripts/ci/check_configuration_adoption_mutants.py
       - name: Functional reconstitution mutations (a lost function returns by another mechanism; a completed write is not repeated; a founder detach stands)
         run: python scripts/ci/check_reconstitution_mutants.py
       - name: Unmeasured-check mutations (a check a faulted capability could not read is never pursued, never retried unseen, and blames no strategy)

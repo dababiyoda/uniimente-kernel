@@ -27,7 +27,7 @@ There is one ledger per body and one mission engine. No organ, worker, model, ph
 | `DECISION` | Answer one pending request, bound to its exact scope digest | Founder or an enrolled device |
 | `LIFECYCLE` | Pause, resume, supersede or abandon one mission | Founder or device |
 | `CRITIQUE` | Morning-tribunal critique of retained evidence | Founder or device |
-| `CAPABILITY_ATTACH` / `CAPABILITY_DETACH` | Attach a verified capability under a ceiling, or detach it | Founder key |
+| `CAPABILITY_ATTACH` / `CAPABILITY_DETACH` | Attach a verified capability under a ceiling, or detach it. With `configuration`: adopt the configuration protected evolution retained for it, or roll it back (`greg/cognition/adoption.py`) | Founder key |
 | `BODY_PAUSE` / `BODY_RESUME` / `BODY_STOP` | Body-wide pause, resume and stop | Founder or device |
 | `BODY_DESIGNATE` | Name this body as the intended first execution body | Founder key |
 | `NODE_ENROLL` | Admit another compute node with its own bounded identity | Founder key |

@@ -130,6 +130,9 @@ def main():
             answer = verify(request["family"], request["data"], request["answer"], request["proof_class"],
                             deadline=deadline - reserve)
             answer["execution_contract"] = "separate network-denied process, scrubbed environment, bounded CPU/RAM"
+        elif request.get("configuration"):
+            from greg.cognition.adoption import run_configured
+            answer = run_configured(family, request["data"], request["geometry"], request["configuration"])
         else:
             answer = SOLVERS[family](request["data"], request["geometry"])
         text = canonical(answer)

@@ -756,6 +756,10 @@ class Body:
             cid = body.get("capability_id")
             if cid not in self.registry.manifests:
                 raise MissionError("unknown capability")
+            if "configuration" in body:   # an evolved configuration of it, not the capability: its state is unchanged
+                from greg.cognition import adoption
+                change = adoption.adopt if kind == "CAPABILITY_ATTACH" else adoption.roll_back
+                return change(self.journal, body, digest, now)
             if kind == "CAPABILITY_ATTACH" and self.registry.state[cid] not in ("VERIFIED", "DETACHED", "ATTACHED"):
                 raise MissionError("only verified capabilities may be attached")
             state = "ATTACHED" if kind == "CAPABILITY_ATTACH" else "DETACHED"
@@ -1132,6 +1136,8 @@ class Body:
         corrections.propagate(self.journal, now)
         from greg.cognition.settlement import reconcile as settle_cognition
         settle_cognition(self.journal)
+        from greg.cognition import adoption
+        adoption.settle(self.journal, self.ledger, now)     # the canary of an adopted configuration; it only narrows
         improvement.learn(self.journal, self.ledger, now)   # held-out evidence from this tick's briefs
         sop.propose(self.journal)
         disposition.propose(self.journal, now)    # proposals and asks only; the registry changes by founder command
@@ -1656,6 +1662,7 @@ def status(home: str | Path) -> dict:
             "gravity": goal_gravity.status_summary(journal),
             "decisions_required": [asks.surface(r) for r in requests],
             "attach_waiting": _attach_waiting(journal, achieved),
+            "configuration_adoptions": __import__("greg.cognition.adoption", fromlist=["summary"]).summary(journal),
             "capabilities": registry.inventory(), "permissions": {"read_roots": config["read_roots"]},
             "compute": compute.sample(layout.home),
             "secret_handles": SecretBroker(layout.secrets).names(),

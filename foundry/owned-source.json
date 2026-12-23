@@ -477,6 +477,7 @@
     "greg/cli.py",
     "greg/cognition/README.md",
     "greg/cognition/__init__.py",
+    "greg/cognition/adoption.py",
     "greg/cognition/advantage.py",
     "greg/cognition/assignment.py",
     "greg/cognition/benchmark.py",

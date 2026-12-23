@@ -124,8 +124,9 @@ def _interrupt(body, n=1, before=None):
     def adapter(params, ctx):
         calls.append({"grant_id": ctx.grant_id, "expires_at": ctx.grant_expires_at})
         if len(calls) <= n:
-            if before is not None:
-                before(ctx)
+            left = before(ctx) if before is not None else None
+            if left is not None:
+                return left                             # stopped mid-run, collected and receipted
             raise RuntimeError("power lost mid-effect")
         return {"status": "COMPLETED", "work_order": ORDER, "grant_id": ctx.grant_id, "commit": "c" * 40}
     body.registry.adapters["worker.commission"] = adapter
@@ -174,6 +175,21 @@ def test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence
         [c["grant_id"] for c in calls], "each attempt's grant was issued for it by the Gate"
     assert settled["cost_usd"] == CAP, "the interrupted attempt's cap stays booked"
     assert m.spent_usd == pytest.approx(2 * CAP) and m.spent_usd <= 1.0 + 1e-9 and m.reserved_usd == 0.0
+
+
+def _overspent(ctx):
+    return {"status": "UNCERTAIN", "work_order": ORDER, "grant_id": ctx.grant_id, "commit": None,
+            "worker": {"cost_usd": CAP + 0.3}}
+
+
+def test_an_interrupted_run_that_reported_more_than_its_cap_goes_to_the_founder(tmp_path):
+    """The retry's disclosed ceiling is two caps. A first run that spent more leaves no room for a second one inside it,
+    so nothing runs again unasked, and the question states what was really spent."""
+    acts, asked, calls, _, m, _ = _drive(tmp_path, before=_overspent, ticks=4)
+    assert [a["status"] for a in acts] == ["UNCERTAIN"] and len(calls) == 1
+    [ask] = asked
+    assert ask["kind"] == "RECONCILIATION"
+    assert ask["evidence"]["booked_usd_by_answer"]["reconcile_not_executed"] == pytest.approx(CAP + 0.3)
 
 
 def test_without_the_retry_the_single_attempt_mission_asks_twice_as_before(tmp_path):

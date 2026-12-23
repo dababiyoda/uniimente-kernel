@@ -215,8 +215,9 @@ def _descendants(root: int, table: dict[int, int]) -> set[int]:
 
 def _carrying(token: bytes, table: dict[int, int]) -> set[int]:
     """Processes whose environment carries this run's lease token: what a worker started that has since left its
-    process tree (a setsid'd and orphaned grandchild is reparented to init). One that scrubbed its environment and
-    left the tree is out of reach without a PID namespace (bubblewrap) or a cgroup: a stated limit."""
+    process tree. On Linux an orphan is reparented to the worker's leader while that lives (``_die_with_body`` makes it
+    a subreaper), so it stays in the tree. One that scrubbed its environment and outlived its leader, or whose leader
+    gave up being a subreaper, is out of reach without a PID namespace (bubblewrap) or a cgroup: a stated limit."""
     found = set()
     for pid in table:
         try:
@@ -237,15 +238,22 @@ def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[
     marker = f"{LEASE_MARKER}={token}".encode() if token else None
     killed: list[int] = []
     for _ in range(rounds):
-        table = _proc_table()
-        targets = (_descendants(root, table) | ({root} if root in table else set())
-                   | (_carrying(marker, table) if marker else set())) - me
-        if not targets:
+        # Freeze the whole tree before killing any of it: a leader killed first would hand its orphans to init, and a
+        # process forked between a scan and its parent's freeze is only found by scanning again.
+        frozen: set[int] = set()
+        for _scan in range(rounds):
+            table = _proc_table()
+            found = (_descendants(root, table) | ({root} if root in table else set())
+                     | (_carrying(marker, table) if marker else set())) - me - frozen
+            if not found:
+                break
+            for pid in found:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(pid, signal.SIGSTOP)
+            frozen |= found
+        if not frozen:
             break
-        for pid in targets:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(pid, signal.SIGSTOP)
-        for pid in targets:
+        for pid in frozen:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.kill(pid, signal.SIGKILL)
                 killed.append(pid)
@@ -635,7 +643,10 @@ def _die_with_body():
         pass
     if sys.platform.startswith("linux"):
         import ctypes
-        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)   # PR_SET_PDEATHSIG = 1, SIGKILL = 9
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.prctl(1, 9)                 # PR_SET_PDEATHSIG = 1, SIGKILL = 9
+        libc.prctl(36, 1, 0, 0, 0)       # PR_SET_CHILD_SUBREAPER = 36: a detached child is reparented to this leader,
+        #                                  not init, so kill_worker_tree still finds it by parent links; survives exec
 
 
 def _confined(cwd: Path, binary, read_files=()) -> tuple:
@@ -652,6 +663,7 @@ def _confined(cwd: Path, binary, read_files=()) -> tuple:
     try:
         grants = isolation.worker_grants(cwd, binaries=[binary], read_files=read_files)
         libc = isolation._libc()
+        no_host_sockets = isolation.host_socket_filter()      # the keyring and the agents: Landlock leaves them open
     except isolation.IsolationError as exc:
         raise WorkerError(f"the worker cannot be confined, so it is refused: {exc}") from None
 
@@ -660,10 +672,15 @@ def _confined(cwd: Path, binary, read_files=()) -> tuple:
     def preexec():
         _die_with_body()
         isolation.restrict(grants, libc, scope=scope)
+        if no_host_sockets:
+            no_host_sockets()
 
     return preexec, {"filesystem": "landlock", "abi": status["abi"], "writable": [str(cwd)],
                      "readable": sorted(str(p) for p in grants if p != cwd.resolve()),
-                     "signals": isolation.signals_record(scope)}
+                     "signals": isolation.signals_record(scope),
+                     "host_sockets": ("denied" if no_host_sockets else
+                                      "reachable: libseccomp is not installed, so this worker can use an unlocked "
+                                      "keyring or agent of this user")}
 
 
 def _worker_env(workspace: Path) -> dict:
@@ -1949,8 +1966,13 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
 
             def confined_tests(tests, cwd, *, timeout):
                 # every acceptance run, including the evidence-strength runs, keeps the body's confinement
-                return run_tests(tests, cwd, timeout=timeout, stop_check=ctx.stop_check,
-                                 confinement=ctx.worker_confinement)
+                results = run_tests(tests, cwd, timeout=timeout, stop_check=ctx.stop_check,
+                                    confinement=ctx.worker_confinement)
+                if ctx.stop_check is not None and ctx.stop_check() and not all(t["passed"] for t in results):
+                    # The stop kills the run, so its failure says nothing about the work: no verdict, never REJECTED.
+                    raise CapabilityError("the body was stopped while the appraisal's tests ran; no verdict",
+                                          failure_class="transient")
+                return results
             with_tests = confined_tests(acceptance_commands(order["acceptance"], names), fresh, timeout=timeout)
             failed = [t for t in with_tests if not t["passed"]]
             if failed:

@@ -1,12 +1,14 @@
 """Mission J, gap G8, second family: the learned cognitive-routing gain transfers to a different problem class.
 
-``test_greg_learned_routing_gain.py`` measures the gain on a pigeonhole family. This file repeats the measurement,
+``test_greg_learned_routing_gain.py`` measures the gain on a three-way partition family. This file repeats the measurement,
 with the same three arms, on a materially different family (exact allocation, an optimization question with large
 integer weights), trained and tested on its own settled history. Passing both is evidence that the mechanism, not
 one tuned instance, produces the gain; each file still fails alone if its family stops diverging.
 
 The family is exact allocation (feasible subset-sum: which lots fill an order exactly, with even weights from
-100,000 to 2,000,000). On this tree, with a 2 s budget, Z3 times out and CP-SAT decides in well under a second.
+100,000 to 2,000,000). Measured
+2026-12-23, whole worker run: CP-SAT answers in under 1 s and Z3 in no budget tried (up to 20 s), so CP-SAT has about
+six times the time it needs and a busy host does not change which engine answers (review of #449: 2 s was too tight).
 The gap's suggested family, pigeonhole(10, 1.0), turned out unusable as an ablation here: neither engine decides
 it beyond 7 holes, because the CP-SAT organ expands ``distinct`` into pairwise ``!=``.
 
@@ -34,7 +36,7 @@ from greg.cognition import learned_routing  # noqa: E402
 from tests.greg_fixtures import drop, make_body, mission, signed  # noqa: E402
 
 DECL = {"consequence_class": "read_only", "reversibility": "reversible"}
-BUDGET_S = 2.0
+BUDGET_S = 5.0                   # all of it goes to Z3 when Z3 leads: its own per-solve limit is 5 s too
 PINNED_CPSAT = "cognition.cortex.optimization.cpsat"
 
 
@@ -94,7 +96,11 @@ def test_learned_routing_from_settled_outcomes_decides_where_the_fixed_order_tim
             drop(home, signed(key, body_id, "MISSION", allocation_mission(f"m:shadow-{i}", allocation(30, 100 + i))))
             drop(home, signed(key, body_id, "MISSION",
                               allocation_mission(f"m:explore-{i}", allocation(30, 200 + i), PINNED_CPSAT)))
-        for _ in range(4):
+        body.tick()
+        for i in range(5):               # their claims are settled; stop the retries
+            body.apply(signed(key, body_id, "LIFECYCLE", {"mission_id": f"m:shadow-{i}", "state": "ABANDONED",
+                                                          "reason": "training claim settled"}))
+        for _ in range(3):
             body.tick()
 
         # What the Body settled from its own signed claims: one record per claim, retries not multiplied.

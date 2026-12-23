@@ -397,8 +397,8 @@ NOT_ANSWERABLE = {
 
 def surface(request: dict) -> dict:
     """The fields every founder surface (console, phone, status, morning report) shows. ``action_id``, an
-    APPROVAL's ``bound_params`` view and its ``compensation`` and ``one_run`` markers are display data: an answer binds the scope
-    digest, never these."""
+    APPROVAL's ``bound_params`` view and its ``compensation`` and ``one_run`` markers are display data: an answer
+    binds the scope digest, never these."""
     keys = ("request_id", "kind", "mission_id", "action_id", "resource", "why_now", "recommendation",
             "expected_effect", "options", "alternatives", "uncertainty", "authority_requested", "bound_params",
             "compensation", "one_run", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",

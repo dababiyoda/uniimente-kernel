@@ -11,6 +11,7 @@ from mutation_harness import run  # scripts/ci/mutation_harness.py: the shared l
 GUARDS = "tests/unit/test_directive_guards.py"
 DOCTRINE_TESTS = "tests/unit/test_founder_effect_doctrine.py"
 SINGLETON, RECOMBINE = "scripts/ci/check_authority_singleton.py", "greg/recombine.py"
+GENESIS = "greg/genesis.py"
 CONSOLE, CONTROL, ASKS = "greg/console.py", "greg/mission_control.py", "greg/asks.py"
 CLI, TRIBUNAL, REMOTE, WORKERS = "greg/cli.py", "greg/tribunal.py", "greg/remote.py", "greg/workers.py"
 PHONE_PAGE, PHONE_SCRIPT = "greg/phone/index.html", "greg/phone/app.js"
@@ -40,17 +41,29 @@ GUARD_MUTANTS = [
     (RECOMBINE, "a function that is not there counts as a check",
      '        return f"{reference}: no such function"', "        return None"),
     (RECOMBINE, "a helper in a test file counts as a test",
-     '    if path.name.startswith("test_") and not name.startswith("test"):', "    if False:"),
+     '        return f"{reference}: not a test pytest collects"', "        pass"),
+    (RECOMBINE, "a skipped test counts as a check", "    if is_test and (skipped or _never_judges(check)):",
+     "    if False:"),
+    (RECOMBINE, "a test in a skipped class counts as a check", "(skipped or _never_judges(check))", "_never_judges(check)"),
+    (RECOMBINE, "a stub counts as a check",
+     'if not (isinstance(raised, ast.Name) and raised.id == "NotImplementedError"):', "if True:"),
+    (RECOMBINE, "assert True counts as a check", "and not isinstance(node.test, ast.Constant):", "and True:"),
+    (RECOMBINE, "one character states an incentive", "value)) < 3:", "value)) < 0:"),
+    (RECOMBINE, "an installation without tests refuses every construction",
+     'without_tests = not (root / "tests").is_dir()', "without_tests = False"),
+    (RECOMBINE, "an installation without tests accepts a card no installed check stands behind",
+     "    if not problems and not resolved:", "    if False:"),
+    (GENESIS, "a card refusal is kept as a qualification and never judged again",
+     "        if bare := recombine.path_card_problems(path):", "        if bare := None:"),
     (RECOMBINE, "a function that refuses nothing counts as a check",
      '        return f"{reference}: refuses nothing, so it enforces nothing"', "        return None"),
     (RECOMBINE, "an incomplete card is accepted", "for field in CARD_FIELDS[:-2] if not card.get(field)]",
      "for field in ()]"),
     (RECOMBINE, "a construction is qualified without reading its card",
-     "    if refused:\n        return False, {", "    if False:\n        return False, {"),
+     "    if refused := path_card_problems(path):", "    if refused := None:"),
     (RECOMBINE, "only the head's card is read",
-     "for r in path for problem in card_problems(r.card)]",
-     "for r in path[:1] for problem in card_problems(r.card)]"),
-    (RECOMBINE, "a card refusal is not recorded as one", '    if (report or {}).get("card_problems"):', "    if False:"),
+     "for r in path for problem in card_problems(r.card, root)]",
+     "for r in path[:1] for problem in card_problems(r.card, root)]"),
     (CONSOLE, "the console keeps its own name", 'f"<h1>{NAME}</h1><p', 'f"<h1>GREG</h1><p'),
     (CONSOLE, "the morning page keeps its own name", '_page(f"{NAME} morning"', '_page("GREG morning"'),
     (CONSOLE, "the proposal page keeps its own name", "What signing lets {NAME} do", "What signing lets GREG do"),
@@ -62,6 +75,7 @@ GUARD_MUTANTS = [
     (PHONE_SCRIPT, "the phone script keeps its own name", "Stop {{FOUNDER_FACING_NAME}}?", "Stop GREG?"),
     (ASKS, "an ask may introduce a second identity", '    ("another_identity", re.compile(',
      '    ("another_identity", re.compile("(?!)") if True else re.compile('),
+    (ASKS, "a day or a state reads as a name", '(?!(?i:(?:mon|tues', '(?!(?i:(?:xmon|xtues'),
     (ASKS, "a quoted person's introduction is withheld as GREG's own",
      '            if rule == "another_identity" and path[0] == "evidence":', "            if False:"),
     (WORKERS, "a worker is not told who faces the founder",

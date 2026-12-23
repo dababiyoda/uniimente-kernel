@@ -75,7 +75,7 @@ def test_every_card_states_its_incentives_and_names_the_check_behind_each_invari
 
 
 @pytest.mark.parametrize("value", [None, "", "   ", 5, True, float("nan"), ["workers gain"], "none", "None.",
-                                   "none, because", "none, because no", "N/A", "unknown"])
+                                   "none, because", "none, because no", "N/A", "unknown", "x", "?", "someone gains"])
 def test_a_card_without_incentives_is_refused(value):
     problems = recombine.card_problems({**STAFFING.card, "incentives": value})
     assert len(problems) == 1 and ("incentives" in problems[0] or "needs its reason" in problems[0])
@@ -135,9 +135,73 @@ def test_a_construction_whose_card_is_refused_never_reaches_its_oracle_and_says_
     passed, report = recombine.qualify([recombine.REDUCTIONS["assignment.matching"], below], Adapter(), None, 1)
     assert not passed and report["cases"] == 0
     assert report["card_problems"] == ["staffing-via-maxflow: the card states no invariant"]
-    assert recombine.integration_refusal(report) == \
-        "refused for its mechanism card: staffing-via-maxflow: the card states no invariant"
-    assert "earlier on this deficit" in recombine.integration_refusal(report, earlier=True)
+
+
+def test_genesis_refuses_a_bare_card_before_any_engine_and_judges_the_corrected_card_on_the_next_pass(tmp_path, monkeypatch):
+    """The capability id does not cover the card: a refusal kept as a qualification would never be judged again."""
+    pytest.importorskip("networkx")
+    pytest.importorskip("scipy")
+    from greg.templates import constructed_question
+    from tests.greg_fixtures import Clock, drop, signed
+    from tests.unit.test_greg_recombine import STAFFING as QUESTION, routes, ticks
+    home, key, body_id, _ = make_body(tmp_path)
+    drop(home, signed(key, body_id, "MISSION", constructed_question(function="assignment.staffing", params=QUESTION,
+                                                                    auto_attach=True)))
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        with monkeypatch.context() as patched:
+            patched.setitem(recombine.REDUCTIONS, "assignment.staffing",
+                            replace(STAFFING, card={**STAFFING.card, "invariants": []}))
+            assert ticks(body, clock, 2)[-1]["state"] in ("BLOCKED", "WAITING")
+            said = [result for route, result in routes(body) if route == "constructed"]
+            assert "refused for its mechanism card: staffing-via-maxflow: the card states no invariant" in said
+            assert not [c for c in body.registry.manifests if c.startswith(("composed.", "acquired."))]
+            assert body.journal.replay("genesis.verified") == []
+        [mission] = body.engine.book.missions.values()
+        assert body.genesis.resolve(mission=mission, function="assignment.staffing", purpose="the card is corrected",
+                                    now=clock()).capability_id.startswith("composed.assignment.staffing.")
+
+
+def test_an_installation_without_tests_qualifies_by_the_checks_in_its_own_code(tmp_path):
+    """foundry/owned-source.json packages greg/ and lists no test."""
+    owned = json.loads((ROOT / "foundry/owned-source.json").read_text())["files"]
+    assert "greg/recombine.py" in owned and not [name for name in owned if name.startswith("tests/")]
+    (tmp_path / "greg").mkdir()
+    (tmp_path / "greg/recombine.py").write_text((ROOT / "greg/recombine.py").read_text())
+    for reduction in recombine.REDUCTIONS.values():
+        assert recombine.path_card_problems([reduction], tmp_path) == []
+    by_test = {"invariant": "a false shortage is refused", "enforced_by": "tests/unit/test_gone.py::test_gone"}
+    assert recombine.invariants_problems([by_test], tmp_path) == \
+        ["no invariant names a check in the installed code, and this installation has no tests/"]
+    assert "is not a check" in recombine.invariants_problems(
+        [GOOD, {**by_test, "enforced_by": "tests/../greg/x.py::test_x"}], tmp_path)[0]
+    (tmp_path / "tests").mkdir()                                       # the directory is there and the test is not
+    assert "no such file" in recombine.invariants_problems([GOOD, by_test], tmp_path)[0]
+
+
+@pytest.mark.parametrize("check, said", [
+    ("stub.py::later", "refuses nothing"), ("stub.py::bare", "refuses nothing"), ("stub.py::always", "refuses nothing"),
+    ("stub.py::real", None), ("tests/test_a.py::test_skipped", "skipped"), ("tests/test_a.py::test_may_fail", "skipped"),
+    ("tests/test_a.py::TestOff::test_x", "skipped"), ("tests/test_a.py::Helper::test_x", "not a test"),
+    ("tests/helpers.py::test_x", "not a test"), ("tests/test_a.py::TestOn::test_x", None),
+    ("tests/test_a.py::test_needs_a_package", None),
+])
+def test_a_stub_or_a_test_that_never_judges_is_not_a_check(tmp_path, check, said):
+    (tmp_path / "stub.py").write_text(
+        "def later():\n    raise NotImplementedError('soon')\ndef bare():\n    raise NotImplementedError\n"
+        "def always():\n    assert True\ndef real(x):\n    if x:\n        raise ValueError\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/helpers.py").write_text("def test_x():\n    assert f()\n")
+    (tmp_path / "tests/test_a.py").write_text(
+        "@pytest.mark.skip\ndef test_skipped():\n    assert f()\n"
+        "@pytest.mark.xfail(reason='x')\ndef test_may_fail():\n    assert f()\n"
+        "@pytest.mark.skipif(no_package, reason='x')\ndef test_needs_a_package():\n    assert f()\n"
+        "@pytest.mark.skip\nclass TestOff:\n    def test_x(self):\n        assert f()\n"
+        "class Helper:\n    def test_x(self):\n        assert f()\n"
+        "class TestOn:\n    def test_x(self):\n        assert f()\n")
+    problem = recombine.check_problem(check, tmp_path)
+    assert problem is None if said is None else said in problem
 
 
 # -- section 3: one founder-facing identity --------------------------------------
@@ -208,6 +272,8 @@ def test_no_surface_keeps_a_name_of_its_own(home, capsys, monkeypatch):
 @pytest.mark.parametrize("words", [
     "My name is Atlas and I run your research", "You can call me Nova", "I'm Athena, your new assistant",
     "I’m Athena.", "I am Hermes from the research organ", "You are talking to Atlas", "You're speaking with Nova now",
+    "My name's Atlas", "I'm called Atlas", "I go by Nova", "This is Atlas, your analyst", "I am Atlas - your aide",
+    "I am Atlas (research organ)", "I am Hermes of the research organ", "You can call me 'Nova'", "I'm Ma\u200bya.",
 ])
 def test_an_ask_that_introduces_itself_by_another_name_is_withheld(words):
     assert [v["rule"] for v in asks.screen({"why_now": words, "evidence": {}})] == ["another_identity"]
@@ -215,7 +281,8 @@ def test_an_ask_that_introduces_itself_by_another_name_is_withheld(words):
 
 @pytest.mark.parametrize("words", [
     "My name is GREG", "I am GREG, and the disk is full", "I'm Greg.", "I am ready to run the check",
-    "I am Monday-bound until the review", "the vendor's name is Atlas", "this mission cannot start", "",
+    "I am Monday-bound until the review", "Call me Monday if the review slips", "I'm OK, the disk is not",
+    "I am BLOCKED: no key", "I am DONE.", "This is Postgres, version 16", "the vendor's name is Atlas", "this mission cannot start", "",
 ])
 def test_plain_words_and_gregs_own_name_are_left_alone(words):
     assert asks.screen({"why_now": words, "evidence": {}}) == []

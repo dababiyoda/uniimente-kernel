@@ -81,7 +81,7 @@
    "role": "systems architect",
    "position": "Each guard extends the mechanism that owned the subject. The invariant's check is resolved by parsing the source, never by importing or running it.",
    "material_concerns": [
-    "Runtime cards also name tests, so a body installed without tests/ could not qualify a construction"
+    "Runtime cards also name tests, and foundry/owned-source.json packages greg/ without tests/. The first version refused every construction there; the review commit resolves by the checks in the installed code instead"
    ],
    "recommendation": "EXPERIMENT",
    "evidence_refs": [
@@ -91,7 +91,7 @@
   },
   {
    "role": "adversarial reviewer",
-   "position": "Attacked with blank, boolean, NaN, duplicate, unknown-key, prompt-like, absolute, parent-directory and symlinked values, a helper that is not a test, and a function that cannot refuse. All are refused.",
+   "position": "Attacked with blank, boolean, NaN, duplicate, unknown-key, prompt-like, absolute, parent-directory and symlinked values, a helper that is not a test, and a function that cannot refuse. All are refused. A separate review session then found six defects in the first commit (see counterevidence) and fixed them in the second.",
    "material_concerns": [
     "Resolution shows the check exists and can refuse, not that it is the right check for the sentence"
    ],
@@ -103,9 +103,9 @@
   },
   {
    "role": "operator and maintainer",
-   "position": "One mutation gate, 34 mutants, wired in canonical-ci.yml beside the ask-terms gate.",
+   "position": "One mutation gate, 42 mutants, wired in canonical-ci.yml beside the ask-terms gate.",
    "material_concerns": [
-    "The gate took 2.5 to 4 minutes here with one worker"
+    "The gate took about 5 minutes here with three workers"
    ],
    "recommendation": "EXPERIMENT",
    "evidence_refs": [
@@ -140,7 +140,7 @@
   },
   {
    "claim": "A construction with a refused card does not qualify",
-   "finding": "qualify() returns False before the oracle runs, for a card at any level of the chain, and the route text gives the reason",
+   "finding": "qualify() returns False before the oracle runs, for a card at any level of the chain. Genesis reads the cards before it acquires an engine, writes the reason on the route and records no qualification, so a corrected card is judged on the next pass",
    "reference": "tests/unit/test_directive_guards.py::test_a_construction_whose_card_is_refused_never_reaches_its_oracle_and_says_why",
    "tier": "unit_test"
   },
@@ -152,13 +152,13 @@
   },
   {
    "claim": "Fail before",
-   "finding": "The new guard and doctrine test files run against an export of 4227a8ac: 55 failed, 14 passed (the 14 are the older doctrine tests and cases that expect no refusal)",
+   "finding": "The first commit's guard and doctrine test files run against an export of 4227a8ac: 55 failed, 14 passed (the 14 are the older doctrine tests and cases that expect no refusal)",
    "reference": "tests/unit/test_directive_guards.py",
    "tier": "unit_test"
   },
   {
    "claim": "Mutation gate",
-   "finding": "34/34 caught (29 guard, 5 doctrine), run on 2026-12-23 with one worker",
+   "finding": "42/42 caught (37 guard, 5 doctrine), run on 2026-12-23 by the review session",
    "reference": "scripts/ci/check_directive_guard_mutants.py",
    "tier": "unit_test"
   }
@@ -168,6 +168,18 @@
    "claim": "A renamed copy of a contract is not seen",
    "finding": "The singleton check matches by file name, as it does for the other six artifacts; a copy saved under another name passes",
    "reference": "scripts/ci/check_authority_singleton.py",
+   "tier": "primary_source"
+  },
+  {
+   "claim": "The first commit of this change had six defects",
+   "finding": "A review session that did not write it reproduced: (1) with the file list of foundry/owned-source.json, which has no tests/, all five reductions were refused; (2) Genesis kept a card refusal as a failed qualification under an id that does not cover the card, so a corrected card was never judged on that deficit; (3) a NotImplementedError stub, assert True, a skipped or xfail test and a helper under tests/ counted as checks; (4) one character counted as a statement of incentives; (5) true asks such as \"I am BLOCKED: no key\" and \"Call me Monday\" were withheld; (6) \"This is Atlas, your analyst\", \"my name's Atlas\" and \"I'm called Atlas\" passed. Each is fixed with a regression test in the second commit",
+   "reference": "tests/unit/test_directive_guards.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "One name on every surface is held for titles, headings and buttons only",
+   "finding": "Running prose on the console, Mission Control, phone and CLI still spells GREG as a literal, and a worker's delivered text is not screened",
+   "reference": "greg/console.py",
    "tier": "primary_source"
   }
  ],
@@ -198,7 +210,7 @@
     "statement": "Introductions are found by pattern",
     "severity": "low",
     "response_type": "protective",
-    "redesigned_response": "Only a capitalized name right after an introduction counts; plain sentences are tested as unaffected"
+    "redesigned_response": "Only a capitalized name right after an introduction counts, and days, months and states such as BLOCKED are not names; plain sentences are tested as unaffected. Forms such as \"Atlas here\" or a signature are not found"
    },
    {
     "id": "D3",
@@ -241,7 +253,7 @@
     "id": "W1",
     "category": "gaming",
     "statement": "A card could name any existing function as its check",
-    "strengthening_response": "The function must raise, assert or expect a raise; a test helper is not a test"
+    "strengthening_response": "The function must raise, assert or expect a raise; a NotImplementedError stub, a constant assert, a helper, and a skipped or expected-to-fail test do not count"
    },
    {
     "id": "W2",

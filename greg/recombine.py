@@ -1177,12 +1177,8 @@ def emergence_digest(reduction) -> str | None:
 
 
 def integration_refusal(report: dict | None, *, earlier: bool = False) -> str | None:
-    """The record of a construction refused before its oracle ran, for its mechanism card, or only by the gate:
-    every case answered right, nothing shown to emerge. None when it failed its oracle (that is a failed qualification,
-    whatever the gate says) or passed."""
-    if (report or {}).get("card_problems"):
-        return ("refused for its mechanism card"
-                + (" earlier on this deficit (recorded; not re-run)" if earlier else "") + ": " + "; ".join(report["card_problems"])[:300])
+    """The record of a construction refused only by the gate: every case answered right, nothing shown to emerge.
+    None when it failed its oracle (that is a failed qualification, whatever the gate says) or passed."""
     gate = (report or {}).get("emergence") or {}
     if report is not None and not report.get("failures") and gate.get("verdict") == "INTEGRATION":
         return ("failed the emergence gate" + (" earlier on this deficit (recorded; not re-run)" if earlier else "")
@@ -1232,6 +1228,27 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK_REFERENCE = re.compile(r"(?P<file>[A-Za-z0-9_][A-Za-z0-9_./-]*\.py)::(?P<name>[A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)")
 
 
+def _refuses(check) -> bool:
+    """Whether a definition can refuse: it asserts something that is not a constant, raises anything but a stub's
+    NotImplementedError, or expects a raise (``pytest.raises``)."""
+    for node in ast.walk(check):
+        if isinstance(node, ast.Assert) and not isinstance(node.test, ast.Constant):
+            return True
+        if isinstance(node, ast.Raise):
+            raised = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
+            if not (isinstance(raised, ast.Name) and raised.id == "NotImplementedError"):
+                return True
+        if isinstance(node, ast.Attribute) and node.attr == "raises":
+            return True
+    return False
+
+
+def _never_judges(node) -> bool:
+    """A test, or its class, marked to be skipped or to be allowed to fail."""
+    return any(isinstance(n, ast.Attribute) and n.attr in ("skip", "xfail")
+               for decorator in node.decorator_list for n in ast.walk(decorator))
+
+
 def incentives_problem(value) -> str | None:
     """Who gains from what in the source mechanism, or "none, because ..." with the reason."""
     if not isinstance(value, str) or not value.strip():
@@ -1239,12 +1256,15 @@ def incentives_problem(value) -> str | None:
     if re.match(r"\s*(none|n/a|not applicable|unknown|tbd)\b", value, re.I) \
             and not re.match(r"\s*none, because\s+\S+\s+\S+", value, re.I):
         return "\"none\" needs its reason: \"none, because ...\""
+    if len(re.findall(r"[^\W\d_]{2,}", value)) < 3:
+        return "the incentives do not say who gains from what"
     return None
 
 
 def check_problem(reference, root: Path = ROOT) -> str | None:
     """Does ``file.py::name`` (or ``file.py::Class::method``) name a check in this tree? The definition is found in
-    the parsed source, never imported or run, and it must be able to refuse: it raises, asserts or expects a raise."""
+    the parsed source, never imported or run, and it must be able to refuse (:func:`_refuses`). Under ``tests/`` it must
+    be a test pytest collects and does not skip."""
     found = CHECK_REFERENCE.fullmatch(reference) if isinstance(reference, str) else None
     if found is None or ".." in found["file"].split("/"):
         return f"{reference!r} is not a check inside this repository (file.py::function)"
@@ -1256,24 +1276,35 @@ def check_problem(reference, root: Path = ROOT) -> str | None:
     except (SyntaxError, ValueError):
         return f"{reference}: the file does not parse"
     *owners, name = found["name"].split("::")
+    is_test = found["file"].startswith("tests/") or path.name.startswith("test_")
+    skipped = False
     for owner in owners:
-        scope = next((n.body for n in scope if isinstance(n, ast.ClassDef) and n.name == owner), [])
+        group = next((n for n in scope if isinstance(n, ast.ClassDef) and n.name == owner), None)
+        skipped = group is not None and _never_judges(group)
+        scope = group.body if group else []
     check = next((n for n in scope if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name), None)
     if check is None:
         return f"{reference}: no such function"
-    if path.name.startswith("test_") and not name.startswith("test"):
+    if is_test and not (path.name.startswith("test_") and name.startswith("test")
+                        and all(owner.startswith("Test") for owner in owners)):
         return f"{reference}: not a test pytest collects"
-    if not any(isinstance(n, (ast.Raise, ast.Assert)) or isinstance(n, ast.Attribute) and n.attr == "raises"
-               for n in ast.walk(check)):
+    if is_test and (skipped or _never_judges(check)):
+        return f"{reference}: a skipped or expected-to-fail test enforces nothing"
+    if not _refuses(check):
         return f"{reference}: refuses nothing, so it enforces nothing"
     return None
 
 
 def invariants_problems(value, root: Path = ROOT) -> list[str]:
-    """Each invariant is stated once and names the existing check that enforces it."""
+    """Each invariant is stated once and names the existing check that enforces it.
+
+    An installation packaged without ``tests/`` (foundry/owned-source.json lists none) cannot resolve a test. There a
+    test is read by its form only, and at least one invariant must name a check in the installed code itself. Where the
+    directory exists, a test that is not in it is refused."""
     if not isinstance(value, list) or not value:
         return ["the card states no invariant"]
-    problems, seen = [], set()
+    problems, seen, resolved = [], set(), 0
+    without_tests = not (root / "tests").is_dir()
     for row in value:
         if not isinstance(row, dict) or set(row) != {"invariant", "enforced_by"} \
                 or not isinstance(row["invariant"], str) or not row["invariant"].strip():
@@ -1283,8 +1314,14 @@ def invariants_problems(value, root: Path = ROOT) -> list[str]:
         if stated in seen:
             problems.append(f"the invariant is stated twice: {stated[:80]}")
         seen.add(stated)
+        named = CHECK_REFERENCE.fullmatch(row["enforced_by"]) if isinstance(row["enforced_by"], str) else None
+        if without_tests and named and row["enforced_by"].startswith("tests/") and ".." not in named["file"].split("/"):
+            continue
+        resolved += 1
         if problem := check_problem(row["enforced_by"], root):
             problems.append(problem)
+    if not problems and not resolved:
+        problems.append("no invariant names a check in the installed code, and this installation has no tests/")
     return problems
 
 
@@ -1295,6 +1332,11 @@ def card_problems(card, root: Path = ROOT) -> list[str]:
     problems = [f"the card has no {field}" for field in CARD_FIELDS[:-2] if not card.get(field)]
     incentives = incentives_problem(card.get("incentives"))
     return problems + ([incentives] if incentives else []) + invariants_problems(card.get("invariants"), root)
+
+
+def path_card_problems(path, root: Path = ROOT) -> list[str]:
+    """Every refused card on a reduction chain, not only its head's."""
+    return [f"{r.reduction_id}: {problem}" for r in path for problem in card_problems(r.card, root)]
 
 _SHARED = {
     "source_version_and_license": "published theorems (no software version); GREG's implementation is original code "
@@ -1820,10 +1862,10 @@ def composed_adapter(path, registry):
 def qualify(path, adapter, manifest, seed: int) -> tuple[bool, dict]:
     """The constructed function's own frozen brute-force oracle and its baseline's traps, run through the real
     engine in one batch; it qualifies only when every case is certified exact and it beats its baseline. A reduction
-    whose mechanism card is refused (:func:`card_problems`) does not reach the oracle."""
+    whose mechanism card is refused (:func:`card_problems`) does not reach the oracle. Genesis asks that
+    first and records no qualification for it, so a corrected card is judged on the next pass."""
     head = path[0]
-    refused = [f"{r.reduction_id}: {problem}" for r in path for problem in card_problems(r.card)]
-    if refused:
+    if refused := path_card_problems(path):
         return False, {"cases": 0, "failures": [], "card_problems": refused, "chain": [r.reduction_id for r in path]}
     traps = trap_cases(head)
     cases = head.oracle(seed) + traps

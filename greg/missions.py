@@ -2419,8 +2419,8 @@ class MissionEngine:
                                  # commission receipt get a reader that cannot write
                                  journal=self._ledger_reader() if manifest.capability_id in ("venture.assess",
                                                                                              "daleobanks.verify",
-                                                                                             "worker.appraise",
-                                                                                             "brief.intake_status")
+                                                                                             "brief.intake_status",
+                                                                                             "worker.appraise")
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
                                                                        "organ.", "foundry.", "market.")) else None,

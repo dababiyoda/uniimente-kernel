@@ -52,13 +52,14 @@ What it means, with the comparisons the rule does not use:
 - Two simpler methods had lower totals: LPT on GREG's forecasts (25-18 against routed, 17 ties) and LPT on a 20-run median (25-25, 10 ties). Exact packing on a forecast buys nothing over the greedy rule here.
 - The router and the compiler chose the static recipe on every item, so routing added nothing.
 - The two runner counts of one run share its durations, so the 60 items are not 60 independent observations. That makes the test's p-value too small, if anything; the verdict does not change.
-- Natural families that lift stay at the count recorded before this run. F9 is not redesigned or retested.
+- Three natural families lift, as before; that is now three of five, not three of four. F9 is not redesigned or retested.
 
 ## How the run went
 
 The first attempts on 2026-12-18 and 2026-12-23 stopped before scoring: the runner refuses a window with unfinished CI runs, and one attempt was killed by a time limit while it was still downloading. No outcome was printed or stored until the one completed run. The items are fixed by the freeze (the first 30 usable runs), so waiting could not choose them. A CI job re-run by GitHub in the meantime contributes its latest attempt, as declared.
 
 - `results-v7.json`: every item, plan and summary.
+- `index-record-v7.json`: added after the run. The report lacks a finish time and a source commit, so this record supplies them, says where each came from, and restates the verdict for the evidence index. A test checks its figures against `results-v7.json`, which is unchanged.
 - `cortex/evaluation/data/ci_jobs_heldout.json.gz`: sha256 `36819891bdda2906ee519cdf0de6cd7b5c3abdd00b44f50394f132c85f487d4d`.
 - `cortex/evaluation/data/ci_jobs_bridge.json.gz`: sha256 `1a2a2655c70751fb83dff65e5075eed6496c06c0576b6e4b1494d2ab486a3d33` (runs between the development window and the freeze; history only, never items).
 

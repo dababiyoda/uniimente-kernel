@@ -1311,6 +1311,17 @@
    "pin": "e2ee39ff9e104a21ecf8667c521ff82c37d7883c56a51ce4a9d880eeadb5be5b"
   },
   {
+   "module": "greg/rehearsal.py",
+   "qualname": "spawn_driver",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "operator:greg rehearse --path --body-process"
+   ],
+   "justification": "starts this repository's own `python -m greg.rehearsal --body HOME OFFSET TICK` driver as a child of a person-run rehearsal: a fixed argv of sys.executable and repr(tick_seconds), output appended to the rehearsal log, and the driver itself refuses any home without the rehearsal mark (require_rehearsal_body) before it moves a clock",
+   "pin": "0cc9082c06422d6f456db9d01141e52aea6a22bd53f7f046e28d84883eee39c8"
+   },
+   {
    "module": "greg/acceptance_held.py",
    "qualname": "Channel._start",
    "callee": "subprocess.Popen",

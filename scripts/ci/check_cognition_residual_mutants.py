@@ -11,6 +11,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 TESTS = 'tests/unit/test_cognition_residual_safeguards.py'
 DISCLOSURE = 'tests/unit/test_cognition_disclosure.py'
 CHARACTERIZE = 'tests/unit/test_cognition_characterize.py'

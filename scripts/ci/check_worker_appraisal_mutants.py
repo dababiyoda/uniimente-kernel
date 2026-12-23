@@ -3,6 +3,9 @@ from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 MUTANTS = [
     ("canonical commission binding", "greg/workers.py", "if ctx.journal is not None:", "if False:"),
     ("worker world reobservation", "greg/appraisal.py", '"worker.appraise", "browser.trace"', '"browser.trace"'),
@@ -174,6 +177,12 @@ MUTANTS = [
     ('worker tree not swept', 'greg/workers.py',
      '    for _ in range(rounds):\n', '    for _ in range(0):\n',
      'tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree'),
+    ('a detached child leaves the worker tree', 'greg/workers.py',
+     '        libc.prctl(36, 1, 0, 0, 0) ', '        pass ',
+     'tests/integration/test_greg_lease_governs_worker.py::test_a_detached_child_that_wiped_its_environment_dies_with_the_run'),
+    ('the tree is killed before it is all frozen', 'greg/workers.py',
+     '        for _scan in range(rounds):\n', '        for _scan in range(1):\n',
+     'tests/integration/test_greg_lease_governs_worker.py::test_the_whole_tree_is_frozen_before_any_of_it_is_killed'),
     ('children carry no lease token', 'greg/workers.py',
      'env = {**(os.environ if env is None else env), LEASE_MARKER: token}', 'env = env',
      'tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree'),

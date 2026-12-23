@@ -28,13 +28,11 @@
    "missing_dependencies": [
     "Alfonso's own key enrollment on his body and in governance/integrity/founder-keys.json"
    ],
-   "observed_failures": [
-    "#87 autonomy issuance still names its authorizer by caller string (Mission I gap G5)"
-   ],
+   "observed_failures": [],
    "recovery": "Signed commands are replay- and expiry-checked; key rotation retires old keys; the integrity record only grows (committed history is checked from git).",
    "resources": "Local Ed25519 signing; no network.",
    "next_work": [
-    "Bind A1+ autonomy issuance to a founder-signed decision"
+    "Give A1+ autonomy issuance a Body command path (it is founder-signed at unit tier since I gap G5 closed)"
    ],
    "blocking": [
     "Founder-only: key enrollment and every signature"
@@ -205,7 +203,9 @@
    ],
    "authority": "Only founder-signed (or founder-delegated device) commands; an OS signal is never a founder stop.",
    "missing_dependencies": [],
-   "observed_failures": [],
+   "observed_failures": [
+    "On a supervised body a worker's child that wiped its environment and outlived its leader is not reached by the founder's STOP (K gap G4, limit)"
+   ],
    "recovery": "A founder stop persists across restart until a human clears it.",
    "resources": "None beyond the Body.",
    "next_work": [

@@ -214,7 +214,9 @@ def _descendants(root: int, table: dict[int, int]) -> set[int]:
 
 def _carrying(token: bytes, table: dict[int, int]) -> set[int]:
     """Processes whose environment carries this run's lease token: what a worker started that has since left its
-    process tree where no keeper holds it (``_keep`` is Linux only)."""
+    process tree. On Linux an orphan is reparented to the worker's leader while that lives (``_die_with_body`` makes it
+    a subreaper) and then to the keeper (``_keep``), so it stays in the tree. One that scrubbed its environment is out
+    of reach only when the worker also killed its keeper, or elsewhere than on Linux: a stated limit."""
     found = set()
     for pid in table:
         try:
@@ -236,33 +238,38 @@ def kill_worker_tree(root: int, token: str | None, *, rounds: int = 20) -> list[
     between two passes, and it reaps the dead, which would otherwise stay as zombies until init took them. It is
     killed only when it has not ended a second after its last process did."""
     kept = root in _KEEPERS
-    me = {os.getpid(), os.getppid()}
+    me = {os.getpid(), os.getppid()} | ({root} if kept else set())
     marker = f"{LEASE_MARKER}={token}".encode() if token else None
     killed: list[int] = []
     for _ in range(rounds):
-        table = _proc_table()
-        targets = ((_descendants(root, table) | (_carrying(marker, table) if marker else set())) - me) - {root}
-        if not targets:
-            waited = 0
-            while kept and root in _proc_table() and waited < 50:
-                waited += 1
-                time.sleep(0.02)
-            if root in _proc_table():
+        # Freeze the whole tree before killing any of it: a leader killed first would hand its orphans to init, and a
+        # process forked between a scan and its parent's freeze is only found by scanning again.
+        frozen: set[int] = set()
+        for _scan in range(rounds):
+            table = _proc_table()
+            found = (_descendants(root, table) | ({root} if root in table else set())
+                     | (_carrying(marker, table) if marker else set())) - me - frozen
+            if not found:
+                break
+            for pid in found:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.kill(root, signal.SIGKILL)
-                    killed.append(root)
+                    os.kill(pid, signal.SIGSTOP)
+            frozen |= found
+        if not frozen:
             break
-        if root in table and not kept:               # a worker that is its own root could otherwise start more
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(root, signal.SIGSTOP)
-        for pid in targets:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(pid, signal.SIGSTOP)
-        for pid in targets:
+        for pid in frozen:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.kill(pid, signal.SIGKILL)
                 killed.append(pid)
         time.sleep(0.02)
+    for _ in range(50):
+        if not kept or root not in _proc_table():
+            break
+        time.sleep(0.02)
+    else:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(root, signal.SIGKILL)
+            killed.append(root)
     return killed
 
 
@@ -679,7 +686,10 @@ def _die_with_body():
         pass
     if sys.platform.startswith("linux"):
         import ctypes
-        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)   # PR_SET_PDEATHSIG = 1, SIGKILL = 9
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.prctl(1, 9)                 # PR_SET_PDEATHSIG = 1, SIGKILL = 9
+        libc.prctl(36, 1, 0, 0, 0)       # PR_SET_CHILD_SUBREAPER = 36: a detached child is reparented to this leader,
+        #                                  not init, so kill_worker_tree still finds it by parent links; survives exec
 
 
 def _confined(cwd: Path, binary, read_files=()) -> tuple:

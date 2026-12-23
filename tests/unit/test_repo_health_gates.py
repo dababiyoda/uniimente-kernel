@@ -65,6 +65,19 @@ def test_the_directive_map_calls_unwired_only_a_gate_that_still_is():
     assert named <= set(review.KEPT_UNWIRED_GATES), sorted(named - set(review.KEPT_UNWIRED_GATES))
 
 
+def test_no_gate_can_judge_a_mutant_on_the_bytecode_of_the_one_before_it():
+    """Python reuses cached bytecode when a source keeps its size and whole-second mtime, so two same-sized edits of
+    one file inside a second ran the first edit twice (check_worker_appraisal_mutants.py, seen in CI). A gate runs
+    without bytecode, through the shared harness, or in a fresh copy per mutant."""
+    fresh_copy = {"check_seed_mutants.py"}
+    gates = sorted((ROOT / "scripts" / "ci").glob("check_*mutants.py"))
+    assert len(gates) > 20
+    open_ = [g.name for g in gates if g.name not in fresh_copy
+             and not re.search(r"PYTHONDONTWRITEBYTECODE|from mutation_harness import", g.read_text(encoding="utf-8"))]
+    assert open_ == []
+    assert "PYTHONDONTWRITEBYTECODE" in (ROOT / "scripts" / "ci" / "mutation_harness.py").read_text(encoding="utf-8")
+
+
 def _mini(tmp_path, target_text, gate_text, workflow_text=""):
     (tmp_path / "pkg").mkdir()
     (tmp_path / "pkg" / "mod.py").write_text(target_text)

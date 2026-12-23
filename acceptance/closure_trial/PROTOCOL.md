@@ -260,4 +260,4 @@ code 1 (a schedule, which the gate does not touch), and 43 of 63 are kept, none 
 
 The gate has no part in how many requests are understood. Without a model most still find no route, before and after.
 
-The commit is named here, and pushed, before the set is opened.
+**The code set 4 scores: `cdce7c309f32375c7578aa4f7df4b0f1fec8aed3`**, on the integration line at `a219c612`. Named here, and pushed, before the set was opened.

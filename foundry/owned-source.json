@@ -562,6 +562,7 @@
     "greg/corrections.py",
     "greg/daleobanks_bridge.py",
     "greg/dataplane.py",
+    "greg/derivatives.py",
     "greg/discover.py",
     "greg/disposition.py",
     "greg/doctor.py",

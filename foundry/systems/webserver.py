@@ -12,6 +12,8 @@ ThreadingHTTPServer is the commodity part):
   serving     responses carry ETag = content hash, the version number and a
               ``rel=provenance`` link; conditional GET answers 304; a page whose
               stored bytes no longer match their hash is refused, not served
+  search      ``publish_page`` writes title, description and canonical link into a page and lists it in /sitemap.xml.
+              Whether a search engine indexes or ranks it is outside this server and never claimed here
   portal      /portal/<customer>/... needs a short-lived bearer token signed by
               the site key and scoped to that customer
   exposure    the server binds loopback only; binding any other interface is a
@@ -24,10 +26,12 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import http.server
 import ipaddress
 import json
 import posixpath
+import re
 import threading
 import time
 import urllib.parse
@@ -42,6 +46,9 @@ from provenance.digests import compact_json_bytes as _canon
 
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8",
                  ".svg": "image/svg+xml", ".css": "text/css", ".xml": "application/xml"}
+
+PAGE_PATH = re.compile(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.html")
+HOST = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,24}")
 
 
 class SiteError(RuntimeError):
@@ -107,10 +114,51 @@ class Site:
                                                                                     "content_type": ctype},
                                  reason=reason, evidence=evidence)
         state = self._state()
+        listed = "canonical" in state["pages"].get(path, {})
         state["pages"][path] = {"address": address, "content_type": ctype, "version": record["n"]}
         state["generation"] += 1
         self._save(state)
+        if listed:                              # replaced by a page without a canonical address: no longer listed
+            self._publish_sitemap()
         return {"path": path, "version": record["n"], "address": address, "site_root": self.site_root()["root"]}
+
+    def publish_page(self, path: str, *, title: str, description: str, base_url: str, paragraphs: list[str],
+                     sources: list[str], reason: str, evidence: list[str]) -> dict:
+        """A text page with search metadata, listed in /sitemap.xml. All text is escaped; a site has one public base."""
+        path, base = normalize(path), urllib.parse.urlsplit(base_url)
+        if not PAGE_PATH.fullmatch(path) or path.startswith(("/portal/", "/.well-known/")):
+            raise SiteError(f"{path!r} is not a public page path ending in .html")
+        if base.scheme != "https" or not HOST.fullmatch(base.netloc) or base.path not in ("", "/") or base.query or \
+                base.fragment:
+            raise SiteError("the base address is https://host and nothing else")
+        origin, state = f"https://{base.netloc.lower()}", self._state()
+        if state.get("base_url", origin) != origin:
+            raise SiteError(f"this site's pages are canonical under {state['base_url']}")
+        if not title.strip() or not description.strip() or not paragraphs or not all(p.strip() for p in paragraphs):
+            raise SiteError("a page needs a title, a description and text")
+        e, canonical = html.escape, origin + path
+        document = (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>{e(title)}</title>\n'
+                    f'<meta name="description" content="{e(description)}">\n<link rel="canonical" href="{e(canonical)}">\n'
+                    f'</head><body><h1>{e(title)}</h1>\n' + "".join(f"<p>{e(p)}</p>\n" for p in paragraphs)
+                    + ("<h2>Sources</h2>\n<ul>" + "".join(f"<li>{e(s)}</li>" for s in sources) + "</ul>\n" if sources else "")
+                    + "</body></html>\n")
+        self.publish(path, document, reason=reason, evidence=evidence)
+        state = self._state()
+        state["base_url"] = origin
+        state["pages"][path]["canonical"] = canonical
+        self._save(state)
+        self._publish_sitemap()
+        return {"path": path, "canonical": canonical, **{k: state["pages"][path][k] for k in ("version", "address")},
+                "site_root": self.site_root()["root"]}
+
+    def canonical_urls(self) -> list[str]:
+        return sorted(p["canonical"] for p in self._state()["pages"].values() if "canonical" in p)
+
+    def _publish_sitemap(self) -> None:
+        urls = "".join(f"<url><loc>{html.escape(u)}</loc></url>\n" for u in self.canonical_urls())
+        self.publish("/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/'
+                                     f'schemas/sitemap/0.9">\n{urls}</urlset>\n',
+                     reason="the listed pages changed", evidence=["site:pages"])
 
     def _leaves(self, state: dict) -> list[str]:
         return [f"{p}={state['pages'][p]['address']}" for p in sorted(state["pages"])]

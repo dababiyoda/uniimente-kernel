@@ -1,0 +1,297 @@
+{
+ "decision_id": "GAP-I-G7-G8-APPRAISAL-ISOLATION-20261215",
+ "title": "Held-out acceptance cases judged by a parent that never runs the worker's code",
+ "problem": "worker.appraise re-ran an order's frozen acceptance commands and read their exit code, with the patched code imported in the process that reports (I.G7): a patch that calls os._exit(0) at import passes. The frozen tests also sit in the worker's clone, so a patch can satisfy exactly their cases (I.G8). On 6cc647ac both patches were ACCEPTED and the mission closed.",
+ "founder_intent_refs": [
+  "acceptance/missions.json Mission I gaps G7 and G8 (directive 2026-10-13 section 33)",
+  "docs/collaboration/IG7-ORACLE-DESIGN-2026-10-15.md",
+  "Claim #96 comment 7743252484, lane 9"
+ ],
+ "baseline": "6cc647ac: worker.appraise judges repository orders only by acceptance-command exit codes; acceptance.held_out is ignored",
+ "alternatives": [
+  {
+   "name": "Held-out cases through a data-only oracle (selected)",
+   "description": "A signed order names a held-out case file by sha256, outside the repository and every root a confined run can read. worker.appraise alone opens it. Each case runs in a fresh confined child that receives only the call; the parent compares the returned exact-JSON value with the expectation it alone holds, needs this run's nonce and two correctly reported canaries.",
+   "advantages": [
+    "Closes I.G8 and the I.G7 attack for every order that carries held-out cases",
+    "No new process model: reuses run_tests confinement",
+    "The worker never sees an expectation at authoring or run time"
+   ],
+   "disadvantages": [
+    "Holds only functions whose arguments and results are exact JSON values",
+    "The founder authors the case file"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Angle B in full: frozen pytest in a parent bridged to a confined child",
+   "description": "An import finder in the parent turns patched modules into held modules that call into a per-item child; opaque handles make a test UNCOVERED.",
+   "advantages": [
+    "Covers ordinary frozen pytest tests, so I.G7 closes for every order"
+   ],
+   "disadvantages": [
+    "About 520 lines over protected surfaces (isolation, capabilities) with open design points (handles, exceptions, class-based tests)"
+   ],
+   "revival_evidence": "Kept as I.G7's next step; this change already provides its data-only boundary and child"
+  },
+  {
+   "name": "In-process canaries and a results pipe",
+   "description": "A pytest plugin in the same process writes per-test results with canaries.",
+   "advantages": [
+    "Small"
+   ],
+   "disadvantages": [
+    "Code in the same process can target the plugin itself (rejected by the design record)"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Hide the frozen tests from the worker only",
+   "description": "Strip named tests from the clone before the worker runs.",
+   "advantages": [
+    "Addresses I.G8 without new runtime"
+   ],
+   "disadvantages": [
+    "Does nothing for I.G7; the worker would not know what it must satisfy"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A patch that exits 0 at import, or one that special-cases the visible frozen test, is ACCEPTED and the mission closes.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Acceptance can be decided by the code under test"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The gap records' own next steps: held-out cases fixed by digest in the signed order, revealed only to the appraisal, checked through an oracle the code under test cannot decide.",
+   "material_concerns": [
+    "I.G7 closes only for orders with held-out cases; the frozen-command residual is measured and kept open"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_held_out_acceptance.py::test_ablation_without_held_out_cases_the_same_subversion_is_still_accepted"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "worker.appraise stays the one acceptance owner; the oracle is a new protected module it calls, using the appraisal's own confined runner.",
+   "material_concerns": [
+    "greg/workers.py is a hot file: the change is limited to from_params, worker_prompt and one block in appraise, disjoint from #380 and #387"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/acceptance_oracle.py",
+    "greg/workers.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked with: exit 0 at import, special-casing the visible case, reading the held-out file at import, a look-alike TypeError, a stale nonce, a channel that reports passes, an unconfined child, a file changed after signing, a file inside the repository.",
+   "material_concerns": [
+    "A child not confined by the OS could read the held-out file, so it cannot ACCEPT (founder decision instead)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_held_out_acceptance.py",
+    "scripts/ci/check_worker_appraisal_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "One child process per case plus two canaries; each case bounded by min(order timeout, 120) s. Orders without held_out are unchanged.",
+   "material_concerns": [
+    "Large case files cost one process each (capped at 200 cases)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_workers.py",
+    "tests/unit/test_greg_worker_evidence_strength.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Only case ids and coarse reasons are recorded; no input or expectation reaches the ledger, evidence or prompt, so a rejection teaches a later worker nothing about the held-out set.",
+   "material_concerns": [
+    "Founder must keep the file outside the repository and runtime roots (validated)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_held_out_acceptance.py::test_a_correct_change_is_accepted_and_no_held_out_value_reaches_any_record"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "An import-time exit passes the frozen command but fails the held-out cases",
+   "finding": "independent_tests passed; held_out failed with no result record; verdict REJECTED (ACCEPTED on 6cc647ac's workers.py)",
+   "reference": "tests/unit/test_greg_held_out_acceptance.py::test_an_exit_at_import_passes_the_frozen_command_but_fails_every_held_out_case",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Special-casing the visible frozen case is rejected",
+   "finding": "Frozen test passes; all three held-out cases fail; REJECTED",
+   "reference": "tests/unit/test_greg_held_out_acceptance.py::test_special_casing_the_visible_frozen_case_is_rejected_by_the_held_out_cases",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Code under test cannot read the held-out file",
+   "finding": "Under Landlock the open() fails at import; every case fails",
+   "reference": "tests/unit/test_greg_held_out_acceptance.py::test_the_code_under_test_cannot_read_the_held_out_file_to_learn_its_expectations",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Each guard is load-bearing",
+   "finding": "8 new mutants in scripts/ci/check_worker_appraisal_mutants.py, 20 of 20 caught",
+   "reference": "scripts/ci/check_worker_appraisal_mutants.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "I.G7 is closed",
+   "finding": "Without held-out cases the same import-time exit is still ACCEPTED by the frozen command alone",
+   "reference": "tests/unit/test_greg_held_out_acceptance.py::test_ablation_without_held_out_cases_the_same_subversion_is_still_accepted",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "An acceptance verdict that the code under test can neither decide at run time nor tune for at authoring time.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Held-out expectations never enter a process that runs the worker's code",
+    "amplified_value": "Forging a pass needs the expectation, which only the parent holds"
+   },
+   {
+    "id": "A2",
+    "statement": "Held-out cases alone can be an order's acceptance",
+    "amplified_value": "The founder can judge a worker without any frozen test in its clone"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Only exact-JSON function contracts are holdable",
+    "severity": "medium",
+    "response_type": "modularity",
+    "redesigned_response": "Stated in the I.G8 residual; Angle B's handles remain I.G7's next step"
+   },
+   {
+    "id": "D2",
+    "statement": "A host without OS confinement could leak the file to the child",
+    "severity": "high",
+    "response_type": "protective",
+    "redesigned_response": "An unconfined child yields NEEDS_FOUNDER_DECISION, never ACCEPTED"
+   }
+  ],
+  "selected_design": "greg/acceptance_oracle.py validate + judge; WorkOrder.from_params validates acceptance.held_out; worker.appraise calls judge with its confined runner",
+  "comparisons": {
+   "baseline": "Exit-code acceptance only",
+   "do_nothing": "Subverting or special-casing patches accepted",
+   "simplest_viable_alternative": "In-process canaries (defeatable)",
+   "strongest_competing_architecture": "Angle B bridge for pytest tests",
+   "reversible_experiment": "Orders without held_out are unchanged; revert removes the key's effect"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "In-process canaries",
+    "rejection_reason": "Same-process code can target the plugin",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "Hiding frozen tests only",
+    "rejection_reason": "No effect on runtime subversion",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked the oracle itself: forged records, look-alike types and exceptions, channel faults and leaks of the case set.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A patch could print a forged record line after the real one",
+    "strengthening_response": "The child exits right after its record; a forgery still needs the expectation it never receives, and records carry this run's nonce"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A patch could define its own TypeError, or return True for 1",
+    "strengthening_response": "Raised exceptions count only when they are the builtin class; values compare type-strictly"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "A broken channel could make every case look failed or passed",
+    "strengthening_response": "Two canaries (must pass, must fail) per run; a misreport makes the oracle incomplete and REJECTS"
+   },
+   {
+    "id": "W4",
+    "category": "other",
+    "statement": "Findings fed back into a re-dispatch could reveal the held-out set",
+    "strengthening_response": "Only case ids and coarse reasons are recorded; the test scans every record for inputs and expectations"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Frozen pytest commands remain exit-code evidence (I.G7 open)",
+    "mitigation": "Measured by the ablation test; next step recorded on I.G7",
+    "owner": "the next I.G7 lane",
+    "review_trigger": "Angle B bridge built"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Scope stated in the gap records",
+    "review_trigger": "A founder order whose contract is not exact JSON"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Tested: test_a_child_the_operating_system_did_not_confine_cannot_accept",
+    "review_trigger": "A new confinement path in run_tests"
+   }
+  ],
+  "final_design": "acceptance.held_out {path, sha256} signed into the order; validated at commission (read roots, outside repository and runtime roots, digest, parse); judged only in worker.appraise: per case a fresh confined child gets the call, the parent compares; canaries, nonce and confinement required; failed or incomplete REJECTS, unconfined needs the founder.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a new optional acceptance key; existing orders and digests are unchanged.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits; orders carrying held_out are then refused or ignored as before"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "An input or expectation from a held-out file appears in any record",
+  "An order with held_out ACCEPTED while a held-out case failed or the oracle was incomplete",
+  "A child the OS did not confine accepting a change"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "Angle B bridge for frozen pytest tests, or a founder-signed order using held_out"
+}

@@ -2,6 +2,23 @@
 
 # Founder Intent Ledger
 
+## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
+
+`INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).
+
+- **Three decisions, all active requirements:**
+  - **D1, bounded retry.** New `code_change` missions may be offered one retry as a disclosed option, with a per-attempt cap, a cumulative ceiling, an attempt limit and a deadline. "Show me that maximum exposure before I authorize the mission." The retry runs under a fresh grant, and an uncertain attempt is reconciled first. "Existing signed single-attempt missions retain their original authority."
+  - **D2, lease-bounded deadline.** "The lease governs the worker. The worker does not govern the lease." #423's rejection of late results stays. Before dispatch, the work fits the remaining lease, takes a separately authorized longer one, is decomposed, or abstains. At expiry the whole process tree stops, and a late result is quarantined evidence only.
+  - **D3, organ-side E.G5.** Coordinated draft PRs in DALEOBANKS and WealthMachineIntelligence, reconciled with the drafts already there. "Draft PRs only. No external publication, financial execution, deployment, credential use, or unauthorized merge."
+- **The classes behind them:** each defect gets a repair and a protection for its class. The classes are expired authority, non-idempotent facts, false consequence reporting and false verification success. "The system being judged must never become sovereign over the judgment." "Organ-local governance may narrow what a Kernel grant permits. It must never enlarge that grant."
+- **Acceptance honesty:** "I do not accept a collective designation of 23 items as founder-blocked without a precise dependency analysis." At `6cc647ac` these are the 23 OPEN gaps with `buildable_now` false; each gets one of eleven dependency classes. "Do not close a requirement merely because a test file exists."
+- **Context recovered:** the "December 15 ambition-preservation correction" is `INTENT-20261215-AMBITION-NOT-REDUCTION` in draft #437 (board #96 7743490772). Discussion #89 and the three intents section III names are read. Same-titled texts cited by two other sessions are not in this message, and are not reconciled here.
+
+**Changed axis:** immediate priority, sequence, and the mechanism of the retry budget and the worker deadline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+## Integration candidate and one requirement-to-evidence table — 2026-10-21, recorded on this line 2026-12-23
+
+`INTENT-20261021-INTEGRATION-CANDIDATE` ([record](intent/INTENT-20261021-INTEGRATION-CANDIDATE.json), [source](intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md), [table](opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md)): reversible engineering on draft branches toward one integration candidate, six lanes wherever unblocked, proof on the exact tree, and one requirement-to-evidence table that includes unmet requirements and future horizons. The preserved text is verbatim only through section 5 ("Investigate envir"); the rest is UNKNOWN until the founder re-supplies it. The adversarial matrix gains the two attack classes the directive names that had no row: forged evidence packages and credential exposure. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Convergence, then a useful operational path — 2026-11-12
 
 `INTENT-20261112-CONVERGENCE-USEFUL-PATH` ([record](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json), [verbatim source](intent/sources/CONVERGENCE-CLARIFICATION-2026-11-12-source.md)): the founder's clarification of 2026-11-12 in session `session_01Kucyfm9exT5imDVYvHTYSv`. It is chat intent evidence, not founder authentication.
@@ -666,6 +683,8 @@ Re-issued 2026-10-13 ([lineage](intent/sources/GREG-SEED-GENOME-DIRECTIVE-REISSU
 Repeated byte-identically 2026-10-14T04:59:45Z (same whole-message SHA-256, `ee71d7de…`). Repetition adds no authority; it was applied by closing §12. Repeated byte-identically a third time 2026-10-15T12:21:07Z; applied by closing §16's media case: a DALEOBANKS paraphrase is checked claim by claim against its source, and a sentence that changes a figure, a negation, a hedge, a scope, a direction or a name is held back (`tests/evidence/media-case-convergence-2026-10-15/`). Sent a fourth time 2026-10-15T17:32:27Z with the new opening line "Continue building, and achieving EVERYTHING IN THE PROMPT:" (whole message `9b9eed0c…`; the rest byte-identical to `ee71d7de…`); applied by §14's pre-registered antifragility test, which found that settled competence heard successes only, and by the fix: independently appraised failure closures.
 
 Evidence: `tests/evidence/seed-genome-residuals-2026-10-13/`. Authority delta: none. VEPMC: 0.
+
+Repeated 2026-11-22 (whole message `a1f3efca…`, 97,218 characters; every paragraph already preserved in the two review-pass sources). Applied by closing SG-A42: a response to an evidence package names the committed claims it addresses, and `greg cognition challenges` shows per claim who contests it and on what grounds, with untargeted disputes kept apart. A contested claim is not refuted and an uncontested one is not true. SG-B63's "review not in the repository" note is corrected: the eight corrections are §63 of review pass 2. Authority delta: none. VEPMC: 0.
 
 ## Master build directive and current gate repair — 2026-09-30
 

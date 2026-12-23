@@ -2732,8 +2732,8 @@
    "path": "tests/unit/test_genomes_formal_b.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "modified",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); then modified on #278 (a639add7): the prover latency budget is judged by CPU time, not a host pause"
   },
   {
    "path": "tests/unit/test_genomes_graph_or.py",
@@ -2809,8 +2809,8 @@
    "path": "tests/unit/test_genomes_strategic_b.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "modified",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); then modified on #502 (aec4286b): the Nash reference in the Stackelberg test no longer depends on the host's clock"
   },
   {
    "path": "tests/unit/test_graph_node_cut_genome.py",
@@ -2830,8 +2830,8 @@
    "path": "tests/unit/test_greg_cognition.py",
    "lineage": "pr158",
    "classification": "complementary",
-   "disposition": "kept",
-   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test)"
+   "disposition": "modified",
+   "note": "present in one lineage only (pr158); merged at 21ae7f5 (admission v8 and v9, lanes A-E genomes, stdin request transport, source-parse test); modified by WC4 (#460, 2026-12-15): the selection test declares the 30 s latency ceiling, and a starved-host fixture and two tests show selection does not depend on host load"
   },
   {
    "path": "tests/unit/test_greg_cognition_genesis.py",

@@ -303,6 +303,23 @@
               }
             }
           },
+          "retry": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["per_attempt_usd", "retries", "max_attempts", "cumulative_usd", "deadline", "eligible_when",
+                         "reconcile_first", "verified_by"],
+            "description": "Founder decision 2026-12-15 (Decision 1): a disclosed, bounded recovery option for a worker.commission strategy. per_attempt_usd is the strategy's cost_usd; cumulative_usd = per_attempt_usd x max_attempts is the most this strategy may spend and is shown before signing; at most one retry. An interrupted attempt is reconciled first: GREG retries without asking only when its retained evidence establishes that the attempt collected and committed nothing (greg.workers.retry_reconciliation_proof), and only before deadline; otherwise the founder reconciles. Every attempt runs under its own fresh single-action grant; the interrupted attempt's cap stays booked. The result is still independently appraised. A strategy without this field keeps exactly one attempt per signed decision.",
+            "properties": {
+              "per_attempt_usd": {"type": "number", "exclusiveMinimum": 0},
+              "retries": {"type": "integer", "minimum": 0, "maximum": 1},
+              "max_attempts": {"type": "integer", "minimum": 1, "maximum": 2},
+              "cumulative_usd": {"type": "number", "exclusiveMinimum": 0},
+              "deadline": {"type": "string", "format": "date-time"},
+              "eligible_when": {"const": "non_execution_established"},
+              "reconcile_first": {"const": true},
+              "verified_by": {"const": "worker.appraise"}
+            }
+          },
           "declined_if": {
             "type": "object",
             "additionalProperties": false,

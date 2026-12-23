@@ -13,6 +13,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from greg import retry
+
 
 def _horizon(days: float) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat().replace("+00:00", "Z")
@@ -137,7 +139,9 @@ def engineering_brief(*, local: dict[str, str], github: list[str], daily: bool =
         "closure": {"kind": "infinite", "cadence_seconds": 3600} if daily else {"kind": "bounded"},
         "success_checks": [{"check_id": "fresh-brief",
                             "description": "the newest engineering brief is recent enough",
-                            "sensor": {"capability": "brief.freshness", "params": {"kind": "engineering"},
+                            "sensor": {"capability": "brief.freshness",
+                                       "params": {"kind": "engineering", "github": sorted(github),
+                                                  "local": [row["name"] for row in local_rows]},
                                        "target": "deliver:briefs"},
                             "predicate": {"op": "lte", "field": "age_hours", "value": 20 if daily else 12}}],
         "strategies": [delivery],
@@ -674,6 +678,75 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
     }
 
 
+def business_iteration(*, target: int, prior: str | None = None, change: str | None = None, **case) -> dict:
+    """One iteration of the business whole loop (directive section 58), as a business case with its missing stages.
+
+    research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
+    business/customer result -> preserved causal episode. ``case`` is exactly what ``business_case`` takes, and the
+    case runs as it does (people do every outward act; payment is reconciled to the cent). Added: a person saves the
+    research before GREG drafts anything; the drafted offer is checked against the signed price and terms before
+    anyone sends it; once payment and the buyer's confirmation are both observed, a person saves one outcome record
+    per qualifying result under ``analytics/`` and the case needs at least ``target`` of them (signed now, before any
+    is counted); only then does GREG write its interpretation. A next iteration names its ``prior`` case and the
+    ``change`` it makes and signs a strictly higher ``target``; ``greg.path.business_whole_loop`` checks the order.
+    Improvement here means a strictly higher pre-committed bar was met; it is not a causally identified effect.
+    """
+    if isinstance(target, bool) or not isinstance(target, int) or target < 1:
+        raise ValueError("an iteration signs a target: a whole number of outcome records, at least 1")
+    if prior is not None and not (re.fullmatch(r"m:case-[a-z0-9-]{3,40}", prior) and str(change or "").strip()):
+        raise ValueError("a next iteration names its prior case (m:case-...) and the change it makes")
+    if prior is None and change:
+        raise ValueError("a change is stated against a prior case")
+    spec = business_case(**case)
+    inputs = spec["provenance"]["inputs"]
+    ref, amount, currency = inputs["reference"], inputs["price"], inputs["currency"]
+    folder = Path(spec["success_checks"][0]["sensor"]["params"]["path"]).parent
+    strategies = {s["action_id"]: s for s in spec["strategies"]}
+    draft = strategies["draft-offer"]
+    draft["params"]["content"] += "Grounded in: research.md\n" + (
+        f"Changed from {prior}: {' '.join(change.split())}\n" if prior else "")
+    draft["requires"] = ["researched"]
+    draft["advances"] = ["offer_drafted", "offer_qa"]
+    strategies["send-offer"]["requires"] = ["offer_drafted", "offer_qa"]
+
+    def read(check_id, name, description, value):
+        return {"check_id": check_id, "description": description,
+                "sensor": {"capability": "fs.read", "params": {"path": str(folder / name)}, "target": f"fs:{name}"},
+                "predicate": {"op": "contains", "field": "text", "value": value}}
+    spec["success_checks"] = [
+        read("researched", "research.md", f"the research the offer is grounded in, carrying {ref}", ref),
+        read("offer_qa", "offer.md", "the drafted offer states the signed price and terms and its grounding",
+             f"Price: {amount} {currency}\nAccepted when: {inputs['acceptance']}"),
+        *spec["success_checks"],
+        {"check_id": "measured", "description": f"at least {target} outcome records saved under analytics/",
+         "sensor": {"capability": "fs.list", "params": {"path": str(folder / "analytics")}, "target": "fs:analytics"},
+         "predicate": {"op": "count_gte", "field": "entries", "value": target}},
+        read("interpreted", "interpretation.md", "GREG's interpretation, written only after the measurement", ref),
+    ]
+    interpretation = (f"{ref} interpretation: at least {target} outcome records were measured against the target "
+                      "signed before any was counted" + (f", after the change from {prior}" if prior else "")
+                      + ". A next iteration names this case as its prior, states its change and signs a higher target.\n")
+    spec["strategies"] = [
+        {"action_id": "research", "function": "human.research", "target": "person:human.research",
+         "advances": ["researched"],
+         "rationale": f"find who has the problem {inputs['offer']} solves and what they use now; save it with its "
+                      f"sources and {ref} as research.md"},
+        *spec["strategies"],
+        {"action_id": "record-outcomes", "function": "human.record_outcomes", "target": "person:human.record_outcomes",
+         "requires": ["paid", "outcome_confirmed"], "advances": ["measured"],
+         "rationale": f"save one file per qualifying result of {ref} under analytics/; {target} are needed"},
+        {"action_id": "interpret", "capability": "fs.write", "target": "workspace:interpretation.md",
+         "params": {"relative_path": "interpretation.md", "content": interpretation},
+         "requires": ["measured"], "advances": ["interpreted"],
+         "rationale": "interpret only what was measured, after it was measured"},
+    ]
+    spec["light_cone"]["capabilities"] = [*spec["light_cone"]["capabilities"], "fs.list"]
+    spec["provenance"]["origin"] = "template:business-iteration"
+    inputs.update({"whole_loop": True, "target": target,
+                   **({"prior": prior, "change": " ".join(change.split())} if prior else {})})
+    return spec
+
+
 def business_loop_amount(price) -> str:
     """A signed price as a plain decimal string with at most two places, never a float."""
     from decimal import Decimal, InvalidOperation
@@ -723,8 +796,8 @@ def _slug(text: str, limit: int = 40) -> str:
 
 def code_change(*, repo: str, objective: str, order: str | None = None, allowed_paths: list[str] | None = None,
                 tests: list[list[str]] | None = None, budget_usd: float = 3.0, provider: str = "claude-code",
-                timeout_seconds: int = 1200, horizon_days: float = 2, founder_expression: str | None = None,
-                workspace_root: Path | None = None, script: str | None = None) -> dict:
+                timeout_seconds: int = 600, horizon_days: float = 2, founder_expression: str | None = None,
+                workspace_root: Path | None = None, script: str | None = None, retries: int = 0) -> dict:
     """Software work through a temporary coding worker; GREG appraises it independently, then hands off.
 
     1. ``worker.commission`` (internal_write, spends at most ``budget_usd``): a real worker edits a private
@@ -738,8 +811,27 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
     model-backed worker; it runs in the same confined envelope with no network (``greg.workers.ScriptWorker``).
     3. The handoff note is written only after acceptance (``requires``): the parent mission continues on
        the appraised result. Push, PR and merge stay with the existing authorized path.
+    ``retries=1`` (founder Decision 1, 2026-12-15) offers the resilient option, disclosed before signing: one
+    bounded retry of the worker at ``budget_usd`` per attempt, so the mission budget (its maximum exposure) is
+    ``2 x budget_usd``. An interrupted attempt is reconciled first, by GREG only when its own evidence shows the attempt
+    collected and committed nothing, else by the founder; the retry runs under a fresh grant before the mission's
+    horizon (``greg/retry.py``). The default (``retries=0``) is the single-attempt mission, budget ``budget_usd``.
+    ``timeout_seconds`` (founder Decision 2, 2026-12-15) must fit inside the worker's lease: the single-action
+    grant's lifetime less GREG's collection margin. The default was 1200 s against a 900 s grant; it is 600 s now,
+    and a longer one is refused here rather than silently extended. Longer work is decomposed into smaller
+    orders, or needs a longer lease the founder authorizes separately (not available today).
     """
+    from greg.workers import LEASE_COMMIT_MARGIN
+    from policy.consequence_gate import GRANT_TTL
+    fits = int(GRANT_TTL.total_seconds()) - LEASE_COMMIT_MARGIN
+    if timeout_seconds > fits:
+        raise ValueError(f"timeout_seconds {timeout_seconds} does not fit the worker's lease: a single-action grant "
+                         f"lasts {int(GRANT_TTL.total_seconds())}s and GREG keeps {LEASE_COMMIT_MARGIN}s to collect, "
+                         f"test and commit, so at most {fits}s. Decompose the work into smaller orders; a longer "
+                         "lease needs a separate founder authorization")
     order = order or _slug(objective, 30)
+    horizon = _horizon(horizon_days)
+    resilience = retry.offer(per_attempt_usd=budget_usd, retries=retries, deadline=horizon) if retries else None
     repo_path = str(Path(repo).expanduser().resolve())
     allowed_paths = allowed_paths or ["greg/*", "tests/unit/*"]
     acceptance = {"run_changed_tests": True, "max_changed_files": 8}
@@ -771,7 +863,8 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
                         **({"context": script} if script else {})},
              "cost_usd": budget_usd, "advances": ["work_accepted"],
              "rationale": "software-development work: commission a temporary coding worker under a bounded lease",
-             "expected_outcome": "a committed change on a greg/ branch in a private clone, with evidence"},
+             "expected_outcome": "a committed change on a greg/ branch in a private clone, with evidence",
+             **({"retry": resilience} if resilience else {})},
             {"action_id": "write-handoff", "capability": "fs.write", "target": f"workspace:{handoff}",
              "params": {"relative_path": handoff,
                         "content": f"# Proposed change ready for review: greg/{order}\n\nIndependently appraised "
@@ -782,8 +875,9 @@ def code_change(*, repo: str, objective: str, order: str | None = None, allowed_
              "rationale": "continue the parent mission only on an independently accepted result"}],
         "light_cone": {"capabilities": ["worker.commission", "worker.appraise", "fs.read", "fs.write"],
                        "targets": [f"work:{order}", f"fs:{handoff}", f"workspace:{handoff}"],
-                       "max_consequence_class": "internal_write", "budget_usd": budget_usd,
-                       "horizon": _horizon(horizon_days)},
+                       "max_consequence_class": "internal_write",
+                       "budget_usd": resilience["cumulative_usd"] if resilience else budget_usd,
+                       "horizon": horizon},
     }
 
 
@@ -884,6 +978,67 @@ def daleobanks_post(*, daleobanks_root: str, source: str, brief: str, order: str
                                        + (["worker.appraise"] if bound_claims else []),
                        "targets": [f"work:{order}", "daleobanks:*"], "max_consequence_class": "internal_write",
                        "budget_usd": budget_usd, "horizon": _horizon(horizon_days)},
+    }
+
+
+def venture_post(*, railscout_root: str, wmi_root: str, manifest: str, source_root: str, daleobanks_root: str,
+                 python: str | None = None, preauthorize_internal: bool = False, max_chars: int = 280,
+                 horizon_days: float = 2, economics=None) -> dict:
+    """Three organs in one signed mission: RailScout + WealthMachine assess a signal, DALEOBANKS checks and asks to post.
+
+    ``venture.assess`` (the venture template's delivery) runs the real RailScout and WealthMachine. A typed edge carries
+    only the binding verdict of that receipt (a short string, no other text) into ``fs.write``, which renders a fixed
+    sentence around it in this mission's workspace: nothing but the verdict the organs reached can enter the draft.
+    DALEOBANKS's own checks (``daleobanks.verify``) must pass on that draft before the publish request may run.
+    Publishing is external_contact and never in this cone, so it stops for a founder decision; once approved,
+    DALEOBANKS's LIVE kill switch, rate governor and its own grant still decide, and a dry-run is reported as a block.
+    Each consequential action (assess, write, publish) gets its own Gate grant on the Body ledger.
+
+    ``preauthorize_internal`` signs the assessment and the draft into the cone (internal_write); otherwise each stops
+    for its own founder decision too.
+    """
+    venture = venture_assessment(railscout_root=railscout_root, wmi_root=wmi_root, manifest=manifest,
+                                 source_root=source_root, preauthorize_delivery=preauthorize_internal,
+                                 horizon_days=horizon_days, economics=economics)
+    root = str(Path(daleobanks_root).expanduser().resolve())
+    signal = str(Path(manifest).expanduser().resolve())
+    draft = "venture-post.txt"
+    tool = {"daleobanks_root": root, "draft": draft, **({"python": python} if python else {})}
+    checks = venture["success_checks"] + [
+        {"check_id": "draft_verified", "description": "DALEOBANKS's checks pass on the draft rendered from the verdict",
+         "sensor": {"capability": "daleobanks.verify", "target": "daleobanks:verify",
+                    "params": {**tool, "source": signal, "max_chars": max_chars}},
+         "predicate": {"op": "equals", "field": "verdict", "value": "VERIFIED"}},
+        {"check_id": "publish_outcome_known", "description": "the publish request's outcome is receipted",
+         "sensor": {"capability": "daleobanks.outcome", "params": {}, "target": "daleobanks:outcome"},
+         "predicate": {"op": "equals", "field": "requested", "value": True}}]
+    write = {"action_id": "write-post", "capability": "fs.write", "target": f"workspace:{draft}",
+             "params": {"relative_path": draft},
+             "bind": [{"param": "content", "from": {"action_id": "assess-venture", "field": "verdict"},
+                       "type": "string", "max_bytes": 256,
+                       "template": "GREG reviewed a venture signal with RailScout and WealthMachine. "
+                                   "The binding verdict is {value}. Nothing is offered or sold here.\n"}],
+             "requires": ["assessed"], "advances": ["draft_verified"],
+             "rationale": "typed edge: only the organs' binding verdict reaches the draft"}
+    publish = {"action_id": "request-publish", "capability": "daleobanks.publish", "target": "daleobanks:publish",
+               "params": tool, "requires": ["draft_verified"], "advances": ["publish_outcome_known"],
+               "rationale": "publishing is external contact: founder decision, then DALEOBANKS's own LIVE gate"}
+    cone = venture["light_cone"]
+    capabilities = sorted(set(cone["capabilities"]) | {"daleobanks.verify", "daleobanks.outcome"}
+                          | ({"fs.write"} if preauthorize_internal else set()))
+    return {
+        "mission_id": "m:venture-post-" + venture["mission_id"].removeprefix("m:venture-"),
+        "founder_expression": "Find out whether this signal is a real business, and have DALEOBANKS say what the "
+                              "organs concluded. Do not let a post outrun the evidence; I decide on publishing.",
+        "intended_effect": "the organs' binding verdict on this signal becomes a DALEOBANKS-checked draft and one "
+                           "publish request whose truthful outcome (posted or blocked) returns to GREG",
+        "beneficiaries": venture["beneficiaries"],
+        "unacceptable_outcomes": venture["unacceptable_outcomes"][:2] + ["a post the founder did not approve",
+                                                                         "a go verdict on NEEDS_EVIDENCE"],
+        "priority": venture["priority"], "closure": {"kind": "bounded"},
+        "success_checks": checks, "strategies": venture["strategies"] + [write, publish],
+        "light_cone": {**cone, "capabilities": capabilities,
+                       "targets": cone["targets"] + [f"workspace:{draft}", "daleobanks:*"]},
     }
 
 
@@ -1742,3 +1897,36 @@ def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict,
 
 
 TEMPLATES["one-machine"] = one_machine
+
+
+def dispute_verification(*, claim, receipt: str, mission_id: str, objective: str, sense: str, threshold: float,
+                         answer_version: str, observer: dict, horizon_days: float = 2) -> dict:
+    """A bounded, read-only verification task for a disputed construction outcome (directive on #210, section 2).
+
+    Settlement prepares it only when a capability the founder attached declares a read-only observation of the
+    disputed quantity (``world.observe.<objective>``). The one check reads that capability's observation for this
+    answer; nothing is written, contacted or paid beyond the capability's own declared ceiling, and the reading
+    decides nothing by itself: the founder signs a REALIZATION naming its receipt, then the resolution.
+    """
+    claim_digest = hashlib.sha256(json.dumps([claim, receipt], sort_keys=True, default=str).encode()).hexdigest()[:12]
+    target = f"{observer['target_prefix']}{objective}"
+    side = "at or above" if sense == "max" else "at or below"
+    sensor = {"capability": observer["capability_id"], "target": target,
+              "params": {"receipt": receipt, "objective": objective, "answer_version": answer_version,
+                         "claim": claim_digest}}
+    return {
+        "mission_id": f"m:verify-dispute-{claim_digest}",
+        "founder_expression": (f"Observe the realized {objective} for the disputed answer of {mission_id} "
+                               f"(receipt {receipt}) through {observer['capability_id']}."),
+        "intended_effect": (f"an observation of the realized {objective} from outside the disputed reports: "
+                            f"{side} {threshold:g} the answer kept its promise, otherwise it did not"),
+        "priority": 50, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": "observed", "description": f"{observer['capability_id']} returned a "
+                            f"realized {objective} for this answer", "sensor": sensor,
+                            "predicate": {"op": "exists", "field": "realized"}}],
+        "strategies": [],
+        "light_cone": {"capabilities": [observer["capability_id"]], "targets": [target],
+                       "max_consequence_class": "read_only", "budget_usd": float(observer["budget_ceiling_usd"]),
+                       "horizon": _horizon(horizon_days),
+                       **({"data_classes": observer["data_classes"]} if observer.get("data_classes") else {})},
+    }

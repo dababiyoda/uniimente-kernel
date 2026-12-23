@@ -4655,20 +4655,24 @@
      "ask": "One founder-mode acceptance driver runs each predicated node's acceptance and refuses rehearsal and test keys",
      "excerpt": "* founder acceptance/rejection through legitimate authority.",
      "owner_paths": [
+      "greg/path_acceptance.py",
       "greg/metrics.py",
       "greg/path.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_founder_tier.py::test_fixture_closures_never_move_the_path_in_any_predicate"
+      "tests/unit/test_greg_founder_tier.py::test_fixture_closures_never_move_the_path_in_any_predicate",
+      "tests/unit/test_greg_path_acceptance.py::test_a_met_claim_below_the_founder_tier_is_refused_on_a_founder_body",
+      "tests/unit/test_greg_path_acceptance.py::test_a_node_added_to_the_path_is_judged_without_changing_the_driver",
+      "tests/unit/test_greg_path_acceptance.py::test_a_predicate_that_wrongly_says_met_is_overruled_on_a_refused_body",
+      "tests/unit/test_greg_path_acceptance.py::test_a_whole_path_rehearsal_is_refused_even_after_its_key_attests",
+      "tests/unit/test_greg_path_acceptance.py::test_an_attested_keys_closure_is_accepted_and_the_next_node_is_not",
+      "tests/unit/test_greg_path_acceptance.py::test_every_predicated_node_is_run_and_an_empty_founder_body_is_not_yet",
+      "tests/unit/test_greg_path_acceptance.py::test_the_same_closure_signed_by_a_test_key_is_refused_with_the_reason"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The founder tier refuses test-key closures on every predicate; no one driver runs each predicated node's acceptance in founder mode, rehearsal and device alike",
-      "unit": "MU-G"
-     }
+     "tests_tier": "SANDBOX_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     }
    ]
   },

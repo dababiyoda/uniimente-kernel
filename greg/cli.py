@@ -737,7 +737,11 @@ def main(argv=None) -> int:
     fdr2.add_argument("--store", required=True, help="the seed store directory")
     fdr2.add_argument("--seed", required=True, help="the seed's sha256: address, as `greg foundry seed` printed it")
     sub.add_parser("learning", help="brief corrections per labelled brief, and every learned change kept, rejected or reverted")
-    sub.add_parser("acceptance", help="read-only founder-device acceptance report from this body's own ledger")
+    acc = sub.add_parser("acceptance", help="read-only founder-device acceptance report from this body's own ledger")
+    acc.add_argument("--path", action="store_true",
+                     help="run every predicated path node's acceptance instead (greg/path_acceptance.py); a rehearsal "
+                          "body or a test key is refused: exit 0 accepted, 1 not yet, 2 refused")
+    acc.add_argument("--node", action="append", metavar="N3", help="with --path: only this node (repeatable)")
     cd = sub.add_parser("cathedral", help="read-only: the constitution's cathedral kill condition over a window, git "
                                           "activity against founder-tier outcomes; asks, pauses and grants nothing")
     cd.add_argument("--repo", help="the git repository whose activity is measured (default: this kernel checkout)")
@@ -1189,8 +1193,16 @@ def main(argv=None) -> int:
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 print(json.dumps(blockers.open_blockers(journal, home=home, mission_id=args.mission), indent=1))
         elif args.cmd == "acceptance":
-            from greg import acceptance
-            return acceptance.main(home)
+            from greg import acceptance, path_acceptance
+            if args.node and not args.path:
+                raise BodyError("--node needs --path")
+            if not args.path:
+                return acceptance.main(home)
+            from greg.path import PathError
+            try:
+                return path_acceptance.main(home, args.node)
+            except PathError as exc:
+                raise BodyError(str(exc)) from None
         elif args.cmd == "cathedral":
             from greg import cathedral
             try:

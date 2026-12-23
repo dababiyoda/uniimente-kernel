@@ -8,9 +8,12 @@ import json
 
 import pytest
 
-httpx = pytest.importorskip("httpx")
 openai = pytest.importorskip("openai")
 anthropic = pytest.importorskip("anthropic")
+try:                        # the client library the installed SDKs use; both moved from httpx to httpx2
+    import httpx2 as httpx
+except ImportError:
+    import httpx
 
 from greg import models  # noqa: E402
 

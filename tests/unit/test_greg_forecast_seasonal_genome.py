@@ -1,5 +1,6 @@
 """The seasonal forecaster genome (forecast_seasonal_quantile): the capability #374's refusal names as missing."""
 import copy
+import json
 import math
 import sys
 from pathlib import Path
@@ -87,9 +88,14 @@ def test_the_benchmark_reads_only_training_splits_and_its_heldout_seeds_draw_unu
         assert sid not in reserved and o + 13 <= len(train[sid])                    # never a test split
         assert d["history"] == train[sid][:o] and truth["actual"] == train[sid][o:o + 13]
         assert S.seasonality(d["history"])[1] >= S.STRONG                           # the native geometry
-    # v11's held-out seeds were fresh against every other freeze, and v11's own freeze now spends them
+    # v11's held-out seeds were fresh against every freeze made before it, and v11's own freeze now spends them. A later
+    # freeze may use the same integers for other families (#496 did): that cannot unmake this family's freshness.
     heldout, v11 = range(2100, 2130), A.EVIDENCE / "2026-12-15-v11"
-    others = A.spent_seeds(exclude=v11)
+    freezes = {p.parent: json.loads(p.read_text()) for p in A.EVIDENCE.glob("*/freeze.json")}
+    seeds = {d: set(f["inputs"].get("heldout_seeds", [])) for d, f in freezes.items()}
+    earlier = set().union(*(seeds[d] for d, f in freezes.items() if f["frozen_at"] < freezes[v11]["frozen_at"]))
+    later = set().union(*(seeds[d] for d, f in freezes.items() if f["frozen_at"] > freezes[v11]["frozen_at"]))
+    others = earlier | (A.spent_seeds(exclude=v11) - later)          # operation freezes included
     assert A.reused_instances(["forecast_seasonal_quantile"], heldout, others) == {}
     assert not set(heldout) & (others | set(A.DEV_SEEDS) | set(A.P8_RESERVED))
     assert set(heldout) <= A.spent_seeds()

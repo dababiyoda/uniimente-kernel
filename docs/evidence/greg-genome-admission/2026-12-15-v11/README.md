@@ -40,3 +40,8 @@ Quality is the negative mean scaled pinball loss over 7 levels and 13 horizons; 
 - No authority is created. VEPMC: 0.
 
 Disclosures (data this session saw beforehand, the tie rule, and the rejected short-period slice) are in `PREREGISTRATION.md`.
+
+## Code changes after the run (behaviour-neutral, disclosed)
+
+- `forecasting_seasonal.py` no longer defines a module-level `LEVELS` alias for `forecasting.LEVELS`. The canonical-owner guard reserves that name for the autonomy ladder. The benchmark reads `forecasting.LEVELS` directly, so every instance, score and version is unchanged.
+- Run `2026-12-18-v11` (#496) used the same seed integers, 2100-2129, for other families, three days after this freeze. Neither run drew the other's data. The freshness test here now compares against the freezes made before this one.

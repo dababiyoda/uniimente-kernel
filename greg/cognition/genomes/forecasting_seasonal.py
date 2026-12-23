@@ -38,7 +38,6 @@ MAX_PERIOD = 52
 STRONG = 0.9                    # the composition screen's limit and this genome's native geometry
 HORIZON = 13
 MIN_ORIGIN = 80                 # a benchmark history keeps at least 80 values (three cycles of 26, enough origins)
-LEVELS = F.LEVELS
 LINEAGE = ("INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION", "founder directive 2026-11-22 items 1 and 4",
            "#374 residual CapabilityDeficit")
 
@@ -332,7 +331,7 @@ def _train(sid):
 def instance(seed):
     sid, origin = _draw(seed)
     y = _train(sid)
-    return ({"history": y[:origin], "horizon": HORIZON, "levels": list(LEVELS), "series_id": sid, "origin": origin},
+    return ({"history": y[:origin], "horizon": HORIZON, "levels": list(F.LEVELS), "series_id": sid, "origin": origin},
             {"actual": y[origin:origin + HORIZON]})
 
 

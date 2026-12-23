@@ -678,10 +678,13 @@ def backcasting(raw) -> dict:
     finish = {}
     for t in order:
         finish[t] = durations.get(t, 1.0) + max((finish[d] for d in pre[t] if d in needed), default=0.0)
+    # declared durations that miss a step on the path: the length then mixes measured and assumed values, so say which
+    assumed = [t for t in order if t not in durations] if durations else []
     return {"analysis": {"goal": goal, "plan": order, "steps": len(order),
                          "not_needed": sorted(set(pre) - needed - done), "already_done": sorted(done),
                          "work": sum(durations.get(t, 1.0) for t in order),
                          "critical_path_length": finish.get(goal, 0.0),
+                         **({"assumed_unit_duration": assumed} if assumed else {}),
                          "routes_beside": "greg.path Backcast GPS (the founder's path graph) is not rewritten"},
             "notes": [f"backcasting: {len(order)} step(s) reach {goal!r}; {len(set(pre) - needed - done)} declared "
                       f"task(s) are not needed for it"]}
@@ -2855,6 +2858,9 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
         if result is None:
             receipt["host_stop"] = _host_stop(receipt, noted, budget)
         receipt["requirements"] = list(dict.fromkeys(plan["requirements"]))
+        if state in ("ANSWERED", "WORLD_UNVERIFIED") and "sensitivity" in plan["evaluate"] and not receipt.get("sensitivity"):
+            receipt["dissent"].append("sensitivity: asked for and not run on this route; whether the answer moves with "
+                                      "its inputs is untested")
         receipt["dissent"] = list(dict.fromkeys(receipt["dissent"] + plan["dissent"]))
         if plan.get("analyses"):
             # only when a computing operator applied, so no earlier request's receipt changes
@@ -2931,7 +2937,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             "transformation": "claim 'constraints imply property' -> satisfiability of constraints AND NOT property",
             "input_digest": digest(data["claim"]), "output_digest": digest(inverted),
             "evidence_type": "exact_negation", "benchmark": "tests/unit/test_greg_inversion_operator.py"})
-        data = inverted
+        # the caller's statement that the formal model is complete covers the claim, so it goes with its negation
+        data = {**inverted, **{k: data[k] for k in PART_FLAGS if k in data}}
     # 3. candidates by native geometry and inputs; frozen negative evidence excludes
     rows = candidates(data, g, evidence) + constructed_candidates(data, g, registry)
     # the geometry the inputs themselves imply (methods whose native inputs they carry), against the declaration
@@ -3264,7 +3271,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
         verdict = claim_verdict(inner["output"])
         if verdict["claim"] == "HOLDS_WITHIN_MODEL":
             verdict = _premises_check(pid, chosen["operation"], body["data"]["claim"], geometry_hint, verdict,
-                                      registry, journal, model_config, receipt, extra, budget)
+                                      registry, journal, model_config, receipt, extra, budget,
+                                      {k: data[k] for k in PART_FLAGS if k in data})
         return finish(done, verdict)
     if "sensitivity" in plan["evaluate"]:
         receipt["sensitivity"] = _sensitivity_runs(pid, chosen["operation"], data, inner["output"], geometry_hint,
@@ -3293,7 +3301,7 @@ def _has_answer(inner: dict) -> bool:
 
 
 def _premises_check(pid, operation, claim, hint, verdict, registry, journal, model_config, receipt, extra,
-                    budget) -> dict:
+                    budget, flags) -> dict:
     """An UNSAT negation proves the claim only if the constraints are satisfiable on their own; otherwise every
     property 'holds' vacuously and the claim is PREMISES_INCONSISTENT. The check is required evidence, so the
     thinking budget never prices it away; without room for it the verdict stays undecided."""
@@ -3304,7 +3312,8 @@ def _premises_check(pid, operation, claim, hint, verdict, registry, journal, mod
     if limit is None:
         return {**verdict, "premises": f"UNDECIDED ({budget.stops()[-1]['reason']}): the claim may hold vacuously"}
     cpu_started = _cpu_seconds()
-    check = reason({"problem_id": f"{pid}/premises"[:96], "operation": operation, "data": premises(claim),
+    check = reason({"problem_id": f"{pid}/premises"[:96], "operation": operation,
+                    "data": {**premises(claim), **flags},
                     "geometry": {**hint, "latency_limit": limit}, **extra}, registry=registry, journal=journal,
                    model_config=model_config, **budget.inner)
     budget.done("premises", cpu_seconds=_cpu_delta(cpu_started))

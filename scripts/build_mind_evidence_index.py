@@ -59,7 +59,14 @@ P6_RUNS = (
     ("docs/evidence/greg-composition-lift/2026-10-22-joined/results-joined-v1.json",
      {"F1": "estimate_then_optimize", "F2R": "identify_then_optimize", "F3": "graph_then_allocate",
       "F4": "bayes_then_voi"}),
+    # P6 v7 (F9, 2026-12-23): GREG's own CI jobs. The run's report lacks the index's fields, so its verdict is read
+    # from a record added after the run (see INDEX_RECORDS); the frozen report is a listed source too.
+    ("docs/evidence/greg-composition-lift/2026-12-15-v7/results-v7.json", {}),
+    ("docs/evidence/greg-composition-lift/2026-12-15-v7/index-record-v7.json", {"F9": "forecast_then_pack"}),
 )
+# Frozen report -> the record that dates it and restates its verdict in the index's shape. Never a rewrite.
+INDEX_RECORDS = {"docs/evidence/greg-composition-lift/2026-12-15-v7/results-v7.json":
+                 "docs/evidence/greg-composition-lift/2026-12-15-v7/index-record-v7.json"}
 # In finish order; the last decides. PR #155's decisive retest (NO_GAIN, 2026-10-14) follows #158's (REGRESSION,
 # 2026-10-08); both are kept in ``history`` and neither is a gain, so the default stays shadow.
 P4_RUNS = ("docs/evidence/greg-learned-routing/2026-10-07/results-v2.json",
@@ -286,7 +293,8 @@ def build() -> dict:
             index["missing_sources"].append(rel)
             continue
         data = json.loads(path.read_text())
-        index["sources"].append({"path": rel, "sha256": _sha(path), "source_commit": data.get("source_commit")})
+        dated = json.loads((ROOT / INDEX_RECORDS[rel]).read_text()) if rel in INDEX_RECORDS else data
+        index["sources"].append({"path": rel, "sha256": _sha(path), "source_commit": dated.get("source_commit")})
         for family, recipe in families.items():
             row = data["summary"].get(family)
             if row is None:

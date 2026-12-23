@@ -611,7 +611,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -668,7 +668,7 @@
       "mission:L.L3"
      ],
      "required_tier": "FOUNDER_ACCEPTED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "FOUNDER_ONLY",
@@ -2301,7 +2301,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3141,7 +3141,7 @@
       "mission:L.L1"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3169,7 +3169,7 @@
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -3825,7 +3825,7 @@
       "mission:B.B5"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
@@ -4378,19 +4378,17 @@
      "evidence": [
       "tests/unit/test_canonical_owner_guard.py::test_no_greg_module_imports_a_retired_or_historical_alternate",
       "tests/unit/test_canonical_owner_guard.py::test_every_dynamic_import_in_greg_resolves_or_is_allowlisted",
-      "tests/unit/test_canonical_owner_guard.py::test_the_registry_has_at_least_one_alternate_the_import_guard_applies_to",
-      "tests/unit/test_live_path_classification.py::test_no_live_module_of_any_package_reaches_a_retired_or_historical_alternate",
-      "tests/unit/test_live_path_classification.py::test_a_retired_alternate_reached_through_a_second_package_is_refused"
+      "tests/unit/test_canonical_owner_guard.py::test_the_registry_has_at_least_one_alternate_the_import_guard_applies_to"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No module the body can import, in greg/ or through any other package, may reach an alternate the owner registry marks HISTORICAL or RETIRED. Still open: where a record is NEEDS_FOUNDER_DECISION (goal runtime, evidence ladder, autonomy levels) its candidates stay equally canonical until the founder rules; nothing has been retired, and the guard binds only what the registry marks; it does not see setattr on a module or a name reached through a function's return value, a module executed from a file path, or code held in a string",
+      "reason": "No module the body can import, in greg/ or through any other package, may reach an alternate the owner registry marks HISTORICAL or RETIRED. Still open: where a record is NEEDS_FOUNDER_DECISION its candidates stay equally canonical until the founder rules; nothing has been retired, and the guard binds only what the registry marks; it does not see setattr on a module or a name reached through a function's return value, a module executed from a file path, or code held in a string",
       "unit": "MU-H"
      },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('No live-import guard') described the tree before tests/unit/test_canonical_owner_guard.py landed on this line. On 2026-11-11 the registry marks 1 alternate HISTORICAL and none RETIRED. Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md. Extended 2026-12-23: the per-file guard read only files under greg/; tests/unit/test_live_path_classification.py follows imports through every package."
+     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('No live-import guard') described the tree before tests/unit/test_canonical_owner_guard.py landed on this line. On 2026-11-11 the registry marks 1 alternate HISTORICAL and none RETIRED. Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md."
     },
     {
      "id": "S52.A3",
@@ -5175,22 +5173,17 @@
      ],
      "evidence": [
       "tests/unit/test_canonical_owner_guard.py::test_no_greg_module_imports_a_retired_or_historical_alternate",
-      "tests/unit/test_canonical_owner_guard.py::test_the_registry_has_at_least_one_alternate_the_import_guard_applies_to",
-      "tests/unit/test_live_path_classification.py::test_every_module_the_body_can_import_outside_greg_is_classified",
-      "tests/unit/test_live_path_classification.py::test_every_module_a_real_interpreter_loads_with_the_body_is_classified_and_was_seen_statically",
-      "tests/unit/test_live_path_classification.py::test_the_rows_agree_with_the_owner_registry_the_foundry_and_the_repository_metabolism",
-      "tests/unit/test_live_path_classification.py::test_every_row_quotes_a_record_and_the_open_lists_only_shrink",
-      "tests/unit/test_live_path_classification.py::test_an_unlisted_package_is_reported_however_it_is_reached"
+      "tests/unit/test_canonical_owner_guard.py::test_the_registry_has_at_least_one_alternate_the_import_guard_applies_to"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Every module outside greg/ that the body can import, or that a fresh interpreter loads with it, must be named by a row that quotes an existing record; an unnamed one fails, and so does one classed HISTORICAL or RETIRED. Still open: morphogenesis/ is recorded HISTORICAL (proposed disposition, 2026-09-25) and as a dependency of the active Goal Gravity intent record, and it loads with every body through egregore/gps.py; it is pinned as undecided, neither re-dispositioned nor taken off the live path. Modules inside greg/ are checked only against the owner registry and for a docstring that declares them historical, not classified one by one",
+      "reason": "A live-import guard exists, but only for what the owner registry classifies: no module under greg/ may reach an alternate it marks HISTORICAL or RETIRED. Still open: a module or package the registry does not name is not checked, so preserved code outside its function records can still load with the body unseen",
       "unit": "MU-H"
      },
-     "note": "Corrected 2026-11-11. Of the reason recorded on 2026-10-30 ('Unclassified packages load with the body; no live-import guard'), the second half described the tree before tests/unit/test_canonical_owner_guard.py landed on this line; the first half was not re-measured. Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md. Measured 2026-12-23 by tests/unit/test_live_path_classification.py: business/, capital/ and embassy/ also carry the 2026-09-25 HISTORICAL disposition and load; later records (the 55-system completion contract, OWN-FN-COMMERCE-CLOSURE) name them as in use, and tests/unit/live_path_classification.yaml records each override."
+     "note": "Corrected 2026-11-11. Of the reason recorded on 2026-10-30 ('Unclassified packages load with the body; no live-import guard'), the second half described the tree before tests/unit/test_canonical_owner_guard.py landed on this line; the first half was not re-measured. Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md."
     }
    ]
   },
@@ -5663,7 +5656,7 @@
       "mission:L.L3"
      ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "UNIT_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",

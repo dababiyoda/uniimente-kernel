@@ -1,0 +1,256 @@
+{
+ "decision_id": "R3-EVIDENCE-BODY-20261223",
+ "title": "Show five evidence claims on a real Body process: resume, cost, learning contrast, epistemic limits, tamper detection",
+ "problem": "C.R8, L.L1, L.L3, B.B5 and I.I2 were partial because the decisive part was shown only in-process: the resume record, a nonzero cost, a REFUTED appraisal's effect on routing, the retained epistemic fields, and tampering with anything but old ledger history. Directive asks S1.A3, S2.A1, S27.A1, S36.A2, S36.A5, S37.A1 and S45.A4 rest on them.",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md sections 1, 2, 27, 36, 37, 45",
+  "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN"
+ ],
+ "baseline": "4227a8ac: the five requirements partial; seven of the nine Mission L trace links cite only in-process proofs",
+ "alternatives": [
+  {
+   "name": "One focused process-test file, records raised to what it shows (selected)",
+   "description": "Seven tests start `greg run` (or a driver running Body.run) and read the ledger through a read-only observer. No product change.",
+   "advantages": [
+    "Each claim has a control arm on the same Body",
+    "No new mechanism"
+   ],
+   "disadvantages": [
+    "About a minute more in CI"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Extend the nine-link process test",
+   "description": "Add costs, refutation and tampering to one run.",
+   "advantages": [
+    "One run shows everything"
+   ],
+   "disadvantages": [
+    "A failure names no single claim",
+    "A paid order cannot run in its $0 mission"
+   ],
+   "revival_evidence": "A founder request for one end-to-end evidence run"
+  },
+  {
+   "name": "Have the Body check the frozen Package 3 copies at every boot",
+   "description": "Read evolution/repair/continuity on boot.",
+   "advantages": [
+    "Detection without being asked"
+   ],
+   "disadvantages": [
+    "Ties the running Body to research history; CONTRADICTION-0002 Option A keeps that history apart from the live check"
+   ],
+   "revival_evidence": "A founder ruling that the Body guards that history"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Seven asks stay open on evidence that is buildable now.",
+  "advantages": [
+   "No CI time"
+  ],
+  "disadvantages": [
+   "A regression at the process boundary would pass"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Preserves the asks' wording; raises a tier only where a test on a real process shows the clause; VEPMC stays 0.",
+   "material_concerns": [
+    "Stand-in organs and a stub provider must not read as the real ones"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_evidence_body_process.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Uses the existing CLI, observer, driver pattern, backup and trace. No second ledger, router or authority path.",
+   "material_concerns": [
+    "The driver waits inside Body.appraise, so it must call the real appraiser"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_evidence_body_process.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked with fifteen mutations of the product code; each makes its test fail. One first draft survived: turning off the whole-chain check before a witness changes nothing here, because the Body already refuses at its next tick.",
+   "material_concerns": [
+    "The commit path's own check is isolated only in unit tests"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_consequence_gate.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "No network, no real login near the provider test (empty HOME), per-test keys, processes stopped by their own handles.",
+   "material_concerns": [
+    "Timeouts on a loaded runner; waits are on ledger facts, not sleeps"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_evidence_body_process.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Limits are written in each record: stand-in organs, stub charges, a consistent whole rewrite, a deliverable edited after its appraisal.",
+   "material_concerns": [
+    "A reader may take 'covered' as founder acceptance"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The five claims hold on a real Body process",
+   "finding": "7 tests pass; 15 mutations of the product code are each caught",
+   "reference": "tests/integration/test_greg_evidence_body_process.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Any tampering is detected",
+   "finding": "A rewrite that re-hashes every later record is internally consistent; only an external witness catches it",
+   "reference": "tests/unit/test_greg_anchor_witness.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Verified successes raise routing",
+   "finding": "routing.reliability reads only the penalties; the verified credit ranks nothing",
+   "reference": "greg/routing.py",
+   "tier": "primary_source"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A process-level regression in any of the five claims fails a named test.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Same retained bytes continued three ways",
+    "amplified_value": "The verdict is the only difference, so the routing change is caused by it"
+   },
+   {
+    "id": "A2",
+    "statement": "The provider's charge is known to the test, not read back from the ledger",
+    "amplified_value": "Receipt, books and trace are checked against an outside number"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Stand-in organs raise the Organs link to BODY",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "The link and L.L3 say stand-in; L.G2 stays open, and S2.A1 and S27.A1, which name the organs, stay open on it"
+   },
+   {
+    "id": "D2",
+    "statement": "No Body reads the frozen Package 3 copies on its own",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "A signed mission checks them on a real process; the note says only when asked"
+   }
+  ],
+  "selected_design": "One process-test file and record updates",
+  "comparisons": {
+   "baseline": "In-process proofs",
+   "do_nothing": "Asks stay open",
+   "simplest_viable_alternative": "Cite existing tests; only B.B5 could have been closed that way",
+   "strongest_competing_architecture": "One extended nine-link run",
+   "reversible_experiment": "Revert the commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Extend the nine-link process test",
+    "rejection_reason": "Mixes five claims in one failure",
+    "revival_evidence": "Founder request"
+   },
+   {
+    "name": "Body checks frozen copies at boot",
+    "rejection_reason": "Crosses the history and live-integrity split",
+    "revival_evidence": "Founder ruling"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for tests that pass for the wrong reason and for records that say more than was shown.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "Changing the world before a restart proved nothing: the Body noticed and repaired it before the appraisal",
+    "strengthening_response": "The change is made after the Body's own observation, while it waits at the appraiser"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "The altered-history test was described as proving the pre-witness check, which a mutation showed it does not isolate",
+    "strengthening_response": "Test and trace link reworded; the mutation now disables the chain check itself"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The real organs or a real provider behave differently",
+    "mitigation": "L.G2 and D.G9 stay open",
+    "owner": "the #196 integrator",
+    "review_trigger": "Either gap's run"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Same claim as the unit proof the link already cited, now on a process",
+    "review_trigger": "L.G2 closes"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Option A separates that history from the live check",
+    "review_trigger": "A founder ruling"
+   }
+  ],
+  "final_design": "tests/integration/test_greg_evidence_body_process.py (7 tests); five requirements and seven trace links raised; five asks closed; S2.A1 and S27.A1 stay open on the real organs (the directive ratchet also leaves more than five closures in one change to the founder); D.G9's spend-equality component built against a stub",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: tests and records only.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A test here passes with its guarded behaviour removed",
+  "A record cites these tests for real organs, a real provider or founder acceptance"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this branch's evidence; merge remains the founder's",
+ "review_trigger": "L.G2 or D.G9 runs, or a change to routing.reliability"
+}

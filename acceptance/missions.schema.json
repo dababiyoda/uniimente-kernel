@@ -80,7 +80,35 @@
         "closed_by": {"type": "string", "minLength": 1},
         "buildable_now": {"type": "boolean"},
         "dependency": {"enum": ["none", "founder", "credential", "external", "technical", "legal", "physical"]},
-        "next": {"type": "string", "minLength": 1}
+        "next": {"type": "string", "minLength": 1},
+        "dependency_analysis": {"$ref": "#/$defs/dependency_analysis"}
+      }
+    },
+    "dependency_analysis": {
+      "description": "Founder directive 2026-12-15, section XII: why a gap cannot be built now, component by component. Required on every OPEN gap with buildable_now false (acceptance.problems).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reconciled_against", "reconciliation", "related", "components", "buildable_around"],
+      "properties": {
+        "reconciled_against": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "reconciliation": {"type": "string", "minLength": 1},
+        "related": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "components": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/gap_component"}},
+        "buildable_around": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "gap_component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "class", "buildable_now", "detail"],
+      "properties": {
+        "component": {"type": "string", "minLength": 1},
+        "class": {"enum": ["missing_implementation", "missing_integration", "missing_test_infrastructure",
+                           "missing_dependency", "missing_independent_verification", "missing_real_world_evidence",
+                           "missing_credentials", "missing_founder_authority", "missing_founder_device_acceptance",
+                           "missing_specialist_expertise", "technological_limitation"]},
+        "buildable_now": {"type": "boolean"},
+        "detail": {"type": "string", "minLength": 1}
       }
     },
     "body_process_test": {

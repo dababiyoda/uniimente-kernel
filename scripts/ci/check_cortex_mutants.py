@@ -508,6 +508,23 @@ CLOSURE_INTEGRITY_MUTANTS = [
 ]
 
 # 2026-10-15: capability formation is perception for Goal Gravity (a blocked goal wakes when what it waits on changes).
+FORMED_ATTACH_TESTS = ["tests/unit/test_greg_appraiser_formed_attach.py"]
+FORMED_ATTACH_MUTANTS = [
+    # the appraiser audits the genesis chain and attach authority of formed capabilities (acceptance C.G9)
+    ("formed attach findings are ignored", "greg/appraisal.py",
+     '        checks["formed_capabilities_authorized"] = not attach_findings',
+     '        checks["formed_capabilities_authorized"] = True'),
+    ("a founder command's envelope is not re-verified", "greg/appraisal.py",
+     'ok = (len(command) == 1 and _envelope_signed(journal, ledger, seq, command[0], "CAPABILITY_ATTACH")',
+     "ok = (len(command) == 1"),
+    ("an auto-attach is accepted outside the signing mission's light cone", "greg/appraisal.py",
+     '                  and LightCone.from_dict(spec["light_cone"])._capability_inside(cid))', "                  )"),
+    ("any recorded attach counts as authorized", "greg/appraisal.py",
+     '            ok, why = False, f"its attach', '            ok, why = True, f"its attach'),
+    ("a capability with no recorded ATTACHED serves unchallenged", "greg/appraisal.py",
+     '        if not last or last[-1].payload.get("state") != "ATTACHED":', "        if False:"),
+]
+
 CAPABILITY_PERCEPTION_TESTS = ["tests/integration/test_greg_capability_wakes_goal.py"]
 CAPABILITY_PERCEPTION_MUTANTS = [
     ("a capability change is invisible to Goal Gravity", "greg/goal_gravity.py",
@@ -738,6 +755,20 @@ PORT_MUTANTS = [
      '        pinned_payload, outside_pin = problem["payload"], []'),
     ("the compile's harm never reaches the organ", "greg/cognition/compiler.py",
      "    if raised:\n        declared[\"harm\"]", "    if False:\n        declared[\"harm\"]"),
+]
+
+# an acquired binary's owning package and version (acceptance C.G12): a group of its own, so it touches neither the
+# metabolism lists that open PRs extend nor their tests' run time
+BINARY_PACKAGE_TESTS = ["tests/unit/test_greg_binary_package_provenance.py"]
+BINARY_PACKAGE_MUTANTS = [
+    ("an acquired binary's package version is never recorded", "greg/genesis.py",
+     '"package_version": licensing.installed_package_version(package) or UNRESOLVED,',
+     '"package_version": UNRESOLVED,'),
+    ("a removed package's leftover stanza supplies the version", "greg/licensing.py",
+     'if not fields.get("Status", "").strip().endswith(" installed"):', "if False:"),
+    ("architectures that disagree on a version yield a guess", "greg/licensing.py",
+     "    if len(versions) != 1:\n        return None\n    version = versions.pop()",
+     "    if not versions:\n        return None\n    version = versions.pop()"),
 ]
 
 METABOLISM_MUTANTS = [
@@ -1308,12 +1339,14 @@ GROUPS = [("cortex", TESTS, MUTANTS), ("greg path", GREG_TESTS, GREG_MUTANTS),
           ("founder tier (body)", FOUNDER_TIER_BODY_TESTS, FOUNDER_TIER_BODY_MUTANTS),
           ("live build evidence", LIVE_BUILD_TESTS, LIVE_BUILD_MUTANTS),
           ("closure integrity", CLOSURE_INTEGRITY_TESTS, CLOSURE_INTEGRITY_MUTANTS),
+          ("formed attach authority", FORMED_ATTACH_TESTS, FORMED_ATTACH_MUTANTS),
           ("capability perception", CAPABILITY_PERCEPTION_TESTS, CAPABILITY_PERCEPTION_MUTANTS),
           ("goal-requested formation", GOAL_FORMATION_TESTS, GOAL_FORMATION_MUTANTS),
           ("portfolio words", PORTFOLIO_WORDS_TESTS, PORTFOLIO_WORDS_MUTANTS),
           ("attach authorization", ATTACH_AUTH_TESTS, ATTACH_AUTH_MUTANTS),
           ("budgeted selection", BUDGETED_TESTS, BUDGETED_MUTANTS),
           ("seed ports", PORT_TESTS, PORT_MUTANTS),
+          ("binary package provenance", BINARY_PACKAGE_TESTS, BINARY_PACKAGE_MUTANTS),
           ("founder key errors", FOUNDER_KEY_TESTS, FOUNDER_KEY_MUTANTS),
           ("proof acceptance", PROOF_ACCEPTANCE_TESTS, PROOF_ACCEPTANCE_MUTANTS)]
 

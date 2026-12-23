@@ -769,18 +769,30 @@ PIPELINE_STAGE1_PARSES = ("text", "lines")
 PIPELINE_INTERMEDIATE_MAX = 16 * 1024 ** 2      # bytes one stage may hand the next; more is refused, not truncated
 
 
+INSTALLED_TEMPLATE = "installed template"     # a pipeline stage 1 taken from no registered capability
+
+
 def _stage1_key(candidate: Candidate) -> str:
     return "stage1:" + candidate.binary_name
 
 
 def tool_pipeline_adapter(function: str, first: Candidate, first_binary: str, second: Candidate, second_binary: str,
-                          spec: dict):
+                          spec: dict, *, source: str | None = None, registry=None):
     """Adapter for ``first {file} | second`` bound to two verified binaries, each re-checked against its pinned hash.
 
     Stage 1's raw output is written to a private file in the workspace and stage 2 reads that file; nothing else is
-    passed between them. Both run under the same ceilings and isolation as any acquired binary."""
+    passed between them. Both run under the same ceilings and isolation as any acquired binary.
+
+    ``source`` is the attached capability stage 1 was taken from. The pipeline rests on it, not only on its binary: a
+    source the founder detached, or one quarantined for a fault, stops the pipeline too, as recombine's composed
+    adapter stops when its engine is not usable. A pipeline whose stage 1 is an installed template has no source."""
 
     def adapter(params, ctx: InvocationContext):
+        if source is not None:
+            usable, why = registry.usable(source)
+            if not usable:
+                raise CapabilityError(f"capability refused: the pipeline's stage 1 rests on {source}, which is not "
+                                      f"usable: {why}")
         path = Path(params["path"]).resolve()
         roots = ctx.read_roots + (ctx.workspace,)
         if not any(path == Path(r).resolve() or Path(r).resolve() in path.parents for r in roots):
@@ -1150,8 +1162,11 @@ class Genesis:
                   (stage.get("binary"), stage.get("binary_sha256"))]
         intact = all(path and digest and Path(path).exists()
                      and hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest for path, digest in pinned)
+        source = first_rec.get("source")
         self.registry.register(manifest, tool_pipeline_adapter(origin["function"], first, stage.get("binary") or "",
-                                                          second, manifest.binaries[0], origin["contract"]),
+                                                          second, manifest.binaries[0], origin["contract"],
+                                                          source=None if source == INSTALLED_TEMPLATE else source,
+                                                          registry=self.registry),
                                state=self._restored_state(cid, state, None if intact else
                                                           "a pipeline binary missing or changed since verification",
                                                           [cid, "quarantine", manifest.provenance.get("binary_sha256"),
@@ -2333,11 +2348,12 @@ class Genesis:
                         miss = f"refused a public example: {str(exc)[:120]}"
                     if miss:
                         continue
-                    entry = {"pipeline": label, "stage1_source": source or "installed template"}
+                    entry = {"pipeline": label, "stage1_source": source or INSTALLED_TEMPLATE}
                     tried.append(entry)
                     manifest = self._manifest_for(function, second, second_binary, deficit_id, spec=spec,
-                                                  first=(first, first_binary, source or "installed template"))
-                    adapter = tool_pipeline_adapter(function, first, first_binary, second, second_binary, spec)
+                                                  first=(first, first_binary, source or INSTALLED_TEMPLATE))
+                    adapter = tool_pipeline_adapter(function, first, first_binary, second, second_binary, spec,
+                                                    source=source, registry=self.registry)
                     vectors = [{"name": f"case{i}.txt", "data": v["input_text"].encode(), "expected": v["expected"]}
                                for i, v in enumerate(public + held)]
                     passed, report = self._verify(function, second, second_binary, None, manifest, vectors=vectors,
@@ -2362,7 +2378,7 @@ class Genesis:
                         "manifest": manifest.to_dict(), "state": "VERIFIED", "deficit_id": deficit_id,
                         "origin": {"kind": "tool_pipeline", "function": function, "contract": spec,
                                    "stages": [{"binary_name": first.binary_name, "argv": list(first.argv),
-                                               "parse": first.parse, "source": source or "installed template"},
+                                               "parse": first.parse, "source": source or INSTALLED_TEMPLATE},
                                               {"binary_name": second.binary_name, "argv": list(second.argv),
                                                "parse": second.parse}]}},
                         key=[manifest.capability_id, manifest.digest()])

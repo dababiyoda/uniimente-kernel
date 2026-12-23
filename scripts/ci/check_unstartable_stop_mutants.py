@@ -3,21 +3,24 @@ fail a behavioural test when removed.
 
     python scripts/ci/check_unstartable_stop_mutants.py
 
-Mutants are applied to greg/cli.py in a scratch copy of the repository, never to the working tree. Exit status 1 if
+Mutants are applied to greg/cli.py and greg/__main__.py in a scratch copy of the repository, never to the working tree. Exit status 1 if
 any mutant survives or no longer applies.
 """
 from mutation_harness import run  # scripts/ci/mutation_harness.py: the shared loop
 
-CLI = "greg/cli.py"
+CLI, MAIN = "greg/cli.py", "greg/__main__.py"
 TESTS = "tests/integration/test_greg_stop_unstartable_process.py"
 MUTANTS = [
-    (CLI, "a body whose runtime cannot start ignores its STOP and is restarted for ever",
-     "not Layout(home).stop_file.exists():\n                    raise", "True:\n                    raise"),
+    (CLI, "a body that cannot start ignores its STOP and is started again for ever",
+     "                if not stopped:\n                    raise", "                raise"),
     (CLI, "a body that cannot start exits clean without any STOP",
-     "(body is not None and body.ledger is not None) or not Layout(home).stop_file.exists():",
-     "body is not None and body.ledger is not None:"),
-    (CLI, "an error after the ledger opened is hidden by a STOP",
-     "if (body is not None and body.ledger is not None) or not", "if not"),
+     "                if not stopped:\n                    raise\n", ""),
+    (CLI, "the error of a running body is hidden by a STOP that arrived meanwhile",
+     "                if not stopped:\n", "                if not Layout(home).stop_file.exists():\n"),
+    (CLI, "a stopped body ends so soon that supervisord starts it again",
+     "time.sleep(max(0.0, service.START_SECONDS + 0.5 - (time.monotonic() - began)))", "pass"),
+    (MAIN, "a broken dependency keeps a stopped body restarting",
+     "    if not _stopped_run(sys.argv[1:]):\n        raise", "    raise"),
 ]
 
 if __name__ == "__main__":

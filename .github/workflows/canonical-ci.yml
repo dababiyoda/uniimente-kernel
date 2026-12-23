@@ -255,6 +255,8 @@ jobs:
         run: python scripts/ci/check_compose_rehearsal_mutants.py
       - name: Compile-unanswered mutations (a compile receipt that did not answer is no measured failure; a host stop is retried, not asked about at once)
         run: python scripts/ci/check_compile_unanswered_mutants.py
+      - name: Unstartable-stop mutations (a STOP holds when the runtime cannot open its ledger; a started body's error stays an error)
+        run: python scripts/ci/check_unstartable_stop_mutants.py
       - name: Vault-absent mutations (no worker GREG launches, confined or supervised under the Landlock floor, can read the body's vault or a copy of it)
         run: python scripts/ci/check_vault_absent_mutants.py
       - name: Organ outage mutations (an organ that times out or will not start is a transient dependency failure, retried with back-off; no deficit, quarantine or NO_STRATEGY ask)

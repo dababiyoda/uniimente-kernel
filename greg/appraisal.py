@@ -54,8 +54,9 @@ from greg.founder import _signing_bytes
 from greg.journal import Journal
 from greg.lightcone import LightCone
 from greg.missions import INSUFFICIENT, TRUE, evaluate_receipt, judge, judge_receipt, pre_approved, unanswered
-from greg.missions import METERED_SPEND, disagreement, host_stop, reads_answer, reconciled_booking
+from greg.missions import METERED_SPEND, disagreement, host_stop, metered_spend, reads_answer, reconciled_booking
 from greg import retry
+from greg.routing import RECONCILIATION_ROUTES
 from provenance.ledger import EvidenceLedger, sha256_json
 
 REOBSERVABLE = {"fs.read", "fs.search", "fs.list", "git.inspect", "repo.pin_audit", "repo.integration_audit",
@@ -917,7 +918,16 @@ def appraise(request: dict) -> dict:
         # the engine's own admission uses (greg/missions.py MissionState.committed_usd).
         # A founder reconciliation books what its answer books for that dispatch (greg.missions.reconciled_booking,
         # H.G4): where the interrupted run left a receipt, a provider report over the cap is booked as reported.
-        booked, reserving, interrupted = 0.0, {}, {}
+        # Which capability ran, and what it reported, come from the Gate's own records (the dispatch's witness and its
+        # receipt), never from what the engine's action record says about them: a record that names another capability,
+        # drops the receipt, or settles an unknown run without a reconciliation would otherwise release its spend.
+        booked, reserving, unsettled = 0.0, {}, {}
+        gate_receipt = {r.payload.get("grant_id"): r for r in ledger.by_type("receipt") if r.seq < achieved_seq}
+        witness_of = {r.payload.get("witness_id"): r.payload for r in ledger.by_type("witness") if r.seq < achieved_seq}
+        dispatched = {r.payload.get("grant_id"): (witness_of.get(r.payload.get("witness_id")) or {}).get("capability")
+                      for r in ledger.by_type("grant_dispatch") if r.seq < achieved_seq}
+        output_of = lambda record: ((record.payload.get("result") or {}).get("output")     # noqa: E731
+                                    if record is not None and record.record_type == "receipt" else None)
         spend_ok = True
         standing = (spec.get("standing_reconciliation") or {}).get("consequence_inert") is True
         for event in journal.replay("mission.action"):
@@ -938,25 +948,42 @@ def appraise(request: dict) -> dict:
                     findings.append(f"{action['action_id']}: an uncertain dispatch reserved ${held:.2f}, not its "
                                     f"signed cap ${cap:.2f}")
                 reserving[slot] = cap
-                interrupted[slot] = action.get("receipt")
+                unsettled[slot] = action
                 continue
             worst = reserving.pop(slot, cap)
+            dispatch = unsettled.pop(slot, None)
+            left = None                         # the interrupted run's own receipt, when it left one
+            if dispatch is not None:
+                left = gate_receipt.get(dispatch.get("grant_id")) or (
+                    ledger.find(dispatch["receipt"]) if dispatch.get("receipt") else None)
+            ran = ledger.find(action["receipt"]) if action.get("receipt") else left
+            ran_as = dispatched.get((ran.payload.get("grant_id") if ran is not None else None)
+                                    or (dispatch or {}).get("grant_id"))
+            if ran_as and action.get("capability") not in (None, ran_as):
+                spend_ok = False
+                findings.append(f"{action['action_id']}: recorded as {action.get('capability')}, but the Gate "
+                                f"dispatched {ran_as}")
+            paid_by = ran_as or action.get("capability")
+            if dispatch is not None and action["status"] != "DONE" \
+                    and action.get("route") not in RECONCILIATION_ROUTES:
+                spend_ok = False
+                findings.append(f"{action['action_id']}: an unknown run was settled as {action['status']} with no "
+                                "reconciliation; its spend is not released")
+                booked += worst if paid_by in METERED_SPEND else 0.0
+                continue
             by_founder = action.get("route") == "founder_reconciliation"
             settled = action["status"] in ("DONE", "RECONCILED_NOT_EXECUTED")
             if settled and (by_founder or not action.get("receipt")):
-                manifest = _manifest_before(journal, seq, action.get("capability"), at_seq)
+                manifest = _manifest_before(journal, seq, paid_by, at_seq)
                 metered = manifest is not None and manifest.capability_id in METERED_SPEND
                 inert = (action.get("route") == "standing_reconciliation" and standing
                          and action.get("mandate") == digest and (action.get("proof") or {}).get("holds") is True)
                 expected = worst if action["status"] == "DONE" or (metered and not inert) else 0.0
                 if (by_founder or action.get("route") == "retry_reconciliation") and manifest is not None:
-                    left = ledger.find(interrupted[slot]) if interrupted.get(slot) else None
-                    output = (left.payload.get("result") or {}).get("output") \
-                        if left is not None and left.record_type == "receipt" else None
                     expected = reconciled_booking(
                         manifest.capability_id,
                         "reconcile_executed" if action["status"] == "DONE" else "reconcile_not_executed",
-                        worst, output)["cost_usd"]
+                        worst, output_of(left))["cost_usd"]
                 if abs(recorded - expected) > 1e-9:
                     spend_ok = False
                     findings.append(
@@ -966,6 +993,13 @@ def appraise(request: dict) -> dict:
                             "whether or not it executed)" if metered and action["status"] != "DONE" else ""))
             elif action["status"] == "DONE":
                 expected = recorded
+                if paid_by in METERED_SPEND and cap > 0:
+                    # the adapter's figure on the receipt, booked as the engine books it (greg.missions.metered_spend)
+                    expected = max(recorded, float(metered_spend(paid_by, output_of(ran), cap)["cost_usd"]))
+                    if recorded < expected - 1e-9:
+                        spend_ok = False
+                        findings.append(f"{action['action_id']}: booked ${recorded:.2f}; its receipt books "
+                                        f"${expected:.2f}")
             else:
                 expected = 0.0         # refused, unavailable: nothing ran to completion, nothing is booked
             if action["status"] != "DONE":

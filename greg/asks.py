@@ -429,6 +429,20 @@ def surface(request: dict) -> dict:
     return shown
 
 
+def surfaces(requests: list[dict], journal, book) -> list[dict]:
+    """``surface`` of every open ask, with what the founder's own signed missions already say about an input it lacks
+    (``on_record``, greg/cognition/resolution.py). Display data, like the rest: it fills in and authorizes nothing."""
+    from greg.cognition import resolution
+    accepted = {e.payload.get("digest"): e.payload for e in journal.replay("command.accepted")
+                if e.payload.get("kind") == "MISSION"}
+    revoked = {e.payload.get("device_key_id") for e in journal.replay("device.revoked")}
+    shown = []
+    for r in requests:
+        lines = resolution.on_record(r, requests, book.missions.values(), accepted, revoked)
+        shown.append({**surface(r), **({"on_record": lines} if lines else {})})
+    return shown
+
+
 def for_signer(shown: list[dict], principal: str) -> list[dict]:
     """The asks as a reader signing with ``principal`` may answer them: a delegated device is offered no answer to
     an ask only the founder key answers (FOUNDER_KEY_ANSWERS), because the body would refuse it."""

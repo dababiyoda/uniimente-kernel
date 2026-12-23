@@ -15,6 +15,14 @@ PRODUCER = f"{TESTS}::test_the_producer_prefers_the_bounded_unknown_and_leaves_a
 BOTH = f"{TESTS}::test_two_missing_inputs_are_both_asked_for_and_the_signed_successor_answers"
 PARTS = f"{TESTS}::test_cortex_parts_are_alternatives_and_one_place_is_offered"
 NOTHING = f"{TESTS}::test_a_range_nothing_was_computed_in_is_never_said_to_give_one_answer"
+QUOTED = f"{TESTS}::test_the_question_quotes_what_the_founder_already_signed_and_fills_in_nothing"
+SAME = f"{TESTS}::test_two_missions_that_lack_the_same_input_name_each_other_and_the_second_sees_the_first_answer"
+A = "greg/asks.py"
+DISAGREE = f"{TESTS}::test_values_that_disagree_are_all_quoted"
+SHAPE = f"{TESTS}::test_nothing_on_record_leaves_the_question_as_it_was"
+SIGNED = f"{TESTS}::test_a_mission_without_a_standing_signature_is_not_quoted"
+WORDS = f"{TESTS}::test_words_and_long_values_are_pointed_at_not_quoted"
+MANY = f"{TESTS}::test_many_values_show_the_latest_and_count_the_rest"
 R, M = "greg/cognition/resolution.py", "greg/missions.py"
 MUTANTS = [
     ("a partly supplied request is asked for the cortex part again (the question before this change)", R,
@@ -39,6 +47,28 @@ MUTANTS = [
      "            if False:\n                # the compiler's bounded answer", DEPENDS),
     ("the successor keeps the bound on the value the founder supplies (the signed step then fails)", M,
      '                    target.pop("bounds")\n', "                    pass\n", STABLE),
+    # what the founder's signed missions already state (directive of 2026-12-23, section 7)
+    ("no surface looks at what the founder already signed", A,
+     '**({"on_record": lines} if lines else {})', "**{}", QUOTED),
+    ("the console does not show what is on record", "greg/console.py", '    if r.get("on_record"):\n', "    if False:\n", QUOTED),
+    ("the morning report does not show what is on record", "greg/tribunal.py",
+     "asks.surfaces(open_requests, journal, book)", "[asks.surface(r) for r in open_requests]", QUOTED),
+    ("two asks for the same input do not name each other", R,
+     "                also.setdefault(name, set())", "                {}.setdefault(name, set())", SAME),
+    ("the phone does not show what is on record", "greg/phone/app.js", "of r.on_record || []", "of []",
+     "tests/unit/test_greg_ask_terms_surfaces.py::test_the_phone_shows_what_is_already_on_record"),
+    ("status, and so the phone, does not show what is on record", "greg/body.py",
+     "asks.surfaces(requests, journal, book)", "[asks.surface(r) for r in requests]", QUOTED),
+    ("an ask names itself as also waiting", R, 'other.get("request_id") != request.get("request_id")', "True", SAME),
+    ("only one of several recorded values is shown", R, "[:RECORDED_SHOWN]}", "[:1]}", DISAGREE),
+    ("a value from another kind of question is quoted", R,
+     'if declared != resolution.get("epistemic_class"):', "if False:", SHAPE),
+    ("a value signed by a revoked key is quoted", R, ' or signed.get("founder_key_id") in revoked', "", SIGNED),
+    ("a mission with no acceptance on record is quoted", R, "        if signed is None or", "        signed = signed or {}\n        if", SIGNED),
+    ("free text from another mission is quoted", R, " and not _has_text(stated[name])", "", WORDS),
+    ("a long value is quoted", R, "len(text) <= RECORDED_CHARS and ", "", WORDS),
+    ("the oldest value is shown first", R, 'r["mission_id"]), reverse=True)', 'r["mission_id"]))', MANY),
+    ("values left out are not counted", R, 'if found["distinct"] > len(found["latest"]) else ""', 'if False else ""', MANY),
 ]
 
 

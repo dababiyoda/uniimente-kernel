@@ -1914,7 +1914,7 @@ def status(home: str | Path) -> dict:
                               "Gravity goals",
                      "gravity": "persistent Goal Gravity goals (founder-signed GOAL commands bound to missions)"},
             "gravity": goal_gravity.status_summary(journal),
-            "decisions_required": [asks.surface(r) for r in requests],
+            "decisions_required": asks.surfaces(requests, journal, book),
             "attach_waiting": _attach_waiting(journal, achieved),
             "capabilities": registry.inventory(), "permissions": {"read_roots": config["read_roots"]},
             "compute": compute.sample(layout.home),

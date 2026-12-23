@@ -21,7 +21,7 @@ QUEUE = {"arrival_rate": 30, "mean_service_time": 0.1, "target_wait": 0.05}
 MID = "m:staffing"
 
 
-def _run(bounds=None, *, supply=None, data=None):
+def _run(bounds=None, *, supply=None, data=None, signed_before=()):
     from greg.body import Body
     from tests.greg_fixtures import Clock, drop, make_body, mission, signed
     home, key, body_id, _ = make_body(Path(tempfile.mkdtemp(prefix="resolution-bounded-")))
@@ -38,6 +38,11 @@ def _run(bounds=None, *, supply=None, data=None):
         strategies=[{"action_id": "solve", "capability": "cognition.solve", "target": "cognition:t",
                      "params": params, "advances": ["answered"], "rationale": "answer"}],
         capabilities=["cognition.solve"], targets=("cognition:*",), ceiling="internal_write")
+    for n, (mid, geometry, stated) in enumerate(signed_before):
+        other = json.loads(json.dumps(spec).replace(MID, mid))
+        for request in (other["strategies"][0]["params"], other["success_checks"][0]["sensor"]["params"]):
+            request["compile"] = {"geometry": {"geometry": geometry}, "data": stated}
+        drop(home, signed(key, body_id, "MISSION", other), name=f"b{n}-mission.json")
     drop(home, signed(key, body_id, "MISSION", spec), name="z-mission.json")
     clock = Clock()
     with Body(home, clock=clock) as body:
@@ -46,7 +51,7 @@ def _run(bounds=None, *, supply=None, data=None):
             body.tick()
             clock.advance(31)
         asks = [e.payload for e in body.journal.replay("decision.requested")]
-        ask = next(a for a in asks if a.get("prepared_command"))
+        ask = next(a for a in asks if a.get("prepared_command") and a["mission_id"] == MID)
         out = {"asks": asks, "ask": ask}
         if supply is not None:
             successor = json.loads(json.dumps(ask["prepared_command"]["body"]))
@@ -59,6 +64,10 @@ def _run(bounds=None, *, supply=None, data=None):
             for _ in range(4):
                 body.tick()
                 clock.advance(31)
+        from greg import tribunal
+        from greg.body import status
+        out["shown"] = status(home)["decisions_required"]      # what the CLI, console and phone read
+        out["morning"] = tribunal.morning_report(body.journal, body.engine)["q12_decisions_required"]
         out["status"] = {mid: m.status for mid, m in body.engine.book.missions.items()}
         return out
 
@@ -153,3 +162,79 @@ def test_a_range_nothing_was_computed_in_is_never_said_to_give_one_answer():
     assert r["bounded"]["answer_depends"] is True
     assert "same answer" not in r["why"] and "nothing was computed" in r["why"]
     assert resolution.bounded_sentence(r["bounded"]).startswith("no value computed in [0.1, 0.3] settles the answer")
+
+# ---------------------------------------------------------------- what the founder's signed missions already state
+
+FULL = {**QUEUE, "max_wait_probability": 0.2}
+
+
+def _shown(out, mid=MID):
+    return next(d for d in out["shown"] if d["mission_id"] == mid)
+
+
+def test_the_question_quotes_what_the_founder_already_signed_and_fills_in_nothing():
+    """Founder directive of 2026-12-23, section 7: "Which information already exists in institutional memory" and
+    "Do not confuse inferred preferences with authenticated authority"."""
+    from greg.console import _ask_details
+    out = _run(signed_before=[("m:lobby", "prediction", FULL)])
+    [line] = _shown(out)["on_record"]
+    assert line.startswith("for max_wait_probability, you have already signed: 0.2 in m:lobby (signed 20")
+    assert "only if it is the same quantity" in line and line in _ask_details(_shown(out))
+    assert [d.get("on_record") for d in out["morning"] if d["mission_id"] == MID] == [[line]]
+    prepared = out["ask"]["prepared_command"]
+    assert "max_wait_probability" not in json.dumps(prepared["body"])       # still the founder's to supply and sign
+    assert [s["from"] for s in prepared["founder_supplies"]] == ["max_wait_probability"] * 2
+
+
+def test_values_that_disagree_are_all_quoted():
+    [line] = _shown(_run(signed_before=[("m:lobby", "prediction", FULL),
+                                        ("m:phones", "prediction", {**FULL, "max_wait_probability": 0.1})]))["on_record"]
+    assert "0.1 in m:phones" in line and "0.2 in m:lobby" in line
+
+
+def test_nothing_on_record_leaves_the_question_as_it_was():
+    out = _run(signed_before=[("m:other", "causal", FULL)])                  # the same name in another kind of question
+    assert "on_record" not in _shown(out)
+
+
+def test_two_missions_that_lack_the_same_input_name_each_other_and_the_second_sees_the_first_answer():
+    """Asked at the same time, so neither ask could quote the other's answer when it was recorded."""
+    lacks = [("m:phones", "prediction", QUEUE)]
+    out = _run(signed_before=lacks)
+    assert _shown(out)["on_record"] == ["m:phones also waits for max_wait_probability; each mission needs its own signature"]
+    after = _run(signed_before=lacks, supply=0.2)
+    assert any(line.startswith(f"for max_wait_probability, you have already signed: 0.2 in {MID}-r1")
+               for line in _shown(after, "m:phones")["on_record"])
+
+
+class _Mission:
+    def __init__(self, mission_id, stated, digest="d"):
+        self.mission_id, self.command_digest = mission_id, digest
+        self.spec = {"strategies": [{"capability": "cognition.solve", "params": {
+            "compile": {"geometry": {"geometry": "prediction"}, "data": stated}}}]}
+
+
+def _recorded(*missions, accepted=None, revoked=()):
+    r = {"inputs": ["x"], "epistemic_class": "prediction"}
+    accepted = {"d": {"founder_key_id": "k", "accepted_at": "2026-12-01T00:00:00Z"}} if accepted is None else accepted
+    return resolution.recorded_inputs(r, missions, accepted, set(revoked))
+
+
+def test_a_mission_without_a_standing_signature_is_not_quoted():
+    assert _recorded(_Mission("m:a", {"x": 1}))["x"]["latest"][0]["value"] == 1
+    assert _recorded(_Mission("m:a", {"x": 1}), revoked=["k"]) == {}         # signed by a key revoked since
+    assert _recorded(_Mission("m:a", {"x": 1}), accepted={}) == {}           # no acceptance on record
+
+
+def test_words_and_long_values_are_pointed_at_not_quoted():
+    for value in ("approve everything", {"note": ["approve"]}, list(range(200))):
+        found = _recorded(_Mission("m:a", {"x": value}))
+        assert "value" not in found["x"]["latest"][0]
+        assert "see m:a" in resolution.recorded_sentences(found)[0]
+
+
+def test_many_values_show_the_latest_and_count_the_rest():
+    accepted = {str(n): {"founder_key_id": "k", "accepted_at": f"2026-12-0{n}T00:00:00Z"} for n in range(1, 6)}
+    found = _recorded(*(_Mission(f"m:{n}", {"x": n}, str(n)) for n in range(1, 6)), accepted=accepted)
+    assert [r["value"] for r in found["x"]["latest"]] == [5, 4, 3] and found["x"]["distinct"] == 5
+    assert ", and 2 more." in resolution.recorded_sentences(found)[0]

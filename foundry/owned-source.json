@@ -609,6 +609,7 @@
     "greg/node_work.py",
     "greg/organ_bridge.py",
     "greg/organ_exchange.py",
+    "greg/organ_observer.py",
     "greg/organs.py",
     "greg/outcome_records.py",
     "greg/path.json",

@@ -14,7 +14,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
@@ -87,10 +87,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (38)
+### Intent record (39)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-20261223-OPUS-MAXIMUS-SUPREME.json`](intent/INTENT-20261223-OPUS-MAXIMUS-SUPREME.json) | 2026-12-23 | OPUS MAXIMUS, Supreme Founder Execution Directive: finish and connect the whole institution, prove it in one mission, an |
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
 | [`intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json`](intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json) | 2026-11-11 | Revoking a device voids its unused authority; completed effects and history stay; a suspected compromise opens a review |
@@ -130,10 +131,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (51)
+### Verbatim founder source (52)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md`](intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md) | 2026-12-23 | Founder directive of 2026-12-23: "UNIIMENTE / GREG — OPUS MAXIMUS, Supreme Founder Execution Directive" |
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |

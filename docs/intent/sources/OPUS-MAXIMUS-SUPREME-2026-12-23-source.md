@@ -17,11 +17,10 @@ as sent, with its 22 curly apostrophes (U+2019).
 
 ## Why the full text is not in this file yet
 
-This repository is public and a public commit cannot be undone. The founder has not yet answered whether directives of
-this kind may be published in full; the same question is open for 2026-12-12 and 2026-12-15 (draft #361,
-REALITY-REPORT-2026-12-12 decision 3). Until then the title, headings, digest and excerpts are here and the full text
-stays in the session transcript. When it is added as block A, `tests/unit/test_founder_directive_20261223.py` checks it
-against the digest and checks that every heading and excerpt is in it.
+This repository is public and a public commit cannot be undone. The founder answered on 2026-12-23: full directives are
+not published here, summaries only (`INTENT-20261223-SUMMARIES-ONLY`). The same question was open for 2026-12-12 and
+2026-12-15 (draft #361, REALITY-REPORT-2026-12-12 decision 3). So the title, headings, digest and excerpts are here and
+the full text stays in the session transcript. The digest lets anyone who holds the text check it against this file.
 
 ## Headings, in the order the message gives them
 

@@ -25,12 +25,12 @@ where it should live: decision 3 of `docs/opus-maximus/REALITY-REPORT-2026-12-12
 `not_preserved` in `docs/intent/SOURCE-COVERAGE.json`. Both files are in draft #361 and are not on the line at
 `6cc647ac`. No answer was found on #96, #196, #361 or in this session's transcript. This message has no such
 clause of its own. It does say, of private instructions: "Do not publish private founder material merely to make
-it accessible." A public commit cannot be undone, so the open question is left to the founder.
+it accessible." A public commit cannot be undone, so the question was left to the founder. **Answered on 2026-12-23:
+summaries only** (`INTENT-20261223-SUMMARIES-ONLY`).
 
-What is public meanwhile: the title, the 25 headings, the digest and the excerpts below. The intent record and
-the ledger quote only those. The full text is held in the session transcript. A ready commit adds it as block A
-below this file's excerpts. `tests/unit/test_founder_directive_20261215.py` then checks it against the digest
-and checks that every heading and excerpt is in it.
+What is public: the title, the 25 headings, the digest and the excerpts below. The intent record and
+the ledger quote only those. The full text is held in the session transcript and is not added here. The digest lets anyone
+who holds the text check it against this file.
 
 ## Headings, in the order the message gives them
 

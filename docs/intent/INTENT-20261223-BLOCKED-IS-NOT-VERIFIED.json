@@ -1,0 +1,40 @@
+{
+ "intent_id": "INTENT-20261223-BLOCKED-IS-NOT-VERIFIED",
+ "title": "A mission that truthfully ends blocked is counted separately, never as a verified mission",
+ "statement": "A mission that ends in a truthful 'blocked' does not count as a verified mission. It is counted separately.",
+ "exact_source_excerpt": "Yes to all",
+ "source_refs": [
+  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23, after 21:53 UTC: 'Yes to all'",
+  "The question it answers, put at 19:55 UTC and again at 21:53 UTC: 'Do you agree with all five of my recommendations?'",
+  "The point agreed to: 'Does a mission that truthfully ends 'blocked' count as a verified mission?' Recommended: 'No. Count it separately.'"
+ ],
+ "source_preservation": "The answer in full, with the question and the recommendation it accepts.",
+ "owner": "Alfonso Lopez",
+ "state": "active",
+ "authority_level": "active_requirement",
+ "binding_scope": "dababiyoda/uniimente-kernel: VEPMC and every report that counts missions.",
+ "executable_interpretation": {
+  "vepmc": "Unchanged: completed missions only. It stays 0.",
+  "separate_count": "Truthful blocked endings may be reported beside VEPMC under their own name, never added to it.",
+  "closes": "The open question at S57.A2 in acceptance/directive-sections.json, and F4 in draft #560."
+ },
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication; it authorizes no runtime act"
+ ],
+ "success_evidence": [
+  "A report shows both numbers apart, and a blocked mission leaves VEPMC unchanged"
+ ],
+ "failure_evidence": [
+  "VEPMC rises because a mission ended blocked"
+ ],
+ "dependencies": [],
+ "conflicts": [],
+ "next_review_trigger": "The founder redefines VEPMC",
+ "supersedes": [],
+ "superseded_by": [],
+ "implementation_refs": [
+  "greg/metrics.py",
+  "acceptance/directive-sections.json"
+ ],
+ "authority_delta": "none"
+}

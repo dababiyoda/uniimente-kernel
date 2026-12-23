@@ -91,6 +91,13 @@ jobs:
           # real-isolation test skipped (tests/unit/test_ci_require_gates.py)
           GREG_REQUIRE_WORKER_ISOLATION: "1"
         run: python -m pytest -q -rs tests/unit/test_greg_worker_isolation.py tests/unit/test_greg_workers.py
+      - name: Credentials in a real Linux keyring (GNOME Keyring on a private D-Bus session)
+        run: |
+          sudo apt-get install -y -q --no-install-recommends dbus gnome-keyring libsecret-tools
+          python -m pytest -q -rs tests/unit/test_greg_host_credential_store.py
+          python scripts/ci/check_host_credential_store_mutants.py
+          python scripts/ci/check_host_services_mutants.py
+          python scripts/ci/check_supervised_sockets_mutants.py
       - name: Release exclusions (uncleared third-party data never ships)
         run: python scripts/check_release_exclusions.py
       - name: Release exclusions on a tag's source archive
@@ -210,6 +217,8 @@ jobs:
         run: python scripts/ci/check_path_predicate_mutants.py
       - name: Typed blocker mutations (each open blocker names why, what lifts it and who must act)
         run: python scripts/ci/check_typed_blockers_mutants.py
+      - name: Kill condition mutations (each self_authorization clause is evaluated from the ledger and suspends formation)
+        run: python scripts/ci/check_kill_condition_mutants.py
       - name: Compute closure mutations (a lasting bottleneck is asked again; memory and IO measured; changes verified)
         run: python scripts/ci/check_compute_closure_mutants.py
       - name: Emergence gate mutations (a construction that does not beat its runnable baseline is refused as integration)
@@ -234,6 +243,8 @@ jobs:
         run: python scripts/ci/check_authority_registered_identity_mutants.py
       - name: Revoked-device mutations (a revoked device's unused approval authorizes nothing; completed effects and history stay; a suspected compromise opens a review)
         run: python scripts/ci/check_revoked_device_mutants.py
+      - name: Stop mid-step mutations (a founder STOP that arrives during a mission's step admits no further sensor, repair or action)
+        run: python scripts/ci/check_stop_mid_step_mutants.py
       - name: Signed autonomy issuance mutations (autonomy above A0 only on the founder's signed AUTONOMY_GRANT for that exact tuple and level; a name alone issues nothing)
         run: python scripts/ci/check_autonomy_signed_issuance_mutants.py
       - name: Functional reconstitution mutations (a lost function returns by another mechanism; a completed write is not repeated; a founder detach stands)
@@ -246,6 +257,10 @@ jobs:
         run: python scripts/ci/check_compose_rehearsal_mutants.py
       - name: Compile-unanswered mutations (a compile receipt that did not answer is no measured failure; a host stop is retried, not asked about at once)
         run: python scripts/ci/check_compile_unanswered_mutants.py
+      - name: Unstartable-stop mutations (a STOP holds when the runtime cannot open its ledger; a started body's error stays an error)
+        run: python scripts/ci/check_unstartable_stop_mutants.py
+      - name: Credential-use mutations (a login goes only to its own server; a bound or expired handle is refused; every use is on the ledger)
+        run: python scripts/ci/check_credential_use_mutants.py
       - name: Vault-absent mutations (no worker GREG launches, confined or supervised under the Landlock floor, can read the body's vault or a copy of it)
         run: python scripts/ci/check_vault_absent_mutants.py
       - name: Organ outage mutations (an organ that times out or will not start is a transient dependency failure, retried with back-off; no deficit, quarantine or NO_STRATEGY ask)
@@ -412,6 +427,9 @@ jobs:
         run: |
           python -m pytest -q tests/unit/test_greg_composition_pack.py
           python scripts/ci/check_pack_recipe_mutants.py
+          python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py tests/unit/test_greg_flow_genesis.py tests/unit/test_greg_spanning_genesis.py tests/unit/test_greg_outcome_review.py tests/unit/test_forged_answers_are_refuted.py tests/unit/test_greg_remote.py tests/integration/test_greg_foundry_simulators.py
+          python scripts/ci/check_cognition_residual_mutants.py
+          python scripts/ci/check_lineage_mechanism_mutants.py
       - name: Seed Genome 120-case frozen engineering comparison
         run: python -m cortex.evaluation.seed_genome.run --out seed-genome-results.json
       - name: Migrated seed compatibility against original sealed cases
@@ -499,6 +517,15 @@ jobs:
           ref: 0e80582d6d4f5b4d2477e13d2bb48fb4a57be3e6
           path: organs/wealthmachine
           persist-credentials: false
+      # RailScout's appraiser exists only on draft PR RAILSCOUT #9 (its main has no railscout/ package), so this pins
+      # that draft's commit, the one railscout-consumer.yml pins: a later push to the draft cannot change this run. The
+      # pin moves to RailScout's main when the founder merges #9; until then acceptance gap G.G6 stays open.
+      - uses: actions/checkout@v4
+        with:
+          repository: dababiyoda/RAILSCOUT
+          ref: 232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50
+          path: organs/railscout
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -540,6 +567,21 @@ jobs:
           if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
+      # The venture bridge over the real RailScout, WealthMachine and DALEOBANKS (acceptance E.G3, L.G2). It needs the
+      # DALEOBANKS environment built above, which railscout-consumer.yml does not have; the cross-organ missions run there.
+      # It runs before the steps below, so the organ checkouts it audits for stray ledgers are as checked out.
+      - name: The signed DALEOBANKS venture mission over three real organs (organs required, a skip fails)
+        working-directory: kernel
+        env:
+          UNIIMENTE_REQUIRE_ORGANS: "1"
+          GREG_REQUIRE_SUPERVISOR: "1"
+          GREG_TEST_RAILSCOUT: "${{ github.workspace }}/organs/railscout"
+          GREG_TEST_WMI: "${{ github.workspace }}/organs/wealthmachine"
+          GREG_TEST_DALEOBANKS: "${{ github.workspace }}/organs/daleobanks"
+          GREG_TEST_DALEOBANKS_PYTHON: "${{ github.workspace }}/organs/daleobanks-venv/bin/python"
+        run: |
+          python -m pytest -q -rs tests/integration/test_greg_daleobanks_venture_mission.py --junitxml="$RUNNER_TEMP/job8-ventures.xml"
+          python -c 'import sys, xml.etree.ElementTree as E; n = sum(int(t.get("skipped", 0)) for t in E.parse(sys.argv[1]).getroot().iter("testsuite")); print("skipped:", n); sys.exit(1 if n else 0)' "$RUNNER_TEMP/job8-ventures.xml"
       - name: Whole-machine mission, organ capabilities and hostile cases (organs required, no skips)
         working-directory: kernel
         env:

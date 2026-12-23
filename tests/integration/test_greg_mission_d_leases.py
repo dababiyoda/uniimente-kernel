@@ -26,7 +26,7 @@ import pytest
 from greg import workers
 from greg.body import Body
 from policy import consequence_gate
-from tests.greg_fixtures import Clock, drop, host_worker_confinement, make_body, signed, workspace
+from tests.greg_fixtures import Clock, drop, host_worker_confinement, make_body, signed, without_host_certificates, workspace
 from tests.integration.test_greg_mission_d_handoffs import Double, _repo, _spec
 
 MID = "m:two-workers"
@@ -124,6 +124,7 @@ class TimesOut(workers.CliAgentWorker):
 
 
 def test_worker_timeout_is_recorded_and_never_accepted(tmp_path, monkeypatch):
+    without_host_certificates(monkeypatch)
     provider = TimesOut()
     run = _drive(tmp_path, monkeypatch, provider, one_worker=True, ticks=4)
     assert provider.calls >= 1

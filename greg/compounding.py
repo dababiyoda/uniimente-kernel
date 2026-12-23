@@ -156,7 +156,7 @@ def retained_reuse(journal: Journal) -> dict:
                    if e.payload.get("digest")}
     own_deficits = {(d.get("mission_id"), d.get("function")) for d in opened.values()}
     builds, checks = {}, {}
-    for e in journal.replay("genesis.built"):
+    for e in [*journal.replay("genesis.built"), *journal.replay("genesis.unbuilt")]:   # billed, candidate or not
         builds.setdefault(e.payload.get("deficit_id"), []).append(e.payload)
     for e in journal.replay("genesis.verified"):
         checks.setdefault(e.payload.get("deficit_id"), []).append((e.payload, seq[e.event_id]))

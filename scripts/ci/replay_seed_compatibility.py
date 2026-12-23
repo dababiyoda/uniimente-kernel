@@ -26,8 +26,8 @@ LOSS_V3_SHA256 = '80299c49024e58afa9d449763646c75be4d8e7bfc2b62e6a6eb966c1b41297
 
 # The runner freeze run.py currently points at, pinned by manifest digest. Re-freezing the runner
 # (a new freeze-vN) is a deliberate re-seal: update this pair in the same change.
-RUNNER_FREEZE = ('cortex/evaluation/seed_genome/freeze-v15-pr310.json',
-                 'd1d84108a9c3615f404ac0ffee12b30c5937215c4ca4b9e5c0af23c0d40d3b39')
+RUNNER_FREEZE = ('cortex/evaluation/seed_genome/freeze-v16-pr310.json',
+                 '7bb548f257c23047e1efe8dd5d4690b1e5477314004f8f9b534ee50f58733cf5')
 RUNNER = 'cortex/evaluation/seed_genome/run.py'
 
 

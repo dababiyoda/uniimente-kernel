@@ -112,6 +112,9 @@ def main():
     ap.add_argument('--freeze', action='store_true')
     ap.add_argument('--out', type=Path)
     args = ap.parse_args()
+    # v16-pr310 = #196's v15 (#521's withdrawn-key check) joined with draft #310's v15-pr310: its closure-keyed
+    # greg/cognition/seed_path.py. Both v15s are kept
+    # byte for byte. The seed path's evaluation, static rules and scoring are untouched.
     # v15-pr310 = #196's v14 (S50-A model route qualification) joined with draft #310's v14 (its closure-keyed seed path
     # on cortex 0.2.3), which is kept byte for byte as freeze-v14-pr310.json. The seed path's evaluation, static rules
     # and scoring are untouched.
@@ -120,6 +123,9 @@ def main():
     # (greg/appraisal.py ``Standings.judging``), and cortex/contracts.py carries CORTEX_VERSION 0.2.3. Two v13s are kept
     # byte for byte: freeze-v13.json is #196's (cortex 0.2.3) and freeze-v13-pr310.json is draft #310's (the
     # closure-keyed seed path on cortex 0.2.2). The seed path's evaluation, static rules and scoring are untouched.
+    # v15 = #521: greg/models.py checks a route's key against the founder's store before each call (a withdrawn key
+    # stops there) and keeps a refused key's visible ends out of the record; the seed path, its static rules and
+    # scoring are untouched.
     # v14 = gap-map unit S50-A (#419): greg/models.py qualifies a route the founder's signed selection names with a
     # fresh-nonce echo probe before its first real prompt; the seed path, its static rules and scoring are untouched.
     # v13 = cortex 0.2.3 (review findings 4 and 5 on #196): cortex/contracts.py carries CORTEX_VERSION 0.2.3; the
@@ -145,7 +151,7 @@ def main():
     # and freeze-v7-pr169.json: v7 = the door namespace stopped showing the founder's home to the Claude Code CLI;
     # v6 = #26 confined the paid model routes. v5 = the committed converged tree (v4 was written before the final
     # greg/models.py merge and the protobuf pin); v1-v8 kept.
-    manifest = HERE / 'freeze-v15-pr310.json'
+    manifest = HERE / 'freeze-v16-pr310.json'
     frozen = inputs()
     if args.freeze:
         if manifest.exists():

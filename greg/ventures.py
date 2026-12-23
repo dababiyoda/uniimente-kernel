@@ -24,6 +24,9 @@ identification-gated). The memo's revenue section is rendered only from those re
 no identified causal effect means an estimate is shown and no revenue conclusion is drawn.
 The appraiser re-derives the section and checks every receipt against the ledger.
 
+Third, the founder's section 13: each memo carries an inspectable AdvantageCase (``greg/advantage.py``) composed
+from these same inputs, with no score. The appraiser recomputes it, and refutes a memo whose case differs or is absent.
+
 Each organ runs from its own checkout (inside the body's read roots) in a separate
 Python process that receives no GREG secrets, keys or ledger. The appraiser
 re-renders the memo from the receipt and re-runs both organs to confirm the
@@ -43,10 +46,13 @@ import uuid
 
 from adapters.daleobanks_opportunity import VERDICT_RANK as VERDICT_RANK
 from adapters.daleobanks_opportunity import justified_verdict
+from greg import advantage
 from greg.capabilities import CapabilityError, InvocationContext, _inside
 
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
-RENDERER = "greg.ventures/one-greg-1"
+RENDERER = "greg.ventures/one-greg-2"
+# Memos receipted before the AdvantageCase existed: they carry none, render as they were receipted, and still verify.
+RENDERER_BEFORE_CASE = "greg.ventures/one-greg-1"
 ORGAN_TIMEOUT_SECONDS = 60
 NAMESPACE = uuid.UUID("2f0c6f86-3f1d-4b4e-9f2c-7a1e4c0d5b21")
 _GOVERNING_LAYERS = frozenset({"proof", "trust", "eligibility", "routing", "settlement", "coordination"})
@@ -66,7 +72,53 @@ print(json.dumps(OpportunityIntakeService().evaluate_packet(json.load(sys.stdin)
 """
 
 
-def _organ(script: str, stdin: dict, *args: str, cwd: Path, confined: bool = False) -> dict:
+# WealthMachine's own record of the assessment (acceptance E.G5): its receiving interface, when the checkout has
+# one, claims the operation in WealthMachine's durable bridge state, runs the engine and completes the claim with a
+# record a separate observer reconciles with this receipt. A checkout without the interface is still assessed, and
+# the receipt says that no organ-side record exists (it is never invented here). A refusal is WealthMachine's no.
+_WEALTHMACHINE_RECORDED = """
+import importlib.util, json, logging, sys
+logging.disable(logging.CRITICAL)
+sys.path.insert(0, sys.argv[1]); sys.path.append(sys.argv[2])
+req = json.load(sys.stdin)
+if importlib.util.find_spec("src.services.kernel_assessment_record") is None:
+    from src.services.opportunity_intake import OpportunityIntakeService
+    print(json.dumps({"assessment": OpportunityIntakeService().evaluate_packet(req["packet"]), "organ_record": None},
+                     sort_keys=True))
+    raise SystemExit(0)
+from src.services.kernel_assessment_record import KernelRequestRefused, assess_for_kernel
+try:
+    out = assess_for_kernel(req["packet"], req["correlation"], state_path=req["state_path"],
+                            constitution_hash=req["anchor"], legal_principal=req["legal_principal"])
+except KernelRequestRefused as exc:
+    raise SystemExit("WealthMachine refused the request: " + str(exc))
+print(json.dumps({"assessment": out["assessment"], "organ_record": {"record": out["record"],
+                  "replayed": out["replayed"], "state_path": req["state_path"]}}, sort_keys=True))
+"""
+WMI_STATE = Path("wealthmachine") / "assessment_state.jsonl"
+WMI_EFFECT = "recommendation_only"
+LEGAL_PRINCIPAL = "alfonso_lopez"       # authority/legal-principals.yaml, as greg.organ_exchange
+
+
+def _wmi_request(packet: dict, ctx: InvocationContext) -> tuple[dict | None, str]:
+    """The request WealthMachine's receiving interface records, or None and why nothing can be correlated."""
+    if not ctx.grant_id or not ctx.mission_id:
+        return None, "no Kernel grant names this assessment, so there is nothing for WealthMachine to correlate"
+    genesis = ctx.journal.ledger.by_type("genesis") if ctx.journal is not None else []
+    anchor = (genesis[0].payload or {}).get("constitution_hash") if genesis else None
+    if not anchor:
+        return None, "the Body's constitution anchor is not readable here"
+    correlation = {"mission_id": ctx.mission_id, "grant_id": ctx.grant_id, "requested_operation": "venture.assess",
+                   "authorized_effect": WMI_EFFECT, "capability": ctx.manifest.capability_id,
+                   "consequence_class": ctx.manifest.consequence_class}
+    correlation.update({k: v for k, v in (("authority_ref", ctx.authority_ref), ("target", ctx.target)) if v})
+    state = _inside(ctx.workspace / WMI_STATE, (ctx.workspace,))
+    state.parent.mkdir(parents=True, exist_ok=True)
+    return {"packet": packet, "correlation": correlation, "state_path": str(state), "anchor": anchor,
+            "legal_principal": LEGAL_PRINCIPAL}, ""
+
+
+def _organ(script: str, stdin: dict, *args: str, cwd: Path, confined: bool = False, writable=()) -> dict:
     """Run one organ in its own process: no GREG secrets, keys or ledger reach it.
 
     ``confined`` (a body with confined egress, #26): an appraisal needs no network, so the organ runs in a bubblewrap
@@ -83,8 +135,10 @@ def _organ(script: str, stdin: dict, *args: str, cwd: Path, confined: bool = Fal
             try:
                 _backend(require_bubblewrap=True)
             except WorkerIsolationError as exc:
-                raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}") from None
-            argv = namespace_argv(writable=[pycache], readonly=[cwd, *(a for a in args if Path(a).is_absolute())],
+                raise CapabilityError(f"confined egress needs bubblewrap network namespaces here: {exc}",
+                                      failure_class="transient") from None   # isolation the host lacks is the host's
+            argv = namespace_argv(writable=[pycache, *writable],
+                                  readonly=[cwd, *(a for a in args if Path(a).is_absolute())],
                                   chdir=cwd) + argv
         try:
             done = subprocess.run(argv, input=json.dumps(stdin), capture_output=True, text=True,
@@ -387,6 +441,8 @@ def render(inputs: dict) -> str:
              f"- Requires your approval: yes. GREG executed nothing beyond reading sources and running both organs.",
              "", "## What would change the verdict", "", inputs["flip"], ""]
     lines += _render_revenue(inputs)
+    if "advantage" in inputs:
+        lines += advantage.render(inputs["advantage"])
     lines += ["## Governing transaction", "", appraisal["transaction"], "",
              f"Failure layer: {appraisal['failure']['layer']} — {appraisal['failure']['description']}", "",
              "## Evidence (source bytes verified; assertions not independently verified)", ""]
@@ -412,7 +468,7 @@ def render(inputs: dict) -> str:
               f"the wealthmachine identity; execution authority {inputs['canonical']['assessment_execution_authority']}",
               f"- Signal: manifest {inputs['manifest_sha256']}",
               *([f"- Economics: {inputs['economics_sha256'] or 'none stated'}"] if "economics_sha256" in inputs else []),
-              f"- Renderer {RENDERER}", ""]
+              f"- Renderer {inputs['renderer']}", ""]
     return "\n".join(lines)
 
 
@@ -464,8 +520,17 @@ def assess(params, ctx: InvocationContext) -> dict:
     receipt = _contracted(_organ(_RAILSCOUT, manifest, str(p["railscout_root"]), str(p["source_root"]),
                                  cwd=p["railscout_root"], confined=confined), manifest)
     packet = packet_from_appraisal(receipt)
-    assessment = _organ(_WEALTHMACHINE, packet, str(p["wmi_root"]), str(KERNEL_ROOT), cwd=p["wmi_root"],
-                        confined=confined)
+    request, unrecorded = _wmi_request(packet, ctx)
+    if request is None:
+        assessment = _organ(_WEALTHMACHINE, packet, str(p["wmi_root"]), str(KERNEL_ROOT), cwd=p["wmi_root"],
+                            confined=confined)
+        organ_record = {"record": None, "reason": unrecorded}
+    else:
+        answer = _organ(_WEALTHMACHINE_RECORDED, request, str(p["wmi_root"]), str(KERNEL_ROOT), cwd=p["wmi_root"],
+                        confined=confined, writable=[Path(request["state_path"]).parent])
+        assessment = answer["assessment"]
+        organ_record = answer["organ_record"] or {
+            "record": None, "reason": "this WealthMachine checkout has no receiving interface that records"}
     canonical = _canonical_view(packet, receipt["appraisal"], assessment)
     verdict, why = binding_verdict(receipt["appraisal"]["status"], assessment["go_no_go"],
                                    canonical["packet_unresolved"], packet.get("evidence"))
@@ -484,13 +549,19 @@ def assess(params, ctx: InvocationContext) -> dict:
         # the economics the revenue section is computed from (None: none stated); a memo from other economics is
         # a different memo, delivered beside it, never in its place
         inputs["economics_sha256"] = params["economics_sha256"]
+    try:
+        inputs["advantage"] = advantage.from_venture(inputs)      # last: it reads every input above
+    except advantage.AdvantageCaseError as exc:
+        raise CapabilityError(f"no advantage case can be composed: {exc}") from None
     text = render(inputs)
     basis = inputs.get("economics_sha256")
     path = _deliver(text, ctx, f"venture-{receipt['receipt_sha256'][:16]}" + (f"-{basis[7:15]}" if basis else ""))
     return {"path": str(path), "sha256": hashlib.sha256(text.encode()).hexdigest(), "bytes": len(text.encode()),
             "inputs": inputs, "inputs_digest": inputs_digest(inputs), "verdict": verdict,
             "railscout_status": receipt["appraisal"]["status"], "engine_verdict": assessment["go_no_go"],
-            "manifest_sha256": inputs["manifest_sha256"]}
+            "manifest_sha256": inputs["manifest_sha256"],
+            # what WealthMachine says it recorded; the organ observer reconciles it with the organ's own state
+            "organ_record": organ_record}
 
 
 def _same_economics(text: str, params: dict) -> bool:
@@ -525,10 +596,12 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
     if not isinstance(output, dict) or "inputs" not in output:
         return False, "receipt does not retain the assessment inputs"
     inputs = output["inputs"]
-    if inputs.get("renderer") != RENDERER:
+    if inputs.get("renderer") not in (RENDERER, RENDERER_BEFORE_CASE):
         return False, f"assessed by {inputs.get('renderer')}; this appraiser re-derives {RENDERER} only"
     if inputs_digest(inputs) != output.get("inputs_digest"):
         return False, "retained inputs do not match their digest"
+    if ("advantage" in inputs) != (inputs["renderer"] == RENDERER):
+        return False, "the memo's advantage case is absent, or its renderer predates the case it carries"
     expected = render(inputs).encode("utf-8")
     path = Path(output["path"])
     if hashlib.sha256(expected).hexdigest() != output.get("sha256"):
@@ -554,6 +627,13 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
         if ledger is not None and not any(((r.payload.get("result") or {}).get("output") or {}).get("receipt_id")
                                           == receipt["receipt_id"] for r in ledger.by_type("receipt")):
             return False, f"the {role} receipt is not on the canonical ledger"
+    if "advantage" in inputs:
+        try:
+            composed = advantage.from_venture({k: v for k, v in inputs.items() if k != "advantage"})
+        except advantage.AdvantageCaseError as exc:
+            return False, f"no advantage case can be composed from the receipted inputs: {exc}"
+        if composed != inputs["advantage"]:
+            return False, "the advantage case is not the composition of the receipted inputs"
     paths = {k: Path(v) for k, v in inputs["paths"].items()}
     try:
         manifest_bytes = paths["manifest"].read_bytes()

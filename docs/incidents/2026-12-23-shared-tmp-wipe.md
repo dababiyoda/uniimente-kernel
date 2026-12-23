@@ -55,10 +55,13 @@ The wipe also left small files under `/var/log/journal`, `/var/lib/systemd/timer
 2. **`scripts/checkpoint_work.py`** keeps every worktree's unfinished files as git objects outside the worktree. Secrets are left out and named.
 3. **`docs/collaboration/START_HERE.md`** asks for both, and for the cause of any unexplained loss before a command is repeated.
 
+**An agent that did not write the launcher then attacked it** and found what its tests had missed. Commands beside systemd ran without the limits. systemd inside used the machine's own control groups. A shared `/etc` was not noticed. Ending the launcher left the experiment running. Each is fixed, with a test. That review came from the same session's tools, so it is not an outside assessment.
+
 **A second lesson, from building safeguard 1.** The agent's first draft would have run a real `rm -rf` inside the unproven launcher on this same container. The permission check stopped it. The probe now touches only its own sentinels, and the real wipe runs only on a throwaway CI runner.
 
 ## Limits
 
+- `/etc` and `/var/lib` are readable inside as copies, so do not keep secrets there. `--network host` shares the machine's own services.
 - The launcher shares the machine's kernel and root's user id. It contains careless experiments, not hostile code. Hostile code needs a virtual machine.
 - Checkpoints live on the same machine until pushed. A lost container still loses an unpushed one.
 - The conclusion falls if a sentinel is damaged in any run, or if the real-wipe test fails in CI.

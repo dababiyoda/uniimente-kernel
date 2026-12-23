@@ -17,7 +17,7 @@ What only Alfonso can do, ready to act on. It updates [FOUNDER-ACTIONS-2026-10-2
 
 ## 1. The device run
 
-**Use the Chromebook.** It is the path with an installer, a runbook and a rehearsal. The Mac path is not ready: its supervisor tests have never run (H.G7).
+**Use the Chromebook.** It is the path with an installer, a runbook and a rehearsal. The Mac path is not ready. In its first real run on a Mac runner (2026-12-23) GREG restarted and repeated nothing, but the run did not pass (H.G7).
 
 **Candidate:** `7342c18f88944a2bb30ac00117128857c4168ac2` on `claude/greg-full-machine-completion-whgiee`. On 2026-12-23 its CI was still queued. **Do not install until its checks are green.** If they fail, a newer commit replaces it here.
 
@@ -29,16 +29,19 @@ What only Alfonso can do, ready to act on. It updates [FOUNDER-ACTIONS-2026-10-2
 
 **Install that exact commit**
 
+Paste the whole block at once. Each step runs only if the one before it worked, so a problem stops it before anything is installed.
+
 ```bash
-sudo apt install -y python3 python3-venv git bubblewrap libseccomp2
-mkdir -p ~/src && cd ~/src
-git clone -b claude/greg-full-machine-completion-whgiee https://github.com/dababiyoda/uniimente-kernel
-cd uniimente-kernel
-git reset --hard 7342c18f88944a2bb30ac00117128857c4168ac2
-git rev-parse HEAD      # must print the same commit
-git status --short      # must print nothing
+sudo apt install -y python3 python3-venv git bubblewrap libseccomp2 &&
+mkdir -p ~/src &&
+git clone -b claude/greg-full-machine-completion-whgiee https://github.com/dababiyoda/uniimente-kernel ~/src/uniimente-kernel &&
+cd ~/src/uniimente-kernel &&
+git checkout -B claude/greg-full-machine-completion-whgiee 7342c18f88944a2bb30ac00117128857c4168ac2 &&
+git rev-parse HEAD && git status --short &&
 bash greg/chromebook/install.sh
 ```
+
+It prints the commit before the installer starts; it must match. If it says the folder already exists, stop and tell us: do not delete it.
 
 The commit hash covers every file in the repository. Python packages are not hash-pinned; pip checks them against PyPI over TLS. That is a known limit.
 
@@ -51,7 +54,7 @@ The commit hash covers every file in the repository. Python packages are not has
 | Identity and boundaries | `greg status` after signing the designation | It names this body, your key, and no granted external powers |
 | Authorized mission | In the console: "Brief me on the state of my repositories." Read the scope, sign | One mission, traceable to your signature |
 | Useful work, evidence kept | Close the browser tab | The mission continues; it waits for one delivery approval |
-| Interruption | `kill -9 <body PID>` | A new PID and a recovery record within about a minute |
+| Interruption | `kill -9` and the body PID that `greg status` shows | A new PID and a recovery record within about a minute |
 | No repeated work | Check `greg status` | Still one waiting delivery, not two |
 | Result | Approve it, read `~/GREG/briefs/`, then accept or reject it **truthfully** | A separate appraiser gives its own verdict |
 | What it kept | `greg morning`, `greg presence --hours 2`, `greg vepmc > ~/GREG/vepmc.json` | The kill shows as one `process_lost` absence |
@@ -61,11 +64,16 @@ The commit hash covers every file in the repository. Python packages are not has
 
 **Limits during the trial.** It can read `~/src`, call the hosts you sign for, and write to `~/GREG` after you approve. It cannot spend, post, message, buy, or use a paid model. It does not work while Linux is closed or asleep. The service has no memory cap; if the Chromebook slows down, stop it.
 
-**Emergency stop,** strongest last: `greg stop --local`; then `systemctl --user stop greg-body.service`; then **Shut down Linux** from the Terminal icon. A deliberate stop is never treated as a crash.
+**Emergency stop:** `greg stop --local`. This is the one that lasts: GREG stays stopped, even after Linux restarts.
+
+- If GREG does not react: `systemctl --user disable --now greg-body.service`.
+- If Linux itself is stuck: right-click Terminal → **Shut down Linux**. On its own this only pauses GREG; it starts again when you next open Linux. Run `greg stop --local` then.
+
+**Start again:** `greg start --local`, then `systemctl --user enable --now greg-body.service`, then `systemctl --user restart greg-body.service`.
 
 **Look inside:** `greg status`, `greg doctor --chromebook`, `journalctl --user -u greg-body.service -n 100`.
 
-**Uninstall:** stop it, then `systemctl --user disable greg-body.service`. Your evidence and key stay in `~/.uniimente/greg` and `~/.greg-founder.pem`; keep both if the run counts. Removing the Linux environment in ChromeOS settings erases everything, key included. **Roll back** by reinstalling an earlier commit the same way; the body and its history are kept.
+**Uninstall:** `greg stop --local`, then `systemctl --user disable --now greg-body.service`. Your evidence and key stay in `~/.uniimente/greg` and `~/.greg-founder.pem`; keep both if the run counts. Removing the Linux environment in ChromeOS settings erases everything, key included. **Roll back:** ask us for the commit first. We have not tested older code on a newer history, so the safe rollback today is to stop GREG and leave it stopped.
 
 **Harsh faults stay off your device.** They are tested in sandboxes:
 
@@ -139,7 +147,7 @@ On 2026-12-15 you ruled: "The lease governs the worker. The worker does not gove
 
 ## 6. The line into `main`
 
-**Do not approve this yet.** The line is 600 commits and 2,568 files ahead of `main`. One yes would cover changes nobody could review together, and its latest CI has not run. #316 prepares the cutover. The sequence: green CI on one commit, your device run on that commit, an independent review, then a decision on it alone. #499, #502 and #503 go to the line's integrator, not to you.
+**Do not approve this yet.** The line is 2,237 commits and 2,568 files ahead of `main`. One yes would cover changes nobody could review together, and its latest CI has not run. #316 prepares the cutover. The sequence: green CI on one commit, your device run on that commit, an independent review, then a decision on it alone. #499, #502 and #503 go to the line's integrator, not to you.
 
 ## 7. Credentials and spending
 
@@ -163,7 +171,7 @@ Nothing will be bought, signed up for or requested without a yes to that one lin
 3. Without bubblewrap, workers share the body's user and network.
 4. Python packages are not hash-pinned.
 5. The evidence-freshness register is not switched on.
-6. No supervisor or worker test has run on macOS.
+6. No supervisor test has passed on macOS yet. macOS also has no equivalent of the Linux file sandbox, so a worker's code there always needs your decision.
 
 **Ask first:** Can anything act without a valid signature? Can a worker reach the key, the ledger or the network? Does a revocation survive restart, restore and clock changes? Can the ledger be rewritten without the appraiser noticing?
 

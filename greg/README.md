@@ -203,7 +203,9 @@ suspending Chromebook; the heartbeat file is unsigned local evidence; nothing he
 
 ## Using it (developer mode today)
 
-**Alfonso's Chromebook first-body route: [`CHROMEBOOK_FIRST_MISSION.md`](CHROMEBOOK_FIRST_MISSION.md).**
+**Alfonso's Chromebook first-body route: [`CHROMEBOOK_FIRST_MISSION.md`](CHROMEBOOK_FIRST_MISSION.md).** After it,
+[`CHROMEBOOK_PRACTICE_RUNS.md`](CHROMEBOOK_PRACTICE_RUNS.md): Alfonso interrupts GREG at its hardest moments and judges
+the result (`greg/practice.py`; every command box of the page runs in `tests/integration/test_greg_practice_runs.py`).
 The older Mac option remains in [`FIRST_MISSION.md`](FIRST_MISSION.md).
 
 ```bash

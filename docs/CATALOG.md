@@ -25,7 +25,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
-| Elsewhere (`*.md`) | 85 | READMEs and notes beside code |
+| Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -1010,6 +1010,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`governance/README.md`](../governance/README.md) | governance/ |
 | [`governance/integrity/README.md`](../governance/integrity/README.md) | governance/integrity — live constitutional integrity |
 | [`greg/CHROMEBOOK_FIRST_MISSION.md`](../greg/CHROMEBOOK_FIRST_MISSION.md) | First founder body on Alfonso's Chromebook |
+| [`greg/CHROMEBOOK_PRACTICE_RUNS.md`](../greg/CHROMEBOOK_PRACTICE_RUNS.md) | Practice runs: interrupt GREG yourself and judge the result |
 | [`greg/FIRST_MISSION.md`](../greg/FIRST_MISSION.md) | First mission on the Mac — the VEPMC 0 → 1 runbook |
 | [`greg/README.md`](../greg/README.md) | GREG — the persistent, founder-sovereign operating layer (first-body candidate) |
 | [`greg/cognition/README.md`](../greg/cognition/README.md) | GREG bounded cognition |

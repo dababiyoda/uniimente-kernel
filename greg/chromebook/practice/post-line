@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""A practice tool for GREG: an MCP server with one slow tool, ``post_line``. Used by CHROMEBOOK_PRACTICE_RUNS.md.
+
+``post_line`` says it started (``NAME.started``), waits, adds one line to ``NAME.txt``, waits again and only then
+answers. The two waits are the moments a person can interrupt GREG before the change and after it. It writes only in
+the folder it is given, uses no network and runs confined like every server GREG starts. Standard library only.
+"""
+import json
+from pathlib import Path
+import sys
+import time
+
+WAIT = 10       # seconds before and after the change; GREG's client gives a tool 30 seconds to answer
+TOOL = {"name": "post_line", "description": "Slowly add one line to NAME.txt.",
+        "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "text": {"type": "string"}},
+                        "required": ["name", "text"]}}
+
+
+def post_line(folder: Path, name: str, text: str) -> str:
+    (folder / f"{name}.started").write_text(text + "\n")
+    time.sleep(WAIT)
+    with (folder / f"{name}.txt").open("a") as posted:
+        posted.write(text + "\n")
+    time.sleep(WAIT)
+    return "posted"
+
+
+def answer(folder: Path, message: dict) -> dict:
+    method, params = message["method"], message.get("params") or {}
+    if method == "initialize":
+        return {"result": {"protocolVersion": params["protocolVersion"], "capabilities": {"tools": {}},
+                           "serverInfo": {"name": "post-line", "version": "1"}}}
+    if method == "tools/list":
+        return {"result": {"tools": [TOOL]}}
+    if method == "tools/call":
+        return {"result": {"content": [{"type": "text", "text": post_line(folder, **params["arguments"])}]}}
+    return {"error": {"code": -32601, "message": f"no method {method}"}}
+
+
+if __name__ == "__main__":
+    for line in sys.stdin:
+        request = json.loads(line)
+        if "id" in request:
+            print(json.dumps({"jsonrpc": "2.0", "id": request["id"], **answer(Path(sys.argv[1]), request)}), flush=True)

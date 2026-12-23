@@ -134,7 +134,44 @@ def test_accepted_work_is_committed_on_a_greg_branch_in_a_private_clone_and_the_
     evidence = json.loads((clone.parent / "evidence.json").read_text())
     assert evidence["summary"]["greg_tests_passed"] and evidence["summary"]["authority_created"] is False
     lease = json.loads((clone.parent / "lease.json").read_text())
-    assert lease["push_rights"] is False and lease["grant_id"].startswith(("grant", "g")) or lease["grant_id"]
+    assert lease["push_rights"] is False and lease["grant_id"]
+    assert lease["secrets"] == "none" and lease["authority_created"] is False and lease["expires_at"]
+
+
+def test_worker_timeout_is_recorded_and_never_accepted(tmp_path, monkeypatch):
+    """Acceptance D.G7 (b): the TimeoutExpired path. The provider's runner raises ``subprocess.TimeoutExpired``
+    after the worker already wrote a change that would pass acceptance. GREG records FAILED with the timeout, keeps
+    no commit or patch, books the signed cap (no spend was reported), and the separate appraisal never accepts."""
+    import sys
+    from greg.capabilities import BUILTINS, InvocationContext, SecretBroker
+
+    def times_out(argv, *, cwd, timeout, **kwargs):
+        for rel, text in GOOD.items():         # partial work left behind by a worker that ran out of time
+            (Path(cwd) / rel).parent.mkdir(parents=True, exist_ok=True)
+            (Path(cwd) / rel).write_text(text)
+        raise subprocess.TimeoutExpired(argv, timeout)
+    monkeypatch.setitem(workers.PROVIDERS, "claude-code",
+                        workers.ClaudeCodeWorker(binary=sys.executable, runner=times_out))
+    data = tmp_path / "data"
+    data.mkdir()
+    repo = make_repo(data)
+    ctx = InvocationContext(workspace=tmp_path / "workspace", read_roots=(data,),
+                            secrets=SecretBroker(tmp_path / "secrets.json"),
+                            manifest=BUILTINS["worker.commission"][0], mission_id="m:timeout")
+    params = {"order": "slow", "mode": "repository", "provider": "claude-code", "repo": str(repo),
+              "objective": "add sub()", "max_budget_usd": 1.0, "timeout_seconds": 30,
+              "allowed_paths": ["pkg/*", "tests/*"], "acceptance": {"run_changed_tests": True}}
+    summary = workers.commission(params, ctx)
+    assert summary["status"] in ("FAILED", "NO_CHANGE")
+    assert "exceeded" in summary["worker"]["error"] and "30s" in summary["worker"]["error"]
+    assert summary["commit"] is None and summary["greg_tests"] == []
+    assert summary["spend"]["status"] == "unknown" and summary["spend"]["charge_usd"] == 1.0
+    assert summary["cost_usd"] == 1.0                                  # the signed cap, not zero
+    verdict = workers.appraise({"order": "slow"}, ctx)
+    assert verdict["verdict"] != "ACCEPTED", verdict
+    from greg.missions import metered_spend
+    booked = metered_spend("worker.commission", summary, 1.0)
+    assert booked["cost_usd"] == 1.0 and booked["spend_basis"].startswith("signed_cap")
 
 
 @pytest.mark.parametrize('protected_path', [

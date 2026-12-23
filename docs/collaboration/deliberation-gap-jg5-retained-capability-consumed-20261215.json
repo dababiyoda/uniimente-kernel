@@ -1,0 +1,269 @@
+{
+ "decision_id": "JG5-RETAINED-CAPABILITY-CONSUMED-20261215",
+ "title": "Goal Gravity retention on a GREG body references GREG's one registry, and a later goal's mission executes the retained implementation",
+ "problem": "Mission J gap G5: the egregore loop executed a retained capability for a later goal only through its own ConsequenceGate. A body-hosted Goal Gravity loop retained nothing, and no GREG mission invoked a capability retained by egregore/retention.py, so the dividend was never shown on GREG's canonical persistent mission path.",
+ "founder_intent_refs": [
+  "DIRECTIVE-2026-12-15 section IV (J.G5), sections XI and XVII",
+  "acceptance/missions.json Mission J directive: the gain must be attributable to the retained mechanism"
+ ],
+ "baseline": "#427 head 52250b53: body-mode Goal Gravity binds a retention whose only implementation kind is an egregore template run by the egregore loop's executor; nothing on a GREG body is retained",
+ "alternatives": [
+  {
+   "name": "Retention records a registered reference to the Genesis-formed capability (selected)",
+   "description": "On a body, retention keeps a 'registered' implementation (capability id, manifest digest, source pin, qualification event) accepted only through a host acceptor that re-reads GREG's registry and journal; the retained capability is executed only by the Body's own mission path.",
+   "advantages": [
+    "One registry, one execution path, one authority path",
+    "Pins, quarantine and founder detach already govern the implementation"
+   ],
+   "disadvantages": [
+    "The retention record itself is lineage, not the causal mechanism"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Register the egregore template procedure as a GREG capability (the gap's suggested route)",
+   "description": "Copy the accepted procedure from egregore/retention.py into GREG's CapabilityRegistry under the retained envelope.",
+   "advantages": [
+    "The retention record becomes causal"
+   ],
+   "disadvantages": [
+    "A second source of capabilities beside Genesis, with its own qualification: a parallel registry the brief forbids"
+   ],
+   "revival_evidence": "A founder decision that retention should own capabilities"
+  },
+  {
+   "name": "Let the body-hosted loop take an executor",
+   "description": "Run retained procedures from Goal Gravity on the Body.",
+   "advantages": [
+    "Reuses #427's executor"
+   ],
+   "disadvantages": [
+    "A second consequence path beside the mission engine and Gate"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "J.G5 stays open; GREG missions keep using formed capabilities without any goal retaining them.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "No retention on the body; the egregore-only dividend never reaches GREG's path"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The eight-step scenario runs on a real Body process with a kill, a restart and a revocation.",
+   "material_concerns": [
+    "The gain must be attributed to the registry-held implementation, not to the retention row"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_retained_capability_process.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Retention references; Genesis forms and qualifies; the registry holds; the mission engine executes.",
+   "material_concerns": [
+    "_Genomes.register refuses on a body so nothing can be registered through retention"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/goal_gravity.py",
+    "egregore/retained_procedures.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: retention before appraisal, a revoked goal, a goal that does not bind the served mission, a forged qualification ref, a ghost capability, a non-VERIFIED outcome ref, detach and changed source.",
+   "material_concerns": [
+    "Each has a test; the five unit/process tests fail on 52250b53 except the one asserting nothing is retained"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_goal_retention_registered.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Existing goal-gravity, genesis and egregore suites pass (236); one pre-existing failure in test_greg_goal_gravity_process.py fails identically on 52250b53.",
+   "material_concerns": [
+    "The pre-existing failure is not addressed here"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_goal_gravity_process.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Metrics name their limits: the builder is a static stub, so time is equal across arms and model calls are 0; builder calls, spend and qualification cases are the construction measure.",
+   "material_concerns": [
+    "No claim above BODY_VERIFIED; per-test key"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json J.G5"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A later goal's mission executes the retained implementation in a restarted Body process",
+   "finding": "Served by the retained capability, observed 3, appraised VERIFIED; 0 deficits, 0 builds, $0, 0 qualification cases, 0 founder interventions",
+   "reference": "tests/integration/test_greg_retained_capability_process.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Withholding the mechanism removes the gain",
+   "finding": "Fresh home without budget escalates; changed source is quarantined and escalates; construction costs 2 builder calls, $0.10, 12 qualification cases",
+   "reference": "tests/integration/test_greg_retained_capability_process.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Retention is gated by verified outcome, goal authority and live registry state",
+   "finding": "4 unit tests pass; 3 fail on 52250b53",
+   "reference": "tests/unit/test_greg_goal_retention_registered.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The retention record causes the gain",
+   "finding": "It does not: deleting only the record while the capability stays attached would leave the gain; the causal mechanism is the registry-held implementation",
+   "reference": "acceptance/missions.json J.G5 closed_by",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A capability formed for one goal's mission is retained by that goal and used by a later goal's mission on GREG's canonical path, across a kill.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Retention on the body with no second registry",
+    "amplified_value": "Every existing pin, quarantine and detach rule governs retained competence"
+   },
+   {
+    "id": "A2",
+    "statement": "Retention needs a separate appraiser's VERIFIED outcome of the goal's own mission",
+    "amplified_value": "Nothing self-reported is retained"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The retention record is not causal",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Stated in the gap closure and the PR; ablations target the registry-held implementation"
+   },
+   {
+    "id": "D2",
+    "statement": "Time and model-call measures are flat with a stub builder",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Reported as such; construction work is measured by builder calls, spend and qualification cases"
+   }
+  ],
+  "selected_design": "registered implementation kind in egregore/retained_procedures.py (ProceduralRetention, beside egregore/retention.py, which stays byte-identical because the frozen Cortex 0.2.3 evaluation hashes it) with host acceptor and outcome binder bound by greg/goal_gravity.binding_for; _retain_served in the Goal Gravity tick",
+  "comparisons": {
+   "baseline": "No retention on a body",
+   "do_nothing": "J.G5 open",
+   "simplest_viable_alternative": "Register the template procedure as a GREG capability",
+   "strongest_competing_architecture": "Executor in the body-hosted loop",
+   "reversible_experiment": "Revert removes the retention records' production; formed capabilities are unchanged"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Register the template procedure",
+    "rejection_reason": "Parallel registry",
+    "revival_evidence": "Founder decision"
+   },
+   {
+    "name": "Executor in the body-hosted loop",
+    "rejection_reason": "Second consequence path",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for retention without authority, stale acceptance and restored revoked authority.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A retention record could survive a detach or changed source and be read as usable",
+    "strengthening_response": "accepted() re-runs the host acceptor live; detached or quarantined is not accepted, the record stays as history"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A later mission served at once closes before its goal binds it",
+    "strengthening_response": "Tests land the MISSION and GOAL in one ingest; noted for other lanes"
+   },
+   {
+    "id": "W3",
+    "category": "dependency",
+    "statement": "A revoked goal could regain retention on restart",
+    "strengthening_response": "Revocation before SIGKILL is asserted to stay revoked after restart; revoked goals retain nothing"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Model-call and time dividends unmeasured with a real model builder",
+    "mitigation": "Measured by builder calls and spend; rerun with a standing cognition runtime when one is attached",
+    "owner": "Mission J owner",
+    "review_trigger": "A real model builder on a Body"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "Honest attribution beats a parallel registry",
+    "review_trigger": "Founder review"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "Reported, not hidden",
+    "review_trigger": "Real model builder"
+   }
+  ],
+  "final_design": "On a GREG body, Goal Gravity retains a registered reference to a Genesis-formed, qualified, attached capability after its own mission is appraised VERIFIED; acceptance is re-checked live against the registry; only the Body's mission path executes it.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a new implementation kind; template retention is unchanged.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A retention accepted for a capability that is detached, quarantined or unqualified",
+  "Retention registering or running anything",
+  "A revoked goal retaining or regaining retention"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "Founder review of #427 and this stacked draft"
+}

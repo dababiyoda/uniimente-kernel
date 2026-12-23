@@ -461,14 +461,14 @@
   },
   {
    "module": "greg/anchor.py",
-   "qualname": "_post",
+   "qualname": "_exchange",
    "callee": "greg.egress.send",
    "count": 1,
    "serves": [
     "egress:greg.egress (GREG's one outbound opener)",
     "founder-command:ANCHOR_CONFIGURE (signed TSA url for proof anchoring)"
    ],
-   "justification": "POSTs a timestamp query only to the tsa_url of the founder-signed ANCHOR_CONFIGURE; send surfaces a redirect as an error, so the request is never re-sent elsewhere",
+   "justification": "POSTs a timestamp query only to the tsa_url of the founder-signed ANCHOR_CONFIGURE (its one caller, _post, adds a wall-clock deadline); send surfaces a redirect as an error, so the request is never re-sent elsewhere",
    "pin": "4ed977b195bb38720b957965f58b3d4467667a77b06c1d6a373c878da7684654"
   },
   {
@@ -974,7 +974,7 @@
     "capability:foundry.apply",
     "founder-command:ANCHOR_CONFIGURE (signed TSA url for proof anchoring)"
    ],
-   "justification": "one request through opener(), with no check of its own; send is a declared wrapper, so each caller (open_checked, anchor._post) is listed with the check it applies",
+   "justification": "one request through opener(), with no check of its own; send is a declared wrapper, so each caller (open_checked, anchor._exchange) is listed with the check it applies",
    "pin": "db3036debc062302fd212a1cb995daa6538842d3d883965a26ba0042fbbf842c"
   },
   {
@@ -1286,6 +1286,18 @@
    ],
    "justification": "the git calls of _git, private_clone and appraise, run as subprocess.run ran them but in their own process group registered while they run, so a closing Body's shutdown kills them (#273 re-review B), and always on PATH=/usr/bin:/bin, set here over whatever env the caller hands in (#273 re-review 2, E)",
    "pin": "39441b8798f5281f3f6ce537a7203c4d9698dc4c07dd79838551100210db34d6"
+  },
+  {
+   "module": "greg/acceptance_held.py",
+   "qualname": "Channel._start",
+   "callee": "subprocess.Popen",
+   "count": 1,
+   "serves": [
+    "capability:worker.appraise",
+    "confinement:greg.isolation.restrict"
+   ],
+   "justification": "the held-test parent (itself run by run_tests inside the appraisal's confinement) starts one child per test item with an isolated interpreter, an empty environment, only its two protocol pipes and stdout/stderr discarded; the child confines itself with Landlock (reads the runtime and the patched view, writes only its scratch, signal- and socket-scoped at ABI >= 6) before anything of the patched tree is importable and exits if it cannot",
+   "pin": "82ff1e5b57e95b46ac8eb16632a4ca1de95883095cf007a5d21d295c56b15e4d"
   }
  ],
  "known_unmediated": [
@@ -1340,8 +1352,8 @@
     "body-loop:Body.tick -> goal_gravity.tick -> _form_requested -> Genesis.form_for_goal -> resolve -> _manifest_for (a founder-signed goal whose plan node needs a function nothing attached serves)",
     "body-loop:Body.tick -> MissionEngine._step or _watch_while_blocked -> _self_repair -> _form -> Genesis.repair -> resolve -> _manifest_for (an acquired binary that faults twice in service is re-formed)"
    ],
-   "reason": "passes greg.licensing.system_binary's unconfined dpkg-query spawn (its own entry) on for each installed binary Genesis acquires and each companion _companions pins; it checks nothing itself, and the assessment it returns goes into the manifest's provenance, from which capability_qualification derives the use qualification, so whatever dpkg-query prints decides the license recorded; a recorded finding, not an approval",
-   "pin": "c90b29839ed741dae0ae82f1ce1983d287d9ced2966c39fbe3e95eb9ab952608"
+   "reason": "passes greg.licensing.system_binary's unconfined dpkg-query spawn (its own entry) on for each installed binary Genesis acquires and each companion _companions pins; it checks nothing itself, and the assessment it returns goes into the manifest's provenance, from which capability_qualification derives the use qualification, so whatever dpkg-query prints decides the license recorded; it also reads the owning package's installed version from dpkg's status database as a plain file (greg.licensing.installed_package_version, no spawn), recorded as package_version, which no qualification digest reads; a recorded finding, not an approval",
+   "pin": "c0b23c66797fcf6839171c6b0aa17d81a514fc8de9dc4d028fb9a06095a5d9e8"
   },
   {
    "module": "greg/licensing.py",

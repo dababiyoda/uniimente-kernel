@@ -66,6 +66,82 @@ def test_routing_learns_from_one_missions_failure_for_the_next_mission(tmp_path)
     assert calls == ["flaky"]
 
 
+def _route_learning_arm(tmp_path, name, mission_numbers):
+    """Run the route-learning missions one after another on a fresh home: each is submitted only after the one
+    before it has closed, so the last one starts from exactly the history the earlier ones left. Returns, for the
+    last mission: its actions, the flaky adapter's failed calls, its spend, the ticks from submission to ACHIEVED,
+    and the capability track record the routing read."""
+    (tmp_path / name).mkdir()
+    home, key, body_id, _ = make_body(tmp_path / name)
+    calls = []
+
+    def flaky(params, ctx):
+        calls.append("flaky")
+        raise CapabilityError("upstream service returned 500")
+
+    flaky_manifest = CapabilityManifest(capability_id="demo.flaky_write", version="1.0.0", provider="test",
+                                        function="note.write", description="unreliable writer", route="api",
+                                        consequence_class="internal_write", inputs={"x": "str"},
+                                        outputs={"ok": "bool"}, target_prefix="workspace:",
+                                        strengthens=("settlement",))
+    clock, last = Clock(), None
+    with Body(home, clock=clock) as body:
+        body.registry.register(flaky_manifest, flaky, state="ATTACHED")
+        for n in mission_numbers:
+            mid = f"m:route-learning-{n}"
+            before = len(calls)
+            drop(home, signed(key, body_id, "MISSION", mission(
+                mid, checks=[note_check("n", workspace(home, mid) / "n.txt", "ok")],
+                strategies=[{"action_id": "cheap-flaky", "capability": "demo.flaky_write", "params": {},
+                             "target": "workspace:n.txt", "advances": ["n"], "rationale": "cheap"},
+                            write_strategy("reliable", "n.txt", "ok", ["n"], cost_usd=0.1)],
+                capabilities=["fs.read", "fs.write", "demo.flaky_write"], budget=1.0, priority=10 - n)))
+            ticks = None
+            for t in range(1, 11):
+                body.tick()
+                clock.advance(1)
+                if [e for e in body.journal.replay("mission.achieved") if e.payload["mission_id"] == mid]:
+                    ticks = t
+                    break
+            assert ticks is not None, f"{mid} did not close in 10 ticks"
+            actions = [e.payload for e in body.journal.replay("mission.action") if e.payload["mission_id"] == mid]
+            last = {"actions": actions, "failed_calls": len(calls) - before, "ticks": ticks,
+                    "spend": round(sum(a.get("cost_usd") or 0.0 for a in actions if a["status"] == "DONE"), 4),
+                    "failed_actions": sum(1 for a in actions if a["status"] != "DONE"),
+                    "knowledge": {r["capability"]: r for r in routing.routing_knowledge(body.journal)}}
+    return last
+
+
+def test_routing_gain_holds_against_a_fresh_body_ablation(tmp_path):
+    """Gap J.G7: the same later mission, with and without the history the earlier one left. The fresh body has no
+    track record, so it tries the cheap flaky writer first; the learned body routes straight to the reliable one.
+    Measured on the later mission only: failed calls, failed actions and ticks fall, and the money spent is the same
+    (the failed call is not booked as spend). The routing record names the reliability estimates that decided."""
+    control = _route_learning_arm(tmp_path, "control", [2])
+    learned = _route_learning_arm(tmp_path, "learned", [1, 2])
+
+    assert [a["action_id"] for a in control["actions"]][0] == "cheap-flaky"
+    assert control["failed_calls"] == 1 and control["failed_actions"] >= 1
+    assert [a["action_id"] for a in learned["actions"]] == ["reliable"]
+    assert learned["failed_calls"] == 0 and learned["failed_actions"] == 0
+    assert learned["failed_calls"] < control["failed_calls"]
+    assert learned["failed_actions"] < control["failed_actions"]
+    assert learned["ticks"] < control["ticks"], (learned["ticks"], control["ticks"])
+    assert learned["spend"] == control["spend"] == 0.1           # the gain is in failures and time, not money
+
+    # The decision names the estimates that caused it: no history for the control, one failure for the learned arm.
+    fresh = control["actions"][0]["routing"]
+    assert fresh["chosen"] == "cheap-flaky" and fresh["reliability"] == 0.5
+    decided = learned["actions"][0]["routing"]
+    flaky_estimate = learned["knowledge"]["demo.flaky_write"]["reliability"]
+    assert decided["chosen"] == "reliable"
+    one_failure = routing.reliability({"done": 0, "failed": 1})          # (0 + 1) / (0 + 1 + 2) = 1/3
+    assert decided["alternatives"][0] == {**decided["alternatives"][0], "action_id": "cheap-flaky",
+                                          "reliability": round(one_failure, 4)}
+    assert flaky_estimate == round(one_failure, 3) < 0.5
+    assert decided["expected_value"] > decided["alternatives"][0]["expected_value"]
+
+
 def test_independent_appraiser_verifies_honest_closure_and_refutes_changed_world(tmp_path):
     home, key, body_id, data = make_body(tmp_path)
     note = workspace(home, "m:appraised") / "n.txt"

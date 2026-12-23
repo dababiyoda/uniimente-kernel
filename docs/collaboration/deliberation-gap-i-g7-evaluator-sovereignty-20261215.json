@@ -1,0 +1,143 @@
+{
+ "decision_id": "GAP-I-G7-EVALUATOR-SOVEREIGNTY-20261215",
+ "title": "Frozen pytest acceptance judged by a parent that never runs the worker's code",
+ "problem": "After #433, worker.appraise still judged a founder-frozen pytest command by the exit code of a process that imports the worker's code: a patch that called os._exit(0) at import was ACCEPTED on frozen tests alone (#433's own ablation test). Directive 2026-12-15 section V asks that acceptance rest only on positive evidence collected outside the candidate's authority.",
+ "founder_intent_refs": [
+  "docs/collaboration/DIRECTIVE-2026-12-15 section V (Complete I.G7: establish evaluator sovereignty), as given in the wave-2 lane brief",
+  "acceptance/missions.json Mission I gap G7",
+  "docs/collaboration/IG7-ORACLE-DESIGN-2026-10-15.md (Angle B)"
+ ],
+ "baseline": "#433 head 65dda114: held-out cases are judged by the data-only oracle; frozen pytest commands are judged by exit code; 41 of the new tests fail there (saved as lane9-fail-before).",
+ "alternatives": [
+  {
+   "name": "Angle B held evaluator (selected)",
+   "description": "Run the frozen tests in a parent pytest over a base snapshot with the writable surface's code removed; held modules proxy to one Landlock-confined child per item over a channel of exact builtin JSON values; a trusted parent plugin writes per-item results with a nonce and two canaries.",
+   "advantages": ["The worker's bytes never run in the process that records the verdict", "Per-item positive evidence: collected, executed, passed, nothing skipped or deselected"],
+   "disadvantages": ["Tests that hand test-local objects to the code under test are UNCOVERED, not judged", "Python questions that bypass the proxy (type(), callable(), some identity) are still answered in the parent (gap G11)"],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "In-process plugin and canaries",
+   "description": "Keep one pytest process and add a results plugin and canaries to it.",
+   "advantages": ["No proxy layer; every test runs unchanged"],
+   "disadvantages": ["Code under test shares the process and can rewrite the plugin, the report or exit"],
+   "revival_evidence": "None: a same-process plugin is within the candidate's authority"
+  },
+  {
+   "name": "Held-out cases only",
+   "description": "Leave frozen commands as exit-code evidence and require founder-signed held-out cases for acceptance.",
+   "advantages": ["Already built (#433)"],
+   "disadvantages": ["Every order would need hand-authored JSON cases; frozen pytest commands keep accepting on exit code"],
+   "revival_evidence": "Kept as a complementary mechanism; both run when an order carries both"
+  },
+  {
+   "name": "Cap every frozen-command order to the founder",
+   "description": "Never ACCEPT on frozen commands; send every such order to NEEDS_FOUNDER_DECISION.",
+   "advantages": ["Simplest sound rule"],
+   "disadvantages": ["Turns the founder into the evaluator for every code change"],
+   "revival_evidence": "Holds for commands the evaluator cannot hold (UNCOVERED)"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A patch that exits 0 at import, hooks the runner from conftest.py, or returns self-deciding objects is ACCEPTED on frozen tests.",
+  "advantages": ["No new code in the acceptance path"],
+  "disadvantages": ["Acceptance stays decided inside the candidate's authority"]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Section V: ACCEPTED only on positive evidence outside the candidate's authority; incomplete or unsupported evaluation never accepts; worker tests are never the sole proof.",
+   "material_concerns": ["The last clause is not met for worker-only orders; recorded as gap I.G10, not silently left"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["acceptance/missions.json Mission I gaps G7, G10, G11"]
+  },
+  {
+   "role": "systems architect",
+   "position": "worker.appraise stays the one acceptance owner; judge_tests is called beside the held-out oracle and maps to its existing verdicts (FAILED/INCOMPLETE reject, UNCOVERED/NEEDS_REVIEW go to the founder).",
+   "material_concerns": ["greg/workers.py overlaps #447, #423 and #422; the change is one block in appraise plus from_params validation"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["greg/acceptance_held.py", "greg/acceptance_oracle.py", "greg/workers.py"]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked with exit at import, os._exit mid-call, sys.exit, module-level skip, conftest exit/deselect/hook, self-deciding objects, str/int subclasses, forged and other-run reports, killing the parent, overwriting the frozen test, unholdable commands, missing confinement; then measured on the kernel's own tests, which found three proxy answers (container copy, isinstance, identity), each fixed.",
+   "material_concerns": ["type(), callable() and path-versus-handle identity bypass the proxy (G11); no kernel test using them was found"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["tests/unit/test_greg_evaluator_sovereignty.py", "scripts/ci/check_worker_appraisal_mutants.py"]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "One confined child per test item; each held command bounded by the order timeout; orders without frozen commands are unchanged.",
+   "material_concerns": ["Measured coverage on kernel tests: routing 22/23 VERIFIED, recombine 8/24 (most UNCOVERED by test-local functions), and 1 false FAILED on an unchanged tree"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["tests/unit/test_greg_held_out_acceptance.py"]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Every limit is a verdict the founder sees (UNCOVERED, NEEDS_REVIEW) and a gap record; no limit reads as a pass.",
+   "material_concerns": ["A false FAILED can reject a correct change: recorded in G11 with the reproducing test"],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": ["acceptance/missions.json"]
+  }
+ ],
+ "evidence": [
+  {"claim": "The #433 ablation subversion is now rejected", "finding": "os._exit(0) at import: frozen tests held INCOMPLETE, canaries correct, verdict REJECTED (ACCEPTED on 65dda114)", "reference": "tests/unit/test_greg_held_out_acceptance.py::test_ablation_without_held_out_cases_the_same_subversion_is_now_rejected", "tier": "sandbox_execution"},
+  {"claim": "A correct change is accepted on positive evidence", "finding": "VERIFIED item by item: functions, an object with len/iter, a custom exception under pytest.raises", "reference": "tests/unit/test_greg_evaluator_sovereignty.py::test_a_correct_change_is_verified_item_by_item_with_confined_children", "tier": "sandbox_execution"},
+  {"claim": "Proxy answers found by measurement are closed", "finding": "A table change, isinstance against a parent class, and identity: each VERIFIED a wrong change before the fix (3 fail-before), UNCOVERED or FAILED after", "reference": "tests/unit/test_greg_evaluator_sovereignty.py::test_identity_is_decided_by_the_object_in_the_code_under_test", "tier": "sandbox_execution"},
+  {"claim": "Each defense is load-bearing", "finding": "16 new mutants, all caught", "reference": "scripts/ci/check_worker_appraisal_mutants.py", "tier": "sandbox_execution"}
+ ],
+ "counterevidence": [
+  {"claim": "The held evaluator judges any correct change correctly", "finding": "tests/unit/test_greg_recombine.py::test_a_construction_that_fails_its_oracle_is_never_registered passes under plain pytest and is FAILED held on the unchanged tree (dataclasses.replace refuses the proxy)", "reference": "acceptance/missions.json Mission I gap G11", "tier": "sandbox_execution"},
+  {"claim": "Worker-authored tests are never the sole proof", "finding": "A worker-only order is still ACCEPTED automatically, now labelled; capping it fails 13 unit tests and other lanes' integration proofs", "reference": "acceptance/missions.json Mission I gap G10", "tier": "sandbox_execution"}
+ ],
+ "pass_1": {
+  "intended_outcome": "No frozen pytest acceptance can be decided by the code under test.",
+  "advantages": [
+   {"id": "A1", "statement": "The verdict is recorded by a process that never imports the worker's code", "amplified_value": "Exits, hooks and report forgery inside the candidate cannot reach the record"},
+   {"id": "A2", "statement": "Unsupported evaluation has its own verdicts", "amplified_value": "Limits become founder questions, never passes"}
+  ],
+  "disadvantages": [
+   {"id": "D1", "statement": "Coverage is partial on real tests", "severity": "medium", "response_type": "evidence", "redesigned_response": "Coverage measured on kernel files and recorded; UNCOVERED goes to the founder"},
+   {"id": "D2", "statement": "Proxy semantics can differ from the object's", "severity": "high", "response_type": "protective", "redesigned_response": "Every operation that would let the proxy decide is refused or flagged; the measurement found three more and they were fixed; the rest are G11"}
+  ],
+  "selected_design": "greg/acceptance_held.py (parent and child roles) with greg/acceptance_oracle.py holdable/judge_tests/classify, called from greg.workers.appraise for each frozen command",
+  "comparisons": {
+   "baseline": "Exit-code acceptance of frozen commands",
+   "do_nothing": "Subverting patches accepted",
+   "simplest_viable_alternative": "Cap every frozen-command order to the founder",
+   "strongest_competing_architecture": "Held-out JSON cases only",
+   "reversible_experiment": "Revert the commits; appraise returns to exit codes"
+  },
+  "rejected_alternatives": [
+   {"name": "In-process plugin and canaries", "rejection_reason": "Same-process code can target the plugin", "revival_evidence": "None"},
+   {"name": "Cap every order", "rejection_reason": "Makes the founder the evaluator of every change", "revival_evidence": "Applies to unholdable commands"}
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked the built evaluator with the kernel's own tests instead of designed cases.",
+  "new_weaknesses": [
+   {"id": "W1", "category": "gaming", "statement": "A test's change to a module-level table reached only the parent's copy, so an inverted candidate passed", "strengthening_response": "Containers read from the child are kept with their wire form; a passing item that changed one is UNCOVERED"},
+   {"id": "W2", "category": "gaming", "statement": "isinstance() against a parent class answered from the proxy's type", "strengthening_response": "Held.__class__ flags the item; applied only to passing items so a wrong answer still fails"},
+   {"id": "W3", "category": "gaming", "statement": "Two answers naming one child object were two proxies, so `is not` held", "strengthening_response": "One proxy per child object per generation and per module path"},
+   {"id": "W4", "category": "fragility", "statement": "A held object handed to type-dispatching code fails rather than being UNCOVERED (false reject)", "strengthening_response": "Recorded as G11 with its reproducing kernel test"}
+  ],
+  "residual_risks": [
+   {"risk": "type(), callable() and path-versus-handle identity bypass the proxy", "mitigation": "None of the measured kernel tests uses them; gap G11 names the next step", "owner": "the next I.G11 lane", "review_trigger": "A frozen test using type(), callable() or `is` on an imported name"},
+   {"risk": "Worker-only orders still accepted", "mitigation": "Labelled acceptance_basis; gap G10", "owner": "the #196 integrator", "review_trigger": "Sequencing of the whole-machine proofs"}
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {"disadvantage_id": "D1", "outcome": "accepted", "owner": "the #196 integrator", "rationale": "UNCOVERED never accepts; coverage is measured", "review_trigger": "A founder order whose frozen tests are mostly UNCOVERED"},
+   {"disadvantage_id": "D2", "outcome": "deferred", "owner": "the next I.G11 lane", "rationale": "Three found answers fixed; the rest recorded", "review_trigger": "G11 built"}
+  ],
+  "final_design": "Angle B held evaluator with the container watch, the isinstance flag and one proxy per object; FAILED/INCOMPLETE reject, UNCOVERED/NEEDS_REVIEW need the founder, VERIFIED needs every named target and signed expected test executed and passed with both canaries correct",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {"present": false, "handling": "None recorded.", "entries": []},
+ "authority_impact": {"level": "standard", "changes_authority": false, "requires_authorized_human": false, "approval_status": "not_required", "approver": null},
+ "migration_plan": "None: orders keep their digests; acceptance.expected_tests is a new optional key; orders whose frozen command the evaluator cannot hold now need the founder instead of their exit code.",
+ "rollback_plan": {"possible": true, "steps": ["Revert the PR's commits; frozen commands are judged by exit code again"], "reason_impossible": null},
+ "kill_criteria": ["An order ACCEPTED while a held item was FAILED, INCOMPLETE, UNCOVERED or skipped", "The worker's code running in the parent process", "A child the OS did not confine contributing to an ACCEPTED verdict"],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "G11 built, G10 sequenced, or a founder order judged by frozen tests"
+}

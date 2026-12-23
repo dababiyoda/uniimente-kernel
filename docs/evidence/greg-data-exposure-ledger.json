@@ -217,14 +217,14 @@
  "counts": {
   "by_lineage": {
    "#158": 389,
-   "#179": 109,
+   "#179": 111,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 150,
    "canary": 1,
-   "dev": 289,
+   "dev": 291,
    "held-out": 70,
    "review-pilot": 14,
    "train": 9
@@ -236,7 +236,7 @@
    "admission held-out / #179": 44,
    "canary / #158": 1,
    "dev / #158": 243,
-   "dev / #179": 23,
+   "dev / #179": 25,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 38,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 540,
+  "exposures": 542,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -24845,6 +24845,94 @@
   },
   {
    "artifact": {
+    "commit": "7fd9c1938fea3ca964d894ea4ea26a45e8432578",
+    "line_commits": [
+     "7fd9c1938fea3ca964d894ea4ea26a45e8432578"
+    ],
+    "lines": [
+     24
+    ],
+    "path": "tests/integration/test_greg_compiler_answers_on_body.py",
+    "sha256": "sha256:8271335d0d409164d74cc6352f6a8c1e85f61ab4540645968ddd45bb5e08669f"
+   },
+   "exposure_commit": "7fd9c1938fea3ca964d894ea4ea26a45e8432578",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:15f9eb46d7b2681d258d433411e665e91d9222cbae4a4bbd0c0b85129968b37c",
+    "commit": "7fd9c1938fea3ca964d894ea4ea26a45e8432578",
+    "delegates": [],
+    "function": "maxflow_instance",
+    "key": "greg.cognition.genomes.flow:maxflow_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.flow",
+    "module_file_sha256": "sha256:c4c30d7925a3ef63da2e537571dfefe7a7ec961dc1957fd3f329ab35d8800007",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/integration/test_greg_compiler_answers_on_body.py|dev|-|greg.cognition.genomes.flow:maxflow_instance:24",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.flow:maxflow_instance:24",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     3,
+     3
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "24751044d293d5fa8b538eb3add707a24b4a408c",
+    "line_commits": [
+     "24751044d293d5fa8b538eb3add707a24b4a408c"
+    ],
+    "lines": [
+     64
+    ],
+    "path": "tests/integration/test_greg_misdeclared_geometry.py",
+    "sha256": "sha256:653d5eca22a59c826abd209b504bc1cf1cf31656d254f8cff36706912a9aad95"
+   },
+   "exposure_commit": "24751044d293d5fa8b538eb3add707a24b4a408c",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:15f9eb46d7b2681d258d433411e665e91d9222cbae4a4bbd0c0b85129968b37c",
+    "commit": "24751044d293d5fa8b538eb3add707a24b4a408c",
+    "delegates": [],
+    "function": "maxflow_instance",
+    "key": "greg.cognition.genomes.flow:maxflow_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.flow",
+    "module_file_sha256": "sha256:c4c30d7925a3ef63da2e537571dfefe7a7ec961dc1957fd3f329ab35d8800007",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/integration/test_greg_misdeclared_geometry.py|dev|-|greg.cognition.genomes.flow:maxflow_instance:64",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.flow:maxflow_instance:64",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     3,
+     3
+    ]
+   ]
+  },
+  {
+   "artifact": {
     "commit": "050e2e4288fa122953e10ec8fa255f148e0039d6",
     "line_commits": [
      "050e2e4288fa122953e10ec8fa255f148e0039d6"
@@ -25065,7 +25153,7 @@
      160
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "bimatrix_nash",
@@ -25113,7 +25201,7 @@
      519
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "66e434d6717dc4fe4e3cc45e7a653df0b4891abf",
    "family": "bimatrix_nash",
@@ -25165,7 +25253,7 @@
      675
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "bimatrix_nash",
@@ -25213,7 +25301,7 @@
      157
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "mechanism_check",
@@ -25261,7 +25349,7 @@
      749
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "mechanism_check",
@@ -25309,7 +25397,7 @@
      796
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "b8da1d9d144b4171c7c8949f9061416ff280a19c",
    "family": "mechanism_check",
@@ -25357,7 +25445,7 @@
      158
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "verify_liveness",
@@ -25405,7 +25493,7 @@
      159
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "verify_liveness",
@@ -25453,7 +25541,7 @@
      611
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "b8da1d9d144b4171c7c8949f9061416ff280a19c",
    "family": "bimatrix_nash",
@@ -25505,7 +25593,7 @@
      806
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "mechanism_check",
@@ -25553,7 +25641,7 @@
      985
     ],
     "path": "tests/unit/test_genomes_strategic.py",
-    "sha256": "sha256:3044b54642b1ef6c527cb42d982908817577c0bb5b935140e9d100ff4dd2415a"
+    "sha256": "sha256:1ea1d147c2e7e2d5d20b21b5a472495cad3e8095ce09a17d4891d72b6f0520a5"
    },
    "exposure_commit": "c31c59a0ddc593b085ab6754dee9839df55fa5fb",
    "family": "verify_liveness",

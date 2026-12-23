@@ -281,7 +281,8 @@ class AuthorityOffice:
             return ActionOutcome(status, decision.reasons, **base)
         self.ledger.append("event", {"type": "greg.authority.grant_issued", "grant_id": grant["grant_id"],
                                      "proposal_id": proposal_id, "scope_digest": scope,
-                                     "authority_ref": command_digest, "cone": cone.to_dict(),
+                                     "authority_ref": command_digest, "expires_at": grant["expires_at"],
+                                     "cone": cone.to_dict(),
                                      "founder_approved_scope": scope in approved_scopes,
                                      **({"pre_approved_in_signed_mission": True}
                                         if outside and scope in signed_scopes else {})})
@@ -303,6 +304,7 @@ class AuthorityOffice:
                         dispatch_effect_digest=dispatch.payload.get("effect_digest") if dispatch else None)
                 output = adapter(params, replace(ctx, target=target, mission_id=mission_id,
                                                 authority_ref=command_digest, grant_id=grant['grant_id'],
+                                                grant_expires_at=grant["expires_at"],
                                                 policy_version=self.compiled.constitution_version,
                                                 cognition_budget=window))
             except CapabilityError as exc:

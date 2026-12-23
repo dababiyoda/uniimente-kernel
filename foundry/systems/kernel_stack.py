@@ -76,6 +76,42 @@ def grant_problems(gate, grant, *, action_class: str, objective: str, target: st
     return problems
 
 
+class ClaimedDispatch:
+    """One act already inside the governing Consequence Gate's dispatch, read back from that Gate's own ledger.
+
+    A rail driven from inside a Gate's executor (GREG's Body runs ``market.settle`` there) is governed by the Gate
+    already running it, not by a second Gate: the act is honoured only while the ledger holds exactly one dispatch
+    claim for this grant whose effect digest is this exact effect (the payload names the case and amount), the
+    grant was issued after founder approval of that exact scope (a financial act needs it), and no receipt for the
+    grant exists yet (single use: the claim is still open because this is the call it claims)."""
+
+    def __init__(self, ledger, *, grant_id: str, action_class: str, target: str, payload: dict):
+        self.ledger, self.grant_id = ledger, grant_id
+        self.action_class, self.target, self.payload = action_class, target, payload
+
+    def problems(self, *, case_id: str, amount_cents: int) -> list[str]:
+        from provenance.commit_witness import sha256_obj
+        if self.ledger is None or not self.grant_id:
+            return ["no governing Gate dispatch: a charge outside a Gate's executor moves no money"]
+        digest = sha256_obj({"payload": self.payload, "target": self.target, "action_class": self.action_class})
+        claims = [r.payload for r in self.ledger.by_type("grant_dispatch") if r.payload.get("grant_id") == self.grant_id]
+        problems = []
+        if len(claims) != 1:
+            problems.append(f"the governing Gate holds {len(claims)} dispatch claims for this grant, not one")
+        elif claims[0].get("effect_digest") != digest:
+            problems.append("the Gate's dispatch claim is for a different effect")
+        if any(r.payload.get("grant_id") == self.grant_id for r in self.ledger.by_type("receipt")):
+            problems.append("the grant is already receipted (single use)")
+        issued = [r.payload for r in self.ledger.by_type("event")
+                  if r.payload.get("type") == "greg.authority.grant_issued" and r.payload.get("grant_id") == self.grant_id]
+        if not any(e.get("founder_approved_scope") or e.get("pre_approved_in_signed_mission") for e in issued):
+            problems.append("the grant was not issued on a founder approval of this exact scope")
+        params = self.payload.get("params") if isinstance(self.payload, dict) else None
+        if not isinstance(params, dict) or params.get("case_id") != case_id or params.get("amount_cents") != amount_cents:
+            problems.append("the approved effect names a different case or amount")
+        return problems
+
+
 def run_under_grant(gate, grant, *, action_class: str, objective: str, target: str, payload: dict,
                     consequence_class: str, evidence_refs: list, expected_outcome: str, executor):
     """Perform one consequential act through ``gate`` under ``grant`` (identity, policy, witness, commit-time

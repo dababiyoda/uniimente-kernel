@@ -1,0 +1,269 @@
+{
+ "decision_id": "GAP-A-G3-MISSION-A-HARNESS-20261215",
+ "title": "One whole-machine Mission A harness with three failure injections on one supervised Body",
+ "problem": "Section 33 Mission A asks for one integrated run with realistic failure injection. The nine obligations (R1-R9) were proven across separate tests; none chained registration, backcast, active constraint, permitted work, UI close, restart, evidence and decision on one body and one ledger (acceptance A.G3).",
+ "founder_intent_refs": [
+  "acceptance/missions.json Mission A gap G3 (its next field is the plan followed)",
+  "Directive 2026-10-13 section 33, Mission A",
+  "Claim #96 comment 7743252484 (lane 1)"
+ ],
+ "baseline": "6cc647ac: Mission A proven by test_greg_product_path, test_greg_body_supervised, test_greg_cognition_process, test_greg_vepmc_path and test_greg_chromebook_rehearsal separately; backcast (R2) and active constraint (R3) only at SANDBOX tier",
+ "alternatives": [
+  {
+   "name": "Extend the product_path flow into one harness with a GOAL derived from the mission (selected)",
+   "description": "Console plain words, signed MISSION, console closed, `greg gravity authorize --from-mission`, then three injections on the same supervised Body; the founder's own CLI and console surfaces only.",
+   "advantages": [
+    "Uses only shipped surfaces and the shipped supervisord program",
+    "Backcast and active constraint asserted on a real process for the first time"
+   ],
+   "disadvantages": [
+    "About a minute of wall time under load"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "A hand-written GOAL with a three-check mission (the G1 next field)",
+   "description": "Submit a JSON mission and goal from fixtures to get a multi-node backcast.",
+   "advantages": [
+    "Shows node-to-node movement"
+   ],
+   "disadvantages": [
+    "Leaves the console plain-words registration the G3 next field asks for; node movement is already proven in test_greg_goal_gravity_process"
+   ],
+   "revival_evidence": "A console mission whose proposal carries several checks"
+  },
+  {
+   "name": "Unpinned poll for kill 1",
+   "description": "Kill as soon as mission.registered appears, without a pause.",
+   "advantages": [
+    "No founder control in the flow"
+   ],
+   "disadvantages": [
+    "Registration and the first tick share one Body turn: the first run killed after the first ask was already written, so the window was not hit"
+   ],
+   "revival_evidence": "A Body that registers and ticks in separate turns"
+  },
+  {
+   "name": "Stitch the five existing tests into one report",
+   "description": "Cite all five as one Mission A proof.",
+   "advantages": [
+    "No new test"
+   ],
+   "disadvantages": [
+    "Five bodies and five ledgers; no single run, which is what G3 asks for"
+   ],
+   "revival_evidence": "None"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A.G3 stays open; the G6 founder runbook has no single flow to rehearse.",
+  "advantages": [
+   "No new test time"
+  ],
+  "disadvantages": [
+   "Section 33's integrated run stays unproven"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The Mission A sentence is the test's order: registered, backcast, constraint, permitted work, preserved state, evidence-backed result, decision, after the UI closes and the worker restarts.",
+   "material_concerns": [
+    "Tier stays BODY_VERIFIED: per-test key, test container, not Alfonso's body (A.G6)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_mission_a_persistent_goal.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "No product code changed: the harness uses the console, the greg CLI, supervisord and read-only observe(); no second ledger, mission engine or authority.",
+   "material_concerns": [
+    "The goal is derived from the signed mission, so it adds no move the mission lacked"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/goal_gravity.py goal_from_mission",
+    "greg/missions.py active_constraint"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Checked the harness has teeth: forgetting asks on replay (MissionBook._requested) and dropping the constraint's check (active_constraint) each fail it. Two other mutants were equivalent on this path (removing the request dedup return, and forcing deliveries_bound_to_evidence True) and are recorded as such.",
+   "material_concerns": [
+    "The body may raise its own COMPUTE ask under load; ask counts are scoped to the mission"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_mission_a_persistent_goal.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Reuses the helpers of test_greg_body_supervised and test_greg_product_path, so a change to those surfaces shows here too.",
+   "material_concerns": [
+    "Runs about 60 s on a loaded machine; skipped without supervisord"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_product_path.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The recorded run (tests/evidence/mission-a/) labels the key as per-test and the tier as BODY_VERIFIED; the VEPMC row still misses founder_body and external confirmation stays required.",
+   "material_concerns": [
+    "Kill 1 is pinned by a signed pause; the record says why"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/evidence/mission-a/mission-a-summary.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "One run carries the goal through all nine obligations with three injected deaths",
+   "finding": "One DONE per action_id, one APPROVAL for the boundary, one delivery, appraisal VERIFIED with deliveries_bound_to_evidence, goal completed, constraint cleared, chain verified, three body.recovered, VEPMC missing only founder_body",
+   "reference": "tests/integration/test_mission_a_persistent_goal.py::test_mission_a_one_goal_through_the_whole_machine_with_three_failure_injections",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Backcast and active constraint agree on a real process across a torn write",
+   "finding": "The goal's active node equals the mission's constraint check, blocked on the request the goal lists; both identical after the torn-write restart",
+   "reference": "tests/evidence/mission-a/mission-a-summary.json",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The neighbouring Mission F process test passes on the base",
+   "finding": "test_greg_goal_gravity_process fails on a clean 6cc647ac worktree ('noise wakes nothing', pulls 2 == 1), twice; not touched here and reported to the lead",
+   "reference": "tests/integration/test_greg_goal_gravity_process.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Section 33 Mission A proven as one integrated, failure-injected run on one body.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "R2 and R3 reach a real process for the first time",
+    "amplified_value": "The goal's node and the mission's constraint are read from `greg gravity goals` and `greg status` of a supervised Body"
+   },
+   {
+    "id": "A2",
+    "statement": "The G6 founder runbook has one flow to follow",
+    "amplified_value": "The same steps on Alfonso's body with his key are the FOUNDER_ACCEPTED record"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Kill 1 needs a signed pause to land before the first tick",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Documented in the test and closed_by; the unpinned result is recorded"
+   },
+   {
+    "id": "D2",
+    "statement": "A single-check console mission shows the backcast move to completion, not node to node",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Node-to-node movement stays cited from test_greg_goal_gravity_process"
+   }
+  ],
+  "selected_design": "tests/integration/test_mission_a_persistent_goal.py on the product_path surfaces with a GOAL from --from-mission",
+  "comparisons": {
+   "baseline": "Five separate tests",
+   "do_nothing": "A.G3 open",
+   "simplest_viable_alternative": "Cite the five tests together",
+   "strongest_competing_architecture": "Fixture mission and goal with several checks",
+   "reversible_experiment": "Revert removes the test, the evidence and the record change"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Unpinned kill 1",
+    "rejection_reason": "Missed the window on the first run",
+    "revival_evidence": "Separate registration and tick turns"
+   },
+   {
+    "name": "Cite five tests",
+    "rejection_reason": "Not one run",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for load-induced flakes, claims above the tier and assertions that hold vacuously.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "Under parallel load the Body raised a COMPUTE ask and a whole-ledger ask count failed",
+    "strengthening_response": "Ask counts scoped to the mission; body asks recorded apart in the summary"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A kill predicate that held only after the first ask would claim the before-first-tick window",
+    "strengthening_response": "Asserts zero observations, asks and actions for the mission at the kill"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Requirement tiers for R2 and R3 still read SANDBOX_VERIFIED in missions.json",
+    "mitigation": "Only the A.G3 record was changed, per the lane brief; the lead decides whether to raise them",
+    "owner": "the #196 integrator",
+    "review_trigger": "Lead review of this PR"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "A signed pause is a shipped founder control; the death itself is real",
+    "review_trigger": "A Body that splits registration from the first tick"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "Covered by the Mission F process test",
+    "review_trigger": "A console proposal with several checks"
+   }
+  ],
+  "final_design": "One supervised Body: pause, console registration, kill 1, resume, GOAL from mission, backcast and constraint asserted, kill 3 (torn write) at the decision, approve, kill 2 after the action, appraisal, completion, console acceptance, VEPMC, signed stop.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: a new test, a recorded evidence run and one acceptance record.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A second APPROVAL for the one boundary",
+  "Two deliveries or two DONE for one action_id",
+  "A claim above BODY_VERIFIED"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The G6 founder run, or a change to the console, gravity or status surfaces"
+}

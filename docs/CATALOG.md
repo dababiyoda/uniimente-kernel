@@ -14,8 +14,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 260 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 93 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 263 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 532 | Measured evidence (frozen runs, admissions, proofs) |
@@ -87,11 +87,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (39)
+### Intent record (40)
 
 | File | Date | Title |
 |---|---|---|
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
+| [`intent/INTENT-20261113-ONE-ENTRANCE.json`](intent/INTENT-20261113-ONE-ENTRANCE.json) | 2026-11-13 | One entrance for every agent in every repository: the same context, the whole route, and an observable check-in before p |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
 | [`intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json`](intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json) | 2026-11-11 | Revoking a device voids its unused authority; completed effects and history stay; a suspected compromise opens a review |
 | [`intent/INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS.json`](intent/INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS.json) | 2026-11-11 | Complete-machine execution on two tracks: engineering never waits for acceptance, and acceptance is never manufactured |
@@ -131,11 +132,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (52)
+### Verbatim founder source (53)
 
 | File | Date | Title |
 |---|---|---|
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
+| [`intent/sources/ONE-ENTRANCE-DIRECTION-2026-11-13-source.md`](intent/sources/ONE-ENTRANCE-DIRECTION-2026-11-13-source.md) | 2026-11-13 | Founder direction of 2026-11-13: one entrance, the route known to everyone, and a check-in (verbatim) |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |
 | [`intent/sources/project-context-2026-11-12/11-DALEOBANKS-DALI-LEONARDO-DA-VINCI-BANKSY..txt`](intent/sources/project-context-2026-11-12/11-DALEOBANKS-DALI-LEONARDO-DA-VINCI-BANKSY..txt) | 2026-11-12 |  |
@@ -190,7 +192,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (94)
+### Deliberation (five lenses, two passes) (95)
 
 | File | Date | Title |
 |---|---|---|
@@ -241,6 +243,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-w5-ledger-memory-20261113.json`](collaboration/deliberation-w5-ledger-memory-20261113.json) | 2026-11-13 | Whiteboard W5: what bounds a body's evidence-ledger memory, after option 1 (#211) halved it. Outcome: RETAIN the correct |
 | [`collaboration/deliberation-w4-gate-claim-lookup-20261113.json`](collaboration/deliberation-w4-gate-claim-lookup-20261113.json) | 2026-11-13 | Whiteboard W4: the 3-line Consequence Gate claim-lookup patch and the SR002 / integrity pin |
 | [`collaboration/deliberation-w3-ledger-hot-path-20261113.json`](collaboration/deliberation-w3-ledger-hot-path-20261113.json) | 2026-11-13 | Whiteboard W3: keep or revert the ledger hot-path changes e2440a6, bd0c17d and 3884493 on the #196 line |
+| [`collaboration/deliberation-one-entrance-20261113.json`](collaboration/deliberation-one-entrance-20261113.json) | 2026-11-13 | One entrance: default-branch cutover preparation, a generated work map, a check-in on the existing board, and the consum |
 | [`collaboration/deliberation-autonomy-signed-issuance-20261113.json`](collaboration/deliberation-autonomy-signed-issuance-20261113.json) | 2026-11-13 | Autonomy above A0 is issued only on the founder's signed AUTONOMY_GRANT for that exact subject, tuple and level (accepta |
 | [`collaboration/deliberation-context-source-export-20261112.json`](collaboration/deliberation-context-source-export-20261112.json) | 2026-11-12 | Publish the eleven exact project source originals after explicit founder approval |
 | [`collaboration/deliberation-context-route-20261112.json`](collaboration/deliberation-context-route-20261112.json) | 2026-11-12 | Expose existing GitHub context while keeping unapproved attachment publication blocked |
@@ -363,12 +366,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/full-machine-verified-checkpoints-20261001.json`](collaboration/full-machine-verified-checkpoints-20261001.json) | 2026-10-01 |  |
 | [`collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json`](collaboration/SOURCE-COVERAGE-20260930-PROOF-INTEGRITY.json) | 2026-09-30 |  |
 
-### Inventory, map and register (9)
+### Inventory, map and register (11)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/PR70-PR87-MECHANISM-MAP-2026-12-16.md`](collaboration/PR70-PR87-MECHANISM-MAP-2026-12-16.md) | 2026-12-16 | #70 and #87: mechanism map against the integration line (2026-12-16) |
 | [`collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md`](collaboration/BLOCKED-GAP-INVENTORY-2026-12-15.md) | 2026-12-15 | The 23 "blocked" acceptance gaps, one by one (2026-12-15) |
+| [`collaboration/WORK-MAP-2026-11-22.md`](collaboration/WORK-MAP-2026-11-22.md) | 2026-11-22 | Work map |
+| [`collaboration/WORK-MAP-2026-11-21.md`](collaboration/WORK-MAP-2026-11-21.md) | 2026-11-21 | Work map |
 | [`collaboration/CONTRIBUTOR-PAIN-POINTS-2026-11-05.md`](collaboration/CONTRIBUTOR-PAIN-POINTS-2026-11-05.md) | 2026-11-05 | Contributor pain points — register, 2026-11-05 |
 | [`collaboration/LOOP-15-MAP-2026-10-22.md`](collaboration/LOOP-15-MAP-2026-10-22.md) | 2026-10-22 | The 15-step loop on the joined tree (#196), 2026-10-22 |
 | [`collaboration/goal-gravity-concept-map-2026-10-13.json`](collaboration/goal-gravity-concept-map-2026-10-13.json) | 2026-10-13 |  |

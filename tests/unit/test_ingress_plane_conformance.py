@@ -77,6 +77,10 @@ def scan(sources: dict[str, str]) -> dict[str, set[tuple[str, str]]]:
                 if (f.attr == "record" and child.args and isinstance(child.args[0], ast.Constant)
                         and child.args[0].value == "command.accepted"):
                     found["command_record"].add(where)
+            # handing the inbox to a helper is a write by whoever hands it over: the helper names no inbox of its own
+            if isinstance(child, ast.Call) and any(isinstance(x, ast.Attribute) and x.attr == "inbox"
+                                                   for x in [*child.args, *(k.value for k in child.keywords)]):
+                found["inbox_write"].add(where)
             if isinstance(child, ast.BinOp) and isinstance(child.op, ast.Div):
                 left, right = child.left, child.right
                 if (isinstance(left, ast.Attribute) and left.attr == "inbox") or (
@@ -127,6 +131,8 @@ def test_the_scan_sees_each_role_it_guards():
                     "from greg import dataplane as d\ndef leak(j):\n    d.ingest(j)\n",
                     "import greg.dataplane as d\ndef leak(j):\n    d.ingest(j)\n"):
         assert scan({"greg/leak.py": evasion})["ingest"] == {("greg/leak.py", "leak")}, evasion
+    handed_on = "def leak(layout, text):\n    put(layout.inbox, text)\ndef put(where, text):\n    (where / 'x').write_text(text)\n"
+    assert scan({"greg/leak.py": handed_on})["inbox_write"] == {("greg/leak.py", "leak")}
 
 
 def test_every_registered_channel_names_a_function_that_exists():

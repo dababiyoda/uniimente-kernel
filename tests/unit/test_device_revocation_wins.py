@@ -286,6 +286,7 @@ def test_greg_serve_refuses_every_device_while_history_ends_inside_a_record_and_
     code, data = _read(home, key, body_id)
     tail = data["data"]["security"]["unacknowledged_tail"]
     assert code == 200 and (tail["offset"], tail["bytes"]) == (start, cut - start) and "device keys" in tail["meaning"]
+    assert _read(home, key, body_id, "/api/alerts")[0] == 200
     assert _post(home, sign_command(key, "BODY_PAUSE", {}, body_id=body_id))[0] == 202
     ledger.write_bytes(longer)                                                 # the line completes
     assert _read(home, phone, body_id)[0] == 200

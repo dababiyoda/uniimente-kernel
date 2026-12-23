@@ -5223,21 +5223,26 @@
      "excerpt": "* increases infrastructure faster than outcomes;",
      "owner_paths": [
       "constitution/constitution.ucl",
-      "greg/cathedral.py"
+      "greg/cathedral.py",
+      "greg/kill_conditions.py"
      ],
      "evidence": [
       "tests/unit/test_ucl_compiler.py",
-      "tests/unit/test_cathedral_detector.py::test_activity_rising_while_outcomes_stay_flat_is_cathedral_and_the_detector_writes_nothing"
+      "tests/unit/test_cathedral_detector.py::test_activity_rising_while_outcomes_stay_flat_is_cathedral_and_the_detector_writes_nothing",
+      "tests/unit/test_greg_kill_conditions.py::test_the_clauses_are_the_constitutions_own",
+      "tests/unit/test_greg_kill_conditions.py::test_each_violation_is_found_under_its_clause_and_names_its_record",
+      "tests/unit/test_greg_kill_conditions.py::test_formation_is_suspended_until_the_founder_clears_it_and_then_the_mission_closes",
+      "tests/unit/test_greg_kill_conditions.py::test_the_running_body_watches_by_itself"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "One clause of one kill condition is evaluated: greg/cathedral.py computes the cathedral condition's first clause (activity rising while founder-tier outcomes stay flat) when someone calls greg cathedral. Still open: its second clause and the self_authorization kill condition are compiled and never evaluated; nothing evaluates a kill condition on a schedule; until a founder-designated body exists every real run is INSUFFICIENT_HISTORY",
+      "reason": "Both kill conditions are evaluated. self_authorization: greg/kill_conditions.py tests its six clauses against the body's ledger on the body's own schedule, asks the founder and suspends new capability formation. cathedral: greg/cathedral.py computes its first clause (activity rising while founder-tier outcomes stay flat) when someone calls greg cathedral. Still open: cathedral's second clause (the Kernel adds more cost than control) is not computed, and cathedral runs only when called; until a founder-designated body exists every real run of it is INSUFFICIENT_HISTORY",
       "unit": "WU-13"
      },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('Kill conditions are compiled, never evaluated') described the tree before greg/cathedral.py landed on this line. Limits: docs/evidence/cathedral-detector-2026-10-30/README.md."
+     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('Kill conditions are compiled, never evaluated') described the tree before greg/cathedral.py landed on this line. Limits: docs/evidence/cathedral-detector-2026-10-30/README.md. Updated 2026-12-23: self_authorization is evaluated and acted on. Limit: it sees only what is on the ledger."
     }
    ]
   },

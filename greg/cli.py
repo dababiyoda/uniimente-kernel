@@ -33,6 +33,7 @@
     greg gravity authorize g.json --supersedes GOAL --key K   replace an admitted goal (the old one is kept)
     greg gravity goals | greg gravity evidence GOAL   read-only; greg gravity control GOAL --kind stop_pushing --value true --key K
     greg cathedral [--days N | --since T] [--body [HOME]]   read-only: git activity against founder-tier outcomes
+    greg kill-conditions                      read-only: the self_authorization kill condition against this ledger
     greg --home COPY black-start [--out N.json]   read-only recovery core over a copied home; signs nothing
     greg compute status                       read-only: pressure, the sustained bottleneck, COMPUTE asks, step time
     greg compute benchmark --out B.json       a fixed workload in a scratch directory; writes B.json only
@@ -894,6 +895,9 @@ def main(argv=None) -> int:
     cd.add_argument("--until", help="window end, ISO 8601 (default: now)")
     cd.add_argument("--body", nargs="?", const="", default=None, metavar="HOME",
                     help="read outcomes from a body's ledger, read-only: the body at --home, or HOME")
+    sub.add_parser("kill-conditions", help="read-only: the constitution's self_authorization kill condition, clause by "
+                                           "clause, against this body's ledger, and the suspension in force; exit 3 "
+                                           "when a clause is violated")
     bl = sub.add_parser("blockers", help="read-only: each open mission blocker, typed: why, when it is reconsidered, "
                                          "the evidence and authority it needs, and the next move")
     bl.add_argument("--mission", default=None, help="only this mission's blocker")
@@ -1367,6 +1371,12 @@ def main(argv=None) -> int:
             from greg import blockers
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 print(json.dumps(blockers.open_blockers(journal, home=home, mission_id=args.mission), indent=1))
+        elif args.cmd == "kill-conditions":
+            from greg import kill_conditions
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                data = {**kill_conditions.evaluate(journal), "suspension": kill_conditions.suspension(journal)}
+            print(json.dumps(data, indent=1))
+            return 3 if data["met"] else 0
         elif args.cmd == "acceptance":
             from greg import acceptance, path_acceptance
             if args.node and not args.path:

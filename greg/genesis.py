@@ -957,6 +957,8 @@ class Genesis:
         self.store = self.workspace_root.parent / "capabilities" / "built"   # content-addressed built sources
         self.objects = ArtifactStore(self.store, legacy_source_suffix=".py")  # preserve existing bodies' paths
         self._form_only = None   # goal id while forming on a goal's request (form_for_goal)
+        # () -> the kill-condition suspension in force, or None; the running body sets it (greg/kill_conditions.py)
+        self.expansion_hold = None
         # greg.background.OffTurnBuilds while the Body's main loop steps a mission: the builder call then runs off
         # the turn. None (every other caller) calls the builder inline.
         self.off_turn = None
@@ -1581,7 +1583,10 @@ class Genesis:
 
         Formation only: every verified result waits for the founder's CAPABILITY_ATTACH (no mission
         auto_attach applies, no engine is attached for it) and no builder is commissioned, so no build
-        budget is spent on a goal's behalf. Returns the attached manifest when one already serves."""
+        budget is spent on a goal's behalf. Returns the attached manifest when one already serves. While a kill
+        condition suspends formation, nothing is formed and the goal is offered it again at a later turn."""
+        if self.expansion_hold is not None and self.expansion_hold() is not None:
+            return self.find_attached(function)
         prior = self._form_only
         self._form_only = goal_id
         try:
@@ -1594,6 +1599,10 @@ class Genesis:
         found = self.find_attached(function)
         if found:
             return found
+        held = self.expansion_hold() if self.expansion_hold is not None else None
+        if held is not None:     # the constitution's kill condition (greg/kill_conditions.py): retried, never decided
+            raise CapabilityError(f"new capability formation is suspended ({held['effect']}); lifted by "
+                                  f"{held['lifted_by']}", failure_class="transient")
         if is_cognition_deficit(function):
             return self._resolve_cognition(mission, function, purpose, now, repair, deficit)
         deficit_id, existing = self._deficit_for(mission.mission_id, function)

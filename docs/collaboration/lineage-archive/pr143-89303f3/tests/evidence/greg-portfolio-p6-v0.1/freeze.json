@@ -1,0 +1,13 @@
+{
+ "schema": "greg-portfolio-p6/0.1",
+ "declaration": {
+  "generator": "greg.cognition.portfolio/0.1 over routing_eval items",
+  "items": 90,
+  "loss": "1.0 if wrong, else min(wall_s, 5) / 5",
+  "verdict": "GAIN if relative gain >= 0.10, paired 95% lower bound > 0 and no item the static route gets right is wrong under the portfolio; NO_GAIN if the interval lies within +-0.01; else INCONCLUSIVE"
+ },
+ "seed": 20261215,
+ "suite_digest": "sha256:81ee46cc816cee2a6be5507161fe4d4a0e4c9e6ccf675b6fa2b4c136a93bcfb8",
+ "items": 90,
+ "frozen_at": "2026-12-15T17:39:35Z"
+}

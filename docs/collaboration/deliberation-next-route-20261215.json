@@ -1,0 +1,221 @@
+{
+  "decision_id": "DELIB-20261215-NEXT-ROUTE",
+  "title": "When the selected cognition route refuses the inputs, the founder-attached formed engine for that geometry answers",
+  "problem": "At 6cc647ac a compile request for a continuous linear programme selected cognition.optimization (integer CP-SAT only), which answered MODEL_INVALID; the compile abstained although a signed plan mission had formed and attached lp.optimize (SciPy HiGHS under GREG's duality certificate). The compiler consulted formed mechanisms only when no catalogued method fit.",
+  "founder_intent_refs": [
+    "founder directive 2026-11-22, Mind item 1: \"If one route fails, try the next competent route within budget.\"",
+    "INTENT-20261001-FULL-MACHINE-COMPLETION",
+    "INTENT-0030"
+  ],
+  "baseline": "6cc647ac: runnable[0] only; formed mechanisms only when nothing eligible fits.",
+  "alternatives": [
+    {
+      "name": "Try every runnable sibling method in rank order",
+      "description": "Re-run runnable[1:] after any abstention.",
+      "advantages": [
+        "General"
+      ],
+      "disadvantages": [
+        "Measured: every multi-method family (knapsack, game trio, grid search, pattern/collective) shares its input domain, so no sibling rescues a refusal; added code with no case it serves"
+      ],
+      "revival_evidence": "a family whose attached methods have different input domains"
+    },
+    {
+      "name": "Report a capability deficit on every MODEL_INVALID",
+      "description": "Turn refusals into Genesis deficits.",
+      "advantages": [
+        "Would form the engine on demand"
+      ],
+      "disadvantages": [
+        "Changes the abstention state of many requests and opens formation on inputs that are merely malformed"
+      ],
+      "revival_evidence": "a founder decision that refusals should open formation"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "Continuous programmes abstain even with the competent engine attached.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "Item 1's next-route clause stays unbuilt"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Founder-Intent Steward",
+      "position": "Builds item 1's last clause on the canonical compile path with an engine the founder already attached.",
+      "material_concerns": [
+        "Nothing formed or attached by this path"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_next_route.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Systems Architect",
+      "position": "Reuses _formed unchanged; adds a refusal test, a signature on lp.optimize and the compiler's variable form in normalize_lp.",
+      "material_concerns": [
+        "Genesis treats an attached mechanism with a signature as compiler-served on later deficits (genesis.py, the re-qualification skip)"
+      ],
+      "evidence_refs": [
+        "greg/cognition/compiler.py",
+        "greg/genesis.py",
+        "greg/cognition/linear.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Adversarial Reviewer",
+      "position": "7 mutants caught, including retrying a refuted answer and a mixed finding.",
+      "material_concerns": [
+        "Only MODEL_INVALID moves; TIMEOUT and SOLVER_UNKNOWN do not"
+      ],
+      "evidence_refs": [
+        "scripts/ci/check_next_route_mutants.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Operator and Maintainer",
+      "position": "One extra required step on the decision's budget, only after a refusal and only with an attached engine.",
+      "material_concerns": [
+        "Engine wall time is bounded by the Genesis runner, as before"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_next_route.py"
+      ],
+      "recommendation": "RETAIN"
+    },
+    {
+      "role": "Evidence and Welfare Guardian",
+      "position": "Answers stand only on GREG's duality certificate; the refused route's receipt is kept in the chain.",
+      "material_concerns": [
+        "No new authority"
+      ],
+      "evidence_refs": [
+        "tests/unit/test_greg_next_route.py::test_a_continuous_programme_the_integer_route_refuses_is_answered_by_the_attached_lp_engine"
+      ],
+      "recommendation": "RETAIN"
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "A continuous LP refused by the integer route is answered by the attached lp.optimize engine and the mission closes ACHIEVED",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_next_route.py::test_a_continuous_programme_the_integer_route_refuses_is_answered_by_the_attached_lp_engine",
+      "finding": "fails at 6cc647ac, passes after; objective 10 certified"
+    },
+    {
+      "claim": "Integer programmes still run on cognition.optimization",
+      "tier": "unit_test",
+      "reference": "tests/unit/test_greg_next_route.py::test_an_integer_programme_still_runs_on_the_catalogued_route",
+      "finding": "passes before and after"
+    },
+    {
+      "claim": "Neighbouring suites unchanged",
+      "tier": "unit_test",
+      "reference": "test_greg_linear_genesis, test_greg_cognition_genesis, test_greg_competency_compiler, test_mind_status, test_greg_appraiser_attach_state, test_greg_answer_reverification, test_cortex_seed_ports",
+      "finding": "405 passed"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Sibling-method fallback rescues nothing today",
+      "tier": "unit_test",
+      "reference": "probe at 30ad9f13 (#96 check-in 7734784149)",
+      "finding": "shared input domains; not built"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "A refused input reaches the next competent route already attached.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "Continuous programmes are answered on the Mind's one compile path",
+        "amplified_value": "The formed engine serves cognition, not only plan missions"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D-1",
+        "statement": "A refuted answer could be laundered through another engine",
+        "severity": "high",
+        "response_type": "protective",
+        "redesigned_response": "only a pure MODEL_INVALID refusal moves; mutants guard it"
+      }
+    ],
+    "comparisons": {
+      "baseline": "abstain",
+      "do_nothing": "the same",
+      "simplest_viable_alternative": "consult _formed after a refusal (chosen)",
+      "strongest_competing_architecture": "a general route planner over all methods",
+      "reversible_experiment": "revert the branch"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Sibling retry",
+        "rejection_reason": "no case it serves",
+        "revival_evidence": "a family with differing domains"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Attacked retries of refuted answers, lost provenance, and Genesis side effects of the new signature.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "dependency",
+        "statement": "With a signature, Genesis no longer re-qualifies an attached lp.optimize on a later deficit",
+        "strengthening_response": "the same rule already governs the assignment mechanism; the full sweep covers the LP plan-mission tests"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D-1",
+        "outcome": "resolved",
+        "rationale": "_refused_input admits only ABSTAIN with MODEL_INVALID only",
+        "owner": "GREG cognition maintainers",
+        "review_trigger": "a new abstention reason"
+      }
+    ],
+    "final_design": "After the selected operation method refuses the inputs (ABSTAIN, MODEL_INVALID only), the compiler consults founder-attached formed mechanisms for the geometry (_formed), records routes_tried and keeps the refused receipt; lp.optimize gains a cognition signature, evidence type and the compiler's variable form.",
+    "residual_risks": [
+      {
+        "risk": "TIMEOUT and SOLVER_UNKNOWN do not move to another route",
+        "owner": "GREG cognition maintainers",
+        "mitigation": "a timed-out answer may be a finding about the question; revisit with a measured case",
+        "review_trigger": "a reproducible timeout another route answers"
+      }
+    ],
+    "recommendation": "RETAIN"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "Additive. Merging is the founder's decision.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "git revert the branch"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A refuted answer is answered on another route",
+    "A route is formed or attached by the compile"
+  ],
+  "decision": "RETAIN",
+  "decision_owner": "Alfonso Lopez",
+  "review_trigger": "Founder review of the draft PR"
+}

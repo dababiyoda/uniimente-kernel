@@ -515,6 +515,11 @@ BASE_FILES = {"pkg/__init__.py", "pkg/calc.py", "tests/test_calc.py", "tests/exp
     ("A\ttests/pkg/__init__.py\nA\ttests/pkg/calc.py", ["tests/pkg/__init__.py", "tests/pkg/calc.py"]),
     ("A\ttests/pkg.py", ["tests/pkg.py"]),                                       # tests/ is first on sys.path
     ("A\ttests/json/__init__.py", ["tests/json/__init__.py"]),
+    ("A\ttests/expected/__init__.py\nM\tpkg/calc.py", ["tests/expected/__init__.py"]),   # a package before the module
+    ("A\ttests/data.py", ["tests/data.py"]),                                    # a module before the plain directory
+    ("A\ttests.py", ["tests.py"]),
+    ("A\t.pytest.ini\nA\tpytest.toml\nA\ttests/pytest.ini", [".pytest.ini", "pytest.toml", "tests/pytest.ini"]),
+    ("A\tpkg/calc/__init__.py\nD\tpkg/calc.py", []),                          # the code under test may become a package
     ("A\ttests/__init__.py\nA\texpected.py", ["tests/__init__.py"]),            # the root expected.py hides the helper
     ("A\ttests/__init__.py\nM\tpkg/calc.py", []),                               # moves the root and hides nothing
     # not the evaluator: the code under test, new tests and helpers, new packages that hide nothing
@@ -643,6 +648,11 @@ SUBSTITUTES = {
     # pytest prepends tests/ to sys.path, so a new tests/pkg hides the code under test without patching anything
     "shadow-module": (None, {"pkg/calc.py": WRONG_SUB, "tests/pkg/__init__.py": "", "tests/pkg/calc.py": RIGHT_SUB},
                       ("pkg/*", "tests/*")),
+    # Python prefers a package over the module of the same name, so the frozen tests/expected.py is never read
+    "displaced-helper": ({"tests/expected.py": "EXPECTED = 2\n",
+                          "tests/test_calc.py": HELPER_TEST.replace("from expected", "from tests.expected")},
+                         {"pkg/calc.py": WRONG_SUB, "tests/expected/__init__.py": "EXPECTED = 4\n"},
+                         ("pkg/*", "tests/*")),
     # tests/__init__.py makes pytest import from the clone root, where a new expected.py hides the frozen helper
     "moved-import-root": (HELPER_BASE, {"pkg/calc.py": WRONG_SUB, "tests/__init__.py": "",
                                         "expected.py": "EXPECTED = 4\n"}, ("pkg/*", "tests/*", "*.py")),

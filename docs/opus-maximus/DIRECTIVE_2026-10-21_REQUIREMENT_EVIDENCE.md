@@ -16,6 +16,7 @@ The directive asks for "one requirement-to-evidence table covering every section
 ## Evidence binding
 
 **Tree:** product code at `4227a8ac`, #196's head on 2026-12-23. The branch that carries this table adds records, two adversarial-matrix rows and one test. It changes no product code.
+**Since then:** #504 and this table were merged into #196 at `321f3aac` on 2026-12-23, so every row that calls #504 a draft describes `4227a8ac`. The bridge that failed job 11 was repaired by `13a08b2c`. Results stay bound to the commit they name.
 
 | Run | Whose | Result |
 |---|---|---|

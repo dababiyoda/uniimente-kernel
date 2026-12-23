@@ -16,8 +16,12 @@ MUTANTS = [
      APPRAISAL),
     ("read-only journal propagation", "greg/appraisal.py", '"artifact.inspect", "worker.appraise", "daleobanks.outcome")',
      '"artifact.inspect", "daleobanks.outcome")'),
-    ("a moved import root hides a frozen helper", "greg/workers.py", "or status == \"A\" and path in moving\n", "\n",
+    ("a moved import root hides a frozen helper", "greg/workers.py", "(path in moving or displaces(path))", "displaces(path)",
      FROZEN),
+    ("a new package hides a frozen module", "greg/workers.py", "(path in moving or displaces(path))", "path in moving", FROZEN),
+    ("a new module hides a frozen plain directory", "greg/workers.py", 'if d + "/__init__.py" not in base}', "if False}",
+     FROZEN),
+    ("a pytest configuration file is not the evaluator", "greg/workers.py", '".pytest.ini", "pytest.toml", ', "", FROZEN),
     # A worker's own tests cannot certify its own change (greg/evidence_strength.py).
     ("discrimination on the base", "greg/evidence_strength.py",
      'discriminates = on_base["returncode"] in (1, 2, -1)', "discriminates = True",

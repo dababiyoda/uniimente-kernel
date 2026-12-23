@@ -1186,7 +1186,9 @@ def acceptance_commands(acceptance: dict, names: list[str]) -> list[list[str]]:
 # change how the runner behaves. A worker that edits a named test (weakening it to ``assert True``), a helper module
 # or data file beside it, adds a conftest.py, or plants a module the runner imports before the code under test has
 # replaced its own judge; the patched tree would then "pass".
-EVALUATOR_CONFIG = ("conftest.py", "*/conftest.py", "pytest.ini", "tox.ini")
+# pytest reads its configuration from the first of these it finds at or above the tests it is given, so any depth counts.
+_PYTEST_CONFIG = ("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini")
+EVALUATOR_CONFIG = _PYTEST_CONFIG + tuple("*/" + name for name in _PYTEST_CONFIG)
 # Files the interpreter itself loads before any test: site hooks, path files, and installed-distribution metadata
 # whose entry points pytest autoloads as plugins. Any depth, any change.
 EVALUATOR_RUNTIME = ("sitecustomize.py", "*/sitecustomize.py", "usercustomize.py", "*/usercustomize.py", "*.pth",
@@ -1198,7 +1200,7 @@ RUNNER_MODULES = frozenset({"pytest", "_pytest", "py", "pluggy", "iniconfig", "p
 # real one. The standard library's own regression suite (``test``) is never imported by the interpreter or by pytest,
 # and ``test/`` is a common repository test directory.
 SHADOWED_MODULES = (frozenset(getattr(sys, "stdlib_module_names", ())) - {"test"}) | RUNNER_MODULES
-EVALUATOR_SHARED = ("pyproject.toml", "setup.cfg")   # may configure pytest, but also carry legitimate changes
+EVALUATOR_SHARED = ("pyproject.toml", "setup.cfg", "*/pyproject.toml", "*/setup.cfg")   # may configure pytest, but also carry legitimate changes
 TEST_FILES = ("test_*.py", "*_test.py")             # pytest's default python_files
 TEST_DIRS = ("test", "tests", "testing")
 _INTERPRETER = re.compile(r"(?:python|pypy)[\d.]*|bash|sh|dash|zsh|node|perl|ruby")
@@ -1294,7 +1296,7 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
     (``EVALUATOR_CONFIG``, ``EVALUATOR_RUNTIME``); the runner's own modules and any module an acceptance command runs
     with ``-m`` or loads with ``-p``; and a new module that shadows the standard library or the runner on the
     repository root, or also a top-level module of the repository on a directory pytest prepends to ``sys.path`` for
-    a test; and a new ``__init__.py`` that makes a named test import another module in place of its own helper. It
+    a test; and a new file that makes a named test import another module in place of its own helper. It
     also lists every file that existed at the base and was modified, deleted or changed type when it is: a
     script an acceptance command executes; a named file that is not Python (configuration, data, doctest text); a
     named test file, a test file inside a named directory, or any file in a named directory called ``test``,
@@ -1397,6 +1399,20 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
             d = posixpath.dirname(d)
         return d
 
+    # A new package or module that Python prefers over a frozen file of the same name: ``tests/expected/__init__.py``
+    # over ``tests/expected.py``, or ``tests.py`` over a ``tests/`` that is no regular package.
+    held_files = {f for f in base if f in frozen or any(f.startswith(d + "/") for d in helper_dirs)}
+    displaced = {f.rsplit("/", 1)[0] + "/" + _module_name(f.rsplit("/", 1)[-1], True) if "/" in f
+                 else _module_name(f, True) for f in held_files if _module_name(f.rsplit("/", 1)[-1], True)}
+    open_dirs = {"/".join(f.split("/")[:i]) for f in held_files for i in range(1, f.count("/") + 1)}
+    open_dirs = {d for d in open_dirs if d + "/__init__.py" not in base}
+
+    def displaces(path):
+        parent, _, name = path.rpartition("/")
+        stem = _module_name(name, True)
+        return bool(stem) and (stem == "__init__" and parent in displaced
+                               or (parent + "/" if parent else "") + stem in open_dirs)
+
     # A new ``__init__.py`` beside a frozen test moves the directory pytest imports from. Where a module there answers
     # to the name of one of the test's own helpers, the test runs on that module and not on the frozen helper.
     moving = set()
@@ -1412,7 +1428,7 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
     for status, path in changes:
         existing = status in ("M", "D", "T")
         if (allowed(path, EVALUATOR_CONFIG) or allowed(path, EVALUATOR_RUNTIME) or module(path) or shadows(path)
-                or status == "A" and path in moving
+                or status == "A" and (path in moving or displaces(path))
                 or existing and (path in frozen or any(path.startswith(d + "/") for d in helper_dirs))):
             replaced.append(path)
         elif allowed(path, EVALUATOR_SHARED):

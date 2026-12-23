@@ -110,7 +110,7 @@ ORGAN = {
                 if not os.path.exists(self.path):
                     return []
                 return [json.loads(line) for line in open(self.path, encoding="utf-8") if line.strip()]
-            def record(self, event, payload=None):
+            def append(self, event, payload):
                 entries = self.replay()
                 entry = {"seq": len(entries) + 1, "event": event, "payload": payload,
                          "prev_hash": entries[-1]["hash"] if entries else "0" * 64}
@@ -142,9 +142,9 @@ ORGAN = {
                 return ["x"]
             async def publish(self, text, kind="post", metadata=None):
                 ledger = DecisionLedger()
-                ledger.record("publish_attempt", {"platform": "x", "chars": len(text), **(metadata or {})})
+                ledger.append("publish_attempt", {"platform": "x", "chars": len(text), **(metadata or {})})
                 live = get_kill_switch().armed
-                ledger.record("publish_result", {"platform": "x", "dry_run": not live})
+                ledger.append("publish_result", {"platform": "x", "dry_run": not live})
                 return {"x": _Result("dry-run-1", not live)}
     """,
 }

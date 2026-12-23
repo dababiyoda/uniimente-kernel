@@ -80,7 +80,7 @@ The worst were:
 | Case 3, twelve folders | unchanged: 12 of 12 on every field, both arms, a tie |
 | Case 2, language 1 | `measure_case2.py --json` byte-identical |
 | 800 corrupted readings | byte-identical to the runs before the fixes |
-| Product lines changed after the seal | **375 added, 148 removed** under `greg/`, none needed by a withheld case |
+| Product lines changed after the seal | **378 added, 151 removed** under `greg/`, none needed by a withheld case |
 
 One fix was itself wrong and was undone: it held every rule that reads a contested list, where SPEC.md says a list
 cannot be contested. The differential test showed it (6 readings in 800).

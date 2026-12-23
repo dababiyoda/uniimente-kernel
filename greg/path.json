@@ -275,7 +275,7 @@
         "name": "measured improvement after an authorized infrastructure change",
         "baseline": 0,
         "target": 1,
-        "measured_by": null
+        "measured_by": "greg.path.infrastructure_scaling"
       },
       "may_be_pulled_forward_by": [
         "BODY_AVAILABILITY",
@@ -286,9 +286,10 @@
         "availability, cost or latency measured before and after"
       ],
       "evidence_source": "ledger",
-      "predicate": null,
-      "evidence_status": "unresolved",
-      "evidence_refs": []
+      "predicate": "infrastructure_scaling",
+      "evidence_status": "verified_by_execution",
+      "evidence_refs": ["tests/unit/test_greg_node_work.py", "greg/node_work.py", "greg/path.py"],
+      "rehearsal": ["tests/unit/test_greg_node_work.py::test_n8_closes_structurally_on_ask_then_decision_then_enrollment_then_verified_retain"]
     },
     {
       "id": "N9",

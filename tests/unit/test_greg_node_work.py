@@ -61,11 +61,15 @@ def enroll(home, clock, key, body_id, public_hex, *, cone=None, node_id=NODE):
          {"node_id": node_id, "node_public_key": public_hex, "light_cone": cone or node_cone()})
 
 
-def steady_benchmark(samples=None) -> dict:
+def fresh() -> dict:
+    return nodes.fresh_workload(**SMALL)
+
+
+def steady_benchmark(samples=None, workload=None) -> dict:
     """The body's own benchmark (real workload, output digest and contention) with fixed timings. The real samples of
     so small a workload can spread past their own median on a busy host; the verifier then rightly refuses even a
     fourfold improvement, so a test of anything but that refusal must not depend on them."""
-    return {**compute.benchmark(RUNS, workload=SMALL), "samples_seconds": list(samples or [0.01] * RUNS)}
+    return {**compute.benchmark(RUNS, workload=workload or fresh()), "samples_seconds": list(samples or [0.01] * RUNS)}
 
 
 def scaled(before: dict, factor: float):
@@ -101,14 +105,15 @@ def journal_of(home, clock):
 def test_a_lease_goes_only_to_an_active_node_inside_its_cone(body, before, tmp_path):
     home, key, body_id, clock, _node_key, _ = body
     with journal_of(home, clock) as b:
-        record = nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+        record = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
         assert record["capability"] == "compute.benchmark" and record["target"] == "node:node-2"
         assert record["consequence_class"] == "read_only" and record["founder_authority_inherited"] is False
-        assert "before" not in nodes.lease_for_node(record)
+        assert not {"before", "expected_output_digest"} & set(nodes.lease_for_node(record))
+        assert record["expected_output_digest"] not in str(nodes.lease_for_node(record))
         with pytest.raises(nodes.NodeWorkError, match="no node is enrolled"):
-            nodes.lease(b.journal, "node-9", workload=SMALL, runs=RUNS, before=before)
+            nodes.lease(b.journal, "node-9", workload=before["workload"], runs=RUNS, before=before)
         with pytest.raises(nodes.NodeWorkError, match="needs the body's own benchmark"):
-            nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=None)
+            nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=None)
         with pytest.raises(nodes.NodeWorkError, match="only to a node whose latest evaluation is RETAIN"):
             nodes.lease(b.journal, NODE, purpose="work", workload=SMALL, runs=RUNS)
     _, other = new_key()
@@ -116,11 +121,11 @@ def test_a_lease_goes_only_to_an_active_node_inside_its_cone(body, before, tmp_p
                                                                               targets=["node:node-3"]))
     with journal_of(home, clock) as b, pytest.raises(nodes.NodeWorkError,
                                                      match="capability 'compute.benchmark' outside scope"):
-        nodes.lease(b.journal, "node-3", workload=SMALL, runs=RUNS, before=before)
+        nodes.lease(b.journal, "node-3", workload=before["workload"], runs=RUNS, before=before)
     tick(home, clock, key, body_id, "NODE_REVOKE", {"node_id": NODE})
     with journal_of(home, clock) as b:
         with pytest.raises(nodes.NodeWorkError, match="node is REVOKED"):
-            nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+            nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
         refused = [e.payload for e in b.journal.replay("node.lease_refused")]
     assert len(refused) == 5 and all(r["reasons"] for r in refused)
 
@@ -130,7 +135,7 @@ def test_a_lease_goes_only_to_an_active_node_inside_its_cone(body, before, tmp_p
 def test_a_receipt_the_node_signed_for_the_work_it_was_leased_is_admitted_once(body, before):
     home, _, _, clock, node_key, _ = body
     with journal_of(home, clock) as b:
-        record = nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+        record = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
         receipt = nodes.perform(nodes.lease_for_node(record), node_key)
         admitted = nodes.admit(b.journal, receipt)
         again = nodes.admit(b.journal, receipt)
@@ -165,7 +170,7 @@ def test_a_forged_misdirected_or_lazy_receipt_is_refused_with_its_reason(body, b
     other, _ = new_key()
     make, reason = DAMAGES[damage]
     with journal_of(home, clock) as b:
-        record = nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+        record = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
         receipt = nodes.perform(nodes.lease_for_node(record), node_key)
         out = nodes.admit(b.journal, make(receipt, node_key, other))
         assert out["admitted"] is False and any(reason in r for r in out["reasons"]), out["reasons"]
@@ -176,7 +181,7 @@ def test_a_forged_misdirected_or_lazy_receipt_is_refused_with_its_reason(body, b
 def test_a_revoked_re_enrolled_or_late_node_cannot_answer_an_old_lease(body, before):
     home, key, body_id, clock, node_key, _ = body
     with journal_of(home, clock) as b:
-        record = nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+        record = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
         receipt = nodes.perform(nodes.lease_for_node(record), node_key)
         late = nodes.admit(b.journal, receipt, now=clock.now + nodes.LEASE_TTL + timedelta(seconds=1))
         assert late["admitted"] is False and "the lease expired" in late["reasons"]
@@ -195,7 +200,7 @@ def test_a_revoked_re_enrolled_or_late_node_cannot_answer_an_old_lease(body, bef
 def test_a_lease_is_answered_once(body, before):
     home, _, _, clock, node_key, _ = body
     with journal_of(home, clock) as b:
-        record = nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+        record = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
         first = nodes.perform(nodes.lease_for_node(record), node_key)
         second = nodes.perform(nodes.lease_for_node(record), node_key)
         assert nodes.admit(b.journal, first)["admitted"] is True
@@ -206,7 +211,7 @@ def test_a_lease_is_answered_once(body, before):
 # --- keep only when the improvement is verified ----------------------------------------------------------------
 
 def _evaluate(b, node_key, before, factor, node_id=NODE):
-    record = nodes.lease(b.journal, node_id, workload=SMALL, runs=RUNS, before=before)
+    record = nodes.lease(b.journal, node_id, workload=before["workload"], runs=RUNS, before=before)
     nodes.admit(b.journal, nodes.perform(nodes.lease_for_node(record), node_key, measure=scaled(before, factor)))
     return nodes.evaluate(b.journal, record["lease_id"])
 
@@ -217,7 +222,7 @@ def test_a_node_is_kept_only_when_its_improvement_is_verified(body, before):
     enroll(home, clock, key, body_id, slow_public, node_id="node-3", cone=node_cone(targets=["node:node-3"]))
     with journal_of(home, clock) as b:
         fast = _evaluate(b, node_key, before, 0.25)
-        same = _evaluate(b, slow_key, before, 1.0, node_id="node-3")
+        same = _evaluate(b, slow_key, steady_benchmark(), 1.0, node_id="node-3")
         assert fast["verdict"]["verdict"] == "VERIFIED" and fast["decision"] == "RETAIN"
         assert same["verdict"]["verdict"] != "VERIFIED" and same["decision"] == "REGRESS"
         assert fast["before_basis"] == "MEASURED_ON_THIS_BODY" and fast["after_basis"] == "MEASURED_ON_THAT_NODE"
@@ -254,7 +259,7 @@ def _ask(home, clock):
         return compute.recommend(b.journal)["request_id"]
 
 
-def _n8(tmp_path, *, answer=GROW, enroll_first=False, factor=0.25, passphrase=None, monkeypatch=None):
+def _n8(tmp_path, *, answer=GROW, enroll_first=False, factor=0.25, passphrase=None, monkeypatch=None, seconds=None):
     home, key, body_id, _ = make_body(tmp_path, passphrase=passphrase)
     clock = Clock()
     before = steady_benchmark()
@@ -273,7 +278,15 @@ def _n8(tmp_path, *, answer=GROW, enroll_first=False, factor=0.25, passphrase=No
     if not enroll_first:
         enroll(home, clock, key, body_id, node_public)
     with journal_of(home, clock) as b:
-        _evaluate(b, node_key, before, factor)
+        if seconds is None:
+            _evaluate(b, node_key, before, factor)
+        else:                                                      # the answer is back ``seconds`` after the lease
+            before["components_seconds"] = {**before["components_seconds"], "sha256_chain": [5.0] * RUNS}
+            record = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
+            receipt = nodes.perform(nodes.lease_for_node(record), node_key, measure=scaled(before, factor))
+            assert nodes.admit(b.journal, receipt,
+                               now=nodes.instant(record["issued_at"]) + timedelta(seconds=seconds))["admitted"]
+            assert nodes.evaluate(b.journal, record["lease_id"])["decision"] == nodes.RETAIN
         return devpath.infrastructure_scaling(b.journal), None
 
 
@@ -296,14 +309,96 @@ def test_n8_stays_open_without_each_link(tmp_path, case, kwargs, missing):
     assert any(missing in m for m in result["missing"]), (case, result["missing"])
 
 
+def test_a_node_that_did_no_work_cannot_answer_and_a_known_answer_is_never_leased(tmp_path):
+    """Before: the lease carried its own answer, so a node that hashed nothing was kept and N8 closed on it."""
+    home, key, body_id, _ = make_body(tmp_path)
+    clock, (node_key, node_public) = Clock(), new_key()
+    rid = _ask(home, clock)
+    tick(home, clock, key, body_id, "DECISION", {"request_id": rid, "answer": GROW})
+    enroll(home, clock, key, body_id, node_public)
+    before = steady_benchmark()
+    with journal_of(home, clock) as b:
+        sent = nodes.lease_for_node(nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before))
+
+        def idle(runs, *, workload):            # runs nothing: takes any digest it can find in its lease
+            return {"samples_seconds": [1e-6] * runs, "contention": before["contention"], "deterministic": True,
+                    "workload_digest": sent["workload_digest"],
+                    "output_digest": sent.get("expected_output_digest", sent["workload_digest"])}
+        out = nodes.admit(b.journal, nodes.perform(sent, node_key, measure=idle))
+        assert out["admitted"] is False and "the work's output is not the leased workload's output" in out["reasons"]
+        assert devpath.infrastructure_scaling(b.journal)["structurally_met"] is False
+        published = compute.benchmark(RUNS, workload=SMALL)            # the seed anyone can read in greg/compute.py
+        with pytest.raises(nodes.NodeWorkError, match="already known"):
+            nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=published)
+        assert nodes.admit(b.journal, nodes.perform(sent, node_key))["admitted"] is True
+        with pytest.raises(nodes.NodeWorkError, match="already known"):       # it could now repeat its own answer
+            nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
+
+
+def test_n8_reads_the_latest_evaluation_not_the_best_one(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock, (node_key, node_public) = Clock(), new_key()
+    rid = _ask(home, clock)
+    tick(home, clock, key, body_id, "DECISION", {"request_id": rid, "answer": GROW})
+    enroll(home, clock, key, body_id, node_public)
+    with journal_of(home, clock) as b:
+        _evaluate(b, node_key, steady_benchmark(), 0.25)
+        assert devpath.infrastructure_scaling(b.journal)["structurally_met"] is True
+        _evaluate(b, node_key, steady_benchmark(), 2.0)
+        result = devpath.infrastructure_scaling(b.journal)
+        assert result["structurally_met"] is False and any("REGRESS" in m for m in result["missing"])
+        _evaluate(b, node_key, steady_benchmark(), 0.25)               # measured better again: it counts again
+        assert devpath.infrastructure_scaling(b.journal)["structurally_met"] is True
+
+
+def test_n8_does_not_close_an_availability_decision_on_a_speed_benchmark(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock, (node_key, node_public) = Clock(), new_key()
+    with journal_of(home, clock) as b:
+        b.boot()
+        b.journal.record("decision.requested", {"request_id": "req-presence-1", "kind": "BODY_AVAILABILITY",
+                                                "options": ["approve", "reject"]}, key="req-presence-1")
+    tick(home, clock, key, body_id, "DECISION", {"request_id": "req-presence-1", "answer": GROW})
+    enroll(home, clock, key, body_id, node_public)
+    with journal_of(home, clock) as b:
+        assert _evaluate(b, node_key, steady_benchmark(), 0.25)["decision"] == "RETAIN"
+        result = devpath.infrastructure_scaling(b.journal)
+    assert result["structurally_met"] is False and "does not measure that" in result["missing"][0]
+
+
+@pytest.mark.parametrize("seconds, evidence", [(4, "CONFIRMED_BY_BODY_CLOCK"), (6, "NODE_CLAIM_ONLY"),
+                                               (24, "NODE_CLAIM_ONLY")])
+def test_an_evaluation_says_whether_the_bodys_clock_confirms_the_speed(body, seconds, evidence):
+    """The body's fastest chain took 5 s. An answer back in 4 s is faster on the body's clock. One in 6 s may be too,
+    but only the node says so; nor does 24 s against five runs (25 s) prove it, for one chain is all the answer shows."""
+    home, _, _, clock, node_key, _ = body
+    own = steady_benchmark()
+    own["components_seconds"] = {**own["components_seconds"], "sha256_chain": [5.0] * RUNS}
+    with journal_of(home, clock) as b:
+        record = nodes.lease(b.journal, NODE, workload=own["workload"], runs=RUNS, before=own)
+        receipt = nodes.perform(nodes.lease_for_node(record), node_key, measure=scaled(own, 0.25))
+        issued = nodes.instant(record["issued_at"])
+        nodes.admit(b.journal, receipt, now=issued + timedelta(seconds=seconds))
+        assert nodes.evaluate(b.journal, record["lease_id"])["timing_evidence"] == evidence
+
+
 def test_n8_reaches_the_founder_tier_only_when_the_decision_and_enrollment_are_signed_at_it(tmp_path, monkeypatch):
-    result, _ = _n8(tmp_path, passphrase=TEST_PASSPHRASE, monkeypatch=monkeypatch)
+    result, _ = _n8(tmp_path, passphrase=TEST_PASSPHRASE, monkeypatch=monkeypatch, seconds=4)
     assert result["met"] is True and result["evidence_level"] == "FOUNDER_TIER" and result["value"] == 1
 
 
+def test_n8_on_the_nodes_word_alone_is_structural_even_when_the_founder_signed(tmp_path, monkeypatch):
+    """Founder decision, 2026-12-23. The node claims a quarter of the body's time, but its answer took 6 s where the
+    body's fastest chain takes 5 s: the body cannot tell, so the claim does not move the founder's path."""
+    result, _ = _n8(tmp_path, passphrase=TEST_PASSPHRASE, monkeypatch=monkeypatch, seconds=6)
+    assert result["structurally_met"] is True and result["met"] is False and result["value"] == 0
+    assert result["closures"][0]["timing_evidence"] == nodes.NODE_CLAIM
+    assert result["not_founder_tier"] == {NODE: devpath.N8_CLOCK_RULE}
+
+
 def test_n8_has_a_ledger_predicate_and_a_fresh_body_reports_it_unmet(tmp_path):
-    """The predicate is registered. greg/path.json names it for N8 only once the path-predicate mutation gate lists a
-    live weakening of it (tests/unit/test_path_build_frontier.py: every predicated node is mutation guarded)."""
+    """The predicate is registered and greg/path.json names it for N8."""
+    assert next(n for n in devpath.load()["nodes"] if n["id"] == "N8")["predicate"] == "infrastructure_scaling"
     assert devpath.PREDICATES["infrastructure_scaling"] is devpath.infrastructure_scaling
     home, *_ = make_body(tmp_path)
     with Body(home) as b:

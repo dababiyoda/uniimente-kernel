@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLACEMENTS = ROOT / "docs/collaboration/DEVELOPMENTAL-INHERITANCE-2026-09-30.json"
 PLACEMENT = "n1.vepmc_is_final_acceptance_not_build_gate"
 CORRECTION = "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN"
-PREDICATE_NODES = {"N1", "N2", "N3", "N4", "N6", "N7"}
+PREDICATE_NODES = {"N1", "N2", "N3", "N4", "N6", "N7", "N8"}
 
 
 def greg(*argv) -> tuple[int, str, str]:
@@ -70,7 +70,7 @@ def test_a_fresh_body_has_both_frontiers_at_n1_and_the_cli_prints_them(tmp_path)
     assert status["acceptance_frontier"]["status"] == devpath.ACCEPTANCE_AFTER_BUILD
     by_id = rows(status)
     assert by_id["N0"]["build"] == devpath.STRUCTURALLY_BUILT and by_id["N1"]["build"] == devpath.BUILD_OPEN
-    assert {i for i, r in by_id.items() if r["build"] == devpath.NO_PREDICATE} == {"N5", "N8", "N9", "N10"}
+    assert {i for i, r in by_id.items() if r["build"] == devpath.NO_PREDICATE} == {"N5", "N9", "N10"}
     assert status["structural_depth"] == 0 and status["built_ahead"] == []
     assert CORRECTION in status["sequencing"] and CORRECTION in devpath.load()["intent"]
 
@@ -150,9 +150,9 @@ def test_a_node_without_a_predicate_stops_the_build(monkeypatch):
     assert status["build_frontier"]["id"] == "N5" and by_id["N5"]["build"] == devpath.NO_PREDICATE
     assert by_id["N5"]["evidence_level"] == "NONE" and "met" not in status["build_frontier"]["measurement"]
     assert status["built"] == ["N0", "N1", "N2", "N3", "N4"]
-    for node in ("N6", "N7"):                           # measured past the frontier: reported, never counted
+    for node in ("N6", "N7", "N8"):                        # measured past the frontier: reported, never counted
         assert not by_id[node]["counted"] and node not in status["built"]
-    assert [r["id"] for r in status["built_ahead"]] == ["N6", "N7"]
+    assert [r["id"] for r in status["built_ahead"]] == ["N6", "N7", "N8"]
     assert status["structural_depth"] == 4
     # The founder's path: still N1, nothing achieved, nothing met ahead.
     assert status["achieved"] == ["N0"] and status["acceptance_frontier"]["id"] == "N1"

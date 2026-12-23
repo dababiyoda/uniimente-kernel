@@ -4743,15 +4743,17 @@
       "greg/path.py",
       "greg/compute.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified",
+      "tests/unit/test_greg_node_work.py::test_a_node_that_did_no_work_cannot_answer_and_a_known_answer_is_never_leased",
+      "tests/unit/test_greg_node_work.py::test_n8_closes_structurally_on_ask_then_decision_then_enrollment_then_verified_retain",
+      "tests/unit/test_greg_node_work.py::test_n8_does_not_close_an_availability_decision_on_a_speed_benchmark",
+      "tests/unit/test_greg_node_work.py::test_n8_reads_the_latest_evaluation_not_the_best_one"
+     ],
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "N8 has no predicate",
-      "unit": "WU-06"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S58.A5",
@@ -5317,15 +5319,17 @@
       "greg/path.py",
       "greg/path.json"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_node_work.py::test_a_node_that_did_no_work_cannot_answer_and_a_known_answer_is_never_leased",
+      "tests/unit/test_greg_node_work.py::test_n8_does_not_close_an_availability_decision_on_a_speed_benchmark",
+      "tests/unit/test_greg_node_work.py::test_n8_has_a_ledger_predicate_and_a_fresh_body_reports_it_unmet",
+      "tests/unit/test_greg_node_work.py::test_n8_reaches_the_founder_tier_only_when_the_decision_and_enrollment_are_signed_at_it",
+      "tests/unit/test_greg_node_work.py::test_n8_reads_the_latest_evaluation_not_the_best_one"
+     ],
+     "tests_tier": "UNIT_VERIFIED",
      "required_tier": "UNIT_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "N8's predicate is null",
-      "unit": "WU-06"
-     }
+     "tier": "UNIT_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S68.A4",

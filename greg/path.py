@@ -554,15 +554,25 @@ def _commands_at_founder_tier(journal: Journal, digests: list) -> tuple[list, di
     return passed, refused
 
 
+N8_CLOCK_RULE = ("the node's speed is its own claim: the body's clock did not confirm it. Lease fresh work that takes "
+                 "the body longer than sending it and its answer both ways")
+
+
 def infrastructure_scaling(journal: Journal) -> dict:
     """N8: a measured bottleneck, the founder's decision, a node enrolled under its own identity, measured better.
 
     In ledger order: a COMPUTE or BODY_AVAILABILITY ask (greg/compute.py, greg/presence.py), the founder's signed
     DECISION approving it, a node enrolled by NODE_ENROLL after
     that answer, a receipt that node signed for an evaluation lease and the body admitted inside the node's cone
-    (greg/node_work.py), and that evaluation's RETAIN: the node's benchmark of the leased workload VERIFIED faster than the
+    (greg/node_work.py), and RETAIN as that node's latest evaluation: the node's benchmark of the leased workload VERIFIED faster than the
     body's own. The node's timings are its own signed measurement; the body verifies that it did the work. Whether the
     machine was bought, rented or borrowed, and at what price, is the founder's and is not on the ledger.
+
+    The improvement must be in what was short. A speed benchmark answers a COMPUTE decision; it says nothing about
+    BODY_AVAILABILITY, which stays open here until availability is measured before and after the change.
+
+    At the founder tier the node's word is not enough (founder decision, 2026-12-23): the body's own clock must confirm
+    the speed (``timing_evidence``). A closure on the node's claim alone stays structural.
     """
     from greg import node_work as nodes
     from greg.missions import signed_answer
@@ -579,16 +589,18 @@ def infrastructure_scaling(journal: Journal) -> dict:
                               "answer": row["answer"], "command_digest": row["command_digest"],
                               "seq": seq[event.event_id]})
     enrolled = [(e.payload, seq[e.event_id]) for e in journal.replay("node.enrolled")]
-    retained = {(e["node_id"], e["enrollment_digest"]): e for e in nodes.evaluations(journal) if e["decision"] == nodes.RETAIN}
+    latest = {(e["node_id"], e["enrollment_digest"]): e for e in nodes.evaluations(journal)}
+    retained = {k: e for k, e in latest.items() if e["decision"] == nodes.RETAIN}
     regressed = [e for e in nodes.evaluations(journal) if e["decision"] != nodes.RETAIN]
     closures = []
     for enrollment, at in enrolled:
-        authorized = [d for d in decisions if d["seq"] < at]
+        authorized = [d for d in decisions if d["seq"] < at and d["kind"] == "COMPUTE"]
         kept = retained.get((enrollment["node_id"], enrollment["command_digest"]))
         if authorized and kept:
             closures.append({"node_id": enrollment["node_id"], "decision": authorized[-1]["request_id"],
                              "answer": authorized[-1]["answer"], "enrollment_digest": enrollment["command_digest"],
                              "lease_id": kept["lease_id"], "verdict": kept["verdict"]["verdict"],
+                             "timing_evidence": kept["timing_evidence"],
                              "relative_effect": kept["verdict"].get("relative_effect"),
                              "commands": [authorized[-1]["command_digest"], enrollment["command_digest"]]})
     missing = []
@@ -598,21 +610,29 @@ def infrastructure_scaling(journal: Journal) -> dict:
         missing.append("the founder has not authorized an infrastructure change in answer to a measured ask")
     elif not any(at > d["seq"] for _, at in enrolled for d in decisions):
         missing.append("no node was enrolled after the founder's decision")
+    elif not any(d["kind"] == "COMPUTE" for d in decisions):
+        missing.append("the approved change is for availability, and a speed benchmark does not measure that: "
+                       "availability before and after the change is not measured yet")
     elif not closures:
         missing.append("no node enrolled after the decision was benchmarked and VERIFIED better (RETAIN)"
                        + (f"; {len(regressed)} evaluation(s) were REGRESS" if regressed else ""))
     groups = {c["node_id"]: c["commands"] for c in closures}
+    clock = {c["node_id"]: c["timing_evidence"] for c in closures}
     passed, refused = [], {}
     for name, commands in groups.items():
         ok, why = _commands_at_founder_tier(journal, commands)
-        if len(ok) == len(commands):
+        confirmed = clock[name] == nodes.CLOCK_CONFIRMED
+        if len(ok) == len(commands) and confirmed:
             passed.append(name)
         refused.update(why)
+        if not confirmed:
+            refused[name] = N8_CLOCK_RULE
     return _tiered({"value": len(passed), "structural_value": len(closures), "closures": closures,
                     "asks": sorted(asked), "regressed": [{"node_id": e["node_id"], "lease_id": e["lease_id"],
                                                           "verdict": e["verdict"]["verdict"]} for e in regressed],
                     **({"missing": missing} if missing else {}),
-                    "reality": "the node's timings are its own signed measurement and the body verifies its output; "
+                    "reality": "the body verifies the output and, at the founder tier, that it came back sooner than "
+                               "the body could compute it; how much faster is the node's own signed measurement; "
                                "how the machine was acquired, and its price, is the founder's and not on the ledger"},
                    structural=bool(closures), passed=passed, refused=refused)
 

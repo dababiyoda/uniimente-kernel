@@ -49,6 +49,10 @@ LEASE_TTL = timedelta(hours=1)
 RECEIPT_VERSION = 1
 RECEIPT_DOMAIN = b"greg-node-receipt/1\n"
 TIMING_BASIS = "MEASURED_ON_THAT_NODE"     # the node's own signed measurement; the body verifies the output only
+# What the body keeps to itself. A lease that carried the expected output let a node copy it, hash nothing, invent its
+# timings and be kept (found 2026-12-23).
+KEPT_BY_THE_BODY = ("before", "expected_output_digest")
+CLOCK_CONFIRMED, NODE_CLAIM = "CONFIRMED_BY_BODY_CLOCK", "NODE_CLAIM_ONLY"
 RETAIN, REGRESS = "RETAIN", "REGRESS"
 
 
@@ -59,6 +63,20 @@ class NodeWorkError(ValueError):
 def target(node_id: str) -> str:
     """The target a lease to ``node_id`` names. A node's cone admits work only on targets it lists."""
     return f"node:{node_id}"
+
+
+def fresh_workload(**size) -> dict:
+    """A workload no one has the answer to yet: ``size`` overrides, and a random seed. Benchmark the body on it
+    (``compute.benchmark(workload=...)``), then lease the same workload for the evaluation."""
+    return {**size, "seed": "greg-node-work/" + secrets.token_hex(16)}
+
+
+def _answer_is_known(journal: Journal, workload: dict, digest: str) -> bool:
+    """Could a node already hold this workload's output? Yes for the published seed, or once any node answered it."""
+    if workload["seed"] == compute.BENCHMARK_WORKLOAD["seed"]:
+        return True
+    made = leases(journal)
+    return any(made[lease_id]["workload_digest"] == digest for lease_id in _answers(journal) if lease_id in made)
 
 
 def _expected_output(workload: dict) -> str:
@@ -121,6 +139,8 @@ def lease(journal: Journal, node_id: str, *, purpose: str = "evaluate", workload
         if purpose == "work" and decision(journal, node_id, node["command_digest"]) != RETAIN:
             reasons.append("work goes only to a node whose latest evaluation is RETAIN")
     if purpose == "evaluate":
+        if _answer_is_known(journal, spec, sha256_json(spec)):
+            reasons.append("the answer to this workload is already known; evaluate on a fresh one (fresh_workload)")
         if not isinstance(before, dict) or before.get("workload_digest") != sha256_json(spec):
             reasons.append("an evaluation lease needs the body's own benchmark of the same workload (before)")
         else:
@@ -144,8 +164,8 @@ def lease(journal: Journal, node_id: str, *, purpose: str = "evaluate", workload
 
 
 def lease_for_node(record: dict) -> dict:
-    """What travels to the node: the lease without the body's own measurement."""
-    return {k: v for k, v in record.items() if k != "before"}
+    """What travels to the node: the lease without the body's own measurement or the answer it expects."""
+    return {k: v for k, v in record.items() if k not in KEPT_BY_THE_BODY}
 
 
 def _receipt_bytes(receipt: dict) -> bytes:
@@ -244,7 +264,9 @@ def admit(journal: Journal, receipt: dict, *, now: datetime | None = None) -> di
                 "enrollment_digest": record["enrollment_digest"], "purpose": record["purpose"],
                 "receipt_digest": digest, "node_key_id": receipt.get("node_key_id"),
                 "output_digest": receipt["output_digest"], "result": receipt["result"],
-                "timing_basis": TIMING_BASIS, "signature": receipt["signature"], "at": iso(now), "admitted": True}
+                "timing_basis": TIMING_BASIS, "signature": receipt["signature"], "at": iso(now), "admitted": True,
+                # from issuing the lease to admitting the answer, on the body's own clock
+                "turnaround_seconds": round((now - instant(record["issued_at"])).total_seconds(), 3)}
     journal.record("node.receipt_admitted", admitted, key=[record["lease_id"], digest])
     return admitted
 
@@ -262,10 +284,18 @@ def evaluate(journal: Journal, lease_id: str, *, now: datetime | None = None) ->
     if admitted is None:
         raise NodeWorkError("the lease has no admitted receipt to evaluate")
     verdict = compute.verify_improvement(record["before"], admitted["result"])
+    # The one speed evidence that is not the node's word: a fresh workload answered, delivery included, in less time
+    # than the body's own fastest pass over the part the answer proves. The output proves the chain was computed once,
+    # not once per run, and nothing about the ledger or the spawn, so only one chain counts.
+    chain = (record["before"].get("components_seconds") or {}).get("sha256_chain") or [0]
+    own = min(chain)
+    confirmed = 0 <= admitted["turnaround_seconds"] < own
     out = {"lease_id": lease_id, "node_id": record["node_id"], "enrollment_digest": record["enrollment_digest"],
            "receipt_digest": admitted["receipt_digest"], "verdict": verdict,
            "decision": RETAIN if verdict["verdict"] == "VERIFIED" else REGRESS,
-           "before_basis": "MEASURED_ON_THIS_BODY", "after_basis": TIMING_BASIS, "at": iso(now)}
+           "before_basis": "MEASURED_ON_THIS_BODY", "after_basis": TIMING_BASIS,
+           "timing_evidence": CLOCK_CONFIRMED if confirmed else NODE_CLAIM,
+           "turnaround_seconds": admitted["turnaround_seconds"], "body_chain_seconds": round(own, 6), "at": iso(now)}
     journal.record("node.evaluated", out, key=lease_id)
     return out
 

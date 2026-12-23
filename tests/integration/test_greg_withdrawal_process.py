@@ -6,14 +6,15 @@ the clauses the coverage audit of 2026-10-15 found shown only in process:
 
 * K1: a BODY_STOP that arrives in the middle of a turn admits no further dispatch in that turn;
 * K1, K2: a goal never resumes a mission the founder paused, and a revoked goal pulls nothing, after a restart too;
+* K2: a grant revoked after its issue acts on nothing;
 * K2, K6: a function withdrawn while its worker runs ends that worker, and no other mission's worker gets it, now or
   after a restart;
 * K3: a founder stop ends the Body's running worker with the Body.
 
 Each Body is its own OS process running the canonical loop (``greg run``, or a driver around ``Body.run`` that adds
-one scripted worker provider or one pause between two missions of a turn). A grant is not a separate case: it is
-single-action and spent at its dispatch (greg/authority.py), so the authority a founder can withdraw from work in
-flight is the function, the mission or the Body. Keys are per-test Ed25519 keys; the worker is a scripted double.
+one scripted worker provider, one pause between two missions of a turn, or the revocation of a grant). A grant is
+single-action and spent at its dispatch (greg/authority.py), so no founder command names one: the driver revokes it in
+the only interval it exists unused, between its issue and the Gate. Keys are per-test Ed25519 keys; the worker is a scripted double.
 """
 from __future__ import annotations
 
@@ -92,6 +93,48 @@ def test_a_signed_stop_in_the_middle_of_a_turn_admits_no_further_dispatch(tmp_pa
     assert [e for e in events(home, "mission.dispatching") if e["mission_id"] == "m:second"] == []
 
 
+# Body.run with one addition: every grant issued for a write of m:first is revoked before the Gate is asked to use it.
+REVOKES_GRANTS = '''
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from greg.body import Body
+from policy.consequence_gate import ConsequenceGate
+run = ConsequenceGate.run
+
+
+def revoke_then_run(self, proposal, *args, **kw):
+    if proposal.objective == "m:first" and proposal.requested_capability == "fs.write":
+        self.grants.revoke(kw["standing_grant"]["grant_id"], reason="withdrawn", revoker="test")
+    return run(self, proposal, *args, **kw)
+
+
+ConsequenceGate.run = revoke_then_run
+sys.exit(Body(Path(sys.argv[2])).run(tick_seconds=0.1))
+'''
+
+
+def test_a_grant_revoked_after_its_issue_acts_on_nothing(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    driver = tmp_path / "driver.py"
+    driver.write_text(REVOKES_GRANTS)
+    for name, mid, priority in (("a", "m:first", 90), ("b", "m:second", 10)):
+        drop(home, signed(key, body_id, "MISSION", writes(home, mid, priority)), f"{name}.json")
+    body = subprocess.Popen([sys.executable, str(driver), str(ROOT), str(home)], cwd=ROOT,
+                            env={**os.environ, "PYTHONPATH": str(ROOT)}, stdout=(tmp_path / "log").open("a"),
+                            stderr=subprocess.STDOUT)
+    acted = lambda mid, status: [a for a in events(home, "mission.action")
+                                 if a["mission_id"] == mid and a["status"] == status]
+    try:
+        wait_for(lambda: acted("m:first", "REFUSED") and acted("m:second", "DONE"), what="both writes", timeout=40)
+        goals.settled(home, body, 10, what="ten quiet turns")
+    finally:
+        stop(body)
+    assert acted("m:first", "DONE") == [] and not (workspace(home, "m:first") / "n.txt").exists()
+    assert all("revoked" in " ".join(a["reasons"]) for a in acted("m:first", "REFUSED"))
+    assert (workspace(home, "m:second") / "n.txt").exists()                      # a grant left alone does act
+
+
 def test_a_goal_neither_resumes_a_paused_mission_nor_pulls_once_revoked(tmp_path):
     home, key, body_id, _ = make_body(tmp_path)
     ws, log = workspace(home, MID), tmp_path / "body.log"
@@ -127,8 +170,8 @@ def test_a_goal_neither_resumes_a_paused_mission_nor_pulls_once_revoked(tmp_path
     running("a restart with the mission paused", lambda: len(events(home, "body.booted")) == boots + 2)
     assert (ws / "c.txt").read_text() == "damaged" and goals.pulls(home) == pulls
 
-    # A pause also ends the pull that was pending (test_a_founder_pause_of_the_mission_ends_its_pending_pull), so what
-    # arrived during it waits for the mission's own cadence; evidence after the founder's resume pulls again.
+    # A pause also ends the pull that was pending (test_a_founder_pause_of_the_mission_ends_its_pending_pull). When the
+    # evidence from the pause itself is weighed is the resume's matter; here it is enough that new evidence pulls again.
     running("the resume", lambda: len(events(home, "mission.lifecycle")) == 2,
             ("LIFECYCLE", {"mission_id": MID, "state": "ACTIVE", "reason": "go on"}))
     broken()

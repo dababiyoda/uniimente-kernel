@@ -34,7 +34,7 @@ GATES = [
     ("tests/unit/test_greg_remote.py", [
         (REMOTE, "concurrent deliveries pass the bound together", "    with _DELIVERY:", "    if True:"),
         (REMOTE, "a resent command queues twice",
-         '                if json.loads(path.read_text(encoding="utf-8")) == envelope:', "                if False:"),
+         '                if untrusted_json.loads(path.read_text(encoding="utf-8")) == envelope:', "                if False:"),
         (REMOTE, "a full inbox refuses the founder's stop", ' and envelope["kind"] != "BODY_STOP"', ""),
     ]),
 ]

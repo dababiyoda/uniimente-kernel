@@ -24,7 +24,9 @@ combination of approvals (docs/evidence/operational-slice/2026-11-12/RESULT-case
 * **Contests.** ``"contested": {"ids": "contests", "table": "contest", "fact": "about", "positions": ["provider",
   "payer"], "settle": "payer"}``: a document that records which facts are contested, by their key as printed, and each
   party's position. The printed value is set aside, every rule is read once for each combination of positions, and one
-  that is met on some and not on others is **disputed**. While the record itself cannot be read, no rule is decided.
+  that is met on some and not on others is **disputed**. Every contest over one fact adds its positions. While the
+  record itself cannot be read, no rule is decided. What the mission signed and what the body's own ledger counts are
+  not a document's to contest.
 
 **Unknowns** follow strong three-valued logic: ``x and y`` is false once either is known false, whatever is unknown
 beside it, and is unknown (never true) while an unknown could still make it false. A condition therefore waits on
@@ -40,6 +42,7 @@ import ast
 from datetime import date, timedelta
 import decimal
 from decimal import Decimal
+from functools import lru_cache
 import itertools
 import re
 
@@ -48,8 +51,9 @@ from greg.capabilities import CapabilityError
 FOLDS = ("all", "any", "sum", "count", "min", "max", "sum_known")     # read a list or an iteration
 FUNCTIONS = FOLDS + ("abs", "date", "round", "given", "unknown")
 MAX_CONDITION = 1200
-MAX_POSITIONS = 64           # combinations of contested positions read in one assessment
-MAX_STEPS = 400_000          # one assessment's evaluation steps: a document cannot make a rulebook run away
+MAX_POSITIONS = 64           # combinations of contested positions one condition is read under
+MAX_STEPS = 6_000_000        # evaluation steps of one assessment (Case): no document makes a rulebook run away
+PRECISION = 64               # digits: every amount GREG reads (parse_amount) is summed and multiplied exactly
 ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.USub, ast.BinOp, ast.Add, ast.Sub,
            ast.Mult, ast.Div, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn,
            ast.Name, ast.Load, ast.Store, ast.Constant, ast.Call, ast.Tuple, ast.List, ast.IfExp, ast.Attribute,
@@ -88,6 +92,7 @@ def _undecidable(reason: str) -> Unknown:
 
 # -- signing: a rulebook is checked whole before any case is read ------------------------------------------------------
 
+@lru_cache(maxsize=1024)
 def _parse(source, where: str):
     if not isinstance(source, str) or not source.strip() or len(source) > MAX_CONDITION:
         raise CapabilityError(f"{where} is a nonblank expression of at most {MAX_CONDITION} characters")
@@ -305,7 +310,7 @@ class _Checker:
 
 def check_book(book: dict) -> set[str]:
     """Check a language-2 rulebook's tables, named values and conditions; the facts its conditions read."""
-    from greg.cases import NAME, TYPES
+    from greg.cases import NAME, TYPES, _key
     tables = book.get("tables") or {}
     if not isinstance(tables, dict):
         raise CapabilityError("the rulebook's tables are an object")
@@ -328,6 +333,9 @@ def check_book(book: dict) -> set[str]:
         columns = spec.get("columns")
         if not isinstance(columns, dict) or not columns:
             raise CapabilityError(f"{where} declares its columns")
+        keys = [_key(col["key"]) for col in columns.values() if isinstance(col, dict) and isinstance(col.get("key"), str)]
+        if len(set(keys)) != len(keys):
+            raise CapabilityError(f"{where}: two columns read the same key")
         for column, col in columns.items():
             if not NAME.fullmatch(column) or column == "id" or not isinstance(col, dict) \
                     or col.get("type") not in TYPES or not isinstance(col.get("key"), str):
@@ -392,7 +400,7 @@ def check_shape(where: str, spec: dict) -> None:
 
 def read_tables(book: dict, docs: dict) -> dict:
     """Every declared table as its document gives it: rows by id, each cell a value or unknown, with its line."""
-    from greg.cases import LINE, _key, _parse as parse_value, _same_key
+    from greg.cases import _key, _parse as parse_value, _same_key, key_line
     out = {}
     for name, spec in (book.get("tables") or {}).items():
         doc = docs[spec["document"]]
@@ -410,8 +418,8 @@ def read_tables(book: dict, docs: dict) -> dict:
         item = re.compile(rf"{prefix}(?P<id>{spec['id']})(?:\s+(?P<key>.+))?", re.IGNORECASE)
         keys = {_key(col["key"]): column for column, col in spec["columns"].items()}
         for number, line in enumerate(doc["text"].splitlines(), 1):
-            found = LINE.match(line)
-            named = item.fullmatch(" ".join(found.group(1).split())) if found else None
+            found = key_line(line, longest=len(line))      # a long id is still an item of the list
+            named = item.fullmatch(" ".join(found[0].split())) if found else None
             column = keys.get(_key(named.group("key") or "")) if named else None
             if column is None:
                 continue
@@ -419,8 +427,8 @@ def read_tables(book: dict, docs: dict) -> dict:
             if why:
                 continue        # an id pattern that lets a non-number through where ids are numbers
             row = table["rows"].setdefault(_same_key(identity), {"id": identity, "cells": {}})
-            value, why = parse_value(spec["columns"][column], found.group(2))
-            cell = {"state": "unknown", "line": number, "text": found.group(2)[:60],
+            value, why = parse_value(spec["columns"][column], found[1])
+            cell = {"state": "unknown", "line": number, "text": found[1][:60],
                     "reason": f"{doc['file']} line {number}: {why}"} if why else \
                 {"state": "value", "value": value, "line": number}
             before = row["cells"].get(column)
@@ -452,11 +460,15 @@ class Reading:
         self.book, self.facts, self.tables, self.fixed = book, facts, tables, fixed or {}
         self.named = {v["name"]: _parse(v["value"], v["name"]) for v in book.get("values") or []}
         self.cache: dict = {}
-        self.steps = 0
+        self.rows: dict = {}
+        self.steps, self.limit = 0, MAX_STEPS
+        self.contested: set = set()         # every place a contest can fix
+        self.touched: set = set()           # those this reading's last evaluation looked at
 
     def evaluate(self, condition: str) -> dict:
         """A condition as greg/cases.py reports one: met, not_met, or unknown with exactly what it waits on."""
-        value, reads = self._ev(_parse(condition, "condition"), {})
+        with decimal.localcontext(prec=PRECISION):
+            value, reads = self._ev(_parse(condition, "condition"), {})
         if not isinstance(value, (bool, Unknown)):
             value = _undecidable("the condition does not yield true or false")
         if isinstance(value, Unknown):
@@ -482,11 +494,21 @@ class Reading:
 
     def _named(self, name):
         if name not in self.cache:
-            self.cache[name] = self._ev(self.named[name], {})
-        return self.cache[name]
+            before, self.touched = self.touched, set()
+            with decimal.localcontext(prec=PRECISION):
+                value = self._ev(self.named[name], {})
+            touched, self.touched = self.touched, self.touched | before
+            if self.steps > self.limit:     # out of steps, not an answer: the next condition reads it again
+                return value
+            self.cache[name] = (*value, touched)
+        value, reads, touched = self.cache[name]
+        self.touched = self.touched | touched
+        return value, reads
 
     def _fact(self, name):
         from greg.cases import _shown
+        if name in self.contested:
+            self.touched.add(name)
         if name in self.fixed:
             value = self.fixed[name]
             return value, {} if isinstance(value, Unknown) else {name: _shown(value)}
@@ -504,11 +526,13 @@ class Reading:
         return value, {name: _shown(value)}
 
     def _rows(self, name):
-        """The table's rows, or Unknown when its document cannot say. An optional document not on file lists none."""
+        """The table's rows by key, or Unknown when its document cannot say. An optional document not on file lists none."""
         table = self.tables[name]
         if table["state"] == "unknown":
             return Unknown([{"fact": name, "document": table["document"], "reason": table["reason"]}])
-        return [Row(name, key, r["id"], r["cells"]) for key, r in table["rows"].items()]
+        if name not in self.rows:
+            self.rows[name] = {key: Row(name, key, r["id"], r["cells"]) for key, r in table["rows"].items()}
+        return self.rows[name]
 
     def _row(self, node, scope):
         """(Row or Unknown, reads) for ``item`` or ``table[key]``."""
@@ -520,8 +544,7 @@ class Reading:
         rows = self._rows(name)
         if isinstance(key, Unknown) or isinstance(rows, Unknown):
             return _merge([u for u in (key, rows) if isinstance(u, Unknown)]), reads
-        found = next((r for r in rows if r.key == _same_key(key)), None)
-        return found or Row(name, None, _shown(key), {}), reads
+        return rows.get(_same_key(key)) or Row(name, None, _shown(key), {}), reads
 
     def _column(self, node, scope):
         from greg.cases import _shown
@@ -532,9 +555,11 @@ class Reading:
         if node.attr == "id":
             return (row.shown, reads) if row.key is not None else \
                 (Unknown([{"fact": f"{row.table}[{_shown(row.shown)}]", "document": table["document"],
-                           "reason": f"{table['file']} does not list it"}], silent=True), reads)
+                           "reason": f"{table['file']} does not list it"}], silent=table["state"] == "read"), reads)
         label = f"{row.table}[{_shown(row.shown)}].{node.attr}"
-        if (at := (row.table, row.key, node.attr)) in self.fixed:
+        if (at := (row.table, row.key, node.attr)) in self.contested:
+            self.touched.add(at)
+        if at in self.fixed:
             value = self.fixed[at]
             return value, reads if isinstance(value, Unknown) else {**reads, label: _shown(value)}
         cell = row.cells.get(node.attr)
@@ -542,14 +567,14 @@ class Reading:
             key = self.book["tables"][row.table]["columns"][node.attr]["key"]
             why = "is not on file" if table["state"] == "absent" else f"has no '{_shown(row.shown)} {key}' line"
             return Unknown([{"fact": label, "document": table["document"], "reason": f"{table['file']} {why}"}],
-                           silent=True), reads
+                           silent=table["state"] == "read"), reads
         if cell["state"] == "unknown":
             return Unknown([{"fact": label, "document": table["document"], "reason": cell["reason"]}]), reads
         return cell["value"], {**reads, label: _shown(cell["value"])}
 
     def _ev(self, node, scope):
         self.steps += 1
-        if self.steps > MAX_STEPS:
+        if self.steps > self.limit:
             return _undecidable("the case is too large for the rulebook to be evaluated"), {}
         try:
             return getattr(self, "_" + type(node).__name__.lower())(node, scope)
@@ -597,7 +622,12 @@ class Reading:
         return (_merge(unknown) if unknown else not dominant), reads
 
     def _boolop(self, node, scope):
-        return self._junction([self._ev(v, scope) for v in node.values], isinstance(node.op, ast.Or))
+        dominant, seen = isinstance(node.op, ast.Or), []
+        for value in node.values:           # the first operand that settles it is what it read
+            seen.append(self._ev(value, scope))
+            if seen[-1][0] is dominant:
+                break
+        return self._junction(seen, dominant)
 
     def _unaryop(self, node, scope):
         from greg.cases import _number
@@ -652,7 +682,7 @@ class Reading:
                 if unknown:
                     pairs.append((_merge(unknown), reads))
                 else:
-                    held = any(r.key == _same_key(key) for r in rows)
+                    held = _same_key(key) in rows
                     pairs.append((held is isinstance(op, ast.In), {**reads, f"{right.id} lists it": held}))
             else:
                 values, reads = self._strict([left, right], scope)
@@ -694,6 +724,7 @@ class Reading:
             source, loop, over = node, None, None
         if isinstance(source, ast.Name) and source.id in self.tables and source.id not in scope:
             items, reads = self._rows(source.id), {}
+            items = items if isinstance(items, Unknown) else list(items.values())
         elif name == "sum_known" and isinstance(source, (ast.List, ast.Tuple)):
             items, reads = [], {}
             for element in source.elts:
@@ -750,78 +781,137 @@ class Reading:
 
 
 class Case:
-    """The case under every recorded position of its contested facts: one Reading per combination, one answer."""
+    """The case under every recorded position of its contested facts. Each condition is read once for each combination
+    of the contests its outcome can turn on, and no more. Every condition is guaranteed an equal share of one budget of
+    steps, and may use what the conditions before it left."""
 
     def __init__(self, book: dict, facts: dict, tables: dict):
         self.book, self.facts, self.tables = book, facts, tables
-        self.contested, self.blocked, sides = [], None, []
+        self.contested, self.blocked, self.sides = [], None, []
+        base = Reading(book, facts, tables)
         if "contested" in book:
-            sides = self._contests(Reading(book, facts, tables))
-        combinations = 1
-        for side in sides:
-            combinations *= len(side["values"])
-        if combinations > MAX_POSITIONS:
-            self.blocked, sides = _undecidable(f"{len(sides)} facts are contested at once, too many to read every "
-                                               "combination of their positions"), []
-        self.settled = {side["at"]: side["values"][side["settle"]] for side in sides}
-        self.readings = [Reading(book, facts, tables, dict(zip([s["at"] for s in sides], picked)))
-                         for picked in itertools.product(*[s["values"] for s in sides])]
-        self.final = Reading(book, facts, tables, self.settled)
+            self.sides = self._contests(base)
+        self.places = {at: n for n, side in enumerate(self.sides) for at in side["options"][0]}
+        self.settled = {at: value for side in self.sides for at, value in side["settled"].items()}
+        self.readings: dict = {}
+        conditions = len(book["rules"]) + len(book.get("disputes") or []) + len(book.get("values") or []) + 2
+        self.spent, self.waiting, self.share = 0, conditions, max(MAX_STEPS // conditions, 1)
+        self.final = self._reading(self.settled)
+
+    def _reading(self, fixed: dict) -> Reading:
+        reading = Reading(self.book, self.facts, self.tables, fixed)
+        reading.contested, reading.limit = set(self.places), self.share
+        return reading
 
     def _contests(self, base: Reading) -> list:
-        """The contested facts with their positions, each parsed as the fact it is about. An entry that names nothing
-        the rulebook reads, or a list, is disregarded; one whose subject cannot be read blocks every rule."""
-        from greg.cases import _parse as parse_value, _shown
+        """The contested facts with every position recorded for each, parsed as the fact it is about. An entry that
+        names nothing the rulebook reads is kept as disregarded; one whose subject cannot be read blocks every rule."""
+        from greg.cases import _key, _parse as parse_value, _same_key, _shown
         spec, sides = self.book["contested"], {}
+        table, places = self.tables[spec["table"]], self._places()
         ids, _ = base._fact(spec["ids"])
         if isinstance(ids, Unknown):
             self.blocked = ids
             return []
-
-        def cell(identity, column):
-            return base._column(ast.parse(f"{spec['table']}[{identity!r}].{column}", mode="eval").body, {})[0]
-        for identity in ids or []:
-            about = cell(identity, spec["fact"])
+        for identity in dict.fromkeys(ids or []):
+            row = base._rows(spec["table"])
+            row = row if isinstance(row, Unknown) else row.get(_same_key(identity))
+            cells = {c: self._cell(table, spec["table"], identity, row, c) for c in [spec["fact"], *spec["positions"]]}
+            about = cells[spec["fact"]]
             if isinstance(about, Unknown):
                 self.blocked = about
                 return []
-            at, declared = self._named_by(about)
-            if at is None:
+            found = places.get(_key(about), [])
+            entry = {"id": identity, "fact": about, "positions": {
+                c: "not known" if isinstance(cells[c], Unknown) else _shown(cells[c]) for c in spec["positions"]} if found else {}}
+            self.contested.append(entry if found else {**entry, "disregarded": "disregarded: the rulebook reads no such fact "
+                                                                              "from a document"})
+            if not found:
                 continue
-            values = []
+            side = sides.setdefault(_key(about), {"options": [], "settled": {}})
             for column in spec["positions"]:
-                value = cell(identity, column)
-                if not isinstance(value, Unknown):
-                    parsed, why = parse_value(declared, value)
-                    value = parsed if why is None else Unknown([{
-                        "fact": f"{spec['table']}[{identity}].{column}", "document": self.tables[spec["table"]]["document"],
-                        "reason": why}])
-                values.append(value)
-            sides[at] = {"at": at, "values": values, "settle": spec["positions"].index(spec["settle"])}
-            self.contested.append({"id": identity, "fact": about, "positions": {
-                c: "not known" if isinstance(v, Unknown) else _shown(v) for c, v in zip(spec["positions"], values)}})
+                option = {}
+                for at, declared in found:
+                    value = cells[column]
+                    if not isinstance(value, Unknown):
+                        parsed, why = parse_value(declared, value)
+                        value = parsed if why is None else Unknown([{
+                            "fact": f"{spec['table']}[{identity}].{column}", "document": table["document"], "reason": why}])
+                    option[at] = value
+                    if column == spec["settle"]:
+                        before = side["settled"].get(at, value)
+                        side["settled"][at] = value if isinstance(before, Unknown) or isinstance(value, Unknown) \
+                            or _same_key(before) == _same_key(value) else _undecidable(
+                                f"two contests over {about} settle on different values")
+                side["options"].append(option)
         return list(sides.values())
 
-    def _named_by(self, about: str):
-        """(where a Reading looks it up, its declaration) for a fact named by its key as its document prints it."""
-        from greg.cases import _key
-        wanted = _key(about)
+    @staticmethod
+    def _cell(table: dict, name: str, identity: str, row, column: str):
+        if isinstance(row, Unknown):
+            return row
+        cell = row.cells.get(column) if row is not None else None
+        if cell is not None and cell["state"] == "value":
+            return cell["value"]
+        return Unknown([{"fact": f"{name}[{identity}].{column}", "document": table["document"],
+                         "reason": cell["reason"] if cell else f"{table['file']} does not give it"}])
+
+    def _places(self) -> dict:
+        """Where a Reading looks up each fact a document can contest, by its key as printed. What the mission signed
+        and what the body's own ledger counts are not a document's to contest."""
+        from greg.cases import BUILTIN, _key
+        out: dict = {}
         for name, spec in self.book["facts"].items():
-            if spec["type"] != "list" and not spec.get("many") and wanted in {_key(k) for k in spec["from"].values()}:
-                return name, spec
+            if spec["type"] != "list" and not spec.get("many") and not set(spec["from"]) & set(BUILTIN):
+                for key in {_key(k) for k in spec["from"].values()}:
+                    out.setdefault(key, []).append((name, spec))
         for name, spec in self.book["tables"].items():
             for key, row in self.tables[name]["rows"].items():
                 for column, declared in spec["columns"].items():
-                    if wanted == _key(f"{spec.get('prefix', '')} {row['id']} {declared['key']}"):
-                        return (name, key, column), declared
-        return None, None
+                    printed = _key(f"{spec.get('prefix', '')} {row['id']} {declared['key']}")
+                    out.setdefault(printed, []).append(((name, key, column), declared))
+        return out
 
     def evaluate(self, condition: str) -> dict:
         if self.blocked is not None:
             b = self.blocked
             return {"state": "unknown", "facts_used": {}, "missing": b.missing, "conflicts": b.conflicts,
                     **({"reason": "; ".join(b.reasons)[:300]} if b.reasons else {})}
-        seen = [r.evaluate(condition) for r in self.readings]
+        self.waiting = max(self.waiting - 1, 0)
+        allowed = max(MAX_STEPS - self.spent - self.share * self.waiting, self.share)
+        turns_on: list[int] = []            # the contests this condition looked at so far
+        spent = 0
+        while True:
+            seen, touched = [], set(turns_on)
+            combinations = 1
+            for n in turns_on:
+                combinations *= len(self.sides[n]["options"])
+            if combinations > MAX_POSITIONS:
+                self.spent += spent
+                return self._too_many(f"it turns on {len(turns_on)} contests, too many to read every combination of positions")
+            for picked in itertools.product(*[range(len(self.sides[n]["options"])) for n in turns_on]):
+                chosen = dict(zip(turns_on, picked))
+                name = tuple(chosen.get(n, 0) for n in range(len(self.sides)))
+                if name not in self.readings:
+                    self.readings[name] = self._reading({at: value for side, k in zip(self.sides, name)
+                                                         for at, value in side["options"][k].items()})
+                reading = self.readings[name]
+                reading.steps, reading.limit, reading.touched = 0, allowed - spent, set()
+                seen.append(reading.evaluate(condition))
+                spent += reading.steps
+                touched |= {self.places[at] for at in reading.touched}
+            if touched == set(turns_on):
+                self.spent += spent
+                return self._agree(seen)
+            turns_on = sorted(touched)
+
+    @staticmethod
+    def _too_many(why: str) -> dict:
+        return {"state": "unknown", "facts_used": {}, "missing": [], "conflicts": [],
+                "reason": f"the condition cannot be decided on these facts: {why}"}
+
+    @staticmethod
+    def _agree(seen: list) -> dict:
         by = {s["state"]: s for s in reversed(seen)}
         if len(by) == 1 and "unknown" not in by:
             return seen[0]
@@ -833,6 +923,7 @@ class Case:
 
     def values(self) -> list:
         """Named values on the position a settlement reads."""
+        self.final.steps, self.final.limit = 0, MAX_STEPS
         return self.final.values()
 
     def settled_facts(self) -> dict:

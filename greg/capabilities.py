@@ -332,9 +332,9 @@ def with_text(out: dict, data: bytes, *, cut: bool = False) -> dict:
     return {**out, "text_unreadable": how, "complete": False, "decided": sorted([*out, "text_unreadable"])}
 
 
-def bounded_read(path: Path, refusal: str) -> bytes:
+def bounded_read(path: Path, refusal: str, ceiling: int | None = None) -> bytes:
     """The bytes of the regular file at ``path``, refused (``refusal``) before more than MAX_READ_BYTES + 1 of them
-    are read: by its size when the file states one, by the read itself when it does not (a /proc file states 0)."""
+    (or ``ceiling`` + 1: a file GREG itself wrote) are read: by its size when the file states one, by the read itself when it does not (a /proc file states 0)."""
     try:   # a FIFO swapped in never blocks; a link swapped in after the roots were checked is not followed
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except OSError as exc:
@@ -346,10 +346,10 @@ def bounded_read(path: Path, refusal: str) -> bytes:
         os.close(fd)
         raise CapabilityError(f"{path.name} is not a regular file")
     with open(fd, "rb") as stream:
-        if info.st_size > MAX_READ_BYTES:
+        if info.st_size > (ceiling := ceiling or MAX_READ_BYTES):
             raise CapabilityError(refusal)
-        data = stream.read(MAX_READ_BYTES + 1)
-    if len(data) > MAX_READ_BYTES:
+        data = stream.read(ceiling + 1)
+    if len(data) > ceiling:
         raise CapabilityError(refusal)
     return data
 

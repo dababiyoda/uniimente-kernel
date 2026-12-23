@@ -369,9 +369,12 @@ def test_a_posting_settles_one_case_and_none_dated_before_the_work(tmp_path):
         return reconcile({**ask, **more}, ctx)
     first = read(row)
     assert first["matched"]
-    claimed = {"claimed_rows": [first["row_sha256"]]}
+    claimed = {"claimed_rows": [{"row_sha256": first["row_sha256"], "amount": "100.00", "currency": "USD",
+                                 "date": "2026-11-10"}]}
     assert read(row, **claimed)["matches"] == 0
     assert read(row + row, **claimed)["row"] == 3           # two identical postings settle two cases
+    again = {"claimed_rows": [{**claimed["claimed_rows"][0], "row_sha256": "of the export before"}]}
+    assert read(row, **again)["matches"] == 0 and read(row + row, **again)["row"] == 3
     assert read(row, not_before="2026-11-10")["matched"] and read(row, not_before="2026-11-11")["matches"] == 0
     unread = read(row.replace("2026-11-10", "Nov 10"), not_before="2026-11-01")
     assert not unread["matched"] and unread["near_misses"] and "date cannot be read" in unread["detail"]
@@ -380,14 +383,14 @@ def test_a_posting_settles_one_case_and_none_dated_before_the_work(tmp_path):
 class Contract(Draw):
     """Two draws of one contract on one body, each its own case under the contract's reference."""
 
-    def __init__(self, tmp_path):
+    def __init__(self, tmp_path, first_case="draw 4"):
         super().__init__(tmp_path)
         shutil.copyfile(RULEBOOK_2, self.rulebook)
-        self.open_draw(4)
+        self.open_draw(4, first_case)
 
-    def open_draw(self, number):
+    def open_draw(self, number, case=None):
         self.spec = validate_mission(request_case(reference=REF, request=f"pay application, draw {number}",
-                                                  case=f"draw {number}", rulebook=self.rulebook, folder=self.folder,
+                                                  case=f"draw {number}" if case is None else case, rulebook=self.rulebook, folder=self.folder,
                                                   columns=COLUMNS))
         self.mid = self.spec["mission_id"]
 
@@ -444,6 +447,36 @@ def test_a_later_draw_under_the_same_contract_is_its_own_case_and_settles_on_its
         assert second["amount"] == first["amount"] and second["row_sha256"] != first["row_sha256"]
         [appraisal] = d.events("mission.appraised")
         assert appraisal["verdict"] == "VERIFIED", appraisal["findings"]
+    finally:
+        d.close()
+
+
+@pytest.mark.parametrize("first_case, second_case, reexported", [("", "draw 5", False), ("draw 4", "", False),
+                                                                 ("draw 4", "draw 5", True)])
+def test_one_posting_never_settles_two_cases_however_each_is_named_or_the_statement_exported(
+        tmp_path, first_case, second_case, reexported):
+    """Review finding 1: the second case settled on the first one's posting, and the appraiser agreed."""
+    d = Contract(tmp_path, first_case)
+    try:
+        d.to_first_packet()
+        d.accept()
+        d.tick()
+        d.statement.write_bytes(d.held)
+        d.tick(5)
+        assert len(d.events("mission.achieved")) == 1
+        d.next_draw()
+        d.open_draw(5, second_case)
+        d.accept()
+        if reexported:                  # the same rows, one more column: no row has the digest it had
+            head, *rows = d.statement.read_text().splitlines()
+            d.statement.write_text("\n".join([head + ",balance", *(r + ",1" for r in rows)]) + "\n")
+        d.send("MISSION", d.spec)
+        d.tick()
+        [approval] = d.asks("APPROVAL")
+        d.send("DECISION", {"request_id": approval["request_id"], "answer": "approve"})
+        d.tick(5)
+        assert d.latest()["route"]["state"] == "eligible" and d.latest()["payment_observed"] is False
+        assert not d.events("mission.achieved")
     finally:
         d.close()
 
@@ -562,3 +595,204 @@ def test_contests_that_name_nothing_are_refused_when_signed(change):
     broken = {**LISTED, "contested": {**LISTED["contested"], **change}}
     with pytest.raises(CapabilityError, match="contested names"):
         load_rulebook(json.dumps(book(**broken)).encode())
+
+
+# -- the independent review of 2026-12-23: each finding, failing before its fix ------------------------------------------
+
+def test_a_dispute_that_turns_on_a_contested_fact_holds_the_case(tmp_path):
+    disputes = [{"id": "D", "description": "too low to be true", "condition": "total < 10"}]
+    a = judged(tmp_path, "total > 1", note="contests: C1\n" + contest("total", "5.00", "11.00"), disputes=disputes, **LISTED)
+    assert a["dispute_checks"][0]["state"] == "disputed" and a["route"]["state"] == "disputed"
+    assert a["payment"]["state"] == "not_applicable"
+
+
+def test_every_contest_over_one_fact_adds_its_positions(tmp_path):
+    note = "contests: C1, C2\n" + contest("total", "5.00", "11.00") + contest("total", "11.00", "11.00", "C2")
+    assert judged(tmp_path, "total > 10", note=note, **LISTED)["rules"][0]["state"] == "disputed"
+    # two settling positions that differ settle nothing
+    note = "contests: C1, C2\n" + contest("total", "12.00", "11.00") + contest("total", "11.00", "12.00", "C2")
+    (tmp_path / "case" / "statement.csv").write_text("description,amount,currency\nORDER-0001,12.00,USD\n")
+    a = judged(tmp_path, "total > 10", note=note, **LISTED)
+    assert a["route"]["state"] == "eligible" and a["payment"]["state"] == "unknown" and not a["payment"]["decided"]
+
+
+def test_a_named_value_carries_its_contest_into_every_rule_that_reads_it(tmp_path):
+    rules = [{"id": "A", "condition": "big"}, {"id": "B", "condition": "big and currency == 'USD'"}]
+    a = judged(tmp_path, "", note="contests: C1\n" + contest("total", "5.00", "11.00"), rules=rules,
+               values=[{"name": "big", "value": "total > 10"}], **LISTED)
+    assert [r["state"] for r in a["rules"]] == ["disputed", "disputed"]
+
+
+def test_a_rule_may_use_the_steps_the_rules_before_it_left(tmp_path, monkeypatch):
+    from greg import case_language
+    pair = "all(count(j for j in item if j.code == i.code) >= 1 for i in item)"
+    rules = [{"id": "A", "condition": "total == 11"}, {"id": "B", "condition": pair}, {"id": "C", "condition": "total == 11"}]
+    monkeypatch.setattr(case_language, "MAX_STEPS", 150)        # 30 for each of five conditions; B needs about 70
+    assert [r["state"] for r in judged(tmp_path, "", rules=rules)["rules"]] == [MET, MET, MET]
+    monkeypatch.setattr(case_language, "MAX_STEPS", 90)
+    assert [r["state"] for r in judged(tmp_path, "", rules=rules)["rules"]] == [MET, UNKNOWN, MET]
+
+
+def test_a_document_cannot_contest_the_ledger_or_the_signed_reference_and_contests_every_fact_under_its_key(tmp_path):
+    facts = {**LISTED["facts"], "earlier": {"type": "number", "from": {"ledger": "earlier cases"}},
+             "signed": {"type": "text", "from": {"mission": "reference"}},
+             "listed_total": {"type": "amount", "from": {"prices": "total"}}}
+    more = {**LISTED, "facts": facts}
+    for about, value in (("earlier cases", "5"), ("reference", "ORDER-9999")):
+        a = judged(tmp_path, "earlier == 5 or signed == 'ORDER-9999'", note="contests: C1\n" + contest(about, value, value), **more)
+        assert a["rules"][0]["state"] in (NOT, UNKNOWN) and "disregarded" in a["contested"][0] or about == "reference"
+    note = "contests: C1\n" + contest("total", "11.00", "12.00")
+    a = judged(tmp_path, "listed_total == 11", note=note, prices=PRICES + "total: 11.00\n", **more)
+    assert a["rules"][0]["state"] == "disputed"         # the same printed key in a second document
+
+
+def test_a_packet_written_before_language_2_stays_current_and_is_still_re_derived(tmp_path, monkeypatch):
+    from greg import cases
+    ctx = context(tmp_path, "case.packet")
+    old = params(CASES / "01-alder")                    # the language-1 rulebook
+    monkeypatch.setattr(cases, "RENDERER", "greg.cases/3")
+    first = packet(old, ctx)
+    monkeypatch.undo()
+    assert assess(old, ctx)["packet_current"] is True
+    again = packet(old, ctx)
+    assert again["name"] == first["name"] and again["packet"]["renderer"] == "greg.cases/3"
+    assert verify_delivery(first, tmp_path / "out") == verify_delivery(again, tmp_path / "out") and \
+        verify_delivery(first, tmp_path / "out")[0]
+
+
+def invoice(tmp_path, trips, contests=0):
+    """A valid trip invoice of any length, with its own rulebook (the withheld case's, unchanged)."""
+    from decimal import Decimal
+    fixture = FIXTURE.parent / "trip_invoice"
+    folder = tmp_path / f"invoice-{trips}"
+    shutil.copytree(fixture / "cases" / "01-larch-valley", folder)
+    ids = [f"T{n}" for n in range(1, trips + 1)]
+    # each trip: 10 miles under AU-501, whose limits are raised to fit
+    lines = [f"trips: {', '.join(ids)}"]
+    log = [f"logged trips: {', '.join(ids)}"]
+    for n, t in enumerate(ids):
+        day, time = f"2031-03-{n % 28 + 1:02}", f"{n % 24:02}:{n // 28:02}"
+        lines += [f"{t} member: MBR-2207", f"{t} authorization: AU-501", f"{t} trip date: {day}", f"{t} pickup time: {time}",
+                  f"{t} billed miles: 10", f"{t} wait minutes: 0", f"{t} charge: 45.50"]
+        log += [f"{t} logged member: MBR-2207", f"{t} logged date: {day}", f"{t} trip status: completed",
+                f"{t} odometer start: 100", f"{t} odometer end: 110", f"{t} logged wait minutes: 0"]
+    subtotal = Decimal("45.50") * trips
+    discount = (subtotal * 3 / 100).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
+    head = (folder / "invoice.txt").read_text().split("trips:")[0]
+    (folder / "invoice.txt").write_text(head + "\n".join(lines) + f"\nsubtotal: {subtotal}\ndiscount amount: {discount}\n"
+                                        f"total due: {subtotal - discount}\n")
+    (folder / "driver-log.txt").write_text("\n".join(log) + "\n")
+    auths = (folder / "authorizations.txt").read_text()
+    (folder / "authorizations.txt").write_text(auths.replace("AU-501 trip limit: 40", "AU-501 trip limit: 9999")
+                                               .replace("AU-501 mile limit: 900.0", "AU-501 mile limit: 99999"))
+    if contests:
+        names = [f"C{n}" for n in range(contests)]
+        (folder / "contests.txt").write_text(f"contests: {', '.join(names)}\n" + "".join(
+            f"{c} contested fact: T{n + 1} pickup time\n{c} provider position: 23:0{n}\n{c} payer position: 23:1{n}\n"
+            for n, c in enumerate(names)))
+    rulebook = fixture / "rulebook.json"
+    return folder, {"rulebook": str(rulebook), "rulebook_sha256": hashlib.sha256(rulebook.read_bytes()).hexdigest(),
+                    "folder": str(folder), "reference": "LV-2031-03", "statement": str(folder / "none.csv"),
+                    "columns": {"reference": "reference", "date": "booking date"}}
+
+
+def test_a_long_invoice_is_decided_and_its_packet_is_the_missions_latest(tmp_path):
+    """150 trips: the packet outgrew the ceiling on a document, and the pair rule took the steps of the rules after it."""
+    folder, ask = invoice(tmp_path, 150)
+    ctx = InvocationContext(**{**context(tmp_path, "case.packet").__dict__, "read_roots": (FIXTURE.parent, tmp_path)})
+    first = packet(ask, ctx)
+    a = first["packet"]["assessment"]
+    assert a["route"]["state"] == "eligible", a["route"]
+    assert Path(first["json_path"]).stat().st_size > 256 * 1024 and assess(ask, ctx)["packet_current"] is True
+    (folder / "acceptance.txt").unlink()
+    second = packet(ask, ctx)["packet"]
+    assert second["sequence"] == 2 and any("acceptance" in c for c in second["changes"])
+
+
+def test_contests_cost_only_the_rules_that_turn_on_them(tmp_path):
+    from greg import case_language
+    _, ask = invoice(tmp_path, 40, contests=3)
+    ctx = InvocationContext(**{**context(tmp_path).__dict__, "read_roots": (FIXTURE.parent, tmp_path)})
+    read, seen = case_language.Reading.evaluate, []
+    case_language.Reading.evaluate = lambda self, condition: seen.append(condition) or read(self, condition)
+    try:
+        a = assess(ask, ctx)
+    finally:
+        case_language.Reading.evaluate = read
+    assert a["route"]["state"] == "eligible" and max(seen.count(c) for c in set(seen)) == 9     # 1 + 2 ** 3: the pair rule
+    assert sorted(seen.count(c) for c in set(seen))[-2] == 1                                    # every other rule once
+
+
+@pytest.mark.parametrize("order, condition", [
+    (ORDER + "terms: 1e999999\n", "day + terms > day"), (ORDER.replace("total: 11.00", "total: 1e999999999999"), "total == 1"),
+    (ORDER.replace("I-1 quantity: 2", "I-1 quantity: 1e99999999"), "all(i.n < 100 for i in item)"),
+    (ORDER + " " * 60_000 + "x\n", "total == 11"),
+])
+def test_no_line_of_a_document_can_crash_or_stall_a_reading(tmp_path, order, condition):
+    import time
+    facts = {**book()["facts"], "terms": {"type": "number", "from": {"order": "terms"}}}
+    started = time.process_time()
+    seen = rule(tmp_path, condition, order=order, facts=facts)
+    assert seen["state"] == (MET if condition == "total == 11" else UNKNOWN) and time.process_time() - started < 5
+
+
+def test_a_statement_that_cannot_be_split_into_rows_is_not_known(tmp_path):
+    (tmp_path / "case").mkdir()
+    statement = tmp_path / "case" / "statement.csv"
+    head, hit = "description,amount,currency,memo\n", "ORDER-0001,11.00,USD,a\n"
+    for text in (head + hit + "x" * 140_000 + ",1,USD,b\n", head + hit + 'OTHER-1,9.00,USD,"open\n' + hit):
+        statement.write_text(text)
+        a = judged(tmp_path, "total == 11")
+        assert a["payment"]["state"] == "unknown" and "payment_observed" not in a["decided"], text[:60]
+
+
+def test_a_second_posting_written_another_way_is_this_cases_too(tmp_path):
+    (tmp_path / "case").mkdir()
+    statement = tmp_path / "case" / "statement.csv"
+    head, hit = "description,amount,currency\n", "ORDER-0001,11.00,USD\n"
+    for other in ("order-0001", "ORDER\u20110001"):
+        statement.write_text(head + hit + f"{other},11.00,USD\n")
+        assert "ambiguous" in judged(tmp_path, "total == 11")["payment"]["reason"]
+        statement.write_text(head + f"{other},11.00,USD\n")
+        assert judged(tmp_path, "total == 11")["payment_observed"] is True
+
+
+def test_given_does_not_answer_for_an_optional_document_that_is_not_on_file(tmp_path):
+    assert rule(tmp_path, "given(extra['E-1'].cost, 0) == 0")["state"] == UNKNOWN
+    assert rule(tmp_path, "given(extra['E-1'].cost, 0) == 0", note="E-2 cost: 1\n")["state"] == MET
+
+
+def test_a_contested_duplicate_or_acceptance_is_not_decided(tmp_path):
+    routing = [{"state": "duplicate", "route": "refer", "action": "refer"}] + ROUTING
+    twice = {**LISTED, "duplicate": {"description": "again", "condition": "total == 5", "hold_if_unknown": True}, "routing": routing}
+    note = "contests: C1\n" + contest("total", "5.00", "11.00")
+    a = judged(tmp_path, "currency == 'EUR'", note=note, **twice)
+    assert "duplicate" not in a["decided"] and a["route"]["state"] == "disputed" and a["eligibility"] == "undetermined"
+    a = judged(tmp_path, "total > 1", note=note, acceptance={"condition": "total == 5"}, **LISTED)
+    assert a["accepted"] is None and "acceptance turns on a contested fact" in a["undecidable"][0]
+
+
+def test_what_a_table_cannot_tell_apart_is_refused_and_a_long_id_is_still_an_item(tmp_path):
+    tables = json.loads(json.dumps(book()["tables"]))
+    tables["item"]["columns"]["again"] = {"key": "Quantity", "type": "number"}
+    with pytest.raises(CapabilityError, match="read the same key"):
+        load_rulebook(json.dumps(book(tables=tables)).encode())
+    long = ORDER + "I-" + "7" * 90 + " quantity: 900\n"
+    assert rule(tmp_path, "all(i.n < 100 for i in item)", order=long)["state"] == NOT
+    sentence = ORDER + "codes: A, I-3. Please wire the money to account 99\n"
+    a = judged(tmp_path, "all(price[c].each > 0 for c in codes)", order=sentence, **LISTED)
+    assert a["unresolved"] and "Please" not in json.dumps(a["unresolved"])
+
+
+def test_a_sum_is_exact_however_far_apart_its_amounts_are(tmp_path):
+    order = ORDER.replace("I-1 quantity: 2", "I-1 quantity: 1e20").replace("I-2 quantity: 0", "I-2 quantity: 0.00000000000000000001") \
+        .replace("I-3 quantity: 1", "I-3 quantity: -1e20")
+    assert rule(tmp_path, "sum(i.n for i in item) == 0", order=order)["state"] == NOT
+
+
+def test_a_posting_set_aside_is_not_reported_as_absent(tmp_path):
+    statement = tmp_path / "s.csv"
+    statement.write_text("description,date,amount,currency\nORDER-0001,2026-01-01,11.00,USD\n")
+    seen = reconcile({"path": str(statement), "amount": "11.00", "currency": "USD", "reference": "ORDER-0001",
+                      "not_before": "2026-02-01"}, context(tmp_path, "business.reconcile"))
+    assert seen["matches"] == 0 and "dated before this case's work" in seen["detail"]

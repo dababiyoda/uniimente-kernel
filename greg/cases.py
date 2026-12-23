@@ -48,6 +48,7 @@ import ast
 from datetime import date
 import decimal
 from decimal import Decimal
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -59,15 +60,17 @@ from greg.capabilities import CapabilityError, InvocationContext, _inside, bound
 from greg.textform import canon
 from provenance.digests import sha256_json
 
-RENDERER = "greg.cases/4"   # 3: a sequence, a basis, attributed text; 4: language 2, a case beside the reference, and an
+RENDERER = "greg.cases/4"   # written now; RENDERERS are re-derived. 3: a sequence, a basis, attributed text; 4: language 2, a case beside the reference, and an
 #                             acceptance line that says what is on file and what is not
 TYPES = ("text", "amount", "number", "percent", "date", "yes_no")      # and "list", in language 2 facts
 STATES = ("eligible", "ineligible", "undetermined", "disputed")
 BUILTIN = {"mission": ("reference", "case"), "ledger": ("earlier cases",)}   # sources that are not documents
+RENDERERS = ("greg.cases/3", RENDERER)
+PACKET_CEILING = 16 * 1024 * 1024      # GREG's own packet carries every document's facts: larger than any one of them
 YES, NO = {"yes", "y", "true"}, {"no", "n", "false"}
 FUNCTIONS = ("sum", "count", "min", "max", "abs", "date")
 NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
-LINE = re.compile(r"^\s*([^:\n]{1,80}?)\s*:\s*(.*?)\s*$")
+KEY_LENGTH = 80
 MAX_CONDITION = 600
 
 
@@ -89,6 +92,14 @@ class EventReader:
 
 # -- the rulebook -----------------------------------------------------------------------------------------------
 
+def key_line(line: str, longest: int = KEY_LENGTH) -> tuple[str, str] | None:
+    """(key, value) of a ``key: value`` line, split at its first colon in one pass; None: free text."""
+    key, colon, value = line.partition(":")
+    key = key.strip()
+    return (key, value.strip()) if colon and 0 < len(key) <= longest else None
+
+
+@lru_cache(maxsize=65536)
 def _key(text: str) -> str:
     """A document key as compared: one normalization form, case-folded, whitespace runs as one space."""
     return " ".join(canon(str(text)).casefold().split())
@@ -350,7 +361,11 @@ def _parse(spec: dict, raw: str):
         return value, None
     if kind == "list":      # ids separated by commas; the word none is an empty list, read as one
         items = [] if text.casefold() == "none" else [" ".join(canon(i).split()) for i in text.split(",")]
-        return (items, None) if all(items) else (None, "the list has an empty place")
+        if not all(items):
+            return None, "the list has an empty place"
+        # an item is named in what GREG asks for, so a document's sentence may not pass as one
+        return (items, None) if all(re.fullmatch(r"[^\s,;:]{1,40}", i) for i in items) else \
+            (None, "an item of the list is not an id (one word of at most 40 characters)")
     if kind in ("amount", "number", "percent"):
         value = parse_amount(text[:-1] if kind == "percent" and text.endswith("%") else text)
         return (value, None) if value is not None else (None, "the value is not a number")
@@ -395,14 +410,14 @@ def _source(fact: str, spec: dict, kind: str, docs: dict, builtin: dict, once: b
         return {"state": "unknown", "reason": f"{doc['file']}: {doc['reason']}"}
     wanted, values = _key(spec["from"][kind]), []
     for number, line in enumerate(doc["text"].splitlines(), 1):
-        found = LINE.match(line)
-        if not found or _key(found.group(1)) != wanted:
+        found = key_line(line)
+        if not found or _key(found[0]) != wanted:
             continue
-        if "only" in spec and not re.search(spec["only"], found.group(2)):
+        if "only" in spec and not re.search(spec["only"], found[1]):
             continue        # the rulebook's filter as written: a flag it wants (?i) it writes itself
-        value, why = _parse(spec, found.group(2))
+        value, why = _parse(spec, found[1])
         if why:     # the line's text is kept for the packet's facts table only, attributed; the reason never quotes it
-            return {"state": "unknown", "reason": f"{doc['file']} line {number}: {why}", "text": found.group(2)[:60]}
+            return {"state": "unknown", "reason": f"{doc['file']} line {number}: {why}", "text": found[1][:60]}
         values.append({"value": value, "document": kind, "file": doc["file"], "sha256": doc["sha256"],
                        "line": number})
     if not values and not spec.get("many"):
@@ -612,24 +627,26 @@ def case_identity(spec: dict) -> tuple[str, str] | None:
     return one if all(isinstance(part, str) for part in one) else None
 
 
-def _claimed_postings(journal, reference: str, case: str, mission_id: str) -> list[str]:
-    """The statement rows (row_sha256, one entry per row) other cases of this reference already read as their payment,
-    from their latest receipted assessment. One posting settles one case."""
+def _claimed_postings(journal, reference: str, case: str, mission_id: str) -> list[dict]:
+    """The postings other cases of this reference already read as their payment, from their latest receipted
+    assessment. One posting settles one case, whether each names its ``case`` or only the reference."""
     from greg.business_loop import reference_key
-    if journal is None or not case:
+    if journal is None:
         return []
     others, claimed = {}, []
     for event in journal.replay("mission.registered"):
         identity = case_identity(event.payload.get("spec") or {})
-        if identity and event.payload.get("mission_id") != mission_id and identity[1] \
+        if identity and event.payload.get("mission_id") != mission_id \
                 and reference_key(identity[0]) == reference_key(reference) \
                 and reference_key(identity[1]) != reference_key(case):
             others[event.payload["mission_id"]] = True
     for other in others:
         seen = _receipts(journal, other, "case.assess")
         output = ((seen[-1][1].payload.get("result") or {}).get("output") or {}) if seen else {}
-        row = ((output.get("payment") or {}).get("actual") or {}).get("row_sha256")
-        claimed += [row] if row else []
+        payment = output.get("payment") or {}
+        actual, posting = payment.get("actual") or {}, (payment.get("reconcile") or {}).get("posting") or {}
+        claimed += [{"row_sha256": actual["row_sha256"], "amount": actual.get("amount"), "currency": actual.get("currency"),
+                     "date": posting.get("date")}] if actual.get("row_sha256") else []
     return claimed
 
 
@@ -673,13 +690,15 @@ def _payment(book: dict, facts: dict, params: dict, reference: str, ctx: Invocat
     needs = {settle[k]: list(book["facts"][settle[k]]["from"]) for k in ("amount", "currency", "not_before")
              if k in settle}
     env, missing, conflicts, _ = _resolve(needs, facts)
+    what = "the amount, currency or first date to reconcile" if "not_before" in settle else \
+        "the amount or currency to reconcile"
     if missing or conflicts or env.get(settle["amount"]) is None or not isinstance(env.get(settle["currency"]), str) \
             or ("not_before" in settle and env.get(settle["not_before"]) is None):
         return {"state": "unknown", "observed": False, "decided": False,
-                "reason": "what to reconcile is not known yet: " + "; ".join(
+                "reason": f"{what} is not known yet: " + "; ".join(
                     [f"{m['fact']} ({m['document']}): {m['reason']}" for m in missing]
                     + [f"{c}: documents disagree" for c in conflicts]) if missing or conflicts else
-                "what to reconcile is not known yet"}
+                f"{what} is not known yet"}
     amount, currency = env[settle["amount"]], env[settle["currency"]]
     try:
         seen = reconcile({"path": params["statement"], "amount": format(amount, "f"), "currency": currency,
@@ -702,12 +721,9 @@ def _payment(book: dict, facts: dict, params: dict, reference: str, ctx: Invocat
     if seen.get("complete") is False:
         return {**expected, "state": "unknown", "observed": False, "decided": False,
                 "reason": f"not known: {seen['detail']}"}
-    if seen.get("open_rows"):
-        return {**expected, "state": "unknown", "observed": False, "decided": False,
-                "reason": "not known: " + seen["detail"]}
     if seen.get("exists") is False:
         why = "not known: no statement exported yet, so no payment is observed"
-    elif seen.get("missing_columns") or seen.get("matches", 0) > 1 or seen.get("near_misses"):
+    elif seen.get("missing_columns") or seen.get("matches", 0) > 1 or seen.get("near_misses") or seen.get("open_rows"):
         # The statement was not read for this reference (its columns are not the signed ones), or it shows postings
         # carrying the reference that GREG cannot settle on (two of them; another amount or currency). Payment is
         # not known either way, so no check reads it as not paid and nobody is asked to pay again on it.
@@ -783,15 +799,18 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
     duplicate = {"description": book["duplicate"].get("description", ""), **judge(book["duplicate"], "duplicate")} \
         if "duplicate" in book else None
     is_duplicate = duplicate is not None and duplicate["state"] == "met"
-    waits_first = duplicate is not None and duplicate["state"] == "unknown" and book["duplicate"].get("hold_if_unknown")
+    waits_first = duplicate is not None and duplicate["state"] in ("unknown", "disputed") \
+        and book["duplicate"].get("hold_if_unknown")
     rules = [{"id": rule["id"], "description": rule.get("description", ""),
               **({"state": "not_evaluated", "facts_used": {}} if is_duplicate else judge(rule, f"rule {rule['id']}"))}
              for rule in book["rules"]]
     dispute_checks = [] if is_duplicate else [
         {"id": item["id"], "description": item.get("description", ""), **judge(item, f"dispute {item['id']}")}
         for item in book.get("disputes") or []]
+    # A dispute condition that is met on one recorded position and not on another is a dispute too.
+    held_states = ("met", "disputed")
     contested = {item.get("rule") for item, seen in zip(book.get("disputes") or [], dispute_checks)
-                 if seen["state"] == "met"}
+                 if seen["state"] in held_states}
     for rule in rules:
         if rule["id"] in contested:
             rule["state"] = "disputed"      # its outcome turns on the contested fact: neither met nor not met
@@ -819,12 +838,12 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
         # a recorded contest over a fact: each party's position, and the rules whose outcome turns on it
         disputes.append({"kind": "contested", "rules": held, "name": f"{', '.join(held)}: " + "; ".join(
             f"{c['fact']} is contested (" + ", ".join(f"{k}: {v}" for k, v in c["positions"].items()) + ")"
-            for c in reading.contested)})
+            for c in reading.contested if c["positions"])})
     if is_duplicate:
         disputes, other_conflicts = [], conflicts + other_conflicts     # shown; nothing is held on them
     disputes_unknown = []
     for item, seen in zip(book.get("disputes") or [], dispute_checks):
-        if seen["state"] == "met":
+        if seen["state"] in held_states:
             named = facts.get(item.get("name"), {})
             value = next((v["value"] for s in named.get("sources", {}).values() if s["state"] == "value"
                           for v in s["values"]), None) if named.get("state") == "known" else None
@@ -860,6 +879,8 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
         undecidable = [f"{name} cannot be decided on the facts on file (no fact is missing; the rulebook decides "
                        f"it, not the requester): {item['reason']}" for name, item in waiting
                        if item["state"] == "unknown" and item.get("reason")]
+        if acceptance["state"] == "disputed":
+            undecidable.append("acceptance turns on a contested fact (no fact is missing; the recorded positions differ)")
     if two and (eligibility != "eligible" or disputes or disputes_unknown):
         # Only an eligible case has a settlement to reconcile: a statement row is never matched to another one, even
         # when its amount looks right.
@@ -934,7 +955,7 @@ def assess(params: dict, ctx: InvocationContext) -> dict:
                                     ("disputes", bool(disputes_unknown)), ("accepted", accepted is None),
                                     ("payment_observed", not payment["decided"]),
                                     ("request_recorded", request is None), ("duplicates", duplicates is None),
-                                    ("duplicate", duplicate is not None and duplicate["state"] == "unknown"))
+                                    ("duplicate", duplicate is not None and duplicate["state"] in ("unknown", "disputed")))
                  if open_}
     out["complete"] = not undecided
     if undecided:
@@ -963,9 +984,9 @@ def _latest_packet(folder: Path, reference: str, mission_id: str) -> tuple[str, 
         if path.is_symlink() or path.parent.is_symlink() or not (path.parent / "packet.md").is_file():
             continue
         try:
-            content = json.loads(bounded_read(path, "a packet exceeds the read ceiling").decode("utf-8"))
+            content = json.loads(bounded_read(path, "a packet exceeds its ceiling", PACKET_CEILING).decode("utf-8"))
             sequence = content["sequence"]
-            if content.get("renderer") == RENDERER and content.get("mission_id") == mission_id \
+            if content.get("renderer") in RENDERERS and content.get("mission_id") == mission_id \
                     and content["assessment"]["reference"] == reference and type(sequence) is int and sequence > 0:
                 found.append((sequence, path.parent.name, content))
         except (CapabilityError, OSError, ValueError, KeyError, TypeError):
@@ -1052,7 +1073,7 @@ def _fact_view(record: dict) -> str:
     return f"{record['state']} {values}" if values else record["state"]
 
 
-def _accepted_line(a: dict) -> str:
+def _accepted_line(a: dict, renderer: str = RENDERER) -> str:
     """Accepted, refused in writing, no acceptance on file, or not known: a document not on file is never shown in
     the form of a refusal."""
     acceptance = a["acceptance"]
@@ -1063,6 +1084,10 @@ def _accepted_line(a: dict) -> str:
     files = sorted({a["documents"][k]["file"] for entry in acceptance.get("absent", []) for k in entry["documents"]
                     if k in a["documents"]})
     used = ", ".join(f"{k}: {v}" for k, v in sorted(acceptance.get("facts_used", {}).items()) if v is not None)
+    if renderer == "greg.cases/3":      # a packet written before is re-derived as it was written
+        used = ", ".join(f"{k}: {v}" for k, v in sorted(acceptance.get("facts_used", {}).items()))
+        return f"not yet: no written acceptance is on file ({', '.join(files)} not on file)" if files else \
+            f"no, the written response does not accept completion ({used})"
     if files and not used:
         return f"not yet: no written acceptance is on file ({', '.join(files)} not on file)"
     if files:       # part of the evidence is on file and part is not: say both, never that nothing is on file
@@ -1129,7 +1154,8 @@ def render(content: dict) -> str:
     lines += [f"- undecided: {d}" for d in a["disputes_undecided"]]
     if a.get("contested"):
         lines += ["", "Contested facts, each with every recorded position:"]
-        lines += [f"- {c['fact']}: " + "; ".join(f"{k}: {v}" for k, v in c["positions"].items()) for c in a["contested"]]
+        lines += [f"- {c['fact']}: " + ("; ".join(f"{k}: {v}" for k, v in c["positions"].items()) or c["disregarded"])
+                  for c in a["contested"]]
     if a.get("other_conflicts"):
         lines += ["", "Documents also disagree on facts no rule reads (shown, not held):"]
         lines += [f"- {c['fact']}: " + " vs ".join(f"{v['value']} ({v.get('file', v['document'])}"
@@ -1159,7 +1185,7 @@ def render(content: dict) -> str:
             f"{c} {cell['value']} (line {cell['line']})" if cell["state"] == "value" else
             f"{c} not known ({cell['reason']}" + (f"; the line reads {cell['text']!r}" if cell.get("text") else "") + ")"
             for c, cell in sorted(row.items())) for i, row in sorted(table["rows"].items())] or ["None listed."]
-    lines += ["", "## Completion", "", f"Accepted: {_accepted_line(a)}"
+    lines += ["", "## Completion", "", f"Accepted: {_accepted_line(a, content["renderer"])}"
               + (f" ({a['acceptance']['description']})" if a["acceptance"].get("description") else ""), "",
               "## Accounting projection", "",
               f"Currency: {a['projection']['currency'] or 'not known'}", "", "### Estimate", ""]
@@ -1291,8 +1317,8 @@ def _existing(folder: Path, name: str) -> dict:
     refused, never rewritten."""
     target = folder / name
     try:
-        twin = bounded_read(target / "packet.json", "a packet exceeds the read ceiling")
-        text = bounded_read(target / "packet.md", "a packet exceeds the read ceiling")
+        twin = bounded_read(target / "packet.json", "a packet exceeds its ceiling", PACKET_CEILING)
+        text = bounded_read(target / "packet.md", "a packet exceeds its ceiling", PACKET_CEILING)
         content = json.loads(twin.decode("utf-8"))
         intact = render(content).encode("utf-8") == text and _json(content).encode("utf-8") == twin
     except (CapabilityError, OSError, ValueError, KeyError, TypeError):
@@ -1308,8 +1334,8 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
     if not isinstance(output, dict) or not isinstance(output.get("packet"), dict):
         return False, "receipt does not retain the packet"
     content = output["packet"]
-    if content.get("renderer") != RENDERER:
-        return False, f"rendered by {content.get('renderer')}; this appraiser re-derives {RENDERER} only"
+    if content.get("renderer") not in RENDERERS:
+        return False, f"rendered by {content.get('renderer')}; this appraiser re-derives {' and '.join(RENDERERS)} only"
     assessment = dict(content.get("assessment") or {})
     digest = assessment.pop("assessment_digest", None)
     unshown = {k: v for k, v in assessment.items() if k not in ("complete", "decided")}

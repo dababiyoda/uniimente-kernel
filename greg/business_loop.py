@@ -21,7 +21,6 @@ are not assumed: the signed mission names which columns hold amount, currency an
 """
 from __future__ import annotations
 
-from collections import Counter
 import csv
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -72,14 +71,37 @@ def parse_amount(text: str, *, minor_units: bool = False) -> Decimal | None:
         value = Decimal(raw)
     except InvalidOperation:
         return None
-    if not value.is_finite():
-        return None
+    if not value.is_finite() or value.adjusted() > 20 or value.as_tuple().exponent < -20:
+        return None         # not an amount anyone writes, and its digits alone could exhaust the process
     value = -value if negative else value
     return value / 100 if minor_units else value
 
 
 def _row_digest(row: dict) -> str:
     return hashlib.sha256(repr(sorted(row.items(), key=lambda kv: str(kv[0]))).encode()).hexdigest()
+
+
+def _claimed_indexes(rows, columns, claims, reference, minor) -> set[int]:
+    """The rows other cases already settled: each claim takes one row, the same row where the export still holds it, or
+    else one of the same amount and currency whose date does not say otherwise."""
+    taken: set[int] = set()
+    carrying = [i for i, row in enumerate(rows) if claims and carries_reference(row.get(columns["reference"]) or "", reference)]
+    later = []
+    for claim in claims:
+        same = next((i for i in carrying if i not in taken and _row_digest(rows[i]) == claim.get("row_sha256")), None)
+        later += [claim] if same is None else []
+        taken |= {same} - {None}
+    for claim in later:
+        when = _row_date(claim.get("date"))
+        for i in carrying:
+            row = rows[i]
+            held = _row_date(row.get(columns.get("date", "date")))
+            if i not in taken and parse_amount(row.get(columns["amount"]), minor_units=minor) == parse_amount(claim.get("amount")) \
+                    and (row.get(columns["currency"]) or "").strip().upper() == str(claim.get("currency") or "").strip().upper() \
+                    and (when is None or held is None or when == held):
+                taken.add(i)
+                break
+    return taken
 
 
 def _row_date(text) -> date | None:
@@ -93,8 +115,9 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     """Match exactly one statement row to the signed price, currency and case reference.
 
     ``not_before`` (YYYY-MM-DD): a posting dated earlier is not this case's; one whose date cannot be read is a near
-    miss, never a match. ``claimed_rows``: rows (row_sha256) other cases of the reference already settled, each taken
-    out once, so two identical postings still settle two cases. ``alone``: the match must also be the only row that
+    miss, never a match. ``claimed_rows``: the postings other cases of the reference already settled ({row_sha256,
+    amount, currency, date}), each taken out once, so two identical postings still settle two cases. A posting is the
+    same one in a later export whose other columns changed: its amount, currency and date say so. ``alone``: the match must also be the only row that
     could be this case's. A row for the reference with an amount, currency or date that cannot be read, or one of the
     same amount that names no reference, leaves it open; and a file without a header row is not a statement."""
     path = _inside(Path(params["path"]), ctx.read_roots + (ctx.workspace,))
@@ -109,7 +132,6 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     not_before = date.fromisoformat(str(params["not_before"])) if params.get("not_before") else None
     if not_before:
         columns.setdefault("date", "date")
-    claimed = Counter(params.get("claimed_rows") or [])
     if not path.is_file():   # no statement yet is a measurement of the world, not a sensor failure
         return {"path": str(path), "exists": False, "matched": False, "matches": 0, "rows_read": 0,
                 "detail": "no statement exported yet"}
@@ -121,9 +143,14 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
         return {"path": str(path), "exists": True, "sha256": hashlib.sha256(data).hexdigest(), "text_unreadable": how,
                 "detail": f"statement is not readable text ({how})", "complete": False,
                 "decided": ["exists", "path", "sha256", "text_unreadable"]}
-    reader = csv.DictReader(io.StringIO(text))
-    rows = list(reader)
-    alone, open_rows = bool(params.get("alone")), []
+    alone, open_rows, set_aside = bool(params.get("alone")), [], 0
+    reader = csv.DictReader(io.StringIO(text), strict=alone)      # strict: an unclosed quote hides no later row
+    try:
+        rows = list(reader)
+    except csv.Error as exc:
+        return {"path": str(path), "exists": True, "sha256": hashlib.sha256(data).hexdigest(), "text_unreadable": str(exc),
+                "detail": f"statement is not a readable table ({exc})", "complete": False,
+                "decided": ["exists", "path", "sha256", "text_unreadable"]}
     header = rows[0] if rows else (reader.fieldnames or []) if alone else columns.values()
     missing = [c for c in columns.values() if c not in header]
     if missing:
@@ -133,7 +160,11 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     minor = bool(params.get("minor_units"))
     hits, near = [], []
     wanted = canon(reference)          # one text, whichever normalization form either side is in
+    claimed = _claimed_indexes(rows, columns, params.get("claimed_rows") or [], reference, minor)
     for index, row in enumerate(rows):
+        if index in claimed:
+            set_aside += 1
+            continue        # another case of this reference already settled on it
         if alone:
             amount, held = parse_amount(row.get(columns["amount"]), minor_units=minor), row.get(columns["currency"]) or ""
             when = _row_date(row.get(columns["date"])) if not_before else None
@@ -143,15 +174,13 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
                     and not (when and when < not_before) and (not named or carries_reference(named, reference)):
                 open_rows.append(index + 2)
                 continue
-        if wanted not in canon(row.get(columns["reference"]) or ""):
+        if not alone and wanted not in canon(row.get(columns["reference"]) or ""):
             continue
         if not carries_reference(row.get(columns["reference"]) or "", reference):
             continue        # only inside a longer reference: another case's posting (LD-2401170 for LD-240117)
-        if claimed[digest := _row_digest(row)] > 0:
-            claimed[digest] -= 1
-            continue        # another case of this reference already settled on it
         dated = _row_date(row.get(columns["date"])) if not_before else None
         if dated is not None and dated < not_before:
+            set_aside += 1
             continue        # before this case's work was done: an earlier case's posting
         amount = parse_amount(row.get(columns["amount"]), minor_units=minor)
         if not_before and dated is None:
@@ -182,4 +211,5 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
     return {**result, "matched": False, "near_misses": near[:5],
             "detail": ("rows carry the reference but their date cannot be read" if any("date" in n for n in near)
                        else "rows carry the reference but differ in amount or currency" if near
-                       else "no posting carries the case reference")}
+                       else "every posting that carries the case reference is dated before this case's work or settled another"
+                       if set_aside else "no posting carries the case reference")}

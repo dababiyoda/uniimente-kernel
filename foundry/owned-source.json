@@ -617,6 +617,7 @@
     "greg/routing.py",
     "greg/service.py",
     "greg/sop.py",
+    "greg/stopping.py",
     "greg/teams.py",
     "greg/templates.py",
     "greg/textform.py",

@@ -1438,7 +1438,9 @@ def main(argv=None) -> int:
                 builder = ClaudeCodeBuilder()
             elif args.builder == "models":
                 builder = _model_builder
-            return Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+            body = Body(home, builder=builder)
+            body.owns_process = True
+            return body.run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
         elif args.cmd == "service":
             target = service.install(Path(home), args.platform, remote=args.remote, builder=args.builder,
                                      target_dir=Path(args.target_dir) if args.target_dir else None)

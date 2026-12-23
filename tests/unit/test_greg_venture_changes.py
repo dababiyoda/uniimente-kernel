@@ -6,11 +6,15 @@ that the verdict moved, or on what. The organs here are the two small stand-ins 
 Body; the real organs' outputs have the same fields.
 """
 import copy
+import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from greg import tribunal, ventures
 from greg.body import Body, Layout
+from greg.capabilities import CapabilityError
 from greg.mission_control import render_view
 from greg.console import Console
 from greg.templates import venture_assessment
@@ -123,3 +127,95 @@ def test_a_claim_reworded_under_the_same_id_or_dropped_is_named():
     assert out["claims_removed"] == ["supports [C2] y"] and out["claims_added"] == []
     assert ventures._difference(old, copy.deepcopy(old))["summary"].endswith(
         "No claim or gap differs; the signal file does.")
+
+
+def _record(organs, text, **row):
+    """The signal file now names ``text`` as the bytes of its source; the source itself is not touched."""
+    path = Path(organs["manifest"])
+    manifest = json.loads(path.read_text())
+    manifest["sources"][0].update(sha256=hashlib.sha256(text.encode()).hexdigest(), **row)
+    path.write_text(json.dumps(manifest))
+
+
+def _said(body):
+    return [c["summary"] for c in ventures.changes(body.journal)]
+
+
+def test_a_source_edited_under_a_standing_verdict_is_said_once_and_its_return_too(tmp_path, organs):
+    source = Path(organs["source_root"]) / "01-signal.txt"
+
+    def then(body, clock):
+        home = Path(body.layout.home)
+        original = source.read_text()
+        source.write_text(original + "RETRACTED\n")
+        _tick(body, clock, 12)                                  # several looks and retries, one line
+        during, page = _said(body), _page(home)
+        asks = len(body.journal.replay("decision.requested"))
+        source.write_text(original)
+        _tick(body, clock, 30)
+        return {"during": during, "after": _said(body), "page": page, "asks": asks,
+                "state": body.engine.book.missions}
+    _, mid, out = _watch(tmp_path, organs, then)
+    assert out["during"] == ["the last verdict, needs_more_evidence, no longer rests on its evidence: 01-signal.txt "
+                             "changed. GREG tries again by itself once the signal file and its sources agree."]
+    assert out["during"][0] in out["page"] and out["asks"] == 0
+    assert out["after"][1:] == ["the evidence is as it was again; the verdict is still needs_more_evidence."]
+    assert out["runs"] == 1 and not out["state"][mid].failed
+
+
+@pytest.mark.parametrize("first", ["source", "signal"])
+def test_whichever_file_is_saved_first_the_venture_is_assessed_again(tmp_path, organs, first):
+    source = Path(organs["source_root"]) / "01-signal.txt"
+
+    def then(body, clock):
+        text = source.read_text() + "And they pay for it.\n"
+        steps = [lambda: source.write_text(text), lambda: _record(organs, text)]
+        for step in steps if first == "source" else reversed(steps):
+            step()
+            _tick(body, clock, 6)                               # the other file is still the old one
+        _tick(body, clock, 30)
+        return {"said": _said(body), "failed": [m.failed for m in body.engine.book.missions.values()]}
+    _, _, out = _watch(tmp_path, organs, then)
+    assert out["runs"] == 2 and out["failed"] == [{}]           # before: one refusal stopped the watch for good
+    assert "01-signal.txt changed" in out["said"][0] and out["said"][-1].startswith("the verdict is still")
+
+
+def test_a_typo_or_a_missing_source_waits_and_a_broken_organ_does_not(tmp_path, organs):
+    paths = {k: Path(v) for k, v in organs.items()}
+    ask = lambda: ventures._appraised(paths["manifest"].read_bytes(), paths, False)
+    good = paths["manifest"].read_text()
+    ask()
+    for damage, reason in ((lambda: paths["manifest"].write_text(good[:-3]), "not JSON"),
+                           (lambda: (paths["source_root"] / "01-signal.txt").unlink(), "01-signal.txt is gone")):
+        damage()
+        with pytest.raises(CapabilityError, match=reason) as refused:
+            ask()
+        assert refused.value.failure_class == "transient"
+        paths["manifest"].write_text(good)
+    _manifest(paths["source_root"])
+    organ = paths["railscout_root"] / "railscout" / "appraise.py"
+    organ.write_text("class AppraisalError(ValueError): pass\n"
+                     "def appraise(m, r): raise AppraisalError('claim C1: excerpt missing')\n")
+    with pytest.raises(CapabilityError, match="as it stands: claim C1: excerpt missing") as refused:
+        ask()
+    assert refused.value.failure_class == "transient"
+    organ.write_text("def appraise(m, r): raise RuntimeError('broken')\n")
+    with pytest.raises(CapabilityError, match="organ refused: RuntimeError: broken") as refused:
+        ask()
+    assert refused.value.failure_class is None
+
+
+def test_a_first_look_that_cannot_be_appraised_says_there_is_no_verdict_yet(tmp_path, organs):
+    _record(organs, "not these bytes")
+    _, _, out = _watch(tmp_path, organs, lambda body, clock: {"said": _said(body)})
+    assert len(out["said"]) == 1 and out["said"][0].startswith("there is no verdict yet: 01-signal.txt changed.")
+
+
+def test_a_mission_signed_before_the_source_check_keeps_its_meaning(tmp_path, organs):
+    from tests.unit.test_greg_ventures import _ctx
+    ctx = _ctx(tmp_path, [Path(organs["source_root"]).parent])
+    ventures.assess(organs, ctx)
+    (Path(organs["source_root"]) / "01-signal.txt").write_text("other")
+    assert ventures.status({"manifest": organs["manifest"]}, ctx)["assessed"] is True
+    seen = ventures.status({"manifest": organs["manifest"], "source_root": organs["source_root"]}, ctx)
+    assert seen["assessed"] is False and seen["sources_differ"] == ["01-signal.txt changed"]

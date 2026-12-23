@@ -204,7 +204,7 @@
    "authority": "Only founder-signed (or founder-delegated device) commands; an OS signal is never a founder stop.",
    "missing_dependencies": [],
    "observed_failures": [
-    "On a supervised body a worker's child in its own session outlives the founder's STOP (K gap G4)"
+    "On a supervised body a worker's child that wiped its environment and outlived its leader is not reached by the founder's STOP (K gap G4, limit)"
    ],
    "recovery": "A founder stop persists across restart until a human clears it.",
    "resources": "None beyond the Body.",

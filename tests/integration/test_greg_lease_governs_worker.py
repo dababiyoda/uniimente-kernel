@@ -15,6 +15,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -270,3 +271,36 @@ def test_supervised_runs_mark_their_children_and_kill_the_tree(tmp_path):
     while _alive(pid) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not _alive(pid), "an orphaned grandchild carrying the lease token survived its run"
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_CHILD_SUBREAPER is Linux-only")
+def test_a_detached_child_that_wiped_its_environment_dies_with_the_run(tmp_path):
+    """It left the session, its parent exited, and it carries no lease token: only its parent link to the worker's
+    leader, which is a subreaper, still names it."""
+    pids = tmp_path / "pids.txt"
+    child = f"import os, time; os.setsid(); open({str(pids)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
+    code = ("import os, sys, time\n"
+            "if os.fork() == 0:\n    os.setsid()\n    if os.fork():\n        os._exit(0)\n"
+            f"    os.execve(sys.executable, [sys.executable, '-c', {child!r}], {{}})\n"
+            "os.wait()\ntime.sleep(60)\n")
+    with pytest.raises(workers.WorkerInterrupted):
+        workers.supervised_run([sys.executable, "-c", code], timeout=20, cwd=tmp_path, env=dict(os.environ),
+                               preexec_fn=workers._die_with_body,
+                               stop_check=lambda: pids.exists() and bool(pids.read_text()))
+    pid = int(pids.read_text())
+    deadline = time.monotonic() + 2
+    while _alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not _alive(pid), "a detached child with an empty environment survived its run"
+
+
+def test_the_whole_tree_is_frozen_before_any_of_it_is_killed(monkeypatch):
+    """A child forked between the scan and its parent's freeze is found by a second scan, before the leader's death
+    would have handed it to init."""
+    scans = iter([{900001: 1}, {900001: 1, 900002: 900001}, {900001: 1, 900002: 900001}])
+    sent = []
+    monkeypatch.setattr(workers, "_proc_table", lambda: next(scans, {}))
+    monkeypatch.setattr(workers.os, "kill", lambda pid, sig: sent.append((pid, sig)))
+    assert sorted(workers.kill_worker_tree(900001, None)) == [900001, 900002]
+    first_kill = [sig for _, sig in sent].index(signal.SIGKILL)
+    assert {pid for pid, sig in sent[:first_kill] if sig == signal.SIGSTOP} == {900001, 900002}

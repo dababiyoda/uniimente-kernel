@@ -820,11 +820,7 @@
      ],
      "required_tier": "BODY_VERIFIED",
      "tier": "BODY_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "K.K3 is partial: on a supervised body a worker's child in its own session outlives the founder's stop (K.G4); K.K1, K.K2 and K.K4-K.K6 are covered in a real Body process"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S4.A5",
@@ -5219,7 +5215,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-SHUTDOWN rests on K.K3, partial (K.G4); the founder can detach and re-attach one capability in a real Body process (K.K2), but no route pauses or removes any other single function"
+      "reason": "The founder can detach and re-attach one capability in a real Body process (K.K2) and a stop ends the Body with what its workers detached (K.K3), but no route pauses or removes any other single function"
      }
     },
     {

@@ -192,7 +192,7 @@
     "residual_risks": [
       {
         "risk": "A worker's child in its own session outlives a STOP on a supervised body",
-        "mitigation": "Gap K.G4 names the fix; the default envelope has a PID namespace",
+        "mitigation": "Closed in this branch after the merge with 7342c18f: the line's tree sweep, a subreaper leader and freezing the tree before killing it (gap K.G4); the default envelope has a PID namespace",
         "owner": "worker isolation owner",
         "review_trigger": "Any change of greg/workers.py supervised_run"
       },
@@ -241,5 +241,5 @@
   ],
   "decision": "EXPERIMENT",
   "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
-  "review_trigger": "A new dispatch path in the mission engine, or work on gap K.G4"
+  "review_trigger": "A new dispatch path in the mission engine, or a change to kill_worker_tree"
 }

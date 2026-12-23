@@ -370,10 +370,22 @@ def test_a_revoked_goal_capability_or_unused_device_approval_acts_on_nothing_and
 
 WORKER = f'''#!{sys.executable}
 # TEST DOUBLE for the `codex` CLI: a scripted program, not a frontier worker.
-import json, sys, time
+import json, os, subprocess, sys, time
 assert sys.argv[1:] == ["exec", "--full-auto", "-"], sys.argv
 prompt = sys.stdin.read()
 if "HANG" in prompt:
+    # Three children that try to outlive the founder's STOP: one in its own session; one orphaned as a daemon; and one
+    # orphaned with none of the run's environment. Each names this program, so the test can find it in /proc.
+    def sleeper(name):
+        return [sys.executable, "-c", "import time; time.sleep(240)", os.path.abspath(sys.argv[0]) + "#" + name]
+    subprocess.Popen(sleeper("session"), start_new_session=True)
+    for name, env in (("orphan", dict(os.environ)), ("scrubbed", {{}})):
+        if os.fork() == 0:
+            os.setsid()
+            if os.fork():
+                os._exit(0)
+            os.execve(sys.executable, sleeper(name), env)
+        os.wait()
     open("report.md", "w").write("partial")
     time.sleep(240)
 tried = []
@@ -456,12 +468,12 @@ def test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_end
 
         # A founder stop ends the Body and the worker it is running.
         box.accept("c1", box.sign("MISSION", worker_mission("m:hang", "HANG on report.md")))
-        wait_for(lambda: running(program), what="the second worker running")
+        wait_for(lambda: len(running(program)) >= 4, what="the second worker and its three children running")
         time.sleep(0.5)
-        assert running(program), "the worker must still be running when the STOP arrives"
+        assert len(running(program)) >= 4, "the worker and its children must still be running when the STOP arrives"
         drop(home, box.sign("BODY_STOP", {"reason": "stop now"}), "d1.json")
         assert body.wait(timeout=60) == 0
-        assert running(program) == [], "the worker outlived the founder's STOP"
+        assert running(program) == [], "a worker or a child it detached outlived the founder's STOP"
     finally:
         end(body)
     ran = effects(home)["mission.dispatching"]

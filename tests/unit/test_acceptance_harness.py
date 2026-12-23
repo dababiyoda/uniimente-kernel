@@ -651,7 +651,7 @@ def test_the_contract_declares_the_machine_incomplete_and_claims_nothing_beyond_
 
 
 AUDITED_PARTIAL = ("A.R7", "B.B3", "B.B4", "C.R1", "C.R3", "C.R8", "F.R5", "G.R3", "G.R5", "G.R6", "H.H.5",
-                   "I.I2", "I.I7", "I.I8", "K.K3")
+                   "I.I2", "I.I7", "I.I8")
 # Audited partial, closed since: the real-process tests that show the clause the audit found below BODY_VERIFIED.
 _AUTHORITY, _STOP = "tests/integration/test_greg_authority_process.py::", "tests/integration/test_greg_stop_mid_tick_process.py::"
 _FORGED = _AUTHORITY + "test_forged_goals_approvals_grants_and_device_keys_act_on_nothing_and_the_genuine_ones_still_work"
@@ -660,11 +660,12 @@ _REVOKED = (_AUTHORITY + "test_a_revoked_goal_capability_or_unused_device_approv
             "resumes_a_pause")
 _MID_TURN = (_STOP + "test_a_stop_delivered_inside_a_turn_admits_no_further_dispatch_and_a_spent_stop_or_resume_is_"
              "inert")
+_WORKER = (_AUTHORITY + "test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_"
+           "running_worker")
 AUDITED_CLOSED = {
     "A.R1": (_FORGED,), "I.I1": (_FORGED,), "I.I6": (_SPENT, _REVOKED), "K.K1": (_MID_TURN, _REVOKED),
     "K.K2": (_REVOKED,), "K.K4": (_MID_TURN, _SPENT, _REVOKED),
-    "K.K6": (_AUTHORITY + "test_another_worker_cannot_bring_back_a_revoked_phone_and_a_founder_stop_ends_the_running_"
-             "worker",),
+    "K.K3": (_WORKER,), "K.K6": (_WORKER,),
 }
 
 

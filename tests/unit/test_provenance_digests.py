@@ -238,6 +238,10 @@ DEFAULT_RULE_KEPT = {
     "cortex/evaluation/natural_ops/extract.py::digest": (1, PINNED + (
         " (docs/evidence/greg-natural-ops-2026-10-21/freeze.json records this file's current hash); bare hex, no "
         "'sha256:' prefix")),
+    "cortex/evaluation/resolution/harness.py::_digest": (1, PINNED + (
+        " (docs/evidence/greg-abstention-resolution/2026-11-13/freeze.json records this file's current hash)")),
+    "cortex/evaluation/resolution/suite.py::digest": (1, PINNED + (
+        " (docs/evidence/greg-abstention-resolution/2026-11-13/freeze.json records this file's current hash)")),
     "developmental/cdpe.py::DevelopmentalProgramExecutor.run": (1, PINNED + (
         " (developmental_sweep/freeze-v1.json, whose runner refuses FROZEN_INPUT_CHANGED); and an id, 'benchmark:' "
         "+ 24 hex, not a digest")),

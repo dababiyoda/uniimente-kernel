@@ -10,7 +10,7 @@ What only Alfonso can do, ready to act on. It updates [FOUNDER-ACTIONS-2026-10-2
 | 2 | Sign or reject #182 | about 15 min | $0 | ready to review |
 | 3 | Merge RailScout #9 | about 10 min | $0 | needs an independent review first |
 | 4 | Worker lease (D.G7) | none | $0 | **you decided this on 2026-12-15** |
-| 5 | Standing approvals (F.G4) | about 5 min | $0 | policy below |
+| 5 | Standing approvals (F.G4) | none yet | $0 | **you decided this on 2026-12-23**; the tests come to you first |
 | 6 | Merge the line into `main` | later | $0 | **not recommended yet** |
 | 7 | Credentials and spending | per item | mostly $0 | table below |
 | 8 | Outside security review | a quote first | unknown | package ready |
@@ -19,7 +19,7 @@ What only Alfonso can do, ready to act on. It updates [FOUNDER-ACTIONS-2026-10-2
 
 **Use the Chromebook.** It is the path with an installer, a runbook and a rehearsal. The Mac path is not ready. In its first real run on a Mac runner (2026-12-23) GREG restarted and repeated nothing, but the run did not pass (H.G7).
 
-**Candidate:** `ae86c96b246fb0a2f71818c33ce957a797d5b0cf` on `claude/greg-full-machine-completion-whgiee`. On 2026-12-23 its CI was still queued. **Do not install until its checks are green.** If they fail, a newer commit replaces it here.
+**Candidate:** `8b465cb94be346c311d663c0dc7ebf5461a9ea81` on `claude/greg-full-machine-completion-whgiee`. Its integrator ran the full suite on it (14,224 passed, 0 failed). GitHub's own checks were still queued on 2026-12-23. **Do not install until they are green.** One release commit is being prepared (#96 comment 8013047953); it replaces this one here when it is ready.
 
 **Requirements**
 - A Chromebook with **Settings → About ChromeOS → Developers → Linux development environment**. ARM or Intel. Not Developer Mode. If the option is missing or blocked, stop and tell us: that is a result.
@@ -36,12 +36,13 @@ sudo apt install -y python3 python3-venv git bubblewrap libseccomp2 &&
 mkdir -p ~/src &&
 git clone -b claude/greg-full-machine-completion-whgiee https://github.com/dababiyoda/uniimente-kernel ~/src/uniimente-kernel &&
 cd ~/src/uniimente-kernel &&
-git reset -q --hard ae86c96b246fb0a2f71818c33ce957a797d5b0cf &&
+git reset -q --hard 8b465cb94be346c311d663c0dc7ebf5461a9ea81 &&
 git rev-parse HEAD && git status --short &&
-bash greg/chromebook/install.sh
+bash greg/chromebook/install.sh &&
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-It prints the commit before the installer starts; it must match. If it says the folder already exists, stop and tell us: do not delete it.
+It prints the commit before the installer starts; it must match. If it says the folder already exists, stop and tell us: do not delete it. The last line makes the `greg` command work in this window; a new window finds it by itself.
 
 The commit hash covers every file in the repository. Python packages are not hash-pinned; pip checks them against PyPI over TLS. That is a known limit.
 
@@ -51,14 +52,14 @@ The commit hash covers every file in the repository. Python packages are not has
 
 | Stage | What you do | What must be true |
 |---|---|---|
-| Identity and boundaries | `greg status` after signing the designation | It names this body, your key, and no granted external powers |
+| Identity and boundaries | After signing the designation: `greg setup`, then `greg status > ~/GREG/status.json && head -30 ~/GREG/status.json` | Steps 3, 4 and 10 are ticked. The second command shows this body's id, its process number (`pid`) and your key. No mission is signed yet, so there is nothing it may do |
 | Authorized mission | In the console: "Brief me on the state of my repositories." Read the scope, sign | One mission, traceable to your signature |
 | Useful work, evidence kept | Close the browser tab | The mission continues; it waits for one delivery approval |
-| Interruption | `kill -9` and the body PID that `greg status` shows | A new PID and a recovery record within about a minute |
-| No repeated work | Check `greg status` | Still one waiting delivery, not two |
+| Interruption | `kill -9` and that `pid`; wait 15 seconds; `greg presence --hours 2` | It lists one `process_lost`, and the `pid` in `greg status` is a new one |
+| No repeated work | `greg decisions` | Still one waiting delivery, not two |
 | Result | Approve it, read `~/GREG/briefs/`, then accept or reject it **truthfully** | A separate appraiser gives its own verdict |
-| What it kept | `greg morning`, `greg presence --hours 2`, `greg vepmc > ~/GREG/vepmc.json` | The kill shows as one `process_lost` absence |
-| Stop | `greg stop --local`, wait two minutes, `greg status` | It stays stopped |
+| What it kept | `greg morning > ~/GREG/morning.json`, `greg vepmc > ~/GREG/vepmc.json` | The first answers what it did, why, and when it was away |
+| Stop | `greg stop --local`, wait two minutes, `greg presence --hours 2` | `state` is `STOPPED`, and it stays stopped |
 
 **Pass:** every row holds. **Fail:** any row does not, and that is useful too. Send back `vepmc.json` and the brief; neither holds a secret, but the brief names your repositories.
 
@@ -91,7 +92,7 @@ The commit hash covers every file in the repository. Python packages are not has
 
 ## 2. #182: the Consequence Gate
 
-- **What you would sign:** one file, `policy/consequence_gate.py`, at sha256 `732607ba97130fc9a95d842ada22b276138151884dda8434219e070ae482ef61`. Today's file is `1c189be5…6f2e`. Both digests were recomputed on 2026-12-23. The branch now conflicts with `ae86c96b` in one test file, `tests/unit/test_consequence_gate.py`, not in the file you would sign; its owner resolves that before the merge.
+- **What you would sign:** one file, `policy/consequence_gate.py`, at sha256 `732607ba97130fc9a95d842ada22b276138151884dda8434219e070ae482ef61`. Today's file is `1c189be5…6f2e`. Both digests were recomputed on 2026-12-23. The branch conflicts with the line (`8b465cb9`) in one test file, `tests/unit/test_consequence_gate.py`, not in the file you would sign; its owner resolves that before the merge.
 - **What changes:** the gate only refuses more. An action whose risk is raised after approval no longer runs without a person. A delegated grant can no longer exceed or outlive its parent. Evidence freshness can be checked, but that part is **not switched on anywhere yet**.
 - **What it allows:** those bytes, in that file. No action, spending or merge. It has no expiry: it holds until you authorize a different digest.
 - **Risk:** something the old gate allowed may now be refused. **Undo:** authorize the old digest again.
@@ -125,29 +126,27 @@ On 2026-12-15 you ruled: "The lease governs the worker. The worker does not gove
 
 **Known limit:** a process that hides its origin and leaves the tree can escape the kill where bubblewrap is absent. On macOS the kill has not been tested.
 
-## 5. Standing approvals (F.G4)
+## 5. Standing approvals (F.G4): decided, not in effect yet
 
-**Today:** if you approve an unpaid action for a goal, GREG may repeat that exact action until the mission ends, its horizon passes, or a run under it fails. A paid approval covers one run.
+You answered on 2026-12-23 ("Yes to all"; the records are `INTENT-20261223-REPEAT-APPROVAL-LIMITS` and `INTENT-20261223-NO-BLIND-REPEAT` in draft #515).
 
-**Proposed policy**
-
-| Class | Standing approval? | Ends when |
+| Class | May one approval cover repeats? | Ends at the first of |
 |---|---|---|
-| Read-only and reversible local work | Yes, for the exact scope | 7 days, 20 runs, or the first failure, whichever is first |
-| Writing outside the approved folder, new hosts, new tools | No, ask each time | — |
-| Money, publishing, messages to people, credentials, personal data, legal commitments, anything irreversible | **Never** | — |
+| Read-only and reversible local work, same exact scope | Yes | 7 days, 20 runs, or one failure |
+| Money, publishing, messages, credentials, anything irreversible | **Never** | — |
+| Everything else | No: one approval, one run | — |
 
-- **Scope is exact.** A changed target, tool, host, folder, cost or risk class is a new ask. "Similar" never counts.
-- **You can end it at once** by revoking, pausing or stopping. A revoked approval is never restored by a restart or a backup.
-- **It asks you sooner** on a failure, an uncertain outcome, or a raised risk class.
-- **It must pass these before you ratify it:** a one-character target change; a risk class raised after approval; run 21; the first run after 7 days; the clock set back; a restart after revocation; a restored backup; a paid step hidden in an unpaid plan.
-- **Status:** the per-run setting is being built by another session (#96 comment 7995097839). The 7-day and 20-run limits are **not built**. They are starting numbers, not measured ones.
+- **Unreadable results:** if GREG cannot read whether an outside action worked, it does not do it again. It asks you.
+- **Today, until the change is in:** an unpaid approval stands until the mission ends, its deadline passes or a run under it fails, whatever its class. A paid one already covers one run.
+- **Being built:** the limits by one session (#96 comment 8012014481), the no-repeat rule by another (8011671283). The limits stay out of the line until you have seen their tests.
+- **The tests you should see:** a one-character change of target; a risk class raised after approval; run 21; the first run after 7 days; the clock set back; a restart after you revoke; a restored backup; a paid step hidden in an unpaid plan.
+- **You can end an approval at once** by revoking, pausing or stopping.
 
-**Your question:** keep today's behaviour, adopt this table, or require approval for every run? **Recommendation:** the table. Until you answer, nothing changes.
+**Your part:** nothing now. When the tests are ready you say whether the limits take effect.
 
 ## 6. The line into `main`
 
-**Do not approve this yet.** The line is 2,890 commits and 2,790 files ahead of `main`. One yes would cover changes nobody could review together, and its latest CI has not run. #316 prepares the cutover. The sequence: green CI on one commit, your device run on that commit, an independent review, then a decision on it alone. #499, #502 and #503 go to the line's integrator, not to you.
+**Do not approve this yet.** At `8b465cb9` the line is 2,963 commits and 2,839 files ahead of `main`. One yes would cover changes nobody could review together, and its latest CI has not run. #316 prepares the cutover. The sequence: green CI on one commit, your device run on that commit, an independent review, then a decision on it alone. Drafts go into the line through its integrator, not through you.
 
 ## 7. Credentials and spending
 
@@ -184,7 +183,7 @@ Nothing will be bought, signed up for or requested without a yes to that one lin
 
 91 came from an unmerged draft branch, reported on 2026-12-16 (#96 comment 7782985274: "84 → 91"). Other drafts reported 84, 85, 86 and 92 the same way. Each counts itself plus 83, and they cannot be added up. The figures were true for their branches and were repeated without saying so.
 
-| Measure, at `ae86c96b` | Value |
+| Measure, at `8b465cb9` | Value |
 |---|---|
 | Directive sections | 2 done, 54 partial, 21 open, of 77 |
 | Directive asks met | 83 of 272 |

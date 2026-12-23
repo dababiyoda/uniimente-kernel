@@ -186,7 +186,7 @@ class AuthorityOffice:
             adapter, ctx: InvocationContext, params: dict, target: str, cost_usd: float,
             expected_outcome: str, evidence_refs: list, attempt, spent_usd: float,
             approved_scopes: set, evidence_confidence: float = 1.0,
-            signed_scopes: frozenset = frozenset(), around=None) -> ActionOutcome:
+            signed_scopes: frozenset = frozenset(), around=None, admitted_by: dict | None = None) -> ActionOutcome:
         """``signed_scopes``: exact scopes the founder-signed mission itself pre-approves (its
         ``pre_approved_steps``). They admit that one action past the light cone only; a constitutional
         requirement for a human is still answered by an exact-scope founder DECISION alone.
@@ -195,7 +195,10 @@ class AuthorityOffice:
         how it is dispatched (a long worker run off the body's turn) passes ``around``: the office applies it to
         the registered adapter at dispatch, inside the call the Gate makes once the act is authorized. No caller
         code runs before that. It changes how the adapter is called, never which adapter; the callers allowed to
-        pass it are listed in the unit suite."""
+        pass it are listed in the unit suite.
+
+        ``admitted_by``: what admitted a signed scope that is not the mission's own pre-approved step (a founder
+        AUTONOMY_GRANT, greg/autonomy_grant.py). It changes no decision; the Gate's grant record names it."""
         consequence = manifest.consequence_class
         scope = self.scope_digest(mission_id=mission_id, capability_id=manifest.capability_id, params=params,
                                   target=target, consequence_class=consequence, cost_usd=cost_usd,
@@ -261,7 +264,8 @@ class AuthorityOffice:
                                 evidence_refs=evidence_refs, evidence_confidence=evidence_confidence,
                                 expected_outcome=expected_outcome, scope=scope, proposal_id=proposal_id,
                                 approved_scopes=approved_scopes, signed_scopes=signed_scopes, outside=outside,
-                                ctx=ctx, adapter=adapter, cone=cone, spent_usd=spent_usd, base=base)
+                                ctx=ctx, adapter=adapter, cone=cone, spent_usd=spent_usd, base=base,
+                                admitted_by=admitted_by)
         finally:
             # The call has returned, including a refusal or an unknown outcome. This passport
             # was live only while the call held it. Leaving it until the 900s TTL fills the
@@ -270,7 +274,8 @@ class AuthorityOffice:
 
     def _act_as(self, worker, *, manifest, mission_id, params, target, consequence, cost_usd,
                 command_digest, evidence_refs, evidence_confidence, expected_outcome, scope,
-                proposal_id, approved_scopes, signed_scopes, outside, ctx, adapter, cone, spent_usd, base):
+                proposal_id, approved_scopes, signed_scopes, outside, ctx, adapter, cone, spent_usd, base,
+                admitted_by=None):
         proposal = Proposal(actor=worker.passport_id, legal_principal=PRINCIPAL,
                             action_class="greg." + manifest.capability_id, objective=mission_id,
                             payload={"capability": manifest.capability_id, "params": params,
@@ -300,7 +305,8 @@ class AuthorityOffice:
                                      "authority_ref": command_digest, "expires_at": grant["expires_at"],
                                      "cone": cone.to_dict(),
                                      "founder_approved_scope": scope in approved_scopes,
-                                     **({"pre_approved_in_signed_mission": True}
+                                     **({"admitted_by": admitted_by} if outside and scope in signed_scopes
+                                        and admitted_by else {"pre_approved_in_signed_mission": True}
                                         if outside and scope in signed_scopes else {})})
 
         def execute(p):

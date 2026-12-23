@@ -28,8 +28,9 @@ Neither part grants anything.
    names a run that ``failures`` names, which the fold already counts as refuted or ineffective at that run's place,
    so it is counted but drops nothing a second time. Compensations (``mission.compensation_required``, closed by
    ``mission.compensated``) are counted against the run's tuple, never judged: the mission ended, which does not show
-   the run failed. BOUNDED_AUTONOMY and MANAGE_BY_EXCEPTION are never earned from evidence: they would need a
-   founder-signed grant, which does not exist (NEEDS_FOUNDER_DECISION). A level changes nothing: every action still
+   the run failed. BOUNDED_AUTONOMY and MANAGE_BY_EXCEPTION are never earned from evidence: BOUNDED_AUTONOMY needs a
+   founder-signed, bounded AUTONOMY_GRANT for the exact tuple, which a body enforces since 2026-12-23
+   (greg/autonomy_grant.py, listed under ``grants``); whether to sign one is NEEDS_FOUNDER_DECISION. A level changes nothing: every action still
    needs its light cone, its exact-scope approvals and the Gate.
 
 Limits: a strategy the founder pre-approved inside the signed mission (``pre_approved_steps``) is part of the signed
@@ -57,8 +58,8 @@ WILSON_Z = 1.96
 BUDGET_BANDS = ((0.0, "$0"), (1.0, "up to $1"), (10.0, "up to $10"), (100.0, "up to $100"))
 SEVERE = ("refuted", "ineffective")
 TUPLE = ("capability", "action_class", "target_pattern", "budget_band")
-ABOVE_CEILING = ("needs a founder-signed grant for this exact tuple; no such grant exists yet "
-                 "(NEEDS_FOUNDER_DECISION), so no evidence reaches it")
+ABOVE_CEILING = ("needs an ACTIVE founder-signed AUTONOMY_GRANT for this exact tuple (greg/autonomy_grant.py, "
+                 "listed under grants); whether to sign one is NEEDS_FOUNDER_DECISION, and no evidence reaches it")
 
 
 def _closure_windows(journal, pos) -> dict:
@@ -266,8 +267,9 @@ def _blank(t: dict) -> dict:
             "compensation_required": 0, "compensated": 0, "compensation_open": 0, "outcomes": []}
 
 
-def report(journal) -> dict:
-    """The earned level of every tuple a signed strategy names, from the journal alone. Writes nothing."""
+def report(journal, now=None) -> dict:
+    """The earned level of every tuple a signed strategy names, from the journal alone, and every founder-signed
+    autonomy grant with its state at ``now`` (default: the wall clock). Writes nothing."""
     from greg.missions import MissionBook
     book = MissionBook(journal)          # founder answers count only as re-verified from signed DECISIONs
     pos = journal.positions("")
@@ -388,7 +390,13 @@ def report(journal) -> dict:
                            "BOUNDED_AUTONOMY": ABOVE_CEILING, "MANAGE_BY_EXCEPTION": ABOVE_CEILING},
             "grants": "none: a level is a report; every action still needs its light cone, its exact-scope approvals "
                       "and the Gate, whatever its tuple has earned",
-            "tuples": tuples}
+            "tuples": tuples, "grants": _grants(journal, now)}
+
+
+def _grants(journal, now) -> list[dict]:
+    from datetime import datetime, timezone
+    from greg import autonomy_grant
+    return autonomy_grant.report(journal, now or datetime.now(timezone.utc))
 
 
 def _needs(level: str, evidence: dict) -> str:

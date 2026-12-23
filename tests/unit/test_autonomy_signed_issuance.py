@@ -165,9 +165,10 @@ def test_a_signed_grant_does_not_buy_a9():
     _refused(_auth(), "reserved human sovereignty", level=9, authorization=_grant(level=9))
 
 
-def test_a_greg_body_refuses_an_autonomy_grant_in_its_inbox_and_keeps_running(tmp_path):
-    """The kind has no Body command path yet: a GREG Body records the envelope as rejected, applies nothing and
-    keeps a verifiable ledger (I.G5's residual: autonomy issuance is a library, not a Body command)."""
+def test_a_greg_body_refuses_an_unbounded_autonomy_grant_in_its_inbox_and_keeps_running(tmp_path):
+    """A Body enforces only a bounded grant (WU-09, greg/autonomy_grant.py, tests/unit/test_greg_autonomy_grant.py):
+    one without an end date and a use limit is recorded as rejected, nothing is applied or issued, and the ledger
+    stays verifiable. Until 2026-12-23 every AUTONOMY_GRANT was refused here as an unsupported kind."""
     from greg.body import Body
     from tests.greg_fixtures import drop, make_body, signed
     home, key, body_id, _ = make_body(tmp_path)
@@ -176,6 +177,6 @@ def test_a_greg_body_refuses_an_autonomy_grant_in_its_inbox_and_keeps_running(tm
         drop(home, signed(key, body_id, GRANT_KIND, {"subject": "a", "tuple": asdict(_tuple()), "level": 1}))
         body.tick()
         rejected = [r.payload for r in body.ledger.by_type("event") if r.payload.get("type") == "greg.command.rejected"]
-        assert rejected and "unsupported command kind AUTONOMY_GRANT" in str(rejected[-1])
+        assert rejected and "exactly subject, tuple, level and bounds" in str(rejected[-1])
         assert not [r for r in body.ledger.by_type("event") if r.payload.get("type") == "autonomy.issued"]
         assert body.ledger.verify_chain()[0]

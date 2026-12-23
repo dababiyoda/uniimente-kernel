@@ -873,6 +873,15 @@ class Body:
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
             return record
+        if kind == "AUTONOMY_GRANT":
+            from greg import autonomy_grant
+            return autonomy_grant.apply(self, body, envelope=envelope, principal=principal, digest=digest,
+                                        now=now or self.clock())
+        if kind == "CAPABILITY_GRANT_REVOKE" and isinstance(body, dict) and isinstance(body.get("reason"), str) \
+                and body["reason"].strip() and set(body) == {"grant_id", "reason"}:
+            from greg import autonomy_grant
+            if body["grant_id"] in autonomy_grant.grants(self.journal):   # one revocation for every kind of grant
+                return autonomy_grant.revoke(self, body, digest, now or self.clock())
         if kind in ("CAPABILITY_GRANT", "CAPABILITY_GRANT_REVOKE"):
             from greg import method_grant
             apply = method_grant.apply_grant if kind == "CAPABILITY_GRANT" else method_grant.apply_revoke

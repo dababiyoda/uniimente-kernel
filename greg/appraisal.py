@@ -326,6 +326,100 @@ def _approved_before(journal, ledger, seq, requests, answers, scope_digest, at_s
     return False
 
 
+def _grant_admitted(journal: Journal, ledger, seq: dict, action: dict, strategy: dict, manifest, outside: list,
+                    ceiling: str, at_seq: int) -> bool:
+    """WU-09: this step ran under a founder AUTONOMY_GRANT, re-derived here rather than read from the engine's claim.
+
+    Every condition is checked again from the retained records: the step is outside its cone only by its consequence
+    ceiling, unpaid, with no network, credentials or spending ceiling; its use was counted for this very scope before
+    the dispatch; the grant was applied before that use, from an accepted AUTONOMY_GRANT whose retained envelope
+    re-verifies against a founder key (never a device), whose signed tuple and bounds are the applied ones, whose
+    tuple matches this capability, class and target; and before the dispatch the grant had not been revoked,
+    expired, exhausted or ended (greg/autonomy_grant.py, read as the ledger stood then)."""
+    from fnmatch import fnmatchcase
+    if outside != [ceiling] or float(strategy.get("cost_usd", 0.0) or 0) != 0.0:
+        return False
+    if manifest.network != "none" or manifest.credentials or float(manifest.budget_ceiling_usd or 0) != 0.0:
+        return False
+    uses = [e for e in journal.replay("autonomy.grant_used")
+            if e.payload.get("mission_id") == action.get("mission_id") and e.payload.get("action_id") == action.get(
+                "action_id") and e.payload.get("scope_digest") == action.get("scope_digest")
+            and seq.get(e.event_id, 1 << 60) < at_seq]
+    for use in uses:
+        gid = use.payload.get("grant_id")
+        applied = [e for e in journal.replay("autonomy.granted") if e.payload.get("grant_id") == gid
+                   and seq.get(e.event_id, 1 << 60) < seq.get(use.event_id, -1)]
+        if len(applied) != 1:
+            continue
+        g = applied[0].payload
+        commands = [e.payload for e in journal.replay("command.accepted")
+                    if e.payload.get("digest") == g.get("command_digest") and seq.get(e.event_id, 1 << 60) < at_seq]
+        if len(commands) != 1 or not isinstance(commands[0].get("envelope"), dict):
+            continue
+        env = commands[0]["envelope"]
+        body = env.get("body") or {}
+        if sha256_json(env) != g.get("command_digest") or env.get("kind") != "AUTONOMY_GRANT":
+            continue
+        public = _founder_keys(journal, seq.get(applied[0].event_id, at_seq), ledger).get(env.get("founder_key_id"))
+        if public is None:
+            continue                          # only the founder key itself signs a grant
+        try:
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(public)).verify(bytes.fromhex(env["signature"]),
+                                                                              _signing_bytes(env))
+        except (InvalidSignature, ValueError, KeyError, TypeError):
+            continue
+        t, bounds = body.get("tuple") or {}, body.get("bounds") or {}
+        if (t != g.get("tuple") or body.get("level") != 5 or bounds.get("grant_id") != gid
+                or bounds.get("max_uses") != g.get("max_uses")
+                or _instant_or_none(bounds.get("expires_at")) != _instant_or_none(g.get("expires_at"))
+                or _instant_or_none(bounds.get("not_before")) != _instant_or_none(g.get("not_before"))):
+            continue
+        if (t.get("capability") != manifest.capability_id or t.get("consequence_class") != manifest.consequence_class
+                or not isinstance(strategy.get("target"), str) or not fnmatchcase(strategy["target"], t["target"])):
+            continue
+        when = _instant_or_none(action.get("at"))
+        start, end = _instant_or_none(g.get("not_before")), _instant_or_none(g.get("expires_at"))
+        if when is None or start is None or end is None or not start <= when < end:
+            continue
+        g_seq = seq.get(applied[0].event_id, at_seq)
+        before = [e for e in journal.replay("autonomy.grant_used") if e.payload.get("grant_id") == gid
+                  and seq.get(e.event_id, 1 << 60) < seq.get(use.event_id, -1)]
+        if len(before) >= g.get("max_uses", 0):
+            continue
+        if any(e.payload.get("grant_id") == gid and seq.get(e.event_id, 1 << 60) < at_seq
+               for e in journal.replay("autonomy.grant_revoked")):
+            continue
+        if _grant_ended_between(journal, seq, g, g_seq, seq.get(use.event_id, at_seq)):
+            continue
+        return True
+    return False
+
+
+def _grant_ended_between(journal: Journal, seq: dict, grant: dict, start: int, end: int) -> bool:
+    """A pause, restore, BODY_STOP, or refuted or ineffective run in the grant's tuple, recorded after the grant and
+    before its use (greg/autonomy_grant.py ``ended_by``, read as the ledger stood then)."""
+    from fnmatch import fnmatchcase
+    from greg.autonomy import failures
+    between = lambda e: start < seq.get(e.event_id, -1) < end
+    if any(e.type in ("greg.body.paused", "greg.body.restored") and between(e) for e in journal.replay("body.")):
+        return True
+    if any(e.payload.get("kind") == "BODY_STOP" and between(e) for e in journal.replay("command.accepted")):
+        return True
+    t = grant["tuple"]
+    targets = {}
+    for e in journal.replay("mission.registered"):
+        for s in (e.payload.get("spec") or {}).get("strategies", []):
+            targets[(e.payload.get("mission_id"), s.get("action_id"))] = s.get("target")
+    for f in failures(journal):
+        run = f["run"].payload
+        target = targets.get((run.get("mission_id"), run.get("action_id")))
+        if (start < seq.get(f["run"].event_id, -1) and seq.get(f["evidence"], 1 << 60) < end
+                and run.get("capability") == t["capability"] and isinstance(target, str)
+                and fnmatchcase(target, t["target"])):
+            return True
+    return False
+
+
 def _signer_revoked(journal: Journal, ledger, seq: dict, answer: dict, answer_seq: int, dispatched_seq: int) -> bool:
     """The DECISION behind this answer was signed by a device key that was revoked after the answer and before
     the dispatch. A founder key's answer is never voided this way."""
@@ -1014,6 +1108,10 @@ def appraise(request: dict) -> dict:
                     outside = [r for r in outside if r != "scope horizon has expired"]
                 if outside and pre_approved(spec, strategy, manifest):
                     outside = []                  # the signed mission approves this exact step itself
+                elif outside and _grant_admitted(
+                        journal, ledger, seq, action, strategy, manifest, outside,
+                        f"{manifest.consequence_class} exceeds scope ceiling {cone.max_consequence_class}", at_seq):
+                    outside = []                  # a founder AUTONOMY_GRANT admitted it, re-derived from its envelope
                 human = bool(grant and grant.get("founder_approved_scope"))
                 if (outside or human) and not _approved_before(journal, ledger, seq, requests, answers,
                                                                action.get("scope_digest"), at_seq):

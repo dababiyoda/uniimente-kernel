@@ -165,7 +165,8 @@ class AutonomyAuthority:
         self.ledger.append("event", {"type": f"autonomy.{kind}", **payload})
 
     def issue(self, subject: str, tuple_: AutonomyTuple, level: int = 0, *,
-              authorized_by: str | None = None, authorization: dict | None = None) -> AutonomyLicense:
+              authorized_by: str | None = None, authorization: dict | None = None,
+              bounds: dict | None = None) -> AutonomyLicense:
         """Mint a license. Above A0 this is a founder grant and must say so.
 
         **The hole this closes.** `promote` enforces the weakest-link rule —
@@ -202,6 +203,13 @@ class AutonomyAuthority:
         name. A signature proves possession of the founder key; it does not make
         the grant wise, and the license is still bounded by its tuple, by
         `regress`, and by every gate an action passes.
+
+        **Bounds (WU-09, 2026-12-23).** The tuple's ``duration`` is a text label
+        nothing reads. A caller that enforces a grant (greg/autonomy_grant.py)
+        passes ``bounds`` (its end date and use limit); the signed body must then
+        be exactly ``{"subject", "tuple", "level", "bounds"}`` with these bounds,
+        and the ledger keeps them. Without ``bounds`` the signed body is the
+        three keys, as before.
         """
         if type(level) is not int:
             raise ValueError(f"autonomy level must be an integer A0..A{MAX_GRANTABLE}, not {level!r}")
@@ -214,7 +222,7 @@ class AutonomyAuthority:
             refusal = _authorizer_refusal(subject, authorized_by, level)
             if refusal:
                 raise ValueError(refusal)
-            signed = self._verified_grant(subject, tuple_, level, authorization)
+            signed = self._verified_grant(subject, tuple_, level, authorization, bounds)
         entry = {"event": "issued", "level": level, "at": self._now()}
         if authorized_by:
             entry["authorized_by"] = authorized_by
@@ -225,7 +233,8 @@ class AutonomyAuthority:
                               history=[entry])
         self._record("issued", {"subject": subject, "tuple": asdict(tuple_),
                                 "level": level, "authorized_by": authorized_by,
-                                **({"authorization": signed} if signed else {})})
+                                **({"authorization": signed} if signed else {}),
+                                **({"bounds": dict(bounds)} if bounds is not None else {})})
         self._licenses[lic.license_id] = lic                      # only once the ledger holds it
         self._by_subject_tuple[(subject, tuple_.key())] = lic.license_id
         return copy.deepcopy(lic)
@@ -236,7 +245,8 @@ class AutonomyAuthority:
                    and (r.payload.get("authorization") or {}).get("nonce") == nonce
                    for r in self.ledger.by_type("event"))
 
-    def _verified_grant(self, subject: str, tuple_: AutonomyTuple, level: int, authorization) -> dict:
+    def _verified_grant(self, subject: str, tuple_: AutonomyTuple, level: int, authorization,
+                        bounds: dict | None = None) -> dict:
         """The founder's signed AUTONOMY_GRANT for exactly this issue, checked; or ValueError saying why not.
 
         Returns what the ledger keeps: the signing key, the nonce and the envelope's digest."""
@@ -255,6 +265,8 @@ class AutonomyAuthority:
         if principal != "founder":
             raise ValueError(f"a {GRANT_KIND} must be signed by the founder key itself, not {principal}")
         wanted = {"subject": subject, "tuple": asdict(tuple_), "level": level}
+        if bounds is not None:
+            wanted["bounds"] = bounds
         if env["body"] != wanted:
             raise ValueError(f"the signed {GRANT_KIND} is for a different grant: it signs {env['body']!r}, "
                              f"this issue is {wanted!r}")

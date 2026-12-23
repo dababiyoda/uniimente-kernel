@@ -4701,6 +4701,19 @@ class MissionEngine:
         # A founder-signed SOP pre-approval covers exactly this step's final scope: the one dispatched,
         # after any budget cap, so a pre-approval never covers a scope it did not name.
         signed = frozenset({scope}) if pre_approved(m.spec, s, manifest) else frozenset()
+        admitted_by = None
+        if not signed and scope not in m.approved_scopes:
+            # A founder-signed AUTONOMY_GRANT for this exact tuple admits the step past the mission's consequence
+            # ceiling only, as a pre-approved step would (greg/autonomy_grant.py). The use is counted before
+            # dispatch and named in the Gate's grant record.
+            from greg import autonomy_grant
+            granted = autonomy_grant.covering(self.journal, m, manifest, target=s["target"],
+                                              cost_usd=float(s.get("cost_usd", 0.0)), scope=scope, now=now)
+            if granted is not None:
+                autonomy_grant.use(self.journal, granted, mission_id=m.mission_id, action_id=aid, scope=scope,
+                                   proposal_id=AuthorityOffice.proposal_id(scope, attempt), now=now)
+                signed = frozenset({scope})
+                admitted_by = {"autonomy_grant": granted["grant_id"], "command_digest": granted["command_digest"]}
         background = self.background if manifest.capability_id in BACKGROUND_CAPABILITIES else None
         ctx = self._context(m, manifest)
         if background is not None:
@@ -4716,7 +4729,8 @@ class MissionEngine:
                 expected_outcome=s.get("expected_outcome", "strategy executed"),
                 evidence_refs=evidence + [r for r in sources if r not in evidence], attempt=attempt,
                 spent_usd=m.committed_usd, approved_scopes=m.approved_scopes,
-                evidence_confidence=float(s.get("evidence_confidence", 1.0)), signed_scopes=signed)
+                evidence_confidence=float(s.get("evidence_confidence", 1.0)), signed_scopes=signed,
+                **({"admitted_by": admitted_by} if admitted_by else {}))
 
         def finish(outcome, off_turn: bool):
             mission, when = m, now

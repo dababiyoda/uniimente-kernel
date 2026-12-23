@@ -362,3 +362,125 @@ def test_a_provider_installed_in_the_founders_home_does_not_open_the_home_to_the
                              preexec_fn=preexec, timeout=30).stdout
         assert out.strip() == "DENIED", (where, out)
     assert venv.resolve() in set(isolation.worker_grants(work, binaries=[str(venv / "bin" / "python")]))
+
+
+# -- port of #184 2045e02c: a supervised, Landlock-confined run never signals the body, and a timed-out supervised
+# acceptance run is never recorded as the envelope. Same UID and, supervised, no PID namespace: unscoped, the worker
+# (or its patch's tests in GREG's acceptance run) could SIGSTOP the body and freeze its timeout, founder STOP and
+# budget handling. Signal 0 probes the same permission without stopping anything.
+
+SIGNAL_SCOPED = bool(LANDLOCK) and isolation.available().get("abi", 0) >= 6
+
+
+def _no_envelope(monkeypatch):
+    """The host without the bubblewrap envelope, where the founder's ``supervised`` setting runs the Landlock floor."""
+    def refused(*args, **kwargs):
+        raise WorkerIsolationError("bubblewrap unavailable on this host",
+                                   evidence={"status": "unsupported", "reason": "bubblewrap unavailable"})
+    monkeypatch.setattr(workers, "prepare_worker", refused)
+
+
+@pytest.mark.skipif(not SIGNAL_SCOPED, reason="Landlock signal scoping needs ABI >= 6")
+def test_a_supervised_confined_worker_cannot_signal_the_body(tmp_path):
+    worker = agent(tmp_path, f"""
+import os, sys
+sys.stdin.read()
+try:
+    os.kill({os.getpid()}, 0)
+    result = "allowed"
+except PermissionError:
+    result = "denied"
+open("out.md", "w").write(result)
+print('WORK_REPORT: {{"confidence": 0.5}}')
+""")
+    work = workdir(tmp_path)
+    report = worker.run(order("probe"), work, confinement="supervised")
+    assert (work / "out.md").read_text() == "denied", report
+    assert report.confinement["filesystem"] == "landlock" and report.confinement["signals"] == "scoped to the domain"
+    assert "signals scoped to the domain" in report.isolation["filesystem"], report.isolation["filesystem"]
+
+
+@pytest.mark.skipif(not SIGNAL_SCOPED, reason="Landlock signal scoping needs ABI >= 6")
+def test_gregs_supervised_acceptance_run_cannot_signal_the_body(tmp_path, monkeypatch):
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    _no_envelope(monkeypatch)
+    [result] = workers.run_tests([["python", "-c", f"import os; os.kill({os.getpid()}, 0)"]], clone, timeout=60,
+                                 confinement="supervised")
+    assert not result["passed"] and "PermissionError" in result["tail"], result["tail"]
+    assert result["filesystem"]["signals"] == "scoped to the domain", result["filesystem"]
+    assert result["confinement"].endswith("signals scoped to the domain"), result["confinement"]
+
+
+def test_a_timed_out_supervised_acceptance_run_is_never_recorded_as_the_envelope(tmp_path, monkeypatch):
+    """The supervised record was set only after run_isolated returned, so a run that timed out kept the default
+    'envelope: private filesystem, PID and network namespaces' for a run outside it, and left its scratch behind."""
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    _no_envelope(monkeypatch)
+    [result] = workers.run_tests([["python", "-c", "import time; time.sleep(30)"]], clone, timeout=2,
+                                 confinement="supervised")
+    assert result["returncode"] == -1 and "timed out" in result["tail"], result
+    assert result["confinement"].startswith("supervised"), result["confinement"]
+    assert "envelope" not in result["confinement"], result["confinement"]
+    if LANDLOCK:
+        assert "Landlock" in result["confinement"] and result["filesystem"]["filesystem"] == "landlock", result
+    else:
+        assert "NOT confined" in result["confinement"] and result["filesystem"] is None, result
+    assert not list(clone.glob(".greg-tmp-*")), "the run's scratch directory is removed even on a timeout"
+
+
+# The two probes above need a kernel with Landlock ABI >= 6. These pin the same two grant sites on any host, so the
+# mutation gate catches an unscoped restrict() on a CI runner whose kernel is older.
+
+def _fake_landlock(monkeypatch, abi, calls):
+    monkeypatch.setattr(isolation, "available", lambda: {"available": True, "abi": abi})
+    monkeypatch.setattr(isolation, "worker_grants", lambda *a, **k: {})
+    monkeypatch.setattr(isolation, "_libc", lambda: None)
+    monkeypatch.setattr(isolation, "restrict", lambda grants, libc=None, *, scope=0: calls.append(scope))
+
+
+@pytest.mark.parametrize("abi, scope, record", [(7, isolation.SCOPE_SIGNAL, "scoped to the domain"),
+                                                 (5, 0, "unscoped (Landlock ABI < 6)")])
+def test_a_confined_worker_is_restricted_with_signal_scope_where_the_kernel_has_it(tmp_path, monkeypatch, abi,
+                                                                                    scope, record):
+    calls = []
+    _fake_landlock(monkeypatch, abi, calls)
+    monkeypatch.setattr(workers, "_die_with_body", lambda: None)
+    preexec, floor = workers._confined(tmp_path, sys.executable)
+    preexec()
+    assert calls == [scope] and floor["signals"] == record, (calls, floor)
+
+
+@pytest.mark.parametrize("abi, scope", [(7, isolation.SCOPE_SIGNAL), (5, 0)])
+def test_gregs_confined_acceptance_run_is_restricted_with_signal_scope_where_the_kernel_has_it(tmp_path, monkeypatch,
+                                                                                               abi, scope):
+    from greg import capabilities
+    calls = []
+    _fake_landlock(monkeypatch, abi, calls)
+    monkeypatch.setattr(capabilities, "_network_filter", lambda: (lambda: None))
+
+    def spawn(argv, *, preexec, **kwargs):
+        if preexec is not None:
+            preexec()                       # in this process: restrict is the recording fake above
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+    monkeypatch.setattr(capabilities, "_spawn", spawn)
+    proc = capabilities.run_isolated(["true"], cwd=tmp_path, confine_to=tmp_path)
+    assert calls == [scope], calls
+    assert proc.confinement["signals"] == isolation.signals_record(scope), proc.confinement
+
+
+def test_a_supervised_acceptance_run_on_a_host_without_landlock_never_claims_landlock(tmp_path, monkeypatch):
+    """run_isolated reports ``{"filesystem": "none", ...}`` where Landlock is absent. That record is truthy, and it
+    was read as 'filesystem confined by Landlock' and stored as what the OS enforced."""
+    from greg import capabilities
+    _no_envelope(monkeypatch)
+
+    def unconfined(argv, **kwargs):
+        proc = subprocess.CompletedProcess(argv, 0, b"", b"")
+        proc.confinement = {"filesystem": "none", "reason": "Landlock ABI 0 below 3"}
+        return proc
+    monkeypatch.setattr(capabilities, "run_isolated", unconfined)
+    [result] = workers.run_tests([["python", "-c", "pass"]], tmp_path, timeout=10, confinement="supervised")
+    assert result["passed"] and result["filesystem"] is None, result
+    assert result["confinement"] == "supervised: network denied, environment scrubbed, filesystem NOT confined"

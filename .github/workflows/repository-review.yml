@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Lint tool for the trend line, and YAML for the work map (report only)
+      - name: Lint tool for the trend line, and the YAML and receipt readers the gate check and work map need
         run: python -m pip install ruff==0.16.9 "pyyaml>=6,<7" "jsonschema>=4.20,<5"  # receipts use the contract owner's strict JSON
       - name: Structural review and PR-flow proxies
         env:

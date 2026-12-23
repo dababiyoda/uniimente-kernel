@@ -299,6 +299,8 @@ def record(journal: Journal, message: dict, *, quoted=()) -> dict:
 # Asks where an answer is only a record: GREG does not act on "approve". Every surface says so,
 # so a button is never mistaken for hiring someone or handing over a credential.
 ANSWER_ONLY_RECORDS = {
+    "KILL_CONDITION": "Approve records that you reviewed these findings and lets GREG form new capabilities again; it "
+                      "attaches, runs and spends nothing. Reject keeps the suspension. Only your own key answers.",
     "HUMAN_WORK": "Your answer is only recorded; GREG contacts, hires and pays no one. The mission continues "
                   "when the deliverable is observed.",
     "ACCOUNT_ACCESS": "Your answer is only recorded; it grants nothing. Only `greg secret set` on the body gives "
@@ -318,12 +320,17 @@ ANSWER_ONLY_RECORDS = {
     "DEVICE_INTEGRITY_REVIEW": "Your answer is only recorded, and only your own key gives it. GREG undoes, re-runs and "
                                "revokes nothing: each listed effect keeps its receipt, and what the revocation voided "
                                "stays void whatever you answer.",
+    "HUMAN_BOTTLENECK": "Your answer is only recorded; GREG hires, pays, buys and builds nothing on it. Any hire, "
+                        "purchase or build is its own decision of yours.",
+    "RECURRING_BOTTLENECK": "Your answer is only recorded; GREG forms no company, nonprofit or institution, signs "
+                            "no agreement and spends nothing on it. Each form is your own act.",
 }
 
 
 # Asks only the founder key answers: a delegated device's DECISION is refused (greg/missions.py MissionEngine.answer
 # and the fold's mirror of it). A review of what a suspected device signed is not closed by another device.
 FOUNDER_KEY_ANSWERS = {
+    "KILL_CONDITION": "only the founder key clears a kill-condition finding; a device key cannot lift the suspension",
     "DEVICE_INTEGRITY_REVIEW": "only the founder key answers a device integrity review; a device key cannot close "
                                "the review of what a suspected device signed",
 }
@@ -404,6 +411,16 @@ def surface(request: dict) -> dict:
             "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
             "wording_withheld", "answered", "unsigned_answer_recorded", "unsigned_answer_cause", "unsigned_answer_why")
     shown = {k: request[k] for k in keys if k in request}
+    if "resource" in request:
+        # Section 13: a resource ask is a consequential proposal. Its case is derived here and never recorded: the
+        # journal refuses a retained ask re-recorded with other content, so storing it would stop an upgraded body.
+        from greg import advantage
+        try:
+            shown["advantage"] = advantage.from_ask(request)
+            shown["advantage_summary"] = advantage.summary(shown["advantage"])
+        except (advantage.AdvantageCaseError, KeyError, TypeError, AttributeError, IndexError):
+            shown["advantage"] = None      # a malformed old ask still reaches the founder, and says it has no case
+            shown["advantage_summary"] = "none could be composed from this ask"
     if request.get("kind") in ANSWER_ONLY_RECORDS:
         shown["answer_effect"] = ANSWER_ONLY_RECORDS[request["kind"]]
     if request.get("kind") in NOT_ANSWERABLE:     # no Approve/Reject on any surface: the body refuses them

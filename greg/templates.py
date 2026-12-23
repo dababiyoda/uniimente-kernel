@@ -678,6 +678,75 @@ def business_case(*, case: str, buyer: str, offer: str, price: str, currency: st
     }
 
 
+def business_iteration(*, target: int, prior: str | None = None, change: str | None = None, **case) -> dict:
+    """One iteration of the business whole loop (directive section 58), as a business case with its missing stages.
+
+    research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
+    business/customer result -> preserved causal episode. ``case`` is exactly what ``business_case`` takes, and the
+    case runs as it does (people do every outward act; payment is reconciled to the cent). Added: a person saves the
+    research before GREG drafts anything; the drafted offer is checked against the signed price and terms before
+    anyone sends it; once payment and the buyer's confirmation are both observed, a person saves one outcome record
+    per qualifying result under ``analytics/`` and the case needs at least ``target`` of them (signed now, before any
+    is counted); only then does GREG write its interpretation. A next iteration names its ``prior`` case and the
+    ``change`` it makes and signs a strictly higher ``target``; ``greg.path.business_whole_loop`` checks the order.
+    Improvement here means a strictly higher pre-committed bar was met; it is not a causally identified effect.
+    """
+    if isinstance(target, bool) or not isinstance(target, int) or target < 1:
+        raise ValueError("an iteration signs a target: a whole number of outcome records, at least 1")
+    if prior is not None and not (re.fullmatch(r"m:case-[a-z0-9-]{3,40}", prior) and str(change or "").strip()):
+        raise ValueError("a next iteration names its prior case (m:case-...) and the change it makes")
+    if prior is None and change:
+        raise ValueError("a change is stated against a prior case")
+    spec = business_case(**case)
+    inputs = spec["provenance"]["inputs"]
+    ref, amount, currency = inputs["reference"], inputs["price"], inputs["currency"]
+    folder = Path(spec["success_checks"][0]["sensor"]["params"]["path"]).parent
+    strategies = {s["action_id"]: s for s in spec["strategies"]}
+    draft = strategies["draft-offer"]
+    draft["params"]["content"] += "Grounded in: research.md\n" + (
+        f"Changed from {prior}: {' '.join(change.split())}\n" if prior else "")
+    draft["requires"] = ["researched"]
+    draft["advances"] = ["offer_drafted", "offer_qa"]
+    strategies["send-offer"]["requires"] = ["offer_drafted", "offer_qa"]
+
+    def read(check_id, name, description, value):
+        return {"check_id": check_id, "description": description,
+                "sensor": {"capability": "fs.read", "params": {"path": str(folder / name)}, "target": f"fs:{name}"},
+                "predicate": {"op": "contains", "field": "text", "value": value}}
+    spec["success_checks"] = [
+        read("researched", "research.md", f"the research the offer is grounded in, carrying {ref}", ref),
+        read("offer_qa", "offer.md", "the drafted offer states the signed price and terms and its grounding",
+             f"Price: {amount} {currency}\nAccepted when: {inputs['acceptance']}"),
+        *spec["success_checks"],
+        {"check_id": "measured", "description": f"at least {target} outcome records saved under analytics/",
+         "sensor": {"capability": "fs.list", "params": {"path": str(folder / "analytics")}, "target": "fs:analytics"},
+         "predicate": {"op": "count_gte", "field": "entries", "value": target}},
+        read("interpreted", "interpretation.md", "GREG's interpretation, written only after the measurement", ref),
+    ]
+    interpretation = (f"{ref} interpretation: at least {target} outcome records were measured against the target "
+                      "signed before any was counted" + (f", after the change from {prior}" if prior else "")
+                      + ". A next iteration names this case as its prior, states its change and signs a higher target.\n")
+    spec["strategies"] = [
+        {"action_id": "research", "function": "human.research", "target": "person:human.research",
+         "advances": ["researched"],
+         "rationale": f"find who has the problem {inputs['offer']} solves and what they use now; save it with its "
+                      f"sources and {ref} as research.md"},
+        *spec["strategies"],
+        {"action_id": "record-outcomes", "function": "human.record_outcomes", "target": "person:human.record_outcomes",
+         "requires": ["paid", "outcome_confirmed"], "advances": ["measured"],
+         "rationale": f"save one file per qualifying result of {ref} under analytics/; {target} are needed"},
+        {"action_id": "interpret", "capability": "fs.write", "target": "workspace:interpretation.md",
+         "params": {"relative_path": "interpretation.md", "content": interpretation},
+         "requires": ["measured"], "advances": ["interpreted"],
+         "rationale": "interpret only what was measured, after it was measured"},
+    ]
+    spec["light_cone"]["capabilities"] = [*spec["light_cone"]["capabilities"], "fs.list"]
+    spec["provenance"]["origin"] = "template:business-iteration"
+    inputs.update({"whole_loop": True, "target": target,
+                   **({"prior": prior, "change": " ".join(change.split())} if prior else {})})
+    return spec
+
+
 def business_loop_amount(price) -> str:
     """A signed price as a plain decimal string with at most two places, never a float."""
     from decimal import Decimal, InvalidOperation
@@ -1267,11 +1336,26 @@ NETWORK_FLOW = re.compile(rf"^(?:maximum|max|most)\s+(?:flow|units|throughput|ca
                           rf"(?P<s>{NETWORK_NAME})\s+to\s+(?P<t>{NETWORK_NAME})$", re.I)
 
 
+def _one_spelling(names) -> None:
+    """Refuse one site written two ways: ``Store`` and ``store`` would be two places, and the proof about the
+    stated network (no plan exists, the sites cannot be joined) would be about a typing slip."""
+    seen = {}
+    for name in names:
+        if seen.setdefault(name.lower(), name) != name:
+            raise ValueError(f"{seen[name.lower()]!r} and {name!r} differ only in capitals; write one site one way")
+
+
+NETWORK_TREE = re.compile(r"^(?:cheapest|lowest[- ]cost|minimum|shortest)\s+(?:network|links|wiring|cabling|"
+                          r"roads|pipes)\s+(?:connecting|joining|to\s+connect|that\s+connects)\s+(?:all|every|"
+                          r"everything|all\s+(?:the\s+)?(?:sites|places|nodes|stops|towns|buildings))$", re.I)
+
+
 def read_network_words(text: str) -> tuple[str, dict]:
     """The controlled network language, read without a model. Unread sentences stop the plan.
 
     ``A to B: 4.`` is one direction, ``A and B: 4.`` both; a trailing unit word is allowed.
-    One question: ``Shortest route from A to C.`` or ``Maximum flow from A to C.``"""
+    One question: ``Shortest route from A to C.``, ``Maximum flow from A to C.`` or
+    ``Cheapest network connecting all sites.``"""
     sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
     edges, questions, unread = [], [], []
     for sentence in sentences:
@@ -1284,15 +1368,21 @@ def read_network_words(text: str) -> tuple[str, dict]:
             questions.append(("graph.shortest_path", ask["s"], ask["t"]))
         elif ask := NETWORK_FLOW.match(sentence):
             questions.append(("graph.max_flow", ask["s"], ask["t"]))
+        elif NETWORK_TREE.match(sentence):
+            questions.append(("graph.spanning_tree", None, None))
         else:
             unread.append(sentence)
     if unread:
         raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
                          + ". Write links as 'A to B: 4.' or 'A and B: 4.'")
     if len(questions) != 1 or not edges:
-        raise ValueError("state at least one link and exactly one question ('Shortest route from A to C.' or "
-                         "'Maximum flow from A to C.')")
+        raise ValueError("state at least one link and exactly one question ('Shortest route from A to C.', "
+                         "'Maximum flow from A to C.' or 'Cheapest network connecting all sites.')")
     function, source, target = questions[0]
+    if function == "graph.spanning_tree":                 # links have no direction in a network to build
+        _one_spelling(name for e in edges for name in e[:2])
+        return function, {"edges": [e for i, e in enumerate(edges)
+                                    if not (i and edges[i - 1] == [e[1], e[0], e[2]])]}
     if function == "graph.max_flow":
         if any(isinstance(e[2], float) for e in edges):
             raise ValueError("capacities for a maximum flow must be whole numbers")
@@ -1308,7 +1398,8 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
     pins it on a Mechanism Card (version, license, upstream, file digest), qualifies it
     against GREG's own oracle, and asks you to attach it unless this signed mission
     pre-authorizes a read-only attach. Every answer is accepted only on GREG's certificate
-    (shortest distances: feasible potentials; maximum flow: an equal-capacity cut).
+    (shortest distances: feasible potentials; maximum flow: an equal-capacity cut; cheapest
+    network: no link left out is cheaper than one it could replace).
     Read-only: nothing is routed, shipped or written.
     """
     if not text.strip() or len(text) > 4000:
@@ -1316,11 +1407,14 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
     function, params = read_network_words(text)
     digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
     step = {"function": function, "params": params, "target": f"cognition:network-{digest}"}
-    what = "shortest route" if function == "graph.shortest_path" else "maximum flow"
+    what = {"graph.shortest_path": "shortest route", "graph.max_flow": "maximum flow",
+            "graph.spanning_tree": "cheapest connecting network"}[function]
     spec = {
         "mission_id": f"m:network-{digest}",
         "founder_expression": text,
-        "intended_effect": f"the {what} for the stated network, with a certificate GREG checks itself",
+        "intended_effect": f"the {what} for the stated network, with a certificate GREG checks itself"
+                           + (", or the separate parts the stated links cannot join"
+                              if function == "graph.spanning_tree" else ""),
         "priority": 60, "closure": {"kind": "bounded"},
         "success_checks": [{"check_id": "certified-answer", "description": f"a {what} whose optimality GREG's own "
                             "certificate proves, independent of the engine that computed it",
@@ -1336,6 +1430,87 @@ def network_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = 
 
 
 TEMPLATES["network-in-words"] = network_in_words
+
+
+DELIVER_NAME = r"[A-Za-z][A-Za-z0-9_-]{0,31}"
+DELIVER_SUPPLY = re.compile(rf"^(?P<n>{DELIVER_NAME})\s+(?:sends|supplies|has|ships|makes)\s+(?P<q>\d+)(?:\s+[A-Za-z]+)?$",
+                            re.I)
+DELIVER_DEMAND = re.compile(rf"^(?P<n>{DELIVER_NAME})\s+(?:needs|wants|requires|takes)\s+(?P<q>\d+)(?:\s+[A-Za-z]+)?$",
+                            re.I)
+DELIVER_ARC = re.compile(rf"^(?P<a>{DELIVER_NAME})\s+to\s+(?P<b>{DELIVER_NAME})\s*[:,]?\s*(?:(?P<cap>\d+)"
+                         rf"(?:\s+[A-Za-z]+)?\s+)?at\s+\$?(?P<cost>-?\d+(?:\.\d+)?)(?:\s+(?:each|per\s+\w+))?$", re.I)
+DELIVER_GOAL = re.compile(r"^(?:(?:cheapest|lowest[- ]cost|least[- ]cost)\s+(?:delivery|shipping|plan|way\s+to\s+"
+                          r"(?:deliver|ship))|minimi[sz]e\s+(?:the\s+)?(?:shipping|delivery|transport)\s+cost)$", re.I)
+
+
+def read_delivery_words(text: str) -> dict:
+    """The controlled delivery language, read without a model. Unread sentences stop the plan.
+
+    ``Plant sends 30.`` and ``Store needs 20.`` state supplies and demands (they must balance);
+    ``Plant to Store: 40 at 4.`` is a route carrying at most 40 at 4 per unit (``Plant to Store at 4.``
+    has no limit, unless some route has a negative cost); one goal: ``Cheapest delivery.``"""
+    sentences = [s.strip() for s in re.split(r"\.(?=\s|$)|[!?;\n]+", text) if s.strip()]
+    supplies, arcs, goals, unread = {}, [], 0, []
+    for sentence in sentences:
+        if m := DELIVER_SUPPLY.match(sentence):
+            supplies[m["n"]] = supplies.get(m["n"], 0) + int(m["q"])
+        elif m := DELIVER_DEMAND.match(sentence):
+            supplies[m["n"]] = supplies.get(m["n"], 0) - int(m["q"])
+        elif m := DELIVER_ARC.match(sentence):
+            cost = float(m["cost"]) if "." in m["cost"] else int(m["cost"])
+            arcs.append([m["a"], m["b"], int(m["cap"]) if m["cap"] else None, cost])
+        elif DELIVER_GOAL.match(sentence):
+            goals += 1
+        else:
+            unread.append(sentence)
+    if unread:
+        raise ValueError("GREG could not read: " + "; ".join(repr(u[:80]) for u in unread[:5])
+                         + ". Write 'Plant sends 30.', 'Store needs 20.', 'Plant to Store: 40 at 4.'")
+    if goals != 1 or not arcs or not supplies:
+        raise ValueError("state supplies, demands, at least one route and exactly one goal ('Cheapest delivery.')")
+    _one_spelling([*supplies, *(name for a in arcs for name in a[:2])])
+    if any(a[2] is None for a in arcs) and any(a[3] < 0 for a in arcs):
+        # All supply at once is limit enough only while no loop of routes can pay for itself.
+        raise ValueError("a route that pays you (a negative cost) needs every route's limit stated: "
+                         "'Plant to Store: 40 at 4.'")
+    enough = sum(q for q in supplies.values() if q > 0)
+    return {"arcs": [[a, b, enough if cap is None else cap, cost] for a, b, cap, cost in arcs], "supplies": supplies}
+
+
+def delivery_in_words(*, text: str, horizon_days: float = 2, auto_attach: bool = False) -> dict:
+    """Least-cost delivery from supplies to demands, in plain controlled words, from an open-source engine.
+
+    The first such mission opens a CapabilityDeficit: genesis looks for an installed open-source
+    min-cost-flow engine (NetworkX, OR-Tools), pins it on a Mechanism Card, qualifies it against GREG's
+    brute-force oracle and asks you to attach it. A plan counts only if GREG's own certificate holds: no
+    rerouting is cheaper. If no plan can meet every demand, GREG proves it and names the sites whose
+    supply the routes cannot carry out. Read-only: nothing is shipped.
+    """
+    if not text.strip() or len(text) > 8000:
+        raise ValueError("a delivery plan of 1-8000 characters is required")
+    params = read_delivery_words(text)
+    digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
+    step = {"function": "flow.min_cost", "params": params, "target": f"cognition:deliver-{digest}"}
+    spec = {
+        "mission_id": f"m:deliver-{digest}",
+        "founder_expression": text,
+        "intended_effect": "the least-cost way to meet every stated demand from the stated supplies, with a "
+                           "certificate that no rerouting is cheaper, or a proof that no plan meets them",
+        "priority": 60, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": "certified-delivery", "description": "a least-cost delivery plan, or the "
+                            "impossibility of any, proved by GREG's own certificate, independent of the engine",
+                            "sensor": step, "predicate": {"op": "equals", "field": "certified", "value": True}}],
+        "strategies": [{"action_id": "solve", **step, "advances": ["certified-delivery"],
+                        "rationale": "compute with a qualified open-source engine (read-only)"}],
+        "light_cone": {"capabilities": ["acquired.flow.min_cost.*"], "targets": ["cognition:*"],
+                       "max_consequence_class": "read_only", "budget_usd": 0, "horizon": _horizon(horizon_days)},
+    }
+    if auto_attach:
+        spec["auto_attach"] = {"max_consequence_class": "read_only"}
+    return spec
+
+
+TEMPLATES["delivery-in-words"] = delivery_in_words
 
 
 PLAN_NAME = r"[A-Za-z][A-Za-z0-9_]{0,31}"
@@ -1828,3 +2003,36 @@ def one_machine(*, problem_id: str, data: dict, sandbox_repo: str, organs: dict,
 
 
 TEMPLATES["one-machine"] = one_machine
+
+
+def dispute_verification(*, claim, receipt: str, mission_id: str, objective: str, sense: str, threshold: float,
+                         answer_version: str, observer: dict, horizon_days: float = 2) -> dict:
+    """A bounded, read-only verification task for a disputed construction outcome (directive on #210, section 2).
+
+    Settlement prepares it only when a capability the founder attached declares a read-only observation of the
+    disputed quantity (``world.observe.<objective>``). The one check reads that capability's observation for this
+    answer; nothing is written, contacted or paid beyond the capability's own declared ceiling, and the reading
+    decides nothing by itself: the founder signs a REALIZATION naming its receipt, then the resolution.
+    """
+    claim_digest = hashlib.sha256(json.dumps([claim, receipt], sort_keys=True, default=str).encode()).hexdigest()[:12]
+    target = f"{observer['target_prefix']}{objective}"
+    side = "at or above" if sense == "max" else "at or below"
+    sensor = {"capability": observer["capability_id"], "target": target,
+              "params": {"receipt": receipt, "objective": objective, "answer_version": answer_version,
+                         "claim": claim_digest}}
+    return {
+        "mission_id": f"m:verify-dispute-{claim_digest}",
+        "founder_expression": (f"Observe the realized {objective} for the disputed answer of {mission_id} "
+                               f"(receipt {receipt}) through {observer['capability_id']}."),
+        "intended_effect": (f"an observation of the realized {objective} from outside the disputed reports: "
+                            f"{side} {threshold:g} the answer kept its promise, otherwise it did not"),
+        "priority": 50, "closure": {"kind": "bounded"},
+        "success_checks": [{"check_id": "observed", "description": f"{observer['capability_id']} returned a "
+                            f"realized {objective} for this answer", "sensor": sensor,
+                            "predicate": {"op": "exists", "field": "realized"}}],
+        "strategies": [],
+        "light_cone": {"capabilities": [observer["capability_id"]], "targets": [target],
+                       "max_consequence_class": "read_only", "budget_usd": float(observer["budget_ceiling_usd"]),
+                       "horizon": _horizon(horizon_days),
+                       **({"data_classes": observer["data_classes"]} if observer.get("data_classes") else {})},
+    }

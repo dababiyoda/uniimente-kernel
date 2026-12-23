@@ -1,0 +1,1845 @@
+{
+ "schema": "greg-portfolio-p6/0.1",
+ "freeze_digest": "sha256:feca47fc641cce97650959a9b95a710e7932ec381a059994e7573ded0f08ba0b",
+ "suite_digest": "sha256:81ee46cc816cee2a6be5507161fe4d4a0e4c9e6ccf675b6fa2b4c136a93bcfb8",
+ "verdict": "GAIN",
+ "gain": 0.04567269153777842,
+ "ci95": [
+  0.03901176590557421,
+  0.05233361716998263
+ ],
+ "relative_gain": 0.5320802376549164,
+ "n": 90,
+ "static_mean_loss": 0.08583797763111002,
+ "portfolio_mean_loss": 0.040165286093331615,
+ "regressions": [],
+ "overhead": {
+  "static_mean_wall_s": 0.42918999999999996,
+  "portfolio_mean_answer_wall_s": 0.20082222222222224,
+  "portfolio_mean_drain_wall_s": 0.4825511111111111,
+  "compute_s_both_engines_mean": 0.6843944444444444
+ },
+ "correlated_failure": {
+  "both_engines_wrong": [],
+  "latency_correlation": 0.4966
+ },
+ "winners": {
+  "cognition.cortex.formal.z3": 90
+ },
+ "hard_failures": 0,
+ "rows": [
+  {
+   "id": "item-000",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10487023360001331,
+   "static_wall_s": 0.5244,
+   "portfolio_loss": 0.041606567000008,
+   "portfolio_answer_wall_s": 0.208,
+   "portfolio_drain_wall_s": 0.5003,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2542,
+    "optimization.cpsat": 0.4955
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-001",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10778669319997788,
+   "static_wall_s": 0.5389,
+   "portfolio_loss": 0.044942437400004566,
+   "portfolio_answer_wall_s": 0.2247,
+   "portfolio_drain_wall_s": 0.4868,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2282,
+    "optimization.cpsat": 0.4945
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-002",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03552021820000846,
+   "static_wall_s": 0.1776,
+   "portfolio_loss": 0.03634098980000999,
+   "portfolio_answer_wall_s": 0.1817,
+   "portfolio_drain_wall_s": 0.5285,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1694,
+    "optimization.cpsat": 0.4937
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-003",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.11042563440000777,
+   "static_wall_s": 0.5521,
+   "portfolio_loss": 0.04111802119996355,
+   "portfolio_answer_wall_s": 0.2056,
+   "portfolio_drain_wall_s": 0.4626,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2024,
+    "optimization.cpsat": 0.4857
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-004",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10068181040001037,
+   "static_wall_s": 0.5034,
+   "portfolio_loss": 0.03962163979999787,
+   "portfolio_answer_wall_s": 0.1981,
+   "portfolio_drain_wall_s": 0.457,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2074,
+    "optimization.cpsat": 0.5418
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-005",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.037727703800010205,
+   "static_wall_s": 0.1886,
+   "portfolio_loss": 0.038792136600022786,
+   "portfolio_answer_wall_s": 0.194,
+   "portfolio_drain_wall_s": 0.4994,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1838,
+    "optimization.cpsat": 0.4633
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-006",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.11232607259998986,
+   "static_wall_s": 0.5616,
+   "portfolio_loss": 0.04010593480002171,
+   "portfolio_answer_wall_s": 0.2005,
+   "portfolio_drain_wall_s": 0.4616,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2079,
+    "optimization.cpsat": 0.4922
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-007",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.0377433235999888,
+   "static_wall_s": 0.1887,
+   "portfolio_loss": 0.038714001400012424,
+   "portfolio_answer_wall_s": 0.1936,
+   "portfolio_drain_wall_s": 0.4652,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1896,
+    "optimization.cpsat": 0.472
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-008",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10007864359999985,
+   "static_wall_s": 0.5004,
+   "portfolio_loss": 0.044529512799999796,
+   "portfolio_answer_wall_s": 0.2226,
+   "portfolio_drain_wall_s": 0.5038,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2069,
+    "optimization.cpsat": 0.4887
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-009",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.0966989741999896,
+   "static_wall_s": 0.4835,
+   "portfolio_loss": 0.042201151600011144,
+   "portfolio_answer_wall_s": 0.211,
+   "portfolio_drain_wall_s": 0.4963,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1991,
+    "optimization.cpsat": 0.4628
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-010",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10603056200002356,
+   "static_wall_s": 0.5302,
+   "portfolio_loss": 0.037816008199979476,
+   "portfolio_answer_wall_s": 0.1891,
+   "portfolio_drain_wall_s": 0.4836,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1826,
+    "optimization.cpsat": 0.4474
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-011",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10172755519997737,
+   "static_wall_s": 0.5086,
+   "portfolio_loss": 0.04264863299999888,
+   "portfolio_answer_wall_s": 0.2132,
+   "portfolio_drain_wall_s": 0.4908,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1841,
+    "optimization.cpsat": 0.4776
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-012",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.11992277340000328,
+   "static_wall_s": 0.5996,
+   "portfolio_loss": 0.04088783399997738,
+   "portfolio_answer_wall_s": 0.2044,
+   "portfolio_drain_wall_s": 0.5344,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2145,
+    "optimization.cpsat": 0.4741
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-013",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10268569820000266,
+   "static_wall_s": 0.5134,
+   "portfolio_loss": 0.038675749399999404,
+   "portfolio_answer_wall_s": 0.1934,
+   "portfolio_drain_wall_s": 0.4477,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1927,
+    "optimization.cpsat": 0.4825
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-014",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03742969019999691,
+   "static_wall_s": 0.1871,
+   "portfolio_loss": 0.0375707204000264,
+   "portfolio_answer_wall_s": 0.1879,
+   "portfolio_drain_wall_s": 0.4559,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.183,
+    "optimization.cpsat": 0.5027
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-015",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03898466680002457,
+   "static_wall_s": 0.1949,
+   "portfolio_loss": 0.04131713920000948,
+   "portfolio_answer_wall_s": 0.2066,
+   "portfolio_drain_wall_s": 0.476,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1892,
+    "optimization.cpsat": 0.4764
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-016",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.11541986040001576,
+   "static_wall_s": 0.5771,
+   "portfolio_loss": 0.03917418340001859,
+   "portfolio_answer_wall_s": 0.1959,
+   "portfolio_drain_wall_s": 0.4833,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2096,
+    "optimization.cpsat": 0.5004
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-017",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.12445619700001771,
+   "static_wall_s": 0.6223,
+   "portfolio_loss": 0.04509498319998784,
+   "portfolio_answer_wall_s": 0.2255,
+   "portfolio_drain_wall_s": 0.5023,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2343,
+    "optimization.cpsat": 0.5676
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-018",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03900928299999577,
+   "static_wall_s": 0.195,
+   "portfolio_loss": 0.04039082679996682,
+   "portfolio_answer_wall_s": 0.202,
+   "portfolio_drain_wall_s": 0.5171,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2015,
+    "optimization.cpsat": 0.4748
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-019",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.04213077159997738,
+   "static_wall_s": 0.2107,
+   "portfolio_loss": 0.03814851780002755,
+   "portfolio_answer_wall_s": 0.1907,
+   "portfolio_drain_wall_s": 0.4975,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1892,
+    "optimization.cpsat": 0.5264
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-020",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.11373574320000443,
+   "static_wall_s": 0.5687,
+   "portfolio_loss": 0.04070919140003752,
+   "portfolio_answer_wall_s": 0.2035,
+   "portfolio_drain_wall_s": 0.4596,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2081,
+    "optimization.cpsat": 0.4868
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-021",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.11422635500002798,
+   "static_wall_s": 0.5711,
+   "portfolio_loss": 0.04319109080001908,
+   "portfolio_answer_wall_s": 0.216,
+   "portfolio_drain_wall_s": 0.5046,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.236,
+    "optimization.cpsat": 0.4978
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-022",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.10622470660000545,
+   "static_wall_s": 0.5311,
+   "portfolio_loss": 0.03825827000000572,
+   "portfolio_answer_wall_s": 0.1913,
+   "portfolio_drain_wall_s": 0.4715,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1853,
+    "optimization.cpsat": 0.4677
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-023",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10277003359997253,
+   "static_wall_s": 0.5139,
+   "portfolio_loss": 0.040862414999992325,
+   "portfolio_answer_wall_s": 0.2043,
+   "portfolio_drain_wall_s": 0.4872,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2074,
+    "optimization.cpsat": 0.5755
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-024",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.09894396539998525,
+   "static_wall_s": 0.4947,
+   "portfolio_loss": 0.037313656199967224,
+   "portfolio_answer_wall_s": 0.1866,
+   "portfolio_drain_wall_s": 0.4669,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1912,
+    "optimization.cpsat": 0.4523
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-025",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10679651979999108,
+   "static_wall_s": 0.534,
+   "portfolio_loss": 0.04748392599999533,
+   "portfolio_answer_wall_s": 0.2374,
+   "portfolio_drain_wall_s": 0.4946,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2181,
+    "optimization.cpsat": 0.4752
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-026",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.043431811800019204,
+   "static_wall_s": 0.2172,
+   "portfolio_loss": 0.04340755959997296,
+   "portfolio_answer_wall_s": 0.217,
+   "portfolio_drain_wall_s": 0.492,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2182,
+    "optimization.cpsat": 0.5697
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-027",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.12062322120000317,
+   "static_wall_s": 0.6031,
+   "portfolio_loss": 0.04112703219998366,
+   "portfolio_answer_wall_s": 0.2056,
+   "portfolio_drain_wall_s": 0.4987,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2125,
+    "optimization.cpsat": 0.4933
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-028",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10590060299996366,
+   "static_wall_s": 0.5295,
+   "portfolio_loss": 0.05148105700000087,
+   "portfolio_answer_wall_s": 0.2574,
+   "portfolio_drain_wall_s": 0.5013,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2407,
+    "optimization.cpsat": 0.5041
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-029",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.037740015600002154,
+   "static_wall_s": 0.1887,
+   "portfolio_loss": 0.03867820639998172,
+   "portfolio_answer_wall_s": 0.1934,
+   "portfolio_drain_wall_s": 0.4663,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1889,
+    "optimization.cpsat": 0.4682
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-030",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03993813419997423,
+   "static_wall_s": 0.1997,
+   "portfolio_loss": 0.0386180301999957,
+   "portfolio_answer_wall_s": 0.1931,
+   "portfolio_drain_wall_s": 0.4862,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2007,
+    "optimization.cpsat": 0.4512
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-031",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03785725200000343,
+   "static_wall_s": 0.1893,
+   "portfolio_loss": 0.039154108999991874,
+   "portfolio_answer_wall_s": 0.1958,
+   "portfolio_drain_wall_s": 0.4766,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1856,
+    "optimization.cpsat": 0.4622
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-032",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10656372540001939,
+   "static_wall_s": 0.5328,
+   "portfolio_loss": 0.0409943371999816,
+   "portfolio_answer_wall_s": 0.205,
+   "portfolio_drain_wall_s": 0.4805,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1854,
+    "optimization.cpsat": 0.4823
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-033",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.10036591579996638,
+   "static_wall_s": 0.5018,
+   "portfolio_loss": 0.036781885199980026,
+   "portfolio_answer_wall_s": 0.1839,
+   "portfolio_drain_wall_s": 0.4711,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1724,
+    "optimization.cpsat": 0.4434
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-034",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.10955145080001785,
+   "static_wall_s": 0.5478,
+   "portfolio_loss": 0.04134837520000474,
+   "portfolio_answer_wall_s": 0.2067,
+   "portfolio_drain_wall_s": 0.4715,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2036,
+    "optimization.cpsat": 0.4655
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-035",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.09907796460001919,
+   "static_wall_s": 0.4954,
+   "portfolio_loss": 0.03902832939998006,
+   "portfolio_answer_wall_s": 0.1951,
+   "portfolio_drain_wall_s": 0.4653,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2059,
+    "optimization.cpsat": 0.4689
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-036",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03981055679996644,
+   "static_wall_s": 0.1991,
+   "portfolio_loss": 0.04108764560000964,
+   "portfolio_answer_wall_s": 0.2054,
+   "portfolio_drain_wall_s": 0.4976,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1906,
+    "optimization.cpsat": 0.4735
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-037",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.04000753820000682,
+   "static_wall_s": 0.2,
+   "portfolio_loss": 0.03742676879996907,
+   "portfolio_answer_wall_s": 0.1871,
+   "portfolio_drain_wall_s": 0.502,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1899,
+    "optimization.cpsat": 0.4503
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-038",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10335435099996175,
+   "static_wall_s": 0.5168,
+   "portfolio_loss": 0.03597436800000651,
+   "portfolio_answer_wall_s": 0.1799,
+   "portfolio_drain_wall_s": 0.4603,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1823,
+    "optimization.cpsat": 0.4628
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-039",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.039592910800001845,
+   "static_wall_s": 0.198,
+   "portfolio_loss": 0.03766995219998535,
+   "portfolio_answer_wall_s": 0.1883,
+   "portfolio_drain_wall_s": 0.4728,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.19,
+    "optimization.cpsat": 0.531
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-040",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10613541140000962,
+   "static_wall_s": 0.5307,
+   "portfolio_loss": 0.045513217999996414,
+   "portfolio_answer_wall_s": 0.2276,
+   "portfolio_drain_wall_s": 0.4756,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2322,
+    "optimization.cpsat": 0.4944
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-041",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10813860479997857,
+   "static_wall_s": 0.5407,
+   "portfolio_loss": 0.04598779040002228,
+   "portfolio_answer_wall_s": 0.2299,
+   "portfolio_drain_wall_s": 0.513,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2244,
+    "optimization.cpsat": 0.4946
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-042",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03933293619998039,
+   "static_wall_s": 0.1967,
+   "portfolio_loss": 0.03583935839997139,
+   "portfolio_answer_wall_s": 0.1792,
+   "portfolio_drain_wall_s": 0.4711,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1764,
+    "optimization.cpsat": 0.5304
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-043",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.04246499559999393,
+   "static_wall_s": 0.2123,
+   "portfolio_loss": 0.0428915588000109,
+   "portfolio_answer_wall_s": 0.2145,
+   "portfolio_drain_wall_s": 0.4933,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1869,
+    "optimization.cpsat": 0.4582
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-044",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.10666915159999917,
+   "static_wall_s": 0.5333,
+   "portfolio_loss": 0.038947888800021244,
+   "portfolio_answer_wall_s": 0.1947,
+   "portfolio_drain_wall_s": 0.5009,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1896,
+    "optimization.cpsat": 0.465
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-045",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10108595400001832,
+   "static_wall_s": 0.5054,
+   "portfolio_loss": 0.039078005400006076,
+   "portfolio_answer_wall_s": 0.1954,
+   "portfolio_drain_wall_s": 0.4628,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2011,
+    "optimization.cpsat": 0.4509
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-046",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.10591695699999945,
+   "static_wall_s": 0.5296,
+   "portfolio_loss": 0.038520130599999904,
+   "portfolio_answer_wall_s": 0.1926,
+   "portfolio_drain_wall_s": 0.4624,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1984,
+    "optimization.cpsat": 0.4903
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-047",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.1100099155999942,
+   "static_wall_s": 0.55,
+   "portfolio_loss": 0.04561289019998185,
+   "portfolio_answer_wall_s": 0.2281,
+   "portfolio_drain_wall_s": 0.4879,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2337,
+    "optimization.cpsat": 0.4982
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-048",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10566159060003884,
+   "static_wall_s": 0.5283,
+   "portfolio_loss": 0.034682466999993264,
+   "portfolio_answer_wall_s": 0.1734,
+   "portfolio_drain_wall_s": 0.4578,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1853,
+    "optimization.cpsat": 0.48
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-049",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.10416374919996088,
+   "static_wall_s": 0.5208,
+   "portfolio_loss": 0.0372519137999916,
+   "portfolio_answer_wall_s": 0.1863,
+   "portfolio_drain_wall_s": 0.4656,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.193,
+    "optimization.cpsat": 0.4638
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-050",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10137930060000144,
+   "static_wall_s": 0.5069,
+   "portfolio_loss": 0.036108303399987565,
+   "portfolio_answer_wall_s": 0.1805,
+   "portfolio_drain_wall_s": 0.4619,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1812,
+    "optimization.cpsat": 0.4405
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-051",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.09860046180001518,
+   "static_wall_s": 0.493,
+   "portfolio_loss": 0.037096885199980535,
+   "portfolio_answer_wall_s": 0.1855,
+   "portfolio_drain_wall_s": 0.456,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1811,
+    "optimization.cpsat": 0.486
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-052",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03871543059999567,
+   "static_wall_s": 0.1936,
+   "portfolio_loss": 0.03853114620001179,
+   "portfolio_answer_wall_s": 0.1927,
+   "portfolio_drain_wall_s": 0.4826,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1938,
+    "optimization.cpsat": 0.4587
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-053",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03924437700002272,
+   "static_wall_s": 0.1962,
+   "portfolio_loss": 0.03812154180000107,
+   "portfolio_answer_wall_s": 0.1906,
+   "portfolio_drain_wall_s": 0.4538,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1927,
+    "optimization.cpsat": 0.4671
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-054",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10420263539999723,
+   "static_wall_s": 0.521,
+   "portfolio_loss": 0.03910423859997536,
+   "portfolio_answer_wall_s": 0.1955,
+   "portfolio_drain_wall_s": 0.4776,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1874,
+    "optimization.cpsat": 0.4694
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-055",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03773981839999578,
+   "static_wall_s": 0.1887,
+   "portfolio_loss": 0.03852294779999284,
+   "portfolio_answer_wall_s": 0.1926,
+   "portfolio_drain_wall_s": 0.4764,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2113,
+    "optimization.cpsat": 0.4657
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-056",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10176909960000557,
+   "static_wall_s": 0.5088,
+   "portfolio_loss": 0.041084537800043106,
+   "portfolio_answer_wall_s": 0.2054,
+   "portfolio_drain_wall_s": 0.4707,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2085,
+    "optimization.cpsat": 0.5043
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-057",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03590447480000876,
+   "static_wall_s": 0.1795,
+   "portfolio_loss": 0.03407555560002038,
+   "portfolio_answer_wall_s": 0.1704,
+   "portfolio_drain_wall_s": 0.4548,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1731,
+    "optimization.cpsat": 0.4532
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-058",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10471673760002886,
+   "static_wall_s": 0.5236,
+   "portfolio_loss": 0.03696854240001812,
+   "portfolio_answer_wall_s": 0.1848,
+   "portfolio_drain_wall_s": 0.4628,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1865,
+    "optimization.cpsat": 0.4549
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-059",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10597821020000993,
+   "static_wall_s": 0.5299,
+   "portfolio_loss": 0.04021788119998746,
+   "portfolio_answer_wall_s": 0.2011,
+   "portfolio_drain_wall_s": 0.4942,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2023,
+    "optimization.cpsat": 0.4611
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-060",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10865434060001462,
+   "static_wall_s": 0.5433,
+   "portfolio_loss": 0.03926371420002397,
+   "portfolio_answer_wall_s": 0.1963,
+   "portfolio_drain_wall_s": 0.4766,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2129,
+    "optimization.cpsat": 0.4724
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-061",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.04242485939998915,
+   "static_wall_s": 0.2121,
+   "portfolio_loss": 0.04283557419998942,
+   "portfolio_answer_wall_s": 0.2142,
+   "portfolio_drain_wall_s": 0.4839,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2131,
+    "optimization.cpsat": 0.511
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-062",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10092222719999881,
+   "static_wall_s": 0.5046,
+   "portfolio_loss": 0.037768655599984415,
+   "portfolio_answer_wall_s": 0.1888,
+   "portfolio_drain_wall_s": 0.5086,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1934,
+    "optimization.cpsat": 0.4798
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-063",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10519282119998934,
+   "static_wall_s": 0.526,
+   "portfolio_loss": 0.035655384799974855,
+   "portfolio_answer_wall_s": 0.1783,
+   "portfolio_drain_wall_s": 0.4696,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1814,
+    "optimization.cpsat": 0.4738
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-064",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.0354561081999691,
+   "static_wall_s": 0.1773,
+   "portfolio_loss": 0.03728622959997665,
+   "portfolio_answer_wall_s": 0.1864,
+   "portfolio_drain_wall_s": 0.4517,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1704,
+    "optimization.cpsat": 0.4561
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-065",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10183833780001805,
+   "static_wall_s": 0.5092,
+   "portfolio_loss": 0.03854403759996785,
+   "portfolio_answer_wall_s": 0.1927,
+   "portfolio_drain_wall_s": 0.4588,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1782,
+    "optimization.cpsat": 0.4456
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-066",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03718998240001383,
+   "static_wall_s": 0.1859,
+   "portfolio_loss": 0.040064511199989286,
+   "portfolio_answer_wall_s": 0.2003,
+   "portfolio_drain_wall_s": 0.4902,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1913,
+    "optimization.cpsat": 0.4949
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-067",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03621583799999826,
+   "static_wall_s": 0.1811,
+   "portfolio_loss": 0.03603830980000566,
+   "portfolio_answer_wall_s": 0.1802,
+   "portfolio_drain_wall_s": 0.4695,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.179,
+    "optimization.cpsat": 0.462
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-068",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.1150606771999719,
+   "static_wall_s": 0.5753,
+   "portfolio_loss": 0.04426176580000174,
+   "portfolio_answer_wall_s": 0.2213,
+   "portfolio_drain_wall_s": 0.4923,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2663,
+    "optimization.cpsat": 0.5271
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-069",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.11219397099998787,
+   "static_wall_s": 0.561,
+   "portfolio_loss": 0.0446223381999971,
+   "portfolio_answer_wall_s": 0.2231,
+   "portfolio_drain_wall_s": 0.5112,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2297,
+    "optimization.cpsat": 0.4904
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-070",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10579022980000445,
+   "static_wall_s": 0.529,
+   "portfolio_loss": 0.04702938760001416,
+   "portfolio_answer_wall_s": 0.2351,
+   "portfolio_drain_wall_s": 0.4902,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1969,
+    "optimization.cpsat": 0.4832
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-071",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.12265371419998701,
+   "static_wall_s": 0.6133,
+   "portfolio_loss": 0.04043310800002473,
+   "portfolio_answer_wall_s": 0.2022,
+   "portfolio_drain_wall_s": 0.5317,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.209,
+    "optimization.cpsat": 0.5191
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-072",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.1149901570000111,
+   "static_wall_s": 0.575,
+   "portfolio_loss": 0.042965802800017626,
+   "portfolio_answer_wall_s": 0.2148,
+   "portfolio_drain_wall_s": 0.5519,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.21,
+    "optimization.cpsat": 0.4982
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-073",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.1088412335999692,
+   "static_wall_s": 0.5442,
+   "portfolio_loss": 0.042109348000030876,
+   "portfolio_answer_wall_s": 0.2105,
+   "portfolio_drain_wall_s": 0.4907,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2199,
+    "optimization.cpsat": 0.538
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-074",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10791219840002668,
+   "static_wall_s": 0.5396,
+   "portfolio_loss": 0.03722027399999206,
+   "portfolio_answer_wall_s": 0.1861,
+   "portfolio_drain_wall_s": 0.4975,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1902,
+    "optimization.cpsat": 0.4713
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-075",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.11559387719998995,
+   "static_wall_s": 0.578,
+   "portfolio_loss": 0.043352482000000234,
+   "portfolio_answer_wall_s": 0.2168,
+   "portfolio_drain_wall_s": 0.4856,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2036,
+    "optimization.cpsat": 0.4926
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-076",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.11992826099999547,
+   "static_wall_s": 0.5996,
+   "portfolio_loss": 0.043278878599994644,
+   "portfolio_answer_wall_s": 0.2164,
+   "portfolio_drain_wall_s": 0.4863,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2189,
+    "optimization.cpsat": 0.4983
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-077",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.11294790479996664,
+   "static_wall_s": 0.5647,
+   "portfolio_loss": 0.041380826400018125,
+   "portfolio_answer_wall_s": 0.2069,
+   "portfolio_drain_wall_s": 0.4606,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2182,
+    "optimization.cpsat": 0.4874
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-078",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.11098466980001831,
+   "static_wall_s": 0.5549,
+   "portfolio_loss": 0.039442336199999775,
+   "portfolio_answer_wall_s": 0.1972,
+   "portfolio_drain_wall_s": 0.4861,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1843,
+    "optimization.cpsat": 0.4506
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-079",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.12487386960001459,
+   "static_wall_s": 0.6244,
+   "portfolio_loss": 0.04037938020001093,
+   "portfolio_answer_wall_s": 0.2019,
+   "portfolio_drain_wall_s": 0.4851,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2105,
+    "optimization.cpsat": 0.4901
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-080",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.11790682239998204,
+   "static_wall_s": 0.5895,
+   "portfolio_loss": 0.038096516399991745,
+   "portfolio_answer_wall_s": 0.1905,
+   "portfolio_drain_wall_s": 0.4783,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1879,
+    "optimization.cpsat": 0.4714
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-081",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.11788973560001068,
+   "static_wall_s": 0.5894,
+   "portfolio_loss": 0.04051686660000087,
+   "portfolio_answer_wall_s": 0.2026,
+   "portfolio_drain_wall_s": 0.4633,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.197,
+    "optimization.cpsat": 0.5027
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-082",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.04427872040000693,
+   "static_wall_s": 0.2214,
+   "portfolio_loss": 0.04228856199997608,
+   "portfolio_answer_wall_s": 0.2114,
+   "portfolio_drain_wall_s": 0.4954,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2103,
+    "optimization.cpsat": 0.4873
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-083",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.04043602239999018,
+   "static_wall_s": 0.2022,
+   "portfolio_loss": 0.04472191039999416,
+   "portfolio_answer_wall_s": 0.2236,
+   "portfolio_drain_wall_s": 0.5061,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1979,
+    "optimization.cpsat": 0.4661
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-084",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10689393399998152,
+   "static_wall_s": 0.5345,
+   "portfolio_loss": 0.036473389200000386,
+   "portfolio_answer_wall_s": 0.1824,
+   "portfolio_drain_wall_s": 0.4598,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2027,
+    "optimization.cpsat": 0.4885
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-085",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10126184020000437,
+   "static_wall_s": 0.5063,
+   "portfolio_loss": 0.03644946539998273,
+   "portfolio_answer_wall_s": 0.1822,
+   "portfolio_drain_wall_s": 0.4632,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1852,
+    "optimization.cpsat": 0.4783
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-086",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.036531200800027364,
+   "static_wall_s": 0.1827,
+   "portfolio_loss": 0.03736637639999572,
+   "portfolio_answer_wall_s": 0.1868,
+   "portfolio_drain_wall_s": 0.4737,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1896,
+    "optimization.cpsat": 0.4776
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-087",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.03589633479996337,
+   "static_wall_s": 0.1795,
+   "portfolio_loss": 0.037469312399980484,
+   "portfolio_answer_wall_s": 0.1873,
+   "portfolio_drain_wall_s": 0.4631,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.1851,
+    "optimization.cpsat": 0.4707
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-088",
+   "kind": "optimize",
+   "static_first": "cortex.optimization.cpsat@0.2.0",
+   "static_loss": 0.10561531220000689,
+   "static_wall_s": 0.5281,
+   "portfolio_loss": 0.04148072640000464,
+   "portfolio_answer_wall_s": 0.2074,
+   "portfolio_drain_wall_s": 0.4898,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2126,
+    "optimization.cpsat": 0.4879
+   },
+   "authority_claims": 0
+  },
+  {
+   "id": "item-089",
+   "kind": "feasibility",
+   "static_first": "cortex.formal.z3@0.2.0",
+   "static_loss": 0.04304383339999731,
+   "static_wall_s": 0.2152,
+   "portfolio_loss": 0.0416302837999865,
+   "portfolio_answer_wall_s": 0.2082,
+   "portfolio_drain_wall_s": 0.5009,
+   "winner": "cognition.cortex.formal.z3",
+   "engine_correct": {
+    "formal.z3": true,
+    "optimization.cpsat": true
+   },
+   "engine_compute_s": {
+    "formal.z3": 0.2121,
+    "optimization.cpsat": 0.4957
+   },
+   "authority_claims": 0
+  }
+ ],
+ "run_at": "2026-12-15T17:42:00Z",
+ "claim_limit": "container CPU, one run; synthetic schedules; the portfolio spends both engines' compute",
+ "post_hoc_certificate_matched": {
+  "label": "POST HOC, not part of the frozen declaration",
+  "why": "the static route is itself a composition: CP-SAT answers and Z3 certifies optimality ('no feasible assignment has objective < best'). The race winner was Z3 on 90/90 items, whose pinned receipt carries no cross-engine certificate. The frozen loss scored correctness and time, not proof strength.",
+  "comparison": "portfolio scored at drain time, when both engines' answers exist and can corroborate each other",
+  "gain": -0.010672244591112191,
+  "ci95": [
+   -0.017484856537675612,
+   -0.0038596326445487703
+  ],
+  "reading": "at matched certificate strength the portfolio is slower than the static route, and it spends about 1.6x the compute"
+ }
+}

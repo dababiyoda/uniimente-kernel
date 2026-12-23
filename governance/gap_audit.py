@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable
@@ -549,26 +550,25 @@ def _no_module_loader() -> tuple[bool, str]:
     return False, "instantiate() requires the module loader"
 
 
-def _transport_is_in_memory_only() -> tuple[bool, str]:
-    """#24: no production-grade store implements the transport interface.
+def _no_broker_adapter() -> tuple[bool, str]:
+    """#24: the stores behind EventTransport include no broker.
 
-    Re-pointed 2026-12-15. The first version grepped `events/` FILENAMES for
-    "sqlite", "postgres" or "broker", so it measured naming rather than
-    implementation: a SQLite store in a file called transport.py would have
-    left it reporting open forever. It now asks the interface which stores
-    implement it, and the gap is what those stores do not yet cover.
+    Re-pointed 2026-12-23 when the PostgreSQL store landed; before that it asked
+    for either. It reads the classes the events package defines.
     """
-    from events import transport
+    import importlib
 
-    stores = sorted(name for name, obj in vars(transport).items()
-                    if isinstance(obj, type) and name.endswith("Transport")
-                    and name != "EventTransport")
-    production = [s for s in stores
-                  if any(k in s.lower() for k in ("postgres", "broker", "kafka", "nats"))]
-    if not production:
-        return True, (f"stores implementing EventTransport: {stores}; none is a "
-                      f"PostgreSQL outbox/inbox or a broker adapter")
-    return False, f"a production store now exists: {production}"
+    stores = set()
+    for name in sorted(os.listdir(os.path.join(KERNEL_ROOT, "events"))):
+        if name.endswith(".py") and name != "__init__.py":
+            module = importlib.import_module(f"events.{name[:-3]}")
+            stores |= {n for n, o in vars(module).items()
+                       if isinstance(o, type) and n.endswith("Transport")
+                       and n != "EventTransport"}
+    brokers = [n for n in stores if re.search("broker|kafka|nats|rabbit|redis", n, re.I)]
+    if not brokers:
+        return True, f"stores implementing EventTransport: {sorted(stores)}; none is a broker"
+    return False, f"a broker adapter now exists: {brokers}"
 
 
 def _egregore_is_disconnected() -> tuple[bool, str]:
@@ -634,7 +634,7 @@ CHECKS: tuple[tuple[int, str, Callable[[], tuple[bool, str]]], ...] = (
     # #12 genome-contract row retired 2026-12-15: the schema exists. The probe is
     # kept above and asserted by test_capability_genome_contract.py.
     (13, "The module loader is built and not mandatory", _no_module_loader),
-    (24, "No PostgreSQL outbox/inbox and no broker adapter", _transport_is_in_memory_only),
+    (24, "No broker adapter", _no_broker_adapter),
 )
 
 #: The #48 egregore check was retired the same way #26 was: it reported the gap

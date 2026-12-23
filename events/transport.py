@@ -17,9 +17,9 @@ missing piece. It is deliberately small:
     nack(consumer, event_id, why)  failed; redelivered until max_attempts,
                                    then dead-lettered with the reason kept
 
-Built here: `InMemoryTransport` and `SQLiteTransport`. **Not built**, and the
-gap register says so: the PostgreSQL outbox/inbox and a broker adapter. Both
-implement this same Protocol when they arrive; nothing above this file changes.
+Built here: `InMemoryTransport` and `SQLiteTransport`. `events/postgres_transport.py`
+adds the PostgreSQL outbox/inbox. **Not built**, and the gap register says so: a
+broker adapter. It implements this same Protocol if one is ever needed.
 
 ## The contract stays the institution's
 
@@ -41,6 +41,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from contextlib import closing, contextmanager
 from dataclasses import asdict
 from typing import Protocol, runtime_checkable
 
@@ -159,14 +160,28 @@ class SQLiteTransport:
         self.path = path
         self.max_attempts = max_attempts
         self._lock = threading.Lock()
-        with self._connect() as db:
-            db.executescript(self._SCHEMA)
+        with closing(sqlite3.connect(path, timeout=30)) as db:
+            db.executescript(self._SCHEMA)     # executescript commits by itself
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self):
+        """One transaction, then the file handle is closed. sqlite3's own
+        context manager commits but leaves the connection open, and with
+        autocommit it opened no transaction, so nack's count and insert could
+        interleave with another process."""
         db = sqlite3.connect(self.path, timeout=30, isolation_level=None)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")
-        return db
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield db
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")
+        finally:
+            db.close()
 
     def _known(self, db, event_id: str) -> bool:
         return db.execute("SELECT 1 FROM events WHERE event_id=?",

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://uniimente.internal/contracts/capability-genome.schema.json",
   "title": "CapabilityGenome",
-  "description": "The boundary type of a capability genome (FBO \u00a74.3, Layer 5), owned by the Kernel. Mirrors capabilities.genome.CapabilityGenome serialised with dataclasses.asdict, and encodes every rule CapabilityGenome.validate() enforces, so a genome arriving from another organ is held to the same standard as one built in-process. A genome confers no authority: the envelope is a CEILING the kernel checks requests against (GenomeRegistry.may_instantiate), never a grant. Added 2026-12-15 to close gap #12. The lifecycle states, dependency resolution, version ranges and procedures named in FBO \u00a74.3 are NOT yet fields of the genome and are not typed here; they remain open in the register.",
+  "description": "The boundary type of a capability genome (FBO §4.3, Layer 5), owned by the Kernel. Mirrors capabilities.genome.CapabilityGenome serialised with dataclasses.asdict, and encodes every rule CapabilityGenome.validate() enforces, so a genome arriving from another organ is held to the same standard as one built in-process. A genome confers no authority: the envelope is a CEILING the kernel checks requests against (GenomeRegistry.may_instantiate), never a grant. Added 2026-12-15 to close gap #12. The lifecycle states, dependency resolution, version ranges and procedures named in FBO §4.3 are NOT yet fields of the genome and are not typed here; they remain open in the register.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,7 +15,10 @@
     "acceptance_tests",
     "failure_modes",
     "recovery_path",
-    "legal_operator"
+    "legal_operator",
+    "requires",
+    "incompatible_with",
+    "procedures"
   ],
   "properties": {
     "name": {
@@ -157,6 +160,35 @@
           "description": "financial and irreversible capabilities must require a human"
         }
       ]
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Genome name to PEP 440 version range."
+    },
+    "incompatible_with": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Genome name to the PEP 440 range this genome may not be composed with."
+    },
+    "procedures": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "attach",
+          "detach",
+          "migrate",
+          "rollback"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Operator procedures, in prose."
     }
   }
 }

@@ -52,11 +52,18 @@ from typing import Callable
 __all__ = ["ModuleManifest", "ModuleLoader", "LoaderRefused", "STATES",
            "CONSEQUENCE_CLASSES"]
 
+#: Copied, not imported: this package may not reach `capabilities`, where
+#: construction lives. A test holds the two equal.
 CONSEQUENCE_CLASSES = ("read_only", "internal_write", "external_contact",
                        "financial", "irreversible")
 STATES = ("INSTALLED", "ATTACHED", "SHADOW", "ACTIVE", "PAUSED",
           "DETACHED", "ARCHIVED")
 _EXTERNAL = CONSEQUENCE_CLASSES.index("external_contact")
+
+
+#: States in which a module is linked in. A new version keeps the module linked
+#: but never active; it does not link one that was not.
+_LINKED = ("ATTACHED", "SHADOW", "ACTIVE", "PAUSED")
 
 
 class LoaderRefused(PermissionError):
@@ -129,6 +136,50 @@ class ModuleLoader:
         self.ledger = ledger
         self._slots: dict[str, _Slot] = {}
 
+    @classmethod
+    def resume(cls, ledger, *, operator: str = "kernel.boot") -> "ModuleLoader":
+        """Rebuild lifecycle state from the ledger after a restart.
+
+        Memory returns; permission does not. A module that was ACTIVE comes back
+        PAUSED and needs a named human again. Not restored, because they cannot
+        be: health and shutdown callables (use `bind`), and module data, which
+        is never written to the ledger (use `export_state` before stopping).
+        """
+        lo = cls(ledger)
+        for record in ledger.by_type("event"):
+            p = record.payload
+            op = str(p.get("type", ""))
+            if not op.startswith("loader.") or op.endswith("_refused"):
+                continue
+            op, mid = op[len("loader."):], p["module_id"]
+            if op == "install":
+                lo._slots[mid] = _Slot(cls._manifest(p["manifest"]), "INSTALLED")
+                continue
+            slot = lo._slots[mid]
+            if op == "amend":
+                slot.history.append(slot.manifest)
+                slot.manifest = cls._manifest(p["manifest"])
+            elif op == "rollback":
+                slot.manifest = slot.history.pop()
+            if "to_state" in p:
+                slot.state = p["to_state"]
+        for slot in lo._slots.values():
+            if slot.state == "ACTIVE":
+                lo._move(slot, "PAUSED", "pause", operator, ("ACTIVE",),
+                         reason="restart: activation is not carried across processes")
+        return lo
+
+    @staticmethod
+    def _manifest(d: dict) -> ModuleManifest:
+        return ModuleManifest(**{k: tuple(v) if isinstance(v, list) else v
+                                 for k, v in d.items()})
+
+    def bind(self, module_id: str, *, on_shutdown: Callable | None = None,
+             health: Callable | None = None) -> None:
+        """Re-attach the callables a restart cannot carry."""
+        slot = self._slot(module_id)
+        slot.on_shutdown, slot.health = on_shutdown, health
+
     # --------------------------------------------------------------- helpers
     def _record(self, op: str, module_id: str, operator: str, **detail) -> None:
         if self.ledger is not None:
@@ -144,9 +195,12 @@ class ModuleLoader:
             raise KeyError(f"no module {module_id!r} installed")
         return self._slots[module_id]
 
-    def _not_self(self, op: str, module_id: str, operator: str) -> None:
+    def _named(self, op: str, module_id: str, operator: str) -> None:
         if not operator or not operator.strip():
             self._refuse(op, module_id, operator, "an operation needs a named operator")
+
+    def _not_self(self, op: str, module_id: str, operator: str) -> None:
+        self._named(op, module_id, operator)
         if operator.strip() == module_id:
             self._refuse(op, module_id, operator,
                          f"a module may not {op} itself (FBO §4.4)")
@@ -201,7 +255,8 @@ class ModuleLoader:
         self._slots[manifest.module_id] = _Slot(manifest, "INSTALLED",
                                                 on_shutdown=on_shutdown, health=health)
         self._record("install", manifest.module_id, operator,
-                     version=manifest.version, consequence_class=manifest.consequence_class)
+                     version=manifest.version, consequence_class=manifest.consequence_class,
+                     manifest=asdict(manifest))
 
     def attach(self, module_id: str, *, operator: str) -> None:
         self._not_self("attach", module_id, operator)
@@ -223,11 +278,15 @@ class ModuleLoader:
                    ("ATTACHED", "SHADOW", "PAUSED"), authorized_by=authorized_by)
 
     def pause(self, module_id: str, *, operator: str) -> None:
+        self._named("pause", module_id, operator)
         self._move(self._slot(module_id), "PAUSED", "pause", operator,
                    ("ACTIVE", "SHADOW", "ATTACHED"))
 
     def detach(self, module_id: str, *, operator: str) -> dict:
-        """Always succeeds from any live state. The module is told; it cannot say no."""
+        """Always succeeds from any live state. The module is told; it cannot say no.
+
+        A module may ask for its own detachment: that only gives authority up."""
+        self._named("detach", module_id, operator)
         slot = self._slot(module_id)
         outcome = {"hook": None}
         if slot.on_shutdown is not None:
@@ -270,7 +329,7 @@ class ModuleLoader:
         slot.history.append(slot.manifest)
         slot.manifest = manifest
         self._record("amend", manifest.module_id, operator, widened=widened,
-                     authorized_by=authorized_by)
+                     authorized_by=authorized_by, manifest=asdict(manifest))
 
     @staticmethod
     def _widening(old: ModuleManifest, new: ModuleManifest) -> list[str]:
@@ -294,27 +353,46 @@ class ModuleLoader:
                 authorized_by: str | None = None) -> None:
         """A new version takes the slot; the old one is kept for rollback.
 
-        The module returns to ATTACHED: a new version is never active by
-        inheritance, so it must be activated again, by a human.
+        A linked module returns to ATTACHED: a new version is never active by
+        inheritance, so it must be activated again, by a human. One that was not
+        linked stays unlinked, and an archived one must be restored first.
         """
-        self.amend(manifest, operator=operator, authorized_by=authorized_by)
         slot = self._slot(manifest.module_id)
-        previous, slot.state = slot.state, "ATTACHED"
+        self._not_archived("replace", slot, operator)
+        self.amend(manifest, operator=operator, authorized_by=authorized_by)
+        previous = slot.state
+        slot.state = "ATTACHED" if previous in _LINKED else previous
         self._record("replace", manifest.module_id, operator,
-                     version=manifest.version, from_state=previous, to_state="ATTACHED")
+                     version=manifest.version, from_state=previous, to_state=slot.state)
 
-    def rollback(self, module_id: str, *, operator: str) -> str:
-        """Back to the previous declaration. Never needs a human: it can only
-        return to something that was already authorised."""
+    def _not_archived(self, op: str, slot: _Slot, operator: str) -> None:
+        if slot.state == "ARCHIVED":
+            self._refuse(op, slot.manifest.module_id, operator,
+                         f"cannot {op} an archived module; restore it first")
+
+    def rollback(self, module_id: str, *, operator: str,
+                 authorized_by: str | None = None) -> str:
+        """Back to the previous declaration.
+
+        Free when the earlier declaration is no wider. If a later version had
+        narrowed the module, going back widens it again and needs a named human:
+        the earlier authorisation was superseded, not banked.
+        """
         slot = self._slot(module_id)
         self._not_self("rollback", module_id, operator)
+        self._not_archived("rollback", slot, operator)
         if not slot.history:
             self._refuse("rollback", module_id, operator, "no earlier version to roll back to")
-        current = slot.manifest
+        current, target = slot.manifest, slot.history[-1]
+        widened = self._widening(current, target)
+        if widened:
+            self._human("rollback", module_id, operator, authorized_by)
         slot.manifest = slot.history.pop()
-        previous, slot.state = slot.state, "ATTACHED"
+        previous = slot.state
+        slot.state = "ATTACHED" if previous in _LINKED else previous
         self._record("rollback", module_id, operator, from_version=current.version,
-                     to_version=slot.manifest.version, from_state=previous)
+                     to_version=target.version, from_state=previous,
+                     to_state=slot.state, widened=widened, authorized_by=authorized_by)
         return slot.manifest.version
 
     # ---------------------------------------------------- shadow and compare
@@ -340,6 +418,7 @@ class ModuleLoader:
                 "data": copy.deepcopy(slot.data)}
 
     def import_state(self, module_id: str, exported: dict, *, operator: str) -> None:
+        self._not_self("import_state", module_id, operator)
         slot = self._slot(module_id)
         if exported.get("namespace") != slot.manifest.state_namespace:
             self._refuse("import_state", module_id, operator,

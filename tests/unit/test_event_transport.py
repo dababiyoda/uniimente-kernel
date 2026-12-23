@@ -10,11 +10,13 @@ import ast
 import inspect
 import multiprocessing
 import os
+import threading
 
 import pytest
 
 from events import transport as transport_module
 from events.spine import Event, EventError
+from events.postgres_transport import PostgresTransport
 from events.transport import (EventTransport, InMemoryTransport,
                               SQLiteTransport)
 
@@ -33,8 +35,10 @@ def _event(event_id: str | None = None, **kw) -> Event:
     return event
 
 
-@pytest.fixture(params=["memory", "sqlite"])
+@pytest.fixture(params=["memory", "sqlite", "postgres"])
 def store(request, tmp_path):
+    if request.param == "postgres":
+        return PostgresTransport(request.getfixturevalue("postgres"), max_attempts=3)
     if request.param == "memory":
         return InMemoryTransport(max_attempts=3)
     return SQLiteTransport(str(tmp_path / "transport.db"), max_attempts=3)
@@ -174,3 +178,22 @@ def test_the_interface_declares_no_authority_surface():
     assert {"publish", "poll", "ack", "nack", "dead_letters"} <= members
     for name in members:
         assert not any(w in name for w in ("grant", "approve", "authorize", "execute")), name
+
+
+def test_failures_from_many_connections_are_all_counted(store):
+    """nack reads a count and writes the next number; that must be one step."""
+    store.max_attempts = 100
+    store.publish(_event("e1"))
+    threads = [threading.Thread(target=store.nack, args=("c", "e1", f"r{i}"))
+               for i in range(12)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    store.max_attempts = 12
+    assert sorted(store.dead_letters("c")[0]["reasons"]) == sorted(f"r{i}" for i in range(12))
+
+
+def test_postgres_survives_reconnection(postgres):
+    PostgresTransport(postgres).publish(_event("e1"))
+    again = PostgresTransport(postgres)
+    assert [e.event_id for e in again.poll("c")] == ["e1"]
+    assert again.publish(_event("e1")) is False

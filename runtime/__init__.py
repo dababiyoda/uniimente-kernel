@@ -108,7 +108,7 @@ class InstitutionalRuntime:
     """One composed body: durable ledger, gate, spine and causal memory."""
 
     def __init__(self, *, state_dir: str, compiled, passports, ledger, signer,
-                 gate, spine, memory, report: BootReport):
+                 gate, spine, memory, modules, genomes, report: BootReport):
         self.state_dir = state_dir
         self.compiled = compiled
         self.passports = passports
@@ -117,6 +117,8 @@ class InstitutionalRuntime:
         self.gate = gate
         self.spine = spine
         self.memory = memory
+        self.modules = modules      # loader.ModuleLoader; nothing resumes ACTIVE
+        self.genomes = genomes      # capabilities.genome.GenomeRegistry
         self.report = report
 
     # ------------------------------------------------------------------ boot
@@ -134,10 +136,12 @@ class InstitutionalRuntime:
         directory for reading its record, and is for callers that refuse action
         themselves (Alpha's cockpit). It resumes nothing.
         """
+        from capabilities.genome import GenomeRegistry
         from compiler.ucl_compiler import compile_constitution
         from events.spine import EventSpine
         from governance import integrity
         from identity.machine_passport import PassportRegistry
+        from loader import ModuleLoader
         from memory.causal import CausalMemory
         from policy.consequence_gate import ConsequenceGate
         from provenance.commit_witness import WitnessSigner
@@ -220,9 +224,16 @@ class InstitutionalRuntime:
             "identities_restored": 0,
         })
 
+        # 6. Read-only when a killed directory is being inspected: resuming the
+        #    loader can append (ACTIVE -> PAUSED), and nothing there may move.
+        genomes = GenomeRegistry.resume(ledger)
+        modules = (ModuleLoader() if ledger.by_type(KILL_RECORD)
+                   else ModuleLoader.resume(ledger))
+
         return cls(state_dir=state_dir, compiled=compiled, passports=passports,
                    ledger=ledger, signer=signer, gate=gate, spine=spine,
-                   memory=memory, report=boot_report)
+                   memory=memory, modules=modules, genomes=genomes,
+                   report=boot_report)
 
     # -------------------------------------------------------------- lifecycle
     @property

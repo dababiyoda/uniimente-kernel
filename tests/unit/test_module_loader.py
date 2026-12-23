@@ -202,7 +202,10 @@ def test_a_new_version_is_never_active_by_inheritance(lo):
 
 def test_rollback_returns_to_the_previous_declaration(lo):
     lo.replace(replace(_manifest(), version="1.1.0", budget_usd=0.1), operator=OPERATOR)
-    assert lo.rollback("mod.audit", operator=OPERATOR) == "1.0.0"
+    with pytest.raises(LoaderRefused, match="named human"):
+        lo.rollback("mod.audit", operator=OPERATOR)      # 0.1 -> 1.0 widens
+    assert lo.rollback("mod.audit", operator=OPERATOR,
+                       authorized_by=ALFONSO) == "1.0.0"
     with pytest.raises(LoaderRefused, match="no earlier version"):
         lo.rollback("mod.audit", operator=OPERATOR)
 
@@ -302,3 +305,53 @@ def test_an_active_module_proceeds_to_the_gate():
     with pytest.raises(AttributeError, match="run"):
         instantiate(_registry(), "proof.audit", "mod.audit", gate=object(),
                     actor="mp-1", legal_principal="Alfonso Lopez", loader=lo)
+
+
+# --------------------------------------------------------- restart (2026-12-23)
+def test_memory_returns_after_a_restart_and_permission_does_not(lo, ledger):
+    lo.attach("mod.audit", operator=OPERATOR)
+    lo.activate("mod.audit", operator=OPERATOR, authorized_by=ALFONSO)
+    again = ModuleLoader.resume(ledger)
+    assert again.inspect("mod.audit")["manifest"] == lo.inspect("mod.audit")["manifest"]
+    assert again.state_of("mod.audit") == "PAUSED"
+    assert ModuleLoader.resume(ledger).state_of("mod.audit") == "PAUSED"
+
+
+def test_every_kind_of_change_replays_to_the_same_place(lo, ledger):
+    lo.attach("mod.audit", operator=OPERATOR)
+    lo.replace(replace(_manifest(), version="1.1.0", budget_usd=0.5), operator=OPERATOR)
+    lo.replace(replace(_manifest(), version="1.2.0", budget_usd=0.5), operator=OPERATOR)
+    lo.rollback("mod.audit", operator=OPERATOR)
+    lo.shadow("mod.audit", operator=OPERATOR)
+    with pytest.raises(LoaderRefused):
+        lo.activate("mod.audit", operator=OPERATOR, authorized_by="UNIIMENTE")
+    assert ModuleLoader.resume(ledger).inspect("mod.audit") == lo.inspect("mod.audit")
+    lo.archive("mod.audit", operator=OPERATOR)
+    assert ModuleLoader.resume(ledger).state_of("mod.audit") == "ARCHIVED"
+
+
+def test_an_archived_module_cannot_be_relinked_by_a_new_version(lo):
+    lo.archive("mod.audit", operator=OPERATOR)
+    with pytest.raises(LoaderRefused, match="restore it first"):
+        lo.replace(replace(_manifest(), version="2.0.0"), operator=OPERATOR)
+    with pytest.raises(LoaderRefused, match="restore it first"):
+        lo.rollback("mod.audit", operator=OPERATOR)
+
+
+def test_a_new_version_does_not_link_an_unlinked_module(lo):
+    lo.detach("mod.audit", operator=OPERATOR)
+    lo.replace(replace(_manifest(), version="2.0.0"), operator=OPERATOR)
+    assert lo.state_of("mod.audit") == "DETACHED"
+
+
+def test_a_module_cannot_import_its_own_state_and_no_one_acts_unnamed(lo):
+    with pytest.raises(LoaderRefused):
+        lo.import_state("mod.audit", {"namespace": "mod.audit", "data": {}}, operator="mod.audit")
+    for op in (lo.pause, lo.detach):
+        with pytest.raises(LoaderRefused, match="named operator"):
+            op("mod.audit", operator=" ")
+
+
+def test_the_copied_vocabulary_matches_the_canonical_one():
+    from capabilities.genome import CONSEQUENCE_CLASSES
+    assert loader_module.CONSEQUENCE_CLASSES == CONSEQUENCE_CLASSES

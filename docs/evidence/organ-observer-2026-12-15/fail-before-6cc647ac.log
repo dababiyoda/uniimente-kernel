@@ -1,0 +1,660 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [ 39%]
+........................................................................ [ 78%]
+........FFFFFFFFFFFFFFFF..FFF.....FFFFF                                  [100%]
+=================================== FAILURES ===================================
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[grant-kernel-False-False-gated6] _
+[gw4] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw4/test_a_publish_is_live_only_wi1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f1013b02190>
+grant = 'grant-kernel', armed = False, dry_run = False, gated = []
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+            with pytest.raises(CapabilityError, match="Kernel grant"):
+                bridge.publish(_params(tmp_path), context)
+            assert organ.requests == []
+            return
+        out = bridge.publish(_params(tmp_path), context)
+        [request] = organ.requests
+        assert request["grant_id"] == grant and "LIVE" not in json.dumps(request)
+        assert out["authority_created"] is False
+        live = armed and not dry_run
+>       assert bool(out["published"]) == live
+E       AssertionError: assert True == False
+E        +  where True = bool({'x': {'post_id': '1840000000000000001', 'dry_run': False}})
+
+tests/unit/test_greg_organ_authority_narrowing.py:131: AssertionError
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[grant-kernel-False-False-gated7] _
+[gw5] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw5/test_a_publish_is_live_only_wi1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f4b35092190>
+grant = 'grant-kernel', armed = False, dry_run = False
+gated = [{'platform': 'x', 'reason': 'no_capability_grant', 'capability_grant_id': None}]
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+            with pytest.raises(CapabilityError, match="Kernel grant"):
+                bridge.publish(_params(tmp_path), context)
+            assert organ.requests == []
+            return
+        out = bridge.publish(_params(tmp_path), context)
+        [request] = organ.requests
+        assert request["grant_id"] == grant and "LIVE" not in json.dumps(request)
+        assert out["authority_created"] is False
+        live = armed and not dry_run
+>       assert bool(out["published"]) == live
+E       AssertionError: assert True == False
+E        +  where True = bool({'x': {'post_id': '1840000000000000001', 'dry_run': False}})
+
+tests/unit/test_greg_organ_authority_narrowing.py:131: AssertionError
+_____________ test_the_observer_with_nothing_to_reconcile_says_so ______________
+[gw1] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw1/test_the_observer_with_nothing0')
+
+    def test_the_observer_with_nothing_to_reconcile_says_so(tmp_path):
+        home, *_ = make_body(tmp_path)
+>       code, report = _observer(home)
+                       ^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:227: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw1/test_the_observer_with_nothing0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...r_with_nothing0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-True-True-gated8] _
+[gw3] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw3/test_a_publish_is_live_only_wi3')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8b97668f30>
+grant = '', armed = True, dry_run = True, gated = []
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-True-True-gated9] _
+[gw5] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw5/test_a_publish_is_live_only_wi2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f4b34e45010>
+grant = '', armed = True, dry_run = True
+gated = [{'platform': 'x', 'reason': 'no_capability_grant', 'capability_grant_id': None}]
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-True-False-gated10] _
+[gw4] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw4/test_a_publish_is_live_only_wi2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f10138a9010>
+grant = '', armed = True, dry_run = False, gated = []
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-False-True-gated12] _
+[gw2] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw2/test_a_publish_is_live_only_wi1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fbce7932190>
+grant = '', armed = False, dry_run = True, gated = []
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-True-False-gated11] _
+[gw3] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw3/test_a_publish_is_live_only_wi4')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8b97669150>
+grant = '', armed = True, dry_run = False
+gated = [{'platform': 'x', 'reason': 'no_capability_grant', 'capability_grant_id': None}]
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-False-False-gated15] _
+[gw5] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw5/test_a_publish_is_live_only_wi3')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f4b2e97d370>
+grant = '', armed = False, dry_run = False
+gated = [{'platform': 'x', 'reason': 'no_capability_grant', 'capability_grant_id': None}]
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-False-True-gated13] _
+[gw2] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw2/test_a_publish_is_live_only_wi2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fbce76e5010>
+grant = '', armed = False, dry_run = True
+gated = [{'platform': 'x', 'reason': 'no_capability_grant', 'capability_grant_id': None}]
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+_ test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming[-False-False-gated14] _
+[gw4] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw4/test_a_publish_is_live_only_wi3')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f10116a1150>
+grant = '', armed = False, dry_run = False, gated = []
+
+    @pytest.mark.parametrize("grant,armed,dry_run,gated", list(itertools.product(GRANT, ARMED, DRY_RUN, GATED)))
+    def test_a_publish_is_live_only_with_the_kernel_grant_and_organ_arming(tmp_path, monkeypatch, grant, armed, dry_run,
+                                                                           gated):
+        answer = {"kill_switch_armed": armed, "platforms": ["x"], "publish_gated": gated,
+                  "results": {"x": {"post_id": "dry-1" if dry_run else "1840000000000000001", "dry_run": dry_run}},
+                  "ethics": {}, "critic": {}, "ledger": {"chain_ok": True, "tail": []}}
+        organ = _Organ(answer)
+        monkeypatch.setattr(bridge.subprocess, "run", organ)
+        context = _context(tmp_path, grant)
+        if not grant:
+            # No Kernel grant: DALEOBANKS is never asked, whatever it would have said.
+>           with pytest.raises(CapabilityError, match="Kernel grant"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:122: Failed
+____ test_an_organ_authority_field_in_the_publish_answer_is_refused[claim0] ____
+[gw3] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw3/test_an_organ_authority_field_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8b9765da50>
+claim = {'execution_authority': True}
+
+    @pytest.mark.parametrize("claim", [{"execution_authority": True}, {"authorize": True}, {"authorized": True},
+                                       {"execution_authority": False}])
+    def test_an_organ_authority_field_in_the_publish_answer_is_refused(tmp_path, monkeypatch, claim):
+        answer = {"kill_switch_armed": True, "platforms": ["x"], "publish_gated": [],
+                  "results": {"x": {"post_id": "1", "dry_run": False}}, "ethics": {}, "critic": {}, **claim}
+        monkeypatch.setattr(bridge.subprocess, "run", _Organ(answer))
+>       with pytest.raises(CapabilityError, match="authority"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:147: Failed
+____ test_an_organ_authority_field_in_the_publish_answer_is_refused[claim2] ____
+[gw4] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw4/test_an_organ_authority_field_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f10116a1480>
+claim = {'authorized': True}
+
+    @pytest.mark.parametrize("claim", [{"execution_authority": True}, {"authorize": True}, {"authorized": True},
+                                       {"execution_authority": False}])
+    def test_an_organ_authority_field_in_the_publish_answer_is_refused(tmp_path, monkeypatch, claim):
+        answer = {"kill_switch_armed": True, "platforms": ["x"], "publish_gated": [],
+                  "results": {"x": {"post_id": "1", "dry_run": False}}, "ethics": {}, "critic": {}, **claim}
+        monkeypatch.setattr(bridge.subprocess, "run", _Organ(answer))
+>       with pytest.raises(CapabilityError, match="authority"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:147: Failed
+____ test_an_organ_authority_field_in_the_publish_answer_is_refused[claim3] ____
+[gw2] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw2/test_an_organ_authority_field_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fbce53d5260>
+claim = {'execution_authority': False}
+
+    @pytest.mark.parametrize("claim", [{"execution_authority": True}, {"authorize": True}, {"authorized": True},
+                                       {"execution_authority": False}])
+    def test_an_organ_authority_field_in_the_publish_answer_is_refused(tmp_path, monkeypatch, claim):
+        answer = {"kill_switch_armed": True, "platforms": ["x"], "publish_gated": [],
+                  "results": {"x": {"post_id": "1", "dry_run": False}}, "ethics": {}, "critic": {}, **claim}
+        monkeypatch.setattr(bridge.subprocess, "run", _Organ(answer))
+>       with pytest.raises(CapabilityError, match="authority"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:147: Failed
+____ test_an_organ_authority_field_in_the_publish_answer_is_refused[claim1] ____
+[gw5] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw5/test_an_organ_authority_field_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f4b2e97d590>
+claim = {'authorize': True}
+
+    @pytest.mark.parametrize("claim", [{"execution_authority": True}, {"authorize": True}, {"authorized": True},
+                                       {"execution_authority": False}])
+    def test_an_organ_authority_field_in_the_publish_answer_is_refused(tmp_path, monkeypatch, claim):
+        answer = {"kill_switch_armed": True, "platforms": ["x"], "publish_gated": [],
+                  "results": {"x": {"post_id": "1", "dry_run": False}}, "ethics": {}, "critic": {}, **claim}
+        monkeypatch.setattr(bridge.subprocess, "run", _Organ(answer))
+>       with pytest.raises(CapabilityError, match="authority"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE CapabilityError
+
+tests/unit/test_greg_organ_authority_narrowing.py:147: Failed
+_____ test_the_outcome_projection_never_turns_a_contradiction_into_a_post ______
+[gw3] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw3/test_the_outcome_projection_ne0')
+
+    def test_the_outcome_projection_never_turns_a_contradiction_into_a_post(tmp_path):
+        from dataclasses import replace
+    
+        from events.spine import EventSpine
+        from greg.journal import Journal
+        from provenance.ledger import EvidenceLedger
+        journal = Journal(EventSpine(EvidenceLedger("sha256:" + "7" * 64)), actor="spiffe://uniimente.internal/greg/test")
+        out = {"status": "CONTRADICTED", "published": {}, "contradicted_live_claims": {"x": {"post_id": "1"}},
+               "daleobanks_ledger": {"chain_ok": True, "tail": []}, "authority_created": False}
+        receipt = journal.ledger.append("receipt", {"result": {"result_class": "positive", "output": out}}).hash
+        journal.record("mission.action", {"mission_id": "m:narrow", "action_id": "publish", "status": "DONE",
+                                          "capability": "daleobanks.publish", "receipt": receipt}, key=["publish"])
+        ctx = replace(_context(tmp_path, "grant-kernel"), manifest=BUILTINS["daleobanks.outcome"][0], journal=journal)
+        outcome = bridge.publish_status({}, ctx)
+>       assert outcome["outcome"] == "CONTRADICTED"
+E       AssertionError: assert 'BLOCKED_DRY_RUN' == 'CONTRADICTED'
+E         
+E         - CONTRADICTED
+E         + BLOCKED_DRY_RUN
+
+tests/unit/test_greg_organ_authority_narrowing.py:165: AssertionError
+_ test_a_separate_observer_reconciles_the_real_daleobanks_ledger_with_the_kernel_receipt _
+[gw0] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_separate_observer_recon0')
+
+    @real_daleobanks
+    def test_a_separate_observer_reconciles_the_real_daleobanks_ledger_with_the_kernel_receipt(tmp_path):
+        home = _publish_mission(tmp_path, real=True)
+        organ = _organ_file(home)
+        # DALEOBANKS's own verification of its own record, in its own interpreter.
+        verify = ("import json,sys; from services.ledger import DecisionLedger; "
+                  "print(json.dumps(DecisionLedger(sys.argv[1]).verify_chain()))")
+        own = subprocess.run([str(PYTHON), "-c", verify, str(organ)], check=False,
+                             cwd=DALEOBANKS, env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(DALEOBANKS),
+                                                  "HOME": str(tmp_path)}, capture_output=True, text=True, timeout=120)
+        assert own.returncode == 0 and json.loads(own.stdout.splitlines()[-1]) == [True, None], own.stderr
+>       code, report = _observer(home)
+                       ^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:93: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_separate_observer_recon0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...observer_recon0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+___ test_a_second_constitutional_plane_beside_the_real_organ_run_is_reported ___
+[gw0] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_second_constitutional_p0')
+
+    @real_daleobanks
+    def test_a_second_constitutional_plane_beside_the_real_organ_run_is_reported(tmp_path):
+        home = _publish_mission(tmp_path, real=True)
+        from provenance.ledger import EvidenceLedger
+        rogue = EvidenceLedger("sha256:" + "9" * 64, path=str(workspace(home, MID) / "daleobanks" / "plane.jsonl"))
+        rogue.append("receipt", {"grant_id": "self-minted", "result": {"output": {}}})
+        rogue.close()
+>       code, report = _observer(home)
+                       ^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_second_constitutional_p0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...nstitutional_p0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+_ test_the_real_venture_mission_adds_no_plane_and_its_organ_output_carries_no_authority _
+[gw1] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw1/test_the_real_venture_mission_0')
+
+    @pytest.mark.skipif(not (os.environ.get("GREG_TEST_RAILSCOUT") and os.environ.get("GREG_TEST_WMI")),
+                        reason="set GREG_TEST_RAILSCOUT and GREG_TEST_WMI to real organ checkouts")
+    def test_the_real_venture_mission_adds_no_plane_and_its_organ_output_carries_no_authority(tmp_path):
+        """E.G6(a) on the cross-organ mission: RailScout and WealthMachine run for one founder-signed, founder-approved
+        venture.assess. Observed from a separate process, the Body ledger is the only grant/receipt plane, no ledger under
+        the Body home is anchored to another constitution, and the assessment asserts no execution authority."""
+        from greg.body import Body
+        from greg.templates import venture_assessment
+        rs, wmi = Path(os.environ["GREG_TEST_RAILSCOUT"]), Path(os.environ["GREG_TEST_WMI"])
+        signal = rs / "examples" / "project-source-packet"
+        home, key, body_id, _ = make_body(tmp_path, read_roots=[rs, wmi])
+        spec = venture_assessment(railscout_root=str(rs), wmi_root=str(wmi), manifest=str(signal / "manifest.json"),
+                                  source_root=str(signal))
+        drop(home, signed(key, body_id, "MISSION", spec))
+        clock = Clock()
+        with Body(home, clock=clock) as body:
+            body.boot()
+            body.tick(); clock.advance(30)
+            body.engine.book.rebuild()
+            [request] = body.engine.book.open_requests()
+        drop(home, signed(key, body_id, "DECISION", {"request_id": request["request_id"], "answer": "approve"}))
+        with Body(home, clock=clock) as body:
+            for _ in range(3):
+                body.tick(); clock.advance(30)
+>       code, report = _observer(home, "--root", str(tmp_path))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:255: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw1/test_the_real_venture_mission_0/body')
+extra = ('--root', '/tmp/pytest-of-root/pytest-243/popen-gw1/test_the_real_venture_mission_0')
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...al_venture_mission_0'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+_ test_an_organ_that_records_the_correlation_is_matched_by_mission_and_gate_grant _
+[gw0] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_an_organ_that_records_the0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ff6e2886ea0>
+
+    def test_an_organ_that_records_the_correlation_is_matched_by_mission_and_gate_grant(tmp_path, monkeypatch):
+        _stub(monkeypatch, lambda ctx: chain(
+            ("publish_attempt", {"platform": "x", "greg_mission": ctx.mission_id, "greg_grant": ctx.grant_id}),
+            ("publish_result", {"platform": "x", "dry_run": True})))
+>       code, report = _observer(_publish_mission(tmp_path, real=False))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:175: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_an_organ_that_records_the0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...at_records_the0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+_________ test_an_organ_record_naming_another_grant_is_a_contradiction _________
+[gw0] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_an_organ_record_naming_an0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ff6e2ba10f0>
+
+    def test_an_organ_record_naming_another_grant_is_a_contradiction(tmp_path, monkeypatch):
+        _stub(monkeypatch, lambda ctx: chain(
+            ("publish_attempt", {"platform": "x", "greg_mission": ctx.mission_id, "greg_grant": "grant-elsewhere"}),
+            ("publish_result", {"platform": "x", "dry_run": True})))
+>       code, report = _observer(_publish_mission(tmp_path, real=False))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_an_organ_record_naming_an0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...cord_naming_an0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+________ test_an_organ_publish_no_receipt_witnessed_is_a_contradiction _________
+[gw0] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_an_organ_publish_no_recei0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ff6e282ccb0>
+
+    def test_an_organ_publish_no_receipt_witnessed_is_a_contradiction(tmp_path, monkeypatch):
+        def entries(ctx):
+            return chain(("publish_attempt", {"platform": "x", "greg_mission": ctx.mission_id, "greg_grant": ctx.grant_id}),
+                         ("publish_result", {"platform": "x", "dry_run": True}))
+        _stub(monkeypatch, entries)
+        home = _publish_mission(tmp_path, real=False)
+        organ = _organ_file(home)
+        held = [json.loads(line) for line in organ.read_text().splitlines()]
+        attempt = held[0]["payload"]
+        extra = chain(*[(e["event"], e["payload"]) for e in held], ("publish_attempt", attempt))
+        organ.write_text("".join(json.dumps(e) + "\n" for e in extra))
+>       code, report = _observer(home)
+                       ^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:199: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_an_organ_publish_no_recei0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...blish_no_recei0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+_____ test_a_missing_or_broken_organ_record_is_a_contradiction_not_a_pass ______
+[gw0] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_missing_or_broken_organ0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ff6e2781590>
+
+    def test_a_missing_or_broken_organ_record_is_a_contradiction_not_a_pass(tmp_path, monkeypatch):
+        _stub(monkeypatch, lambda ctx: chain(("publish_attempt", {"platform": "x"}),
+                                             ("publish_result", {"platform": "x", "dry_run": True})))
+        home = _publish_mission(tmp_path, real=False)
+        organ = _organ_file(home)
+>       code, report = _observer(home)
+                       ^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:208: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_missing_or_broken_organ0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243...r_broken_organ0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+____ test_a_receipted_post_the_organ_never_recorded_live_is_a_contradiction ____
+[gw0] linux -- Python 3.13.18 /usr/local/bin/python
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_receipted_post_the_orga0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ff6e27819d0>
+
+    def test_a_receipted_post_the_organ_never_recorded_live_is_a_contradiction(tmp_path, monkeypatch):
+        _stub(monkeypatch, lambda ctx: chain(("publish_attempt", {"platform": "x"}),
+                                             ("publish_result", {"platform": "x", "dry_run": True})), published=True)
+>       code, report = _observer(_publish_mission(tmp_path, real=False))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_greg_organ_observer.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+home = PosixPath('/tmp/pytest-of-root/pytest-243/popen-gw0/test_a_receipted_post_the_orga0/body')
+extra = ()
+
+    def _observer(home: Path, *extra: str) -> tuple[int, dict]:
+        """The observer in its own process: it shares nothing with the Body but the files it reads."""
+        done = subprocess.run([sys.executable, "-m", "greg.organ_observer", "--home", str(home), *extra], cwd=ROOT,
+                              capture_output=True, text=True, timeout=120, check=False)
+>       assert done.returncode in (0, 3), done.stderr
+E       AssertionError: /usr/local/bin/python: No module named greg.organ_observer
+E         
+E       assert 1 in (0, 3)
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python', '-m', 'greg.organ_observer', '--home', '/tmp/pytest-of-root/pytest-243..._post_the_orga0/body'], returncode=1, stdout='', stderr='/usr/local/bin/python: No module named greg.organ_observer\n').returncode
+
+tests/unit/test_greg_organ_observer.py:74: AssertionError
+24 failed, 159 passed in 23.69s

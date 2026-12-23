@@ -13,7 +13,8 @@ continuation can renormalize it, and files refused before they are buffered or r
 file of any size (greg/textquery.py, its planner route) and refuses a PDF, by its header or its structure, which the
 planner sends to its reader, or asks about, also for a word count, which it reads whole (greg/planner.py,
 greg/templates.py); or of the same hold on a precondition that passed when an action was planned and stopped passing
-before its approval arrived (tests/unit/test_greg_precondition_unheld.py). The named test must fail for every mutant.
+before its approval arrived (tests/unit/test_greg_precondition_unheld.py); or of the account a keyword route gives of the
+founder's words before its mission may start (greg/wordgate.py). The named test must fail for every mutant.
 Mutants are applied to a scratch copy of the repository, never to the working tree.
 Exit status 1 if any mutant survives or no longer applies.
 
@@ -53,6 +54,7 @@ F = "tests/unit/test_greg_faithful_text.py::"
 Q = "tests/unit/test_greg_text_query.py::"
 S = "tests/integration/test_greg_section_ix_text_scenarios.py::"
 P = "tests/unit/test_greg_precondition_unheld.py::"
+G = "tests/unit/test_greg_wordgate.py::"
 MUTANTS = [
     ("a check the prefix cannot decide is never read over the whole", "greg/missions.py",
      "    if verdict != INSUFFICIENT or record is None:\n        return verdict, detail",
@@ -724,6 +726,36 @@ MUTANTS = [
      '        return INSUFFICIENT if ok is None else TRUE if ok else FALSE',
      '        return TRUE if ok else FALSE',
      F + 'test_an_undecidable_whole_comparison_is_never_false'),
+    # greg/wordgate.py: a mission starts at once only when every word of the request is accounted for
+    ("words nobody accounts for start the mission all the same", "greg/wordgate.py",
+     "    if not doubt:\n", "    if True:\n",
+     G + "test_no_mission_starts_with_a_part_of_the_request_dropped[stop the daily brief]"),
+    ("a request the gate cannot check starts", "greg/wordgate.py",
+     '        doubt, reading = f"it could not check what this would leave out of your words ({type(exc).__name__})", ""\n',
+     '        doubt, reading = "", ""\n',
+     G + "test_a_request_the_gate_cannot_check_is_asked_about_and_never_started"),
+    ("any sentence of its own counts as a story", "greg/wordgate.py",
+     " and STORY.match(marked[a:b].strip()) and not NOT_A_STORY.search(", " and not NOT_A_STORY.search(",
+     G + "test_no_mission_starts_with_a_part_of_the_request_dropped[Give me an engineering brief on shop. In Spanish.]"),
+    ("a story is left out and not named", "greg/wordgate.py",
+     "for x in story[:8])] if story else []", "for x in story[:8])] if False else []",
+     G + "test_a_sentence_that_tells_what_happened_does_not_stop_it_and_is_named[Verify {b} against SHA-256 {SHA}. Dana sent it over last night.-Dana sent it over last night]"),
+    ("a check that may mean the opposite is offered to accept", "greg/wordgate.py",
+     "        if not whole and AGAINST.search(around):\n            return f\"it can only say whether",
+     "        if False:\n            return f\"it can only say whether",
+     G + "test_a_request_that_may_mean_the_opposite_is_not_given_a_reading_to_accept[Make sure {b} isn't {SHA}]"),
+    ("a repository he wants left out is covered", "greg/wordgate.py",
+     "    if apart:\n", "    if False:\n",
+     G + "test_the_plain_sentence_offered_is_what_he_asked_and_starts[Every morning give me a brief on all my repos except billing-Every morning give me an engineering brief on shop.]"),
+    ("a change he takes back is sent to a coding worker", "greg/wordgate.py",
+     "    if stop := next(", "    if False and next(",
+     G + "test_no_mission_starts_with_a_part_of_the_request_dropped[Fix shop: the login page. Scrap that.]"),
+    ("the first of two files is taken in silence", "greg/planner.py",
+     "    if len(files) + len(missing) < 2 or not files:\n", "    if True:\n",
+     G + "test_two_files_are_a_question_and_a_file_of_checksums_is_not_a_second_file"),
+    ("the first of two digests is taken in silence", "greg/planner.py",
+     "    if len(digests) > 1:", "    if False:",
+     G + "test_two_digests_are_a_question"),
 ]
 
 

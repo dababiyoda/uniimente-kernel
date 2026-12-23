@@ -18,6 +18,8 @@
     "acceptance/closure_trial/phrasings-2.json",
     "acceptance/closure_trial/phrasings-3a.json",
     "acceptance/closure_trial/phrasings-3b.json",
+    "acceptance/closure_trial/phrasings-4a.json",
+    "acceptance/closure_trial/phrasings-4b.json",
     "acceptance/closure_trial/phrasings.json",
     "acceptance/closure_trial/phrasings.py",
     "acceptance/closure_trial/report.py",

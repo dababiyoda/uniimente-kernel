@@ -1,0 +1,234 @@
+{
+ "decision_id": "DPKG-OWNER-WITHOUT-A-PROGRAM-MUD-20261223",
+ "title": "Read which package owns a file from dpkg's lists instead of running dpkg-query from PATH",
+ "problem": "Directive section 37 (S37.A2): a worker that can bypass the evidence plane is a security defect. On #196 4227a8ac greg/licensing.py system_binary runs the first dpkg-query on the body's PATH, unconfined, from the body's own tick, and its output chooses a licence. A planted file runs with the body's privileges. Three of the six recorded findings of MU-D are this one spawn and its two callers.",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 37, ask S37.A2",
+  "tests/security/effect-call-allowlist.json known_unmediated"
+ ],
+ "baseline": "system_binary resolves dpkg-query with shutil.which and runs it with a 5 s limit",
+ "alternatives": [
+  {
+   "name": "Read dpkg's file lists (selected)",
+   "description": "owning_package scans /var/lib/dpkg/info/*.list for the exact path.",
+   "advantages": [
+    "No program runs; same root-owned files dpkg-query reads"
+   ],
+   "disadvantages": [
+    "Depends on dpkg's on-disk layout; about 10 ms a lookup"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Pin /usr/bin/dpkg-query",
+   "description": "Run the fixed path instead of the PATH lookup (lane LIC-PIN, db09035e, no longer on the remote).",
+   "advantages": [
+    "Smallest change"
+   ],
+   "disadvantages": [
+    "Still an unconfined spawn on the body's own schedule, so the finding stays"
+   ],
+   "revival_evidence": "The file layout proves unstable"
+  },
+  {
+   "name": "Run dpkg-query in the worker envelope",
+   "description": "Confine the spawn with bubblewrap.",
+   "advantages": [
+    "Uses dpkg's own parser"
+   ],
+   "disadvantages": [
+    "Needs bwrap on every body; heavier than reading a text file"
+   ],
+   "revival_evidence": "dpkg stops shipping plain lists"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The body keeps running whatever dpkg-query comes first on PATH.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "A planted file runs with the body's privileges",
+   "Three open findings"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Closes half of the recorded bypass findings by removing the effect.",
+   "material_concerns": [
+    "Three findings remain; S37.A2 stays partial"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/directive-sections.json S37.A2"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "installed_package_version already reads dpkg's status file the same way.",
+   "material_concerns": [
+    "One owner for the lookup: owning_package"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/licensing.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Planted program, prefix paths, two owners, diversions, an oversized and an unreadable list.",
+   "material_concerns": [
+    "Whoever can write /var/lib/dpkg is already root"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_binary_package_provenance.py::test_a_planted_dpkg_query_on_the_path_is_never_run"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Same answer as the old reader on 1,209 of 1,241 real paths; the rest become undecided.",
+   "material_concerns": [
+    "A body whose dpkg lists are missing gets undecided, as without dpkg"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_binary_package_provenance.py::test_the_lists_say_what_dpkg_query_says_for_this_bodys_programs"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "An undecided owner is recorded as unresolved, never guessed.",
+   "material_concerns": [
+    "Measured on one container only"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "docs/evidence/effect-call-allowlist-2026-10-30/README.md"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The planted program ran before and not after",
+   "finding": "The test fails on 4227a8ac and passes here",
+   "reference": "tests/unit/test_greg_binary_package_provenance.py::test_a_planted_dpkg_query_on_the_path_is_never_run",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The lists always equal dpkg-query's answer",
+   "finding": "32 of 1,241 paths become undecided: shared or diverted ones",
+   "reference": "docs/evidence/effect-call-allowlist-2026-10-30/README.md",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "GREG learns which package owns a tool without running any program from its PATH.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The effect is removed rather than justified",
+    "amplified_value": "Fewer sites to govern as acquisition grows"
+   },
+   {
+    "id": "A2",
+    "statement": "The answer comes from files only root can write",
+    "amplified_value": "A changed list is a changed system"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "dpkg's file layout could change",
+    "severity": "low",
+    "response_type": "protective",
+    "redesigned_response": "A missing layout gives undecided, and a test compares the reader with dpkg-query"
+   }
+  ],
+  "selected_design": "greg/licensing.py owning_package; system_binary keeps its checks; allowlist, FINDINGS and mutants updated",
+  "comparisons": {
+   "baseline": "An unconfined spawn from PATH",
+   "do_nothing": "Three findings stay",
+   "simplest_viable_alternative": "Pin the path",
+   "strongest_competing_architecture": "Confine dpkg-query in the envelope",
+   "reversible_experiment": "Revert the commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Pin /usr/bin/dpkg-query",
+    "rejection_reason": "Still an unconfined spawn on the body's own schedule, so the finding stays",
+    "revival_evidence": "The file layout proves unstable"
+   },
+   {
+    "name": "Run dpkg-query in the worker envelope",
+    "rejection_reason": "Needs bwrap on every body; heavier than reading a text file",
+    "revival_evidence": "dpkg stops shipping plain lists"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for wrong owners, partial reads and slow ticks.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A partial read could hide a second owner",
+    "strengthening_response": "Any unreadable or oversized set of lists decides nothing"
+   },
+   {
+    "id": "W2",
+    "category": "expense",
+    "statement": "Every lookup scans all lists",
+    "strengthening_response": "About 10 ms measured, less than starting a process"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Other package managers are still not read",
+    "mitigation": "Unresolved is recorded",
+    "owner": "the #196 integrator",
+    "review_trigger": "A body without dpkg becomes a target"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "A missing layout gives undecided, and a test compares the reader with dpkg-query",
+    "review_trigger": "dpkg changes its info directory format"
+   }
+  ],
+  "final_design": "greg/licensing.py owning_package; system_binary keeps its checks; allowlist, FINDINGS and mutants updated",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None; recorded assessments are unchanged.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit and restore the three allowlist entries"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The comparison test fails on a supported Debian or Ubuntu release"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "dpkg changes its info directory format"
+}

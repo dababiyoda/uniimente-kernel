@@ -8,7 +8,7 @@ any mutant survives or no longer applies.
 """
 from mutation_harness import run  # scripts/ci/mutation_harness.py: the shared loop
 
-CLI = "greg/cli.py"
+CLI, MAIN = "greg/cli.py", "greg/__main__.py"
 TESTS = "tests/integration/test_greg_stop_unstartable_process.py"
 MUTANTS = [
     (CLI, "a body that cannot start ignores its STOP and is started again for ever",
@@ -19,7 +19,7 @@ MUTANTS = [
      "                if not stopped:\n", "                if not Layout(home).stop_file.exists():\n"),
     (CLI, "a stopped body ends so soon that supervisord starts it again",
      "time.sleep(max(0.0, service.START_SECONDS + 0.5 - (time.monotonic() - began)))", "pass"),
-    ("greg/__main__.py", "a broken dependency keeps a stopped body restarting",
+    (MAIN, "a broken dependency keeps a stopped body restarting",
      "    if not _stopped_run(sys.argv[1:]):\n        raise", "    raise"),
 ]
 

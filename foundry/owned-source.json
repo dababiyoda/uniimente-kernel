@@ -191,6 +191,7 @@
     "cortex/evaluation/model_baselines/labels/geometry-dev-builder-provisional-v1.json",
     "cortex/evaluation/model_baselines/labels/geometry-heldout-blind-sheet-v1.csv",
     "cortex/evaluation/model_baselines/labels/geometry-heldout-builder-provisional-v1.json",
+    "cortex/evaluation/model_baselines/labels/geometry-heldout-gold-v1.json",
     "cortex/evaluation/model_baselines/suites/crossgeo-heldout-v0.4.json",
     "cortex/evaluation/model_baselines/suites/geometry-requests-dev-v1.json",
     "cortex/evaluation/model_baselines/suites/geometry-requests-heldout-v1.json",

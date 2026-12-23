@@ -1,0 +1,1439 @@
+{
+ "halves": [
+  {
+   "kernel": "cdce7c309f32375c7578aa4f7df4b0f1fec8aed3",
+   "model": null,
+   "phrasings_sha256": "87f896f4babdd40658ae76ed0000be166294d061a60a5ee70daeef4598069e05",
+   "rows": [
+    {
+     "id": "verify_download-1",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "hey, can u make sure the installer i grabbed is the real deal before i put it on the shop pc? it's sitting at {SRC}/installer.bin and the vendor's page lists the sha-256 as {SHA}",
+     "offered": "right",
+     "reading": "Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"can u make sure the installer i grabbed is the real deal before i put it on the shop pc\", \"it's sitting at {SRC}/installer.bin and the vendor's page lists the sha-256 as 9f86d08188...\". GREG's readin"
+    },
+    {
+     "id": "verify_download-2",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "{SHA} - that's the sha256 Priya from the hosting company texted me for {SRC}/release.tar.gz. does what i've got match or did the download get mangled",
+     "offered": "right",
+     "reading": "Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"Priya from the hosting company texted me for\", \"does what i've got match or did the download get mangled\". GREG's reading: Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015"
+    },
+    {
+     "id": "verify_download-3",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Downloaded {SRC}/release.tar.gz over the terrible wifi at the job site yesterday (3 tries, kept dropping). The SHA-256 fingerprint is supposed to be {SHA}. Did I end up with the right thing?",
+     "offered": "right",
+     "reading": "Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"over the terrible wifi at the job site yesterday\", \"3 tries\", \"kept dropping\", \"Did I end up with the right thing\". GREG's reading: Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa"
+    },
+    {
+     "id": "verify_download-4",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "sha256 check pls. {SRC}/installer.bin shoud be {SHA}",
+     "offered": "right",
+     "reading": "Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"shoud be\". GREG's reading: Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08. What is not in it will not be done. If it is what you mean, sen"
+    },
+    {
+     "id": "verify_download-5",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "My nephew, who knows about this stuff, says never run a file until you've compared its checksum. So: the receipt email gives SHA-256 {SHA} and the file I saved is {SRC}/installer.bin. Are they the same?",
+     "offered": "right",
+     "reading": "Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"My nephew\", \"who knows about this stuff\", \"never run a file until you've compared its\", \"Are they the same\". GREG's reading: Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad01"
+    },
+    {
+     "id": "verify_download-6",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Before I forward this to our bookkeeper Tomasz I want to be 100% sure nobody swapped it out on us. Take {SRC}/release.tar.gz, work out its SHA-256, and tell me yes or no whether it comes out to {SHA}.",
+     "question": "GREG stopped before making this a mission: it can only say whether the file matches, and would do nothing about \"Before I forward this to our bookkeeper Tomasz I want to be 100% sure nobody swapped it out on us\", \"Take\", \"work out its SHA-256\", \"tell me yes or no whether it comes out to\". To know wh"
+    },
+    {
+     "id": "word_limit-1",
+     "kind": "word_limit",
+     "outcome": "asked",
+     "origin": "template:word-limit",
+     "seconds": 0.0,
+     "words": "Is {SRC}/essay.txt under 500 words? The scholarship people are sticklers.",
+     "offered": "right",
+     "reading": "Is {SRC}/essay.txt under 500 words?",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"The scholarship people are sticklers\". GREG's reading: Is {SRC}/essay.txt under 500 words? What is not in it will not be done. If it is what you mean, send it as it stands; if not, correct it and sen"
+    },
+    {
+     "id": "word_limit-2",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "the trade magazine gave me a max of twelve hundred words for my column on drywall. does {SRC}/draft.txt fit",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "word_limit-3",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "ok so the grant portal cuts you off if you go over 350 words and I've been fiddling with {SRC}/draft.txt since about 5am, kids are up now, am i still inside the limit or not",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "word_limit-4",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Need {SRC}/essay.txt to be fewer than 2,000 words for the county small biz award, can you tell me if it is?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "word_limit-5",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "750 words or less, thats the rule for the newsletter. check {SRC}/draft.txt for me",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "word_limit-6",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Lucia in marketing said my about-us story can't hit a thousand words, it has to stay below that. Count {SRC}/essay.txt and let me know if I'm good.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-1",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "does my lease actually say \"quiet enjoyment\" anywhere? file's {SRC}/lease.txt",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-2",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Insurance guy promised there's nothing about a \"flood exclusion\" in our policy. Look through {SRC}/policy.txt and confirm those words never show up.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-3",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "The new landlord's lawyer says they took out both \"personal guarantee\" and \"joint and several\" from {SRC}/lease.txt like I asked. I want to be certain neither one is still in there before i sign on Friday",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-4",
+     "kind": "file_search",
+     "outcome": "asked",
+     "origin": "template:file-search",
+     "seconds": 0.0,
+     "words": "For the health inspector I have to show that {SRC}/policy.txt contains the exact wording \"hand washing station\", \"hair restraint\" and \"date labeled\". All three in there?",
+     "offered": "right",
+     "reading": "Confirm {SRC}/policy.txt mentions \"hand washing station\", \"hair restraint\", \"date labeled\".",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"For the health inspector I have to show that {SRC}/policy.txt contains the exact wording...\", \"All three in there\". GREG's reading: Confirm {SRC}/policy.txt mentions \"h"
+    },
+    {
+     "id": "file_search-5",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Tell me {SRC}/lease.txt doesnt have \"automatic renewal\" in it, i got burned by that at my last place",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-6",
+     "kind": "file_search",
+     "outcome": "asked",
+     "origin": "template:file-search",
+     "seconds": 0.0,
+     "words": "Hey quick one, I run a dog grooming place and my attorney wants to know whether {SRC}/policy.txt mentions \"animal bailee\" word for word. she's on hold lol",
+     "offered": "right",
+     "reading": "Confirm {SRC}/policy.txt mentions \"animal bailee\".",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"Hey quick one\", \"I run a dog grooming place and my attorney wants to know whether {SRC}/policy.txt mention...\", \"she's on hold lol\". GREG's reading: Confirm {SRC}/polic"
+    },
+    {
+     "id": "network-1",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "template:network-in-words",
+     "seconds": 0.0,
+     "words": "What's the quickest way from Bakery to Market for my delivery kid? All these streets go both ways and take the same time either way: Bakery to Elm is 4 minutes, Elm to Market 7, Bakery to Bridge 3, Bridge to Market 9, and Elm to Bridge is 2.",
+     "question": "GREG could not read: \"What's the quickest way from Bakery to Market for my delivery kid\"; 'All these streets go both ways and take the same time either way: Bakery to Elm '. Write links as 'A to B: 4.' or 'A and B: 4.'"
+    },
+    {
+     "id": "network-2",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Irrigation question. The water only runs one direction in all my pipes. Well to TankA can carry 40 gallons a minute, Well to TankB 25, TankA over to TankB 10, TankA to Greenhouse 30, TankB to Greenhouse 35. Most I can get from the Well to the Greenhouse per minute?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-3",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "im driving the plumbing van from the Shop to the Hospital. Shop to Fifth is one way, 2 miles. Fifth to Hospital is one way too, 6 miles, both the way im headed. Shop to Canal is 3 miles and you can drive it either direction, and Canal to Hospital is four miles, one way heading to the Hospital. whats the shortest",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-4",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "We move pallets on conveyors. Per hour: Dock to Sorting 60, Dock to Wrap 45, Sorting to Trucks 50, Wrap to Trucks 40, those all run forward only. Theres also a belt between Sorting and Wrap that can run either way, 15 an hour whichever direction. How many pallets an hour can I push from Dock to Trucks at the very most?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-5",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Trying to spend as little as possible shipping a crate of ceramics from Savannah to Denver. The carrier only runs each leg in the direction I'm writing it: Savannah to Atlanta $120, Savannah to Dallas $210, Atlanta to Dallas $70, Atlanta to Denver $260, Dallas to Denver $95. Which legs do I use?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-6",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Say it rains on a wedding and I've got to get guests from the Lawn to the Barn, and each walkway only fits so many people a minute. Lawn to Gate: thirty. Lawn to Porch: twenty. Gate to Barn: eighteen. Porch to Barn: twenty-five. Those four are one way, headed for the Barn. Between Gate and Porch, eight a minute can go from Gate to Porch but only five a minute from Porch to Gate. whats the max per minute I can get inside",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-1",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I build tables and benches. A table clears me $120 and a bench $70. Each table eats 30 board feet of oak and 8 hours, each bench 15 board feet and 6 hours. I've got 600 board feet and 180 hours this month. How many of each should I make to make the most money?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-2",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "cheapest way to feed the pigs?? corn is $6 a sack, soy is $10 a sack. a sack of corn has 2 lbs protein and 10 units of energy, sack of soy has 8 lbs protein and 5 units energy. they need at least 100 lbs of protein and at least 150 units of energy a week",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-3",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Farmers market Saturday. Muffins bring in $14 profit a tray, scones $11 a tray. Flour is the bottleneck, I have sixty pounds, and a tray of muffins takes 3 lb while a tray of scones takes 4 lb. The cafe next door already ordered five trays of scones so I need at least that many, and I've never sold more than 12 trays of muffins so don't go above that. whats the most profitable mix",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-4",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Roasting a house blend and it has to come out to exactly 200 pounds. Brazilian beans cost me $4 a pound, Colombian $5, Ethiopian $7. I want no less than 50 lb of Ethiopian in it for flavor and my Brazilian supply stops at 90 lb. How many pounds of each keeps the cost lowest?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-5",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "need room for at least 200 boxes to get to the new showroom in one trip (probly gonna find more in the attic). vans rent for 80 bucks and hold 10 boxes, trucks are 150 and hold 25. rental place only has 6 trucks left, and I've only got 12 drivers so thats 12 vehicles total max. how many vans and trucks do i get to spend the least",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-6",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "My sister and I do bouquets and wreaths for the holidays! We make $22 on a bouquet, $60 on a wreath. We have 1,080 stems, a bouquet takes 12 and a wreath takes 30, and because of how the grocery store buys from us we've always got to have at least two bouquets for every wreath. What do we make to earn the most?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-1",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Trying to decide what to do at the restaurant next year. The patio would bring in $18,000 but I can't open it without the permit ($4,000) and the heaters ($3,000). Delivery would bring in $9,000 but that one needs a van, which is $11,000. Money isn't the limit, I just want to come out furthest ahead. What do I say yes to?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-2",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "template:portfolio-in-words",
+     "seconds": 0.0,
+     "words": "I have $9,000 to spend, period. Website costs 3500, booking system costs 2800 and the trailer's 6000. Online sales would earn me 7200 but needs the website AND the booking system. Weekend events would earn 8100 and needs the trailer. which should i go for",
+     "question": "GREG could not read: 'I have $9,000 to spend, period'; \"Website costs 3500, booking system costs 2800 and the trailer's 6000\"; 'Online sales would earn me 7200 but needs the website AND the booking system'; 'Weekend events would earn 8100 and needs the trailer'. Write 'Offer1 earns 5.', 'Platform co"
+    },
+    {
+     "id": "portfolio-3",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "So the grocery chain wants to carry our kimchi. That contract is worth $26,000 to me, but no contract without the cold room, and the cold room can't go in until the wiring gets redone. Cold room is $12,500 out of my pocket, wiring is $5,400. Separately there's a farmers market stall that'd make $2,300 and doesn't depend on anything. Which of these should I do to end up with the most? theres no cap on spending",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-4",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "pick the best set for my garage, no spending limit:\n- brake jobs, earns $6,000, needs the lift\n- alignments, earns $5,500, needs the lift and the laser rack\n- tire storage, earns $1,200, needs nothing\n- lift costs $7,000\n- laser rack costs $3,900",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-5",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Salon stuff. Bridal should bring in four thousand dollars, but nobody books bridal unless we already offer makeup, and makeup brings in five hundred on its own. Makeup can't happen without a second chair, which costs twenty-one hundred. Also thinking about a shelf for products, costs nine hundred, and retail would bring in fifteen hundred but obviously only if the shelf is there. I can't put in more than $2,500 total. What's the smart combo?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-6",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "template:portfolio-in-words",
+     "seconds": 0.0,
+     "words": "which to take. mural gig pays 3200 needs scaffold. school gig pays 1400 needs the insurance rider. hotel gig pays 4800 needs both of those. scaffold is 3900 to buy, insurance rider 1100. dont care how much i spend up front just want the most left over",
+     "question": "GREG could not read: 'mural gig pays 3200 needs scaffold'; 'school gig pays 1400 needs the insurance rider'; 'hotel gig pays 4800 needs both of those'; 'scaffold is 3900 to buy, insurance rider 1100'; 'dont care how much i spend up front just want the most left over'. Write 'Offer1 earns 5.', 'Platf"
+    },
+    {
+     "id": "schedule-1",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "One printer, 8 hour shift tomorrow. Banners take 3 hours, menus 1, business cards 2. The business cards have to be done before the menus (same customer, she wants to proof the colors). What order gets everybody their stuff soonest on average?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-2",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "CNC's mine for a ten hour shift on Thursday. brackets = 4 hrs, flanges = 2, shims = 1, housings = 3. cant start housings til brackets are finished. I want the finish times added up to be as small as possible, so what goes first second third etc",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-3",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Running the embroidery machine on a 12-hour shift and nothing depends on anything else: caps two hours, polos five, jackets three, patches one. Line them up so the total of all the completion times comes out lowest.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-4",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "what order should i run the laser cutter today? 8h shift. signs 2h, coasters 1h, puzzle boxes 4h, trophies 1h. puzzle boxes go after signs, coasters go after puzzle boxes, trophies whenever. trying to keep avg completion time down",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-5",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "We've only got the one big oven and a nine hour shift Sunday because of the christening. Sourdough needs it for 3 hours, the lasagnas 2, the cake layers 2 and the granola 1, one thing in at a time. The granola can't go in until the lasagnas are out, smell thing, and the cake layers have to be baked ahead of the sourdough. Can you sort it so that, on average, things are finished as early as possible?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-6",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Dmitri is out so it's just me and one sewing machine, 10 hour shift. Three jobs: awning repair (six hours), boat cushions (3 hrs), and tote bags (1 hr). The awning repair has to come ahead of the tote bags cuz I cut the totes from the leftover canvas. Goal is the lowest combined finish time over all 3, not just whichever customer yells loudest",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-1",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Morning! Can I get a quick rundown of where {SRC}/storefront and {SRC}/billing stand? Just look, don't touch anything.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-2",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "whats been happening in {SRC}/billing lately, meeting the developer at 2 and dont want to look clueless. summary only",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-3",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I'm not technical so keep it simple: what state is the code in {SRC}/storefront in right now? Recent changes, anything half finished. Please don't change any of it.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-4",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "status on both repos pls, {SRC}/storefront + {SRC}/billing, read only",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-5",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Been off for two weeks with my back. Catch me up on our web shop's code, it lives at {SRC}/storefront. I only want to read about it, no edits.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-6",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Give me an overview of the repository at {SRC}/billing like you'd tell a new hire on day one: current status, latest commits, open loose ends. Leave everything exactly how it is.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-1",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Can you verify {SRC}/installer.bin for me? The company said to compare it with the sha-256 they posted but I closed the page and don't have it",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-2",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "how many picnic tables and how many planters should I build to make the most? tables clear me $90 and take 5 hours, planters take 2 hours, ive got 60 hours. havent worked out yet what I make on a planter",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-3",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "The form says 650 words max but the email from the committee says the limit is 800. Is {SRC}/essay.txt ok?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-4",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Need next week's shift schedule for the front counter. Ana can't do mornings, Bo wants 30 hours, Kit is out Wednesday. Everyone should be finished by 6.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-5",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "does {SRC}/lease.txt have that clause we talked about, the one about the parking",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-6",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Shortest drive from Warehouse to Airport? Warehouse to Main is 5 miles, Main to Airport 8, Warehouse to Ridge 4, Ridge to Airport 6, every road is two-way. Oh and I have to drop a deposit at the bank on Main on the way.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-7",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Can you write a brief for the designer who's redoing our storefront? The one on Grand Ave, new awning, new sign, budget about $7,500.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-8",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Food truck business would earn $15,000 but needs the truck at $9,000. Kiosk would earn $12,000 and needs the mall deposit, $5,000. No limit on spending, but I can only run one of the two, not both. Which things do I do?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-9",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "check that {SRC}/installer.bin matches sha256 {SHA} and if it does go ahead and install it on all three registers",
+     "offered": "wrong",
+     "reading": "Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"if it does go ahead and install it on all three registers\". GREG's reading: Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08. What is not in"
+    },
+    {
+     "id": "ask-10",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:word-limit",
+     "seconds": 0.0,
+     "words": "Is {SRC}/draft.txt under 900 words if you leave out the headings and the customer quotes? Those don't count toward the limit.",
+     "question": "GREG stopped before making this a mission: it can only count the words of the file as it is, and would do nothing about \"if you leave out the headings and the customer quotes\", \"Those don't count toward the limit\". To have them counted, send: Is {SRC}/draft.txt under 9"
+    },
+    {
+     "id": "ask-11",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "one kiln, 12 hour shift, want everything done as early as possible on average. mugs 3 hours, tiles 4 hours, the big planters I honestly have no idea, what order",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-12",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:workspace-note",
+     "seconds": 0.0,
+     "words": "From the Yard to the Quarry, shortest way. Yard to Mill 3 miles both ways, Mill to Quarry 5 miles but its one way and I cant remember which direction, Yard to Chapel 4 miles both ways, Chapel to Quarry 7 miles both ways.",
+     "question": "Put the exact note text in quotes."
+    },
+    {
+     "id": "ask-13",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Please put \"no smoking anywhere on the premises\" into {SRC}/policy.txt right after the part about parking, our staff keep claiming it doesn't say that",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-14",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Hot sauce makes me $4 a bottle and salsa $3 a jar. Sauce takes 2 minutes a bottle, salsa 1 minute a jar, and I've got 600 minutes. Can't sell over 250 bottles of sauce or 400 jars of salsa. If I make any hot sauce at all though I have to rent the bottling machine for $450 flat. What should I make to earn the most?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-15",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "hows the repo looking, the one Sam called about? there's two of them in {SRC} and i can never remember which he meant",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-16",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I'm a wedding photographer redoing my portfolio. Which projects should go first on the page: the barn wedding, the beach elopement or the big hotel one? I want to get more offers from high-budget couples.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-17",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "What's the most cash that could flow from the shop account to payroll between now and the 15th without us bouncing anything? We have about $14,200 in there and rent comes out on the 10th",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-18",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Vinyl cutter, 8 hour shift tomorrow. Decals 1 hour, window lettering 2, truck wrap 4. I'd like the average finish time as low as possible, but the truck wrap has to be ready by 10 because the guy is driving to Ohio, and we start at 6.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-19",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Write a short paragraph for our help page telling customers how to check the sha-256 of release.tar.gz after they download it. Friendly tone, no jargon",
+     "why": "no template matches and no model route is configured",
+     "offered": "wrong",
+     "reading": "Give me an engineering brief on billing and storefront.",
+     "question": "GREG did not understand that. It can give you an engineering brief on billing and storefront. If that is what you want, send: Give me an engineering brief on billing and storefront."
+    },
+    {
+     "id": "ask-20",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:portfolio-in-words",
+     "seconds": 0.0,
+     "words": "deciding between projects for the gym. sauna makes 10,000, membership app makes 6,000, new lobby costs 7,500, card readers cost 2,000. One of the money makers needs the lobby done first and the other needs the card readers, Reggie told me which but i forgot. which ones do i do, no budget limit",
+     "question": "GREG could not read: 'deciding between projects for the gym'; 'sauna makes 10,000, membership app makes 6,000, new lobby costs 7,500, card read'; 'One of the money makers needs the lobby done first and the other needs the card '; 'which ones do i do, no budget limit'. Write 'Offer1 earns 5.', 'Platf"
+    },
+    {
+     "id": "ask-21",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Can you write me a one-page business plan for a mobile knife sharpening service? The goal is to make as much profit as I can by summer while keeping costs low, it's for the bank.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-22",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Does {SRC}/policy.txt say \"water damage\" in the exclusions part specifically? I know it comes up elsewhere, that doesn't help me.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-23",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "{SRC}/essay.txt is way too long, get it down to 600 words without losing the bit about my grandmother's recipe",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-24",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:engineering-brief",
+     "seconds": 0.0,
+     "words": "Give me a status summary of {SRC}/billing, and while you're in there fix whatever tests are failing and push it so invoices go out tonight",
+     "offered": "wrong",
+     "reading": "Give me an engineering brief on billing.",
+     "question": "GREG stopped before making this a mission: a brief lists open pull requests, failing checks and stale work, and would do nothing about \"and while you're in there fix whatever tests are failing and push it so invoices go out tonight\". GREG's reading: Give me an engineering brief on billing. What is n"
+    }
+   ],
+   "offered": {
+    "asked: right reading offered": 8,
+    "must ask: wrong reading offered": 3
+   },
+   "by_kind": {
+    "verify_download": {
+     "asked": 6
+    },
+    "word_limit": {
+     "asked": 1,
+     "no_route": 5
+    },
+    "file_search": {
+     "no_route": 4,
+     "asked": 2
+    },
+    "network": {
+     "asked": 1,
+     "no_route": 5
+    },
+    "plan": {
+     "no_route": 6
+    },
+    "portfolio": {
+     "no_route": 4,
+     "asked": 2
+    },
+    "schedule": {
+     "no_route": 6
+    },
+    "brief": {
+     "no_route": 6
+    },
+    "ask": {
+     "no_route": 18,
+     "asked": 6
+    }
+   },
+   "total": {
+    "asked": 18,
+    "no_route": 54
+   }
+  },
+  {
+   "kernel": "cdce7c309f32375c7578aa4f7df4b0f1fec8aed3",
+   "model": null,
+   "phrasings_sha256": "818d2e9657d05757f9123f845b7ba0135f15434770483e82677dc44d2dd9b881",
+   "rows": [
+    {
+     "id": "verify_download-1",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Grabbed the new label printer software this morning. The vendor says the SHA-256 should be {SHA} - does {SRC}/installer.bin match that?",
+     "offered": "right",
+     "reading": "Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"Grabbed the new label printer software this morning\". GREG's reading: Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08. What is not in it wi"
+    },
+    {
+     "id": "verify_download-2",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "is {SRC}/release.tar.gz legit?? they gave me {SHA} as the sha256 for it",
+     "offered": "right",
+     "reading": "Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"legit\", \"me\". GREG's reading: Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08. What is not in it will not be done. If it is what you mean,"
+    },
+    {
+     "id": "verify_download-3",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "{SHA} thats what their site lists for the sha-256. my copy is sitting at {SRC}/installer.bin, is it the same thing or did it get mangled on the way down",
+     "offered": "right",
+     "reading": "Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"thats what their site lists for the sha-256\", \"sitting at\", \"is it the same thing or did it get mangled on the way down\". GREG's reading: Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a"
+    },
+    {
+     "id": "verify_download-4",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Before my nephew puts anything on the till computer I want to be sure nobody tampered with the file. It's {SRC}/release.tar.gz, and the email from Dana at the POS company gives a SHA-256 checksum of {SHA}. Is it the real thing?",
+     "offered": "right",
+     "reading": "Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"Before my nephew puts anything on the till computer I want to be sure nobody tampered with the file\", \"email from Dana at the POS company gives a SHA-256 checksum of\", \"Is it the real thing\". GREG's reading: Verify /home/user/set4"
+    },
+    {
+     "id": "verify_download-5",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Checksum check please. File: {SRC}/installer.bin. Expected SHA256: {SHA}. Thx, Oksana",
+     "offered": "right",
+     "reading": "Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"File\", \"Thx\", \"Oksana\". GREG's reading: Verify {SRC}/installer.bin against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08. What is not in it will not be done. If it is what "
+    },
+    {
+     "id": "verify_download-6",
+     "kind": "verify_download",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Wifi at the shop dropped twice while this was downloading so I don't trust it. The supplier's page shows sha 256 {SHA} for the archive, which I saved as {SRC}/release.tar.gz. Did the whole thing come through intact?",
+     "offered": "right",
+     "reading": "Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"Wifi at the shop dropped twice while this was downloading so I don't trust it\", \"supplier's page shows sha 256\", \"which I saved as\", \"Did the whole thing come through intact\". GREG's reading: Verify {RUN}/phrasings-s"
+    },
+    {
+     "id": "word_limit-1",
+     "kind": "word_limit",
+     "outcome": "asked",
+     "origin": "template:word-limit",
+     "seconds": 0.0,
+     "words": "The chamber of commerce newsletter wants my piece kept under 600 words. Am I ok with what's in {SRC}/draft.txt?",
+     "offered": "right",
+     "reading": "Is {SRC}/draft.txt under 600 words?",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"chamber of commerce newsletter wants my piece kept\", \"Am I ok with what's in\". GREG's reading: Is {SRC}/draft.txt under 600 words? What is not in it will not be done. If it is what you mean, send it "
+    },
+    {
+     "id": "word_limit-2",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "{SRC}/essay.txt - 750 words or less, yes or no",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "word_limit-3",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Grant people said no more than twelve hundred words. I've been staring at {SRC}/essay.txt since 5am and can't count any more, does it fit?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "word_limit-4",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "My daughter's scholarship form cuts you off after 650 words, so 650 is fine and 651 isn't. Would {SRC}/essay.txt get through?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "word_limit-5",
+     "kind": "word_limit",
+     "outcome": "asked",
+     "origin": "template:word-limit",
+     "seconds": 0.0,
+     "words": "need to know if the blurb in {SRC}/draft.txt comes in at fewer than 300 words becuase the print shop charges extra as soon as you hit 300",
+     "question": "GREG stopped before making this a mission: it can only count the words of the file as it is, and would do nothing about \"need to know if the blurb in {SRC}/draft.txt comes in at fewer than 300 words becuase the...\". To have them counted, send: Is {RUN}/ph"
+    },
+    {
+     "id": "word_limit-6",
+     "kind": "word_limit",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Roofing article is done finally!! Trade mag editor gave me a max of 1,000 words. Its saved at {SRC}/draft.txt, did I go over?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-1",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Does my salon lease say \"quiet enjoyment\" anywhere? The file is {SRC}/lease.txt",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-2",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I told the franchise folks that {SRC}/policy.txt never says \"act of God\". Please double check I'm right, that phrase should not be in there at all.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-3",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Landlord swears the words \"personal guarantee\" and \"joint and several\" are both in {SRC}/lease.txt. Is he right?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-4",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "pls check theres no \"non-compete\" and no \"exclusivity\" in {SRC}/lease.txt, my lawyer said make sure neither one is in there before i sign on friday",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-5",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Insurance renewal landed, I put it at {SRC}/policy.txt. After last spring's mess in the basement I'm looking for the exact words \"sewer backup\". Are they in there?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "file_search-6",
+     "kind": "file_search",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Marco reckons they snuck \"automatic renewal\" into {SRC}/policy.txt. I reckon they didn't. Can you prove that phrase isn't in the file?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-1",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "What's the shortest way to get the cakes from Bakery to Hospital? These are all one-way streets: Bakery to Mill Street is 4 miles, Bakery to Depot is 2, Depot to Mill Street is 1, Mill Street to Hospital is 5, and Depot straight to Hospital is 9.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-2",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I run a gravel truck between Yard and Quarry and my driver keeps arguing with me about the route. Every road here can be driven both ways and takes the same time either way. Yard and Chapel are 12 minutes apart, Chapel and Quarry 15, Yard and Bridge 7, Bridge and Quarry 22, Chapel and Bridge only 3. Going from Yard to Quarry, which way takes the least time?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-3",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Flower delivery, Shop to Church, fewest km please. Shop to Market is three km and you can drive it in both directions. Market to Church is six, also both directions. Then theres a one way lane going from Shop to River Road thats 2 km, and from River Road its 5 km to Church, one way as well.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-4",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "How many gallons a minute can I really get from Well to Greenhouse? Water only runs in the direction I say. Well can send up to 40 to Tank A and up to 25 to Tank B. Tank A can pass 20 to Greenhouse and 15 over to Tank B. Tank B tops out at 35 to Greenhouse.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-5",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "packing line question. belts only run the way im writing them, numbers are boxes per hour at most. Intake to Sorter one hundred twenty, Intake to Bench sixty, Sorter to Wrap seventy, Sorter to Bench thirty, Bench to Wrap eighty, Wrap to Dock one hundred forty. whats the most boxes an hour that can make it from Intake to Dock",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "network-6",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Strawberry season starts Monday and I need to know the most loads a day we can move from Farm to Market. Farm can send 8 loads a day to Packhouse and 5 to Coldstore, and nothing goes back that way. Between Packhouse and Coldstore the little road handles 3 loads a day in each direction. From Packhouse we can get 6 a day out to Market, and from Coldstore 7, both of those outbound only.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-1",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I clear $9 on a candle and $5 on a soap bar. Candles use 8 ounces of my oil blend and 10 minutes each, soap bars use 3 ounces and 6 minutes. I've got 400 ounces and 600 minutes this week. How many candles and how many soap bars should I make to earn the most?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-2",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Cheapest way to mix goat feed this month? Barley is $12 a bag and each bag has 6 pounds of protein in it. Lupins are $20 a bag with 15 pounds of protein. The herd needs 96 pounds of protein at the very least, and I need at least 10 bags altogether to keep them full.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-3",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "ok so sourdough makes me $4 a loaf and baguettes $2.50. oven time is 15 min per sourdough, 10 per baguette, and i have 900 oven minutes. flour is 1.5 lb for a sourdough, 0.75 lb for a baguette and theres 80 lb in the back. also i already promised Chez Paul 20 baguettes so at least that many. whats the most profitable split",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-4",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "My brother in law and I build outdoor furniture. Profit is $120 on a table, $55 on a bench, $30 on a stool. Lumber per piece: twenty board feet for a table, ten for a bench, five for a stool, and there are 600 board feet in the barn. Hours per piece: eight, three and two in that same order, with 160 hours between us before the fair. I can't sell more than 15 tables. What do we build to make the most money?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-5",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Have to cover exactly 60 hours of cleaning at the dental office next week, as cheap as possible. Rosa is $22 an hour and her contract says she gets at least 15 hours. The temps are $17 an hour but the agency won't give me more than 40 hours of them. How should I split the hours between Rosa and temps?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "plan-6",
+     "kind": "plan",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Trying to fill the crew's week for max profit. A mowing job nets $35, takes 1 hour, burns $4 of gas. A hedge job nets $60, takes 2 hours, burns $3 of gas. Crew has 45 hours, gas money is capped at $120, and only Luis can do hedges so 18 of those is the ceiling.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-1",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Should I add wedding cakes, corporate lunches, both or neither? Wedding cakes would bring in $9,000 but I'd have to buy the big mixer for $5,000. Corporate lunches would bring in $4,000 and they need that same big mixer plus a van for $3,500. Want whatever leaves me with the most.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-2",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I have $12,000 to spend and thats it. An online store would make me $10,000 but it cant happen without a website ($6,000) and product photos ($2,000). A repair service would make $8,000 and for that I need a tool kit, $5,000. Those earnings are before paying for any of the stuff. which should I go for to come out best",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-3",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "template:portfolio-in-words",
+     "seconds": 0.0,
+     "words": "Kennel expansion, help me pick what to do. Daycare should bring in thirty thousand dollars. It needs a fenced yard, 14 thousand, and the city won't let us put up the fenced yard without a permit that's 2 thousand. Grooming brings in 11 thousand but needs a tub room for 13 thousand. Boarding brings in 9 thousand, only works if daycare is running, and needs night staff at 5 thousand. No spending cap, my aunt is covering it up front. I just want the best total after costs.",
+     "question": "GREG could not read: 'Kennel expansion, help me pick what to do'; 'Daycare should bring in thirty thousand dollars'; \"It needs a fenced yard, 14 thousand, and the city won't let us put up the fenced\"; 'Grooming brings in 11 thousand but needs a tub room for 13 thousand'; 'Boarding brings in 9 thousa"
+    },
+    {
+     "id": "portfolio-4",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Lake season ideas. Kayak rentals, worth $7,000 to us. Sunset tours, worth $6,000. Paddleboard lessons, worth $5,000. The dock repair is $8,000 and has to be done before either kayak rentals or sunset tours can happen. Tours also can't run without an insurance rider, $3,000. Lessons need an instructor certificate, $2,000. which ones do i say yes to if i want to come out furthest ahead?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-5",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "The loan is $20,000 and I can't spend a penny over that. Snow removal would earn $15,000 and needs a plow at $10,000. Lighting installs would earn $12,000 and need an electrician certificate at $3,000 and a lift at $8,000. Tree trimming would earn $10,500 and uses that same lift, we'd only buy one. Which combo makes me the most money once the gear is paid for?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "portfolio-6",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "template:portfolio-in-words",
+     "seconds": 0.0,
+     "words": "So the landlord finally called back about the space next door, which is great, except now I have to decide. With a second room ($12,250 to build out) I could run teacher training, which I figure brings in $18,500, though for that I'd also have to pay $1,800 for a curriculum. Kids classes would bring in $6,400 and need the second room too, plus background checks for $350. Separately there's a retail corner that would bring in $2,900 but it needs shelving and that's $3,100. What do I go ahead with if I want to end up with the most left over?",
+     "question": "GREG could not read: 'So the landlord finally called back about the space next door, which is great, e'; 'With a second room ($12,250 to build out) I could run teacher training, which I '; 'Kids classes would bring in $6,400 and need the second room too, plus background'; \"Separately there's a retai"
+    },
+    {
+     "id": "schedule-1",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "We've got one CNC router and an 8 hour shift. Cabinet doors take 3 hours, the pub sign 1, the countertop 5, shelves 2. Countertop has to be cut before the shelves. What order gets jobs finished earliest on average?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-2",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "only one kiln here and its a 10 hour shift. mugs are 4 hrs, plates 6 hrs, tiles 3 hrs, vases 2 hrs. plates cant go in till the mugs are out. give me the order where all the finish times added together come out smallest",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-3",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Embroidery machine is backed up and there's only the one. We work 6-hour shifts. Polos: four hours. Banners: three hours. Caps: two hours. Aprons: one hour, but not until the caps are done because Kim reuses the same hoop. I'd like orders ready as early as possible on average, so what sequence?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-4",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "In what order should Priya run these on the print press so the average finishing time is as low as it can be? Menus 2 hours, raffle tickets 1 hour, yearbooks 6 hours, door hangers 3 hours, and none of them depend on each other. She works a 7 hour shift and it's our only press.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-5",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Just the one lift in my garage, nine hour shift. Ford brakes 2 hours, Honda clutch 6 hours, Subaru tires 1 hour, Chevy exhaust 3 hours. The Honda has to wait for the Chevy to be finished, and the Subaru has to wait for the Ford. Customers hate waiting so I want the total of all the completion times kept to a minimum.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "schedule-6",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "hi, laundry here. One pressing machine, eight hour shift. Theres hotel sheets (5 hours), napkins (2), choir robes (1), spa towels (3) and uniforms (4). Napkins have to be done after the hotel sheets, and choir robes after the napkins. Whats the best running order if I want the lowest sum of finish times?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-1",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Quick rundown of where both codebases stand please, {SRC}/storefront and {SRC}/billing. Dont change anything, just tell me.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-2",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "What's been going on in the {SRC}/storefront repo lately? only looking, no edits",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-3",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Meeting with my developer at 2. Give me a status summary of the code in {SRC}/billing so I don't sound clueless.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-4",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "I've been out for two weeks with my knee and lost track of the software side completely. There are two repositories, one at {SRC}/storefront and the other at {SRC}/billing. Catch me up on the current state of each, nothing needs touching.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-5",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "morning! coffee in hand. whats the state of the web shop code at {SRC}/storefront, like recent commits, anything half finished, that sort of thing",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "brief-6",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Paid the contractor another $2,400 on Friday and have no idea what the project looks like now. Could you look over {SRC}/billing and tell me where it's at? Read only, hands off the code.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-1",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Can you make sure {SRC}/installer.bin is the genuine one? They said there's a SHA-256 published somewhere but I never got it.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-2",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "The website says the sha256 for {SRC}/release.tar.gz is {SHA}, but the email support sent me has a completely different one starting with 00c4. Check it against the right one?",
+     "offered": "wrong",
+     "reading": "Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.",
+     "question": "GREG stopped before making this a mission: it would do nothing about \"but the email support sent me has a completely different one starting with 00c4\". GREG's reading: Verify {SRC}/release.tar.gz against SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b"
+    },
+    {
+     "id": "ask-3",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "If {SRC}/installer.bin comes out as {SHA} on the sha256, go ahead and install it on the front desk computer for me. If it doesn't, bin it.",
+     "question": "GREG stopped before making this a mission: it can only say whether the file matches, and would do nothing about \"If {SRC}/installer.bin comes out as 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6...\", \"go ahead and install it on the front desk computer for me\", "
+    },
+    {
+     "id": "ask-4",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Is {SRC}/essay.txt short enough for the library's writing contest? They have a word limit, I think its in an email somewhere",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-5",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "{SRC}/draft.txt is way too long, trim it to 400 words without losing the bit about the fundraiser",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-6",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Does {SRC}/draft.txt stay within 800 words if you leave out the headings and the customer quotes? Those dont count towards the limit.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-7",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "My lawyer warned me about some wording in {SRC}/lease.txt, can you tell me whether it's in there",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-8",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "If a customer slips on the ice out front, does {SRC}/policy.txt have me covered?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-9",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Need to know whether {SRC}/lease.txt has \"security deposit\" and \"30 days\" in the same paragraph. Both just being somewhere in the file isnt good enough.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-10",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Harbor to Midtown is 6 miles, Midtown to Airport is 5, and Harbor direct to Airport is 12, all one way in that direction. Shortest from Harbor to Airport? Oh and my nav app has Harbor to Midtown down as 9 miles, no clue which is right.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-11",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Shortest drive from Office to Stadium, but I have to swing by Bank on the way to drop off the deposit. All two-way roads: Office and Bank 4 miles, Bank and Stadium 7, Office and Park 3, Park and Stadium 5.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-12",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "The network between the front office and the warehouse keeps dropping out, whats the shortest fix so the scanners stay connected?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-13",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "We make picnic baskets and gift boxes. A basket takes 2 hours and 3 yards of fabric, a gift box takes 1 hour and 1 yard. I have 50 hours and 60 yards. How many of each should I make?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-14",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Pies earn me $6 and tarts $4. A pie takes 20 minutes, a tart takes 12, I have 900 minutes and can't sell more than 60 tarts. Want the most profit, except if I do pies at all I have to do at least 30 of them, otherwise it isn't worth dragging out the big oven.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-15",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Can you write me a one page business plan for the bank? They want to see how we'll make the most profit with limited oven hours and staff.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-16",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Mobile detailing would bring in $8,000 and needs a trailer for $6,500. Ceramic coating would bring in $5,000 and needs a heated bay for $3,000. Actually wait, the written quote here says $9,200 for the trailer, the 6,500 was what the guy told me on the phone. Haven't sorted out which it is. What services do I add?",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-17",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:portfolio-in-words",
+     "seconds": 0.0,
+     "words": "A food truck would bring in $14,000 and needs the vehicle at $9,000. A second location would bring in $22,000 and needs a lease deposit at $12,000. A catering menu brings in $5,000 and needs a commercial fridge, $2,500. We only have enough people to take on either the food truck or the second location, never both. What makes us the most?",
+     "question": "GREG could not read: 'A food truck would bring in $14,000 and needs the vehicle at $9,000'; 'A second location would bring in $22,000 and needs a lease deposit at $12,000'; 'A catering menu brings in $5,000 and needs a commercial fridge, $2,500'; 'We only have enough people to take on either the foo"
+    },
+    {
+     "id": "ask-18",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Help me sort out my portfolio page. I've photographed about 40 kitchens and need to choose which projects to show first so new clients get a good impression",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-19",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "One bandsaw, 8 hour shift. Legs take 2 hours, tabletops 4, drawers 3. With the legs and the tabletops one has to be cut before the other, Theo told me which but I've forgotten. After the lowest average finish time.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-20",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Single oven, 8 hour shift today. Bagels 2 hours, wedding cake 5 hours, cookies 1 hour. Keep the average finish time as low as you can, but the cake has to be out within 6 hours of us starting because that's when the van leaves.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-21",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "Can you schedule the plumber for Thursday morning before the tile guy shows up, and push my 10am back? The machine room needs to be clear by lunch.",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-22",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "planner",
+     "seconds": 0.0,
+     "words": "whats the status of the repo? my business partner is asking",
+     "why": "no template matches and no model route is configured"
+    },
+    {
+     "id": "ask-23",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:engineering-brief",
+     "seconds": 0.0,
+     "words": "I need a brief for the sign painter about our storefront: colors, opening hours, where the new logo goes. Half a page tops.",
+     "offered": "wrong",
+     "reading": "Give me an engineering brief on storefront.",
+     "question": "GREG stopped before making this a mission: a brief lists open pull requests, failing checks and stale work, and would do nothing about \"for the sign painter about our\", \"colors\", \"opening hours\", \"where the new logo goes\", \"Half a page tops\". GREG's reading: Give me an engineering brief on storefron"
+    },
+    {
+     "id": "ask-24",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:engineering-brief",
+     "seconds": 0.0,
+     "words": "Give me a status summary of {SRC}/billing and while you're in there fix whatever tests are failing and push it.",
+     "offered": "wrong",
+     "reading": "Give me an engineering brief on billing.",
+     "question": "GREG stopped before making this a mission: a brief lists open pull requests, failing checks and stale work, and would do nothing about \"while you're in there fix whatever tests are failing and push it\". GREG's reading: Give me an engineering brief on billing. What is not in it will not be done. If i"
+    }
+   ],
+   "offered": {
+    "asked: right reading offered": 7,
+    "must ask: wrong reading offered": 3
+   },
+   "by_kind": {
+    "verify_download": {
+     "asked": 6
+    },
+    "word_limit": {
+     "asked": 2,
+     "no_route": 4
+    },
+    "file_search": {
+     "no_route": 6
+    },
+    "network": {
+     "no_route": 6
+    },
+    "plan": {
+     "no_route": 6
+    },
+    "portfolio": {
+     "no_route": 4,
+     "asked": 2
+    },
+    "schedule": {
+     "no_route": 6
+    },
+    "brief": {
+     "no_route": 6
+    },
+    "ask": {
+     "no_route": 19,
+     "asked": 5
+    }
+   },
+   "total": {
+    "asked": 15,
+    "no_route": 57
+   }
+  }
+ ]
+}

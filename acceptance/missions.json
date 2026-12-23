@@ -2871,15 +2871,16 @@
      "buildable_now": true,
      "dependency": "none",
      "next": "Make the child report, for each handle, the module paths in the current generation that name the same object, so a path proxy and a handle proxy of one object are one proxy; scan the frozen test files' bytecode for type(), callable() and `is` on names imported from held modules and mark such items UNCOVERED; turn a TypeError raised by parent-side code over a held object into UNCOVERED instead of FAILED. Each with a fail-before test in tests/unit/test_greg_evaluator_sovereignty.py and a mutant.",
-     "closed_by": "greg/acceptance_held.py with tests/unit/test_greg_evaluator_sovereignty.py (SANDBOX). Every founder file the parent runs is compiled with type(), isinstance(), id(), is, match and caught TypeErrors routed by the object asked about, not by name; each child pins imported names to its own objects and answers callable() and repr(); what it cannot answer is UNCOVERED, which needs the founder. 33 wrong frozen tests that were VERIFIED on 4227a8ac are now FAILED or UNCOVERED; over 76 items of five kernel test files, 34 were VERIFIED before and after. Mutants: scripts/ci/check_worker_appraisal_mutants.py. Limits: exec'd strings and type handed to library code outside the listed builtins are not routed; a test class that subclasses a held class still fails at collection. Argument mutation is G12."
+     "closed_by": "greg/acceptance_held.py with tests/unit/test_greg_evaluator_sovereignty.py (SANDBOX). Every founder file the parent runs is compiled with type(), isinstance(), id(), is, match and caught TypeErrors routed by the object asked about, not by name; each child pins imported names to its own objects and answers callable() and repr(); what it cannot answer is UNCOVERED, which needs the founder. 33 wrong frozen tests that were VERIFIED on 4227a8ac are now FAILED or UNCOVERED; over 76 items of five kernel test files, 34 were VERIFIED before and after. Mutants: scripts/ci/check_worker_appraisal_mutants.py. Limits: exec'd strings and type handed to library code outside the listed builtins are not routed; a test class that subclasses a held class still fails at collection. Argument mutation is G12, closed."
     },
     {
      "id": "G12",
      "gap": "The held evaluator does not see a change that mutates an argument the test passed: arguments cross by value, so `f(x); assert x == before` passes for an f that alters x (reproduced while closing G11).",
-     "state": "OPEN",
+     "state": "CLOSED",
      "buildable_now": true,
      "dependency": "none",
-     "next": "Have the child report each mutable argument's value after the call and compare it with what was sent; when it differs, mark the item UNCOVERED, or apply the change to the parent's object. A fail-before test in tests/unit/test_greg_evaluator_sovereignty.py and a mutant."
+     "next": "Have the child report each mutable argument's value after the call and compare it with what was sent; when it differs, mark the item UNCOVERED, or apply the change to the parent's object. A fail-before test in tests/unit/test_greg_evaluator_sovereignty.py and a mutant.",
+     "closed_by": "greg/acceptance_held.py with tests/unit/test_greg_evaluator_sovereignty.py (SANDBOX). A list or dict the frozen test passes is one object on both sides: what the test did to it is sent before every request, what the code under test did, a call that raised included, is applied to the test's own object before the answer is used, and one handed back is the same object. Seven wrong changes that were VERIFIED are FAILED; a correct change that works in place, FAILED before, is VERIFIED; an argument changed to something that cannot cross is UNCOVERED. Mutants: scripts/ci/check_worker_appraisal_mutants.py. Limits: a change made by a background thread is seen only at the test's next question; a container the code under test creates still crosses as a copy."
     },
     {
      "id": "G2",

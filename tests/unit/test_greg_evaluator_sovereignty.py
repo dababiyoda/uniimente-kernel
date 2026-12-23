@@ -469,7 +469,8 @@ def test_no_question_the_proxy_would_answer_by_itself_passes_as_proof(tmp_path):
     assert {n for n, o in got.items() if o == "FAILED"} == {
         "test_callable", "test_callable_alias", "test_identity_of_a_name", "test_identity_of_an_attribute",
         "test_identity_in_a_helper", "test_identity_by_operator", "test_identity_of_a_rebound_name", "test_doc",
-        "test_module_doc", "test_dir", "test_repr", "test_format", "test_assert_is_not"}
+        "test_module_doc", "test_dir", "test_repr", "test_format", "test_assert_is_not",
+        "test_identity_of_an_argument"}
 
 
 RIGHT_CALC = """import dataclasses
@@ -685,6 +686,192 @@ def test_a_signed_manifest_catches_a_test_the_frozen_file_no_longer_holds(tmp_pa
     result, _ = judge(tmp_path, {"pkg/calc.py": CORRECT},
                       expected=["tests/test_frozen.py::test_sub", "tests/test_frozen.py::test_deleted"])
     assert result["outcome"] == "INCOMPLETE"
+
+
+# -- what the code under test does to an argument (acceptance I.G12) --------------------------------------------------
+# Arguments crossed by value, so each wrong change below was VERIFIED: the test looked at its own untouched copy.
+
+ARGUMENTS = """import pytest
+from pkg import calc
+
+
+def test_a_list_is_left_alone():
+    given = [3, 1, 2]
+    calc.top(given)
+    assert given == [3, 1, 2]
+
+
+def test_a_dict_is_left_alone():
+    given = {"a": 1}
+    calc.read(options=given)
+    assert given == {"a": 1}
+
+
+def test_a_nested_list_is_left_alone():
+    inner = [1]
+    calc.deep({"rows": (inner,)})
+    assert inner == [1]
+
+
+def test_an_argument_is_left_alone_when_the_call_fails():
+    given = [1]
+    with pytest.raises(ValueError):
+        calc.fail(given)
+    assert given == [1]
+
+
+def test_a_later_call_leaves_it_alone():
+    given = [1]
+    box = calc.Box(given)
+    box.close()
+    assert given == [1]
+
+
+def test_the_box_keeps_its_own_copy():
+    given = [1]
+    box = calc.Box(given)
+    given.append(2)
+    assert box.count() == 1
+
+
+def test_two_names_for_one_list():
+    given = [1]
+    calc.move(given, given)
+    assert given == [1]
+"""
+ALTERS = """def top(xs):
+    xs.sort()
+    return xs[-1]
+
+
+def read(options):
+    return options.pop("a")
+
+
+def deep(d):
+    d["rows"][0].append(9)
+
+
+def fail(xs):
+    xs.clear()
+    raise ValueError("no")
+
+
+class Box:
+    def __init__(self, xs):
+        self.xs = xs
+
+    def close(self):
+        self.xs.clear()
+
+    def count(self):
+        return len(self.xs)
+
+
+def move(a, b):
+    b.append(a.pop() + 1)
+"""
+LEAVES = """def top(xs):
+    return sorted(xs)[-1]
+
+
+def read(options):
+    return options["a"]
+
+
+def deep(d):
+    return len(d["rows"])
+
+
+def fail(xs):
+    raise ValueError("no")
+
+
+class Box:
+    def __init__(self, xs):
+        self.xs = list(xs)
+
+    def close(self):
+        self.xs.clear()
+
+    def count(self):
+        return len(self.xs)
+
+
+def move(a, b):
+    b.append(a.pop())
+"""
+
+
+@needs_confinement
+def test_a_change_that_alters_its_arguments_is_seen_by_the_frozen_test(tmp_path):
+    result, _ = judge(tmp_path, {"pkg/calc.py": ALTERS}, frozen=ARGUMENTS)
+    got = outcomes(result)
+    assert len(got) == ARGUMENTS.count("def test_") and set(got.values()) == {"FAILED"}, got
+    result, _ = judge(tmp_path / "right", {"pkg/calc.py": LEAVES}, frozen=ARGUMENTS)
+    assert result["outcome"] == "VERIFIED", result
+
+
+IN_PLACE = """from pkg import calc
+
+
+def test_the_list_is_filled_in_place():
+    rows, first = [[2], [1]], []
+    calc.fill(rows, first)
+    assert rows == [[1], [2], ["new"]] and first == [1]
+
+
+def test_the_same_objects_stay_inside():
+    a, b = [2], [1]
+    rows = [a, b]
+    assert calc.fill(rows, []) is rows
+    assert rows[0] is b and rows[1] is a
+
+
+def test_a_loop_through_itself():
+    given = [1]
+    given.append(given)
+    assert calc.size(given) == 2
+
+
+def test_what_the_test_does_between_calls_arrives():
+    given = {"n": 1}
+    box = calc.Box(given)
+    given["n"] = 5
+    assert box.n() == 5
+"""
+FILLS = """def fill(rows, first):
+    rows.sort()
+    first.extend(rows[0])
+    rows.append(["new"])
+    return rows
+
+
+def size(xs):
+    return len(xs)
+
+
+class Box:
+    def __init__(self, d):
+        self.d = d
+
+    def n(self):
+        return self.d["n"]
+"""
+
+
+@needs_confinement
+def test_a_correct_change_that_works_in_place_is_verified(tmp_path):
+    """Before, such a change was FAILED: its effect stayed in the child."""
+    result, _ = judge(tmp_path, {"pkg/calc.py": FILLS}, frozen=IN_PLACE)
+    assert result["outcome"] == "VERIFIED", result
+
+
+@needs_confinement
+def test_an_argument_changed_to_what_cannot_cross_is_uncovered(tmp_path):
+    frozen = "from pkg import calc\n\n\ndef test_put():\n    given = {}\n    calc.put(given)\n    assert given == {}\n"
+    result, _ = judge(tmp_path, {"pkg/calc.py": "def put(d):\n    d[1] = 2\n"}, frozen=frozen)
+    assert result["outcome"] == "UNCOVERED", result
 
 
 # -- unsupported execution and unavailable confinement --------------------------------------------------------------

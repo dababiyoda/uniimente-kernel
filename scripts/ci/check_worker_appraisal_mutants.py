@@ -120,6 +120,23 @@ MUTANTS = [
     ("a failure that inspected held objects excused", "greg/acceptance_held.py",
      '            if "failed" not in rec["phases"].values():', "            if True:",
      "tests/unit/test_greg_evaluator_sovereignty.py::test_a_wrong_answer_still_fails_when_its_explanation_inspects_held_objects"),
+    # A list or dict the test passes is one object on both sides (I.G12).
+    *((name, "greg/acceptance_held.py", old, new, "tests/unit/test_greg_evaluator_sovereignty.py::" + test)
+      for test, group in {
+          "test_a_change_that_alters_its_arguments_is_seen_by_the_frozen_test": (
+              ("what the code did to an argument not reported", 'send({**reply, "changed": changed()})', "send(reply)"),
+              ("a change made by a call that raised is lost", 'send({**reply, "changed": changed()})',
+               'send({**reply, "changed": [] if "raised" in reply else changed()})'),
+              ("what the test did to an argument not sent", "if agreed is None or self._content(box) != agreed:",
+               "if agreed is None:"),
+              ("one list passed twice crosses as two", "        if id(box) not in self.numbers:", "        if True:")),
+          "test_a_correct_change_that_works_in_place_is_verified": (
+              ("an argument handed back as a copy", "        if t in (list, dict) and id(v) in numbers:",
+               "        if False:"),),
+          "test_an_argument_changed_to_what_cannot_cross_is_uncovered": (
+              ("an argument that cannot cross back is ignored", '                _flag("uncovered", "the code under test put '
+               'something in an argument that cannot cross to the test")\n', ""),),
+      }.items() for name, old, new in group),
     # Questions Python never puts to the proxy (I.G11).
     *((name, "greg/acceptance_held.py", old, new, "tests/unit/test_greg_evaluator_sovereignty.py::" + test)
       for test, group in {

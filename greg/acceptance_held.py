@@ -10,7 +10,8 @@ code file of the order's writable surface (``allowed_paths``) has been removed. 
 ``conftest.py`` and runner configuration, and the frozen tests themselves are the founder's; nothing the worker wrote
 executes here. An import of a module from the writable surface is served by a finder that returns a *held* module:
 its attributes live in a child process. Values cross as exact builtin types (None, bool, int, float, str, bytes,
-list, tuple, dict with str keys); anything else stays in the child as an opaque handle. A handle can be called,
+list, tuple, dict with str keys), and a list or dict the test passes stays one object: each side sees what the other
+did to it at the next call. Anything else stays in the child as an opaque handle. A handle can be called,
 indexed, iterated, measured, printed and have attributes read (each answered by the child as a value or another
 handle), but it never decides a comparison, truthiness, hashing, ordering, membership or a type check: a test that
 asks it to is reported UNCOVERED, never passed. Some questions Python never puts to the proxy (``type()``, ``id()``,
@@ -107,11 +108,15 @@ def _child(cfg: dict) -> None:
 
     import importlib
     table: dict[int, object] = {}
+    shared: dict[int, list] = {}        # number -> [container the test passed, its content when last agreed]
+    numbers: dict[int, int] = {}        # id of such a container -> its number
 
     def enc(v, depth=0):
         if depth > 50:
             raise RecursionError("value nested too deeply")
         t = type(v)
+        if t in (list, dict) and id(v) in numbers:
+            return ["o", numbers[id(v)]]
         if v is None:
             return ["n"]
         if t is bool:
@@ -138,6 +143,41 @@ def _child(cfg: dict) -> None:
         table[id(v)] = v
         return ["h", id(v), callable(v)]
 
+    def content(v):
+        """What a shared container holds, each shared container inside it by its number; None if it cannot cross."""
+        try:
+            if type(v) is list:
+                return ["l", [enc(x, 1) for x in v]]
+            return ["d", [[k, enc(x, 1)] for k, x in v.items()]] if all(type(k) is str for k in v) else None
+        except RecursionError:
+            return None
+
+    def receive(changes):
+        """The containers the test passes for the first time, or changed since: made, then filled in place."""
+        for number, (kind, _items) in changes:
+            if number not in shared:
+                shared[number] = [[] if kind == "l" else {}, None]
+                numbers[id(shared[number][0])] = number
+        for number, (kind, items) in changes:
+            box = shared[number][0]
+            box.clear()
+            if kind == "l":
+                box.extend(dec(x) for x in items)
+            else:
+                box.update((k, dec(x)) for k, x in items)
+        for number, _ in changes:
+            shared[number][1] = content(shared[number][0])
+
+    def changed():
+        """The shared containers the code under test has altered since both sides last agreed on them."""
+        out = []
+        for number, entry in shared.items():
+            now = content(entry[0])
+            if now != entry[1] or now is None:
+                entry[1] = now
+                out.append([number, now])
+        return out
+
     def _classpath(k):
         return f"{getattr(k, '__module__', '?')}.{getattr(k, '__qualname__', '?')}"
 
@@ -157,12 +197,10 @@ def _child(cfg: dict) -> None:
             return float(v[1])
         if tag == "y":
             return base64.b64decode(v[1])
-        if tag == "l":
-            return [dec(x) for x in v[1]]
+        if tag == "o":
+            return shared[v[1]][0]
         if tag == "t":
             return tuple(dec(x) for x in v[1])
-        if tag == "d":
-            return {k: dec(x) for k, x in v[1]}
         if tag == "h":
             return table[v[1]]
         if tag == "p":
@@ -211,6 +249,7 @@ def _child(cfg: dict) -> None:
             send({"id": req["id"], "value": enc(pin(req["paths"]))})
             continue
         try:
+            receive(req["shared"])
             target = dec(req["target"])
             value = ops[req["op"]](target, req)
             reply = {"id": req["id"], "value": enc(value)}
@@ -218,7 +257,7 @@ def _child(cfg: dict) -> None:
             kind = type(exc)
             reply = {"id": req["id"], "raised": {**_exc_class(kind), "name": kind.__name__,
                                                   "message": str(exc)[:500]}}
-        send(reply)
+        send({**reply, "changed": changed()})
 
 
 # -- the parent -----------------------------------------------------------------------------------------------------
@@ -273,10 +312,15 @@ class Channel:
         # Containers read from the code under test: the parent holds a copy, so a change the test makes to one
         # never reaches the child. Each is kept with its wire form and checked when its item ends.
         self.watched: list[tuple] = []
+        # Lists and dicts the test handed to the code under test. Each is one object on both sides: what the test did to
+        # it is sent before every request, what the code under test did is applied to it before the answer is used.
+        self.shared: list[list] = []        # [container, its content when last agreed]
+        self.numbers: dict[int, int] = {}
 
     def new_generation(self):
         self.close()
         self.generation += 1
+        self.shared, self.numbers = [], {}
         self.proxies = {k: v for k, v in self.proxies.items() if k[0] == 0}
         self.copies = {k: v for k, v in self.copies.items() if v[0] == 0}
         self.watched = [w for w in self.watched if w[0] == 0]      # those read during collection stay watched
@@ -347,6 +391,61 @@ class Channel:
             return ["x", f"{getattr(v, '__module__', '?')}.{getattr(v, '__qualname__', '?')}"]
         return ["?", id(v)]
 
+    # containers the test passed
+
+    def _content(self, box):
+        """The content of a shared container for comparison: what it holds, not what crosses (it never flags)."""
+        def mark(x, depth=0):
+            if type(x) in (list, dict) and id(x) in self.numbers:
+                return ["o", self.numbers[id(x)]]
+            if type(x) is tuple and depth < 50:
+                return ["t", [mark(i, depth + 1) for i in x]]
+            return self._wire(x)
+        if type(box) is list:
+            return [mark(x) for x in box]
+        return [[k if type(k) is str else ["?", id(k)], mark(x)] for k, x in box.items()]
+
+    def _share(self, box):
+        """The number of a list or dict the test passes; ``_unsent`` sends its content with the request."""
+        if id(box) not in self.numbers:
+            self.numbers[id(box)] = len(self.shared)
+            self.shared.append([box, None])
+        return ["o", self.numbers[id(box)]]
+
+    def _unsent(self) -> list:
+        """The shared containers the child has not seen, or that the test changed since. Encoding one can share more."""
+        out, at = [], 0
+        while at < len(self.shared):
+            box, agreed = self.shared[at]
+            if agreed is None or self._content(box) != agreed:
+                if type(box) is dict and not all(type(k) is str for k in box):
+                    _flag("uncovered", "a dict whose keys are not all str cannot cross into the code under test")
+                    raise Uncovered("a dict whose keys are not all str cannot be handed to the code under test")
+                items = [self.enc(x) for x in box] if type(box) is list else [[k, self.enc(x)] for k, x in box.items()]
+                out.append([at, ["l" if type(box) is list else "d", items]])
+                self.shared[at][1] = self._content(box)
+            at += 1
+        return out
+
+    def _apply(self, changes) -> None:
+        """What the code under test did to containers the test passed, done to the test's own objects."""
+        for number, content in changes:
+            box = self.shared[number][0]
+            if content is None:
+                _flag("uncovered", "the code under test put something in an argument that cannot cross to the test")
+                continue
+            kind, items = content
+            if kind != ("l" if type(box) is list else "d"):
+                raise ValueError("an argument changed its type")
+            if kind == "l":
+                box[:] = [self._dec(x) for x in items]
+            else:
+                new = {str(k): self._dec(x) for k, x in items}
+                box.clear()
+                box.update(new)
+        for number, _ in changes:
+            self.shared[number][1] = self._content(self.shared[number][0])
+
     def close(self):
         if self.proc is not None:
             for fd in (self.wfd, self.rfd):
@@ -389,6 +488,7 @@ class Channel:
             os.close(req_r)
             os.close(resp_w)
         self.wfd, self.rfd, self.buf = req_w, resp_r, b""
+        self.shared = [[box, None] for box, _ in self.shared]       # a new child has seen none of them
         hello = self._read()
         STATE.session["children"].append(hello.get("confined"))
         if not hello.get("hello") or not hello.get("confined"):
@@ -424,7 +524,8 @@ class Channel:
             self._start()
             self._pin()
         self.next_id += 1
-        req = {"id": self.next_id, "op": op, "target": target, **fields}
+        req = {"id": self.next_id, "op": op, "target": target, **fields,
+               "shared": [] if op == "pin" else self._unsent()}
         data = (json.dumps(req) + "\n").encode()
         try:
             while data:
@@ -434,6 +535,10 @@ class Channel:
         reply = self._read()
         if reply.get("id") != self.next_id:
             self._lost("the child answered another request")
+        try:
+            self._apply(reply.get("changed") or [])
+        except (ValueError, TypeError, KeyError, IndexError):
+            self._lost("the child's report of a changed argument is malformed")
         if "raised" in reply:
             raise self._exception(reply["raised"])
         if "value" not in reply:
@@ -442,7 +547,7 @@ class Channel:
             value = self._dec(reply["value"])
         except (ValueError, TypeError, KeyError, IndexError):
             self._lost("the child's value is malformed")
-        if op in ("get", "item") and _mutable(value):
+        if op in ("get", "item") and _mutable(value) and id(value) not in self.numbers:
             self.watched.append((self.generation, value, self._wire(value)))
         return value
 
@@ -450,7 +555,7 @@ class Channel:
 
     def _dec(self, v):
         value = self._decode(v)
-        if type(value) in (list, tuple, dict):
+        if type(value) in (list, tuple, dict) and v[0] != "o":
             self.copies[id(value)] = (self.generation, value)
         return value
 
@@ -482,6 +587,8 @@ class Channel:
                     raise TypeError("key")
                 out[k] = self._dec(x)
             return out
+        if tag == "o" and type(v[1]) is int and v[1] >= 0:
+            return self.shared[v[1]][0]
         if tag == "h" and type(v[1]) is int:
             return self.proxy(v[1])
         if tag == "x":
@@ -502,12 +609,10 @@ class Channel:
             return ["s", v]
         if t is bytes:
             return ["y", base64.b64encode(v).decode()]
-        if t is list:
-            return ["l", [self.enc(x) for x in v]]
+        if t in (list, dict):
+            return self._share(v)
         if t is tuple:
             return ["t", [self.enc(x) for x in v]]
-        if t is dict and all(type(k) is str for k in v):
-            return ["d", [[k, self.enc(x)] for k, x in v.items()]]
         if t is Held:
             return Held._target(v)
         _flag("uncovered", f"a {t.__name__} from the test cannot cross into the code under test")

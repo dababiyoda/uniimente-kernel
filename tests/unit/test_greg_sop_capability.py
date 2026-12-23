@@ -260,6 +260,55 @@ def test_the_declared_need_proposes_one_organ_and_creates_nothing(bench):
     assert open_of(bench.j, "ORGAN_PROPOSAL") == []               # a withheld procedure takes its proposal back
 
 
+def test_inputs_a_taught_run_already_used_are_that_need_again(bench):
+    """The runs that taught the procedure are earlier needs, though they carry no slots of their own."""
+    compounding(bench)
+    bench.attach(bench.cid)
+    taught = bench.record["workflow"]["slots"]["text"]["examples"]
+    assert len(taught) == 3
+    for text in taught:
+        bench.run(text)
+    for i in range(SC.ORGAN_NEED_THRESHOLD - 1):
+        bench.run(f"need {i}")
+    bench.tick()
+    need = SC.needs(bench.j, bench.pid)
+    assert len(need["independent"]) == SC.ORGAN_NEED_THRESHOLD - 1 and len(need["repeats"]) == len(taught)
+    assert not bench.j.replay("sop.organ_proposed")
+
+
+def test_a_procedure_that_stopped_compounding_proposes_no_organ(bench):
+    compounding(bench)
+    bench.attach(bench.cid)
+    for i in range(SC.ORGAN_NEED_THRESHOLD):
+        bench.run(f"need {i}", approvals=("w", "x"))              # interventions are back above the taught runs'
+    bench.tick()
+    assert SC.needs(bench.j, bench.pid)["met"] and not sop.runnable(bench.j)[bench.pid]["withheld"]
+    assert sop.trend(bench.j)["compounding"] == []
+    assert not bench.j.replay("sop.organ_proposed") and not open_of(bench.j, "ORGAN_PROPOSAL")
+
+
+@pytest.mark.parametrize("answered", [False, True], ids=["unanswered", "answered"])
+def test_an_organ_ask_follows_the_attach_and_returns_only_if_it_was_never_answered(bench, answered):
+    compounding(bench)
+    bench.attach(bench.cid)
+    for i in range(SC.ORGAN_NEED_THRESHOLD):
+        bench.run(f"need {i}")
+    bench.tick()
+    [first] = open_of(bench.j, "ORGAN_PROPOSAL")
+    if answered:
+        bench.j.record("decision.answered", {"request_id": first["request_id"], "mission_id": None, "answer": "reject",
+                                             "reason": "", "command_digest": "sha256:no"}, key=first["request_id"])
+    bench.registry.set_state(bench.cid, "DETACHED")
+    bench.tick()
+    assert open_of(bench.j, "ORGAN_PROPOSAL") == []               # no organ is asked about for a detached capability
+    bench.registry.set_state(bench.cid, "ATTACHED")
+    bench.tick()
+    bench.tick()
+    again = open_of(bench.j, "ORGAN_PROPOSAL")
+    assert again == [] if answered else [a["request_id"] != first["request_id"] for a in again] == [True]
+    assert len(bench.j.replay("sop.organ_proposed")) == 1
+
+
 # -- the whole path on a booted body: signed commands, the light cone, the Gate, the separate appraiser ------
 
 def calling(mid, pid, text, *, capability=None, **kw):

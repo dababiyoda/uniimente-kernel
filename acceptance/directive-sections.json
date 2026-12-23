@@ -3258,12 +3258,15 @@
       "tests/unit/test_greg_sop_capability.py::test_one_need_is_never_counted_twice",
       "tests/unit/test_greg_sop_capability.py::test_unverified_and_inexact_runs_are_no_need",
       "tests/unit/test_greg_sop_capability.py::test_the_threshold_is_the_one_declared_on_the_ledger",
-      "tests/unit/test_greg_sop_capability.py::test_the_declared_need_proposes_one_organ_and_creates_nothing"
+      "tests/unit/test_greg_sop_capability.py::test_the_declared_need_proposes_one_organ_and_creates_nothing",
+      "tests/unit/test_greg_sop_capability.py::test_a_procedure_that_stopped_compounding_proposes_no_organ",
+      "tests/unit/test_greg_sop_capability.py::test_inputs_a_taught_run_already_used_are_that_need_again"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "covered",
+     "note": "What is shown is the gate: no organ is proposed below the declared need, and GREG has no path that forms one. No organ has been formed."
     },
     {
      "id": "S38.A4",
@@ -3380,12 +3383,18 @@
       "tests/unit/test_greg_sop_capability.py::test_a_detached_capability_stays_detached",
       "tests/unit/test_greg_sop_capability.py::test_below_the_declared_need_there_is_no_organ_proposal",
       "tests/unit/test_greg_sop_capability.py::test_the_declared_need_proposes_one_organ_and_creates_nothing",
-      "tests/unit/test_greg_sop_capability.py::test_the_appraiser_refutes_a_registration_the_ledger_does_not_support"
+      "tests/unit/test_greg_sop_capability.py::test_the_appraiser_refutes_a_registration_the_ledger_does_not_support",
+      "tests/unit/test_greg_sop_capability.py::test_a_procedure_that_stopped_compounding_proposes_no_organ",
+      "tests/unit/test_greg_sop_capability.py::test_inputs_a_taught_run_already_used_are_that_need_again"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "The capability step is built; at the declared need an organ is only proposed. Nothing turns a proposal the founder accepts into an organ, and no organ has been compared with the capability alone"
+     }
     },
     {
      "id": "S40.A3",

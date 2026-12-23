@@ -16,9 +16,9 @@ attach path, Gate and ask contract. It keeps no store of its own; everything is 
 3. **Organ proposal.** The registration declares, on the ledger and before any need is counted, how many independent
    needs justify an organ. A need is a verified, exact run of the procedure registered after that declaration. One need
    is one set of inputs: the same inputs again, or inputs a run before the declaration already used, are not a second
-   need. At the declared count, while the capability is attached, one proposal is recorded with a draft Organ Manifest
-   (``contracts/organ-manifest.schema.json``, status ``planned``) and the founder is asked. The ask's answer is only a
-   record: nothing here creates, installs, attaches or activates an organ.
+   need. At the declared count, while the capability is attached and its procedure still compounds, one proposal is
+   recorded with a draft Organ Manifest (``contracts/organ-manifest.schema.json``, status ``planned``) and the founder
+   is asked. The ask's answer is only a record: nothing here creates, installs, attaches or activates an organ.
 """
 from __future__ import annotations
 
@@ -168,7 +168,8 @@ def needs(journal: Journal, pid: str) -> dict:
 
     Counted: runs registered after the declaration that instantiate the ratified workflow exactly, closed, and are
     appraised VERIFIED. One set of inputs is one need, whoever drafted the run and however often it ran, and inputs a
-    run used before the declaration are that earlier need again. ``repeats`` names what was not counted."""
+    run used before the declaration, a taught run included, are that earlier need again. ``repeats`` names what was
+    not counted."""
     declaration = _declarations(journal).get(capability_id(pid))
     ratified = sop.ratified(journal).get(pid)
     if declaration is None or ratified is None:
@@ -177,7 +178,9 @@ def needs(journal: Journal, pid: str) -> dict:
     achieved = {e.payload["mission_id"] for e in journal.replay("mission.achieved")}
     position = journal.positions("")
     declared_at = position[declaration.event_id]
-    seen, independent, repeats = set(), [], []
+    inputs = (ratified["record"].get("workflow") or {}).get("slots") or {}
+    taught = zip(*([(name, value) for value in slot["examples"]] for name, slot in inputs.items()))
+    seen, independent, repeats = {sha256_json(dict(run)) for run in taught}, [], []
     for event in journal.replay("mission.registered"):
         mid = event.payload["mission_id"]
         slots = sop.instantiates(ratified["record"], event.payload["spec"], registered_at=event.occurred_at)
@@ -257,37 +260,40 @@ def _ask_attach(journal: Journal, record: dict, runs: list, round_: int, now) ->
         created_at=iso(now), capability_id=cid, raised_by=BY))
 
 
-def _propose_organ(journal: Journal, record: dict, now) -> dict | None:
+def _propose_organ(journal: Journal, record: dict, now) -> None:
+    """Record one proposal and ask once; ask again only when the last ask was withdrawn and the need still stands."""
     pid, cid = record["procedure_id"], capability_id(record["procedure_id"])
-    retained = journal.retained("sop.organ_proposed", cid)
-    if retained is None:
-        need = needs(journal, pid)
-        if not need["met"]:
-            return None
-        retained = journal.record("sop.organ_proposed", {
+    asked = [e.payload["request_id"] for e in journal.replay("decision.requested")
+             if e.payload.get("raised_by") == BY and e.payload["kind"] == "ORGAN_PROPOSAL"
+             and e.payload.get("capability_id") == cid]
+    if asked and asked[-1] not in {e.payload["request_id"] for e in journal.replay("decision.withdrawn")}:
+        return                                          # open, or the founder answered it
+    need = needs(journal, pid)
+    if not need["met"] or pid not in sop.trend(journal)["compounding"]:
+        return
+    manifest = organ_manifest(record)
+    if journal.retained("sop.organ_proposed", cid) is None:
+        journal.record("sop.organ_proposed", {
             "procedure_id": pid, "capability_id": cid, "state": "PROPOSED", "threshold": need["threshold"],
             "threshold_declared_by": need["declared_by"], "independent_needs": need["independent"],
-            "repeats_not_counted": need["repeats"], "manifest": organ_manifest(record), "authority_created": False,
+            "repeats_not_counted": need["repeats"], "manifest": manifest, "authority_created": False,
             "effect": "none: no organ was created, installed, attached or activated", "at": iso(now)}, key=cid)
-    proposal = retained.payload
-    rid = "organ-" + sha256_json({"capability_id": cid})[7:23]
-    if journal.retained("decision.requested", rid) is None:
-        count = len(proposal["independent_needs"])
-        asks.record(journal, {
-            "request_id": rid, "kind": "ORGAN_PROPOSAL", "mission_id": None, "action_id": None,
-            "scope_digest": sha256_json(proposal["manifest"]), "capability_id": cid, "raised_by": BY,
-            "why_now": f"{count} independent needs of procedure {pid} were met and verified since its capability was "
-                       f"registered; the count declared then was {proposal['threshold']}",
-            "recommendation": "decide whether this procedure should become an organ; keeping the capability alone is "
-                              "the simpler route and no comparison between the two has been measured",
-            "alternatives": ["keep the attached capability only (costs nothing)",
-                             "commission the organ as its own founder-signed mission, from the draft manifest"],
-            "evidence": {k: proposal[k] for k in ("procedure_id", "threshold", "threshold_declared_by",
-                                                  "independent_needs", "repeats_not_counted", "manifest")},
-            "authority_requested": {"authority": "none", "spend": "none"},
-            "consequence_of_no_response": "nothing changes: no organ exists and the capability stays as it is",
-            "created_at": iso(now), "reality_status": "RECORDED_LOCAL_MESSAGE"})
-    return proposal
+    asks.record(journal, {
+        "request_id": "organ-" + sha256_json({"capability_id": cid, "round": len(asked)})[7:23],
+        "kind": "ORGAN_PROPOSAL", "mission_id": None, "action_id": None,
+        "scope_digest": sha256_json(manifest), "capability_id": cid, "raised_by": BY,
+        "why_now": f"{len(need['independent'])} independent needs of procedure {pid} were met and verified since its "
+                   f"capability was registered; the count declared then was {need['threshold']}",
+        "recommendation": "decide whether this procedure should become an organ; keeping the capability alone is "
+                          "the simpler route and no comparison between the two has been measured",
+        "alternatives": ["keep the attached capability only (costs nothing)",
+                         "commission the organ as its own founder-signed mission, from the draft manifest"],
+        "evidence": {"procedure_id": pid, "threshold": need["threshold"], "threshold_declared_by": need["declared_by"],
+                     "independent_needs": need["independent"], "repeats_not_counted": need["repeats"],
+                     "manifest": manifest},
+        "authority_requested": {"authority": "none", "spend": "none"},
+        "consequence_of_no_response": "nothing changes: no organ exists and the capability stays as it is",
+        "created_at": iso(now), "reality_status": "RECORDED_LOCAL_MESSAGE"})
 
 
 def maintain(journal: Journal, registry, now: datetime | None = None) -> list[str]:
@@ -314,7 +320,8 @@ def maintain(journal: Journal, registry, now: datetime | None = None) -> list[st
                 _withdraw(journal, cid, ("CAPABILITY_ATTACH", "ORGAN_PROPOSAL"), f"withheld: {withheld}", now)
             continue
         if state in ("ATTACHED", "DETACHED"):          # the founder decided: his attach question is closed
-            _withdraw(journal, cid, ("CAPABILITY_ATTACH",), f"you decided: {cid} is {state}", now)
+            moot = ("CAPABILITY_ATTACH",) if state == "ATTACHED" else ("CAPABILITY_ATTACH", "ORGAN_PROPOSAL")
+            _withdraw(journal, cid, moot, f"you decided: {cid} is {state}", now)
             if state == "ATTACHED":
                 _propose_organ(journal, record, now)
             continue

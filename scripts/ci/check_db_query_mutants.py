@@ -23,7 +23,7 @@ MUTANTS = [
     (QUERY, "a FIFO is read as a file", "if not stat.S_ISREG(os.fstat(fd).st_mode):", "if False:"),
     (QUERY, "a log outside the roots is read", "            _inside(beside, roots)", "            pass"),
     (QUERY, "a file that is no database reaches SQLite", "if head != MAGIC:", "if False:"),
-    (QUERY, "a missing file is a failed read", "if not path.exists():", "if False:"),
+    (QUERY, "a missing file is a failed read", "if not _looked_at(path, Path.exists):", "if False:"),
     (QUERY, "an unfinished transaction is read", "== JOURNAL_MAGIC:", "== b'':"),
     (QUERY, "a finished journal is refused", "== JOURNAL_MAGIC:", "!= b'':"),
     (QUERY, "a file changed during the copy is answered from", "if _states(files) != before:", "if False:"),

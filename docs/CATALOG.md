@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 228 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 229 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -188,12 +188,13 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (78)
+### Deliberation (five lenses, two passes) (79)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
 | [`collaboration/deliberation-remember-attached-20261216.json`](collaboration/deliberation-remember-attached-20261216.json) | 2026-12-16 | Mind item 3, remember what worked: an attached engine's conditional answer settles on its reported world outcome |
+| [`collaboration/deliberation-layers-one-mission-20261216.json`](collaboration/deliberation-layers-one-mission-20261216.json) | 2026-12-16 | Mind item 3, the layers on one mission: a chain's missing family is asked for, and the step resumes once the founder att |
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
 | [`collaboration/deliberation-w2-bounded-retry-20261215.json`](collaboration/deliberation-w2-bounded-retry-20261215.json) | 2026-12-15 | A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted a |

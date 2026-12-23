@@ -1571,6 +1571,12 @@ class MissionBook:
         elif kind == "mission.unblocked":
             m.blocker = None
             m.pull = None
+        elif kind == "mission.retry_attached":
+            # The founder attached every family a strategy's cognition attach ask named: what it ran without them
+            # says nothing about what it does with them, so it is eligible again (Mind item 3, 2026-11-22).
+            if m.failed.get(data["action_id"], "").startswith("executed but "):
+                m.failed.pop(data["action_id"])
+                m.pending_effect.pop(data["action_id"], None)    # else the next failing look re-marks it at once
         elif kind == "mission.setpoint":
             m.setpoints_reached += 1
             m.rung = data["next_rung"]
@@ -3044,7 +3050,8 @@ class MissionEngine:
         without GREG acting, the escalation is withdrawn as moot (a body event, never a
         founder answer) and the mission resumes; otherwise it keeps waiting, silently."""
         if m.next_observe_at and now < datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")) \
-                and not self._deliverable_arrived(m):
+                and not self._deliverable_arrived(m) \
+                and not (m.blocker.get("type") == "decision" and self._attached_since(m)):
             return {"state": "WAITING", "blocker": m.blocker, "until": m.next_observe_at}
         failing, evidence = self._observe(m, now)
         if failing is None:
@@ -3079,6 +3086,14 @@ class MissionEngine:
         unheld = [] if human or not failing else self._unheld(m, failing)
         if unheld:
             waiting_on = set()
+        attached = [] if human or not failing else self._attached_since(m)
+        if attached:
+            for aid, rid, caps in attached:
+                self.journal.record("mission.retry_attached", {
+                    "mission_id": m.mission_id, "action_id": aid, "request_id": rid, "capabilities": caps,
+                    "why": "the founder attached what this step's cognition ask named", "at": iso(now)},
+                    key=[m.mission_id, aid, rid, "retry_attached"])
+            waiting_on = set()
         if waiting_on and human:
             declined = self._declined(m, now)
             if declined is not None:
@@ -3091,6 +3106,8 @@ class MissionEngine:
                if human else
                (f"world re-observed: the precondition that held {', '.join(unheld)} now passes, so it may run; GREG "
                 "took no action for that precondition") if unheld else
+               ("the founder attached " + ", ".join(sorted({c for _, _, cs in attached for c in cs})) + ", which "
+                + ", ".join(a for a, _, _ in attached) + " lacked; it may run again") if attached else
                "world re-observed: every failing check now passes without any GREG action")
         if not m.blocker.get("shared_ask"):      # an ask this mission only shares stays open for its other uses
             self.journal.record("decision.withdrawn", {"request_id": rid, "mission_id": m.mission_id, "why": why,
@@ -3103,6 +3120,54 @@ class MissionEngine:
                 self._schedule(resumed, now, 0)      # observed early: the next step must not wait out the old slot
             return {"state": "RESUMED", "still_failing": sorted(failing)}
         return self._setpoint_reached(self.book.missions[m.mission_id], now, evidence)
+
+    def _chain_waiting(self, output: dict) -> tuple:
+        """The first stage of a STAGE_ABSTAINED chain that abstained with CAPABILITY_DEFICIT, and the registered
+        cognition families that serve its declared operation but are refused only by their state (built, not
+        attached). Read from the recipe's declared operations and this body's registry, not from the recipe code, so
+        a recipe's measured code is unchanged. A problem-path stage (no declared operation) names nothing."""
+        from greg.cognition.composition import RECIPES
+        from greg.cognition.contracts import CognitiveCapabilityProfile
+        stage = next((st for st in output.get("stages") or [] if isinstance(st, dict)
+                      and st.get("abstention_state") == "CAPABILITY_DEFICIT"), None)
+        recipe = RECIPES.get(output.get("recipe")) or {}
+        names, operations = recipe.get("stages") or (), recipe.get("operations") or ()
+        if stage is None or stage.get("stage") not in names or len(operations) != len(names):
+            return None, []
+        operation = operations[names.index(stage["stage"])]
+        waiting = []
+        for cid, manifest in sorted(self.registry.manifests.items()):
+            if not manifest.cognitive_profile:
+                continue
+            if operation not in CognitiveCapabilityProfile.from_dict(manifest.cognitive_profile).operations:
+                continue
+            usable, reason = self.registry.usable(cid)
+            if not usable and reason.startswith("state "):
+                waiting.append((cid, reason))
+        return stage["stage"], waiting
+
+    def _attached_since(self, m: MissionState) -> list:
+        """Strategies that ran, abstained for want of built-but-unattached families, were asked about once
+        (a CAPABILITY_ATTACH cognition ask of this mission naming the strategy), and whose every named family the
+        founder has since attached. Read from the retained asks and the registry; attaching is only the founder's."""
+        if not any(str(r).startswith("executed but ") for r in m.failed.values()):
+            return []                       # nothing ran and failed: no ledger replay on every blocked tick
+        out = []
+        used = {e.payload.get("request_id") for e in self.journal.replay("mission.retry_attached")
+                if e.payload.get("mission_id") == m.mission_id}       # each ask releases one retry, once
+        for e in self.journal.replay("decision.requested"):
+            ask = e.payload
+            if ask.get("request_id") in used:
+                continue
+            aid = ask.get("action_id")
+            caps = (ask.get("authority_requested") or {}).get("capabilities") or []
+            if (ask.get("mission_id") != m.mission_id or ask.get("kind") != "CAPABILITY_ATTACH" or not aid
+                    or not caps or not str(m.failed.get(aid, "")).startswith("executed but ")
+                    or aid in m.excluded or any(a == aid for a, _, _ in out)):
+                continue
+            if all(self.registry.state.get(c) == "ATTACHED" for c in caps):
+                out.append((aid, ask["request_id"], sorted(caps)))
+        return out
 
     def _unheld(self, m: MissionState, failing: set) -> list:
         """Strategies the blocker's NO_STRATEGY ask recorded as held by a failing precondition, whose every such
@@ -4302,6 +4367,16 @@ class MissionEngine:
         if outcome.status == "DONE" and isinstance(outcome.output, dict) \
                 and outcome.output.get("abstention_state") == "CAPABILITY_DEFICIT":
             self._cognition_ask(m, aid, outcome.output, now)
+        elif outcome.status == "DONE" and isinstance(outcome.output, dict) \
+                and outcome.output.get("state") == "STAGE_ABSTAINED":
+            # A chain abstains at its first unanswered stage; when that stage's families are built but unattached,
+            # the founder gets the same one attach ask a plain receipt gives (Mind item 3, 2026-11-22).
+            stage, waiting = self._chain_waiting(outcome.output)
+            if waiting:
+                self._cognition_ask(m, aid, {
+                    "epistemic_class": f"its {stage} stage's",
+                    "alternative_methods_considered": [{"method": c, "eligible": False, "reason": reason}
+                                                       for c, reason in waiting]}, now)
         deficit = outcome.output.get("capability_deficit") if outcome.status == "DONE" and \
             isinstance(outcome.output, dict) and outcome.output.get("state") == "CAPABILITY_DEFICIT" else None
         if isinstance(deficit, dict) and deficit.get("function"):

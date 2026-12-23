@@ -1,0 +1,145 @@
+"""Founder directive of 2026-11-22, Mind item 3: "Build cheap sensing and control, collective intelligence, specialist
+reasoning, capability formation and repair, and the intelligence that coordinates them all. Make those layers useful on
+the same mission."
+
+One signed mission on a real Body with a per-test founder key:
+
+* cheap sensing: a basal tracker reads today's noisy counts against the standing plan and an Erlang stage turns the
+  tracked rate into agents (the ``track_then_staff`` chain);
+* collective: independent observers vote on whether the site is open (the ``quorum`` operation);
+* specialist: the shift plan is a programme whose capacity is the sensing stage's answer, handed over by a signed
+  ``$from_action`` binding, never retyped.
+
+Before the fix (``192de5cb``) a sensing stage that abstained because its tracker was built but not attached asked
+nothing about the tracker: the mission fell through to a generic NO_STRATEGY question ("add or revise strategies"): the mission read
+``abstention_state`` only at the top of a receipt, and a chain's sits on its stage. Now the abstained stage's declared
+operation is traced to the registered families that serve it but are not attached, and the mission makes the same
+single attach ask a plain cognition receipt makes. Once the founder has attached what an ask named, that step runs
+again (it used to stay "executed but still failing" for good) and the mission resumes.
+"""
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("scipy")
+pytest.importorskip("ortools")
+
+from greg.body import Body
+from tests.greg_fixtures import Clock, drop, make_body, mission, signed
+from tests.integration.test_greg_composition_v5 import synthetic
+
+TRACK = {"problem_id": "t:sense", "chain": {"question": "how many agents for block 20", "payload": synthetic(block=20)}}
+QUORUM = {"problem_id": "t:open", "operation": "quorum", "data": {
+    "observations": [{"observer_id": o, "independence_group": g, "choice": c, "weight": 1.0}
+                     for o, g, c in (("ana", "door", "open"), ("ben", "camera", "open"),
+                                     ("cy", "badge", "open"), ("dee", "phone", "closed"))],
+    "minimum_independent": 3, "threshold": 0.7}}
+# Two shifts share the sensed capacity; day agents earn 3, night agents 2. The capacity is the sensing answer.
+PLAN = {"problem_id": "t:plan", "compile": {
+    "geometry": {"geometry": "optimization", "consequence_class": "read_only"},
+    "data": {"variables": {"day": [0, 100], "night": [0, 100]},
+             "constraints": [{"coefficients": {"day": 1, "night": 1}, "op": "<=",
+                              "rhs": {"$from_action": {"action_id": "sense", "field": "answer.agents",
+                                                       "type": "integer"}}},
+                             {"coefficients": {"day": 1}, "op": "<=", "rhs": 5}],
+             "objective": {"sense": "max", "coefficients": {"day": 3, "night": 2}},
+             "formalization_complete": True}}}
+
+
+def _check(cid, params, value, field="state"):
+    return {"check_id": cid, "description": cid,
+            "sensor": {"capability": "cognition.solve", "target": "cognition:t", "params": params},
+            "predicate": {"op": "equals", "field": field, "value": value}}
+
+
+def _strategy(aid, params, advances):
+    return {"action_id": aid, "capability": "cognition.solve", "target": "cognition:t", "params": params,
+            "advances": [advances], "rationale": aid}
+
+
+SENSED = {"check_id": "sensed", "description": "the sensing step's own retained answer names the agents",
+          "sensor": {"capability": "pipeline.inspect", "target": "pipeline:sense",
+                     "params": {"action_id": "sense", "field": "answer.agents", "type": "integer"}},
+          "predicate": {"op": "equals", "field": "available", "value": True}}
+SPEC = mission("m:layers", checks=[SENSED, _check("open", QUORUM, "open", field="output.choice"),
+                                   _check("planned", PLAN, "ANSWERED")],
+               strategies=[_strategy("sense", TRACK, "sensed"), _strategy("agree", QUORUM, "open"),
+                           _strategy("plan", PLAN, "planned")],
+               capabilities=["cognition.solve", "pipeline.inspect"], targets=("cognition:*", "pipeline:sense"),
+               ceiling="internal_write")
+
+
+def _ticks(body, clock, n):
+    for _ in range(n):
+        body.tick()
+        clock.advance(31)
+
+
+def _asks(body, kind):
+    return [e.payload for e in body.journal.replay("decision.requested")
+            if e.payload.get("mission_id") == "m:layers" and e.payload.get("kind") == kind]
+
+
+def _attach(home, key, body_id, cid, n):
+    drop(home, signed(key, body_id, "CAPABILITY_ATTACH", {"capability_id": cid}), name=f"z{n}-{cid}-attach.json")
+
+
+def test_a_sensing_stage_missing_its_tracker_asks_the_founder_to_attach_it_not_for_new_strategies(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        drop(home, signed(key, body_id, "MISSION", SPEC), name="m.json")
+        _ticks(body, clock, 4)
+        asks = _asks(body, "CAPABILITY_ATTACH")
+        named = {c for a in asks for c in a["authority_requested"].get("capabilities", [])}
+        assert "cognition.basal_kalman" in named, ("the sensing stage names the unattached tracker", asks,
+                                                    [a["why_now"] for a in _asks(body, "NO_STRATEGY")])
+        ask = next(a for a in asks if "cognition.basal_kalman" in a["authority_requested"]["capabilities"])
+        assert ask["action_id"] == "sense" and "greg attach cognition.basal_kalman" in ask["recommendation"]
+        assert not [r for r in body.registry.state.items() if r == ("cognition.basal_kalman", "ATTACHED")], \
+            "asking grants nothing"
+
+
+def test_the_layers_answer_one_mission_once_the_founder_attaches_what_it_asked_for(tmp_path):
+    home, key, body_id, _ = make_body(tmp_path)
+    clock = Clock()
+    with Body(home, clock=clock) as body:
+        body.boot()
+        drop(home, signed(key, body_id, "MISSION", SPEC), name="m.json")
+        _ticks(body, clock, 4)
+        attached = []
+        for n in range(6):                  # the founder attaches exactly what each new ask names, nothing else
+            wanted = sorted({c for a in _asks(body, "CAPABILITY_ATTACH")
+                             for c in a["authority_requested"]["capabilities"]} - set(attached))
+            if not wanted:
+                break
+            for cid in wanted:
+                _attach(home, key, body_id, cid, n)
+                attached.append(cid)
+            _ticks(body, clock, 8)
+        m = body.engine.book.missions["m:layers"]
+        assert m.status == "ACHIEVED", (m.status, attached, m.blocker)
+        # cheap sensing (tracker, then the Erlang stage it feeds) and the collective, each asked for when needed
+        assert attached == ["cognition.basal_kalman", "cognition.collective", "cognition.queue_erlang"], attached
+        retried = [e.payload["action_id"] for e in body.journal.replay("mission.retry_attached")
+                   if e.payload["mission_id"] == "m:layers"]
+        assert sorted(retried) == ["agree", "sense", "sense"], retried
+        latest = {}
+        for e in body.journal.replay("mission.action"):
+            p = e.payload
+            if p.get("mission_id") == "m:layers" and p.get("status") == "DONE" and p.get("receipt"):
+                latest[p["action_id"]] = body.journal.ledger.find(p["receipt"]).payload["result"]["output"]
+        agents = latest["sense"]["answer"]["agents"]
+        assert latest["sense"]["state"] == "ANSWERED" and isinstance(agents, int) and agents > 5
+        opened = [e.payload for e in body.journal.replay("mission.observed")
+                  if e.payload.get("mission_id") == "m:layers" and e.payload["check_id"] == "open"]
+        assert opened[-1]["passed"] and opened[-1]["detail"] == "'open' == 'open'", opened[-1]   # 3 of 4 observers
+        planned = [e.payload for e in body.journal.replay("mission.observed")
+                   if e.payload.get("mission_id") == "m:layers" and e.payload["check_id"] == "planned"][-1]
+        plan = body.journal.ledger.find(planned["receipt"]).payload["result"]["output"]
+        assert planned["passed"] and plan["state"] == "ANSWERED" and plan["result"]["solver_status"] == "OPTIMAL"
+        solution = plan["result"]["solution"]
+        # the specialist plan used the sensed capacity, handed over by the signed binding, never retyped
+        assert solution["day"] == 5 and solution["day"] + solution["night"] == agents, (agents, solution)
+        assert plan["result"]["objective_value"] == 3 * 5 + 2 * (agents - 5)

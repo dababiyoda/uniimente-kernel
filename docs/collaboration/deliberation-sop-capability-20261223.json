@@ -1,0 +1,286 @@
+{
+ "decision_id": "DELIB-20261223-SOP-CAPABILITY",
+ "title": "A compounding SOP becomes a callable capability, and a proposed organ (S17.A2, S38.A3, S40.A2)",
+ "problem": "greg/sop.py ends at a ratified procedure whose runs are measured. The directive's ladder continues with a reusable capability and with an organ where repeated need justifies it; neither step existed.",
+ "founder_intent_refs": [
+  "INTENT-0030",
+  "Master build directive 2026-10-28, sections 17, 38 and 40",
+  "docs/FOUNDER_EFFECT_COMPILER.md: building does not authorize installation, nor installation activation"
+ ],
+ "baseline": "Integration line 4227a8ac: a ratified procedure runs through `greg sop run` or the founder's own words; no capability is registered from it and no organ is proposed.",
+ "alternatives": [
+  {
+   "name": "Proposed: a read-only capability that drafts an unsigned run, plus an organ proposal at a declared need",
+   "description": "Register the procedure in the existing registry as VERIFIED, ask for the founder's attach, return the complete unsigned mission when called; count verified runs with distinct inputs against a threshold written at registration.",
+   "advantages": [
+    "Every step keeps its own light cone, approval and Gate crossing",
+    "Uses the existing registry, attach command, Gate and ask contract; no new store"
+   ],
+   "disadvantages": [
+    "A call does not finish the work: the founder still signs the run"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "The capability executes the procedure's steps inside one call",
+   "description": "One adapter performs every step of the workflow.",
+   "advantages": [
+    "A call finishes the work"
+   ],
+   "disadvantages": [
+    "Hides internal writes inside one act, so steps that asked for approval would no longer ask",
+    "The capability would need the union of the steps' authority"
+   ],
+   "revival_evidence": "A sub-mission mechanism in which each inner step is its own Gate act under the calling mission's cone"
+  },
+  {
+   "name": "Simplest: keep `greg sop run` and only count needs",
+   "description": "No capability; the count alone raises the organ proposal.",
+   "advantages": [
+    "Less code"
+   ],
+   "disadvantages": [
+    "A mission still cannot call the procedure by name; S17.A2 and S40.A2 stay open"
+   ],
+   "revival_evidence": "Procedure capabilities are never called in practice"
+  },
+  {
+   "name": "Register through Capability Genesis as a built capability",
+   "description": "Open a deficit and pass a frozen oracle.",
+   "advantages": [
+    "The appraiser already audits that chain"
+   ],
+   "disadvantages": [
+    "There is no missing function: a deficit would be invented to satisfy a check"
+   ],
+   "revival_evidence": "A mission names a procedure function that no registration serves"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The ladder stops at the SOP and the three asks stay open.",
+  "advantages": [
+   "No new surface"
+  ],
+  "disadvantages": [
+   "Repeated verified work never becomes a reusable part of a mission"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "The two steps are built as candidates and questions; attaching a capability and forming an organ stay the founder's.",
+   "material_concerns": [
+    "Drafting must not be described as doing the work"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_sop_capability.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "One new module and small hooks in Genesis restore, Genesis attach, the body tick, the ask classes and the appraiser.",
+   "material_concerns": [
+    "Open PRs #380 and #396 edit nearby files, so greg/sop.py is left unchanged"
+   ],
+   "evidence_refs": [
+    "greg/sop_capability.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Attacked: a refuted SOP, a moved threshold, repeated inputs, auto_attach, a detached capability, and a registration without verified runs.",
+   "material_concerns": [
+    "Trivially different inputs count as separate needs",
+    "The appraiser does not re-verify the signature of each run named in the registration"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_sop_capability.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "A body with no ratified procedure pays one replay per tick; one with some re-reads the ledger for each.",
+   "material_concerns": [
+    "Cost on a long ledger was not measured"
+   ],
+   "evidence_refs": [
+    "greg/sop_capability.py maintain"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "A need counts only when its run is exact, closed and appraised VERIFIED; repeats are listed, not hidden.",
+   "material_concerns": [
+    "Evidence is local and from test keys"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_sop_capability.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The whole path works on a booted body with signed commands, the Gate, the separate appraiser and a restart",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_sop_capability.py",
+   "finding": "19 tests pass; none can run at the base, where the module does not exist"
+  },
+  {
+   "claim": "The safeguards are load-bearing",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_sop_capability.py",
+   "finding": "14 hand-made mutants caught"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The first tests covered every safeguard",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_sop_capability.py",
+   "finding": "Dropping the check that the named runs are real verified runs survived; a case was added and it is now caught"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Repeated verified work becomes callable by a mission, and a justified organ is put to the founder, with no authority created.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "A procedure becomes a named, typed part of any mission",
+    "amplified_value": "Missions can chain a drafted run into later steps through the existing typed handoff"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "A call drafts and does not execute",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Stated in the manifest, the output and the ask; execution inside a call waits for a per-step Gate mechanism"
+   },
+   {
+    "id": "D2",
+    "statement": "The appraiser needs a second kind of support besides a Genesis deficit",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "It re-reads the signed ratification, three verified runs before the registration, and a founder-signed attach"
+   },
+   {
+    "id": "D3",
+    "statement": "Identical or empty inputs undercount need",
+    "severity": "low",
+    "response_type": "learning",
+    "redesigned_response": "Repeats are listed in the proposal; undercounting only delays a question"
+   }
+  ],
+  "comparisons": {
+   "baseline": "SOP only",
+   "do_nothing": "three asks stay open",
+   "simplest_viable_alternative": "count needs without a capability",
+   "strongest_competing_architecture": "execute the steps inside one call",
+   "reversible_experiment": "detach the capability or revert the commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Execute the steps inside one call",
+    "rejection_reason": "hides consequences from their own approval",
+    "revival_evidence": "per-step Gate acts under the calling mission's cone"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Assume it is deployed: widen authority through auto_attach, keep a withheld procedure callable between ticks, move the threshold, inflate need, restore an attach after a refutation.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "other",
+    "statement": "A mission's read-only auto_attach would have attached the candidate",
+    "strengthening_response": "Genesis refuses it for this provider and the appraiser refuses such an attach"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "A procedure refuted between two ticks stays ATTACHED for a moment",
+    "strengthening_response": "The adapter reads the procedure's standing at each call and refuses"
+   },
+   {
+    "id": "W3",
+    "category": "gaming",
+    "statement": "Inputs that differ trivially inflate the count",
+    "strengthening_response": "Each counted run was signed by the founder; the proposal lists them and grants nothing"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "The approval boundary matters more than finishing in one call",
+    "owner": "session_01PEaK7HUWUCp5NGKJBrdK8p",
+    "review_trigger": "a per-step sub-mission mechanism lands"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "rationale": "registration_finding is tested for unsupported and supported registrations",
+    "owner": "session_01PEaK7HUWUCp5NGKJBrdK8p",
+    "review_trigger": "a REFUTED appraisal names a procedure capability"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "accepted",
+    "rationale": "conservative direction",
+    "owner": "session_01PEaK7HUWUCp5NGKJBrdK8p",
+    "review_trigger": "a recurring procedure with no inputs is ratified"
+   }
+  ],
+  "final_design": "greg/sop_capability.py: VERIFIED candidate, founder attach only, read-only drafting, quarantine when withheld, organ proposal at the threshold on the ledger.",
+  "residual_risks": [
+   {
+    "risk": "The appraiser does not re-verify each named run's own signature",
+    "mitigation": "The ratification and the attach are re-verified, and the capability can only draft",
+    "owner": "session_01PEaK7HUWUCp5NGKJBrdK8p",
+    "review_trigger": "the capability is ever given more than read_only"
+   },
+   {
+    "risk": "Tick cost on a long ledger",
+    "mitigation": "Not measured; bodies with no ratified procedure return at once",
+    "owner": "session_01PEaK7HUWUCp5NGKJBrdK8p",
+    "review_trigger": "a slow tick on a real body with ratified procedures"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "One session wrote all five roles; no independent reviewer has spoken yet.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: nothing is registered until a ratified procedure compounds.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Detach any attached procedure capability with a signed CAPABILITY_DETACH",
+   "Revert the commit; recorded facts stay on the ledger"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A procedure capability becomes ATTACHED without the founder's signed command",
+  "A call causes any effect beyond returning a draft",
+  "An organ proposal is recorded below the declared need"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
+ "review_trigger": "First attached procedure capability or first organ proposal on a real body"
+}

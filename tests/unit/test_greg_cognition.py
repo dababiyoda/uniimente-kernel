@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import replace
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -39,22 +40,61 @@ def request(operation, data, **kw):
     return {"problem_id": "test:" + operation, "operation": operation, "data": deepcopy(data), **kw}
 
 
+# Which mechanism answers is a property of the problem, not of how busy the host is. These requests declare the
+# largest latency ceiling the contract allows (ProblemGeometry: at most 30 s), so a loaded test host cannot turn a
+# selection into a TIMEOUT: under the 5 s default the thinking budget gives the solver half, about 2.5 s, which a
+# starved host can spend on starting Python and importing SymPy alone (WC4, #96 7745022552). The deadline itself
+# is covered by the timeout tests, which keep their own limits.
+SELECTION_CEILING = {"latency_limit": 30}
+HOST_DELAY_S = 3.0
+
+
+@pytest.fixture
+def starved_host(monkeypatch):
+    """Every isolated solver or verifier run starts HOST_DELAY_S late, as on a saturated machine."""
+    import greg.capabilities as capabilities
+    original = capabilities.run_isolated
+
+    def late(*args, timeout=None, **kwargs):
+        import time
+        time.sleep(HOST_DELAY_S)
+        if timeout is not None and timeout <= HOST_DELAY_S:
+            raise subprocess.TimeoutExpired(args[0] if args else "isolated", timeout)
+        return original(*args, timeout=None if timeout is None else timeout - HOST_DELAY_S, **kwargs)
+    monkeypatch.setattr(capabilities, "run_isolated", late)
+
+
 @pytest.mark.parametrize("operation,data,family,field,expected", CASES)
 def test_real_bounded_cognition_selects_different_mechanisms(operation, data, family, field, expected):
     from greg.cognition.catalog import SEED_FAMILIES
     if family not in SEED_FAMILIES:
-        receipt = reason(request(operation, data), registry=registry_view())
+        receipt = reason(request(operation, data, geometry=SELECTION_CEILING), registry=registry_view())
         assert receipt["abstention_state"] == "CAPABILITY_DEFICIT"
         return
     if operation == "polynomial":
         pytest.importorskip("sympy", reason="optional P5 symbolic dependency not acquired for this seed")
-    receipt = reason(request(operation, data), registry=registry_view())
+    receipt = reason(request(operation, data, geometry=SELECTION_CEILING), registry=registry_view())
     assert receipt["abstention_state"] == "NONE", receipt["missing_information"]
     assert receipt["method"] == "cognition." + family
     assert receipt["output"][field] == expected
     assert receipt["proof_artifact"] and receipt["evaluator_result"]["verdict"] == "STRUCTURALLY_VERIFIED"
     assert receipt["authority_created"] is False
     assert receipt["empirical_validity"] == "WORLD_UNVERIFIED"
+
+
+@pytest.mark.parametrize("operation", ["polynomial", "calculate"])
+def test_selection_does_not_depend_on_how_busy_the_host_is(starved_host, operation):
+    pytest.importorskip("sympy")
+    _, data, family, field, expected = next(c for c in CASES if c[0] == operation)
+    receipt = reason(request(operation, data, geometry=SELECTION_CEILING), registry=registry_view())
+    assert receipt["abstention_state"] == "NONE", receipt["missing_information"]
+    assert receipt["method"] == "cognition." + family and receipt["output"][field] == expected
+
+
+def test_a_starved_host_still_times_out_at_the_default_deadline(starved_host):
+    """The ceiling above is a declaration, not a bypass: under the default 5 s limit the same delay is a TIMEOUT."""
+    receipt = reason(request("calculate", {"expression": "0.1 + 0.2"}), registry=registry_view())
+    assert receipt["abstention_state"] == "UNKNOWN" and receipt["missing_information"][0].startswith("TIMEOUT")
 
 
 def test_unsat_is_a_formal_answer_and_unknown_is_never_success():

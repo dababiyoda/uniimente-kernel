@@ -296,7 +296,7 @@
     "review_trigger": "closed PRs again hold more than two runner slots"
    }
   ],
-  "final_design": "Two commits: cancellation of replaced commits with the line's results kept in all five workflows and a listing tool; then tests/unit in job 9 only, with bubblewrap, no silent isolation skips, failures and progress printed as they happen, guards for job 9 that job 1 runs, and a 180-minute limit there.",
+  "final_design": "Two changes: cancellation of replaced commits with the line's results kept in all five workflows and a listing tool; then tests/unit in job 9 only, with bubblewrap, no silent isolation skips, failures and progress printed as they happen, checks on job 9 that job 1 runs, a check on job 1 that job 9 runs, and a 180-minute limit in job 9.",
   "residual_risks": [
    {
     "risk": "The change takes effect on a PR only once its base or head carries it, and the runs already queued stay",
@@ -352,7 +352,7 @@
    {
     "role": "Evidence and Welfare Guardian",
     "position": "RETAIN now, not as a trial.",
-    "rationale": "A cancelled run already counts as unfinished everywhere the repository reads it, so no result is misread",
+    "rationale": "A cancelled run already counts as failing everywhere the repository reads it, so no result is misread as a pass",
     "evidence_threshold": "jobs 1 and 9 each pass once on this pull request",
     "owner": "integrator of #196",
     "review_trigger": "a cancelled run is cited as a pass"
@@ -370,7 +370,7 @@
  "rollback_plan": {
   "possible": true,
   "steps": [
-   "To run tests/unit twice again: set job 1's last test step back to `python -m pytest -q`. To return to the old groups as well: revert the merge of this pull request"
+   "To run tests/unit twice again: set job 1's last test step back to `python -m pytest -q`, and change that command in the two tests that pin it, test_job_1_runs_every_test_outside_this_folder_and_its_failure_counts and test_jobs_1_and_9_together_run_every_test_once. To return to the old groups as well: revert the merge of this pull request"
   ],
   "reason_impossible": null
  },

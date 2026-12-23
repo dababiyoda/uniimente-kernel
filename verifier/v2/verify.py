@@ -58,7 +58,8 @@ proc.wait()
 # Exit 0 is not enough: a test that ends the process with code 0 would leave the tests after it unrun and unseen.
 finished = any(re.search(r"\[100%\]$", line) for line in lines)
 # pytest's own count, with its skips: a solver may print after it.
-tail = next((line for line in reversed(lines) if re.search(r"\d+ (passed|failed|error)", line)), (lines or [""])[-1])
+tail = next((line for line in reversed(lines) if re.search(r"\d+ (passed|failed|error).* in [\d.]+s", line)),
+            (lines or [""])[-1])
 # Name what failed: a CI log that says only "1 failed" cannot be reproduced or attributed.
 failed = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
 # Nor is the exit code alone: something that ends the process after the last test can replace it. The count must agree.

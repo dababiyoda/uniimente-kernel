@@ -5,6 +5,7 @@ job 1 runs them: a job 9 that no longer reports failures could not report its ow
 tests/unit/test_superseded_runs.py, which job 9 runs, for the same reason."""
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -52,10 +53,13 @@ def test_job_9_has_what_the_unit_tests_need():
 def test_no_unit_test_file_is_hidden_from_pytest():
     """A conftest, an option in pyproject.toml or a renamed test can take a file out of every run without a red mark."""
     asked = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    listed = subprocess.run([sys.executable, "-m", "pytest", "tests/unit", "--collect-only", "-q", "-p", "no:cacheprovider"],
+    listed = subprocess.run([sys.executable, "-m", "pytest", "tests/unit", "--collect-only", "-q", "-rs",
+                             "-p", "no:cacheprovider"],
                             cwd=ROOT, env=asked, capture_output=True, text=True, timeout=600)
     assert listed.returncode == 0, listed.stdout[-2000:]
     collected = {line.split("::")[0] for line in listed.stdout.splitlines() if "::" in line}
+    # On a machine without the cognition packages some files skip themselves, and say so. CI installs those packages.
+    collected |= set(re.findall(r"^SKIPPED \[\d+\] (\S+?):\d+: could not import ", listed.stdout, re.M))
     on_disk = {str(p.relative_to(ROOT)) for p in (ROOT / "tests/unit").rglob("test_*.py")}
     assert on_disk - collected == set()
 

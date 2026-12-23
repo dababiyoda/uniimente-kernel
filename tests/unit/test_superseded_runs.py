@@ -67,6 +67,7 @@ def test_job_1_runs_every_test_outside_this_folder_and_its_failure_counts():
     assert set(step) == {"name", "run"}, "no condition, no continue-on-error, no environment of its own"
     assert not {"if", "needs", "continue-on-error"} & set(job)
     assert not [scope for scope in (data, job) if {"PYTEST_ADDOPTS", "PYTEST_PLUGINS"} & set(scope.get("env") or {})]
+    assert not [s for s in job["steps"] if "PYTEST_" in s.get("run", "")], "nor through $GITHUB_ENV"
 
 
 OURS = "o/r"

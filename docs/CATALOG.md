@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 226 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 227 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -188,10 +188,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (76)
+### Deliberation (five lenses, two passes) (77)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-venture-figures-20261223.json`](collaboration/deliberation-venture-figures-20261223.json) | 2026-12-23 | Venture figures: dated cash projection, first-purchase cohorts, and sourced market evidence a venture memo and a busines |
 | [`collaboration/deliberation-two-pass-coverage-20261223.json`](collaboration/deliberation-two-pass-coverage-20261223.json) | 2026-12-23 | Refuse a new deliberation record that leaves out a criterion or risk directive section 65 names |
 | [`collaboration/deliberation-directive-guards-20261223.json`](collaboration/deliberation-directive-guards-20261223.json) | 2026-12-23 | Directive guards: one event and evidence contract, cards with incentives and enforced invariants, two missing doctrine t |
 | [`collaboration/deliberation-db-query-20261223.json`](collaboration/deliberation-db-query-20261223.json) | 2026-12-23 | db.query: a signed read-only SELECT over a snapshot of a founder-named SQLite file |

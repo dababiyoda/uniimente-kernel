@@ -205,6 +205,25 @@ def _drop(home: str, kind: str, body: dict, args) -> Path:
     return send_signed(home, key, kind, body, ttl=timedelta(hours=getattr(args, "ttl_hours", 24)))
 
 
+def _venture_figures(home: str, args) -> str:
+    """``greg treasury cash|cohorts|market`` read; ``cash-set`` signs one declaration into the inbox."""
+    from greg import venture_figures as figures
+    try:
+        if args.treasury_cmd == "cash-set":
+            body = figures.validate_cash(json.loads(Path(args.file).read_text(encoding="utf-8")))
+            return str(_drop(home, "VENTURE_CASH", body, args))
+        if args.treasury_cmd == "market":
+            data = figures.read_market(Path(args.file).resolve(), Path(args.source_root).resolve(),
+                                       today=figures._today())
+        else:
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                data = figures.cash_flow(journal, args.venture) if args.treasury_cmd == "cash" else \
+                    figures.cohorts(journal, args.venture, period=args.period)
+    except (ValueError, OSError) as exc:
+        raise BodyError(str(exc)) from None
+    return json.dumps(data, indent=1, default=str)
+
+
 def _json_or_text(value):
     if value is None:
         return None
@@ -651,6 +670,18 @@ def main(argv=None) -> int:
                        help="a tier of capital/allocation-policy.yaml and its amount, e.g. taxes_and_binding_legal_obligations=300")
     trset.add_argument("--key", required=True); trset.add_argument("--no-passphrase", action="store_true")
     trset.add_argument("--ttl-hours", type=int, default=24)
+    for name, what in (("cash", "dated inflows and outflows per currency, and the lowest projected balance with its date"),
+                       ("cohorts", "customers by first-purchase period, with later purchases and refunds per group")):
+        figure = trs.add_parser(name, help=what)
+        figure.add_argument("--venture", required=True)
+    figure.add_argument("--period", choices=["month", "quarter"], default="month")
+    trm = trs.add_parser("market", help="which competitor and customer records stand today, and whether a positioning does")
+    trm.add_argument("--file", required=True, help="the market.json beside a signal")
+    trm.add_argument("--source-root", required=True, help="the folder its cited sources are in")
+    trc = trs.add_parser("cash-set", help="founder-signed: a venture's opening balance and dated obligations; moves no money")
+    trc.add_argument("--file", required=True, help="JSON: venture, currency, opening_balance (or null), obligations")
+    trc.add_argument("--key", required=True); trc.add_argument("--no-passphrase", action="store_true")
+    trc.add_argument("--ttl-hours", type=int, default=24)
     so = sub.add_parser("sop", help="standard operating procedures learned from verified closures (node N4)")
     sos = so.add_subparsers(dest="sop_cmd", required=True)
     sos.add_parser("list", help="proposed and ratified procedures, and whether each is compounding")
@@ -1022,6 +1053,8 @@ def main(argv=None) -> int:
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                     print(json.dumps({"books": venture_books.books(journal),
                                       "transfers": venture_books.transfers(journal)}, indent=1))
+            elif args.treasury_cmd != "set":
+                print(_venture_figures(home, args))
             else:
                 pairs = [t.partition("=") for t in args.tier]
                 if not pairs or any(not sep for _, sep, _ in pairs):

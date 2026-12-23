@@ -566,6 +566,23 @@ def test_compiler_compiles_six_kinds_deterministically_and_locates_errors(tmp_pa
     assert checked["result"]["ok"] is False and "unknown kind" in checked["result"]["errors"][0]
 
 
+def test_a_business_is_compiled_only_while_its_market_evidence_stands_and_the_error_is_located(tmp_path):
+    """The genome's new market requirement refused every business Foundry compiles until its two compilers carried it."""
+    source, day = compiler.SOURCES["business.yaml"], compiler.EXAMPLE_DAY
+    assert compiler.compile_source(source, "b.yaml", today=day)["object"]["genome"]["market"]["positioning"]
+    line = source.split("\n").index("market:") + 2             # its value starts on the next line
+    for text, today, why in ((source, day.replace(year=day.year + 1), "does not stand"),
+                             (source.replace('observed_on: "2026-09-20"', 'observed_on: "2020-01-01"'), None, "does not stand")):
+        with pytest.raises(compiler.CompileError) as refused:
+            compiler.compile_source(text, "b.yaml", today=today)
+        assert [e.startswith(f"b.yaml:{line}:3: no positioning stands") and why in e for e in refused.value.problems] == [True]
+    # the operation judges by the real day whatever a caller sends
+    stale = source.replace('observed_on: "2026-09-20"', 'observed_on: "2020-01-01"')
+    checked = foundry_bridge.query({"system": 1, "op": "compile", "args": {"source": stale, "today": "2020-01-02"}},
+                                   _ctx(tmp_path, "foundry.query"))
+    assert checked["result"]["ok"] is False
+
+
 def test_datamodel_joins_intent_authority_action_outcome_money_and_migrates_losslessly(tmp_path):
     result = datamodel.exercise(tmp_path)
     assert result["rows_second_ingest"] == 0, "re-ingesting the journal changes nothing"
@@ -623,6 +640,7 @@ def test_business_compiler_needs_admissible_verified_evidence_for_every_field(tm
     assert result["citations"]["price_usd"] == ["pay-1", "quote-1"]
     assert all(result["refusals"].values())
     assert "not admissible for price_usd" in result["refusals"]["interview_claims_price"][0]
+    assert result["refusals"]["no_market_evidence"] == ["no verified admissible evidence for market"]
 
 
 def test_teams_intersect_authority_spend_nothing_extra_and_dissolve(tmp_path):

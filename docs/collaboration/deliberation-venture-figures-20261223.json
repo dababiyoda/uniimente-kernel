@@ -1,0 +1,382 @@
+{
+ "decision_id": "VENTURE-FIGURES-20261223",
+ "title": "Venture figures: dated cash projection, first-purchase cohorts, and sourced market evidence a venture memo and a business genome must read",
+ "problem": "Four lines of directive section 43 had no mechanism. Venture books held undated amounts, so no lowest balance could be computed (43:63). No view grouped customers by first purchase (43:31). A venture memo could say go with no competitor record (43:1), and a business genome could compile and send offers with no evidenced positioning (43:5).",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 43",
+  "greg/path.json node N7 (verified revenue through signed obligations)",
+  "docs/FOUNDER_EFFECT_COMPILER.md (use existing capability first; build only the residual)"
+ ],
+ "baseline": "4227a8ac: greg/venture_books.py totals N3-closed revenue against undated signed tiers; greg/ventures.py caps the verdict by buyer, budget and bottleneck evidence only; business/genome.py asks for demand evidence references and no positioning",
+ "alternatives": [
+  {
+   "name": "Extend venture_books and ventures in place",
+   "description": "Put dates, cohorts and market rules in the two existing modules.",
+   "advantages": [
+    "No new module"
+   ],
+   "disadvantages": [
+    "Other open changes edit both files",
+    "The genome compiler would have to import greg to share the evidence rules"
+   ],
+   "revival_evidence": "The open changes land and the split proves confusing"
+  },
+  {
+   "name": "Pure rules in business/market.py, figures in greg/venture_figures.py, one signed declaration kind (selected)",
+   "description": "One evidence rule set shared by the memo and the genome; figures derived on read from the journal and the signed statement files; VENTURE_CASH carries the opening balance and dated obligations.",
+   "advantages": [
+    "No new ledger, store, capability or gate",
+    "The existing unresolved-field cap turns a missing competitor into needs_more_evidence"
+   ],
+   "disadvantages": [
+    "One more founder command kind",
+    "Evidence files are written by a person"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Read dated obligations from an unsigned file",
+   "description": "Skip the command kind and read a JSON file at query time.",
+   "advantages": [
+    "No new command kind"
+   ],
+   "disadvantages": [
+    "Anyone who can write the file changes the projection; the request asks for signed obligations"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Adopt an accounting package",
+   "description": "Use an existing double-entry tool for cash and cohorts.",
+   "advantages": [
+    "Mature arithmetic"
+   ],
+   "disadvantages": [
+    "A second store of money facts beside the journal",
+    "It cannot read reconciled GREG cases without an adapter larger than this change"
+   ],
+   "revival_evidence": "A venture with real books in such a tool"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The four lines stay unbuilt; a memo can say go without any view of competitors.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "No warning before a venture runs out of cash",
+   "Positioning stays an unsupported sentence"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Each line has a refusal or a computed figure behind it and a route that reaches it.",
+   "material_concerns": [
+    "GREG does not discover competitors; it only refuses to decide without sourced records"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 43"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Derived on read from the one journal; the market rules sit below greg so both consumers share them.",
+   "material_concerns": [
+    "greg/ventures.py needed five short calls; it is edited by other open changes"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/venture_figures.py",
+    "business/market.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Review of the first commit found: Foundry systems 1 and 47 refused every business, because the genome's new requirement had not been carried to them; a payment dated only by observation was added to an opening balance that may already hold it; a figure was still stated when the statement could no longer be read, against the module's own rule; one payment measured by two missions counted twice; and a price quoted in euros passed as dollars. Each is fixed and held by a test and a mutant.",
+   "material_concerns": [
+    "A person can still cite a page that was false when captured",
+    "Obligations due on or before the opening balance's day are taken as paid; the output only counts them"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_venture_figures.py::test_a_figure_resting_on_evidence_that_cannot_be_dated_or_read_is_withheld",
+    "tests/unit/test_greg_venture_figures.py::test_prompt_like_source_text_stays_quoted_data",
+    "tests/unit/test_foundry_systems.py::test_a_business_is_compiled_only_while_its_market_evidence_stands_and_the_error_is_located",
+    "tests/unit/test_greg_venture_figures.py::test_one_payment_measured_by_two_missions_is_counted_once"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Read-only commands under greg treasury; one JSON file per declaration and per signal.",
+   "material_concerns": [
+    "New venture memos need market.json before they can say go"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_venture_figures.py::test_the_cli_signs_a_declaration_and_reads_the_figures"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Cohort output names no buyer, flags small groups and claims no cause.",
+   "material_concerns": [
+    "A group of one is still one identifiable person to someone who knows the case"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_venture_figures.py::test_a_small_group_is_flagged_states_no_share_and_no_cause_or_name_is_reported"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The lowest balance and its date are exact on a known statement",
+   "finding": "Ten dollars opening, two payments, one refund and three obligations give 4.00 on 2026-07-15",
+   "reference": "tests/unit/test_greg_venture_figures.py::test_the_lowest_projected_balance_and_its_date_on_a_known_statement",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "An unknown opening balance is never treated as zero",
+   "finding": "The balance is null and only the lowest net change is stated",
+   "reference": "tests/unit/test_greg_venture_figures.py::test_an_unknown_opening_balance_is_reported_as_unknown_never_as_zero",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Cohorts are right on a known event set",
+   "finding": "Five January customers, two later purchases, one refund, share 0.40",
+   "reference": "tests/unit/test_greg_venture_figures.py::test_cohorts_on_a_known_event_set",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A memo without competitor evidence cannot say go",
+   "finding": "The engine says go; the binding verdict is needs_more_evidence until market.json stands",
+   "reference": "tests/unit/test_greg_venture_figures.py::test_an_assessment_without_market_evidence_cannot_say_go",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A memo stops standing when its evidence goes stale",
+   "finding": "Status turns false the day after the evidence limit and the next memo is capped",
+   "reference": "tests/unit/test_greg_venture_figures.py::test_the_memo_stops_being_current_when_its_evidence_goes_stale",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "An uncited, undated or stale record is refused",
+   "finding": "Each malformed variant of one good record is refused with its own reason",
+   "reference": "tests/unit/test_market_evidence.py::test_an_incomplete_undated_stale_or_uncited_competitor_is_refused_with_its_reason",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A genome without evidenced positioning does not compile, and an offer stops when the evidence ages",
+   "finding": "Both refusals are raised by the existing compiler and commercial loop",
+   "reference": "tests/unit/test_business.py::test_no_offer_goes_out_once_the_positioning_evidence_is_stale",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "One payment is not counted twice, by two missions or beside an opening balance that may hold it",
+   "finding": "The same row, the same posting in another export and one row under two references count once; a payment dated only by observation after the balance's day withholds the balance",
+   "reference": "tests/unit/test_greg_venture_figures.py::test_one_payment_measured_by_two_missions_is_counted_once",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Foundry compiles a business with its market evidence and refuses one without",
+   "finding": "Systems 1 and 47 reproduce their re-recorded evidence; at the first commit both raised",
+   "reference": "tests/unit/test_foundry_systems.py::test_a_business_is_compiled_only_while_its_market_evidence_stands_and_the_error_is_located",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Each safeguard is held by a test",
+   "finding": "74 of 74 mutants caught, and the unmutated tests pass",
+   "reference": "scripts/ci/check_venture_figures_mutants.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The projection is not a full cash position",
+   "finding": "Costs that are neither a refund on a case statement nor a signed obligation are unknown to it; the output says so in not_covered",
+   "reference": "greg/venture_figures.py _projection",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A cited page can be wrong or forged",
+   "finding": "The digest proves which bytes were read, not that they are true; a person captured them",
+   "reference": "business/market.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The first commit's migration note: every caller in the repository supplied market evidence",
+   "finding": "False: foundry/systems/compiler.py and business_compiler.py did not, and five existing Foundry tests failed. Corrected in the second commit",
+   "reference": "foundry/systems/business_compiler.py",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Alfonso sees when a venture runs short of cash and whether customers return, and no venture memo or offer rests on an unsupported view of its competitors.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "One evidence rule set for memo and genome",
+    "amplified_value": "A record refused in one place is refused in both"
+   },
+   {
+    "id": "A2",
+    "statement": "Expiry is part of the memo",
+    "amplified_value": "A standing mission reassesses by itself when a competitor record ages out"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "New venture memos cannot say go until someone supplies market evidence",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "The memo names the gap and what was refused; missions signed earlier keep their old rule"
+   },
+   {
+    "id": "D2",
+    "statement": "A new founder command kind",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Founder key only, same path as TREASURY_REQUIREMENTS, moves no money and changes no authority"
+   },
+   {
+    "id": "D3",
+    "statement": "Statement files can change or vanish after reconciliation",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "A payment no longer found once is not counted and the figure is withheld; a missing file withholds it too, since a refund on it could not be seen"
+   }
+  ],
+  "rejected_alternatives": [
+   {
+    "name": "Extend venture_books and ventures in place",
+    "rejection_reason": "Collides with open changes and makes the genome compiler import greg",
+    "revival_evidence": "Those changes land and the split proves confusing"
+   },
+   {
+    "name": "Read dated obligations from an unsigned file",
+    "rejection_reason": "The figure must rest on signed obligations",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "Adopt an accounting package",
+    "rejection_reason": "A second store of money facts",
+    "revival_evidence": "A venture with real books in such a tool"
+   }
+  ],
+  "selected_design": "business/market.py rules; greg/venture_figures.py figures and memo hooks; VENTURE_CASH; greg treasury cash|cohorts|market|cash-set",
+  "comparisons": {
+   "baseline": "Undated tiers, no cohorts, no competitor or positioning evidence",
+   "do_nothing": "Four lines stay unbuilt",
+   "simplest_viable_alternative": "An unsigned obligations file, which is not signed evidence",
+   "strongest_competing_architecture": "An external accounting package with an adapter",
+   "reversible_experiment": "Read-only figures; revert removes the commands and the memo returns to its earlier cap"
+  }
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for wrong totals, hidden refunds, forged memo lines and evidence that silently ages.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A competitor name could carry a line that looks like a verdict or an expiry date",
+    "strengthening_response": "Source text is flattened to one line inside a code span; tested with a forged verdict"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "CASE-A would collect the refund of CASE-A-2",
+    "strengthening_response": "A row belongs to the longest known reference it carries"
+   },
+   {
+    "id": "W3",
+    "category": "other",
+    "statement": "A statement dated differently from the signed columns has no usable date",
+    "strengthening_response": "The observation date is used for a payment and labelled, and withholds the balance when the opening balance may already hold the payment; an undated refund withholds the figure"
+   },
+   {
+    "id": "W4",
+    "category": "gaming",
+    "statement": "One payment measured by two missions doubled the inflow and the later purchases of a cohort",
+    "strengthening_response": "The same row or posting counts for the first mission only and is listed for the second; tested"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The projection omits spending nobody signed or refunded",
+    "mitigation": "The output states it; the opening balance can be signed again at any time",
+    "owner": "Alfonso, as signer of the opening balance",
+    "review_trigger": "A signed opening balance that differs from the projection for that day"
+   },
+   {
+    "risk": "A price is checked against its currency only when a symbol or a common code stands beside it in the quote",
+    "mitigation": "A quote without a mark is accepted as recorded, and the memo shows the quote",
+    "owner": "the person who records the evidence",
+    "review_trigger": "A competitor record in a currency its page does not use"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the integrator of this change",
+    "rationale": "It is the requested effect",
+    "review_trigger": "A memo capped only by market evidence that a person judges unnecessary"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the integrator of this change",
+    "rationale": "Signed dated obligations need a signed carrier and the existing kind has no dates",
+    "review_trigger": "A second declaration kind for the same facts"
+   },
+   {
+    "disadvantage_id": "D3",
+    "outcome": "resolved",
+    "owner": "this session",
+    "rationale": "Tested for changed, ambiguous and missing files",
+    "review_trigger": "A bank export format without ISO dates"
+   }
+  ],
+  "final_design": "business/market.py judges market evidence; greg/venture_figures.py derives cash and cohorts on read and gives the memo its market view; business/genome.py and commercial_loop.py refuse without standing positioning.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": true,
+  "handling": "One session wrote all five positions. Another agent of the same workflow, which had not written the change, then reviewed the first commit by running it; its objections and fixes are in the second commit. That is not a review from outside the workflow.",
+  "entries": [
+   {
+    "role": "adversarial reviewer",
+    "position": "A standing market record proves a citation, not a market.",
+    "rationale": "A person captures the page and writes the positioning; a one-word customer quote passes, and no rule checks that the statement follows from what it cites.",
+    "evidence_threshold": "A real memo whose positioning a buyer confirmed or refuted",
+    "owner": "the integrator of this change",
+    "review_trigger": "The first real competitor record"
+   }
+  ]
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None for signed missions: one without a market parameter keeps its earlier rule, so it can still say go. Callers that build a BusinessGenome must supply market evidence; closure/commercial_registry.py, foundry/systems/compiler.py (a market section) and foundry/systems/business_compiler.py (a verified market_research record) do. An earlier Foundry business document or evidence list is refused and told what is missing.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; venture.cash events stay on the ledger and nothing reads them"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A stated lowest balance that a correct statement contradicts",
+  "A go verdict delivered on a stale or uncited competitor record"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integrator of this change, on this evidence; merge remains the founder's",
+ "review_trigger": "The first real venture with a signed opening balance, or the first real competitor record"
+}

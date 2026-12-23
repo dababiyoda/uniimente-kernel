@@ -207,7 +207,11 @@ def venture_assessment(*, railscout_root: str, wmi_root: str, manifest: str, sou
     basis = "sha256:" + hashlib.sha256(json.dumps(stated, sort_keys=True, separators=(",", ":")).encode()
                                        ).hexdigest() if stated else None
     suffix = f"-{basis[7:15]}" if basis else ""
-    resolved = {**resolved, "economics_sha256": basis}
+    # The market evidence beside the signal, by path: the memo reads it as it is at each assessment (greg/venture_figures.py),
+    # so adding, correcting or outliving a competitor record makes the delivered memo no longer current.
+    market = Path(resolved["manifest"]).with_name("market.json")
+    suffix += "-" + hashlib.sha256(market.read_bytes()).hexdigest()[:8] if market.is_file() and not standing else ""
+    resolved = {**resolved, "economics_sha256": basis, "market": str(market)}
     cognition, checks = [], []
     if stated:
         ids = {"revenue": f"venture-revenue-{thread}{suffix}", "causal": f"venture-causal-{thread}{suffix}"}
@@ -246,7 +250,7 @@ def venture_assessment(*, railscout_root: str, wmi_root: str, manifest: str, sou
         "success_checks": checks + [{"check_id": "assessed", "description": "a memo exists for the current evidence",
                                      "sensor": {"capability": "venture.status",
                                                 "params": {"manifest": resolved["manifest"],
-                                                           "economics_sha256": basis},
+                                                           "economics_sha256": basis, "market": str(market)},
                                                 "target": "deliver:ventures"},
                                      "predicate": {"op": "equals", "field": "assessed", "value": True}}],
         "strategies": cognition + [delivery],

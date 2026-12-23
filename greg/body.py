@@ -836,6 +836,11 @@ class Body:
             declared = validate_requirements(body)
             self.journal.record("treasury.requirements", {**declared, "command_digest": digest}, key=digest)
             return {**declared, "money_moved": False, "authority_changed": False}
+        if kind == "VENTURE_CASH":               # founder key only (DEVICE_KINDS excludes it)
+            from greg.venture_figures import validate_cash
+            declared = validate_cash(body, today=self.clock().date())
+            self.journal.record("venture.cash", {**declared, "command_digest": digest}, key=digest)
+            return {**declared, "money_moved": False, "authority_changed": False}
         if kind == "MODEL_ROUTE_SET":
             selection = models.validate_route_selection(body)
             self.journal.record("model.configured", {"selection": selection, "command_digest": digest}, key=digest)

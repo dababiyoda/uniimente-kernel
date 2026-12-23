@@ -8,6 +8,8 @@ can evidence restrictions). The compiler:
 
   - uses verified evidence only, and cites evidence ids for every field;
   - refuses any required field no admissible evidence supports (named);
+  - needs market research (competitors, customer evidence, positioning) that stands
+    today (business/market.py);
   - refuses conflicting evidence for a field instead of picking a winner;
   - derives price from the lowest evidenced willingness to pay, economics from
     measured cost, and the kill rule from the observed conversion rate;
@@ -17,7 +19,10 @@ can evidence restrictions). The compiler:
 """
 from __future__ import annotations
 
+from datetime import date
 import math
+
+import yaml
 
 from foundry.systems import compiler
 
@@ -30,10 +35,11 @@ ADMISSIBLE = {
     "legal_review": {"legal_restrictions"},
     "outcome_measurement": {"regenerative_effect"},
     "capability_check": {"required_capabilities"},
+    "market_research": {"market"},
 }
 REQUIRED = ("problem", "buyer", "offer", "price_usd", "marginal_cost_usd", "fulfillment", "distribution",
             "conversion", "conversion_rate", "retention", "legal_restrictions", "regenerative_effect",
-            "required_capabilities")
+            "required_capabilities", "market")
 NUMERIC = {"price_usd", "marginal_cost_usd", "conversion_rate"}
 OFFERS_PER_TEST = 20
 
@@ -80,7 +86,7 @@ def _resolve(field, rows, problems):
     return rows[0][1]
 
 
-def compile_business(name: str, evidence: list[dict]) -> dict:
+def compile_business(name: str, evidence: list[dict], *, today: date | None = None) -> dict:
     support, problems = _collect(evidence)
     fields, cited = {}, {}
     for f in REQUIRED:
@@ -98,14 +104,13 @@ def compile_business(name: str, evidence: list[dict]) -> dict:
         "kind": "business", "name": name, "problem": fields["problem"], "buyer": fields["buyer"],
         "offer": fields["offer"], "price_usd": fields["price_usd"], "distribution": fields["distribution"],
         "conversion": fields["conversion"], "fulfillment": fields["fulfillment"], "retention": fields["retention"],
-        "marginal_cost_usd": fields["marginal_cost_usd"],
+        "marginal_cost_usd": fields["marginal_cost_usd"], "market": fields["market"],
         "demand_evidence_refs": sorted(set(cited["price_usd"]) | set(cited["buyer"])),
         "required_capabilities": fields["required_capabilities"], "required_workflows": [],
         "legal_restrictions": fields["legal_restrictions"], "regenerative_effect": fields["regenerative_effect"],
         "kill_condition": f"fewer than {kill_threshold} paid of {OFFERS_PER_TEST} offers in 90 days",
         "falsification_test": f"{OFFERS_PER_TEST} offers at ${fields['price_usd']:g}; expect about {expected_wins:.1f} paid",
     }
-    import yaml
     sources = {
         "business": yaml.safe_dump(genome, sort_keys=True),
         "pricing": yaml.safe_dump({"kind": "policy", "id": f"{name}-pricing", "language": "pricing", "rules": {
@@ -121,7 +126,7 @@ def compile_business(name: str, evidence: list[dict]) -> dict:
                                      sort_keys=True),
     }
     try:
-        compiled = {k: compiler.compile_source(v, f"{name}/{k}.yaml") for k, v in sources.items()}
+        compiled = {k: compiler.compile_source(v, f"{name}/{k}.yaml", today=today) for k, v in sources.items()}
     except compiler.CompileError as exc:   # the genome owner refused what the evidence implies
         raise BusinessCompileError(exc.problems) from None
     unit_margin = fields["price_usd"] - fields["marginal_cost_usd"]
@@ -154,16 +159,18 @@ EVIDENCE = [
     {"id": "out-1", "kind": "outcome_measurement", "verified": True,
      "claims": {"regenerative_effect": "audited suppliers were paid 11 days sooner"}},
     {"id": "cap-1", "kind": "capability_check", "verified": True, "claims": {"required_capabilities": [["evidence-pack", "1.0"]]}},
+    {"id": "market-1", "kind": "market_research", "verified": True,
+     "claims": {"market": yaml.safe_load(compiler.SOURCES["business.yaml"])["market"]}},
     {"id": "hearsay", "kind": "interview", "verified": False, "claims": {"buyer": "CFO"}},
 ]
 
 
 def exercise(root) -> dict:
-    ok = compile_business("proof-rail-audit", EVIDENCE)
+    ok = compile_business("proof-rail-audit", EVIDENCE, today=compiler.EXAMPLE_DAY)
     refusals = {}
     def refused(label, evidence):
         try:
-            compile_business("x", evidence)
+            compile_business("x", evidence, today=compiler.EXAMPLE_DAY)
             refusals[label] = None
         except BusinessCompileError as exc:
             refusals[label] = exc.problems
@@ -176,5 +183,6 @@ def exercise(root) -> dict:
             + [{"id": "cost-x", "kind": "cost_measurement", "verified": False, "claims": {"marginal_cost_usd": 1}}])
     refused("unprofitable", [dict(e, claims={**e["claims"], "marginal_cost_usd": 950}) if e["id"] == "cost-1" else e
                              for e in EVIDENCE])
+    refused("no_market_evidence", [e for e in EVIDENCE if e["id"] != "market-1"])
     return {"economics": ok["economics"], "kill_rule": ok["kill_rule"], "citations": ok["citations"],
             "compiled_objects": sorted(ok["compiled"]), "refusals": refusals}

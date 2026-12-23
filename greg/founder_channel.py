@@ -171,9 +171,9 @@ def opportunities(journal: Journal) -> list[dict]:
     return sorted(latest.values(), key=lambda row: row["at"], reverse=True)
 
 
-def briefing(journal: Journal) -> dict:
+def briefing(journal: Journal, home=None) -> dict:
     """Notes, budgets, opportunities and learning, in one read."""
-    from greg import metrics, routing, sop, venture_books
+    from greg import metrics, routing, scorecard, sop, venture_books
     from greg.missions import MissionBook
     book = MissionBook(journal)
     budgets = [{"mission_id": mid, "status": m.status, "budget_usd": m.cone.budget_usd, "spent_usd": m.spent_usd,
@@ -198,6 +198,7 @@ def briefing(journal: Journal) -> dict:
             "procedures_ratified": sorted(sop.ratified(journal)),
             "procedures_waiting_for_you": [r.get("procedure_id") for r in sop.awaiting_ratification(journal)],
             "capability_states": capabilities},
+        "scorecard": scorecard.scorecard(journal, home),
         "progress": {"verified_founder_device_closures": metrics.vepmc(journal)["VEPMC"],
                      "missions_registered": len(book.missions),
                      "missions_achieved": sum(1 for m in book.missions.values() if m.status == "ACHIEVED")},

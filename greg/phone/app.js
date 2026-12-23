@@ -177,6 +177,9 @@ function renderBriefing(b) {
     el("li", `Closures verified on your own device: ${p.verified_founder_device_closures}. Missions achieved: ${p.missions_achieved} of ${p.missions_registered}.`),
     el("li", `Your critiques: ${l.critiques_total}. Corrections carried to dependent results: ${l.corrections_propagated}.`),
     ...l.critiques.slice(0, 5).map((c) => el("li", `You said: ${c.text}` + (c.regression ? ` (test ${c.regression.state.toLowerCase()})` : ""))),
+    el("li", `Lessons: ${b.scorecard.lessons.converted} of ${b.scorecard.lessons.experiences} became something reusable.`),
+    ...Object.entries(b.scorecard.measures).map(([k, m]) => el("li", `${k.replaceAll("_", " ")}: ` +
+      (m.value === null ? `not measured (${m.unmeasured_because})` : typeof m.value === "object" ? JSON.stringify(m.value) : m.value))),
     ...Object.entries(l.track_record).map(([k, r]) => el("li", `${k}: ${JSON.stringify(r)}`)));
 }
 

@@ -12,6 +12,7 @@ All facts below were read on 2026-12-15 through read-only GitHub API calls and a
 | --- | --- |
 | `main` | `d64a6c931bb05aba4e3454847b665e73384bbdfa` (unchanged) |
 | #196 head | `4227a8ac69a02b3c86268bee186aac38841b6746` |
+| #196 head on 2026-12-23 | `7342c18f88944a2bb30ac00117128857c4168ac2`; its CI was still queued at 15:00 UTC, so **no candidate is verified at this head yet** |
 | Ancestry | `main` is an ancestor; 2182 commits ahead (557 of them merges), 0 behind |
 | Tree delta against `main` | 2547 files, none deleted |
 | Checks on that head | 16 of 18 job runs green. `11 · Browser tests` failed: `tests/integration/test_greg_research_post_chain.py:282`, a mission ends BLOCKED instead of ACHIEVED. One stale `collaboration-receipt` run failed and a later one passed |

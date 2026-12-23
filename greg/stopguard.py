@@ -244,13 +244,16 @@ def init(home: str | Path, directory: str | Path | None = None) -> dict:
     config = _read(home / "body.json")
     if not isinstance(config, dict):
         raise GuardError("no body here; run `greg init` first")
-    if config.get("stop_guard"):
-        raise GuardError("this body already has a stop guard")
+    if config.get("stop_guard") and not config["stop_guard"].get("restored"):
+        raise GuardError("this body already has a stop guard")       # a restored body left its guard on the old machine
     directory = Path(directory).expanduser().resolve() if directory else home.with_name(home.name + ".guard")
     if directory == home or home in directory.parents:
         raise GuardError("the guard's directory must be outside the body home, or a backup would carry it")
     paths = Paths(directory)
-    directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+    try:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+    except FileExistsError:
+        raise GuardError(f"{directory} already exists and may hold another guard's STOP; name a new --directory") from None
     paths.stops.mkdir(mode=0o700)
     key = Ed25519PrivateKey.generate()
     fd = os.open(paths.key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

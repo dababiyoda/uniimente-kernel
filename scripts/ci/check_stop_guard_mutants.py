@@ -29,6 +29,9 @@ MUTANTS = [
     (B, "without a lease no turn acts", '        if not self._leased():\n            from greg', '        if False:\n            from greg'),
     (B, "the end of a lease ends running work", 'or self.layout.stop_file.exists() or not self._leased()',
      'or self.layout.stop_file.exists()'),
+    (G, "only a restored body gets a second guard", 'and not config["stop_guard"].get("restored"):', 'and False:'),
+    ("greg/recovery.py", "a restored body can be given this machine's guard",
+     '        config["stop_guard"]["restored"] = seed_address\n', ''),
     (B, "a detached descendant stays the Body's", '            stopguard.adopt_orphans()\n', ''),
 ]
 

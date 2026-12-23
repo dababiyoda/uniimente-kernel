@@ -128,7 +128,7 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
                 principal = reader.verifier.verify_read(headers, method=method, path=path, now=now)
             except (FounderAuthError, ValueError) as exc:
                 raise RemoteError(401, str(exc))
-            data = founder_channel.briefing(reader.journal) if path == "/api/briefing" else \
+            data = founder_channel.briefing(reader.journal, home) if path == "/api/briefing" else \
                 founder_channel.evidence(reader.journal, unquote(path.removeprefix("/api/evidence/")))
         if data is None:
             raise RemoteError(404, "no such mission")

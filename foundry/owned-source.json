@@ -624,6 +624,7 @@
     "greg/retry.py",
     "greg/revocation.py",
     "greg/routing.py",
+    "greg/scorecard.py",
     "greg/service.py",
     "greg/sop.py",
     "greg/stopguard.py",

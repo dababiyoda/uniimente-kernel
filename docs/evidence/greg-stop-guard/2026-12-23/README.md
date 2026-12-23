@@ -29,6 +29,7 @@ The 8 s cases are the grace period: a healthy Body gets 8 s to record what its w
 
 ## Defects found on the way, and fixed
 
+- **A moved Body could never act again.** A Body restored on another machine kept the old machine's guard settings, and `greg guard init` refused a second guard. The restore now marks the guard as left behind: the Body still acts on nothing until that machine has its own guard and the founder has resumed it. In a test with real processes, a mission accepted on a lost machine finished once on the new one, and STOP works there.
 - **A false confirmation.** The first version said CONFIRMED while a worker's detached grandchild was still writing: its parent had died between two looks. The Body now adopts its orphaned descendants, and what a killed Body leaves in its workspace is recognized.
 - **The phone's STOP could be refused.** A full inbox returned 429. A Body frozen in the middle of a ledger line made the phone server fail to read the keys. A STOP now bypasses the inbox bound, and the reader leaves out an unfinished line.
 

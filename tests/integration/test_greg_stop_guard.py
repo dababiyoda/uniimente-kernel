@@ -176,6 +176,48 @@ def machine(tmp_path):
                 pass
 
 
+def test_a_guarded_body_moves_to_another_machine_and_finishes_its_mission_there_once(machine, tmp_path):
+    """The computer is lost; the body comes back from its backup elsewhere, under a guard of that machine's own."""
+    from foundry.systems import seed
+    from greg.recovery import restore_body
+    store, new_home = tmp_path / "backup", (tmp_path / "new-machine" / "greg").resolve()
+    note = new_home / "workspace" / "m_note" / "n.txt"
+    machine.sign("MISSION", mission("m:note", checks=[note_check("n", note, "moved")],
+                                    strategies=[write_strategy("w", "n.txt", "moved", ["n"])],
+                                    capabilities=["fs.read", "fs.write"]))
+    machine.sign("BODY_PAUSE", {"reason": "about to move"})
+    machine.guard(), machine.body()
+    wait_for(lambda: events(machine.home, "mission.registered") and events(machine.home, "body.paused"), "acceptance")
+    machine.close()                                                          # accepted there, never acted on there
+    assert not events(machine.home, "mission.action")
+    machine.procs.clear()
+    made = seed.make_seed(machine.home, store)
+    shutil.rmtree(machine.home), shutil.rmtree(machine.guard_dir)            # nothing of the old machine is left
+
+    back = restore_body(store, made["seed"], new_home)
+    assert "guard init" in back["needs_from_founder"][0]
+    body = machine.body(new_home)
+    machine.home = new_home
+    machine.sign("BODY_RESUME", {"reason": "the old computer is gone"})
+    time.sleep(3)
+    assert not note.exists(), "a restored body acted without a guard on this machine"
+    machine.close()
+
+    stopguard.init(new_home)
+    with pytest.raises(stopguard.GuardError, match="already has"):
+        stopguard.init(new_home, tmp_path / "second")
+    machine.procs.clear()
+    machine.guard()
+    body = machine.body(new_home)
+    wait_for(lambda: note.read_text() == "moved" and events(new_home, "mission.achieved"), "the mission on the new machine", 25)
+    done = [a for a in events(new_home, "mission.action") if a["status"] == "DONE"]
+    assert len(done) == 1 and body.poll() is None
+    code, _, _ = machine.post(key=machine.key)                                # the phone's delegation did not survive
+    assert code in (200, 202)
+    wait_for(lambda: stopguard.view(new_home)["state"] == "CONFIRMED", "STOP on the new machine")
+    assert body.wait(timeout=5) is not None
+
+
 def silent(logs):
     before = [log.stat().st_size for log in logs]
     time.sleep(0.4)

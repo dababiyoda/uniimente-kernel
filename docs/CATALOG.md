@@ -15,10 +15,10 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 90 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 225 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 226 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 528 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 530 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
 | [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
 | [`open-source`](#open-source-mechanism-harvest-records) | 25 | Open-source mechanism harvest records |
@@ -419,10 +419,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (55)
+### Other (56)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/WHOLE-INSTITUTION-SUITE-2026-12-23.md`](collaboration/WHOLE-INSTITUTION-SUITE-2026-12-23.md) | 2026-12-23 | The ten whole-institution properties: what is shown, and what is not (2026-12-23) |
 | [`collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md`](collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md) | 2026-11-12 | Dispositions and review-found defect classes, 2026-11-12 |
 | [`collaboration/CONTEXT-ROUTE-2026-11-12.md`](collaboration/CONTEXT-ROUTE-2026-11-12.md) | 2026-11-12 | Context route, source access and propagation receipt |
 | [`collaboration/ACCESS-BOUNDARY-2026-11-12.md`](collaboration/ACCESS-BOUNDARY-2026-11-12.md) | 2026-11-12 | Access boundary of this session, as inspected on 2026-11-12 (16:20-16:30 UTC) |
@@ -511,6 +512,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|---|
 | [`evidence/greg-stop-guard/2026-12-23`](evidence/greg-stop-guard/2026-12-23/README.md) | 1 | 2026-12-23 | STOP enforced and confirmed by a process that is not the Body, 2026-12-23 |
 | [`evidence/greg-pilot-transfer/2026-12-23`](evidence/greg-pilot-transfer/2026-12-23/README.md) | 2 | 2026-12-23 | The pilot decision transfers to four new kinds of business record, 2026-12-23 |
+| [`evidence/greg-mind-contest/2026-12-23`](evidence/greg-mind-contest/2026-12-23/README.md) | 2 | 2026-12-23 | Mind contest: the simple table ties the adaptive compiler, 2026-12-23 |
 | [`evidence/greg-founder-channel/2026-12-23`](evidence/greg-founder-channel/2026-12-23/README.md) | 1 | 2026-12-23 | The founder teaches, inspects and challenges from the phone, 2026-12-23 |
 | [`evidence/pilot-rehearsal-2026-12-15/run.log`](evidence/pilot-rehearsal-2026-12-15/run.log) | 1 | 2026-12-15 |  |
 | [`evidence/pilot-rehearsal-2026-12-15/README.md`](evidence/pilot-rehearsal-2026-12-15/README.md) | 1 | 2026-12-15 | Pilot-decision rehearsal on a real body (2026-12-15) |

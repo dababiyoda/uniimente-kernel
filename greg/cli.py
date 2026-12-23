@@ -672,6 +672,8 @@ def main(argv=None) -> int:
     sub.add_parser("status"); sub.add_parser("decisions"); sub.add_parser("vepmc"); sub.add_parser("routing")
     sub.add_parser("autonomy", help="read-only: the level each (capability, action class, target pattern, budget band) "
                                     "has earned from the ledger; it grants nothing")
+    sub.add_parser("scorecard", help="read-only: is GREG getting better at its job, and what became of each lesson; "
+                                     "what no record supports reads as unmeasured")
     pp = sub.add_parser("path", help="where GREG stands on its developmental path: active node, gate, exit evidence, horizons")
     pq = pp.add_mutually_exclusive_group()
     pq.add_argument("--node", help="read one node's own measurement (e.g. N6), even past where the path stops")
@@ -1037,6 +1039,10 @@ def main(argv=None) -> int:
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 data = metrics.vepmc(journal) if args.cmd == "vepmc" else routing.routing_knowledge(journal)
             print(json.dumps(data, indent=1))
+        elif args.cmd == "scorecard":
+            from greg import scorecard
+            with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                print(json.dumps(scorecard.scorecard(journal, home), indent=1))
         elif args.cmd == "autonomy":
             from greg import autonomy
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:

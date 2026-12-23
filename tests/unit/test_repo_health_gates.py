@@ -92,7 +92,8 @@ RUNS = _workflow()
 def test_live_anchor_passes(tmp_path):
     root = _mini(tmp_path, "if ok:\n    pass\n", GATE, RUNS)
     row = review.gate_liveness(root)["check_demo_mutants.py"]
-    assert row == {"anchors_checked": 1, "stale": [], "multi_site": [], "mutants": 1, "wired": True}
+    assert row == {"anchors_checked": 1, "stale": [], "multi_site": [], "mutants": 1, "wired": True,
+                   "runs_what_it_wrote": True}
 
 
 def test_moved_code_makes_the_anchor_stale(tmp_path):
@@ -136,6 +137,24 @@ def test_every_gate_lists_a_mutant():
     """A gate whose list is empty exits 0 and proves nothing."""
     empty = sorted(g for g, r in review.gate_liveness(ROOT).items() if not r["mutants"])
     assert not empty, empty
+
+
+def test_every_gate_runs_the_mutant_it_wrote():
+    stale = sorted(g for g, r in review.gate_liveness(ROOT).items() if not r["runs_what_it_wrote"])
+    assert not stale, f"{stale}: set PYTHONDONTWRITEBYTECODE or use mutation_harness; see _runs_what_it_wrote"
+
+
+WRITES = 'shutil.copytree(a, b, ignore=shutil.ignore_patterns(".git", "__pycache__"))\npath.write_text(mutant)\n'
+
+
+@pytest.mark.parametrize("gate, safe", [
+    (WRITES, False), ("# PYTHONDONTWRITEBYTECODE\n" + WRITES, False),
+    ('os.environ["PYTHONDONTWRITEBYTECODE"] = "1"\n' + WRITES, True), (WRITES + 'run([python, "-B", "-m", "pytest"])\n', True),
+    (WRITES + 'for c in repo.rglob("__pycache__"):\n    shutil.rmtree(c)\n', True),
+    ("from mutation_harness import run\n" + WRITES, True), ("print(1)\n", True), ("def (\n", False)])
+def test_a_gate_that_can_run_the_mutant_before_is_found(tmp_path, gate, safe):
+    root = _mini(tmp_path, "x = 1\n", gate, RUNS)
+    assert review.gate_liveness(root)["check_demo_mutants.py"]["runs_what_it_wrote"] is safe
 
 
 @pytest.mark.parametrize("gate, listed", [

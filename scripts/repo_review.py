@@ -318,6 +318,23 @@ def _mutants_listed(gate: Path) -> int:
     return count
 
 
+def _runs_what_it_wrote(gate: Path) -> bool:
+    """Whether each mutant a gate writes is the code its test runs. Python reuses cached bytecode when a source has the
+    same size and whole-second time, so a gate that rewrites sources in a copy it keeps can judge one mutant by the
+    mutant before it (seen in CI on 2026-12-23). A gate is safe when it uses the shared runner, writes no source, or
+    turns bytecode off or removes ``__pycache__`` somewhere other than in what it leaves out of its copy."""
+    tree = _gate_tree(gate)
+    if tree is None or _uses_runner(tree):
+        return tree is not None
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    name = lambda call: getattr(call.func, "attr", getattr(call.func, "id", ""))
+    if not any(name(c) in ("write_text", "write_bytes") for c in calls):
+        return True
+    copied = {id(a) for c in calls if name(c) == "ignore_patterns" for a in c.args}
+    return any(isinstance(n, ast.Constant) and n.value in ("PYTHONDONTWRITEBYTECODE", "-B", "__pycache__")
+               and id(n) not in copied for n in ast.walk(tree))
+
+
 # A person has to press the button for these, so a gate only they reach runs on no change.
 MANUAL_TRIGGERS = {"workflow_dispatch"}
 
@@ -354,7 +371,7 @@ def gate_liveness(root: Path = ROOT) -> dict:
     once (the gate mutates every site; advisory); mutants: how many it lists
     (none proves nothing); wired: a workflow step runs it without being asked
     (``_workflow_commands``), so a mention in a comment, a step's name or a
-    manual-only workflow is not wiring.
+    manual-only workflow is not wiring; runs_what_it_wrote: see that function.
     """
     commands = _workflow_commands(root)
     gates = {}
@@ -365,6 +382,7 @@ def gate_liveness(root: Path = ROOT) -> dict:
             "anchors_checked": len(counts),
             "stale": [{"target": t, "anchor": a[:80]} for t, a, c in counts if c == 0],
             "multi_site": [{"target": t, "anchor": a[:80], "sites": c} for t, a, c in counts if c > 1],
+            "runs_what_it_wrote": _runs_what_it_wrote(gate),
             "mutants": max(_mutants_listed(gate), len(counts)),      # an anchor read is a mutant listed
             "wired": re.search(rf"python3?\b[^\n;&|]*\bscripts/ci/{re.escape(gate.name)}\b", commands) is not None,
         }

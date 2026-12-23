@@ -1,6 +1,10 @@
 """Removing fork-safe compilation must fail the process lifecycle regression."""
 from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
 ROOT=Path(__file__).resolve().parents[2]
 MUTANTS=[("fork-safe compiler", "config.parallel_compilation = False", "config.parallel_compilation = True")]
 

@@ -442,35 +442,13 @@ def _basis(index: "Index", requalified: dict) -> dict:
     return out
 
 
-def _requalified_now(journal: Journal) -> set:
-    """Causes requalified by evidence already in the ledger, whether or not a tick has recorded it yet: every
-    recorded ``evidence.requalified``, and an APPRAISAL_REFUTED cause whose closure a later appraisal VERIFIED
-    (``Index.requalified``'s rule for that class). Settlement reads this, so a correction the later appraisal
-    supports again stops withholding its outcomes at once; a founder rejection is never requalified here."""
-    out = set(_recorded(journal, "evidence.requalified"))
-    appraisals = journal.replay("mission.appraised")
-    order = {e.event_id: i for i, e in enumerate(appraisals)}
-    for cid, cause in _recorded(journal, "evidence.invalidated").items():
-        if cid in out or cause.get("class") != "APPRAISAL_REFUTED":
-            continue
-        refuted_at = order.get((cause.get("trigger") or {}).get("event_id"))
-        closure = (cause.get("detail") or {}).get("closure_event")
-        mission = (cause.get("root") or {}).get("mission_id")
-        if refuted_at is None:
-            continue
-        if any(i > refuted_at and e.payload.get("mission_id") == mission and e.payload.get("verdict") == "VERIFIED"
-               and e.payload.get("closure_event") == closure for i, e in enumerate(appraisals)):
-            out.add(cid)
-    return out
-
-
 def contained_receipts(journal: Journal) -> dict:
     """receipt -> {cause, cause_id, event, path} for every recorded cause that impugns the measurement itself
     (REPLICATION_FAILED, APPRAISAL_REFUTED, FOUNDER_REJECTED) and is not requalified. A reader of settled outcomes
     withholds those resting on a listed receipt; a source that moved on, a changed API or an expiry lists nothing.
     ``event`` is the ``evidence.invalidated`` event id; ``path`` the dependency path of the correction. Computed from
     recorded facts only (deterministic, cheap)."""
-    requalified = _requalified_now(journal)
+    requalified = _recorded(journal, "evidence.requalified")
     events = {e.payload["cause_id"]: e.event_id for e in journal.replay("evidence.invalidated")}
     out = {}
     for cid, correction in _recorded(journal, "evidence.correction").items():

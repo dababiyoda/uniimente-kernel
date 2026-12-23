@@ -197,6 +197,8 @@ def test_a_rule_waits_on_exactly_what_its_outcome_depends_on(tmp_path):
     a = judged(tmp_path, "all(price[i.code].each > 0 for i in item if i.n > 0)", prices="A each: 4.00\nB each: four\n")
     assert a["unresolved"] == ["price[B].each from prices: prices.txt line 2: the value is not a number"]
     assert a["complete"] is False and "eligibility" not in a["decided"]
+    seen = rule(tmp_path, "sum(price[i.code].each for i in item) == 7")
+    assert [m["fact"] for m in seen["missing"]] == ["price[Z].each"] and "reason" not in seen
 
 
 def test_an_item_whose_filter_is_unknown_matters_only_where_it_could(tmp_path):
@@ -453,8 +455,110 @@ def test_a_duplicate_is_referred_to_the_draw_on_file_and_nobody_is_asked_to_decl
         d.spec = validate_mission(request_case(reference=REF, request="pay application, again", rulebook=d.rulebook,
                                                folder=d.folder, columns=COLUMNS))
         d.mid = d.spec["mission_id"]
+        steps = {s["action_id"]: s for s in d.spec["strategies"]}
+        assert "first_request" in steps["decline"]["requires"]          # a duplicate is never also declined
         d.to_first_packet()
         assert d.human() == ["human.refer_to_existing"]
         assert d.latest()["route"]["route"] == "refer_to_existing_draw"
     finally:
         d.close()
+
+
+# -- lists, certain parts of a sum, contests, and a posting that must stand alone -----------------------------------------
+
+LISTED = {"facts": {**book()["facts"], "codes": {"type": "list", "from": {"order": "codes"}},
+                    "disputed": {"type": "list", "from": {"note": "contests"}}},
+          "tables": {**book()["tables"], "contest": {"document": "note", "id": "C\\d", "columns": {
+              "about": {"key": "about", "type": "text"}, "ours": {"key": "ours", "type": "text"},
+              "theirs": {"key": "theirs", "type": "text"}}}},
+          "contested": {"ids": "disputed", "table": "contest", "fact": "about", "positions": ["theirs", "ours"],
+                        "settle": "ours"}}
+
+
+def contest(about, theirs, ours, name="C1"):
+    return f"{name} about: {about}\n{name} theirs: {theirs}\n{name} ours: {ours}\n"
+
+
+def test_a_list_names_its_items_and_the_word_none_names_no_item(tmp_path):
+    every = "all(c in price for c in codes)"
+    for codes, state in (("A, B", MET), ("A, Z", NOT), ("none", MET), ("A,,B", UNKNOWN)):
+        assert rule(tmp_path, every, order=ORDER + f"codes: {codes}\n", **LISTED)["state"] == state, codes
+    assert rule(tmp_path, every, **LISTED)["state"] == UNKNOWN                          # no list is not an empty one
+    assert rule(tmp_path, "count(codes) == 3", order=ORDER + "codes: A, A, B\n", **LISTED)["state"] == MET
+
+
+def test_a_limit_the_known_part_already_breaks_is_broken_whatever_is_missing(tmp_path):
+    parts = "price[i.code].each for i in item"                                          # 4, unknown, 3
+    for limit, state in ((6, NOT), (7, UNKNOWN)):
+        condition = f"sum_known({parts}) <= {limit} and sum({parts}) <= {limit}"
+        assert rule(tmp_path, condition)["state"] == state
+    assert rule(tmp_path, f"sum_known([price['Z'].each, total]) == 11 and sum_known({parts}) == 7")["state"] == MET
+
+
+def test_a_contest_matters_only_to_a_rule_whose_outcome_turns_on_it(tmp_path):
+    def read(condition, note):
+        return judged(tmp_path, condition, note=note, **LISTED)
+    one = "contests: C1\n"
+    a = read("total <= 12", one + contest("total", "12.00", "11.00"))
+    assert a["rules"][0]["state"] == MET and a["contested"][0]["positions"] == {"theirs": "12.00", "ours": "11.00"}
+    a = read("total <= 11", one + contest("total", "12.00", "11.00"))
+    assert a["rules"][0]["state"] == "disputed" and a["route"]["state"] == "disputed" and a["failed_rules"] == []
+    assert "total is contested (theirs: 12.00, ours: 11.00)" in a["route"]["reason"]
+    assert read("total <= 10", one + contest("total", "12.00", "11.00"))["route"]["state"] == "ineligible"
+    # the printed value is set aside: 11.00 is on the order and nobody maintains it
+    assert read("total == 11", one + contest("total", "12.00", "13.00"))["rules"][0]["state"] == NOT
+    # one item's cell; two contests at once; an entry that names nothing the rulebook reads
+    assert read("item['I-1'].n == 2", one + contest("I-1 quantity", "2", "3"))["rules"][0]["state"] == "disputed"
+    two = "contests: C1, C2\n" + contest("total", "1", "2") + contest("I-1 quantity", "1", "2", "C2")
+    assert read("total + item['I-1'].n == 3", two)["rules"][0]["state"] == "disputed"
+    assert read("total + item['I-1'].n <= 4", two)["rules"][0]["state"] == MET
+    assert read("total == 11", one + contest("the weather", "1", "2"))["rules"][0]["state"] == MET
+
+
+def test_a_contest_that_cannot_be_read_settles_nothing_it_could_touch(tmp_path):
+    a = judged(tmp_path, "total == 11", note="contests: C1\n" + contest("total", "11", "illegible"), **LISTED)
+    assert [m["fact"] for m in a["rules"][0]["missing"]] == ["contest[C1].ours"]        # named by the position
+    for note, fact in (("only a remark\n", "disputed"), ("contests: C1\n", "contest"),
+                       ("contests: C1\nC1 ours: 11\n", "contest[C1].about")):
+        a = judged(tmp_path, "total == 11", note=note, **LISTED)
+        assert a["rules"][0]["state"] == UNKNOWN and [m["fact"] for m in a["rules"][0]["missing"]] == [fact]
+    assert judged(tmp_path, "total == 11", **LISTED)["rules"][0]["state"] == MET        # no record: nothing is contested
+
+
+def test_a_settlement_reads_the_position_the_rulebook_settles_on(tmp_path):
+    note = "word: yes\ncontests: C1\n" + contest("total", "12.00", "11.00")
+    (tmp_path / "case").mkdir()
+    (tmp_path / "case" / "statement.csv").write_text("description,amount,currency\nORDER-0001,11.00,USD\n")
+    a = judged(tmp_path, "total <= 12", note=note, order=ORDER.replace("total: 11.00", "total: 99.00"), **LISTED)
+    assert a["route"]["state"] == "eligible" and a["payment_observed"] is True and a["payment"]["expected"] == "11.00"
+
+
+def test_a_document_that_contradicts_itself_states_nothing_and_holds_nobody(tmp_path):
+    a = judged(tmp_path, "total == 11", order=ORDER + "total: 12.00\n")
+    assert a["rules"][0]["state"] == UNKNOWN and a["route"]["state"] == "undetermined" and a["disputes"] == []
+    assert "not the same way (lines 2 and 12)" in a["unresolved"][0]
+
+
+def test_a_match_that_must_stand_alone_waits_on_a_row_it_cannot_tell_apart(tmp_path):
+    statement, head = tmp_path / "statement.csv", "description,amount,currency\n"
+    hit = "ORDER-0001,11.00,USD\n"
+    ask = {"path": str(statement), "amount": "11.00", "currency": "USD", "reference": "ORDER-0001"}
+    ctx = context(tmp_path, "business.reconcile")
+
+    def read(text, **more):
+        statement.write_text(text)
+        return reconcile({**ask, **more}, ctx)
+    for doubt in ("ORDER-0001,11 or so,USD\n", ",11.00,USD\n", "ORDER-0001,11.00,\n"):
+        assert read(head + hit + doubt)["matched"] and not read(head + hit + doubt, alone=True)["matched"], doubt
+        assert read(head + hit + doubt, alone=True)["open_rows"] == [3]
+    for other in ("ORDER-0002,11 or so,USD\n", ",12.00,USD\n", "ORDER-0001,12.00,\n", ",11.00,EUR\n"):
+        assert read(head + hit + other, alone=True)["matched"], other
+    assert read("", alone=True)["missing_columns"] and "missing_columns" not in read("")
+
+
+@pytest.mark.parametrize("change", [{"ids": "codes", "table": "nope"}, {"positions": ["ours"]}, {"settle": "neither"},
+                                    {"ids": "total"}, {"fact": "colour"}])
+def test_contests_that_name_nothing_are_refused_when_signed(change):
+    broken = {**LISTED, "contested": {**LISTED["contested"], **change}}
+    with pytest.raises(CapabilityError, match="contested names"):
+        load_rulebook(json.dumps(book(**broken)).encode())

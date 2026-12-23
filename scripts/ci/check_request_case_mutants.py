@@ -23,14 +23,14 @@ TESTS = "tests/unit/test_greg_request_case.py"
 MUTANTS = [
     # three-valued combination
     ("an unknown rule is read as met", "greg/cases.py",
-     '"undetermined" if any(r["state"] == "unknown" for r in rules)', '"undetermined" if False'),
+     '"undetermined" if open_rules else "eligible"', '"undetermined" if False else "eligible"'),
     ("a failed rule waits on what is still unknown", "greg/cases.py",
-     'eligibility = "ineligible" if failed else',
-     'eligibility = "ineligible" if failed and not any(r["state"] == "unknown" for r in rules) else'),
+     '        "ineligible" if failed else "undetermined"',
+     '        "ineligible" if failed and not any(r["state"] == "unknown" for r in rules) else "undetermined"'),
     ("an undetermined eligibility is a decided field", "greg/cases.py",
      '("eligibility", eligibility == "undetermined"),', '("eligibility", False),'),
     ("a declined case is asked for its unknown facts", "greg/cases.py",
-     '    if eligibility != "ineligible":\n        gaps = ', '    if True:\n        gaps = '),
+     '    if eligibility not in ("ineligible", "duplicate"):\n        gaps = ', '    if True:\n        gaps = '),
     # conflict detection
     ("two documents that disagree are not a conflict", "greg/cases.py",
      'state = ("conflict" if len(distinct) > 1 else', 'state = ("conflict" if False else'),
@@ -66,7 +66,7 @@ MUTANTS = [
     ("a case registered later counts as earlier", "greg/cases.py",
      'earlier = earlier and mid != mission_id', 'earlier = True'),
     ("a duplicate counts the earlier case's payment", "greg/cases.py",
-     '    if duplicates:\n        # a posting', '    if False:\n        # a posting'),
+     '    if duplicates and payment["state"] != "not_applicable":\n        # a posting', '    if False:\n        # a posting'),
     # the estimate/actual separation
     ("the estimate fills the actual column", "greg/cases.py",
      '"actual": [payment["actual"]] if payment["state"] == "observed" else [],',
@@ -99,7 +99,7 @@ MUTANTS = [
     ("the appraiser accepts a changed packet", "greg/cases.py",
      '        if not path.is_file() or path.read_bytes() != data:', '        if not path.is_file():'),
     ("the appraiser re-reads a case without the body's ledger", "greg/appraisal.py",
-     '"organ.", "foundry.", "case."))', '"organ.", "foundry."))'),
+     '"market.", "case.")) else None', '"market.")) else None'),
     # the engine: a person sees what is missing, and is not left asked for a step whose precondition lapsed
     ("a person's ask does not show what the check still lacks", "greg/missions.py",
      '        return {"last_read": {"field": check["predicate"].get("field", ""), **params_view(value)}}',
@@ -153,8 +153,8 @@ MUTANTS = [
      ' "missing_columns": missing,', ''),
     # the rulebook's routes are carried out, and what is shown is what was read
     ("a declined case asks no one", "greg/templates.py",
-     'person("decline", "human.decline", ["eligible"], ["packet_current"],',
-     'person("decline", "human.decline", ["eligible"], ["packet_current", "accepted"],'),
+     'person("decline", "human.decline", ["eligible"], ["packet_current", *first],',
+     'person("decline", "human.decline", ["eligible"], ["packet_current", *first, "accepted"],'),
     ("no acceptance on file is printed as a refusal", "greg/cases.py", '    if files:', '    if False:'),
     ("an optional document not on file is not recorded as absent", "greg/cases.py",
      'shown_absent = {"absent": absent} if absent else {}', 'shown_absent = {}'),
@@ -227,13 +227,13 @@ MUTANTS = [
      'state = ("conflict" if len(distinct) > 1 else "unknown" if unknown else',
      'state = ("unknown" if unknown else "conflict" if len(distinct) > 1 else'),
     ("a reading without the ledger decides the request and earlier cases", "greg/cases.py",
-     '("request_recorded", request is None), ("duplicates", duplicates is None))',
-     '("request_recorded", False), ("duplicates", False))'),
+     '("request_recorded", request is None), ("duplicates", duplicates is None),',
+     '("request_recorded", False), ("duplicates", False),'),
     # text normalisation and the approval filter (lens 2 F5)
     ("an accessorial without an approval counts as approved", "greg/cases.py",
      '        if "only" in spec and not re.search(spec["only"], found.group(2)):', '        if False:'),
     ("text values differing only in case are a conflict", "greg/cases.py",
-     '    return _key(value) if isinstance(value, str) else value', '    return value'),
+     '    return _key(value) if isinstance(value, str) else tuple(', '    return value if isinstance(value, str) else tuple('),
     ("rule text comparison is case-sensitive", "greg/cases.py",
      '        return _key(a) == _key(b)', '        return a == b'),
 ]

@@ -245,6 +245,9 @@ success conditions:
 
 ## What would close each gap (by reading; not built, not counted)
 
+**Built on 2026-12-23** as rulebook language 2, with a withheld third case: [result](../2026-12-23/README.md). The text
+below is kept as written.
+
 - **Duplicate state (D14).** A fifth routing state with precedence over the others, and a template step that refers
   to the existing draw (`greg/cases.py` STATES, `load_rulebook`'s routing check and `_route`; `greg/templates.py`).
 - **Payment on an ineligible case (P1).** In `_payment`, reconcile only when eligibility is eligible.

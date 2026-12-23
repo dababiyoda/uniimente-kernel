@@ -10,11 +10,13 @@ Two failures the supervised body could not survive before:
 """
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from greg.body import Body, Layout, morning_projection, observe, status
 from greg import cli
+from greg.missions import StopRequested
 from provenance.ledger import WriterConflict
 from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace, write_strategy
 
@@ -162,3 +164,61 @@ def test_stop_arriving_mid_tick_admits_no_further_dispatch(tmp_path):
     assert summary[0]["mission_id"] == "m:first" and summary[0]["state"] == "ACTED"
     assert summary[1] == {"mission_id": "m:second", "state": "NOT_STEPPED", "why": "stop requested"}
     assert not (workspace(home, "m:second") / "note.txt").exists()
+
+
+def test_stop_arriving_during_a_missions_own_sensor_ends_that_step_before_its_next_dispatch(tmp_path):
+    """Found at the BODY tier (tests/integration/test_greg_stop_mid_tick_process.py): before, only the start of a
+    step read the stop, so the sensor's own step still ran its remaining sensors and its write."""
+    home, key, body_id, _ = make_body(tmp_path)
+    note = workspace(home, "m:only") / "note.txt"
+    drop(home, signed(key, body_id, "MISSION", mission(
+        "m:only", checks=[note_check("a", note, "alive"), note_check("b", note, "alive")],
+        strategies=[write_strategy("write", "note.txt", "alive", ["a", "b"])], capabilities=["fs.read", "fs.write"])))
+    clock = Clock()
+    body = Body(home, clock=clock).open()
+    body.boot()
+    act, repair, calls, stop_after = body.engine.office.act, body.engine._self_repair, [], 0
+
+    def stop_during_the_call(**kw):
+        outcome = act(**kw)
+        calls.append(kw["manifest"].capability_id)
+        if len(calls) == stop_after:                # the founder's STOP lands while this sensor runs
+            Layout(home).stop_file.touch()
+        return outcome
+
+    def stop_after_the_repairs(*args):
+        result = repair(*args)
+        if stop_after == 3:
+            Layout(home).stop_file.touch()
+        return result
+
+    body.engine.office.act, body.engine._self_repair = stop_during_the_call, stop_after_the_repairs
+    for stop_after in (1, 2, 3):                    # during the first sensor; during the last; just before the write
+        calls.clear()
+        summary = body.tick()["missions"]
+        assert calls == ["fs.read"] * min(stop_after, 2) and not note.exists()
+        assert summary == [{"mission_id": "m:only", "state": "NOT_STEPPED",
+                            "why": "stop requested during this step; it dispatched nothing further"}]
+        assert body.journal.replay("mission.dispatching") == []
+        Layout(home).stop_file.unlink()
+        clock.advance(1)
+    stop_after = 0
+    body.tick()                                     # cleared: the same mission simply goes on
+    assert note.read_text() == "alive"
+    body.close()
+
+
+def test_a_stop_that_arrived_during_a_step_admits_no_repair_no_formation_and_no_read_of_a_persons_refusal(tmp_path):
+    home, *_ = make_body(tmp_path)
+    with Body(home, clock=Clock()) as body:
+        engine, calls = body.engine, []
+        engine.office.act = lambda **kw: calls.append(kw)
+        waiting = SimpleNamespace(mission_id="m:only", blocker={"action_id": "ask"}, spec={"strategies": [{
+            "action_id": "ask", "declined_if": {"sensor": {"capability": "fs.read", "target": "fs:no"}}}]})
+        engine._stop_check = lambda: True
+        engine.genesis.resolve = lambda **kw: calls.append(kw)
+        for act in (engine._self_repair, engine._declined, lambda m, now: engine._deficit(
+                m, {"function": "hash.sha256"}, now, purpose="a digest")):
+            with pytest.raises(StopRequested):
+                act(waiting, body.clock())
+        assert calls == []

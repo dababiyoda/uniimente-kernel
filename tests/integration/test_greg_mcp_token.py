@@ -35,7 +35,7 @@ def guarded(tmp_path, monkeypatch):
     """The notes service, whose MCP endpoint answers only requests carrying ``Bearer TOKEN`` (its /notes page is
     public, so the mission's own check reads it with no credential)."""
     cert, key = certificate(tmp_path)
-    service, port, notes, seen = notes_service(cert, key)
+    service, port, notes, seen, _ = notes_service(cert, key)
     app = service.config.app
 
     async def checking(scope, receive, send):

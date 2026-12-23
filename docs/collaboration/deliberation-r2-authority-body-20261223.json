@@ -1,0 +1,245 @@
+{
+  "decision_id": "R2-AUTHORITY-BODY-20261223",
+  "title": "A founder STOP ends a mission's running step, and forged, spent, expired, rotated-out and revoked authority is refused in a real Body process",
+  "problem": "Several authority and shutdown requirements (missions I and K) were shown only in-process. Building the real-process tests found a defect: MissionEngine.tick read the stop only between missions, so a STOP that arrived while a mission's sensor ran still let that step's remaining sensors and its write through the Gate.",
+  "founder_intent_refs": [
+    "Founder directive 2026-10-28 sections 4, 29 and 67 (asks S4.A1, S4.A2, S4.A4, S29.A2, S67.A2)",
+    "Directive 2026-10-13 section 33, Missions I and K"
+  ],
+  "baseline": "4227a8ac: with a STOP delivered inside the first sensor, a live `greg run` process admitted 3 dispatches where 1 had been admitted before the STOP.",
+  "alternatives": [
+    {
+      "name": "Check the stop at each admission point inside a step (selected)",
+      "description": "MissionEngine._admit before each sensor, a repair, a capability formation (added on the integrating session's review), a refusal reading and the write-ahead of an action; StopRequested ends the step",
+      "advantages": [
+        "One small rule in the canonical engine",
+        "No write-ahead intent is left unsettled"
+      ],
+      "disadvantages": [
+        "The stop file and the inbox are read once more per sensor"
+      ],
+      "revival_evidence": "Selected"
+    },
+    {
+      "name": "Refuse in the authority office",
+      "description": "AuthorityOffice.act consults the stop",
+      "advantages": [
+        "One site for every act"
+      ],
+      "disadvantages": [
+        "The write-ahead record already exists by then, so a refusal leaves an uncertain dispatch to reconcile",
+        "A refused sensor reads as a sensor failure"
+      ],
+      "revival_evidence": "A dispatch path found outside the engine's admission points"
+    },
+    {
+      "name": "Refuse in the Consequence Gate",
+      "description": "The Gate checks the stop at commit",
+      "advantages": [
+        "Closest to the effect"
+      ],
+      "disadvantages": [
+        "policy/consequence_gate.py is founder-ratified and may not change here"
+      ],
+      "revival_evidence": "A founder-signed change of that artifact"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "A STOP during a long sensor is followed by one more action of that mission.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "The founder's stop is late by one consequence"
+    ]
+  },
+  "roles": [
+    {
+      "role": "founder-intent steward",
+      "position": "A founder stop must admit nothing further, not nothing after this mission.",
+      "material_concerns": [
+        "A STOP must still leave the ledger settled"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/integration/test_greg_stop_mid_tick_process.py"
+      ]
+    },
+    {
+      "role": "systems architect",
+      "position": "The engine owns admission inside a step; the Body owns authenticating the STOP. Neither moves.",
+      "material_concerns": [
+        "Compensations already had their own check; it is left as it is"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_greg_continuity.py"
+      ]
+    },
+    {
+      "role": "adversarial reviewer",
+      "position": "Every refusal is followed by the genuine command, so a stalled Body cannot pass; a mutation that removed the per-mission pause survived the first draft and the test was strengthened.",
+      "material_concerns": [
+        "A worker's child in its own session outlives a STOP on a supervised body"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/integration/test_greg_authority_process.py"
+      ]
+    },
+    {
+      "role": "operator and maintainer",
+      "position": "The process tests add about two minutes, one of them the 60 s minimum mission cadence.",
+      "material_concerns": [
+        "Timing on a loaded runner"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/integration/test_greg_authority_process.py",
+        "tests/integration/test_greg_stop_mid_tick_process.py"
+      ]
+    },
+    {
+      "role": "evidence and welfare guardian",
+      "position": "The records say what 'grant' means at this tier and keep K3 partial.",
+      "material_concerns": [
+        "The keys are per-test keys and the worker is a test double"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "acceptance/missions.json"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The defect existed",
+      "finding": "On 4227a8ac the process test failed with 3 dispatches where 1 was expected; it passes with the fix",
+      "reference": "tests/integration/test_greg_stop_mid_tick_process.py",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "Each admission point is guarded",
+      "finding": "5 of 5 mutants caught",
+      "reference": "scripts/ci/check_stop_mid_step_mutants.py",
+      "tier": "unit_test"
+    },
+    {
+      "claim": "Forged, spent, expired, rotated-out and revoked authority acts on nothing in a live Body",
+      "finding": "5 process tests pass; removing the guarded checks makes them fail",
+      "reference": "tests/integration/test_greg_authority_process.py",
+      "tier": "sandbox_execution"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "A founder STOP ends everything a worker started",
+      "finding": "False on a supervised body: a child started with start_new_session was still running after the Body exited 0 (gap K.G4)",
+      "reference": "acceptance/missions.json",
+      "tier": "sandbox_execution"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "After a founder STOP reaches the Body, nothing more is dispatched.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The stop holds inside a step",
+        "amplified_value": "The same check serves every sensor and action added later"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "One more inbox and stop-file read per sensor",
+        "severity": "low",
+        "response_type": "protective",
+        "redesigned_response": "Bounded: a directory listing per call, small beside a Gate dispatch"
+      }
+    ],
+    "selected_design": "_admit at five points in greg/missions.py (each sensor, a repair, a capability formation, a refusal reading, an action's write-ahead)",
+    "comparisons": {
+      "baseline": "stop read between missions",
+      "do_nothing": "one more consequence after a STOP",
+      "simplest_viable_alternative": "check only before the action",
+      "strongest_competing_architecture": "check in the authority office",
+      "reversible_experiment": "revert the commit"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "check in the authority office",
+        "rejection_reason": "it comes after the write-ahead record",
+        "revival_evidence": "A dispatch path outside the engine"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Re-attacked the step for other dispatches after a sensor, and the tests for refusals that pass because the Body is idle.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "A repair or a person's refusal reading could still follow a STOP",
+        "strengthening_response": "Both call _admit; each has a mutant"
+      },
+      {
+        "id": "W2",
+        "category": "gaming",
+        "statement": "A paused mission that had nothing due proves nothing",
+        "strengthening_response": "A mission that is due from its first step is paused, observed to do nothing, then resumed"
+      }
+    ],
+    "residual_risks": [
+      {
+        "risk": "A worker's child in its own session outlives a STOP on a supervised body",
+        "mitigation": "Closed in this branch after the merge with 7342c18f: the line's tree sweep, a subreaper leader and freezing the tree before killing it (gap K.G4); the default envelope has a PID namespace",
+        "owner": "worker isolation owner",
+        "review_trigger": "Any change of greg/workers.py supervised_run"
+      },
+      {
+        "risk": "An act already inside its adapter is not recalled by a STOP",
+        "mitigation": "Unchanged behaviour: it is receipted or reconciled",
+        "owner": "mission engine owner",
+        "review_trigger": "STOP latency measurement (K.G3)"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "accepted",
+        "owner": "mission engine owner",
+        "rationale": "A stop that is read late costs more than the read",
+        "review_trigger": "A measured tick regression"
+      }
+    ],
+    "final_design": "MissionEngine._admit with StopRequested, a six-mutant gate in job 10b's list, and two real-process test files.",
+    "recommendation": "EXPERIMENT"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "None",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Revert this PR's commits"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "A dispatch recorded after a STOP the Body had received",
+    "A stop that leaves a write-ahead intent the restart cannot settle"
+  ],
+  "decision": "EXPERIMENT",
+  "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+  "review_trigger": "A new dispatch path in the mission engine, or a change to kill_worker_tree"
+}

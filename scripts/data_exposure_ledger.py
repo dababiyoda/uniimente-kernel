@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import ast
 from functools import lru_cache
+import gc
 import hashlib
 import importlib
 import inspect
@@ -1080,7 +1081,13 @@ def current_generators() -> dict:
 def aliasing(seeds=SAMPLE_SEEDS) -> dict:
     seeds = guard_sample(seeds)
     gens = current_generators()
-    digests = {key: {s: instance_digest(fn, s) for s in seeds} for key, fn in sorted(gens.items())}
+    digests = {}
+    for key, fn in sorted(gens.items()):
+        digests[key] = {}
+        for s in seeds:
+            digests[key][s] = instance_digest(fn, s)
+            # an exact game solve leaves its table (up to 3M positions) in a reference cycle; ten of them pass 8 GB
+            gc.collect()
     within = []
     for key, by_seed in digests.items():
         groups: dict[str, list] = {}

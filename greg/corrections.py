@@ -482,14 +482,15 @@ def open_corrections(journal: Journal) -> dict:
     return dict(out)
 
 
-def hold_scope(mission_id: str, step: str, hold: dict) -> str:
-    """The exact scope a founder's approve of a CORRECTED_INPUT ask covers: this step of this mission consuming this
-    input (its content when it has one, so a re-read of the same bytes is the same question) despite this one cause."""
-    return sha256_json({"corrected_input": hold["cause_id"], "mission": mission_id, "step": step,
+def hold_scope(mission_id: str, role: str, step: str, hold: dict) -> str:
+    """The exact scope a founder's approve of a CORRECTED_INPUT ask covers: this step of this mission (``role`` says
+    whether the id names an action or a check: a mission may use one id for both) consuming this input (its content when it has one, so a re-read of the same bytes is the same question) despite this one cause."""
+    return sha256_json({"corrected_input": hold["cause_id"], "mission": mission_id, "role": role, "step": step,
                         "input": hold.get("content") or hold["receipt"]})
 
 
-def consumption_hold(journal: Journal, receipts, *, mission_id: str, step: str, approved=frozenset()) -> dict | None:
+def consumption_hold(journal: Journal, receipts, *, mission_id: str, step: str, role: str = "action",
+                     approved=frozenset()) -> dict | None:
     """The open correction that holds ``step`` of ``mission_id`` consuming any of ``receipts`` (its signed inputs), or
     None: one whose affected receipts include it, or, for a cause that impugns the measurement, a later reading of the
     same content (the same signed sensor on the same bytes, or the same signed computation).
@@ -511,7 +512,7 @@ def consumption_hold(journal: Journal, receipts, *, mission_id: str, step: str, 
                       if c["cause_id"] not in direct]
         for c in found:
             hold = {**c, "receipt": r, **({"content": content} if content else {})}
-            hold["scope_digest"] = hold_scope(mission_id, step, hold)
+            hold["scope_digest"] = hold_scope(mission_id, role, step, hold)
             if hold["scope_digest"] not in approved:
                 return hold
     return None

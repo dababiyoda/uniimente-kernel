@@ -1345,6 +1345,28 @@
    "pin": "82ff1e5b57e95b46ac8eb16632a4ca1de95883095cf007a5d21d295c56b15e4d"
   },
   {
+   "module": "greg/computer.py",
+   "qualname": "_Line.listen",
+   "callee": "socket.create_server",
+   "count": 1,
+   "serves": [
+    "capability:browser.session"
+   ],
+   "justification": "loopback proxy that is an unconfined session's only way out; it refuses every origin the signed params do not name and closes for good before a credential is typed",
+   "pin": "194c3261815f4467135a2f6c11cd55e6f6bee716f0022286e772c8046193e575"
+  },
+  {
+   "module": "greg/computer.py",
+   "qualname": "session",
+   "callee": "socket.create_connection",
+   "count": 1,
+   "serves": [
+    "capability:browser.session"
+   ],
+   "justification": "passed to _Line, which opens it only for the signed origins; a confined body passes the relay's connect instead",
+   "pin": "974b5a53e9f351e1be916334d01f60cfe6d349053c3ce20ed374699c3cac6b5a"
+  },
+  {
    "module": "greg/remote.py",
    "qualname": "notify_desktop",
    "callee": "subprocess.run",

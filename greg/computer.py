@@ -31,8 +31,11 @@ Bounds enforced here, inside the authority office's single-action grant:
   broker; an unprovisioned credential stops the session truthfully, it is never guessed.
   Before one is typed the session's network is closed for good, so it can leave in no form;
   a later step that needs the network stops at ``AUTHORITY_BOUNDARY``.
-* **What a page loses**: workers, WebRTC, WebTransport and handlers that run while a page is
-  left are off, because their traffic cannot be gated. A page that needs one may not work.
+* **What a page loses**: workers, WebRTC, WebTransport, beacons, handlers that run while a page
+  is left and Chromium's own reports are off, because their traffic cannot be gated. A page that
+  needs one may not work. For ordinary typed text this list is the limit, not a closed network:
+  a sending route Chromium adds later would have to be added here. A credential has the network
+  closed instead.
 * **Challenges**: CAPTCHA / bot challenges are detected and never solved. With
   ``on_challenge: skip`` the session records it and resumes at the next ``goto``.
 * **Budget**: step count, per-step timeout and total wall time are capped.
@@ -119,9 +122,28 @@ SAFE_METHODS = ("GET", "HEAD")
 PAGE_LIMITS = """(() => {
 for (const name of ["Worker", "SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport",
                     "WebSocketStream", "fetchLater"]) { try { delete globalThis[name]; } catch (e) {} }
-for (const type of ["pagehide", "unload", "beforeunload", "visibilitychange", "freeze"])
-  globalThis.addEventListener(type, e => e.stopImmediatePropagation(), true);
+const fixed = (on, name, value) => Object.defineProperty(on, name, {value, writable: false, configurable: false});
+fixed(Navigator.prototype, "sendBeacon", () => false);
+const stop = e => e.stopImmediatePropagation(), listen = EventTarget.prototype.addEventListener;
+const guard = () => { for (const type of ["pagehide", "beforeunload", "visibilitychange", "freeze", "pageswap"])
+  listen.call(globalThis, type, stop, true); };
+guard();
+for (const name of ["open", "write", "writeln"]) {      // each can wipe the window's listeners
+  const original = Document.prototype[name];
+  fixed(Document.prototype, name, function (...args) {
+    const out = original.apply(this, args);
+    guard();
+    return out;
+  });
+}
 })()"""
+# Chromium's own reports (a policy violation, a crash, a network error) are POSTs routing never sees: off. The last
+# --disable-features wins, so Playwright's own list is repeated.
+FEATURES_OFF = ("Reporting", "DocumentReporting", "NetworkErrorLogging",
+                "AvoidUnnecessaryBeforeUnloadCheckSync", "DestroyProfileOnBrowserClose", "DialMediaRouteProvider",
+                "GlobalMediaControls", "HttpsUpgrades", "LensOverlay", "MediaRouter", "PaintHolding",
+                "ThirdPartyStoragePartitioning", "BlockOriginHeaderModificationOnRedirect", "Translate",
+                "AutoDeElevate", "OptimizationHints")
 
 
 # The action program is founder-signed (S34.A3). A typed handoff (greg/pipeline.py ``$from_action``, or a signed
@@ -363,7 +385,8 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                                    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]}
             # A shared worker's requests never reach context.route, so the gate above cannot see them: none may start.
             launch["args"] = [*launch["args"], "--disable-shared-workers",
-                              "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
+                              "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                              "--disable-features=" + ",".join(FEATURES_OFF)]
             pw = stack.enter_context(sync_playwright())
             browser = pw.chromium.launch(chromium_sandbox=sandboxed, downloads_path=str(home / "downloads"),
                                          env={"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
@@ -439,10 +462,12 @@ def session(params: dict, ctx: InvocationContext) -> dict:
               "blocked_requests": blocked, "blocked_websockets": blocked_sockets, "allowed_hosts": sorted(hosts),
               "refused_writes": [{k: v for k, v in w.items() if k not in ("stops", "after_credential")}
                                  for w in writes],
-              "refused_connections": line.refused, "network_closed_before_credential": current["credential"],
+              "refused_connections": line.refused,     # the page's, and Chromium's own background traffic
+              "network_closed_before_credential": current["credential"],
               "consequence_gate": "page methods allowlisted (read, page input); page and frame requests are gated to "
-                                  "GET/HEAD; a page's WebSocket sends nothing after the first input; workers, WebRTC, "
-                                  "WebTransport and leave-page handlers are off; no network once a credential is typed",
+                                  "GET/HEAD; a page's WebSocket sends nothing after the first input; what that gate "
+                                  "cannot see is switched off: workers, WebRTC, WebTransport, beacons, leave-page "
+                                  "handlers and Chromium's own reports; no network at all once a credential is typed",
               "allowed_origins": sorted(f"{h}:{p}" for h, p in origins), "browser": "chromium via Playwright",
               "egress": ("relay: only the signed origins, every connection journaled" if confined
                          else "local proxy: only the signed origins"),
@@ -570,7 +595,7 @@ class _Line:
     loopback proxy ``listen`` starts. So the limit holds for what in-browser routing never sees (a redirect, a prefetch,
     a worker), and ``seal`` cuts the open connections as well as refusing new ones."""
 
-    def __init__(self, origins: set, *, connect=socket.create_connection):
+    def __init__(self, origins: set, *, connect):
         self.origins, self._connect = origins, connect
         self.sealed, self.refused = False, {}
         self._lock, self._open, self._listener = threading.Lock(), [], None

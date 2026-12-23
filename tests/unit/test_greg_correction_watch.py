@@ -178,6 +178,48 @@ def test_a_later_mission_held_on_rejected_content_is_asked_about_and_only_its_ow
         body.close()
 
 
+def test_every_held_step_is_asked_about_and_each_ask_ends_with_its_mission(tmp_path):
+    """Second review of #445: only the first of two held steps was asked about, so a reject of it stranded the other,
+    and an ask stayed open after the founder abandoned its mission."""
+    import copy
+    body, key, body_id, clock, src, out = held_and_rejected(tmp_path)
+    try:
+        spec, second = copier(body.layout.home, src, "m:two")
+        other = second.parent / "other.txt"
+        twin = copy.deepcopy(spec["strategies"][0])
+        twin.update(action_id="twin", advances=["e"], target="workspace:other.txt")
+        twin["params"]["relative_path"] = "other.txt"
+        spec["strategies"].append(twin)
+        spec["success_checks"].append(note_check("e", other, "alpha"))
+        body.apply(signed(key, body_id, "MISSION", spec, now=clock.now))
+        ticks(body, clock, 4)
+
+        def open_steps():
+            return {r["evidence"]["step"]: r["request_id"] for r in correction_asks(body, "CORRECTED_INPUT")
+                    if r["mission_id"] == "m:two"}
+        asked = open_steps()
+        assert set(asked) == {"copy", "twin"}
+        body.apply(signed(key, body_id, "DECISION", {"request_id": asked["copy"], "answer": "reject"}, now=clock.now))
+        ticks(body, clock, 3)
+        assert open_steps() == {"twin": asked["twin"]} and not other.exists()
+        body.apply(signed(key, body_id, "DECISION", {"request_id": asked["twin"], "answer": "approve"}, now=clock.now))
+        ticks(body, clock, 4)
+        assert other.read_text() == "alpha v1" and not second.exists()       # the rejected step is still held
+        assert body.engine.book.missions["m:two"].blocker["action_id"] == "copy"
+        from greg import blockers
+        assert blockers.open_blockers(body.journal, engine=None, mission_id="m:two")
+        # a third mission, held and then abandoned: its question is withdrawn with it
+        spec, third = copier(body.layout.home, src, "m:three")
+        body.apply(signed(key, body_id, "MISSION", spec, now=clock.now))
+        ticks(body, clock, 4)
+        assert [r for r in correction_asks(body, "CORRECTED_INPUT") if r["mission_id"] == "m:three"]
+        body.apply(signed(key, body_id, "LIFECYCLE", {"mission_id": "m:three", "state": "ABANDONED", "reason": "no"},
+                          now=clock.now))
+        assert not [r for r in correction_asks(body, "CORRECTED_INPUT") if r["mission_id"] == "m:three"]
+    finally:
+        body.close()
+
+
 def test_consumption_hold_reads_recorded_facts_only_and_an_approve_covers_one_step_and_cause():
     from tests.unit.test_greg_evidence_corrections import NOW, World, file_read
     w = World()
@@ -200,6 +242,7 @@ def test_consumption_hold_reads_recorded_facts_only_and_an_approve_covers_one_st
     approved = {hold["scope_digest"]}
     assert held([ra], approved=approved) is None and held([again], approved=approved) is None
     assert held([ra], step="other", approved=approved) and held([ra], mission_id="m:c", approved=approved)
+    assert held([ra], role="check", approved=approved)      # one id may name an action and a check
     assert "request_id" not in c   # no step consumes it: recorded quietly
     events = len(w.journal.replay())
     held([ra, again])

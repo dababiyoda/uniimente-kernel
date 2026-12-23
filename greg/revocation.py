@@ -269,15 +269,16 @@ def build_review(journal: Journal, revoked) -> dict:
                          and r.payload.get("scope_digest") == scope and seq[event.event_id] < r.seq < end_seq]
                 grants = {r.payload.get("grant_id") for r in under}
                 if request.get("kind") == "CORRECTED_INPUT":     # it released a step; the Gate's scope is that step's own
-                    step = (request.get("evidence") or {}).get("step")
+                    step, role = ((request.get("evidence") or {}).get(k) for k in ("step", "role"))
                     for e in actions:
-                        if e.payload.get("mission_id") == mission_id and e.payload.get("action_id") == step \
+                        if role == "action" and e.payload.get("mission_id") == mission_id \
+                                and e.payload.get("action_id") == step \
                                 and at < pos[e.event_id] <= end and e.payload.get("receipt"):
                             effects.append(_action_row(e, "an action that used a corrected input under its approval",
                                                        basis))
                     for e in observed:
                         p = e.payload
-                        if p.get("mission_id") == mission_id and p.get("check_id") == step \
+                        if role == "check" and p.get("mission_id") == mission_id and p.get("check_id") == step \
                                 and at < pos[e.event_id] <= end:
                             effects.append({"effect": "an observation that used a corrected input under its approval",
                                             "event_id": e.event_id, "mission_id": mission_id, "check_id": step,

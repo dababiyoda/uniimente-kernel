@@ -1,0 +1,53 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: SY-306
+provider id: PRV-260
+invoice date: 2031-07-02
+billing period start: 2031-06-01
+billing period end: 2031-06-30
+currency: USD
+trips: S1, S2, S3, S4, S5
+
+S1 member: MBR-3055
+S1 authorization: Y-1
+S1 trip date: 2031-06-03
+S1 pickup time: 08:40
+S1 billed miles: 17.2
+S1 wait minutes: 0
+S1 charge: 62.42
+
+S2 member: MBR-3060
+S2 authorization: Y-2
+S2 trip date: 2031-06-05
+S2 pickup time: 16:30
+S2 billed miles: 24.0
+S2 wait minutes: 0
+S2 charge: 85.81
+
+S3 member: MBR-3055
+S3 authorization: Y-1
+S3 trip date: 2031-06-12
+S3 pickup time: 08:40
+S3 billed miles: 17.2
+S3 wait minutes: 35
+S3 charge: 76.42
+
+S4 member: MBR-3060
+S4 authorization: Y-2
+S4 trip date: 2031-06-19
+S4 pickup time: 16:30
+S4 billed miles: 24.0
+S4 wait minutes: 0
+S4 charge: 85.81
+
+S5 member: MBR-3055
+S5 authorization: Y-1
+S5 trip date: 2031-06-26
+S5 pickup time: 08:40
+S5 billed miles: 17.1
+S5 wait minutes: 0
+S5 charge: 62.19
+
+subtotal: 372.65
+discount amount: 11.18
+total due: 361.47

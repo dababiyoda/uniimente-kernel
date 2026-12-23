@@ -1,0 +1,17 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 0
+authorizations: L-2
+
+L-2 authorized provider: PRV-814
+L-2 authorized member: MBR-2940
+L-2 valid from: 2031-01-01
+L-2 valid to: 2031-12-31
+L-2 authorized base fare: 35.00
+L-2 authorized mile rate: 1.75
+L-2 authorized wait rate: 0.25
+L-2 trip limit: 40
+L-2 mile limit: 900.0
+L-2 trips used before: 6
+L-2 miles used before: 118.4

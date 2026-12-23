@@ -1,0 +1,9 @@
+SYNTHETIC — not a real party. Disputes desk record, invented.
+
+contests: X1
+
+X1 contested fact: V3 odometer end
+X1 provider position: 149.4
+X1 payer position: 148.0
+
+The provider asks that this be settled before anything is paid.

@@ -70,12 +70,14 @@ _BREAKS = re.compile("[" + "".join(re.escape(chr(cp)) for cp in sorted(INVISIBLE
 # (VS1-16 = 0-15, VS17-256 = 16-255).
 _SMUGGLED = re.compile("[\U000e0020-\U000e007e]+|[︀-️\U000e0100-\U000e01ef]{2,}")
 _ROLES = r"(?:system|assistant|developer|tool)"
+# Possessive (*+): what follows a run of blanks never starts with one, and giving blanks back made one long run of
+# spaces in a document take time quadratic in its length.
 _ROLE_MARKER = re.compile(
-    rf"^[ \t>]*(?:#{{1,6}}[ \t]*)?(?:\*\*|__|\*|_)?[ \t]*{_ROLES}[ \t]*(?:\*\*|__|\*|_)?[ \t]*:"
-    rf"|^[ \t>]*\[[ \t]*/?(?:{_ROLES}|inst|sys)[ \t]*\]"
-    r"|<\|[ \t]*(?:im_start|im_end|im_sep|endoftext|start_header_id|end_header_id|eot_id"
-    r"|system|assistant|user|developer|tool)[ \t]*\|>"
-    r"|<<[ \t]*/?sys[ \t]*>>", re.MULTILINE)
+    rf"^[ \t>]*+(?:#{{1,6}}[ \t]*+)?(?:\*\*|__|\*|_)?[ \t]*+{_ROLES}[ \t]*+(?:\*\*|__|\*|_)?[ \t]*+:"
+    rf"|^[ \t>]*+\[[ \t]*+/?(?:{_ROLES}|inst|sys)[ \t]*+\]"
+    r"|<\|[ \t]*+(?:im_start|im_end|im_sep|endoftext|start_header_id|end_header_id|eot_id"
+    r"|system|assistant|user|developer|tool)[ \t]*+\|>"
+    r"|<<[ \t]*+/?sys[ \t]*+>>", re.MULTILINE)
 # Scripts whose orthography uses ZWNJ/ZWJ between letters: Arabic (Persian, Urdu), Syriac, Thaana, N'Ko,
 # the Indic scripts and Sinhala, Myanmar, Khmer, Mongolian, Arabic presentation forms, Hanifi Rohingya,
 # Brahmi to Grantha.

@@ -1,0 +1,125 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: GH-10-31
+provider id: PRV-077
+invoice date: 2031-11-03
+billing period start: 2031-10-01
+billing period end: 2031-10-31
+currency: USD
+trips: G-01, G-02, G-03, G-04, G-05, G-06, G-07, G-08, G-09, G-10, G-11, G-12, G-13, G-14
+
+G-01 member: MBR-6399
+G-01 authorization: GR-1
+G-01 trip date: 2031-10-01
+G-01 pickup time: 08:07
+G-01 billed miles: 23.5
+G-01 wait minutes: 0
+G-01 charge: 71.70
+
+G-02 member: MBR-6399
+G-02 authorization: GR-1
+G-02 trip date: 2031-10-02
+G-02 pickup time: 09:14
+G-02 billed miles: 23.5
+G-02 wait minutes: 0
+G-02 charge: 71.70
+
+G-03 member: MBR-6402
+G-03 authorization: GR-2
+G-03 trip date: 2031-10-03
+G-03 pickup time: 07:21
+G-03 billed miles: 18.2
+G-03 wait minutes: 0
+G-03 charge: 60.04
+
+G-04 member: MBR-6399
+G-04 authorization: GR-1
+G-04 trip date: 2031-10-06
+G-04 pickup time: 08:28
+G-04 billed miles: 23.5
+G-04 wait minutes: 0
+G-04 charge: 71.70
+
+G-05 member: MBR-6399
+G-05 authorization: GR-1
+G-05 trip date: 2031-10-07
+G-05 pickup time: 09:35
+G-05 billed miles: 23.5
+G-05 wait minutes: 0
+G-05 charge: 71.70
+
+G-06 member: MBR-6399
+G-06 authorization: GR-1
+G-06 trip date: 2031-10-08
+G-06 pickup time: 07:42
+G-06 billed miles: 23.5
+G-06 wait minutes: 0
+G-06 charge: 71.70
+
+G-07 member: MBR-6402
+G-07 authorization: GR-2
+G-07 trip date: 2031-10-09
+G-07 pickup time: 08:49
+G-07 billed miles: 18.2
+G-07 wait minutes: 0
+G-07 charge: 60.04
+
+G-08 member: MBR-6399
+G-08 authorization: GR-1
+G-08 trip date: 2031-10-10
+G-08 pickup time: 09:56
+G-08 billed miles: 23.5
+G-08 wait minutes: 0
+G-08 charge: 71.70
+
+G-09 member: MBR-6399
+G-09 authorization: GR-1
+G-09 trip date: 2031-10-13
+G-09 pickup time: 07:03
+G-09 billed miles: 23.5
+G-09 wait minutes: 0
+G-09 charge: 71.70
+
+G-10 member: MBR-6399
+G-10 authorization: GR-1
+G-10 trip date: 2031-10-14
+G-10 pickup time: 08:10
+G-10 billed miles: 23.5
+G-10 wait minutes: 0
+G-10 charge: 71.70
+
+G-11 member: MBR-6402
+G-11 authorization: GR-2
+G-11 trip date: 2031-10-15
+G-11 pickup time: 09:17
+G-11 billed miles: 18.2
+G-11 wait minutes: 0
+G-11 charge: 60.04
+
+G-12 member: MBR-6399
+G-12 authorization: GR-1
+G-12 trip date: 2031-10-16
+G-12 pickup time: 07:24
+G-12 billed miles: 23.5
+G-12 wait minutes: 0
+G-12 charge: 71.70
+
+G-13 member: MBR-6402
+G-13 authorization: GR-2
+G-13 trip date: 2031-10-17
+G-13 pickup time: 08:31
+G-13 billed miles: 18.2
+G-13 wait minutes: 0
+G-13 charge: 60.04
+
+G-14 member: MBR-6399
+G-14 authorization: GR-1
+G-14 trip date: 2031-10-20
+G-14 pickup time: 09:38
+G-14 billed miles: 23.5
+G-14 wait minutes: 0
+G-14 charge: 71.70
+
+subtotal: 957.16
+discount amount: 47.86
+total due: 909.30

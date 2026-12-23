@@ -1,0 +1,11 @@
+SYNTHETIC — not a real party. Payer's register of earlier invoices, invented.
+
+received date: 2031-02-10
+earlier invoices: E-14
+
+E-14 earlier provider id: PRV-640
+E-14 earlier invoice number: PS/0085
+E-14 earlier period start: 2030-12-01
+E-14 earlier period end: 2030-12-31
+E-14 earlier total due: 96.40
+E-14 disposition: paid

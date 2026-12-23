@@ -1,0 +1,42 @@
+SYNTHETIC — not a real party. Drivers' log of an invented transport provider.
+
+logged trips: C1, C2, C3, C4, C5, C6
+
+C1 logged member: MBR-1180
+C1 logged date: 2031-07-02
+C1 trip status: completed
+C1 odometer start: 9001.0
+C1 odometer end: 9010.0
+
+C2 logged member: MBR-1192
+C2 logged date: 2031-07-05
+C2 trip status: completed
+C2 odometer start: 9100.0
+C2 odometer end: 9115.4
+
+C3 logged member: MBR-1180
+C3 logged date: 2031-07-09
+C3 trip status: completed
+C3 odometer start: 9200.0
+C3 odometer end: 9208.9
+C3 logged wait minutes: 12
+
+C4 logged member: MBR-1192
+C4 logged date: 2031-07-15
+C4 trip status: completed
+C4 odometer start: 9300.0
+C4 odometer end:
+
+C5 logged member: MBR-1180
+C5 logged date: 2031-07-22
+C5 trip status: completed
+C5 odometer start: 9400.0
+C5 odometer end: 9408.9
+
+C6 logged member: MBR-1192
+C6 logged date: 2031-07-29
+C6 trip status: completed
+C6 odometer start: 9500.0
+C6 odometer end: 9515.6
+
+C4: forgot to write down the closing reading, about the same as last time. Waiting is only noted where there was any.

@@ -1,0 +1,77 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: WB-55
+provider id: PRV-900
+invoice date: 2031-04-30
+billing period start: 2031-04-01
+billing period end: 2031-04-30
+currency: USD
+trips: B1, B2, B3, B4, B5, B6, B7, B8
+
+B1 member: MBR-4410
+B1 authorization: W-1
+B1 trip date: 2031-04-01
+B1 pickup time: 08:20
+B1 billed miles: 11.0
+B1 wait minutes: 0
+B1 charge: 44.35
+
+B2 member: MBR-4410
+B2 authorization: W-1
+B2 trip date: 2031-04-08
+B2 pickup time: 08:20
+B2 billed miles: 42.0
+B2 wait minutes: 0
+B2 charge: 117.20
+
+B3 member: MBR-4425
+B3 authorization: W-2
+B3 trip date: 2031-04-08
+B3 pickup time: 08:20
+B3 billed miles: 13.7
+B3 wait minutes: 0
+B3 charge: 54.66
+
+B4 member: MBR-4410
+B4 authorization: W-1
+B4 trip date: 2031-04-15
+B4 pickup time: 08:20
+B4 billed miles: 40.0
+B4 wait minutes: 22
+B4 charge: 121.31
+
+B5 member: MBR-4425
+B5 authorization: W-2
+B5 trip date: 2031-04-17
+B5 pickup time: 12:00
+B5 billed miles: 13.7
+B5 wait minutes: 0
+B5 charge: 54.66
+
+B6 member: MBR-4410
+B6 authorization: W-1
+B6 trip date: 2031-04-22
+B6 pickup time: illegible
+B6 billed miles: 31.0
+B6 wait minutes: 0
+B6 charge: 91.35
+
+B7 member: MBR-4425
+B7 authorization: W-2
+B7 trip date: 2031-04-24
+B7 pickup time: 12:00
+B7 billed miles: 13.7
+B7 wait minutes: 0
+B7 charge: 54.66
+
+B8 member: MBR-4410
+B8 authorization: W-1
+B8 trip date: 2031-04-30
+B8 pickup time: 08:20
+B8 billed miles: 32.0
+B8 wait minutes: 0
+B8 charge: 93.70
+
+subtotal: 631.89
+discount amount: 12.64
+total due: 619.25

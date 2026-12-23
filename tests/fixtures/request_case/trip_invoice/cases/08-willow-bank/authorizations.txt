@@ -1,0 +1,40 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 2
+authorizations: W-1, W-2, W-3
+
+W-1 authorized provider: PRV-900
+W-1 authorized member: MBR-4410
+W-1 valid from: 2031-01-01
+W-1 valid to: 2031-04-30
+W-1 authorized base fare: 18.50
+W-1 authorized mile rate: 2.35
+W-1 authorized wait rate: 0.40
+W-1 trip limit: 10
+W-1 mile limit: 200.0
+W-1 trips used before: 5
+W-1 miles used before: 44.0
+
+W-2 authorized provider: PRV-900
+W-2 authorized member: MBR-4425
+W-2 valid from: 2031-01-01
+W-2 valid to: 2031-12-31
+W-2 authorized base fare: 30.00
+W-2 authorized mile rate: 1.80
+W-2 trip limit: 40
+W-2 mile limit: 900.0
+W-2 trips used before: 6
+W-2 miles used before: 118.4
+
+W-3 authorized provider: PRV-900
+W-3 authorized member: MBR-4431
+W-3 valid from: 2031-01-01
+W-3 valid to: 2031-12-31
+W-3 authorized base fare: 22.00
+W-3 authorized mile rate: 2.35
+W-3 authorized wait rate: 0.40
+W-3 trip limit: 40
+W-3 mile limit:
+W-3 trips used before: 6
+W-3 miles used before: 118.4

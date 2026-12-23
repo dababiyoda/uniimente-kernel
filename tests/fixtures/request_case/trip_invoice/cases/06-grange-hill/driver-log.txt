@@ -1,0 +1,101 @@
+SYNTHETIC — not a real party. Drivers' log of an invented transport provider.
+
+logged trips: G-01, G-02, G-03, G-04, G-05, G-06, G-07, G-08, G-09, G-10, G-11, G-12, G-13, G-14
+
+G-01 logged member: MBR-6399
+G-01 logged date: 2031-10-01
+G-01 trip status: completed
+G-01 odometer start: 51000.0
+G-01 odometer end: 51023.8
+G-01 logged wait minutes: 0
+
+G-02 logged member: MBR-6399
+G-02 logged date: 2031-10-02
+G-02 trip status: completed
+G-02 odometer start: 51032.9
+G-02 odometer end: 51056.7
+G-02 logged wait minutes: 0
+
+G-03 logged member: MBR-6402
+G-03 logged date: 2031-10-03
+G-03 trip status: completed
+G-03 odometer start: 51065.8
+G-03 odometer end: 51084.3
+G-03 logged wait minutes: 0
+
+G-04 logged member: MBR-6399
+G-04 logged date: 2031-10-06
+G-04 trip status: completed
+G-04 odometer start: 51093.4
+G-04 odometer end: 51117.2
+G-04 logged wait minutes: 0
+
+G-05 logged member: MBR-6399
+G-05 logged date: 2031-10-07
+G-05 trip status: completed
+G-05 odometer start: 51126.3
+G-05 odometer end: 51150.1
+G-05 logged wait minutes: 0
+
+G-06 logged member: MBR-6399
+G-06 logged date: 2031-10-08
+G-06 trip status: completed
+G-06 odometer start: 51159.2
+G-06 odometer end: 51183.0
+G-06 logged wait minutes: 0
+
+G-07 logged member: MBR-6402
+G-07 logged date: 2031-10-09
+G-07 trip status: completed
+G-07 odometer start: 51192.1
+G-07 odometer end: 51210.6
+G-07 logged wait minutes: 0
+
+G-08 logged member: MBR-6399
+G-08 logged date: 2031-10-10
+G-08 trip status: completed
+G-08 odometer start: 51219.7
+G-08 odometer end: 51243.5
+G-08 logged wait minutes: 0
+
+G-09 logged member: MBR-6399
+G-09 logged date: 2031-10-13
+G-09 trip status: completed
+G-09 odometer start: 51252.6
+G-09 odometer end: 51276.4
+G-09 logged wait minutes: 0
+
+G-10 logged member: MBR-6399
+G-10 logged date: 2031-10-14
+G-10 trip status: completed
+G-10 odometer start: 51285.5
+G-10 odometer end: 51309.3
+G-10 logged wait minutes: 0
+
+G-11 logged member: MBR-6402
+G-11 logged date: 2031-10-15
+G-11 trip status: completed
+G-11 odometer start: 51318.4
+G-11 odometer end: 51336.9
+G-11 logged wait minutes: 0
+
+G-12 logged member: MBR-6399
+G-12 logged date: 2031-10-16
+G-12 trip status: completed
+G-12 odometer start: 51346.0
+G-12 odometer end: 51369.8
+G-12 logged wait minutes: 0
+
+G-13 logged member: MBR-6402
+G-13 logged date: 2031-10-17
+G-13 trip status: completed
+G-13 odometer start: 51378.9
+G-13 odometer end: 51397.4
+G-13 logged wait minutes: 0
+
+G-14 logged member: MBR-6399
+G-14 logged date: 2031-10-20
+G-14 trip status: completed
+G-14 odometer start: 51406.5
+G-14 odometer end: 51430.3
+G-14 logged wait minutes: 0

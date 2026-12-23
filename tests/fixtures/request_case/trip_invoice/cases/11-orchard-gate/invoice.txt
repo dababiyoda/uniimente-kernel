@@ -1,0 +1,85 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: OG-2031-04
+provider id: PRV-729
+invoice date: 2031-05-02
+billing period start: 2031-04-01
+billing period end: 2031-04-30
+currency: USD
+trips: V1, V2, V3, V4, V5, V6, V7, V8, V9
+
+V1 member: MBR-6001
+V1 authorization: O-1
+V1 trip date: 2031-04-02
+V1 pickup time: 07:10
+V1 billed miles: 10.6
+V1 wait minutes: 0
+V1 charge: 47.29
+
+V2 member: MBR-6014
+V2 authorization: O-2
+V2 trip date: 2031-04-02
+V2 pickup time: 07:10
+V2 billed miles: 10.6
+V2 wait minutes: 0
+V2 charge: 47.29
+
+V3 member: MBR-6020
+V3 authorization: O-3
+V3 trip date: 2031-04-04
+V3 pickup time: 12:30
+V3 billed miles: 19.0
+V3 wait minutes: 45
+V3 charge: 116.95
+
+V4 member: MBR-6001
+V4 authorization: O-1
+V4 trip date: 2031-04-09
+V4 pickup time: 07:10
+V4 billed miles: 10.7
+V4 wait minutes: 0
+V4 charge: 47.52
+
+V5 member: MBR-6001
+V5 authorization: O-1
+V5 trip date: 2031-04-09
+V5 pickup time: 11:55
+V5 billed miles: 10.7
+V5 wait minutes: 0
+V5 charge: 47.52
+
+V6 member: MBR-6014
+V6 authorization: O-2
+V6 trip date: 2031-04-16
+V6 pickup time: 07:10
+V6 billed miles: 9.9
+V6 wait minutes: 15
+V6 charge: 51.37
+
+V7 member: MBR-6020
+V7 authorization: O-3
+V7 trip date: 2031-04-18
+V7 pickup time: 12:30
+V7 billed miles: 19.0
+V7 wait minutes: 0
+V7 charge: 98.95
+
+V8 member: MBR-6014
+V8 authorization: O-2
+V8 trip date: 2031-04-23
+V8 pickup time: 07:10
+V8 billed miles: 9.9
+V8 wait minutes: 0
+V8 charge: 45.67
+
+V9 member: MBR-6001
+V9 authorization: O-1
+V9 trip date: 2031-04-30
+V9 pickup time: 07:10
+V9 billed miles: 10.6
+V9 wait minutes: 0
+V9 charge: 47.29
+
+subtotal: 549.85
+discount amount: 8.25
+total due: 541.60

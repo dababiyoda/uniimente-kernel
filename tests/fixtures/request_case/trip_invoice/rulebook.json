@@ -1,0 +1,72 @@
+{
+ "rulebook": "trip-invoice",
+ "version": "1",
+ "language": 2,
+ "label": "SYNTHETIC — not a real party. A sandbox rulebook for a monthly invoice of medical trips, written from SPEC.md; it describes no real payer, programme or rule.",
+ "case_reference": "number",
+ "request": {"channel": "trip-invoices"},
+ "documents": {
+  "invoice": {"file": "invoice.txt", "required": true},
+  "auths_doc": {"file": "authorizations.txt", "required": true},
+  "log_doc": {"file": "driver-log.txt", "required": true},
+  "register": {"file": "register.txt", "required": true},
+  "contests_doc": {"file": "contests.txt", "required": false},
+  "accept": {"file": "acceptance.txt", "required": false}
+ },
+ "facts": {
+  "number": {"type": "text", "from": {"invoice": "invoice number"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "provider": {"type": "text", "from": {"invoice": "provider id"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "issued": {"type": "date", "from": {"invoice": "invoice date"}},
+  "start": {"type": "date", "from": {"invoice": "billing period start"}},
+  "end": {"type": "date", "from": {"invoice": "billing period end"}},
+  "currency": {"type": "text", "from": {"invoice": "currency"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "trips": {"type": "list", "from": {"invoice": "trips"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$)(?!(?i:none)$).+"},
+  "subtotal": {"type": "amount", "from": {"invoice": "subtotal"}, "pattern": "^\\d+(?:\\.\\d+)?$"},
+  "discount": {"type": "amount", "from": {"invoice": "discount amount"}, "pattern": "^\\d+(?:\\.\\d+)?$"},
+  "total": {"type": "amount", "from": {"invoice": "total due"}, "pattern": "^\\d+(?:\\.\\d+)?$"},
+  "contract_currency": {"type": "text", "from": {"auths_doc": "contract currency"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "discount_pct": {"type": "number", "from": {"auths_doc": "contract discount percent"}, "pattern": "^\\d+(?:\\.\\d+)?$"},
+  "auths": {"type": "list", "from": {"auths_doc": "authorizations"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "logged": {"type": "list", "from": {"log_doc": "logged trips"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "received": {"type": "date", "from": {"register": "received date"}},
+  "entries": {"type": "list", "from": {"register": "earlier invoices"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "contests": {"type": "list", "from": {"contests_doc": "contests"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "accepted_invoice": {"type": "text", "from": {"accept": "accepted invoice"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"},
+  "acceptance_word": {"type": "text", "from": {"accept": "acceptance"}, "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}
+ },
+ "tables": {
+  "trip": {"document": "invoice", "id": "\\S+", "columns": {"member": {"key": "member", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "auth": {"key": "authorization", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "day": {"key": "trip date", "type": "date"}, "time": {"key": "pickup time", "type": "text", "pattern": "^\\d{1,2}:\\d{2}$"}, "miles": {"key": "billed miles", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}, "wait": {"key": "wait minutes", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}, "charge": {"key": "charge", "type": "amount", "pattern": "^\\d+(?:\\.\\d+)?$"}}},
+  "auth": {"document": "auths_doc", "id": "\\S+", "columns": {"provider": {"key": "authorized provider", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "member": {"key": "authorized member", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "first": {"key": "valid from", "type": "date"}, "last": {"key": "valid to", "type": "date"}, "base": {"key": "authorized base fare", "type": "amount", "pattern": "^\\d+(?:\\.\\d+)?$"}, "mile_rate": {"key": "authorized mile rate", "type": "amount", "pattern": "^\\d+(?:\\.\\d+)?$"}, "wait_rate": {"key": "authorized wait rate", "type": "amount", "pattern": "^\\d+(?:\\.\\d+)?$"}, "trip_limit": {"key": "trip limit", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}, "mile_limit": {"key": "mile limit", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}, "trips_before": {"key": "trips used before", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}, "miles_before": {"key": "miles used before", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}}},
+  "log": {"document": "log_doc", "id": "\\S+", "columns": {"member": {"key": "logged member", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "day": {"key": "logged date", "type": "date"}, "status": {"key": "trip status", "type": "text", "values": ["completed", "no-show", "cancelled"]}, "odo_start": {"key": "odometer start", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}, "odo_end": {"key": "odometer end", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}, "wait": {"key": "logged wait minutes", "type": "number", "pattern": "^\\d+(?:\\.\\d+)?$"}}},
+  "entry": {"document": "register", "id": "\\S+", "columns": {"provider": {"key": "earlier provider id", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "number": {"key": "earlier invoice number", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "start": {"key": "earlier period start", "type": "date"}, "end": {"key": "earlier period end", "type": "date"}, "total": {"key": "earlier total due", "type": "amount", "pattern": "^\\d+(?:\\.\\d+)?$"}, "disposition": {"key": "disposition", "type": "text", "values": ["paid", "accepted", "open", "rejected"]}}},
+  "contest": {"document": "contests_doc", "id": "\\S+", "columns": {"about": {"key": "contested fact", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "provider_says": {"key": "provider position", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}, "payer_says": {"key": "payer position", "type": "text", "pattern": "^(?!(?i:illegible|unknown|n/a|tbd|\\?)$).+"}}}
+ },
+ "contested": {"ids": "contests", "table": "contest", "fact": "about", "positions": ["provider_says", "payer_says"], "settle": "payer_says"},
+ "values": [
+  {"name": "charges", "description": "R6: the sum of the trips' charges", "value": "sum(trip[t].charge for t in trips)"},
+  {"name": "expected_discount", "description": "R6: the contract's percent of the subtotal", "value": "round(subtotal * discount_pct / 100, 2)"},
+  {"name": "net", "description": "R6: subtotal minus discount", "value": "subtotal - discount"}
+ ],
+ "duplicate": {"description": "R10: the register already holds this invoice, by number or by period and total", "condition": "any(entry[e].disposition != 'rejected' and entry[e].provider == provider and (entry[e].number == number or (entry[e].start == start and entry[e].end == end and entry[e].total == total)) for e in entries)"},
+ "rules": [
+  {"id": "R1", "description": "every trip is billed under a listed authorization for this provider and this member", "condition": "all((auth[trip[t].auth].provider == provider and auth[trip[t].auth].member == trip[t].member) if trip[t].auth in auths else False for t in trips)"},
+  {"id": "R2", "description": "every trip is inside the billing period and its authorization's dates", "condition": "all(trip[t].day >= start and trip[t].day <= end and ((trip[t].day >= auth[trip[t].auth].first and trip[t].day <= auth[trip[t].auth].last) if trip[t].auth in auths else True) for t in trips)"},
+  {"id": "R3", "description": "the driver's log shows every trip made, for that member on that day", "condition": "all((log[t].member == trip[t].member and log[t].day == trip[t].day and log[t].status == 'completed') if t in logged else False for t in trips)"},
+  {"id": "R4", "description": "miles are within the larger of 1 mile and 5 percent of the log, and waiting is within it", "condition": "all((log[t].odo_end >= log[t].odo_start and trip[t].miles <= log[t].odo_end - log[t].odo_start + max([1, (log[t].odo_end - log[t].odo_start) * 0.05]) and (trip[t].wait == 0 or trip[t].wait <= log[t].wait)) if t in logged else True for t in trips)"},
+  {"id": "R5", "description": "every charge is the authorized one within one cent", "condition": "all((abs(trip[t].charge - round(auth[trip[t].auth].base + trip[t].miles * auth[trip[t].auth].mile_rate + (trip[t].wait * auth[trip[t].auth].wait_rate if trip[t].wait != 0 else 0), 2)) <= 0.01) if trip[t].auth in auths else True for t in trips)"},
+  {"id": "R6", "description": "the subtotal is the charges, the discount the contract's within one cent, the total what is left", "condition": "subtotal == charges and abs(discount - expected_discount) <= 0.01 and total == net"},
+  {"id": "R7", "description": "no authorization is used beyond its trips or its miles, these trips included", "condition": "all(sum_known([auth[a].trips_before, sum_known(1 for t in trips if trip[t].auth == a)]) <= auth[a].trip_limit and auth[a].trips_before + count(t for t in trips if trip[t].auth == a) <= auth[a].trip_limit and sum_known([auth[a].miles_before, sum_known(trip[t].miles for t in trips if trip[t].auth == a)]) <= auth[a].mile_limit and auth[a].miles_before + sum(trip[t].miles for t in trips if trip[t].auth == a) <= auth[a].mile_limit for a in auths if any(trip[t].auth == a for t in trips))"},
+  {"id": "R8", "description": "no trip is billed twice", "condition": "all(count(u for u in trips if u == t) == 1 for t in trips) and all(all(trip[t].member != trip[u].member or trip[t].day != trip[u].day or trip[t].time != trip[u].time for u in trips if u != t) for t in trips)"},
+  {"id": "R9", "description": "the invoice is in the contract's currency and arrived in time", "condition": "currency == contract_currency and issued >= end and received >= issued and received - end <= 45"}
+ ],
+ "acceptance": {"description": "the payer's approver accepted this invoice", "condition": "acceptance_word == 'accepted' and accepted_invoice == number"},
+ "settlement": {"amount": "total", "currency": "currency", "not_before": "received"},
+ "estimate": ["subtotal", "total"],
+ "routing": [
+  {"state": "duplicate", "route": "return-as-duplicate", "action": "return it, naming the register entry it repeats"},
+  {"state": "ineligible", "route": "reject-to-provider", "action": "reject it, naming each failed rule and what failed it"},
+  {"state": "disputed", "route": "disputes-desk", "action": "hold it for the disputes desk, with each recorded position"},
+  {"state": "undetermined", "route": "request-information", "action": "ask for exactly the missing facts"},
+  {"state": "eligible", "route": "release-for-payment", "action": "release it, then wait until the statement shows the payment; paying is a person's act"}
+ ]
+}

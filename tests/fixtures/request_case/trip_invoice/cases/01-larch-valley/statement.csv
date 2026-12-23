@@ -1,0 +1,4 @@
+booking date,reference,counterparty,amount,currency,SYNTHETIC — not a real party. Bank statement invented for a test.
+2031-04-09,RENT-APR,Invented Landlord,1800.00,USD,
+2031-04-18,LV-2031-03,PRV-118,190.47,USD,
+2031-04-20,,Bank interest,-3.12,USD,

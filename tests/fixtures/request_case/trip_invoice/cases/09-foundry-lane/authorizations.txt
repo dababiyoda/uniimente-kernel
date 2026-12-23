@@ -1,0 +1,17 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 3
+authorizations: F-10
+
+F-10 authorized provider: PRV-551
+F-10 authorized member: MBR-8123
+F-10 valid from: 2031-01-01
+F-10 valid to: 2031-12-31
+F-10 authorized base fare: 23.00
+F-10 authorized mile rate: 2.15
+F-10 authorized wait rate: 0.40
+F-10 trip limit: 40
+F-10 mile limit: 900.0
+F-10 trips used before: 6
+F-10 miles used before: 118.4

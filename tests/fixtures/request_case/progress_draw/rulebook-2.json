@@ -1,0 +1,82 @@
+{
+ "rulebook": "progress-draw-eligibility",
+ "version": "2",
+ "language": 2,
+ "label": "SYNTHETIC — not a real party. A sandbox rulebook for a subcontractor's progress-payment draw, written from SPEC.md for any schedule and any draw; it describes no real payer.",
+ "case_reference": "pay_ref",
+ "request": {"channel": "subcontractor-draws"},
+ "documents": {
+  "sov": {"file": "schedule_of_values.txt", "required": true},
+  "pay": {"file": "pay_application.txt", "required": true},
+  "insp": {"file": "inspection_signoff.txt", "required": true},
+  "waiver": {"file": "lien_waiver_prior_draw.txt", "required": true},
+  "register": {"file": "draw_register.txt", "required": true},
+  "acc": {"file": "payer_acceptance.txt", "required": false}
+ },
+ "facts": {
+  "sov_ref": {"type": "text", "from": {"sov": "contract_reference"}},
+  "ret_pct": {"type": "percent", "from": {"sov": "retainage_percent"}},
+  "pay_ref": {"type": "text", "from": {"pay": "contract_reference"}},
+  "pay_draw": {"type": "number", "from": {"pay": "draw_number"}},
+  "pay_end": {"type": "date", "from": {"pay": "period_end_date"}},
+  "pay_cur": {"type": "text", "from": {"pay": "currency"}},
+  "pay_ret": {"type": "amount", "from": {"pay": "retainage_withheld"}},
+  "pay_req": {"type": "amount", "from": {"pay": "amount_requested"}},
+  "insp_ref": {"type": "text", "from": {"insp": "contract_reference"}},
+  "insp_draw": {"type": "number", "from": {"insp": "draw_number"}},
+  "insp_end": {"type": "date", "from": {"insp": "period_end_date"}},
+  "insp_signed": {"type": "yes_no", "from": {"insp": "signed"}},
+  "punch_open": {"type": "number", "from": {"insp": "open_punch_items"}},
+  "dsp_line": {"type": "text", "from": {"insp": "dispute_line"}},
+  "dsp_status": {"type": "text", "from": {"insp": "dispute_status"}, "pattern": "^(?P<value>[A-Za-z]+)"},
+  "dsp_value": {"type": "percent", "from": {"insp": "dispute_position"}, "pattern": "(?P<value>\\d+(?:\\.\\d+)?)\\s*percent"},
+  "dsp_position": {"type": "text", "from": {"insp": "dispute_position"}},
+  "lw_ref": {"type": "text", "from": {"waiver": "contract_reference"}},
+  "lw_draw": {"type": "number", "from": {"waiver": "draw_number"}},
+  "lw_amount": {"type": "amount", "from": {"waiver": "amount_waived"}},
+  "lw_signed": {"type": "yes_no", "from": {"waiver": "signed"}},
+  "reg_ref": {"type": "text", "from": {"register": "contract_reference"}},
+  "acc_decision": {"type": "text", "from": {"acc": "decision"}}
+ },
+ "tables": {
+  "line": {"document": "sov", "id": "(?!CO-)[A-Za-z]+\\d+", "columns": {"scheduled": {"key": "scheduled_value", "type": "amount"}}},
+  "change": {"document": "sov", "id": "CO-\\d+", "may_be_empty": true, "columns": {"amount": {"key": "amount", "type": "amount"}, "approved": {"key": "approved", "type": "text"}}},
+  "billed": {"document": "pay", "id": "[A-Za-z]+-?\\d+", "columns": {"pct": {"key": "percent_complete_to_date", "type": "percent"}, "before": {"key": "previously_billed", "type": "amount"}}},
+  "seen": {"document": "insp", "id": "[A-Za-z]+-?\\d+", "columns": {"pct": {"key": "observed_percent_complete", "type": "percent"}}},
+  "punch": {"document": "insp", "id": "punch_item_\\d+", "may_be_empty": true, "columns": {"what": {"key": "", "type": "text"}, "blocking": {"key": "blocking", "type": "yes_no"}}},
+  "draw": {"document": "register", "id": "\\d+", "may_be_empty": true, "columns": {"status": {"key": "status", "type": "text"}, "gross": {"key": "gross_billed", "type": "amount"}, "net": {"key": "net_paid", "type": "amount"}}, "prefix": "draw", "id_type": "number"}
+ },
+ "values": [
+  {"name": "for_this_draw", "description": "the sign-off is for this draw, by draw number or by period end", "value": "insp_draw == pay_draw or insp_end == pay_end"},
+  {"name": "last_settled", "description": "the highest draw the register shows settled, 0 when none", "value": "max(d.id for d in draw if d.status == 'settled') if any(d.status == 'settled' for d in draw) else 0"},
+  {"name": "gross", "description": "R5: this period's work over every billed line, an unapproved change order counting as zero", "value": "sum(round((line[b.id].scheduled if b.id in line else change[b.id].amount if b.id in change and given(change[b.id].approved, 'no') == 'yes' else 0) * b.pct / 100, 2) - b.before for b in billed if b.pct > 0 or b.before > 0)"},
+  {"name": "retainage", "description": "R5: the schedule's retainage percent of the gross", "value": "round(gross * ret_pct / 100, 2)"},
+  {"name": "net", "description": "R5: gross minus retainage", "value": "gross - retainage"},
+  {"name": "within_observed", "description": "R4 on the inspector's figures", "value": "all(b.pct <= (seen[b.id].pct if for_this_draw else unknown('an inspection sign-off for this draw')) + 2 for b in billed if b.pct > 0)"},
+  {"name": "within_contested", "description": "R4 with the contested line at the other party's figure", "value": "all(b.pct <= (given(dsp_value, 0) if b.id == given(dsp_line, 'none') else seen[b.id].pct) + 2 for b in billed if b.pct > 0)"}
+ ],
+ "duplicate": {"hold_if_unknown": true, "description": "R9: the register already holds this draw of this contract, open or settled", "condition": "reg_ref == pay_ref and any(d.id == pay_draw and d.status in ['open', 'settled'] for d in draw)"},
+ "rules": [
+  {"id": "R1", "description": "R1 required documents are on file, and the inspection sign-off is for this draw and signed", "condition": "sov_ref != None and reg_ref != None and (pay_draw == 1 or lw_draw != None) and (insp_signed if for_this_draw else unknown('an inspection sign-off for this draw'))"},
+  {"id": "R2", "description": "R2 every readable contract reference is the same", "condition": "pay_ref == sov_ref and pay_ref == insp_ref and pay_ref == reg_ref and sov_ref == insp_ref and sov_ref == reg_ref and insp_ref == reg_ref and (pay_draw == 1 or (pay_ref == lw_ref and sov_ref == lw_ref and insp_ref == lw_ref and reg_ref == lw_ref))"},
+  {"id": "R3", "description": "R3 the draw follows the last settled one", "condition": "pay_draw == last_settled + 1"},
+  {"id": "R4", "description": "R4 no line is billed more than 2 points above what inspection observed", "condition": "within_observed"},
+  {"id": "R5", "description": "R5 the request and the retainage are the computed ones, and previously billed is the register's, each within one cent", "condition": "abs(pay_req - net) <= 0.01 and abs(pay_ret - retainage) <= 0.01 and abs(sum(b.before for b in billed) - sum(d.gross for d in draw if d.id < pay_draw)) <= 0.01"},
+  {"id": "R6", "description": "R6 every line billed is on the schedule, and a change order is billed only if approved: yes", "condition": "all(b.id in line or (b.id in change and given(change[b.id].approved, 'no') == 'yes') for b in billed if b.pct > 0)"},
+  {"id": "R7", "description": "R7 the prior draw's waiver is for it, signed, and waives what the register paid for it", "condition": "pay_draw == 1 or (lw_draw == pay_draw - 1 and lw_signed and abs(lw_amount - draw[pay_draw - 1].net) <= 0.01)"},
+  {"id": "R8", "description": "R8 no open punch item is blocking", "condition": "all(not p.blocking for p in punch)"}
+ ],
+ "disputes": [
+  {"id": "R4.disputed", "rule": "R4", "description": "R4 turns on a contested observation", "name": "dsp_position", "condition": "given(dsp_status, 'none') == 'open' and within_observed != within_contested"}
+ ],
+ "acceptance": {"description": "the payer's recorded decision accepts the draw", "condition": "acc_decision == 'accepted'"},
+ "settlement": {"amount": "pay_req", "currency": "pay_cur", "not_before": "pay_end"},
+ "estimate": ["pay_req", "pay_ret"],
+ "routing": [
+  {"state": "duplicate", "route": "refer_to_existing_draw", "action": "open no second draw and prepare no second settlement; name the existing draw by its number and status"},
+  {"state": "ineligible", "route": "decline_naming_failed_rules", "action": "decline, naming each failed rule and the facts that failed it; a person tells the subcontractor"},
+  {"state": "disputed", "route": "hold_naming_dispute", "action": "hold, naming the disputed fact, each party's recorded position and the rule that turns on it; no settlement is prepared until it is resolved"},
+  {"state": "undetermined", "route": "request_missing_facts", "action": "ask for exactly the missing facts, each with the document that should carry it"},
+  {"state": "eligible", "route": "prepare_settlement_and_await_payment", "action": "record acceptance and prepare a settlement for the amount requested, then wait until the payment is observed; the payment itself is a person's act"}
+ ]
+}

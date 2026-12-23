@@ -1,0 +1,18 @@
+SYNTHETIC — not a real party. Payer's register of earlier invoices, invented.
+
+received date: 2031-10-20
+earlier invoices: R-201, R-214
+
+R-201 earlier provider id: PRV-551
+R-201 earlier invoice number: FL-2031-08
+R-201 earlier period start: 2031-08-01
+R-201 earlier period end: 2031-08-31
+R-201 earlier total due: 98.10
+R-201 disposition: paid
+
+R-214 earlier provider id: PRV-551
+R-214 earlier invoice number: FL-2031-09
+R-214 earlier period start: 2031-09-01
+R-214 earlier period end: 2031-09-30
+R-214 earlier total due: 107.39
+R-214 disposition: accepted

@@ -625,7 +625,9 @@ def main(argv=None) -> int:
             q.add_argument("--purpose", help="human-work: what the work is for, in your words")
             q.add_argument("--deliverable", default="deliverable.pdf",
                            help="human-work: file name the person's deliverable is saved as in the mission folder")
-            q.add_argument("--case", help="business-case: a short case name (becomes the payment reference)")
+            q.add_argument("--case", help="business-case: a short case name (becomes the payment reference); "
+                                          "request-case: which case of the reference this is, where several share "
+                                          "one (for example: draw 5)")
             q.add_argument("--buyer", help="business-case: the named buyer or stakeholder")
             q.add_argument("--offer", help="business-case: what is offered")
             q.add_argument("--price", help="business-case: price, e.g. 250 or 249.99")
@@ -640,6 +642,12 @@ def main(argv=None) -> int:
                            help="shared-work: the engagement you arrange and pay yourself")
             q.add_argument("--statement", default="statement.csv",
                            help="business-case: file name of the payment statement you export into the case folder")
+            q.add_argument("--reference", help="request-case: the case reference the documents carry (6+ characters)")
+            q.add_argument("--request", help="request-case: names the request this mission answers")
+            q.add_argument("--rulebook", help="request-case: the rulebook JSON, signed with the mission by its sha256")
+            q.add_argument("--case-folder", help="request-case: the folder the case's documents are saved into")
+            q.add_argument("--preapprove-packet", action="store_true",
+                           help="request-case: put the case packet write in the cone (default: ask before it)")
             q.add_argument("--print-only", action="store_true", help="show the mission without signing")
             q.add_argument("--problem", help="cognition: bounded problem JSON to review and sign")
         if name == "accept":
@@ -961,6 +969,14 @@ def main(argv=None) -> int:
                                                    acceptance=args.acceptance, statement=args.statement,
                                                    workspace_root=Layout(home).workspace, venture=args.venture,
                                                    approve_writes=args.approve_writes)
+                elif args.target == "request-case":
+                    missing = [f for f in ("reference", "request", "rulebook", "case_folder") if not getattr(args, f)]
+                    if missing:
+                        raise BodyError("request-case needs " + ", ".join("--" + f.replace("_", "-") for f in missing))
+                    spec = templates.request_case(reference=args.reference, request=args.request,
+                                                  rulebook=Path(args.rulebook), folder=Path(args.case_folder),
+                                                  statement=args.statement, venture=args.venture,
+                                                  preapprove_packet=args.preapprove_packet, case=args.case)
                 elif args.target == "cognition":
                     if not args.problem:
                         raise BodyError('cognition needs --problem')

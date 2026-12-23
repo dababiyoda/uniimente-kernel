@@ -1,0 +1,61 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: CC-0719
+provider id: PRV-412
+invoice date: 2031-07-31
+billing period start: 2031-07-01
+billing period end: 2031-07-31
+currency: USD
+trips: C1, C2, C3, C4, C5, C6
+
+C1 member: MBR-1180
+C1 authorization: P-31
+C1 trip date: 2031-07-02
+C1 pickup time: 09:30
+C1 billed miles: 8.8
+C1 wait minutes: 0
+C1 charge: 42.68
+
+C2 member: MBR-1192
+C2 authorization: P-32
+C2 trip date: 2031-07-05
+C2 pickup time: 10:10
+C2 billed miles: 15.5
+C2 wait minutes: 0
+C2 charge: 58.18
+
+C3 member: MBR-1180
+C3 authorization: P-31
+C3 trip date: 2031-07-09
+C3 pickup time: 09:30
+C3 billed miles: 8.8
+C3 wait minutes: 12
+C3 charge: 47.48
+
+C4 member: MBR-1192
+C4 authorization: P-32
+C4 trip date: 2031-07-15
+C4 pickup time: 10:10
+C4 billed miles: 15.5
+C4 wait minutes: 0
+C4 charge: 58.18
+
+C5 member: MBR-1180
+C5 authorization: P-31
+C5 trip date: 2031-07-22
+C5 pickup time: 09:30
+C5 billed miles: 8.9
+C5 wait minutes: 0
+C5 charge: 42.92
+
+C6 member: MBR-1192
+C6 authorization: P-32
+C6 trip date: 2031-07-29
+C6 pickup time: 10:10
+C6 billed miles: 15.6
+C6 wait minutes: 0
+C6 charge: 58.38
+
+subtotal: 307.82
+discount amount: 9.23
+total due: 298.59

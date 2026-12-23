@@ -1,0 +1,39 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: 4471
+provider id: QR-TRANSIT
+invoice date: 2031-06-01
+billing period start: 2031-05-01
+billing period end: 2031-05-31
+currency: USD
+trips: A1, A2, A3
+
+A1 member: MBR-7710
+A1 authorization: K-19
+A1 trip date: 2031-05-06
+A1 pickup time: 07:30
+A1 billed miles: 9.8
+A1 wait minutes: 0
+A1 charge: 45.43
+
+A2 member: MBR-7710
+A2 authorization: K-19
+A2 trip date: 2031-05-13
+A2 pickup time: 07:30
+A2 billed miles: 9.8
+A2 wait minutes: 10
+A2 charge: 49.43
+
+A3 member: MBR-7710
+A3 authorization: K-19
+A3 trip date: 2031-05-31
+A3 pickup time: 07:45
+A3 billed miles: 10.1
+A3 wait minutes: 0
+A3 charge: 46.21
+
+subtotal: 141.07
+discount amount: 3.53
+total due: 137.54
+
+Driver logs to follow under separate cover. All three trips were completed.

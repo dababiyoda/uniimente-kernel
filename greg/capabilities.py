@@ -342,9 +342,9 @@ def with_text(out: dict, data: bytes, *, cut: bool = False) -> dict:
     return {**out, "text_unreadable": how, "complete": False, "decided": sorted([*out, "text_unreadable"])}
 
 
-def bounded_read(path: Path, refusal: str) -> bytes:
+def bounded_read(path: Path, refusal: str, ceiling: int | None = None) -> bytes:
     """The bytes of the regular file at ``path``, refused (``refusal``) before more than MAX_READ_BYTES + 1 of them
-    are read: by its size when the file states one, by the read itself when it does not (a /proc file states 0)."""
+    (or ``ceiling`` + 1: a file GREG itself wrote) are read: by its size when the file states one, by the read itself when it does not (a /proc file states 0)."""
     try:   # a FIFO swapped in never blocks; a link swapped in after the roots were checked is not followed
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except OSError as exc:
@@ -356,10 +356,10 @@ def bounded_read(path: Path, refusal: str) -> bytes:
         os.close(fd)
         raise CapabilityError(f"{path.name} is not a regular file")
     with open(fd, "rb") as stream:
-        if info.st_size > MAX_READ_BYTES:
+        if info.st_size > (ceiling := ceiling or MAX_READ_BYTES):
             raise CapabilityError(refusal)
-        data = stream.read(MAX_READ_BYTES + 1)
-    if len(data) > MAX_READ_BYTES:
+        data = stream.read(ceiling + 1)
+    if len(data) > ceiling:
         raise CapabilityError(refusal)
     return data
 
@@ -1149,6 +1149,8 @@ STRENGTHENS = {
     "organs.exchange": ("routing", "proof", "eligibility", "settlement"),
     "organs.exchange_status": ("proof",),
     "business.reconcile": ("proof", "settlement"),
+    "case.assess": ("eligibility", "proof", "routing", "settlement"),
+    "case.packet": ("proof", "settlement", "compounding"),
     "market.settle": ("settlement", "proof"),
     "market.settlement": ("proof", "settlement"),
     "market.view": ("proof", "routing", "eligibility"),
@@ -1353,7 +1355,8 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                     "case reference (to the cent; ambiguous or near matches never count)", "api",
                                     "read_only", "fs:", {"path": "str", "amount": "number", "currency": "str",
                                                          "reference": "str", "columns": "dict?",
-                                                         "minor_units": "bool?"},
+                                                         "minor_units": "bool?", "not_before": "str?",
+                                                         "claimed_rows": "list?", "alone": "bool?"},
                                     {"matched": "bool", "matches": "int", "rows_read": "int", "row": "int?",
                                      "sha256": "str?", "detail": "str"},
                                     filesystem="read-scoped", retry_safe=True,
@@ -1363,6 +1366,37 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                                                   "beancount/hledger exact single-posting "
                                                                   "matching (DISCOVER, no code copied)"}),
                            _lazy("greg.business_loop", "reconcile")),
+    "case.assess": (_builtin("case.assess", "case.assess",
+                             "Read one request-led case folder against a founder-signed rulebook: facts with their "
+                             "sources, conflicts, each rule met, not met or unknown, eligibility, the route, payment "
+                             "observed or not known, with estimated, reconciled and unknown amounts kept apart "
+                             "(read-only)", "api",
+                             "read_only", "fs:", {"rulebook": "path", "rulebook_sha256": "str", "folder": "path",
+                                                  "reference": "str", "case": "str?", "statement": "path?",
+                                                  "columns": "dict?", "minor_units": "bool?"},
+                             {"eligibility": "str", "unresolved": "list", "disputes": "list", "route": "dict",
+                              "accepted": "bool|null", "payment_observed": "bool", "projection": "dict",
+                              "request_recorded": "bool", "packet_current": "bool", "assessment_digest": "str",
+                              "complete": "bool", "decided": "list?"},
+                             filesystem="read-scoped", retry_safe=True, tests=("tests/unit/test_greg_request_case.py",),
+                             provenance={"source": "uniimente-kernel/greg/cases.py",
+                                         "mechanism_from": "greg/business_loop.py reconcile; greg/dataplane.py flags; "
+                                                           "greg/capabilities.py faithful_text; greg/missions.py "
+                                                           "complete/decided judgment"}),
+                    _lazy("greg.cases", "assess")),
+    "case.packet": (_builtin("case.packet", "case.packet",
+                             "Deliver one new case packet (Markdown and JSON twin) for the case's current assessment "
+                             "into the founder's delivery root, saying what changed; never overwrites one", "api",
+                             "internal_write", "deliver:", {"rulebook": "path", "rulebook_sha256": "str",
+                                                            "folder": "path", "reference": "str", "case": "str?",
+                                                            "statement": "path?", "columns": "dict?",
+                                                            "minor_units": "bool?"},
+                             {"path": "str", "json_path": "str", "name": "str", "assessment_digest": "str",
+                              "sha256": "str", "json_sha256": "str", "packet": "dict"},
+                             filesystem="deliver-write", tests=("tests/unit/test_greg_request_case.py",),
+                             provenance={"source": "uniimente-kernel/greg/cases.py",
+                                         "mechanism_from": "greg/ventures.py one-new-file delivery"}),
+                    _lazy("greg.cases", "packet")),
     "market.settle": (_builtin("market.settle", "business.settle_match",
                                "Charge one verified #37 match on the #38 rail inside this Gate's dispatch, at exactly "
                                "the founder-approved case and amount, and book the supplier payable and market take "

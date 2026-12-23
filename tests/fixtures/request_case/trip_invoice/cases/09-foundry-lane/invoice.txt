@@ -1,0 +1,39 @@
+SYNTHETIC — not a real party. Monthly trip invoice from an invented transport provider.
+
+invoice number: FL-2031-09-B
+provider id: PRV-551
+invoice date: 2031-10-06
+billing period start: 2031-09-01
+billing period end: 2031-09-30
+currency: USD
+trips: F1, F2, F3
+
+F1 member: MBR-8123
+F1 authorization: F-10
+F1 trip date: 2031-09-03
+F1 pickup time: 10:15
+F1 billed miles: 6.4
+F1 wait minutes: 0
+F1 charge: 36.76
+
+F2 member: MBR-8123
+F2 authorization: F-10
+F2 trip date: 2031-09-10
+F2 pickup time: 10:15
+F2 billed miles: 6.4
+F2 wait minutes: 0
+F2 charge: 36.76
+
+F3 member: MBR-8123
+F3 authorization: F-10
+F3 trip date: 2031-09-17
+F3 pickup time: 10:15
+F3 billed miles: 6.6
+F3 wait minutes: 0
+F3 charge: 37.19
+
+subtotal: 110.71
+discount amount: 3.32
+total due: 107.39
+
+This replaces nothing and is our first bill for September.

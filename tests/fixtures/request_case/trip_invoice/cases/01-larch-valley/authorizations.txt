@@ -1,0 +1,29 @@
+SYNTHETIC — not a real party. Authorization list of an invented payer.
+
+contract currency: USD
+contract discount percent: 3
+authorizations: AU-501, AU-502
+
+AU-501 authorized provider: PRV-118
+AU-501 authorized member: MBR-2207
+AU-501 valid from: 2031-01-01
+AU-501 valid to: 2031-12-31
+AU-501 authorized base fare: 22.00
+AU-501 authorized mile rate: 2.35
+AU-501 authorized wait rate: 0.40
+AU-501 trip limit: 40
+AU-501 mile limit: 900.0
+AU-501 trips used before: 6
+AU-501 miles used before: 118.4
+
+AU-502 authorized provider: PRV-118
+AU-502 authorized member: MBR-3391
+AU-502 valid from: 2031-01-01
+AU-502 valid to: 2031-12-31
+AU-502 authorized base fare: 28.50
+AU-502 authorized mile rate: 2.10
+AU-502 authorized wait rate: 0.35
+AU-502 trip limit: 20
+AU-502 mile limit: 400.0
+AU-502 trips used before: 3
+AU-502 miles used before: 61.2

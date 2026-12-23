@@ -344,6 +344,24 @@ def test_a_method_that_no_longer_gives_the_retained_answer_sizes_nothing():
     assert "no longer gives the retained answer" in r["actions"][0]["why"]
 
 
+def test_a_run_that_only_ran_out_of_time_is_tried_once_more_with_the_longest_limit():
+    def busy(limits, last):
+        def run(params):
+            limits.append(params.get("geometry", {}).get("latency_limit"))
+            return solve(params) if limits[-1] == last else {
+                "output": None, "abstention_state": "UNKNOWN", "missing_information": ["TIMEOUT"]}
+        return run
+    w = Chain()
+    w.finish()
+    w.change(30)
+    limits = []
+    assert impact.assess(w.journal, solve=busy(limits, 30.0))["claims"][0]["effect"] == "MOVED"
+    assert limits == [None, 30.0, None, 30.0]                       # the old inputs, then the new
+    limits = []
+    r = impact.assess(w.journal, solve=busy(limits, "never"))       # still out of time: unknown, and no third try
+    assert r["claims"][0]["effect"] == "UNSIZED" and limits == [None, 30.0]
+
+
 def test_a_check_on_a_part_of_the_receipt_that_moves_while_the_answer_does_not():
     w = Chain(expression=FLAT, field="proof_artifact.variables.cap", floor=40)
     w.finish()

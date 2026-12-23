@@ -39,6 +39,7 @@ from provenance.ledger import sha256_json
 
 RECOMPUTABLE = ("cognition.solve",)       # deterministic, read-only, no model: the same entry the mission used
 MAX_RUNS = 32                              # solver runs for one cause; what is left over is UNSIZED, with that reason
+LONGEST_RUN_S = 30.0                       # the most time a cognition request may declare (cognition.contracts)
 MAX_CHANGES = 20                           # changed values listed for one action (the largest change is always kept)
 VOLATILE = ("latency", "compute_cost", "problem_id", "input_digest")      # differ between two runs of one question
 ORDER = {"FLIPPED": 0, "UNSIZED": 1, "MOVED": 2, "UNCHANGED": 3}
@@ -176,6 +177,11 @@ class Assessment:
             raise Unsized(f"the limit of {MAX_RUNS} recomputations was reached")
         self.runs += 1
         out = self.solve(params)
+        if isinstance(out, dict) and "operation" in params and out.get("abstention_state") == "UNKNOWN" \
+                and out.get("missing_information") == ["TIMEOUT"]:
+            # The mission's limit fits a mission; a busy machine must not turn a review into "unknown". One more try
+            # with the most time a request may declare. It changes how long the method may run, not what it is asked.
+            out = self.solve({**params, "geometry": {**(params.get("geometry") or {}), "latency_limit": LONGEST_RUN_S}})
         if not isinstance(out, dict) or out.get("output") is None:
             raise Unsized("the method gave no answer on these inputs: "
                           + str((out or {}).get("abstention_state", "no receipt"))[:80])

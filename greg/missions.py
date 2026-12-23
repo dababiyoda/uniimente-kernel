@@ -2969,8 +2969,8 @@ class MissionEngine:
             return None
         record = record or {}
         reserved = float(record.get("reserved_usd", signed_cost(m.spec, aid)) or 0.0)
-        # what the founder's "not executed" would book: a provider report over the cap is booked as reported, so it
-        # counts against the signed ceiling below and leaves no room for the retry (the founder then decides)
+        # The figure every "not executed" books (reconciled_booking): the cap, or the run's own report when it is higher.
+        # Counted against the signed ceiling too, so a run that overspent leaves no room and the founder is asked.
         booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,
                                     self._interrupted_output(record))["cost_usd"]
         spent = sum(float(e.payload.get("cost_usd", 0.0) or 0.0) for e in self.journal.replay("mission.action")
@@ -2979,7 +2979,7 @@ class MissionEngine:
         proof = retry.proof(strategy=s, capability_id=manifest.capability_id,
                             consequence_class=manifest.consequence_class,
                             mission_workspace=self.workspace_root / m.mission_id.replace(":", "_"), attempt=attempt,
-                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + booked, now=now)
+                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + max(booked, reserved), now=now)
         if not proof["holds"]:
             return None
         self.journal.record("mission.action", {

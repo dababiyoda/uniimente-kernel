@@ -1277,7 +1277,8 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
     (``EVALUATOR_CONFIG``, ``EVALUATOR_RUNTIME``); the runner's own modules and any module an acceptance command runs
     with ``-m`` or loads with ``-p``; and a new module that shadows the standard library or the runner on the
     repository root, or also a top-level module of the repository on a directory pytest prepends to ``sys.path`` for
-    a test. It also lists every file that existed at the base and was modified, deleted or changed type when it is: a
+    a test; and a new ``__init__.py`` that makes a named test import another module in place of its own helper. It
+    also lists every file that existed at the base and was modified, deleted or changed type when it is: a
     script an acceptance command executes; a named file that is not Python (configuration, data, doctest text); a
     named test file, a test file inside a named directory, or any file in a named directory called ``test``,
     ``tests`` or ``testing``; or any file in such a test's directory (its helpers and data). A named Python file that
@@ -1367,10 +1368,34 @@ def evaluator_findings(name_status: str, acceptance: dict, base_files=None, file
                 return True
         return False
 
+    def provides(root, tree):
+        """The import names the files of ``tree`` give a ``sys.path`` directory."""
+        inside = [f[len(root) + 1 if root else 0:].split("/") for f in tree if not root or f.startswith(root + "/")]
+        return {p[0] if len(p) > 1 else _module_name(p[0], True) for p in inside
+                if _module_name(p[-1], True)} - {""}
+
+    def root_at(test, tree):
+        d = posixpath.dirname(test)
+        while d and d + "/__init__.py" in tree:
+            d = posixpath.dirname(d)
+        return d
+
+    # A new ``__init__.py`` beside a frozen test moves the directory pytest imports from. Where a module there answers
+    # to the name of one of the test's own helpers, the test runs on that module and not on the frozen helper.
+    moving = set()
+    for test in tests & base & after:
+        old, new = root_at(test, base), root_at(test, after)
+        if old != new and (provides(old, base) - {posixpath.basename(test)[:-3]}) & provides(new, after):
+            d = posixpath.dirname(test)
+            while d != new:
+                moving.add(d + "/__init__.py")
+                d = posixpath.dirname(d)
+
     replaced, shared = [], []
     for status, path in changes:
         existing = status in ("M", "D", "T")
         if (allowed(path, EVALUATOR_CONFIG) or allowed(path, EVALUATOR_RUNTIME) or module(path) or shadows(path)
+                or status == "A" and path in moving
                 or existing and (path in frozen or any(path.startswith(d + "/") for d in helper_dirs))):
             replaced.append(path)
         elif allowed(path, EVALUATOR_SHARED):

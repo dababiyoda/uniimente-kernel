@@ -16,6 +16,8 @@ MUTANTS = [
      APPRAISAL),
     ("read-only journal propagation", "greg/appraisal.py", '"artifact.inspect", "worker.appraise", "daleobanks.outcome")',
      '"artifact.inspect", "daleobanks.outcome")'),
+    ("a moved import root hides a frozen helper", "greg/workers.py", "or status == \"A\" and path in moving\n", "\n",
+     FROZEN),
     # A worker's own tests cannot certify its own change (greg/evidence_strength.py).
     ("discrimination on the base", "greg/evidence_strength.py",
      'discriminates = on_base["returncode"] in (1, 2, -1)', "discriminates = True",
@@ -128,6 +130,30 @@ MUTANTS = [
      "            mod = None\n",
      "tests/unit/test_greg_evaluator_sovereignty.py::"
      "test_an_object_that_answers_its_own_comparison_is_uncovered_never_verified"),
+    # The frozen evaluator (#173 I.G6 and the PR #184 port's review 0afd309): each guard of evaluator_findings/appraise.
+    ("evaluator: helper directory of a named test", "greg/workers.py",
+     'or any(path.startswith(d + "/") for d in helper_dirs)', "", FROZEN),
+    ("evaluator: package test's nearest test directory", "greg/workers.py", 'part in TEST_DIRS), "")',
+     'part in ()), "")', FREEZE + "test_a_test_inside_packages_freezes_its_test_directory_not_the_code"),
+    ("evaluator: named test directory frozen whole", "greg/workers.py", "                helper_dirs.add(path)",
+     "                pass", FREEZE + "test_a_named_test_directory_freezes_every_existing_file_in_it"),
+    ("evaluator: interpreter hooks and plugin metadata", "greg/workers.py", "allowed(path, EVALUATOR_RUNTIME) or ", "",
+     FROZEN),
+    ("evaluator: -m and -p modules", "greg/workers.py", "or module(path) or shadows(path)", "or shadows(path)", NAMED),
+    ("evaluator: shadowing modules", "greg/workers.py", "or module(path) or shadows(path)", "or module(path)", FROZEN),
+    ("evaluator: shadowing packages", "greg/workers.py", 'elif entry + "/__init__.py" in after', "elif False", FROZEN),
+    ("evaluator: standard-library shadows", "greg/workers.py", "SHADOWED_MODULES | {m.split",
+     "RUNNER_MODULES | {m.split", FROZEN),
+    ("evaluator: executed scripts and named configuration", "greg/workers.py",
+     'frozen = {p for p in map(norm, targets["scripts"] | targets["config"]) if p}', "frozen = set()", NAMED),
+    ("evaluator: shell -c commands", "greg/workers.py", "                            _acceptance_targets(command, out)",
+     "                            pass", NAMED),
+    ("evaluator: named code stays writable", "greg/workers.py", 'elif not path.endswith(".py"):', "else:", NAMED),
+    ("evaluator: named non-Python files frozen", "greg/workers.py", 'elif not path.endswith(".py"):', "elif False:",
+     NAMED),
+    ("evaluator: shared files never override a rejection", "greg/workers.py",
+     'if evaluator["shared"] and verdict == "ACCEPTED":', 'if evaluator["shared"]:',
+     FREEZE + "test_a_project_file_change_never_turns_a_rejection_into_a_founder_decision"),
     # Acceptance D.G7: a worker's lease ends with its grant; a result after the expiry is never accepted.
     ("lease expiry re-derived from the ledger", "greg/workers.py",
      "if expiry is not None and stamped is not None and stamped >= expiry:", "if False:",
@@ -176,7 +202,7 @@ MUTANTS = [
      'booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,\n                                    self._interrupted_output(record))["cost_usd"]', 'booked = 0.0',
      "tests/unit/test_greg_bounded_retry.py::test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence_and_retried_under_a_new_grant"),
     ("a reported overspend is hidden from the retry's signed ceiling", "greg/missions.py",
-     "spent_on_strategy_usd=spent + booked, now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
+     "spent_on_strategy_usd=spent + max(booked, reserved), now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
      "tests/unit/test_greg_bounded_retry.py::"
      "test_a_run_that_reported_more_than_its_cap_leaves_no_room_for_the_retry_and_the_founder_is_told"),
     ("the appraiser takes a retry's booking at the cap whatever the run reported", "greg/appraisal.py",
@@ -191,6 +217,12 @@ MUTANTS = [
     ('worker tree not swept', 'greg/workers.py',
      '    for _ in range(rounds):\n', '    for _ in range(0):\n',
      'tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree'),
+    ('a detached child leaves the worker tree', 'greg/workers.py',
+     '        libc.prctl(36, 1, 0, 0, 0) ', '        pass ',
+     'tests/integration/test_greg_lease_governs_worker.py::test_a_detached_child_that_wiped_its_environment_dies_with_the_run'),
+    ('the tree is killed before it is all frozen', 'greg/workers.py',
+     '        for _scan in range(rounds):\n', '        for _scan in range(1):\n',
+     'tests/integration/test_greg_lease_governs_worker.py::test_the_whole_tree_is_frozen_before_any_of_it_is_killed'),
     ('children carry no lease token', 'greg/workers.py',
      'env = {**(os.environ if env is None else env), LEASE_MARKER: token}', 'env = env',
      'tests/integration/test_greg_lease_governs_worker.py::test_supervised_runs_mark_their_children_and_kill_the_tree'),
@@ -213,29 +245,6 @@ MUTANTS = [
      '    if timeout_seconds > fits:\n', '    if False:\n',
      'tests/integration/test_greg_lease_governs_worker.py::test_the_code_change_template_fits_its_worker_inside_the_grant'),
     # The frozen evaluator (#173 I.G6 and the PR #184 port's review 0afd309): each guard of evaluator_findings/appraise.
-    ("evaluator: helper directory of a named test", "greg/workers.py",
-     'or any(path.startswith(d + "/") for d in helper_dirs)', "", FROZEN),
-    ("evaluator: package test's nearest test directory", "greg/workers.py", 'part in TEST_DIRS), "")',
-     'part in ()), "")', FREEZE + "test_a_test_inside_packages_freezes_its_test_directory_not_the_code"),
-    ("evaluator: named test directory frozen whole", "greg/workers.py", "                helper_dirs.add(path)",
-     "                pass", FREEZE + "test_a_named_test_directory_freezes_every_existing_file_in_it"),
-    ("evaluator: interpreter hooks and plugin metadata", "greg/workers.py", "allowed(path, EVALUATOR_RUNTIME) or ", "",
-     FROZEN),
-    ("evaluator: -m and -p modules", "greg/workers.py", "or module(path) or shadows(path)", "or shadows(path)", NAMED),
-    ("evaluator: shadowing modules", "greg/workers.py", "or module(path) or shadows(path)", "or module(path)", FROZEN),
-    ("evaluator: shadowing packages", "greg/workers.py", 'elif entry + "/__init__.py" in after', "elif False", FROZEN),
-    ("evaluator: standard-library shadows", "greg/workers.py", "SHADOWED_MODULES | {m.split",
-     "RUNNER_MODULES | {m.split", FROZEN),
-    ("evaluator: executed scripts and named configuration", "greg/workers.py",
-     'frozen = {p for p in map(norm, targets["scripts"] | targets["config"]) if p}', "frozen = set()", NAMED),
-    ("evaluator: shell -c commands", "greg/workers.py", "                            _acceptance_targets(command, out)",
-     "                            pass", NAMED),
-    ("evaluator: named code stays writable", "greg/workers.py", 'elif not path.endswith(".py"):', "else:", NAMED),
-    ("evaluator: named non-Python files frozen", "greg/workers.py", 'elif not path.endswith(".py"):', "elif False:",
-     NAMED),
-    ("evaluator: shared files never override a rejection", "greg/workers.py",
-     'if evaluator["shared"] and verdict == "ACCEPTED":', 'if evaluator["shared"]:',
-     FREEZE + "test_a_project_file_change_never_turns_a_rejection_into_a_founder_decision"),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 
@@ -245,6 +254,8 @@ def main():
         repo = Path(temp) / "repo"
         shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
         for name, relative, old, new, *test in MUTANTS:
+            if len(test) > 1 or not all(t.startswith("tests/") for t in test):   # two merged entries, say
+                print("MALFORMED", name); invalid += 1; continue
             path = repo / relative
             original = path.read_text()
             if original.count(old) != 1:

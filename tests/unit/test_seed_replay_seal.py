@@ -20,7 +20,9 @@ def test_current_runner_scores_with_the_v3_loss_function():
 
 def test_a_changed_loss_function_is_refused_and_unrelated_edits_are_not():
     text = (ROOT / "cortex/evaluation/seed_genome/run.py").read_text()
-    pointer_moved = text.replace("freeze-v13.json", "freeze-v14.json")
+    pointer = f"HERE / '{Path(replay.RUNNER_FREEZE[0]).name}'"
+    assert text.count(pointer) == 1
+    pointer_moved = text.replace(pointer, "HERE / 'freeze-v99.json'")
     assert replay._sealed_loss_sha256(pointer_moved) == replay.LOSS_V3_SHA256
     tampered = text.replace("matched = receipt['answered'] == expected['answered']",
                             "matched = True", 1)

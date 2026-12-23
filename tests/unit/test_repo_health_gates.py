@@ -1,8 +1,8 @@
 """Gate liveness and the environment doctor (scripts/repo_review.py, scripts/dev_env_check.py).
 
 Gate liveness: every mutation anchor the static reader can read still occurs in its
-target file, and every mutation gate is named in some workflow, except the gates on
-the KEPT list. That list is compared with the tree, not with what it was, so its
+target file, every mutation gate lists a mutant, and a workflow step runs it without
+being asked, except the gates on the KEPT list. That list is compared with the tree, not with what it was, so its
 contents are pinned here: it can lose an entry, and gains one only by an edit to the
 pin. A stale anchor otherwise surfaces only when the gate itself runs in CI, which
 is still how it surfaces for a gate whose anchors are not written as literals.
@@ -14,6 +14,8 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -33,7 +35,7 @@ doctor = _load("dev_env_check")
 
 def test_no_mutation_anchor_is_stale():
     gates = review.gate_liveness(ROOT)
-    assert sum(r["anchors_checked"] for r in gates.values()) > 100   # the check is not vacuous
+    assert sum(r["anchors_checked"] for r in gates.values()) > 1500  # the check is not vacuous
     stale = {g: r["stale"] for g, r in gates.items() if r["stale"]}
     assert not stale, stale
 
@@ -89,22 +91,31 @@ def _mini(tmp_path, target_text, gate_text, workflow_text=""):
 
 
 GATE = 'MUTANTS = [("drop check", "pkg/mod.py", "if ok:", "if True:", "tests/x.py::t")]\n'
+CALL = "python scripts/ci/check_demo_mutants.py"
+
+
+def _workflow(run=CALL, on="[push]", job="", step=""):
+    return (f"on: {on}\njobs:\n  gates:\n    runs-on: ubuntu-latest\n{job}    steps:\n      - name: gates\n{step}"
+            "        run: |\n" + "".join(f"          {line}\n" for line in run.splitlines()))
+
+
+RUNS = _workflow()
 
 
 def test_live_anchor_passes(tmp_path):
-    root = _mini(tmp_path, "if ok:\n    pass\n", GATE, "run: python scripts/ci/check_demo_mutants.py")
+    root = _mini(tmp_path, "if ok:\n    pass\n", GATE, RUNS)
     row = review.gate_liveness(root)["check_demo_mutants.py"]
-    assert row == {"anchors_checked": 1, "stale": [], "multi_site": [], "wired": True}
+    assert row == {"anchors_checked": 1, "stale": [], "multi_site": [], "mutants": 1, "wired": True}
 
 
 def test_moved_code_makes_the_anchor_stale(tmp_path):
-    root = _mini(tmp_path, "if is_ok():\n    pass\n", GATE, "check_demo_mutants.py")
+    root = _mini(tmp_path, "if is_ok():\n    pass\n", GATE, RUNS)
     assert review.gate_liveness(root)["check_demo_mutants.py"]["stale"] == [
         {"target": "pkg/mod.py", "anchor": "if ok:"}]
 
 
 def test_anchor_at_two_sites_is_advisory_not_stale(tmp_path):
-    root = _mini(tmp_path, "if ok:\n    a()\nif ok:\n    b()\n", GATE, "check_demo_mutants.py")
+    root = _mini(tmp_path, "if ok:\n    a()\nif ok:\n    b()\n", GATE, RUNS)
     row = review.gate_liveness(root)["check_demo_mutants.py"]
     assert row["stale"] == [] and row["multi_site"][0]["sites"] == 2
 
@@ -114,9 +125,56 @@ def test_a_gate_no_workflow_runs_is_unwired(tmp_path):
     assert review.gate_liveness(root)["check_demo_mutants.py"]["wired"] is False
 
 
+@pytest.mark.parametrize("workflow", [
+    _workflow("# " + CALL), _workflow("echo done  # " + CALL), _workflow("echo check_demo_mutants.py"),
+    "# " + CALL + "\n" + _workflow("true"), _workflow(on="[workflow_dispatch]"), _workflow(on="workflow_dispatch"),
+    _workflow(on="{workflow_dispatch: {}}"), _workflow(job="    if: false\n"),
+    _workflow(step="        if: ${{ false }}\n"), _workflow("python scripts/ci/check_demo_mutants_v2.py"),
+])
+def test_a_gate_only_named_or_only_run_by_hand_is_unwired(tmp_path, workflow):
+    """Until 2026-12-23 the file name anywhere in a workflow file, a comment included, read as wired."""
+    root = _mini(tmp_path, "if ok:\n", GATE, workflow)
+    assert review.gate_liveness(root)["check_demo_mutants.py"]["wired"] is False
+
+
+@pytest.mark.parametrize("workflow", [
+    _workflow(on="{pull_request: {}, workflow_dispatch: {}}"), _workflow(on="push"),
+    _workflow("set -e\npython -B " + CALL.split(" ", 1)[1] + " --all"), _workflow(step="        if: always()\n")])
+def test_a_gate_a_step_runs_is_wired(tmp_path, workflow):
+    root = _mini(tmp_path, "if ok:\n", GATE, workflow)
+    assert review.gate_liveness(root)["check_demo_mutants.py"]["wired"] is True
+
+
+def test_every_gate_lists_a_mutant():
+    """A gate whose list is empty exits 0 and proves nothing."""
+    empty = sorted(g for g, r in review.gate_liveness(ROOT).items() if not r["mutants"])
+    assert not empty, empty
+
+
+@pytest.mark.parametrize("gate, listed", [
+    ("MUTANTS = []\n", 0), ("print('0/0 caught')\n", 0), ("MUTANTS = {'a': 1, 'b': 2}\n", 2),
+    ("MUTANTS = [('a',)]\nMUTANTS += [('b',), ('c',)]\n", 3), ("run([('a',), ('b',)], 't', 'p')\n", 2)])
+def test_the_mutants_a_gate_lists_are_counted(tmp_path, gate, listed):
+    assert review.gate_liveness(_mini(tmp_path, "x = 1\n", gate, RUNS))["check_demo_mutants.py"]["mutants"] == listed
+
+
+@pytest.mark.parametrize("gate", [
+    'from mutation_harness import run\nM = "pkg/mod.py"\nMUTANTS = [(M, "the check is dropped", "if ok:", "if 1:")]\n',
+    'M, OLD = "pkg/mod.py", "if ok:"\nMUTANTS = [(M, "the check is dropped", OLD + "\\n", "if 1:")]\n',
+    'M = "pkg/mod.py"\nMUTANTS = [("the check is dropped", M, f"if ok:", "if 1:", "tests/x.py::t")]\n',
+    'M = "pkg/mod.py"\nMUTANTS = [(M, "if ok:", "if 1:", "the check is dropped"), (M, "pass", "x", "y")]\n'])
+def test_an_anchor_is_read_in_every_layout_the_gates_use(tmp_path, gate):
+    """The shared runner's order, a gate's own loop in the same order, name first, name last; constants included."""
+    live = review.gate_liveness(_mini(tmp_path, "if ok:\n    pass\n", gate, RUNS))["check_demo_mutants.py"]
+    assert live["anchors_checked"] >= 1 and live["stale"] == []
+    (tmp_path / "pkg" / "mod.py").write_text("if is_ok():\n    pass\n")
+    moved = review.gate_liveness(tmp_path)["check_demo_mutants.py"]["stale"]
+    assert {x["anchor"].strip() for x in moved} == {"if ok:"}
+
+
 def test_a_list_of_test_paths_is_not_read_as_an_anchor(tmp_path):
     gate = 'TESTS = ["pkg/mod.py", "tests/unit/test_other.py"]\n'
-    root = _mini(tmp_path, "x = 1\n", gate, "check_demo_mutants.py")
+    root = _mini(tmp_path, "x = 1\n", gate, RUNS)
     assert review.gate_liveness(root)["check_demo_mutants.py"]["anchors_checked"] == 0
 
 
@@ -126,7 +184,7 @@ def test_text_a_mutant_appends_or_creates_is_not_read_as_an_anchor(tmp_path):
     gate = ('MUTANTS = [("dup", [("append", "pkg/mod.py", "\\n\\ndef _probe():\\n    pass\\n")], "t"),\n'
             '           ("new", [("create", "pkg/mod.py", "def f():\\n    return 1\\n")], "t"),\n'
             '           ("swap", [("replace", "pkg/mod.py", "if ok:", "if True:")], "t")]\n')
-    root = _mini(tmp_path, "if ok:\n    pass\n", gate, "check_demo_mutants.py")
+    root = _mini(tmp_path, "if ok:\n    pass\n", gate, RUNS)
     row = review.gate_liveness(root)["check_demo_mutants.py"]
     assert row["stale"] == [] and row["anchors_checked"] == 1        # only the replace anchor is checked
 

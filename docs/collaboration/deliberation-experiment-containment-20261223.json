@@ -1,0 +1,269 @@
+{
+ "decision_id": "DELIB-20261223-EXPERIMENT-CONTAINMENT",
+ "title": "Run destructive experiments only behind a containment that is probed first, and keep unfinished work as git objects",
+ "problem": "On 2026-12-23 a systemd booted in hand-made namespaces shared the container's disk; its start-up cleanup emptied the real /tmp twice, with five of this session's worktrees in it. Nothing checked the containment before the experiment, and unfinished work had one copy.",
+ "founder_intent_refs": [
+  "INTENT-20261223-OPERATIONAL-EMBODIMENT (steps 1, 2 and 11)",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION"
+ ],
+ "baseline": "#196 7342c18f: destructive experiments have no launcher, uncommitted work in a worktree has no copy, and no rule says where to put either.",
+ "alternatives": [
+  {
+   "name": "Proposed: a launcher that probes its own containment, plus checkpoints under refs/checkpoints/",
+   "description": "Copy-on-write root, private tmpfs, no network, cgroup limits; sentinel files outside are attacked from inside and the command starts only if none is reached. Checkpoints use a temporary index and git plumbing.",
+   "advantages": [
+    "A forgotten wall refuses the run instead of deleting files",
+    "Needs only the kernel, bash and python"
+   ],
+   "disadvantages": [
+    "Shares the kernel, so it does not hold hostile code",
+    "Needs root"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "A virtual machine per experiment",
+   "description": "qemu or a microVM with its own kernel.",
+   "advantages": [
+    "A separate kernel"
+   ],
+   "disadvantages": [
+    "No /dev/kvm was found in this container; emulation is slow and needs an image"
+   ],
+   "revival_evidence": "a host with KVM, or an experiment that runs untrusted code"
+  },
+  {
+   "name": "A written rule only",
+   "description": "Tell agents to be careful with namespaces.",
+   "advantages": [
+    "No code"
+   ],
+   "disadvantages": [
+    "The same session repeated the mistake within hours while knowing about it"
+   ],
+   "revival_evidence": "none expected"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The next experiment that needs a real supervisor is run by hand in partial namespaces, and a forgotten shared directory deletes other work again.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "The incident can repeat",
+   "H.G7's supervisor tests have no safe place to run"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Turns the incident into a safeguard and does not claim that nothing was lost.",
+   "material_concerns": [
+    "This adds no capability to GREG itself"
+   ],
+   "evidence_refs": [
+    "docs/incidents/2026-12-23-shared-tmp-wipe.md"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Two scripts and one workflow; nothing in greg/ imports them.",
+   "material_concerns": [
+    "cgroup v1, v2 and hybrid hosts behave differently; only the hybrid one was run"
+   ],
+   "evidence_refs": [
+    "scripts/disposable_host.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "A second agent of this session attacked both scripts and reproduced nine classes of failure; each is fixed with a test.",
+   "material_concerns": [
+    "Same session and tools, so not an independent review"
+   ],
+   "evidence_refs": [
+    "tests/integration/test_disposable_host.py",
+    "tests/unit/test_checkpoint_work.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "One command per tool; a refusal names what was reached.",
+   "material_concerns": [
+    "A checkpoint is lost with the machine unless pushed, and pushing publishes it"
+   ],
+   "evidence_refs": [
+    "docs/collaboration/START_HERE.md"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "The incident record says what the evidence cannot establish. Secrets are left out of checkpoints by pattern, and push names the files and stops until confirmed.",
+   "material_concerns": [
+    "A pattern list can miss a secret"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_checkpoint_work.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A shared /tmp, a shared root and other missing walls are refused before the command starts",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_disposable_host.py",
+   "finding": "16 passed, 1 skipped in this container"
+  },
+  {
+   "claim": "Unfinished work survives the deletion of its worktree",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_checkpoint_work.py",
+   "finding": "18 passed"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The launcher survives a real rm -rf",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_disposable_host.py",
+   "finding": "not shown: that test runs only on a CI runner and has not run yet"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A careless destructive experiment cannot reach anything outside itself, and unfinished work has a second copy.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Containment is tested on every run",
+    "amplified_value": "A mistake in the launcher shows as a refusal, not as lost files"
+   },
+   {
+    "id": "A2",
+    "statement": "Checkpoints touch neither the index nor any branch",
+    "amplified_value": "They can be taken at any time"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "It shares the machine's kernel",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Documented as unsuitable for hostile code; kernel settings are read-only inside"
+   },
+   {
+    "id": "D2",
+    "statement": "A checkpoint could capture a secret",
+    "severity": "high",
+    "response_type": "protective",
+    "redesigned_response": "Secret names and contents are left out and named; push is a separate, explicit act"
+   }
+  ],
+  "comparisons": {
+   "baseline": "#196 7342c18f: destructive experiments have no launcher, uncommitted work in a worktree has no copy, and no rule says where to put either.",
+   "do_nothing": "The next experiment that needs a real supervisor is run by hand in partial namespaces, and a forgotten shared directory deletes other work again.",
+   "simplest_viable_alternative": "A written rule: rejected, it had already failed once.",
+   "strongest_competing_architecture": "A virtual machine: stronger, not available here.",
+   "reversible_experiment": "This draft; reverted by its commits."
+  },
+  "rejected_alternatives": [
+   {
+    "name": "A virtual machine per experiment",
+    "rejection_reason": "No /dev/kvm here",
+    "revival_evidence": "a host with KVM"
+   },
+   {
+    "name": "A written rule only",
+    "rejection_reason": "Did not stop the second wipe",
+    "revival_evidence": "none expected"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "A second agent attacked the finished version: limits beside systemd, the machine's control groups, a writable root, ending the launcher, odd worktrees, and publishing through push.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "Commands beside systemd ran without the limits, and systemd used the machine's own control groups",
+    "strengthening_response": "The command joins the limits first; the experiment gets its own v2 group (test)"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A writable view of the machine's root passed the probe",
+    "strengthening_response": "Sentinels in /etc and /var/lib, attacked from inside (test)"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "Ending the launcher left the experiment running",
+    "strengthening_response": "SIGTERM cleans up; on SIGKILL a watcher kills the experiment (test for both)"
+   },
+   {
+    "id": "W4",
+    "category": "other",
+    "statement": "One odd worktree cost all later ones their checkpoint, and push could publish commits nobody had read",
+    "strengthening_response": "Errors are per worktree with a nonzero exit; push refuses while the base commit is not on the remote (tests)"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "The threat is a careless experiment, not hostile code",
+    "owner": "this workstream",
+    "review_trigger": "an experiment that runs untrusted code"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "More patterns and a confirmation step; a pattern list is not proof",
+    "owner": "this workstream",
+    "review_trigger": "a secret found in a checkpoint"
+   }
+  ],
+  "final_design": "scripts/disposable_host.py, scripts/checkpoint_work.py, .github/workflows/disposable-host.yml and three rules in START_HERE.md.",
+  "residual_risks": [
+   {
+    "risk": "A pure cgroup v2 host and the real wipe are unproven",
+    "mitigation": "The CI job runs both; the PR stays a draft until it passes",
+    "owner": "this workstream",
+    "review_trigger": "the first disposable-host result"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No dissent recorded. Self-review by one session in five lenses, not independent review.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None; no record format or configuration changes.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the branch's commits; nothing in greg/ depends on them"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A sentinel outside is damaged by a contained run",
+  "A checkpoint publishes a secret"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
+ "review_trigger": "The first disposable-host CI result, or an independent review"
+}

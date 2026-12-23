@@ -578,6 +578,7 @@
     "greg/cognitive_worker.py",
     "greg/compounding.py",
     "greg/compute.py",
+    "greg/compute_options.py",
     "greg/computer.py",
     "greg/console.py",
     "greg/corrections.py",

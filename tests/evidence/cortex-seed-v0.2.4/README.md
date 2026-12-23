@@ -4,7 +4,7 @@ The Cortex freeze hashes every repository module the scored path imports. Two of
 authorization (founder directive of 2026-12-23): `policy/engine.py` and `egregore/interventions.py`. The 0.2.3 freeze
 is kept unchanged and stays valid for the 0.2.3 code; a new version has its own.
 
-- `cortex/evaluation/freeze-v0.2.4.json` and `cortex/evaluation/seed_genome/freeze-v14.json`: new manifests. No Cortex
+- `cortex/evaluation/freeze-v0.2.4.json` and `cortex/evaluation/seed_genome/freeze-v14-pr540.json`: new manifests. No Cortex
   method, routing rule, gate, suite or scoring rule changed.
 - `heldout-results.json`: the 42 held-out items were already observed under earlier versions, so this is a regression
   check and not a fresh claim. All 84 rows (two arms) have the same disposition, state and score as 0.2.3. Routed mean

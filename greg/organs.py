@@ -55,12 +55,15 @@ import secrets as _secrets
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from adapters import bridge_transport as bt
 from greg import isolation, organ_bridge
 from adapters.contract_validation import validate_contract
 from greg.capabilities import KERNEL_ROOT, CapabilityError, InvocationContext, _inside, run_isolated
 from events.spine import EventError
+from provenance.digests import compact_json_bytes
 from greg.workers import WorkerInterrupted, _tree_digest
 
 PAIR = "daleobanks-wealthmachine"
@@ -236,8 +239,11 @@ def _body_home(workspace: Path) -> Path:
 
 def _stage(python: Path, cwd: Path, code: str, *args, stdin=None, env: dict, timeout: float,
            confine: dict | None = None, stop_check=None) -> dict:
+    # An organ that uses up the exchange's time is a dependency outage (section 11, behaviour 7), typed transient where
+    # it happens as greg.organ_exchange does: the mission retries the strategy after a back-off instead of failing it.
+    # An organ that ran and failed, or a founder STOP, stays untyped.
     if timeout <= 0:
-        raise CapabilityError("the organ exchange exceeded its time bound")
+        raise CapabilityError("the organ exchange exceeded its time bound", failure_class="transient")
     try:
         proc = run_isolated([str(python), "-s", "-c", code, *args], cwd=cwd, isolate_network=True,
                             timeout=timeout, extra_env=env, confine=confine,
@@ -248,7 +254,8 @@ def _stage(python: Path, cwd: Path, code: str, *args, stdin=None, env: dict, tim
         raise CapabilityError("founder STOP ended the organ exchange; the stage's process group was killed") \
             from None
     except subprocess.TimeoutExpired:
-        raise CapabilityError(f"organ stage in {cwd.name} exceeded the exchange's time bound") from None
+        raise CapabilityError(f"organ stage in {cwd.name} exceeded the exchange's time bound",
+                              failure_class="transient") from None
     if proc.returncode:
         raise CapabilityError(f"organ stage in {cwd.name} failed: "
                               + proc.stderr.decode("utf-8", "replace")[-600:])
@@ -492,5 +499,176 @@ def status(params: dict, ctx: InvocationContext) -> dict:
             "founder_reconciled": facts["founder_reconciled"], "unbound_facts_ignored": facts["unbound"]}
 
 
-__all__ = ["DALEOBANKS_STAGE", "PAIR", "REPRODUCIBLE", "TARGET", "WEALTHMACHINE_STAGE", "exchange", "status",
-           "trace_for"]
+# --- Organ consequence seams: a Kernel gate decision, verified at the organ (directive S51-A) ---------------------
+#
+# An organ's consequence seam (DALEOBANKS ``services/publish_authority.py`` is one) decides today on an organ-local
+# grant: "the organ-local approximation of Kernel ConsequenceGate mediation". The mechanism below replaces that
+# decision with one the Kernel's own Gate made, and adds no authority, no gate and no ledger:
+#
+#   ``seam_executor`` is the executor handed to ``ConsequenceGate.run`` for an organ effect. The Gate has already
+#       checked identity, principal, policy, the pre-existing grant, the budget, written and signed the Commit
+#       Witness and revalidated it at commit; the executor only re-reads that witness from the Kernel ledger,
+#       checks its signature and that it binds this exact seam payload, and signs a decision for the organ.
+#       The Gate then receipts it, so the decision's digest is on the Kernel ledger.
+#   ``verify_gate_decision`` is what the organ's seam calls in place of its local grant check. It needs only the
+#       Kernel's public key: an organ can check a decision but cannot mint one (Ed25519, not HMAC). It consults no
+#       organ-local grant, refuses anything outside the decision's exact organ, action, resource, target and text,
+#       an expired or replayed decision, and any decision it cannot read. It fails toward silence.
+#
+# A decision is evidence that the Kernel's Gate admitted one effect; it does not widen the grant behind it, and
+# holding the verifier grants nothing. Building this does not install it in an organ (directive S51.A3).
+
+SEAM_DECISION_VERSION = "organ-gate-decision/1"
+SEAM_DECISION_TTL_SECONDS = 300
+SEAM_PAYLOAD_KEYS = ("action", "content_sha256", "organ", "resource", "target")
+
+
+def seam_payload(*, organ: str, action: str, resource: str, target: str, content: str = "") -> dict:
+    """The exact effect an organ seam asks the Kernel about. This dict is the Gate proposal's ``payload``, so the
+    Commit Witness's payload hash binds every field, the approved text included (by its sha256)."""
+    for name, value in (("organ", organ), ("action", action), ("resource", resource), ("target", target)):
+        if not isinstance(value, str) or not value:
+            raise CapabilityError(f"a seam payload needs a non-empty {name}")
+    if not isinstance(content, str):
+        raise CapabilityError("seam content must be text")
+    return {"organ": organ, "action": action, "resource": resource, "target": target,
+            "content_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
+
+
+def seam_gate_target(organ: str) -> str:
+    """The Gate target an organ effect must be admitted under: the decision is only for the organ the grant names."""
+    return "organ:" + organ
+
+
+def seam_key_id(public_key) -> str:
+    """A stable identifier of the Kernel seam key: sha256 of its raw public bytes."""
+    from cryptography.hazmat.primitives import serialization
+    raw = public_key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return "ed25519:" + hashlib.sha256(raw).hexdigest()
+
+
+def seam_executor(*, ledger, signer, seam_key, ttl_seconds: int = SEAM_DECISION_TTL_SECONDS, now=None):
+    """The executor ``ConsequenceGate.run`` calls for one organ effect: it signs the Gate's decision for the organ.
+
+    ``ledger`` and ``signer`` are the Gate's own; ``seam_key`` is the Kernel's Ed25519 private key for organ
+    decisions. The executor never decides: it refuses (raises) unless the Gate has already claimed the dispatch
+    under a witness the Kernel signer verifies and whose payload hash is this proposal's seam payload."""
+    from datetime import timedelta
+    from provenance.commit_witness import CommitWitness, sha256_obj
+    if not isinstance(ttl_seconds, int) or isinstance(ttl_seconds, bool) or not 1 <= ttl_seconds <= 3600:
+        raise CapabilityError("ttl_seconds must be an integer in [1, 3600]")
+    clock = now or (lambda: datetime.now(timezone.utc))
+
+    def execute(proposal) -> dict:
+        payload = proposal.payload
+        if not isinstance(payload, dict) or tuple(sorted(payload)) != SEAM_PAYLOAD_KEYS:
+            raise CapabilityError("an organ seam proposal's payload must be exactly a seam_payload")
+        claims = [r.payload for r in ledger.by_type("grant_dispatch")
+                  if r.payload.get("proposal_id") == proposal.proposal_id]
+        if len(claims) != 1:
+            raise CapabilityError("no single Gate dispatch claim for this proposal; nothing to attest")
+        claim = claims[0]
+        found = [r.payload for r in ledger.by_type("witness") if r.payload.get("witness_id") == claim["witness_id"]]
+        if len(found) != 1:
+            raise CapabilityError("the Gate's Commit Witness is not on the Kernel ledger")
+        witness = CommitWitness(**found[0])
+        if not signer.verify(witness):
+            raise CapabilityError("the Commit Witness does not verify under the Kernel signer")
+        if witness.payload_hash != sha256_obj(payload) or witness.grant_id != claim["grant_id"]:
+            raise CapabilityError("the Commit Witness does not bind this seam payload and grant")
+        if witness.target != seam_gate_target(payload["organ"]):
+            # The Gate's grant names its target; a decision for another organ's seam would outrun that grant.
+            raise CapabilityError("the Gate admitted another target than this seam payload's organ")
+        issued = clock()
+        body = {"version": SEAM_DECISION_VERSION, "decision": "ALLOW", "decision_id": _decision_id(),
+                "issued_at": _iso(issued), "expires_at": _iso(issued + timedelta(seconds=ttl_seconds)),
+                "payload": dict(payload), "payload_hash": witness.payload_hash,
+                "witness_id": witness.witness_id, "grant_id": witness.grant_id, "actor": witness.actor,
+                "legal_principal": witness.legal_principal, "action_class": witness.action_class,
+                "gate_target": witness.target, "policy_version": witness.policy_version,
+                "constitution_hash": witness.constitution_hash,
+                "key_id": seam_key_id(seam_key.public_key())}
+        decision = {"decision": body, "signature": seam_key.sign(compact_json_bytes(body, default=str)).hex()}
+        return {"observed_outcome": proposal.expected_outcome, "result_class": "positive",
+                "validation_status": "internally_observed", "organ_decision": decision,
+                "organ_decision_sha256": hashlib.sha256(compact_json_bytes(decision, default=str)).hexdigest()}
+
+    return execute
+
+
+def _decision_id() -> str:
+    return _secrets.token_hex(16)
+
+
+def _iso(moment) -> str:
+    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _parse_iso(value) -> "datetime":
+    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+@dataclass(frozen=True)
+class SeamDecision:
+    """What an organ seam may do with one effect: ``allowed`` only on a verified Kernel gate decision."""
+    allowed: bool
+    reason: str
+    witness_id: str = ""
+    grant_id: str = ""
+
+
+def verify_gate_decision(token, *, kernel_public_key, organ: str, action: str, resource: str, target: str,
+                         content: str = "", used: set, now=None) -> SeamDecision:
+    """The organ seam's check, in place of an organ-local grant: allow one effect only when ``token`` is a Kernel
+    gate decision, signed by ``kernel_public_key``, for exactly this organ, action, resource, target and text,
+    still in force and not used before. ``used`` is the seam's own set of spent decision ids and is required (a
+    seam without one could not refuse a replay); a decision allowed here is added to it. Every other outcome is a refusal with its reason; nothing here raises on bad input."""
+    from cryptography.exceptions import InvalidSignature
+    from provenance.commit_witness import sha256_obj
+    try:
+        body, signature = token["decision"], bytes.fromhex(token["signature"])
+        if not isinstance(body, dict) or set(token) != {"decision", "signature"}:
+            raise TypeError("decision shape")
+        if body.get("version") != SEAM_DECISION_VERSION:
+            return SeamDecision(False, "unknown_decision_version")
+        if body.get("key_id") != seam_key_id(kernel_public_key):
+            return SeamDecision(False, "not_signed_by_the_kernel_seam_key")
+        kernel_public_key.verify(signature, compact_json_bytes(body, default=str))
+    except InvalidSignature:
+        return SeamDecision(False, "kernel_signature_invalid")
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return SeamDecision(False, "unreadable_decision")
+    ids = {"witness_id": str(body.get("witness_id") or ""), "grant_id": str(body.get("grant_id") or "")}
+    if body.get("decision") != "ALLOW":
+        return SeamDecision(False, "kernel_did_not_allow", **ids)
+    try:
+        asked = seam_payload(organ=organ, action=action, resource=resource, target=target, content=content)
+    except CapabilityError:
+        return SeamDecision(False, "incomplete_seam_request", **ids)
+    if body.get("payload") != asked:
+        differs = sorted(k for k in SEAM_PAYLOAD_KEYS if (body.get("payload") or {}).get(k) != asked[k])
+        return SeamDecision(False, "outside_kernel_decision:" + ",".join(differs), **ids)
+    if body.get("payload_hash") != sha256_obj(asked):
+        return SeamDecision(False, "payload_hash_mismatch", **ids)
+    if body.get("gate_target") != seam_gate_target(organ):
+        return SeamDecision(False, "gate_target_not_this_organ", **ids)
+    try:
+        moment = now or datetime.now(timezone.utc)
+        if not _parse_iso(body["issued_at"]) <= moment < _parse_iso(body["expires_at"]):
+            return SeamDecision(False, "decision_not_in_force", **ids)
+    except (KeyError, TypeError, ValueError):
+        return SeamDecision(False, "unreadable_decision", **ids)
+    decision_id = body.get("decision_id")
+    if not isinstance(decision_id, str) or not decision_id:
+        return SeamDecision(False, "unreadable_decision", **ids)
+    if not isinstance(used, set):
+        return SeamDecision(False, "no_spent_decision_set", **ids)
+    if decision_id in used:
+        return SeamDecision(False, "decision_already_used", **ids)
+    used.add(decision_id)
+    return SeamDecision(True, "kernel_gate_decision", **ids)
+
+
+__all__ = ["DALEOBANKS_STAGE", "PAIR", "REPRODUCIBLE", "SEAM_DECISION_VERSION", "SeamDecision", "TARGET",
+           "WEALTHMACHINE_STAGE", "exchange", "seam_executor", "seam_gate_target", "seam_key_id", "seam_payload", "status", "trace_for",
+           "verify_gate_decision"]

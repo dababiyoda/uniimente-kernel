@@ -15,7 +15,7 @@ import pytest
 
 from greg.cognition import settlement
 from tests.unit.test_greg_outcome_resolution import signed_commands  # noqa: F401  (autouse fixture)
-from tests.unit.test_greg_pending_construction_realization import Journal, answer, appraise, observe, pending
+from tests.unit.test_greg_pending_construction_realization import CHECK, Journal, answer, appraise, observe, pending
 
 
 @pytest.fixture(autouse=True)
@@ -32,10 +32,12 @@ def reconcilable(monkeypatch):
 
 
 def two_answers():
-    """Two certified answers of one method, each observed and appraised VERIFIED."""
+    """Two certified answers of one method, each observed by its own signed check and appraised VERIFIED. (Read by one
+    check in one window, only the later reading would be the one the appraisal re-derived.)"""
     journal, first = pending()
-    second = answer(journal, result={"profit": 3})
-    observe(journal, second)
+    second, other = answer(journal, result={"profit": 3}), {**CHECK, "check_id": "second"}
+    journal.replay("mission.registered")[0].payload["spec"]["success_checks"].append(other)
+    observe(journal, second, check=other)
     appraise(journal, "VERIFIED")
     return journal, first, second
 

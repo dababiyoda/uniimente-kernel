@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 from greg.capabilities import (BUILTINS, CONTRACT_FIELDS, READINESS, CapabilityManifest, capability_readiness,
                                governed_contract, readiness_evidence, readiness_summary)
+from greg.sop import REQUIRED_CHECKS
 from tests.greg_fixtures import horizon
 
 
@@ -32,6 +33,13 @@ def manifest(**kw) -> CapabilityManifest:
 def cone(mission_id, capabilities, ceiling="internal_write", until=None):
     return ("mission.registered", {"mission_id": mission_id, "spec": {"mission_id": mission_id, "light_cone": {
         "capabilities": capabilities, "max_consequence_class": ceiling, "horizon": until or horizon()}}})
+
+
+def appraised(mission_id, verdict):
+    """A closure and the separate appraisal of it, as the body writes them."""
+    return (("mission.achieved", {"mission_id": mission_id}),
+            ("mission.appraised", {"mission_id": mission_id, "verdict": verdict,
+                                   "checks": {k: verdict != "REFUTED" for k in REQUIRED_CHECKS}}))
 
 
 def ladder(m, journal, *, state="ATTACHED", health="available", held=()):
@@ -85,13 +93,13 @@ def test_readiness_climbs_one_rung_per_kind_of_evidence():
     j = Journal(cone("m:a", ["fs.*"]), done)
     r = ladder(m, j, held=("tok",))
     assert r["readiness"] == "EXERCISED" and r["blocker"]["kind"] == "UNVERIFIED"
-    other = ("mission.appraised", {"mission_id": "m:other", "verdict": "VERIFIED"})
-    assert ladder(m, Journal(cone("m:a", ["fs.*"]), done, other), held=("tok",))["readiness"] == "EXERCISED"
+    other = appraised("m:other", "VERIFIED")
+    assert ladder(m, Journal(cone("m:a", ["fs.*"]), done, *other), held=("tok",))["readiness"] == "EXERCISED"
     for verdict in ("REFUTED", "UNAVAILABLE", "VERIFIED_UNMET"):
-        bad = ("mission.appraised", {"mission_id": "m:a", "verdict": verdict})
-        assert ladder(m, Journal(cone("m:a", ["fs.*"]), done, bad), held=("tok",))["readiness"] == "EXERCISED"
-    good = ("mission.appraised", {"mission_id": "m:a", "verdict": "VERIFIED"})
-    r = ladder(m, Journal(cone("m:a", ["fs.*"]), done, good), held=("tok",))
+        bad = appraised("m:a", verdict)
+        assert ladder(m, Journal(cone("m:a", ["fs.*"]), done, *bad), held=("tok",))["readiness"] == "EXERCISED"
+    good = appraised("m:a", "VERIFIED")
+    r = ladder(m, Journal(cone("m:a", ["fs.*"]), done, *good), held=("tok",))
     assert r["readiness"] == "VERIFIED" and r["blocker"] is None
     assert [x["rung"] for x in r["rungs"]] == list(READINESS) and all(x["counted"] for x in r["rungs"])
 
@@ -101,7 +109,7 @@ def test_a_rung_never_counts_above_a_missing_rung_and_its_evidence_stays_visible
     history = Journal(cone("m:a", ["fs.write"]),
                       ("mission.action", {"mission_id": "m:a", "capability": "fs.write", "status": "DONE",
                                           "receipt": "sha256:r"}),
-                      ("mission.appraised", {"mission_id": "m:a", "verdict": "VERIFIED"}))
+                      *appraised("m:a", "VERIFIED"))
     r = ladder(m, history, state="DETACHED")
     assert r["readiness"] == "CREDENTIALLED" and r["blocker"]["kind"] == "NOT_GRANTED"
     rungs = {x["rung"]: x for x in r["rungs"]}
@@ -154,7 +162,7 @@ def test_success_is_verified_capabilities_never_a_raw_tool_count():
     verified = ladder(m, Journal(cone("m:a", ["fs.write"]),
                                  ("mission.action", {"mission_id": "m:a", "capability": "fs.write", "status": "DONE",
                                                      "receipt": "sha256:r"}),
-                                 ("mission.appraised", {"mission_id": "m:a", "verdict": "VERIFIED"})))
+                                 *appraised("m:a", "VERIFIED")))
     more = readiness_summary(known + known + [verified])
     assert more["success"] == 1 and more["at"]["VERIFIED"] == 1 and more["at_least"]["KNOWN"] == 81
     assert sum(more["at"].values()) == 81

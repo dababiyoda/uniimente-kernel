@@ -217,7 +217,7 @@
  "counts": {
   "by_lineage": {
    "#158": 394,
-   "#179": 114,
+   "#179": 118,
    "both": 42
   },
   "by_role": {
@@ -225,7 +225,7 @@
    "admission held-out": 150,
    "canary": 1,
    "dev": 297,
-   "held-out": 72,
+   "held-out": 76,
    "review-pilot": 14,
    "train": 9
   },
@@ -239,13 +239,13 @@
    "dev / #179": 26,
    "dev / both": 23,
    "held-out / #158": 13,
-   "held-out / #179": 40,
+   "held-out / #179": 44,
    "held-out / both": 19,
    "review-pilot / #158": 14,
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 550,
+  "exposures": 554,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -365,14 +365,14 @@
    },
    "#179": {
     "glob": "cortex/evaluation/(?!genome_admission/).*(freeze|prereg)[^/]*\\.json",
-    "matched": 26,
+    "matched": 30,
     "missing": [],
     "no_declaration": [
      "cortex/evaluation/composition_lift/freeze-v7.json",
      "cortex/evaluation/composition_lift/prereg-v7.json",
      "cortex/evaluation/pr155_f8_fallback_diagnostic/prereg-draft.json"
     ],
-    "parsed": 23
+    "parsed": 27
    }
   }
  },
@@ -23321,15 +23321,15 @@
   },
   {
    "artifact": {
-    "commit": "6d994aec101e11fd5c8fbde8ebf3d4bb85c76b97",
-    "path": "cortex/evaluation/seed_genome/freeze-v13.json",
+    "commit": "HEAD",
+    "path": "cortex/evaluation/seed_genome/freeze-v13-pr310.json",
     "read_at": "HEAD",
-    "sha256": "sha256:32920a42ddb3ec0285f642d3822343665d9d4f3c061b409c951938d618d10b28"
+    "sha256": "sha256:ea193be5ad1cf47215850a154df1c23e5f1bee2e60af29e9cd0f3116948e3fde"
    },
-   "exposure_commit": "6d994aec101e11fd5c8fbde8ebf3d4bb85c76b97",
+   "exposure_commit": "HEAD",
    "family": null,
    "generator": {
-    "commit": "6d994aec101e11fd5c8fbde8ebf3d4bb85c76b97",
+    "commit": "HEAD",
     "files": [
      {
       "path": "cortex/evaluation/seed_genome/build.py",
@@ -23337,7 +23337,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:8ffeef8e90a59e382b90a301889574980c40e5cc9ea7cc58f30c0c9bf5893bdd"
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23345,12 +23345,114 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:8ffeef8e90a59e382b90a301889574980c40e5cc9ea7cc58f30c0c9bf5893bdd|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/seed_genome/freeze-v13-pr310.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
+    "n": 120,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/seed_genome/suite.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 120,
+   "part": "suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed genome",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
+    "commit": "099e63368e33403f61783439bbd17a1fd58daeb9",
+    "path": "cortex/evaluation/seed_genome/freeze-v13.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:32920a42ddb3ec0285f642d3822343665d9d4f3c061b409c951938d618d10b28"
+   },
+   "exposure_commit": "099e63368e33403f61783439bbd17a1fd58daeb9",
+   "family": null,
+   "generator": {
+    "commit": "099e63368e33403f61783439bbd17a1fd58daeb9",
+    "files": [
+     {
+      "path": "cortex/evaluation/seed_genome/build.py",
+      "sha256": "sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/run.py",
+      "sha256": "sha256:65d5a62f9b74032bf149a49505bed4d7339ea1aec5e1c1e9603f47c34cc7a819"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/suite.json",
+      "sha256": "sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:65d5a62f9b74032bf149a49505bed4d7339ea1aec5e1c1e9603f47c34cc7a819|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
    },
    "id": "#179|cortex/evaluation/seed_genome/freeze-v13.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
+    "n": 120,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/seed_genome/suite.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 120,
+   "part": "suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed genome",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
+    "commit": "HEAD",
+    "path": "cortex/evaluation/seed_genome/freeze-v14-pr310.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:32dabcd5038aaeb7d819f894fdda59d89a4b00674e2fd061e33b2648c980316e"
+   },
+   "exposure_commit": "HEAD",
+   "family": null,
+   "generator": {
+    "commit": "HEAD",
+    "files": [
+     {
+      "path": "cortex/evaluation/seed_genome/build.py",
+      "sha256": "sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/run.py",
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/suite.json",
+      "sha256": "sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/seed_genome/freeze-v14-pr310.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
    "items": {
     "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
     "n": 120,
@@ -23402,6 +23504,57 @@
     "why": "instances built inline by the harness or materialised in a frozen suite"
    },
    "id": "#179|cortex/evaluation/seed_genome/freeze-v14.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
+    "n": 120,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/seed_genome/suite.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 120,
+   "part": "suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed genome",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
+    "commit": "HEAD",
+    "path": "cortex/evaluation/seed_genome/freeze-v15-pr310.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:d1d84108a9c3615f404ac0ffee12b30c5937215c4ca4b9e5c0af23c0d40d3b39"
+   },
+   "exposure_commit": "HEAD",
+   "family": null,
+   "generator": {
+    "commit": "HEAD",
+    "files": [
+     {
+      "path": "cortex/evaluation/seed_genome/build.py",
+      "sha256": "sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/run.py",
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/suite.json",
+      "sha256": "sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/seed_genome/freeze-v15-pr310.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
    "items": {
     "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
     "n": 120,
@@ -23475,6 +23628,57 @@
   {
    "artifact": {
     "commit": "HEAD",
+    "path": "cortex/evaluation/seed_genome/freeze-v16-pr310.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:7bb548f257c23047e1efe8dd5d4690b1e5477314004f8f9b534ee50f58733cf5"
+   },
+   "exposure_commit": "HEAD",
+   "family": null,
+   "generator": {
+    "commit": "HEAD",
+    "files": [
+     {
+      "path": "cortex/evaluation/seed_genome/build.py",
+      "sha256": "sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/run.py",
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
+     },
+     {
+      "path": "cortex/evaluation/seed_genome/suite.json",
+      "sha256": "sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc"
+     }
+    ],
+    "function": null,
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "kind": "suite",
+    "resolved": true,
+    "why": "instances built inline by the harness or materialised in a frozen suite"
+   },
+   "id": "#179|cortex/evaluation/seed_genome/freeze-v16-pr310.json|held-out|-|suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "items": {
+    "ids_sha256": "sha256:83be0d58a676f903df47cfa521c3497386e4743a3438059a519707c18e8a350f",
+    "n": 120,
+    "partition": "heldout",
+    "suite": "cortex/evaluation/seed_genome/suite.json"
+   },
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": false,
+   "looked_at_basis": "no results file binds this freeze's digest",
+   "n": 120,
+   "part": "suite:cortex/evaluation/seed_genome/suite.json:heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "cortex seed genome",
+   "role": "held-out"
+  },
+  {
+   "artifact": {
+    "commit": "HEAD",
     "path": "cortex/evaluation/seed_genome/freeze-v6-pr169.json",
     "read_at": "HEAD",
     "sha256": "sha256:d57b077df0b638563163ed68ae69e856143b2c1c18993d4158fe486d67b44aba"
@@ -23490,7 +23694,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23498,7 +23702,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
@@ -23592,7 +23796,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23600,7 +23804,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
@@ -23694,7 +23898,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23702,7 +23906,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"
@@ -23796,7 +24000,7 @@
      },
      {
       "path": "cortex/evaluation/seed_genome/run.py",
-      "sha256": "sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba"
+      "sha256": "sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe"
      },
      {
       "path": "cortex/evaluation/seed_genome/suite.json",
@@ -23804,7 +24008,7 @@
      }
     ],
     "function": null,
-    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:061a7ae05a79992c800d66ef0663a997aab414540a540b1273e594d6d23f8eba|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
+    "key": "cortex/evaluation/seed_genome/build.py@sha256:ab67b7c9072f0538ed3b497f224a103f7fdd9137ac515c01450579476e626bb4|cortex/evaluation/seed_genome/run.py@sha256:ec9df499a425e8a8275baaae6a70f3bc9705853077e90d84dd7fca2ac491dcfe|cortex/evaluation/seed_genome/suite.json@sha256:eecb5505c68c16ae2e25ef7c266b6cf770b9d0987d329ecc252940bac3b2e4cc",
     "kind": "suite",
     "resolved": true,
     "why": "instances built inline by the harness or materialised in a frozen suite"

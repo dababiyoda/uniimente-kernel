@@ -2610,7 +2610,8 @@ def readiness_evidence(journal) -> dict:
     cones: every founder-signed mission light cone (mission id, capability patterns, ceiling, horizon, and whether
     a founder LIFECYCLE command ended its mission: an ended mission's cone is history, never a live grant);
     exercised: capability id -> [(mission id, receipt hash)] from DONE actions and sensor readings with a receipt;
-    verified: mission id -> the appraisal event id of its latest VERIFIED appraisal;
+    verified: mission id -> the appraisal of its current closure, while that stands VERIFIED (an earlier closure's
+    verdict never outlives a newer one: greg/appraisal.py ``standings``);
     failures: capability id -> the latest capability.state record while that state is QUARANTINED."""
     ended = {}                                 # mission id -> ABANDONED / SUPERSEDED by a founder LIFECYCLE command
     for e in journal.replay("mission.lifecycle"):
@@ -2634,10 +2635,8 @@ def readiness_evidence(journal) -> dict:
         p = e.payload
         if p.get("receipt") and p.get("capability"):
             exercised.setdefault(p["capability"], []).append((p.get("mission_id"), p["receipt"]))
-    verified = {}
-    for e in journal.replay("mission.appraised"):
-        if e.payload.get("verdict") == "VERIFIED" and e.payload.get("mission_id"):
-            verified[e.payload["mission_id"]] = e.event_id
+    from greg.sop import verified_appraisals
+    verified = verified_appraisals(journal)
     latest = {}
     for e in journal.replay("capability.state"):
         latest[e.payload.get("capability_id")] = e.payload

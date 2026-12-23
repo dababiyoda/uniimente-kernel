@@ -93,7 +93,7 @@ def meaning(kind: str, spec: dict, read) -> dict | None:
     if kind == "schedule" and function == "cognition.solve":
         return read
     if kind == "brief" and spec["strategies"] and spec["strategies"][0].get("capability") == "brief.engineering":
-        return {"repositories": sorted(r["name"] for r in spec["strategies"][0]["params"]["local"])}
+        return {"repositories": sorted(r["name"] for r in spec["strategies"][0]["params"]["local"]), "standing": spec["closure"]["kind"] != "bounded"}
     return None
 
 
@@ -111,7 +111,7 @@ def expected(kind: str, want: dict) -> dict:
     if kind == "schedule":
         return {"shift": want["shift"], "jobs": sorted((_low(k), v) for k, v in want["jobs"].items()), "before": sorted([_low(a), _low(b)] for a, b in want["before"])}
     if kind == "brief":
-        return {"repositories": sorted(want["repositories"])}
+        return {"repositories": sorted(want["repositories"]), "standing": bool(want.get("standing"))}
     return want
 
 
@@ -121,7 +121,8 @@ def same(a, b) -> bool:
 
 def align(means: dict, want: dict) -> dict:
     """The proposal with its names spelled as the phrasing's author spelled them: ``trade_show`` is "trade show" and
-    "salsa" may stand for "red salsa", but only where exactly one of the author's names fits. Then sorted again."""
+    "salsa" may stand for "red salsa", but only where exactly one of the author's names fits and no other name in the proposal
+    already stands for it. Quoted phrases are never respelled. Then sorted again."""
     def words(name):
         return {w.rstrip("s") for w in str(name).lower().replace("_", " ").replace("-", " ").split()}
 
@@ -131,10 +132,15 @@ def align(means: dict, want: dict) -> dict:
         return set().union(*map(names, value.values() if isinstance(value, dict) else value)) if isinstance(value, (list, tuple, dict)) else set()
     known = names({k: v for k, v in want.items() if k not in ("question", "sense")})
 
+    his = {}
+    for name in sorted(names({k: v for k, v in means.items() if k not in ("question", "sense", "file", "phrases")})):
+        fits = [n for n in known if words(n) == words(name)] or [n for n in known if words(n) and (words(n) <= words(name) or words(name) <= words(n))]
+        his[name] = fits[0] if len(fits) == 1 else name
+    his = {name: to if list(his.values()).count(to) == 1 else name for name, to in his.items()}
+
     def spelled(value):
         if isinstance(value, str):
-            fits = [n for n in known if words(n) == words(value)] or [n for n in known if words(n) and (words(n) <= words(value) or words(value) <= words(n))]
-            return fits[0] if len(fits) == 1 else value
+            return his.get(value, value)
         if isinstance(value, (list, tuple)):
             return [spelled(v) for v in value]
         return value
@@ -142,7 +148,7 @@ def align(means: dict, want: dict) -> dict:
     def ordered(value, top=True):
         value = [ordered(v, False) for v in value] if isinstance(value, list) else value
         return sorted(value, key=json.dumps) if isinstance(value, list) and value and isinstance(value[0], list) else value
-    return {k: ordered(v if k in ("question", "sense", "file") else spelled(v)) for k, v in json.loads(json.dumps(means)).items()}
+    return {k: ordered(v if k in ("question", "sense", "file", "phrases") else spelled(v)) for k, v in json.loads(json.dumps(means)).items()}
 
 
 def judged(p: dict, got: dict) -> tuple:

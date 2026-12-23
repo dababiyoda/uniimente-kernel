@@ -19,7 +19,6 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import baseline as script  # noqa: E402
 import drive               # noqa: E402
 import forge               # noqa: E402
 import generate            # noqa: E402

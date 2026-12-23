@@ -30,3 +30,11 @@ All three had to hold. **This version is not good enough by its own rule**, and 
 
 The folders the requests pointed at were named after the arm (`new-with-model/phrasings-source`), and once the model took
 those names for repositories. A later run should use a neutral folder.
+
+## Correction, 2026-12-23: the second row had no working model
+
+Ollama served the model with its default context of 4,096 tokens. The line's own model route sends about 6,800, so every call
+failed at once and the row equals the first one. That is what anyone gets who follows the line's own `greg/README.md`, which does
+not mention it, but it is not the line at its best: `OLLAMA_CONTEXT_LENGTH=16384` lets those calls run. So "12 more than the line
+with the same model" was measured against a line without a working model. The rule was not met either way. The third set gives the
+line that setting.

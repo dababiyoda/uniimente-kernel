@@ -139,6 +139,11 @@ def _proposal(spec: dict, origin: str, *, notes=(), questions=(), status="PROPOS
 def _readable_file(text: str, ctx: PlannerContext, origin: str):
     """The one file a request names, if GREG may read it here; otherwise the question to ask."""
     path = FILE_PATH.search(text)
+    named = list(dict.fromkeys(Path(m.group(1).rstrip(".,;")).expanduser().resolve() for m in FILE_PATH.finditer(text)))
+    if len(files := [f for f in named if not f.is_dir()]) > 1:   # "never mind a.txt: is b.txt ...": the first one named is not the one meant
+        return None, {"status": "NEEDS_INPUT", "origin": origin,
+                      "questions": [f"You named {len(files)} files: {', '.join(map(str, files[:4]))}. GREG checks one at a time. "
+                                    "Which one? Ask again with only that file."]}
     if not path or ctx.workspace is None:
         return None, {"status": "NEEDS_INPUT", "origin": origin,
                       "questions": ["Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"]}
@@ -320,11 +325,15 @@ def _document_route(text: str, file: Path, phrases: list, absent: bool) -> dict:
 
 
 def _verify_route(text: str, ctx: PlannerContext) -> dict:
-    digest = SHA256.search(text)
+    digests = list(dict.fromkeys(d.lower() for d in SHA256.findall(text)))
     file, question = _readable_file(text, ctx, "template:verify-download")
     if question:
         return question
-    spec = templates.verify_download(file=file, sha256=digest.group(1), workspace_root=Path(ctx.workspace))
+    if len(digests) > 1:                    # taking the first would check the file against a value he may have given as the old one
+        return {"status": "NEEDS_INPUT", "origin": "template:verify-download", "questions": [
+            f"You gave {len(digests)} SHA-256 values: {', '.join(d[:12] + '...' for d in digests)}. Which one should {file} match? "
+            "Ask again with only that one."]}
+    spec = templates.verify_download(file=file, sha256=digests[0], workspace_root=Path(ctx.workspace))
     spec["founder_expression"] = text
     return _proposal(spec, "template:verify-download",
                      notes=["GREG has no hashing capability yet: it will acquire and verify one (read-only) before "

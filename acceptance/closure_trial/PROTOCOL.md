@@ -116,3 +116,54 @@ code with that model.
 The new code is worth keeping if it understands at least 24 of the 48 and at least 12 more than the line does with the same
 model, and misreads at most 3 of the 72. The result is published either way. The model samples, so a repeat would differ a
 little. It is a small set by one author; it measures the planner, not a founder's day.
+
+**It was scored once and the rule was not met**: 20 of 48 understood
+([`2026-12-23-words-2`](../../docs/evidence/mission-closure-rate/2026-12-23-words-2/README.md)).
+
+## A third set, for a different mechanism
+
+Written down before the set was opened. Set 2 showed the checks refusing right rewritings. Repairs were then written against two
+development pools of requests by outside authors and measured on two pools nobody had read
+(`tests/unit/restate_pool.json`, 352 requests in all). On the pools that were read, refusals of right rewritings fell from 38 to 15
+and from 43 to 23 of 56. On the unread pools they went from 47 to 45 and from 40 to 38. The rules had learned the text, not the
+language. An outside review then showed that several of them let wrong rewritings through, so they were taken out again. What does
+carry over is that wrong rewritings stay refused (0 to 2 of 56 in every pool, read or not).
+
+The code scored here therefore does something else when it cannot confirm a reading made only of what the founder said: it shows
+the reading, and he accepts or corrects it in one reply. Nothing is proposed until he does, and he still signs.
+
+The set: `phrasings-3a.json` (sha256 `9da72358e2663744f5e341ba6d264c5c25caeb2172568dfc525a38b526db5541`) and `phrasings-3b.json`
+(sha256 `5434d2c70f96ee029b5638cb114d7958f2be7e11d3fa3c44edc4a3ceaa18fff3`), by two agents told to read nothing, each answer key
+checked by another before it was sealed. 144 requests in the same shape as set 2: 96 can be understood, 48 (`ask`) should get a
+question. Each arm gets every request once:
+
+1. the line at `321f3aac` without a model;
+2. the line at `321f3aac` with `qwen3.5:4b`;
+3. this code with `qwen3.5:4b`.
+
+Both model arms use Ollama with `OLLAMA_CONTEXT_LENGTH=16384`. In set 2 Ollama ran with its default of 4,096 tokens, at which the
+line's own model route fails at once; this gives the line its best case.
+
+- **Understood, asked, misread**: as for set 2. A reading offered with a question is **not** counted as understood.
+- **One reply away**: understood, or asked with a reading that, sent back unchanged, gives exactly the author's meaning.
+
+Rule A is set 2's rule, doubled: at least 48 of the 96 understood, at least 24 more than the better of the two line arms, at most
+6 of the 144 misread.
+
+Rule B is for the new mechanism, set by what would make it worth having: at least two in three (64 of the 96) one reply away, at
+least two in three of the readings offered for those 96 right, at most 6 of the 144 misread. It is a second rule, written after the first one
+failed on set 2, and the development pools were known when it was written.
+
+- A met: the module is proposed as understanding ordinary words.
+- Only B met: it is proposed as reading a request back for confirmation, and the failure of A is reported first.
+- B not met: `greg/restate.py` is taken out of the proposal and stays on its branch as evidence.
+
+What practice suggests, on the development pool this code was last adjusted to, so better than can be expected here: about 16 of 56
+understood at once, 41 of 56 one reply away, 3 of 77 misread. **Rule A will probably fail.**
+
+Changed since set 2, besides the offer: two digests or two files in one request are asked about by GREG's own fixed routes too (they
+used to take the first), and the scorer no longer lets two names in a proposal stand for one of the author's, respells a quoted
+phrase, or calls a standing brief right when one was asked for once.
+
+Readings offered for the 48 that should get a question are wrong by definition; how many there are is reported, since each is a
+chance to accept a mistake. The result is published whichever way it goes.

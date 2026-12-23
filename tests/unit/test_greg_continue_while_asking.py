@@ -88,3 +88,32 @@ def test_the_approve_still_runs_the_awaited_move_and_a_reject_never_does(world, 
     world.submit("DECISION", {"request_id": rid, "answer": "approve", "reason": "ship it"}, "z-approve.json")
     world.tick(4, step=60.0)
     assert (world.ws / "d.txt").read_text() == "shipped"                # consequential: only on the founder's approve
+
+
+# -- the same rule while the open question is a CAPABILITY_ATTACH ---------------------------------------------------
+
+def _capability_mission(world):
+    from tests.greg_fixtures import mission, note_check, write_strategy
+    return mission(MID, checks=[note_check("c", world.ws / "c.txt", "ok"), note_check("d", world.ws / "d.txt", "done")],
+                   strategies=[write_strategy("w", "c.txt", "ok", ["c"]),
+                               {"action_id": "need", "function": "ledger.reconcile_unknown", "params": {},
+                                "target": "workspace:d.txt", "advances": ["d"],
+                                "rationale": "a function GREG has no capability for"}],
+                   capabilities=["fs.read", "fs.write"], targets=("fs:*", "workspace:*"),
+                   closure={"kind": "infinite", "ladder": [["c"], ["d"]], "cadence_seconds": int(DAY)})
+
+
+def test_while_an_attach_is_asked_the_other_check_is_repaired_in_cone(world, fast):
+    world.submit("MISSION", _capability_mission(world), "a-mission.json")
+    world.tick(6)
+    blocker = world.book().missions[MID].blocker
+    assert blocker["type"] == "capability" and blocker["action_id"] == "need"   # the held strategy is named
+    asks = [(r["kind"], r["request_id"]) for r in world.events("decision.requested")]
+    assert asks == [("CAPABILITY_ATTACH", blocker["request_id"])]                # the one precise question
+    (world.ws / "c.txt").write_text("damaged")
+    world.tick(3, step=DAY / 2)
+    assert (world.ws / "c.txt").read_text() == "ok"                              # the independent part moved
+    assert not (world.ws / "d.txt").exists()                                     # the held work never ran
+    assert [(r["kind"], r["request_id"]) for r in world.events("decision.requested")] == asks   # nothing new asked
+    assert world.book().missions[MID].blocker["request_id"] == blocker["request_id"]
+    assert all(p["awaiting"] == blocker["request_id"] for p in world.events("mission.prepared"))

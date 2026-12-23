@@ -2587,6 +2587,19 @@ class MissionEngine:
         return (b.get("type") == "decision" and bool(b.get("action_id")) and rid not in self.book.answers
                 and rid not in self.book.withdrawn and (self.book.requests.get(rid) or {}).get("kind") == "APPROVAL")
 
+    def _awaiting_held(self, m: MissionState) -> bool:
+        """Blocked on one open question that holds one named strategy: the founder's APPROVAL of its scope, or an
+        attach for the capability it needs (founder directive 2026-11-22, Mind item 1). The checks that strategy
+        does not advance can move meanwhile, in cone; a capability blocker raised for a sensor or cognition names
+        no strategy and holds the whole mission, as before."""
+        if self._awaiting_approval(m):
+            return True
+        b = m.blocker or {}
+        rid = b.get("request_id")
+        return (b.get("type") == "capability" and bool(b.get("action_id")) and rid not in self.book.answers
+                and rid not in self.book.withdrawn
+                and (self.book.requests.get(rid) or {}).get("kind") == "CAPABILITY_ATTACH")
+
     def _withdraw_spent_paid_asks(self, m: MissionState, now: datetime) -> MissionState:
         """A paid APPROVAL names the spend state it was asked at (#157); once the mission spends, an approve of it
         could fund nothing. Withdraw it (a body event, never a founder answer) so every open ask is one an approve
@@ -2642,7 +2655,7 @@ class MissionEngine:
         self._record_routing_outcomes(m)
         awaited = next((set(s["advances"]) for s in m.spec["strategies"] if s["action_id"] == pending), set())
         observed = {c["check_id"] for c in m.current_checks()}
-        if awaited and awaited <= observed and not awaited & failing:
+        if awaited and awaited <= observed and not awaited & failing and m.blocker.get("type") == "decision":
             # The world already satisfies what the awaited move would do (no GREG action): the ask is moot.
             # Withdrawn as _watch_while_blocked withdraws one (a body event, never a founder answer); the
             # awaited move never runs on it, and the same scope returning later is a new escalation.
@@ -2780,7 +2793,7 @@ class MissionEngine:
                                           keep=m.blocker.get("attach_candidates", ()))
                 return {"state": "BLOCKED", "blocker": m.blocker}
             if not resolved:
-                if self._awaiting_approval(m) and (m.pull is not None or self._observation_due(m, now)):
+                if self._awaiting_held(m) and (m.pull is not None or self._observation_due(m, now)):
                     # Preparation dispatches while the APPROVAL stays open: a question a crash lost comes first.
                     # A goal's pull brings it forward; without one it runs at the mission's own cadence, so the
                     # founder's one open question never idles the checks the awaited move does not advance
@@ -3646,7 +3659,8 @@ class MissionEngine:
                 return None
             if capability is not None:
                 return capability
-        return self._escalate_capability(m, function, spec.get("capability"), purpose, now)
+        return self._escalate_capability(m, function, spec.get("capability"), purpose, now,
+                                         action_id=spec.get("action_id"))
 
     OUTAGE_DEFERRALS = 5          # consecutive host outages forming one function before the founder is also told
     OUTAGE_RETRY_CAP = 3600       # seconds: the longest back-off between searches during an outage
@@ -3920,10 +3934,12 @@ class MissionEngine:
         return None
 
     def _escalate_capability(self, m: MissionState, function: str, capability_id, purpose: str, now: datetime,
-                             *, awaiting: bool = False, keep=()):
+                             *, awaiting: bool = False, keep=(), action_id: str | None = None):
         """Ask once about this need's undecided candidates. The blocker records every candidate the mission waited
         on (``keep``: those of a lapsed blocker, no longer offered); what resolves it is ``_blocker_resolved``.
-        ``awaiting``: a named, newly formed capability waits for its attach; that is a new ask, not the old one."""
+        ``awaiting``: a named, newly formed capability waits for its attach; that is a new ask, not the old one.
+        ``action_id``: the strategy the missing capability holds, so the checks it does not advance keep moving
+        while the ask is open (``_awaiting_held``)."""
         candidates = self._attach_candidates(m, function)
         shared = self._shared_attach_ask(self._undecided(m, function))
         scope = {"function": function, **({"awaiting": capability_id} if awaiting else {})}
@@ -3933,7 +3949,8 @@ class MissionEngine:
                         "request_id": rid, "why": f"no attached capability for {function}",
                         "reconsider": "a verified capability for this function is attached",
                         **({"attach_candidates": candidates} if candidates else {}),
-                        **({"shared_ask": True} if shared else {})})
+                        **({"shared_ask": True} if shared else {}),
+                        **({"action_id": action_id} if action_id else {})})
         return None
 
     def _escalate_human(self, m: MissionState, spec: dict, function: str, resource: str, purpose: str,

@@ -15,7 +15,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
 | [`intent`](#founder-intent-records-and-their-verbatim-sources) | 87 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 218 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 219 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -186,13 +186,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (68)
+### Deliberation (five lenses, two passes) (69)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-redteam-reviewer-package-20261215.json`](collaboration/deliberation-redteam-reviewer-package-20261215.json) | 2026-12-15 | A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of  |
 | [`collaboration/deliberation-railscout-consumer-contract-20261215.json`](collaboration/deliberation-railscout-consumer-contract-20261215.json) | 2026-12-15 | GREG checks every RailScout receipt field it reads and the manifest binding a versioned receipt claims, and a workflow r |
+| [`collaboration/deliberation-model-route-qualification-20261215.json`](collaboration/deliberation-model-route-qualification-20261215.json) | 2026-12-15 | A model route a founder-signed selection names is qualified by a known-answer probe before its first real prompt |
 | [`collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json`](collaboration/deliberation-gap-w2-routing-outcome-supersession-20261215.json) | 2026-12-15 | A routing outcome is recorded once per execution; a material change supersedes it, wording churn does not |
 | [`collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json`](collaboration/deliberation-gap-jg5-retained-capability-consumed-20261215.json) | 2026-12-15 | Goal Gravity retention on a GREG body references GREG's one registry, and a later goal's mission executes the retained i |
 | [`collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json`](collaboration/deliberation-gap-j-g5-g8-g10-retention-routing-20261215.json) | 2026-12-15 | Mission J: a retained capability is executed for a later goal (G5, partly) and learning is proven on a real Body process |

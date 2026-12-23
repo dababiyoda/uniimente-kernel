@@ -532,6 +532,7 @@ class Reading:
             self.steps += len(values)       # a list is copied and shown whole each time it is read
             return values, {name: [_shown(v) for v in values]}
         value = values[0] if values else None
+        self.steps += len(value) if isinstance(value, list) else 0
         return value, {name: _shown(value)}
 
     def _rows(self, name):
@@ -754,6 +755,7 @@ class Reading:
             return (Decimal(0), {}) if name == "sum_known" else (items, reads)
         if not isinstance(items, list):
             return _undecidable(f"{name}() takes a list"), reads
+        self.steps += len(items)
         seen = []
         for item in items:
             if loop is None:
@@ -804,11 +806,11 @@ class Case:
     def __init__(self, book: dict, facts: dict, tables: dict):
         self.book, self.facts, self.tables = book, facts, tables
         self.contested, self.blocked, self.sides = [], None, []
+        self.settled: dict = {}             # the position a settlement reads, by place
         base = Reading(book, facts, tables)
         if "contested" in book:
             self.sides = self._contests(base)
-        self.places = {at: n for n, side in enumerate(self.sides) for at in side["settled"]}
-        self.settled = {at: value for side in self.sides for at, value in side["settled"].items()}
+        self.places = {at: n for n, side in enumerate(self.sides) for at in side[0]}
         self.readings: dict = {}
         conditions = len(book["rules"]) + len(book.get("disputes") or []) + len(book.get("values") or []) + 2
         self.spent, self.waiting, self.share = 0, conditions, max(MAX_STEPS // conditions, 1)
@@ -823,7 +825,7 @@ class Case:
         """The contested facts with every position recorded for each, parsed as the fact it is about. An entry that
         names nothing the rulebook reads is kept as disregarded; one whose subject cannot be read blocks every rule."""
         from greg.cases import _key, _parse as parse_value, _same_key, _shown
-        spec, sides = self.book["contested"], []
+        spec, contests = self.book["contested"], []
         table, places = self.tables[spec["table"]], self._places()
         ids, _ = base._fact(spec["ids"])
         if isinstance(ids, Unknown):
@@ -846,7 +848,7 @@ class Case:
                               "rulebook reads from a document"})
             if not found:
                 continue
-            side = {"options": [], "settled": {}}
+            contest = []
             for column in spec["positions"]:
                 option = {}
                 for at, declared in found:
@@ -856,19 +858,29 @@ class Case:
                         value = parsed if why is None else Unknown([{
                             "fact": f"{spec['table']}[{identity}].{column}", "document": table["document"], "reason": why}])
                     option[at] = value
-                side["options"].append(option)
-                if column == spec["settle"]:
-                    side["settled"] = dict(option)
-            # Contests that share a fact, whichever printed key names it, are one: their positions are pooled.
-            shared = [s for s in sides if set(s["settled"]) & set(side["settled"])]
-            for other in shared:
-                side["options"] = other["options"] + side["options"]
-                for at, before in other["settled"].items():
-                    now = side["settled"].get(at, before)
-                    side["settled"][at] = before if isinstance(before, Unknown) else now if isinstance(now, Unknown) \
-                        or _same_key(before) == _same_key(now) else _undecidable(
-                            f"two contests over '{about}' settle on different values")
-            sides = [s for s in sides if not any(s is o for o in shared)] + [side]
+                    if column == spec["settle"]:
+                        before = self.settled.get(at, value)
+                        self.settled[at] = before if isinstance(before, Unknown) else value if isinstance(value, Unknown) \
+                            or _same_key(before) == _same_key(value) else _undecidable(
+                                f"two contests over '{about}' settle on different values")
+                contest.append(option)
+            contests.append(contest)
+        return self._pooled(contests)
+
+    @staticmethod
+    def _pooled(contests: list) -> list:
+        """The sides to read every combination of, each a list of options {place: position}. Contests over exactly the
+        same places are one side. Where contests share some places and not others, each place is a side of its own with
+        every position recorded for it: every combination of recorded positions is then read, and none that holds a
+        printed value a contest set aside."""
+        groups: dict = {}
+        for contest in contests:
+            groups.setdefault(frozenset(contest[0]), []).extend(contest)
+        apart = [set(places) for places in groups if any(places != other and places & other for other in groups)]
+        apart = set().union(*apart)
+        sides = [options for places, options in groups.items() if not places & apart]
+        for at in sorted(apart, key=str):
+            sides.append([{at: option[at]} for options in groups.values() for option in options if at in option])
         return sides
 
     @staticmethod
@@ -919,16 +931,16 @@ class Case:
             seen, touched = [], set(turns_on)
             combinations = 1
             for n in turns_on:
-                combinations *= len(self.sides[n]["options"])
+                combinations *= len(self.sides[n])
             if combinations > MAX_POSITIONS:
                 self.spent += spent
                 return self._too_many(f"it turns on {len(turns_on)} contests, too many to read every combination of positions")
-            for picked in itertools.product(*[range(len(self.sides[n]["options"])) for n in turns_on]):
+            for picked in itertools.product(*[range(len(self.sides[n])) for n in turns_on]):
                 chosen = dict(zip(turns_on, picked))
                 name = tuple(chosen.get(n, 0) for n in range(len(self.sides)))
                 if name not in self.readings:
                     self.readings[name] = self._reading({at: value for side, k in zip(self.sides, name)
-                                                         for at, value in side["options"][k].items()})
+                                                         for at, value in side[k].items()})
                 reading = self.readings[name]
                 reading.steps, reading.limit, reading.touched = 0, allowed - spent, set()
                 seen.append(reading.evaluate(condition))

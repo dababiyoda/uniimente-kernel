@@ -843,6 +843,23 @@ def test_an_item_is_contested_however_its_number_is_printed(tmp_path):
         assert a["rules"][0]["state"] == "disputed", (printed, named)
 
 
+def test_contests_that_share_some_facts_are_read_in_every_recorded_combination_and_no_other(tmp_path):
+    """Pooled whole, they were read at a printed value both parties had set aside, and never together."""
+    facts = {**LISTED["facts"], "p": {"type": "number", "from": {"order": "left", "prices": "base"}},
+             "q": {"type": "number", "from": {"order": "top", "prices": "base"}}}
+    prices, order = PRICES + "base: 0\n", ORDER + "left: 0\ntop: 0\n"
+
+    def state(condition, *contests):
+        note = f"contests: {', '.join(f'C{n}' for n in range(len(contests)))}\n" + "".join(
+            contest(*c, f"C{n}") for n, c in enumerate(contests))
+        return judged(tmp_path, condition, note=note, order=order, prices=prices, **{**LISTED, "facts": facts})["rules"][0]["state"]
+    left, top, base = ("left", "1", "1"), ("top", "2", "2"), ("base", "1", "2")
+    assert state("not (p == 1 and q == 2)", left, top) == NOT
+    assert state("not (p == 1 and q == 2)", left, top, base) == "disputed"      # was met: a contest released the case
+    assert state("p == 0 or q == 0", left, top, base) == NOT                    # nobody holds the printed values
+    assert state("p == 5 and q == 7", ("base", "4", "5"), ("top", "7", "7")) == "disputed"
+
+
 def test_the_work_a_long_document_makes_is_charged(tmp_path):
     """Membership in a long list, and the missing facts of a long table merged again for each item, took minutes."""
     import time
@@ -852,6 +869,8 @@ def test_the_work_a_long_document_makes_is_charged(tmp_path):
     long = order + "".join(f"{i} quantity: 1\n" for i in ids)
     unread = order + "".join(f"{i} quantity: x\n" for i in ids)
     for condition, text, more in (("all(i.id in codes for i in item)", long, {"facts": codes, "note": f"codes: {', '.join(ids)}\n"}),
+                                  ("all(count(codes) > 0 for i in item)", long, {"facts": codes, "note": f"codes: {', '.join(ids)}\n"}),
+                                  ("all(count(item) > 0 for i in item)", long, {}),
                                   ("all(i.n <= gross for i in item)", unread,
                                    {"values": [{"name": "gross", "value": "sum(i.n for i in item)"}]})):
         started = time.process_time()
@@ -875,16 +894,19 @@ def test_a_claim_never_takes_the_posting_another_claims_date_names(tmp_path):
 
 def test_a_cell_that_swallowed_a_row_makes_the_statement_unreadable(tmp_path):
     (tmp_path / "case").mkdir()
-    (tmp_path / "case" / "statement.csv").write_text(
-        'amount,currency,description\n11.00,USD,"ORDER-0001\n11.00,USD,ORDER-0001\n3.00,USD,other"\n')
-    a = judged(tmp_path, "total == 11")
-    assert a["payment"]["state"] == "unknown" and "payment_observed" not in a["decided"]
+    head, hit = "amount,currency,description", "11.00,USD,ORDER-0001"
+    for text in (f'{head}\n11.00,USD,"ORDER-0001\n{hit}\n3.00,USD,other"\n',       # in a signed column
+                 f'{head}\n{hit},"note\n{hit}\n"\n', f'{head},"balance\n{hit}\n"\n{hit},1\n'):   # beyond the header, in it
+        (tmp_path / "case" / "statement.csv").write_text(text)
+        a = judged(tmp_path, "total == 11")
+        assert a["payment"]["state"] == "unknown" and "payment_observed" not in a["decided"], text
 
 
 def test_which_other_cases_still_claim_their_posting(tmp_path):
     from types import SimpleNamespace as N
     from greg.cases import _claimed_postings
     paid = {"actual": {"row_sha256": "r", "amount": "11", "currency": "USD"}, "decided": True}
+    absent = {"state": "unknown", "decided": True, "reconcile": {"exists": False, "matches": 0}}
 
     def claims(*states, seen=(paid,)):
         spec = {"success_checks": [{"sensor": {"capability": "case.assess", "params": {"reference": REF}}}]}
@@ -899,7 +921,9 @@ def test_which_other_cases_still_claim_their_posting(tmp_path):
     assert claims() == claims("ACHIEVED") == claims("ACHIEVED", "ABANDONED") == 1
     assert claims("ABANDONED") == claims("SUPERSEDED") == 0
     assert claims(seen=(paid, {"state": "unknown", "decided": False})) == 1        # the statement cannot be read just now
-    assert claims(seen=(paid, {"state": "unknown", "decided": True})) == 0         # it was read, and the posting is not there
+    assert claims(seen=(paid, absent)) == claims(seen=(paid, {"state": "not_applicable", "observed": False})) == 1
+    # it was read, and the posting is not there
+    assert claims(seen=(paid, {"state": "unknown", "decided": True, "reconcile": {"exists": True, "matches": 0}})) == 0
 
 
 def test_a_packet_greg_could_not_read_back_is_not_delivered(tmp_path, monkeypatch):

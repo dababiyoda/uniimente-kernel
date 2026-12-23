@@ -148,14 +148,16 @@ def reconcile(params: dict, ctx: InvocationContext) -> dict:
                 "detail": f"statement is not readable text ({how})", "complete": False,
                 "decided": ["exists", "path", "sha256", "text_unreadable"]}
     alone, open_rows, set_aside = bool(params.get("alone")), [], 0
-    reader = csv.DictReader(io.StringIO(text), strict=alone)      # strict: an unclosed quote hides no later row
+    reader = csv.DictReader(io.StringIO(text))
     try:
         rows = list(reader)
     except csv.Error as exc:
         return {"path": str(path), "exists": True, "sha256": hashlib.sha256(data).hexdigest(), "text_unreadable": str(exc),
                 "detail": f"statement is not a readable table ({exc})", "complete": False,
                 "decided": ["exists", "path", "sha256", "text_unreadable"]}
-    if alone and any("\n" in str(cell) or "\r" in str(cell) for row in rows for cell in row.values()):
+    cells = [*(reader.fieldnames or []), *(cell for row in rows for value in row.values()
+                                           for cell in (value if isinstance(value, list) else [value]))]
+    if alone and any("\n" in str(cell) or "\r" in str(cell) for cell in cells):
         why = "a cell runs over a line end, so a stray quote may be hiding rows"
         return {"path": str(path), "exists": True, "sha256": hashlib.sha256(data).hexdigest(), "text_unreadable": why,
                 "detail": f"statement is not a readable table ({why})", "complete": False,

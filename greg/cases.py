@@ -629,7 +629,8 @@ def case_identity(spec: dict) -> tuple[str, str] | None:
 
 def _claimed_postings(journal, reference: str, case: str, mission_id: str) -> list[dict]:
     """The postings other cases of this reference already read as their payment, from their latest receipted
-    assessment that could read the statement. One posting settles one case, whether each names its ``case`` or only
+    assessment that says so. A later reading releases the posting only by reading a statement that does not hold it,
+    never because the case is held or no statement can be read just then. One posting settles one case, whether each names its ``case`` or only
     the reference. A case abandoned or superseded before it settled claims nothing (as _earlier_cases)."""
     from greg.business_loop import reference_key
     if journal is None:
@@ -652,7 +653,8 @@ def _claimed_postings(journal, reference: str, case: str, mission_id: str) -> li
             continue
         payments = (((receipt.payload.get("result") or {}).get("output") or {}).get("payment") or {}
                     for _, receipt in reversed(_receipts(journal, other, "case.assess")))
-        payment = next((p for p in payments if p.get("actual") or p.get("decided") is not False), {})
+        payment = next((p for p in payments if p.get("actual") or (
+            p.get("decided") and (p.get("reconcile") or {}).get("exists"))), {})
         actual, posting = payment.get("actual") or {}, (payment.get("reconcile") or {}).get("posting") or {}
         claimed += [{"row_sha256": actual["row_sha256"], "amount": actual.get("amount"), "currency": actual.get("currency"),
                      "date": posting.get("date")}] if actual.get("row_sha256") else []

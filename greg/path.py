@@ -479,7 +479,9 @@ def venture_compounding(journal: Journal) -> dict:
     twice, as closed N3 cases in another venture, with fewer founder interventions, less model
     spend or less time per outcome and no quality failure. The books run that venture's reconciled
     revenue through capital/allocation-policy.yaml against the amounts Alfonso signed; GREG moves
-    and allocates no money. Whether a second venture could stand alone is Alfonso's judgment.
+    and allocates no money. Revenue on which a trust floor is broken (greg/trust_floors.py: an outcome rejected or
+    refuted, or paid for and never delivered) funds nothing. Whether a second venture could stand alone is Alfonso's
+    judgment.
     """
     from greg import venture_books
     moved = venture_books.transfers(journal)
@@ -495,8 +497,11 @@ def venture_compounding(journal: Journal) -> dict:
             f"{t['procedure_id']} {t['from_venture']}->{t['to_venture']}: {', '.join(t.get('why_not', []))}"
             for t in moved))
     if proven and not funded:
+        distrusted = sorted({b["venture"] for b in ledgers if b.get("trust_floors") == "BROKEN"
+                             and b["venture"] in {t["to_venture"] for t in proven}})
         missing.append("the second venture's verified revenue leaves no surplus after signed obligations and "
-                       "reserves (or none were signed)")
+                       "reserves (or none were signed)" + (f"; trust floor broken in {', '.join(distrusted)}"
+                                                           if distrusted else ""))
     # Every closure the result rests on carries the tier: the runs that taught the procedure, the runs in
     # the second venture, and the cases whose revenue funds that venture's books.
     into = {b["venture"] for b in funded}

@@ -17,6 +17,8 @@ Two measurements from the body ledger. GREG moves no money and allocates nothing
    a second venture is a capability transplant. It counts when at least two of its runs there
    closed N3 and they cost fewer founder interventions, less model spend or less time per verified
    outcome than the runs that taught it, with no run failing appraisal or being rejected.
+
+A venture whose trust floor is broken (``greg/trust_floors.py``) has no surplus figure, whatever it earned.
 """
 from __future__ import annotations
 
@@ -119,7 +121,7 @@ class _Sink:
         self.events.append(payload)
 
 
-def books(journal: Journal) -> list[dict]:
+def books(journal: Journal, now=None) -> list[dict]:
     """Per venture and currency: verified revenue, the waterfall, and any reinvestable surplus."""
     cases, signed = _closed_cases(journal), declared(journal)
     lives = _after_life(journal, [m for m, (venture, _, _) in cases.items() if venture])
@@ -183,7 +185,8 @@ def books(journal: Journal) -> list[dict]:
         if short:
             row["why"] = "obligations or reserves are not fully funded; nothing is available to reinvest"
         out.append(row)
-    return out
+    from greg import trust_floors
+    return trust_floors.hold(out, trust_floors.floors(journal, now))
 
 
 def _per_outcome(rows: list, field: str):

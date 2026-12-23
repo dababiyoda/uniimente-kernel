@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import socket
 import subprocess
 
 from greg.body import Body, init_body
@@ -192,3 +193,22 @@ def drop(home: Path, envelope: dict, name: str | None = None) -> Path:
     path = Path(home) / "inbox" / (name or f"{envelope['nonce']}.json")
     path.write_text(json.dumps(envelope))
     return path
+
+
+class FakeServer(socket.socket):
+    """A loopback listener whose thread sits in ``accept()``. ``close()`` wakes that thread first.
+
+    Closing the descriptor alone leaves the thread asleep on its number. The kernel can restart the call, and by then
+    the number may belong to the next test's server, whose connection the old thread then takes and drops."""
+
+    def __init__(self, address: str = "127.0.0.1"):
+        super().__init__()
+        self.bind((address, 0))
+        self.listen(8)
+
+    def close(self):
+        try:
+            self.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        super().close()

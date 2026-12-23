@@ -2607,6 +2607,7 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
     return {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
                             "integers by at least 1)",
             "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
+            "answered": sum(v["state"] == "ANSWERED" for v in rows.values()),   # re-runs that finished with an answer
             "numeric_inputs": len(leaves), "not_run": not_run}
 
 

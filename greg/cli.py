@@ -1608,7 +1608,20 @@ def main(argv=None) -> int:
                 builder = ClaudeCodeBuilder()
             elif args.builder == "models":
                 builder = _model_builder
-            return Body(home, builder=builder).run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+            body = None
+            try:
+                body = Body(home, builder=builder)
+                return body.run(tick_seconds=args.tick_seconds, max_ticks=args.max_ticks)
+            except Exception as exc:
+                # A runtime that cannot start must still honour a STOP. The loop reads the STOP file only once the
+                # ledger is open, so without this a stopped body whose ledger does not verify exits in error, and its
+                # supervisor restarts it for ever. Nothing was opened, so nothing is recorded; the reason is printed.
+                if (body is not None and body.ledger is not None) or not Layout(home).stop_file.exists():
+                    raise
+                print(f"greg: stopped (STOP file). The runtime could not start either: {type(exc).__name__}: {exc}\n"
+                      f"greg: to examine this body, copy {home} and run greg --home COPY black-start",
+                      file=sys.stderr)
+                return 0
         elif args.cmd == "service":
             target = service.install(Path(home), args.platform, remote=args.remote, builder=args.builder,
                                      target_dir=Path(args.target_dir) if args.target_dir else None)

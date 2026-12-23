@@ -159,6 +159,7 @@ def _git_head(path: Path) -> str | None:
 
 
 RAILSCOUT_RECEIPT_VERSION = "railscout.appraisal/1"
+MAX_SOURCE_BYTES = 256 * 1024                                # RailScout's own ceiling per source
 _APPRAISAL_FIELDS = {"question": str, "transaction": str, "status": str, "next_action": str,
                      "missing": list, "claims": list, "sources": list, "failure": dict, "candidate": dict}
 _CLAIM_FIELDS = {"id": str, "source_id": str, "stance": str, "kind": str, "assertion": str,
@@ -555,15 +556,33 @@ def _paths(params, ctx: InvocationContext) -> dict:
     return roots
 
 
+def _appraised(manifest_bytes: bytes, p: dict, confined: bool) -> tuple[dict, dict]:
+    """(manifest, RailScout's receipt). A signal someone is still editing (a source saved before the signal file, or
+    after it; a typo) is unfinished evidence, not a failed strategy: typed transient, so the mission tries again
+    after its back-off. Untyped, one such refusal stopped a standing watch for good, even once the files agreed."""
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+    except ValueError as exc:
+        raise CapabilityError(f"{UNFINISHED}the signal file is not JSON: {exc}"[:300],
+                              failure_class="transient") from None
+    try:
+        return manifest, _contracted(_organ(_RAILSCOUT, manifest, str(p["railscout_root"]), str(p["source_root"]),
+                                            cwd=p["railscout_root"], confined=confined), manifest)
+    except CapabilityError as exc:
+        differ = _sources_differ(manifest, p["source_root"])
+        said = str(exc).partition("AppraisalError: ")[2]          # RailScout's own refusal of its input
+        if differ or said:
+            raise CapabilityError((UNFINISHED + ("; ".join(differ) or said))[:300], failure_class="transient") from None
+        raise                                                    # anything else is the organ's fault, as before
+
+
 def assess(params, ctx: InvocationContext) -> dict:
     if ctx.deliver_root is None:
         raise CapabilityError("this body has no delivery root configured")
     p = _paths(params, ctx)
     manifest_bytes = p["manifest"].read_bytes()
-    manifest = json.loads(manifest_bytes.decode("utf-8"))
     confined = ctx.egress is not None
-    receipt = _contracted(_organ(_RAILSCOUT, manifest, str(p["railscout_root"]), str(p["source_root"]),
-                                 cwd=p["railscout_root"], confined=confined), manifest)
+    manifest, receipt = _appraised(manifest_bytes, p, confined)
     packet = packet_from_appraisal(receipt)
     request, unrecorded = _wmi_request(packet, ctx)
     if request is None:
@@ -621,8 +640,33 @@ def _same_economics(text: str, params: dict) -> bool:
     return f"- Economics: {basis}\n" in text
 
 
+UNFINISHED = "this signal cannot be appraised as it stands: "
+
+
+def _sources_differ(manifest, root: Path) -> list[str]:
+    """The quoted sources whose bytes are no longer the ones the signal recorded, each with how. RailScout refuses
+    these; without this the sensor kept calling a memo current after its evidence was edited or withdrawn. A row
+    that is no source at all is RailScout's to refuse."""
+    out, rows = [], manifest.get("sources") if isinstance(manifest, dict) else None
+    for source in rows if isinstance(rows, list) else []:
+        if not isinstance(source, dict) or not isinstance(source.get("path"), str):
+            continue
+        path = (root / source["path"]).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            out.append(f"{source['path']} is gone")
+            continue
+        with path.open("rb") as handle:
+            data = handle.read(MAX_SOURCE_BYTES + 1)
+        if hashlib.sha256(data).hexdigest() != source.get("sha256"):
+            out.append(f"{source['path']} changed")
+    return out
+
+
 def status(params, ctx: InvocationContext) -> dict:
-    """Sensor: has an assessment been delivered for this manifest's current receipt and the signed economics?"""
+    """Sensor: has an assessment been delivered for this manifest's current receipt and the signed economics?
+
+    With ``source_root`` (every mission drafted since 2026-12-23) the memo must also still rest on the source bytes
+    it quoted: ``sources_differ`` names each one that changed or is gone, and the memo no longer counts."""
     manifest = _inside(Path(params["manifest"]), ctx.read_roots)
     digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
     folder = Path(ctx.deliver_root).resolve() / "ventures" if ctx.deliver_root else None
@@ -632,6 +676,11 @@ def status(params, ctx: InvocationContext) -> dict:
         text = path.read_text(encoding="utf-8")
         if marker in text and _same_economics(text, params):
             verdict = text.split("**Binding verdict: ", 1)[1].split("**", 1)[0]
+            differ = _sources_differ(json.loads(manifest.read_bytes()), _inside(Path(params["source_root"]),
+                                     ctx.read_roots)) if params.get("source_root") else []
+            if differ:
+                return {"assessed": False, "verdict": None, "path": None, "manifest_sha256": digest,
+                        "sources_differ": differ}
             return {"assessed": True, "verdict": verdict, "path": path.name, "manifest_sha256": digest}
     return {"assessed": False, "verdict": None, "path": None, "manifest_sha256": digest}
 
@@ -639,7 +688,8 @@ def status(params, ctx: InvocationContext) -> dict:
 def changes(journal) -> list[dict]:
     """Each time a mission's current memo became another one: the verdict before and after, and what in the evidence
     differs (directive of 2026-12-23, section 15). Read from the receipts of its passing ``venture.status`` looks, so
-    evidence that goes back to an earlier state is seen too, though no organ runs again. It reports; it decides
+    evidence that goes back to an earlier state is seen too, though no organ runs again. A signal that stopped being
+    appraisable, and its return, are reported the same way: GREG waits for it, and says so. It reports; it decides
     nothing."""
     def output(receipt):
         record = journal.ledger.find(receipt) if receipt else None
@@ -655,13 +705,28 @@ def changes(journal) -> list[dict]:
     sensed = {(e.payload["mission_id"], c["check_id"]) for e in journal.replay("mission.registered")
               for c in e.payload["spec"].get("success_checks", [])
               if (c.get("sensor") or {}).get("capability") == "venture.status"}
-    current, found = {}, []
-    for e in journal.replay("mission.observed"):
+    current, found, waiting = {}, [], {}
+    asked = lambda name: memos[name]["inputs"]["railscout"]["appraisal"]["question"] if name else ""
+    for e in journal.replay("mission."):
         p = e.payload
-        if not p.get("passed") or (p.get("mission_id"), p.get("check_id")) not in sensed:
+        if e.type == "greg.mission.action" and p.get("capability") == "venture.assess" and p.get("status") == "REFUSED":
+            why = " ".join(p.get("reasons") or []).partition(UNFINISHED)[2]
+            if why and waiting.get(p["mission_id"]) != why:       # once per cause, not once per retry
+                waiting[p["mission_id"]] = why
+                last = current.get(p["mission_id"])
+                found.append({"mission_id": p["mission_id"], "at": p.get("at"), "event_id": e.event_id,
+                              "memo": last or "", "question": asked(last), "summary": (
+                                  f"the last verdict, {memos[last]['verdict']}, no longer rests on its evidence: "
+                                  if last else "there is no verdict yet: ") + why.rstrip(".")
+                              + ". GREG tries again by itself once the signal file and its sources agree."})
+            continue
+        if e.type != "greg.mission.observed" or not p.get("passed") or (p.get("mission_id"), p.get("check_id")) not in sensed:
             continue
         name = output(p.get("receipt")).get("path")
         before = current.get(p["mission_id"])
+        if waiting.pop(p["mission_id"], None) and name in memos and name == before:
+            found.append({"mission_id": p["mission_id"], "at": p.get("at"), "event_id": e.event_id, "memo": name,
+                          "question": asked(name), "summary": f"the evidence is as it was again; the verdict is still {memos[name]['verdict']}."})
         if name not in memos or name == before:
             continue
         current[p["mission_id"]] = name

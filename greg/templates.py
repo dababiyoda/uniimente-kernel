@@ -246,6 +246,7 @@ def venture_assessment(*, railscout_root: str, wmi_root: str, manifest: str, sou
         "success_checks": checks + [{"check_id": "assessed", "description": "a memo exists for the current evidence",
                                      "sensor": {"capability": "venture.status",
                                                 "params": {"manifest": resolved["manifest"],
+                                                           "source_root": resolved["source_root"],
                                                            "economics_sha256": basis},
                                                 "target": "deliver:ventures"},
                                      "predicate": {"op": "equals", "field": "assessed", "value": True}}],

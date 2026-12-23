@@ -210,7 +210,7 @@ def test_refusals_outside_roots_without_delivery_and_on_organ_failure(tmp_path, 
     with pytest.raises(CapabilityError, match="no delivery root"):
         ventures.assess(organs, _ctx(tmp_path, [tmp_path / "data"], deliver=False))
     (Path(organs["source_root"]) / "01-signal.txt").write_text("changed after the manifest was signed\n")
-    with pytest.raises(CapabilityError, match="organ refused"):
+    with pytest.raises(CapabilityError, match="cannot be appraised as it stands: 01-signal.txt changed"):
         ventures.assess(organs, _ctx(tmp_path, [tmp_path / "data"]))
     assert not (tmp_path / "out" / "ventures").exists() or not list((tmp_path / "out" / "ventures").glob("*.md"))
 

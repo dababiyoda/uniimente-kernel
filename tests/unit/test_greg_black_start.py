@@ -69,8 +69,11 @@ def test_the_notification_never_lands_in_the_home(tmp_path):
 
 # -- what is still owed (directive S47.A4) -----------------------------------------------------------------------------
 
-def _owing_body(tmp_path):
-    """A body stopped with one mission waiting on Alfonso, one ended, and one action begun with no outcome recorded."""
+SENT = ("w", "fs.write", True, None)          # the Gate dispatched it; the body died before a receipt
+
+
+def _owing_body(tmp_path, dispatched=(SENT,)):
+    """A body stopped with one mission waiting on Alfonso, two ended, and ``dispatched`` begun but never recorded."""
     from greg.body import Body
     from tests.greg_fixtures import Clock, drop, mission, note_check, signed, workspace, write_strategy
     home, key, body_id, _ = make_body(tmp_path)
@@ -80,7 +83,9 @@ def _owing_body(tmp_path):
         done = workspace(home, "m:done") / "n.txt"
         drop(home, signed(key, body_id, "MISSION", mission(
             "m:done", checks=[note_check("n", done, "finished")], strategies=[write_strategy("w", "n.txt", "finished",
-            ["n"])], capabilities=["fs.read", "fs.write"]), now=clock.now))
+            ["n"]), {"action_id": "look", "capability": "fs.list", "target": "workspace:.", "params": {"path": "."},
+                     "cost_usd": 0.0, "advances": ["n"], "rationale": "a free read"}],
+            capabilities=["fs.read", "fs.write", "fs.list"]), now=clock.now))
         asks = workspace(home, "m:asks") / "n.txt"
         drop(home, signed(key, body_id, "MISSION", mission("m:asks", checks=[note_check("n", asks, "never")],
                                                            strategies=[], capabilities=["fs.read"]),
@@ -101,9 +106,15 @@ def _owing_body(tmp_path):
         clock.advance(30)
         body.tick()
         status = {mid: m.status for mid, m in body.engine.book.missions.items()}
-        body.journal.record("mission.dispatching", {"mission_id": "m:asks", "action_id": "send", "attempt": 0,
-                                                    "capability": "mcp.act", "scope_digest": "s", "proposal_id": "p"},
-                            key=["m:asks", "send", 0, "s"])
+        for action, capability, claimed, result in dispatched:
+            proposal = f"p-{action}-{capability}"
+            body.journal.record("mission.dispatching", {"mission_id": "m:done", "action_id": action, "attempt": 7,
+                                                        "capability": capability, "scope_digest": "s",
+                                                        "proposal_id": proposal}, key=[proposal])
+            if claimed:          # what policy/consequence_gate.py appends when it dispatches, and when it has a receipt
+                body.ledger.append("grant_dispatch", {"proposal_id": proposal, "grant_id": "g-" + proposal})
+            if result:
+                body.ledger.append("receipt", {"grant_id": "g-" + proposal, "result": {"result_class": result}})
     assert status == {"m:done": "ACHIEVED", "m:asks": "ACTIVE", "m:ended": "ABANDONED"}
     return home
 
@@ -116,11 +127,60 @@ def test_the_core_lists_what_is_still_owed_and_an_unknown_outcome_first(tmp_path
     assert [m["mission_id"] for m in owed["missions"]] == ["m:asks"]              # an ended mission owes nothing
     assert owed["missions"][0]["waits_on"] == "NO_STRATEGY" and owed["missions"][0]["mandate_expired"] is False
     assert [(q["mission_id"], q["kind"]) for q in owed["questions"]] == [("m:asks", "NO_STRATEGY")]
-    assert [(u["mission_id"], u["action_id"]) for u in owed["unknown_outcomes"]] == [("m:asks", "send")]
+    assert [(u["mission_id"], u["action_id"]) for u in owed["unknown_outcomes"]] == [("m:done", "w")]
     assert owed["settled"] is False
     text = black_start.notification(report)["text"]
-    assert "1 unfinished mission(s) and 1 unanswered question(s)" in text and "m:asks send" in text
+    assert "1 unfinished mission(s) and 1 unanswered question(s)" in text and "m:done w" in text
     assert (home / "ledger.jsonl").read_bytes() == before
+
+
+@pytest.mark.parametrize("dispatched, unknown, receipts", [
+    (("w", "fs.write", False, None), [], []),                    # the Gate never dispatched it: nothing happened
+    (("look", "fs.list", True, None), [], []),                   # a free read cannot have changed anything
+    (("gone", "fs.list", True, None), ["gone"], []),             # not shown to be a free step of its mission: listed
+    (("w", "never.registered", True, None), ["w"], []),          # not shown to be read-only: listed
+    (("w", "fs.write", True, "positive"), [], [("w", "positive")]),   # its outcome is known; nobody recorded it
+])
+def test_the_gates_own_record_decides_what_is_unknown(tmp_path, dispatched, unknown, receipts):
+    """The rule MissionEngine._recover_dispatch applies on restart, read-only (review of #507)."""
+    owed = black_start.assess(_owing_body(tmp_path, (dispatched,)))["obligations"]
+    assert [u["action_id"] for u in owed["unknown_outcomes"]] == unknown
+    assert [(r["action_id"], r["result"]) for r in owed["receipts_not_recorded"]] == receipts
+    assert all(r["receipt"].startswith("sha256:") or len(r["receipt"]) == 64 for r in owed["receipts_not_recorded"])
+
+
+def test_a_read_that_costs_money_is_not_a_free_read(tmp_path, monkeypatch):
+    from greg import missions
+    home = _owing_body(tmp_path, (("look", "fs.list", True, None),))
+    real = missions.MissionBook
+
+    class Book(real):
+        def __init__(self, journal):
+            super().__init__(journal)
+            next(s for s in self.missions["m:done"].spec["strategies"] if s["action_id"] == "look")["cost_usd"] = 0.5
+    monkeypatch.setattr(missions, "MissionBook", Book)
+    owed = black_start.assess(home)["obligations"]
+    assert [u["action_id"] for u in owed["unknown_outcomes"]] == ["look"]
+
+
+def test_an_inventory_that_fails_keeps_the_rest_of_the_report_and_says_so(tmp_path, monkeypatch):
+    home = _owing_body(tmp_path)
+
+    def broken(*a):
+        raise KeyError("a record it cannot fold")
+    monkeypatch.setattr(black_start, "_obligations", broken)
+    report = black_start.assess(home)
+    assert report["shutdown"] and report["credentials"] is not None and "KeyError" in report["obligations"]["unavailable"]
+    text = black_start.notification(report)["text"]
+    assert "could NOT be read" in text and "unknown outcome" not in text
+
+
+def test_a_command_the_body_never_read_is_owed(tmp_path):
+    home = _owing_body(tmp_path)
+    (home / "inbox" / "late.json").write_text("{}")
+    report = black_start.assess(home)
+    assert report["obligations"]["commands_not_read"] == ["late.json"]
+    assert "1 command file(s)" in black_start.notification(report)["text"]
 
 
 def test_an_uncertain_action_is_owed_until_it_is_reconciled(tmp_path, monkeypatch):

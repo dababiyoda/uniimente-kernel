@@ -79,7 +79,7 @@
    "role": "Adversarial Reviewer",
    "position": "Unknown outcomes come first; an unverified history yields no list.",
    "material_concerns": [
-    "An action begun without a claim may never have reached the world"
+    "An action begun without a Gate claim never reached the world and is not listed"
    ],
    "evidence_refs": [
     "tests/unit/test_greg_black_start.py"
@@ -120,7 +120,7 @@
    "claim": "Each part is load-bearing",
    "tier": "sandbox_execution",
    "reference": "scripts/ci/check_black_start_obligations_mutants.py",
-   "finding": "10 of 10 mutants caught"
+   "finding": "20 of 20 mutants caught"
   },
   {
    "claim": "A real body process that owes nothing reports nothing owed",
@@ -131,10 +131,10 @@
  ],
  "counterevidence": [
   {
-   "claim": "The unknown list is exact",
+   "claim": "The first unknown list was exact",
    "tier": "sandbox_execution",
-   "reference": "greg/missions.py _recover_dispatch",
-   "finding": "the engine clears an action begun without a Gate claim as never executed; black start lists it anyway, so it can over-report, never under-report"
+   "reference": "review of #507",
+   "finding": "it listed an intent the Gate never dispatched and a free read; both were reproduced by an independent session and now follow the engine's restart rule"
   }
  ],
  "pass_1": {
@@ -156,10 +156,10 @@
    },
    {
     "id": "D2",
-    "statement": "It can over-report an action that never left the machine",
+    "statement": "A first version over-reported actions that never left the machine",
     "severity": "low",
     "response_type": "evidence",
-    "redesigned_response": "Stated in the report and settled by the engine after a tested restore"
+    "redesigned_response": "The Gate's own claim and receipt now decide, as the engine does on restart"
    }
   ],
   "comparisons": {
@@ -203,8 +203,8 @@
    },
    {
     "disadvantage_id": "D2",
-    "outcome": "accepted",
-    "rationale": "over-reporting is the safe direction",
+    "outcome": "resolved",
+    "rationale": "five cases from the review are tested, with a mutant for each guard",
     "owner": "session_013k41DnwrjzpXL33r3j9BgB",
     "review_trigger": "The first real restore, or a new kind of obligation on the ledger"
    }
@@ -222,7 +222,7 @@
  },
  "dissent": {
   "present": false,
-  "handling": "No dissent recorded; no independent reviewer has read this yet.",
+  "handling": "Reviewed by session_01KucyfnPRxLT4YY1UibJ3Ee on #507; its two defects are fixed and its third finding keeps S47.A4 partial.",
   "entries": []
  },
  "authority_impact": {

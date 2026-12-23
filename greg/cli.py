@@ -160,6 +160,12 @@ def mcp_handle(name: str) -> bool:
     return bool(HANDLE.fullmatch(name))
 
 
+def web_handle(name: str) -> bool:
+    """A handle for one site's login, web:<host>/<name>; only a browser.act the founder approved on that host sends it."""
+    from greg.browser_act import HANDLE
+    return bool(HANDLE.fullmatch(name))
+
+
 def _secret_value(name: str) -> str:
     """From a hidden prompt, or piped stdin; never from the command line (shell history, ps)."""
     value = getpass.getpass(f"value for {name} (hidden): ") if sys.stdin.isatty() else sys.stdin.readline()
@@ -1373,9 +1379,10 @@ def main(argv=None) -> int:
             broker, known = SecretBroker(Layout(home).secrets), _known_handles()
             if args.secret_cmd == "list":
                 print(json.dumps({"stored": broker.names(), "known_handles": sorted(known)}, indent=1))
-            elif args.name not in known and not mcp_handle(args.name):
+            elif args.name not in known and not mcp_handle(args.name) and not web_handle(args.name):
                 raise BodyError(f"unknown credential handle {args.name!r}; known: {', '.join(sorted(known))}, "
-                                "or mcp:<name> for an MCP server you installed")
+                                "mcp:<name> for an MCP server you installed, or web:<host>/<name> for a "
+                                "site's login")
             elif args.secret_cmd == "set" and getattr(args, "from_file", None):
                 if not mcp_handle(args.name):
                     raise BodyError("--from-file is for mcp:<name> credentials a server reads as a file")

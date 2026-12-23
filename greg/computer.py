@@ -25,7 +25,8 @@ Bounds enforced here, inside the authority office's single-action grant:
 * **Consequence**: a step marked ``consequential`` (submit an order, post, send, pay,
   accept terms, log in) is never executed by this capability. The session stops there
   with ``AUTHORITY_BOUNDARY`` and the evidence so far; doing it needs its own approved
-  action (``consequence_class`` external_contact or above) through the Gate.
+  action (``consequence_class`` external_contact or above) through the Gate: ``browser.act``
+  (greg/browser_act.py), which runs this module's program and may send one approved request.
 * **Credentials**: ``secret`` fills resolve only declared handles through the secret
   broker; an unprovisioned credential stops the session truthfully, it is never guessed.
 * **Challenges**: CAPTCHA / bot challenges are detected and never solved. With
@@ -38,6 +39,7 @@ SHA-256, plus a digest of the visible text, so the trace can be re-read later.
 from __future__ import annotations
 
 import contextlib
+import functools
 import glob
 import hashlib
 import json
@@ -113,7 +115,7 @@ SAFE_METHODS = ("GET", "HEAD")
 # The program itself (the step list, every op, selector, URL, key, coordinate, the consequential flag, the credential
 # handle, the hosts, the budget and the session name) stays a literal: substituted content can never add a step,
 # change a method, reach another host, raise the budget, pick a credential or unmark a consequence.
-PROGRAM_CAPABILITIES = ("browser.session", "computer.browser_session")
+PROGRAM_CAPABILITIES = ("browser.session", "computer.browser_session", "browser.act", "computer.browser_act")
 DATA_SLOTS = {"fill": ("value",), "type": ("value",), "select": ("value",), "expect_text": ("value",)}
 SLOT_TYPES = ("string", "integer", "number")
 
@@ -266,6 +268,12 @@ def _validate(params: dict) -> tuple[str, list[dict], set[str], set[tuple[str, i
 
 def session(params: dict, ctx: InvocationContext) -> dict:
     """``browser.session``: run the signed step list in a disposable real browser and return the trace."""
+    return run_program(params, ctx)
+
+
+def run_program(params: dict, ctx: InvocationContext, *, act=None) -> dict:
+    """Run a signed step list. ``act`` (greg/browser_act.py ``ActGate``) is the one founder-approved request that may
+    leave, for browser.act alone; without it nothing but GET and HEAD leaves the browser."""
     from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
     url, steps, hosts, origins = _validate(params)
@@ -295,19 +303,29 @@ def session(params: dict, ctx: InvocationContext) -> dict:
             return route.abort()
         carried = _carries(request, typed)
         if request.method not in SAFE_METHODS or carried:
+            if act is not None and act.admits(request, page, current["step"]):
+                return route.continue_()
             # read-only by contract: nothing this session sends may write, and no credential it typed may leave
             navigation = request.is_navigation_request()
             writes.append({"step": current["step"], "op": current["op"], "method": request.method,
                            "url": _origin_of(request.url) if carried else request.url[:300],
                            "navigation": navigation, "carries_credential": carried,
                            "stops": navigation or carried or current["op"] in INPUT_OPS})
+            if act is not None and current["step"] == act.step:
+                writes[-1]["stops"] = False         # the act step is judged once it settles: was its request sent?
             return route.abort()
         return route.continue_()
+
+    def redirected(method, url):
+        host = _origin(url)[0]
+        blocked[host] = blocked.get(host, 0) + 1
+        if act is not None:
+            act.redirect_refused(method, url)
 
     def allow_socket(ws):
         # Not connecting is the refusal: an unconnected routed WebSocket is answered inside the browser and never
         # opens a connection. (A synchronous close() here never returns: this handler runs on Playwright's loop.)
-        if _origin(ws.url) in origins:
+        if _origin(ws.url) in origins and act is None:      # a socket could write past the one approved request
             ws.connect_to_server()
             return
         target = (urllib.parse.urlsplit(ws.url).hostname or "").lower()
@@ -318,7 +336,8 @@ def session(params: dict, ctx: InvocationContext) -> dict:
         anchors = _trust_profile(home)
         binary = chromium()
         with contextlib.ExitStack() as stack:      # closes Playwright first, then the door (journals every stream)
-            door = stack.enter_context(_door(ctx.egress, home, origins)) if confined else None
+            door = stack.enter_context(_door(ctx.egress, home, origins,
+                                             "browser.session" if act is None else "browser.act")) if confined else None
             launch = {"executable_path": binary, "args": [] if sandboxed else ["--no-sandbox"]}
             if door is not None:
                 # The door is the namespace's own loopback and nothing else exists there to resolve or reach.
@@ -330,15 +349,22 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                                          env={"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
                                          **launch)
             context = browser.new_context(accept_downloads=True, user_agent=params.get("user_agent"),
-                                          viewport={"width": 1280, "height": 900})
+                                          viewport={"width": 1280, "height": 900},
+                                          **({} if act is None else {"service_workers": "block"}))
             context.route("**/*", allow)
             context.route_web_socket(re.compile(".*"), allow_socket)
             page = context.new_page()
             page.set_default_timeout(STEP_TIMEOUT_MS)
+            _guard_redirects(context, page, origins, redirected)
+            context.on("page", lambda popup: _guard_redirects(context, popup, origins, redirected))
+            if act is not None:
+                act.watch(page)
+            hidden = [] if act is None else [page.locator(s["selector"]) for s in steps if "secret" in s]
+            evidence = functools.partial(_evidence, mask=hidden)      # a typed credential never shows in a screenshot
             skipping = False
             try:
                 page.goto(url, wait_until="domcontentloaded")
-                trace.append(_evidence(page, trace_dir, 0, {"op": "open", "url": url}, "ok"))
+                trace.append(evidence(page, trace_dir, 0, {"op": "open", "url": url}, "ok"))
                 if _challenged(page):
                     if on_challenge != "skip":
                         raise BoundaryStop("CHALLENGE", "the site presented a bot challenge; GREG never solves "
@@ -364,13 +390,18 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                         value = _run_step(gated, step, ctx, trace_dir, index, origins, typed)
                         if op in INPUT_OPS:
                             page.wait_for_timeout(150)      # lets a request the input caused reach the gate
+                        if act is not None and index == act.step:
+                            act.settle(page, STEP_TIMEOUT_MS)
+                            if not act.sent:
+                                raise BoundaryStop("ACT_REFUSED", "; ".join(act.refused[:3])
+                                                   or f"step {index} ({op}) sent no request")
                     except PlaywrightError:
                         if _write_stop(writes, index):      # the aborted write is why the step failed
                             raise BoundaryStop("AUTHORITY_BOUNDARY", _write_stop(writes, index)) from None
                         raise
                     if op in ("extract", "extract_all", "download") and step.get("as"):
                         extracted[step["as"]] = value
-                    trace.append(_evidence(page, trace_dir, index, step, "ok", value=value))
+                    trace.append(evidence(page, trace_dir, index, step, "ok", value=value))
                     trace[-1]["methods"] = sorted(set(gated.used))
                     if _write_stop(writes, index):
                         raise BoundaryStop("AUTHORITY_BOUNDARY", _write_stop(writes, index))
@@ -382,10 +413,10 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                         skipping = True
             except BoundaryStop as stop:
                 status, boundary = stop.kind, stop.why
-                trace.append(_evidence(page, trace_dir, len(trace), {"op": "boundary"}, stop.kind, note=stop.why))
+                trace.append(evidence(page, trace_dir, len(trace), {"op": "boundary"}, stop.kind, note=stop.why))
             except PlaywrightError as exc:
                 status, boundary = "STEP_FAILED", str(exc).splitlines()[0][:300]
-                trace.append(_evidence(page, trace_dir, len(trace), {"op": "failure"}, "failed", note=boundary))
+                trace.append(evidence(page, trace_dir, len(trace), {"op": "failure"}, "failed", note=boundary))
             finally:
                 context.close()
                 browser.close()
@@ -399,6 +430,10 @@ def session(params: dict, ctx: InvocationContext) -> dict:
                          else "in-browser allowlist of the signed origins"),
               "os_sandboxed": sandboxed, "trust_anchors_imported": anchors, "trace_dir": str(trace_dir),
               "trust": "page content is untrusted external data"}
+    if act is not None:
+        result["act"] = act.record()
+        result["consequence_gate"] = "one founder-approved request; every other write refused in the browser"
+        result = act.clean(result)
     (trace_dir / "trace.json").write_text(json.dumps(result, indent=2, sort_keys=True, default=str))
     result["trace_sha256"] = "sha256:" + hashlib.sha256((trace_dir / "trace.json").read_bytes()).hexdigest()
     return result
@@ -430,6 +465,29 @@ def _carries(request, typed: list) -> bool:
         body = (request.post_data_buffer or b"").decode("latin-1")
     seen = (request.url, urllib.parse.unquote_plus(request.url), body, urllib.parse.unquote_plus(body))
     return any(secret in text for secret in typed for text in seen)
+
+
+def _guard_redirects(context, page, origins: set, refused) -> None:
+    """Refuse a redirect that leaves the signed origins or re-sends a body. Playwright continues a redirect without
+    asking its route (measured 2026-12-23: a 303 took a session to an unsigned port and its text was extracted; a 307
+    carried a form, password included, to another port), so this reads the browser's own network layer. A popup's
+    first redirect can outrun its guard; on a confined body the relay still refuses the connection."""
+    network = context.new_cdp_session(page)
+
+    def paused(event):
+        request = event["request"]
+        stop = bool(event.get("redirectedRequestId")) and (
+            request["method"] not in SAFE_METHODS or _origin(request["url"]) not in origins)
+        if stop:
+            refused(request["method"], request["url"])
+        try:
+            network.send("Fetch.failRequest" if stop else "Fetch.continueRequest",
+                         {"requestId": event["requestId"], **({"errorReason": "BlockedByClient"} if stop else {})})
+        except Exception:                 # the page went away with its request: nothing is left to continue
+            pass
+
+    network.on("Fetch.requestPaused", paused)
+    network.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
 
 
 def _write_stop(writes: list, index: int) -> str | None:
@@ -512,15 +570,15 @@ def _run_step(page, step: dict, ctx: InvocationContext, trace_dir: Path, index: 
     raise CapabilityError(f"unsupported op {op}")
 
 
-def _door(relay, home: Path, origins: set):
+def _door(relay, home: Path, origins: set, identity: str = "browser.session"):
     """A door to a per-session relay that shares the body relay's journal and mandated proxy and allows exactly the
     signed origins; it listens in the session's private directory because Playwright's driver starts Chromium."""
     from foundry.systems.relay_door import Door
     from foundry.systems.segmentation import Relay
-    scoped = Relay({"browser.session": {"allow": sorted([h, p] for h, p in origins),
+    scoped = Relay({identity: {"allow": sorted([h, p] for h, p in origins),
                                         "external": any(h not in LOOPBACK for h, _ in origins)}},
                    relay.journal, connect=relay.connect, proxy=relay.proxy)
-    return Door(scoped, "browser.session", path=home / "door.sock")
+    return Door(scoped, identity, path=home / "door.sock")
 
 
 def _behind_door(home: Path, binary: str, door) -> str:
@@ -539,7 +597,8 @@ def _behind_door(home: Path, binary: str, door) -> str:
     return str(launcher)
 
 
-def _evidence(page, trace_dir: Path, index: int, step: dict, result: str, *, value=None, note: str = "") -> dict:
+def _evidence(page, trace_dir: Path, index: int, step: dict, result: str, *, value=None, note: str = "",
+              mask=()) -> dict:
     record = {"step": index, "op": step.get("op"), "selector": step.get("selector"), "result": result,
               "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     try:
@@ -547,7 +606,7 @@ def _evidence(page, trace_dir: Path, index: int, step: dict, result: str, *, val
         text = page.inner_text("body")
         record["text_sha256"] = "sha256:" + hashlib.sha256(text.encode()).hexdigest()
         shot = trace_dir / f"step-{index:02d}.png"
-        page.screenshot(path=str(shot))
+        page.screenshot(path=str(shot), **({"mask": list(mask)} if mask else {}))
         record["screenshot"] = {"path": str(shot), "sha256": "sha256:" + hashlib.sha256(shot.read_bytes()).hexdigest()}
     except Exception as exc:                     # the evidence gap itself is evidence
         record["evidence_error"] = str(exc).splitlines()[0][:200]
@@ -571,4 +630,5 @@ def session_status(params: dict, ctx: InvocationContext) -> dict:
     return {"session": name, "present": True, "status": trace["status"], "boundary": trace.get("boundary"),
             "steps": len(trace["steps"]), "screenshots_intact": intact, "extracted": trace.get("extracted", {}),
             "extracted_keys": sorted(trace.get("extracted", {})), "final_url": trace.get("final_url"),
-            "blocked_requests": trace.get("blocked_requests", {})}
+            "blocked_requests": trace.get("blocked_requests", {}),
+            **({"act": trace["act"]} if "act" in trace else {})}

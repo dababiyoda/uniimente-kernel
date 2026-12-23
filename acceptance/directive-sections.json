@@ -319,7 +319,8 @@
    "depends_on": [
     "WU-10",
     "MU-C"
-   ]
+   ],
+   "closed_by": "claude/d31c-browser-act-20261223 on #445 c4e481a9: greg/browser_act.py (browser.act, external_contact) sends one founder-approved login, submission or post from the disposable browser, bound to its method, URL and field values; every other write, a changed page, a re-sending or off-origin redirect and a credential outside its field are refused in the browser; tests/unit/test_greg_browser_act.py"
   },
   {
    "id": "D31-D",
@@ -2739,18 +2740,37 @@
      "ask": "Consequential browser steps (log in, submit, post) run only as founder-approved, Gate-mediated actions",
      "excerpt": "Broad computer control means founder-authorized control.",
      "owner_paths": [
+      "greg/browser_act.py",
       "greg/computer.py",
       "greg/authority.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/integration/test_greg_browser_act_relay.py::test_the_approved_request_crosses_only_the_relay_and_is_journaled_as_browser_act",
+      "tests/unit/test_greg_browser_act.py::test_a_beacon_beside_the_approved_request_and_a_second_copy_of_it_are_refused",
+      "tests/unit/test_greg_browser_act.py::test_a_credential_is_bound_to_its_own_host_and_never_too_short_to_withhold",
+      "tests/unit/test_greg_browser_act.py::test_a_login_sends_the_password_once_and_records_it_nowhere",
+      "tests/unit/test_greg_browser_act.py::test_a_malformed_scope_is_refused_without_asking_the_founder",
+      "tests/unit/test_greg_browser_act.py::test_a_page_that_changes_what_was_approved_sends_nothing",
+      "tests/unit/test_greg_browser_act.py::test_a_page_that_copies_the_password_into_another_field_sends_nothing",
+      "tests/unit/test_greg_browser_act.py::test_a_redirect_can_neither_resend_the_body_nor_leave_the_signed_origin",
+      "tests/unit/test_greg_browser_act.py::test_a_refusal_an_error_and_silence_are_told_apart",
+      "tests/unit/test_greg_browser_act.py::test_a_rejected_request_is_never_sent",
+      "tests/unit/test_greg_browser_act.py::test_a_scope_that_cannot_run_as_signed_is_named_before_anyone_is_asked",
+      "tests/unit/test_greg_browser_act.py::test_a_value_the_page_did_not_send_is_refused",
+      "tests/unit/test_greg_browser_act.py::test_an_earlier_actions_output_never_writes_the_act",
+      "tests/unit/test_greg_browser_act.py::test_an_order_the_shop_does_not_list_is_not_placed_again",
+      "tests/unit/test_greg_browser_act.py::test_an_unknown_outcome_is_not_sent_again_on_the_same_approval",
+      "tests/unit/test_greg_browser_act.py::test_browser_session_does_not_follow_a_redirect_off_the_signed_origin",
+      "tests/unit/test_greg_browser_act.py::test_nothing_is_sent_until_the_founder_approves_the_exact_request_and_then_once",
+      "tests/unit/test_greg_browser_act.py::test_the_approved_submission_leaves_once_and_the_site_answers",
+      "tests/unit/test_greg_browser_act.py::test_the_cli_stores_a_site_login_only_under_its_host",
+      "tests/unit/test_greg_browser_act.py::test_the_same_program_in_browser_session_sends_nothing",
+      "tests/unit/test_greg_browser_act.py::test_the_same_request_sent_by_an_earlier_step_is_refused"
+     ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No browser.act",
-      "unit": "D31-C"
-     }
+     "tests_tier": "SANDBOX_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered"
     },
     {
      "id": "S31.A5",

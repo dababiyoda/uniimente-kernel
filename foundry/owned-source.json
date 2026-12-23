@@ -469,6 +469,7 @@
     "greg/blockers.py",
     "greg/body.py",
     "greg/briefs.py",
+    "greg/browser_act.py",
     "greg/builders.py",
     "greg/business_loop.py",
     "greg/capabilities.py",

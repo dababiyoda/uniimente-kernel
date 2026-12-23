@@ -179,6 +179,9 @@ DEFAULT_ARTIFACT_BIND_BYTES = 1024 * 1024    # the artifact route (by: artifact)
 def exact_reach(capability_id: str, params: dict) -> dict:
     """What approving this exact scope lets the capability touch, shown before the founder answers. The approval is
     bound to the scope digest of these params; this makes the same params readable. Credentials by handle only."""
+    if capability_id == "browser.act":
+        from greg.browser_act import reach
+        return reach(params)
     if capability_id != "mcp.act":
         return {}
     from urllib.parse import urlsplit
@@ -214,7 +217,7 @@ def params_view(params) -> dict:
 # that decides its own confinement from ``ctx.egress`` (the organ exchange runs its organs with no network at all)
 # must be listed, or a confined body hands it None and it runs with the body's network.
 CONFINED_EGRESS = frozenset({"http.get", "github.pulls", "brief.engineering", "browser.render",
-                             "browser.session", "worker.commission", "worker.team", "daleobanks.verify", "daleobanks.publish",
+                             "browser.session", "browser.act", "worker.commission", "worker.team", "daleobanks.verify", "daleobanks.publish",
                              "venture.assess", "mcp.act", "organs.exchange"})
 
 
@@ -4355,12 +4358,16 @@ class MissionEngine:
             record["budget_capped"] = budget_capped
         if outcome.status in ("OUTSIDE_SCOPE", "NEEDS_DECISION") and prepare_for is not None:
             return {"state": "NOTHING_TO_PREPARE"}    # preparation never asks; nothing was dispatched
-        if outcome.status in ("OUTSIDE_SCOPE", "NEEDS_DECISION") and manifest.capability_id == "mcp.act":
-            from greg.mcp_tools import reach_problem
+        if outcome.status in ("OUTSIDE_SCOPE", "NEEDS_DECISION") and manifest.capability_id in ("mcp.act",
+                                                                                               "browser.act"):
+            if manifest.capability_id == "mcp.act":
+                from greg.mcp_tools import reach_problem
+            else:
+                from greg.browser_act import act_problem as reach_problem
             problem = reach_problem(bound_params)
             if problem is not None:          # refused before anyone is asked: the signed scope cannot run as written
                 record["status"] = "REFUSED"
-                record["reasons"].append(f"the signed mcp.act scope cannot run: {problem}")
+                record["reasons"].append(f"the signed {manifest.capability_id} scope cannot run: {problem}")
                 self.journal.record("mission.action", record, key=[m.mission_id, aid, attempt, "malformed"])
                 return {"state": "REPLANNING", "action": aid}
         if outcome.status in ("OUTSIDE_SCOPE", "NEEDS_DECISION"):

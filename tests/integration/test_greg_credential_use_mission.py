@@ -149,3 +149,40 @@ def test_a_server_that_repeats_the_token_back_does_not_put_it_on_the_ledger(tmp_
     recorded = (home / "ledger.jsonl").read_text()
     assert f"Bearer {TOKEN}" in remote["seen"]                          # the call was made, with the token
     assert "authenticated as Bearer [credential]" in recorded and TOKEN not in recorded
+
+
+@needs_namespaces
+def test_a_call_cut_off_by_a_power_loss_is_not_repeated_by_a_restart_or_a_replayed_approval(tmp_path, remote,  # noqa: F811
+                                                                                          monkeypatch):
+    """The service acted, GREG died before recording it, and the founder removed the credential meanwhile."""
+    from greg.capabilities import BUILTINS
+
+    class PowerLoss(BaseException):
+        pass
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    SecretBroker(home / "secrets.json").put("mcp:notes-token", TOKEN)
+    drop(home, signed(key, body_id, "MISSION", remote_mission("m:cut")))
+    manifest, real = BUILTINS["mcp.act"]
+
+    def dies(params, ctx):
+        real(params, ctx)
+        raise PowerLoss()
+    monkeypatch.setitem(BUILTINS, "mcp.act", (manifest, dies))
+    with pytest.raises(PowerLoss), Body(home) as body:
+        body.boot()
+        tick_until(body, "WAITING")
+        [ask] = [e.payload for e in body.journal.replay("decision.requested")]
+        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+        for _ in range(4):
+            body.tick()
+    assert remote["notes"] == ["ship the wedge"]
+    monkeypatch.setitem(BUILTINS, "mcp.act", (manifest, real))
+    SecretBroker(home / "secrets.json").remove("mcp:notes-token")
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    with Body(home) as body:
+        body.boot()
+        states = [body.tick()["missions"][0]["state"] for _ in range(5)]
+        assert body.ledger.verify_chain()[0]
+        assert not [e for e in body.journal.replay("credential.used")
+                    if e.payload["handle"] == "mcp:notes-token"][1:]        # one release, before the power loss
+    assert remote["notes"] == ["ship the wedge"] and states[-1] == "WAITING"

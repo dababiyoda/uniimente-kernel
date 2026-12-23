@@ -38,7 +38,7 @@ BROKER_MUTANTS = [
      "        self._drop_withdrawn_model_keys()\n", ""),
 ]
 
-MODELS = "greg/models.py"
+MODELS, CHILD = "greg/models.py", "greg/model_child.py"
 WITHDRAWAL = "tests/unit/test_greg_model_key_withdrawal.py"
 WITHDRAWAL_MUTANTS = [
     (MODELS, "a route keeps sending a key the founder withdrew", "if self.still_held is not None and not self.still_held():",
@@ -58,7 +58,7 @@ WITHDRAWAL_MUTANTS = [
      "                return self.secrets.usable(handle, **where)\n            except KeyError:"),
     (BROKER, "a renewal brings back a login the founder removed",
      "if expected is not None and data.get(name) != expected:", "if False:"),
-    ("greg/model_child.py", "the Anthropic key follows a redirect to another host",
+    (CHILD, "the Anthropic key follows a redirect to another host",
      "http_client=anthropic.DefaultHttpxClient(follow_redirects=False)", "http_client=anthropic.DefaultHttpxClient()"),
     (TOOLS, "an answer that repeats a credential reaches the ledger with it",
      'item = item.replace(piece, "[credential]")\n            return', "pass\n            return"),

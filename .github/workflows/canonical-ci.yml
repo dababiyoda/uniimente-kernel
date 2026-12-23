@@ -493,6 +493,10 @@ jobs:
         run: |
           python -m pytest -q tests/unit/test_greg_bounded_unknown.py
           python scripts/ci/check_bounded_unknown_mutants.py
+      - name: What the formal engines may conclude (contradictory constraints guarantee nothing; rounded values say so) and its mutation check
+        run: |
+          python -m pytest -q tests/unit/test_solver_conclusions.py
+          python scripts/ci/check_solver_conclusions_mutants.py
       - name: GREG challenges its best answer one number at a time (Mind item 3) and its mutation check
         run: |
           python -m pytest -q tests/unit/test_greg_challenge_leaves.py

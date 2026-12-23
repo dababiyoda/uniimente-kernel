@@ -27,10 +27,12 @@ import os
 import dataclasses
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+import fnmatch
 import hashlib
 import json
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -1769,6 +1771,192 @@ def _mechanism_summary(provenance: dict) -> dict:
                                for k in ("verdict", "class", "reason", "obligations")}}
 
 
+# -- the multi-person work fabric (directive section 41, ask S41.A2) ---------------------------------------------
+# A person's step (asks.human_work) used to be one ask addressed to "a person". With a roster on the ledger, GREG also
+# routes that step: to someone whose role covers its function, preferring who is working now, then whose next working
+# window opens first, then whoever holds the fewest open handoffs. The handoff carries the step's context (purpose,
+# rationale, where the deliverable is observed) and its dependencies: the earlier person steps whose deliverables this
+# one requires, with who did them and where their work sits, so work passes between people with what they need.
+# A roster grants nothing: GREG contacts, hires and pays no one, and the founder's HUMAN_WORK ask stands unchanged.
+# Working hours shape only when a handoff is put in front of a person (``work_queue``), never whether it exists.
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+ROSTER_LIMIT = 200
+
+
+class RosterError(ValueError):
+    pass
+
+
+def _minutes(value, where: str) -> int:
+    text = str(value)
+    if len(text) != 5 or text[2] != ":" or not (text[:2] + text[3:]).isdigit():
+        raise RosterError(f"{where} is HH:MM")
+    hour, minute = int(text[:2]), int(text[3:])
+    if hour > 23 or minute > 59:
+        raise RosterError(f"{where} is HH:MM")
+    return hour * 60 + minute
+
+
+def _zone(name: str):
+    try:
+        return ZoneInfo(str(name))
+    except Exception as exc:                       # ZoneInfoNotFoundError, ValueError on a malformed key
+        raise RosterError(f"unknown time zone {name!r}") from exc
+
+
+def validate_roster(roster: dict) -> dict:
+    """The founder's roster in its canonical form, or RosterError. Each person names the roles they hold as patterns
+    over person-only functions (``professional.legal_*``, ``human.photograph_meter``) and the hours they work."""
+    if not isinstance(roster, dict) or not isinstance(roster.get("people"), list) or not roster["people"]:
+        raise RosterError("a roster is {'people': [...]} with at least one person")
+    if len(roster["people"]) > ROSTER_LIMIT:
+        raise RosterError(f"a roster holds at most {ROSTER_LIMIT} people")
+    people, seen = [], set()
+    for index, person in enumerate(roster["people"]):
+        where = f"people[{index}]"
+        if not isinstance(person, dict):
+            raise RosterError(f"{where} is an object")
+        pid, name = str(person.get("person_id") or ""), " ".join(str(person.get("name") or "").split())
+        if not pid or len(pid) > 64 or not all(c.isalnum() or c in "-_." for c in pid) or pid in seen:
+            raise RosterError(f"{where}.person_id is a unique id of letters, digits, '-', '_' or '.'")
+        if not name or len(name) > 200:
+            raise RosterError(f"{where}.name is required (at most 200 characters)")
+        roles = person.get("roles")
+        if not isinstance(roles, list) or not roles or not all(isinstance(r, str) for r in roles):
+            raise RosterError(f"{where}.roles is a non-empty list of function patterns")
+        for role in roles:
+            # a role covers work only a person may do; a pattern that could match a software function grants nothing
+            literal = role[:min([role.index(c) for c in "*?[" if c in role] or [len(role)])]
+            if asks.human_work(literal) is None or len(role) > 120:
+                raise RosterError(f"{where}.roles: {role!r} is not a pattern over human.* or professional.* work")
+        hours = person.get("hours")
+        if not isinstance(hours, dict):
+            raise RosterError(f"{where}.hours is {{tz, days, start, end}}")
+        _zone(hours.get("tz"))
+        days = hours.get("days")
+        if not isinstance(days, list) or not days or any(d not in WEEKDAYS for d in days) or len(set(days)) != len(days):
+            raise RosterError(f"{where}.hours.days lists distinct days among {WEEKDAYS}")
+        start, end = _minutes(hours.get("start"), f"{where}.hours.start"), _minutes(hours.get("end"), f"{where}.hours.end")
+        if start >= end:
+            raise RosterError(f"{where}.hours: start is before end on the same day")
+        seen.add(pid)
+        people.append({"person_id": pid, "name": name, "roles": sorted(set(roles)),
+                       "hours": {"tz": str(hours["tz"]), "days": [d for d in WEEKDAYS if d in days],
+                                 "start": str(hours["start"]), "end": str(hours["end"])}})
+    return {"people": people}
+
+
+def holds_role(person: dict, function: str) -> bool:
+    return any(fnmatch.fnmatchcase(function, role) for role in person["roles"])
+
+
+def on_hours(hours: dict, now: datetime) -> bool:
+    local = now.astimezone(_zone(hours["tz"]))
+    minute = local.hour * 60 + local.minute
+    return WEEKDAYS[local.weekday()] in hours["days"] and \
+        _minutes(hours["start"], "start") <= minute < _minutes(hours["end"], "end")
+
+
+def next_window(hours: dict, now: datetime) -> datetime:
+    """The UTC instant this person's working hours next hold (``now`` itself when they hold now)."""
+    if on_hours(hours, now):
+        return now.astimezone(timezone.utc)
+    zone, start = _zone(hours["tz"]), _minutes(hours["start"], "start")
+    local = now.astimezone(zone)
+    for offset in range(8):
+        day = (local + timedelta(days=offset)).date()
+        if WEEKDAYS[day.weekday()] not in hours["days"]:
+            continue
+        opens = datetime(day.year, day.month, day.day, start // 60, start % 60, tzinfo=zone)
+        if opens > local:
+            return opens.astimezone(timezone.utc)
+    raise RosterError("no working window within a week")   # unreachable for a validated roster
+
+
+def route_step(roster: dict, function: str, now: datetime, load: dict) -> tuple[dict | None, list[dict]]:
+    """(chosen person, every candidate considered with why) for one person's step. None when no one holds the role."""
+    considered = []
+    for person in roster["people"]:
+        if not holds_role(person, function):
+            continue
+        opens = next_window(person["hours"], now)
+        considered.append({"person_id": person["person_id"], "on_hours": opens <= now.astimezone(timezone.utc),
+                           "available_from": iso(opens), "open_handoffs": load.get(person["person_id"], 0)})
+    ranked = sorted(considered, key=lambda c: (not c["on_hours"], c["available_from"], c["open_handoffs"],
+                                               c["person_id"]))
+    chosen = next((p for p in roster["people"] if ranked and p["person_id"] == ranked[0]["person_id"]), None)
+    return chosen, ranked
+
+
+OPEN_HANDOFF = ("READY", "OFF_HOURS", "WAITING")
+
+
+def handoff_states(journal: Journal) -> dict:
+    """request_id -> the state of every routed handoff, read in ledger order. DECLINED: the person's refusal was
+    honored. DELIVERED: every check its deliverable is observed by passed after it was routed, and then its ask
+    closed (or the mission was achieved). WITHDRAWN: its ask closed for another reason (a sensor read again, a
+    restore, a revocation) with the deliverable not observed. ENDED: its mission was abandoned or superseded first.
+    OPEN otherwise. Only an observed deliverable makes a handoff DELIVERED: a closed ask alone never does."""
+    states, remaining, by_mission = {}, {}, {}
+    for event in journal.replay(""):
+        kind, p = event.type[len("greg."):], event.payload
+        if kind == "work.handoff_routed":
+            rid = p["request_id"]
+            states[rid] = "OPEN"
+            remaining[rid] = {c["check_id"] for c in p["context"]["deliverable_observed_by"]}
+            remaining[rid] = remaining[rid] or None          # nothing observes it: it can never be DELIVERED
+            by_mission.setdefault(p["mission_id"], []).append(rid)
+            continue
+        open_here = [r for r in by_mission.get(p.get("mission_id"), []) if states[r] == "OPEN"]
+        if kind == "mission.observed" and p.get("passed") is True:
+            for rid in open_here:
+                if remaining[rid] is not None:
+                    remaining[rid].discard(p.get("check_id"))
+        elif kind == "human.refusal_honored" and states.get(p.get("request_id")) == "OPEN":
+            states[p["request_id"]] = "DECLINED"
+        elif kind == "decision.withdrawn" and states.get(p.get("request_id")) == "OPEN":
+            rid = p["request_id"]
+            states[rid] = "DELIVERED" if remaining[rid] == set() else "WITHDRAWN"
+        elif kind == "mission.achieved":
+            for rid in open_here:
+                states[rid] = "DELIVERED" if remaining[rid] == set() else "ENDED"
+        elif kind == "mission.lifecycle" and p.get("state") in ("ABANDONED", "SUPERSEDED"):
+            for rid in open_here:
+                states[rid] = "ENDED"
+    return states
+
+
+def handoff_state(journal: Journal, handoff: dict) -> str:
+    """One handoff's state (``handoff_states``)."""
+    return handoff_states(journal).get(handoff["request_id"], "OPEN")
+
+
+def work_queue(journal: Journal, now: datetime, person_id: str | None = None, *,
+               overdue_after: timedelta | None = None) -> list[dict]:
+    """Every routed handoff with its state at ``now``: OPEN work is READY in the person's working hours and OFF_HOURS
+    outside them (with when it becomes ready), and WAITING while a dependency from another person is undelivered.
+    With ``overdue_after``, an undelivered handoff that later steps of its mission wait on (``unblocks``) and that has
+    stood open longer than that since it became available is marked ``overdue_blocker``: the founder's cue, never a
+    reminder GREG sends anyone. Closed work keeps its ``handoff_states`` state (DELIVERED, DECLINED, WITHDRAWN,
+    ENDED) and is never READY or overdue: a handoff of an abandoned mission is not put in front of anyone. With
+    ``person_id``, only that person's handoffs, oldest first. Read-only: it derives everything from the ledger."""
+    routed = [e.payload for e in journal.replay("work.handoff_routed")]
+    states = handoff_states(journal)
+    rows = []
+    for h in routed:
+        if person_id is not None and h["person"]["person_id"] != person_id:
+            continue
+        state = states[h["request_id"]]
+        waiting = [d for d in h["depends_on"] if states.get(d.get("request_id")) not in ("DELIVERED", None)]
+        if state == "OPEN":
+            state = "WAITING" if waiting else ("READY" if on_hours(h["person"]["hours"], now) else "OFF_HOURS")
+        overdue = overdue_after is not None and state in ("READY", "OFF_HOURS") and bool(h.get("unblocks")) and \
+            now - instant(h["available_from"]) > overdue_after
+        rows.append({**h, "state": state, "waiting_on": waiting, "overdue_blocker": overdue,
+                     **({"ready_at": iso(next_window(h["person"]["hours"], now))} if state == "OFF_HOURS" else {})})
+    return rows
+
+
 class MissionEngine:
     """One tick = one bounded turn of every active mission's feedback loop."""
 
@@ -1869,6 +2057,21 @@ class MissionEngine:
         if retained is None or retained.payload != record:
             self.journal.record("decision.answered", record)
         self.book.rebuild()
+
+    # -- the multi-person work fabric (section 41): a roster the founder sets, read by every later routing ---------
+    def set_roster(self, roster: dict, command_digest: str) -> dict:
+        """Record the founder's roster (``validate_roster``). The latest one routes later handoffs; a handoff already
+        routed keeps the person and hours it was routed with. A roster grants no authority and contacts no one."""
+        roster = validate_roster(roster)
+        self.journal.record("work.roster", {"roster": roster, "roster_digest": sha256_json(roster),
+                                            "command_digest": command_digest,
+                                            "authority": "none: GREG contacts, hires and pays no one"},
+                            key=[command_digest, sha256_json(roster)])
+        return roster
+
+    def roster(self) -> dict | None:
+        latest = self.journal.replay("work.roster")
+        return latest[-1].payload if latest else None
 
     def exclude_strategy(self, mission_id: str, action_id: str, reason: str, critique_ref: str):
         self.journal.record("mission.strategy_excluded", {"mission_id": mission_id, "action_id": action_id,
@@ -3548,6 +3751,7 @@ class MissionEngine:
                     {"option": "revise the mission so this step is not needed", "cost": "none",
                      "expected_effect": "a new signed MISSION replaces this one; nothing runs for this step"},
                     self._abandon_option(m)]})
+        self._route_handoff(m, spec, function, rid, checks, purpose, now)
         self._block(m, {"type": "human_work", "request_id": rid, "function": function, "resource": resource,
                         "action_id": spec.get("action_id"),
                         "why": f"{function} is work only {who} may do",
@@ -3555,6 +3759,63 @@ class MissionEngine:
                         "reconsider": "the deliverable is observed by the mission's own checks, or you revise or "
                                       "abandon the mission"})
         return None
+
+    def _route_handoff(self, m: MissionState, spec: dict, function: str, rid: str, checks: list, purpose: str,
+                       now: datetime) -> dict | None:
+        """Route one person's step through the roster, once per ask (``route_step``). The handoff names the person,
+        the step's context and the earlier person steps it depends on, with who did them and where their work is
+        observed. No roster: nothing is routed and the founder's ask stands alone, as before. No one holding the
+        role: the gap is recorded, and the ask still stands."""
+        for kind in ("work.handoff_routed", "work.handoff_unrouted"):
+            retained = self.journal.retained(kind, rid)
+            if retained is not None:
+                return retained.payload
+        current = self.roster()
+        if current is None:
+            return None
+        action_id = spec.get("action_id")
+        requires, advances = set(spec.get("requires") or []), set(spec.get("advances") or [])
+        unblocks = sorted(s["action_id"] for s in m.spec["strategies"] if s["action_id"] != action_id
+                          and (advances & set(s.get("requires") or [])))
+        upstream = sorted({s["action_id"] for s in m.spec["strategies"] if s["action_id"] != action_id
+                           and (requires & set(s.get("advances") or []))} | handoff_producers(spec))
+        routed = {}
+        for e in self.journal.replay("work.handoff_routed"):
+            if e.payload["mission_id"] == m.mission_id:
+                routed[e.payload["action_id"]] = e.payload
+        context = {"purpose": purpose, "function": function, "rationale": spec.get("rationale", ""),
+                   "mission_effect": m.spec.get("intended_effect", ""), "deliverable_observed_by": checks}
+        load = {}
+        for h in work_queue(self.journal, now):
+            if h["state"] in OPEN_HANDOFF:
+                load[h["person"]["person_id"]] = load.get(h["person"]["person_id"], 0) + 1
+        person, considered = route_step(current["roster"], function, now, load)
+        if person is None:
+            record = {"request_id": rid, "mission_id": m.mission_id, "action_id": action_id, "function": function,
+                      "roster_digest": current["roster_digest"], "context": context,
+                      "why": f"no one on the roster holds a role covering {function}; the founder's ask stands",
+                      "at": iso(now)}
+            self.journal.record("work.handoff_unrouted", record, key=rid)
+            return record
+        depends_on = []
+        for aid in upstream:
+            if aid in routed:
+                prior = routed[aid]
+                depends_on.append({"action_id": aid, "request_id": prior["request_id"],
+                                   "person_id": prior["person"]["person_id"], "name": prior["person"]["name"],
+                                   "cross_person": prior["person"]["person_id"] != person["person_id"],
+                                   "deliverable_observed_by": prior["context"]["deliverable_observed_by"]})
+        [chosen] = [c for c in considered if c["person_id"] == person["person_id"]]
+        record = {"request_id": rid, "mission_id": m.mission_id, "action_id": action_id, "function": function,
+                  "roster_digest": current["roster_digest"],
+                  "person": {k: person[k] for k in ("person_id", "name", "hours")},
+                  "role": next(r for r in person["roles"] if fnmatch.fnmatchcase(function, r)),
+                  "available_from": chosen["available_from"], "considered": considered,
+                  "handoff_from": sorted({d["person_id"] for d in depends_on}) or ["founder"],
+                  "context": context, "depends_on": depends_on, "unblocks": unblocks,
+                  "contact": "none; GREG contacts no one: the founder passes this handoff on", "at": iso(now)}
+        self.journal.record("work.handoff_routed", record, key=rid)
+        return record
 
     def _executed(self, m: MissionState) -> list[tuple[dict, str]]:
         """(latest DONE record, consequence class) of each executed strategy that is not read-only, in execution

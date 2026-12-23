@@ -1,0 +1,249 @@
+{
+ "decision_id": "REDTEAM-REVIEWER-PACKAGE-20261215",
+ "title": "A red-team reviewer package: a checked threat model mapped to existing attack tests, one-command scenario run, rules of engagement",
+ "problem": "Gap I.G3 (no independent external red team) was one word, 'external'. Its buildable components (#463) were a machine-readable threat model, a reproducible scenario run and a reviewer package; none existed. The 14-class attack map was prose in a collaboration record and nothing ran its tests as a set.",
+ "founder_intent_refs": [
+  "Founder directive 2026-12-15 'OPUS MAXIMUS ABSOLUTUM', sections XII and XVII (chat, not authenticated)",
+  "Claim #96 comment 7745263681, lane B part 3"
+ ],
+ "baseline": "6cc647ac: attack map as a markdown table; Mission I requirement tests in acceptance/missions.json; no runner, no threat model, no rules of engagement",
+ "alternatives": [
+  {
+   "name": "tools/redteam: JSON threat model, check and run commands, README (selected)",
+   "description": "Attack classes name existing tests; Mission I tests read from the manifest; run writes a report from JUnit outcomes.",
+   "advantages": [
+    "Hand-off ready for an external team",
+    "No duplicated requirement test lists"
+   ],
+   "disadvantages": [
+    "A second place that lists attack tests (beside the markdown map)"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Attack classes as acceptance requirements",
+   "description": "Add the 14 classes to missions.json.",
+   "advantages": [
+    "One record"
+   ],
+   "disadvantages": [
+    "Changes Mission I's scope; hot file across lanes"
+   ],
+   "revival_evidence": "Founder asks to track attack classes as requirements"
+  },
+  {
+   "name": "Commission an external red team now",
+   "description": "The gap's real closure.",
+   "advantages": [
+    "Independent verification"
+   ],
+   "disadvantages": [
+    "Founder authority and spend; not buildable by an agent"
+   ],
+   "revival_evidence": "Founder decision"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "An external team, once commissioned, would start by reconstructing the attack surface from prose.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Buildable part of I.G3 stays unbuilt"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Builds the three buildable components of I.G3 and nothing more; the gap stays open; every report says it is a self-test.",
+   "material_concerns": [
+    "The package must not read as a red-team result"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tools/redteam/README.md"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Reuses acceptance.node_problem, covers and minimal_nodes; reads Mission I tests from the manifest instead of copying them. No runtime change.",
+   "material_concerns": [
+    "Attack map rows must stay in step with the model"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tools/redteam/redteam.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: missing test, empty class, dropped or invented requirement, repeated id, missing scope, skip read as pass, uncollected read as pass, best-of instead of worst-of rollup, one missing node aborting the whole run.",
+   "material_concerns": [
+    "Each has a test; mutants run locally (no committed gate)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_redteam_package.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "One command; JUnit-based; no network; scratch TMPDIR; exit 1 on any failure, error or uncollected test.",
+   "material_concerns": [
+    "Full run takes minutes and includes integration tests"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tools/redteam/README.md"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Rules of engagement keep a reviewer on a sandbox body with per-test keys and no live consequence; out-of-scope list protects the founder and third parties.",
+   "material_concerns": [
+    "A finding needing a real credential is reported, not demonstrated"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tools/redteam/threat_model.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "check and run behave as stated",
+   "finding": "12 tests pass; the file cannot import at 6cc647ac (package absent)",
+   "reference": "tests/unit/test_redteam_package.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The scenarios are adversarial enough",
+   "finding": "Written by the building agents; not independent",
+   "reference": "tools/redteam/README.md",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "An external team can start from a checked threat model and reproduce the defenders' baseline with one command.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Attack surface is machine-readable and checked against the tree",
+    "amplified_value": "A renamed or deleted attack test is caught in CI"
+   },
+   {
+    "id": "A2",
+    "statement": "Reports record revision, environment and per-test outcome",
+    "amplified_value": "A reviewer's result is comparable to the baseline"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Attack class nodes duplicate the markdown map",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "The model names the map as its source; check fails when a node disappears"
+   },
+   {
+    "id": "D2",
+    "statement": "Could be mistaken for an independent red team",
+    "severity": "high",
+    "response_type": "governance",
+    "redesigned_response": "independence field in every report; README section 'What this is not'; I.G3 stays open"
+   }
+  ],
+  "selected_design": "tools/redteam package",
+  "comparisons": {
+   "baseline": "Prose map",
+   "do_nothing": "Nothing to hand over",
+   "simplest_viable_alternative": "A README listing tests",
+   "strongest_competing_architecture": "Attack classes as acceptance requirements",
+   "reversible_experiment": "Revert removes four files and a README paragraph"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "README only",
+    "rejection_reason": "Nothing checks it or runs it",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "Acceptance requirements",
+    "rejection_reason": "Changes Mission I scope in a hot file",
+    "revival_evidence": "Founder request"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for false assurance, silent drift and run fragility.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "One stale node made pytest abort and every node read NOT_COLLECTED",
+    "strengthening_response": "Stale nodes are left out of the run and reported NOT_COLLECTED alone (found by the planted test)"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A skipped scenario (no bubblewrap) could read as defended",
+    "strengthening_response": "Worst-of rollup; SKIPPED is its own outcome; facilities recorded"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "Attack map and model diverge",
+    "mitigation": "New findings are added to the model per the rules of engagement",
+    "owner": "the #196 integrator",
+    "review_trigger": "A new attack test"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "Model is the machine-readable form; map stays the narrative",
+    "review_trigger": "Map edited"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "owner": "this lane",
+    "rationale": "Labelled in every report and the README",
+    "review_trigger": "Founder commissions a team"
+   }
+  ],
+  "final_design": "tools/redteam/threat_model.json (14 classes, 42 nodes, Mission I I1-I8 by reference), redteam.py check/run, README rules of engagement, unit tests",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: new files only.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert this PR's commits"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A report read as an independent red-team finding",
+  "check passing while a named test is missing"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The founder commissioning an external team; a new attack class"
+}

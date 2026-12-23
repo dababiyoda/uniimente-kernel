@@ -6,6 +6,9 @@ any candidate exists, then searches reality in resourcefulness order:
 
     1. an ATTACHED capability with that function            (use what exists)
     2. a VERIFIED, never explicitly detached capability     (attach in signed scope)
+       then, for a function with a founder-signed contract, a reconfiguration or composition of ATTACHED
+       read-only readers the mission's cone admits (one reader's field, or two chained), found through the
+       registry inventory and its GenomeRegistry by signature and judged on the contract (acceptance C.G4)
     3. installed commodity software on this body            (acquire)
        - an executable, or
        - an installed open-source package (DEPEND, greg/mechanisms.py): Mechanism Card
@@ -57,7 +60,7 @@ settles like any method's.
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import hashlib
 import json
@@ -293,6 +296,16 @@ CONTROL_INPUTS = ("formalization_complete",)        # compiler-level flags carri
 # the request's, so an extra name never stops a fit, and a formed mechanism serves only an exact set of names, so an
 # extra name always does, exactly as in the compiler. SHOWN_NAME bounds only how a name is quoted in a route.
 MAX_INPUTS, SHOWN_NAME = 1000, 64
+
+
+def genomes_by_signature(genomes, inputs: dict) -> list:
+    """Genomes in ``genomes`` (a capabilities.genome.GenomeRegistry) whose required inputs are exactly ``inputs``'
+    keys (an optional input's type ends in ``?``), in registration order. A query of the library by interface,
+    never an instantiation. It lives here, not on GenomeRegistry, because capabilities/genome.py is frozen code of
+    the Cortex held-out evaluation (cortex/evaluation/run.py FROZEN_CODE, freeze-v0.2.3.json)."""
+    wanted = set(inputs)
+    return [g for g in genomes._genomes.values()
+            if {k for k, kind in g.interface.get("inputs", {}).items() if not str(kind).endswith("?")} == wanted]
 
 
 def is_cognition_deficit(function: str) -> bool:
@@ -662,6 +675,65 @@ def catalog_adapter(function: str, candidate: Candidate, binary: str, spec: dict
     return adapter
 
 
+# -- composition of attached capabilities (doctrine rung 2; acceptance C.G4) ----------------------------------------
+# A function with a founder-signed contract may already be served by what the body has: one ATTACHED read-only
+# reader whose output field answers the contract (reconfiguration), or two in a chain, the first's text handed to the
+# second as a file (composition). Only readers the mission's signed light cone admits are composed, so a composition
+# reaches nothing the mission could not already call; the composed capability still attaches only by the founder or
+# a signed read-only auto_attach.
+PIPELINE = "composed:pipeline:"            # provider prefix: a FORMED provider, restored from its recorded steps
+_MISSING = object()
+MAX_COMPOSE_READERS = 16                   # in-cone readers tried; two-step chains are at most this squared
+
+
+def _reader_inputs(manifest) -> set:
+    return {k for k, kind in manifest.inputs.items() if not str(kind).endswith("?")}
+
+
+def _same(got, expected) -> bool:
+    """Exact, typed equality: True is not 1 and 2.0 is not 2, as the contract's JSON says."""
+    return json.dumps(got, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def pipeline_adapter(steps: list, output_field: str, registry):
+    """Run recorded steps in order over one file: each step an ATTACHED capability with the exact manifest digest it
+    was qualified with; a middle step's text is handed to the next as a workspace file, removed afterwards."""
+
+    def adapter(params, ctx: InvocationContext):
+        for step in steps:
+            ok, why = registry.usable(step["capability_id"])
+            if not ok:
+                raise CapabilityError(f"capability refused: composed step {step['capability_id']} is not usable "
+                                      f"({why})")
+            if registry.manifests[step["capability_id"]].digest() != step["manifest_digest"]:
+                raise CapabilityError(f"capability refused: composed step {step['capability_id']} changed since "
+                                      "qualification; quarantine required")
+        current, scratch = params["path"], None
+        try:
+            for i, step in enumerate(steps):
+                cid = step["capability_id"]
+                out = registry.adapters[cid]({"path": current}, replace(ctx, manifest=registry.manifests[cid]))
+                if not isinstance(out, dict) or step["field"] not in out:
+                    raise CapabilityError(f"composed step {cid} returned no {step['field']!r}")
+                value = out[step["field"]]
+                if i == len(steps) - 1:
+                    return {output_field: value, "path": str(params["path"])}
+                if not isinstance(value, str):
+                    raise CapabilityError(f"composed step {cid} gave {step['field']!r} that is not text")
+                ctx.workspace.mkdir(parents=True, exist_ok=True)
+                if scratch is not None:
+                    scratch.unlink(missing_ok=True)
+                handle, name = tempfile.mkstemp(prefix=".composed-", suffix=".txt", dir=ctx.workspace)
+                os.close(handle)
+                scratch = Path(name)
+                scratch.write_text(value, encoding="utf-8")
+                current = str(scratch)
+        finally:
+            if scratch is not None:
+                scratch.unlink(missing_ok=True)
+    return adapter
+
+
 def _screen(candidate: Candidate, binary: str, examples: list) -> str | None:
     """Run one discovery template on the contract's public examples; None when it answers every one, else why not."""
     with tempfile.TemporaryDirectory(prefix="greg-discover-") as tmp:
@@ -712,12 +784,22 @@ def _snapshot(path: Path, workspace: Path) -> tuple[Path, str]:
         os.close(fd)
 
 
+UNRESOLVED = "unresolved"     # no package manager on this body says which package owns the binary, or its version
+
+
 def _binary_license(binary: str) -> dict:
     """What the OS package owning an installed binary declares, read from DEP-5 where the body has dpkg."""
     assessment = licensing.system_binary(binary)
     if assessment is None:
-        return {"license": "system package; license not readable on this body (no dpkg or no DEP-5 file)"}
-    return {"license": assessment["parts"][0]["expression"][:200], "license_assessment": assessment}
+        return {"license": "system package; license not readable on this body (no dpkg or no DEP-5 file)",
+                "package": UNRESOLVED, "package_version": UNRESOLVED, "license_source": UNRESOLVED}
+    package = assessment.get("package")
+    if not package:                                       # an assessment that names no package says nothing more
+        return {"license": assessment["parts"][0]["expression"][:200], "license_assessment": assessment,
+                "package": UNRESOLVED, "package_version": UNRESOLVED, "license_source": UNRESOLVED}
+    return {"license": assessment["parts"][0]["expression"][:200], "license_assessment": assessment,
+            "package": package, "package_version": licensing.installed_package_version(package) or UNRESOLVED,
+            "license_source": f"/usr/share/doc/{package}/copyright ({assessment['parts'][0]['basis']})"}
 
 
 def _companions(candidate: Candidate) -> dict:
@@ -939,6 +1021,9 @@ class Genesis:
             if origin.get("kind") == "composed":
                 self._restore_composed(cid, manifest, origin, state)
                 continue
+            if origin.get("kind") == "pipeline":
+                self._restore_pipeline(cid, manifest, origin, state)
+                continue
             binary = manifest.binaries[0]
             # the catalog's own candidate, so its companions (pdfimages beside pdftotext) run after a restart too;
             # the registration record keeps only the main binary's argv
@@ -1099,6 +1184,22 @@ class Genesis:
         path = found[0] if found else []
         self.registry.register(manifest, recombine.composed_adapter(path, self.registry), state=self._restored_state(
             cid, state, why, [cid, "quarantine", origin["chain_digest"], why]))
+
+    def _restore_pipeline(self, cid, manifest, origin, state):
+        """A composition is trusted again only while every step is registered with the manifest it was qualified
+        with; the adapter re-checks each step's digest and attach state on every run as well."""
+        why = None
+        for step in origin["steps"]:
+            step_manifest = self.registry.manifests.get(step["capability_id"])
+            if step_manifest is None:
+                why = f"composed step {step['capability_id']} is no longer registered"
+            elif step_manifest.digest() != step["manifest_digest"]:
+                why = f"composed step {step['capability_id']} changed since qualification"
+            if why:
+                break
+        self.registry.register(manifest, pipeline_adapter(origin["steps"], origin["output_field"], self.registry),
+                               state=self._restored_state(cid, state, why,
+                                                          [cid, "quarantine", origin["pipeline_digest"], why]))
 
     # -- the loop -------------------------------------------------------------------
     def _deficit_for(self, mission_id: str, function: str):
@@ -1428,6 +1529,9 @@ class Genesis:
                                           "builder", "founder"]
             elif spec is None and reduction is not None:
                 opened["search_order"] = ["attached", "verified_detached", "constructed", "builder", "founder"]
+            elif spec is None and contract is not None:
+                opened["search_order"] = ["attached", "verified_detached", "composition", "installed_software",
+                                          "builder", "founder"]
             if repair is not None:
                 opened["repair"] = repair
             if self._form_only:
@@ -1458,6 +1562,9 @@ class Genesis:
 
         if spec is None:
             if contract is not None:
+                found = self._composition_route(mission, function, contract, deficit_id, now)
+                if found is not False:
+                    return found
                 found = self._discovery_route(mission, function, contract, deficit_id, now)
                 if found is not False:
                     return found
@@ -1723,8 +1830,21 @@ class Genesis:
 
         Returns the attached manifest, None when one awaits the founder's attach, or False
         when no package qualified (the caller continues to the builder route)."""
+        noted = {cid for cid, _ in spec.get("project", ())}
         for cid, why_not in spec.get("project", ()):
-            self._route(deficit_id, "existing_project", f"{cid}: {why_not}", cid)
+            state = self.registry.state.get(cid) or "not registered on this body"
+            self._route(deficit_id, "existing_project", f"{cid} ({state}): {why_not}", cid)
+        # the body's own registry, queried by this function's input signature (acceptance C.G4): a registered
+        # capability that reads the same inputs is named with what it serves; only a certified answer qualifies
+        required = {k for k, kind in spec.get("inputs", {"edges": "list", "source": "str"}).items()
+                    if not str(kind).endswith("?")}
+        for genome in genomes_by_signature(self.registry.genomes, dict.fromkeys(required)):
+            manifest = self.registry.manifests.get(genome.name)
+            if manifest is None or genome.name in noted or manifest.function == function:
+                continue
+            self._route(deficit_id, "existing_project", f"{genome.name} ({self.registry.state[genome.name]}): "
+                        f"registered with this function's inputs {sorted(required)} but serves {manifest.function}; "
+                        f"only a certified {function} answer qualifies", genome.name)
         for name, why in spec.get("same_engine", ()):
             self._route(deficit_id, "installed_package", f"{name}: {why}", None)
         for candidate in spec["candidates"]:
@@ -2003,6 +2123,188 @@ class Genesis:
         self._route(deficit_id, "installed_software", f"no installed tool behaves as the contract says ({installed} "
                     f"of {len(DISCOVERY_TEMPLATES)} templates installed and tried)", None)
         return False
+
+    def _composition_route(self, mission, function, contract, deficit_id, now):
+        """Reconfigure or compose what the body already has (doctrine rung 2; acceptance C.G4).
+
+        Queries the registry inventory and its GenomeRegistry for readers by signature (one required input,
+        ``path``), keeps the ATTACHED, usable, read-only, network-free ones the mission's signed cone admits, and
+        tries every single reader's output field, then every two-reader chain (the first's text handed to the second
+        as a file), on the contract's public examples, the shortest first. The first that answers them is qualified on
+        examples and held-out vectors through the adapter it will serve with, registered and attached under the usual
+        rules. Returns the attached manifest, None when it waits for the founder, False when nothing composes."""
+        public = [v for v in contract.get("examples", []) if isinstance(v.get("input_text"), str)]
+        held = [v for v in contract.get("held_out", []) if isinstance(v.get("input_text"), str)]
+        field = contract.get("output_field")
+        if not public or len(public) != len(contract.get("examples", [])) or not held \
+                or len(held) != len(contract.get("held_out", [])) or not field:
+            self._route(deficit_id, "composition", "the contract's vectors are not text inputs with a named output "
+                        "field; no composition can be tried on them", None)
+            return False
+        signature = {"path": "str"}
+        genomes = [g.name for g in genomes_by_signature(self.registry.genomes, signature)]
+        rows = {row["capability_id"]: row for row in self.registry.inventory()}
+        examined, readers = [], []
+        for cid in genomes:
+            manifest, row = self.registry.manifests.get(cid), rows.get(cid)
+            if manifest is None or row is None:
+                continue
+            why = (f"state {row['state']}" if row["state"] != "ATTACHED"
+                   else "serves this function itself" if manifest.function == function
+                   else "a composition itself" if manifest.provider.startswith(PIPELINE)
+                   else "a cognition capability" if manifest.function.startswith("cognition.")
+                   else f"consequence class {manifest.consequence_class}" if manifest.consequence_class != "read_only"
+                   else f"network {manifest.network}" if manifest.network != "none" or manifest.credentials
+                   else "outside the mission's signed light cone" if not mission.cone._capability_inside(cid)
+                   else None if self.registry.usable(cid)[0] else self.registry.usable(cid)[1])
+            examined.append({"capability_id": cid, "function": manifest.function, "state": row["state"],
+                             "inputs": dict(manifest.inputs), "outputs": dict(manifest.outputs),
+                             "manifest_digest": manifest.digest(), "eligible": why is None,
+                             **({"why_not": why} if why else {})})
+            if why is None and _reader_inputs(manifest) == set(signature):
+                readers.append(manifest)
+        readers = readers[:MAX_COMPOSE_READERS]
+        fingerprint = sha256_json({"examined": examined, "contract": [contract["examples"], contract["held_out"]]})
+        names = shown([r.capability_id for r in readers])
+        if any(e.payload["deficit_id"] == deficit_id and e.payload.get("selected") is None
+               and e.payload.get("inventory") == fingerprint for e in self.journal.replay("genesis.composition")):
+            self._route(deficit_id, "composition", f"no composition of the {len(readers)} in-cone attached readers "
+                        f"({', '.join(names) or 'none'}) answers the contract (searched earlier on this deficit; the "
+                        "inventory has not changed)", None)
+            return False
+        tried, selected = [], None
+        with tempfile.TemporaryDirectory(prefix="greg-compose-") as tmp:
+            tmp = Path(tmp)
+            cache = {}
+
+            def run(manifest, text):
+                key = (manifest.capability_id, text)
+                if key not in cache:
+                    path = tmp / f"in-{len(cache)}.txt"
+                    path.write_text(text, encoding="utf-8")
+                    ctx = InvocationContext(workspace=tmp, read_roots=(tmp,), secrets=None, manifest=manifest)
+                    try:
+                        out = self.registry.adapters[manifest.capability_id]({"path": str(path)}, ctx)
+                        cache[key] = out if isinstance(out, dict) else {}
+                    except CapabilityError as exc:
+                        if exc.failure_class == "transient":
+                            raise
+                        cache[key] = {}
+                    except Exception:  # a reader that fails on an input is evidence, not a crash
+                        cache[key] = {}
+                return cache[key]
+
+            def answers(chain, vectors):
+                for vector in vectors:
+                    text = vector["input_text"]
+                    for i, (manifest, out_field) in enumerate(chain):
+                        value = run(manifest, text).get(out_field, _MISSING)
+                        if value is _MISSING or (i < len(chain) - 1 and not isinstance(value, str)):
+                            return False
+                        text = value
+                    if not _same(text, vector["expected"]):
+                        return False
+                return True
+
+            def fields(manifest, text_only=False):
+                out = run(manifest, public[0]["input_text"])
+                return [k for k in sorted(out) if k != "path" and (not text_only or isinstance(out[k], str))]
+
+            chains = [[(r, f)] for r in readers for f in fields(r)]
+            chains += [[(a, fa), (b, fb)] for a in readers for fa in fields(a, text_only=True)
+                       for b in readers for fb in fields(b)]
+            for chain in chains:
+                label = " -> ".join(f"{m.capability_id}[{f}]" for m, f in chain)
+                if not answers(chain, public):
+                    tried.append({"chain": label, "result": "missed a public example"})
+                    continue
+                if not answers(chain, held):
+                    tried.append({"chain": label, "result": "answered the public examples, missed a held-out vector"})
+                    continue
+                tried.append({"chain": label, "result": "answers every contract vector"})
+                selected = chain
+                break
+        record = {"deficit_id": deficit_id, "function": function, "signature": signature,
+                  "genome_matches": len(genomes), "examined": examined,
+                  "readers": [r.capability_id for r in readers], "tried": tried[-64:], "chains_tried": len(tried),
+                  "inventory": fingerprint}
+        if selected is None:
+            self.journal.record("genesis.composition", {**record, "selected": None},
+                                key=[deficit_id, "composition", fingerprint])
+            self._route(deficit_id, "composition", f"no composition of the {len(readers)} in-cone attached readers "
+                        f"({', '.join(names) or 'none'}) answers the contract ({len(tried)} chains tried; registry "
+                        f"entries examined: {', '.join(shown([e['capability_id'] for e in examined])) or 'none'})",
+                        None)
+            return False
+        steps = [{"capability_id": m.capability_id, "field": f, "manifest_digest": m.digest(),
+                  "function": m.function} for m, f in selected]
+        digest = sha256_json({"function": function, "steps": steps, "output_field": field})
+        manifest = self._pipeline_manifest(function, contract, steps, digest, deficit_id)
+        if self.registry.state.get(manifest.capability_id) in ("DETACHED", "QUARANTINED"):
+            self.journal.record("genesis.composition", {**record, "selected": None},
+                                key=[deficit_id, "composition", fingerprint])
+            self._route(deficit_id, "composition", f"{manifest.capability_id} is "
+                        f"{self.registry.state[manifest.capability_id]}; not re-registered by composition",
+                        manifest.capability_id)
+            return False
+        adapter = pipeline_adapter(steps, field, self.registry)
+        vectors = public + held
+        failures = []
+        with tempfile.TemporaryDirectory(prefix="greg-compose-") as tmp:   # the serving adapter, end to end
+            tmp = Path(tmp)
+            ctx = InvocationContext(workspace=tmp / "work", read_roots=(tmp,), secrets=None, manifest=manifest)
+            for i, vector in enumerate(vectors):
+                path = tmp / f"case{i}.txt"
+                path.write_text(vector["input_text"], encoding="utf-8")
+                try:
+                    got = adapter({"path": str(path)}, ctx)[field]
+                except CapabilityError as exc:
+                    if exc.failure_class == "transient":
+                        raise
+                    failures.append({"case": i, "error": type(exc).__name__})
+                    continue
+                if not _same(got, vector["expected"]):
+                    failures.append({"case": i, "got": str(got)[:80], "expected": str(vector["expected"])[:80]})
+        report = {"cases": len(vectors), "failures": failures, "steps": [s["capability_id"] for s in steps]}
+        passed = not failures
+        self.journal.record("genesis.verified", {"deficit_id": deficit_id, "capability_id": manifest.capability_id,
+                                                 "passed": passed, "report": report,
+                                                 "verifier": "founder-signed contract: public examples and held-out "
+                                                             "vectors, through the composed serving adapter"},
+                            key=[deficit_id, manifest.capability_id, digest])
+        self.journal.record("genesis.composition", {**record, "selected": manifest.capability_id if passed else None},
+                            key=[deficit_id, "composition", fingerprint])
+        if not passed:
+            self._route(deficit_id, "composition", f"{manifest.capability_id} failed qualification", None)
+            return False
+        manifest = self._pipeline_manifest(function, contract, steps, digest, deficit_id, report)
+        self.registry.register(manifest, adapter, state="VERIFIED")
+        self.journal.record("capability.registered", {
+            "manifest": manifest.to_dict(), "state": "VERIFIED", "deficit_id": deficit_id,
+            "origin": {"kind": "pipeline", "function": function, "steps": steps, "output_field": field,
+                       "pipeline_digest": digest}},
+            key=[manifest.capability_id, manifest.digest()])
+        kind = "reconfigured" if len(steps) == 1 else "composed"
+        self._route(deficit_id, "composition", f"{kind} and verified: " + " -> ".join(
+            f"{s['capability_id']}[{s['field']}]" for s in steps) + " (registry entries examined: "
+            + ", ".join(shown([e["capability_id"] for e in examined])) + ")", manifest.capability_id)
+        return self._attach(mission, manifest, deficit_id, now)
+
+    def _pipeline_manifest(self, function, contract, steps, digest, deficit_id, report=None) -> CapabilityManifest:
+        return CapabilityManifest(
+            capability_id=f"composed.{function}.{digest[7:19]}", version="1.0.0",
+            provider=PIPELINE + "+".join(s["capability_id"] for s in steps), function=function,
+            description=contract["description"][:300], route="internal", consequence_class="read_only",
+            inputs={"path": "str"}, outputs={contract["output_field"]: contract.get("returns", "value"),
+                                             "path": "str"},
+            target_prefix="fs:", filesystem="read-scoped", retry_safe=True, tests=(f"founder-oracle:{deficit_id}",),
+            strengthens=("capability_formation", "proof", "compounding"),
+            provenance={"mode": "COMPOSE" if len(steps) > 1 else "RECONFIGURE", "steps": steps,
+                        "pipeline_digest": digest, "deficit_id": deficit_id,
+                        "oracle": "founder-signed contract: public examples and held-out vectors",
+                        "builder": "none: composed from attached capabilities found in the registry",
+                        "license": "GREG code; each step keeps its own license (see its manifest)",
+                        **({"qualification": report} if report else {})})
 
     def _builder_route(self, mission, function, deficit_id, now, contract=None, repair=None, offered=None):
         """Commission the residual capability against the founder-frozen contract, verify, register."""

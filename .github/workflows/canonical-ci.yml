@@ -194,6 +194,8 @@ jobs:
         run: python scripts/ci/check_capability_disposition_mutants.py
       - name: Path predicates and build frontier mutations
         run: python scripts/ci/check_path_predicate_mutants.py
+      - name: The suite stays off the machine that runs it, mutation gate
+        run: python scripts/ci/check_host_isolation_mutants.py
       - name: Typed blocker mutations (each open blocker names why, what lifts it and who must act)
         run: python scripts/ci/check_typed_blockers_mutants.py
       - name: Compute closure mutations (a lasting bottleneck is asked again; memory and IO measured; changes verified)

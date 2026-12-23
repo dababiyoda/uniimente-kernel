@@ -53,7 +53,7 @@ from greg.founder import _signing_bytes
 from greg.journal import Journal
 from greg.lightcone import LightCone
 from greg.missions import INSUFFICIENT, TRUE, evaluate_receipt, judge, judge_receipt, pre_approved, unanswered
-from greg.missions import METERED_SPEND, host_stop, reads_answer
+from greg.missions import METERED_SPEND, host_stop, reads_answer, reconciled_booking
 from provenance.ledger import EvidenceLedger, sha256_json
 
 REOBSERVABLE = {"fs.read", "fs.search", "fs.list", "git.inspect", "repo.pin_audit", "repo.integration_audit",
@@ -900,7 +900,9 @@ def appraise(request: dict) -> dict:
         # booking or reservation differs from that is a false account of the budget and refutes the closure; every
         # DONE is re-admitted to the cone against the spend committed (booked plus reserved) before it, the figure
         # the engine's own admission uses (greg/missions.py MissionState.committed_usd).
-        booked, reserving = 0.0, {}
+        # A founder reconciliation books what its answer books for that dispatch (greg.missions.reconciled_booking,
+        # H.G4): where the interrupted run left a receipt, a provider report over the cap is booked as reported.
+        booked, reserving, interrupted = 0.0, {}, {}
         spend_ok = True
         standing = (spec.get("standing_reconciliation") or {}).get("consequence_inert") is True
         for event in journal.replay("mission.action"):
@@ -921,20 +923,30 @@ def appraise(request: dict) -> dict:
                     findings.append(f"{action['action_id']}: an uncertain dispatch reserved ${held:.2f}, not its "
                                     f"signed cap ${cap:.2f}")
                 reserving[slot] = cap
+                interrupted[slot] = action.get("receipt")
                 continue
             worst = reserving.pop(slot, cap)
-            unreceipted = not action.get("receipt") and action["status"] in ("DONE", "RECONCILED_NOT_EXECUTED")
-            if unreceipted:
+            by_founder = action.get("route") == "founder_reconciliation"
+            settled = action["status"] in ("DONE", "RECONCILED_NOT_EXECUTED")
+            if settled and (by_founder or not action.get("receipt")):
                 manifest = _manifest_before(journal, seq, action.get("capability"), at_seq)
                 metered = manifest is not None and manifest.capability_id in METERED_SPEND
                 inert = (action.get("route") == "standing_reconciliation" and standing
                          and action.get("mandate") == digest and (action.get("proof") or {}).get("holds") is True)
                 expected = worst if action["status"] == "DONE" or (metered and not inert) else 0.0
+                if by_founder and manifest is not None:
+                    left = ledger.find(interrupted[slot]) if interrupted.get(slot) else None
+                    output = (left.payload.get("result") or {}).get("output") \
+                        if left is not None and left.record_type == "receipt" else None
+                    expected = reconciled_booking(
+                        manifest.capability_id,
+                        "reconcile_executed" if action["status"] == "DONE" else "reconcile_not_executed",
+                        worst, output)["cost_usd"]
                 if abs(recorded - expected) > 1e-9:
                     spend_ok = False
                     findings.append(
                         f"{action['action_id']}: its settlement ({action['status']}) booked ${recorded:.2f}; the "
-                        f"re-derived booking is ${expected:.2f}" + (
+                        f"re-derived booking is ${expected:.2f}" + (" (H.G4)" if by_founder else "") + (
                             f" ({action.get('capability')} is metered: its provider may have spent its signed cap "
                             "whether or not it executed)" if metered and action["status"] != "DONE" else ""))
             elif action["status"] == "DONE":

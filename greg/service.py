@@ -107,11 +107,14 @@ def supervisord_program(home: Path, python: str | None = None, *, name: str = "g
         f"command={' '.join(command(home, python, tick_seconds, builder))}\n"
         f"directory={KERNEL_ROOT}\n"
         f"environment=PYTHONPATH=\"{KERNEL_ROOT}\",PYTHONDONTWRITEBYTECODE=\"1\"\n"
-        "autostart=true\nautorestart=unexpected\nexitcodes=0\nstartsecs=1\nstartretries=100\n"
+        f"autostart=true\nautorestart=unexpected\nexitcodes=0\nstartsecs={START_SECONDS}\nstartretries=100\n"
         "stopsignal=TERM\nstopwaitsecs=30\n"
         + _supervisor_logs(home, "body"))
 
 
+# supervisord launches a process again, whatever its exit status, when it ends within this many seconds. `greg run`
+# outlives it before a stopped body exits, so a stop is read as one.
+START_SECONDS = 1
 REMOTE_LABEL = "ai.uniimente.greg.remote"
 
 

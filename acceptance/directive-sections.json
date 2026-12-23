@@ -4387,7 +4387,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No module the body can import, in greg/ or through any other package, may reach an alternate the owner registry marks HISTORICAL or RETIRED. Still open: where a record is NEEDS_FOUNDER_DECISION (goal runtime, evidence ladder, autonomy levels) its candidates stay equally canonical until the founder rules; nothing has been retired, and the guard binds only what the registry marks; it does not see setattr on a module or a name reached through a function's return value",
+      "reason": "No module the body can import, in greg/ or through any other package, may reach an alternate the owner registry marks HISTORICAL or RETIRED. Still open: where a record is NEEDS_FOUNDER_DECISION (goal runtime, evidence ladder, autonomy levels) its candidates stay equally canonical until the founder rules; nothing has been retired, and the guard binds only what the registry marks; it does not see setattr on a module or a name reached through a function's return value, a module executed from a file path, or code held in a string",
       "unit": "MU-H"
      },
      "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('No live-import guard') described the tree before tests/unit/test_canonical_owner_guard.py landed on this line. On 2026-11-11 the registry marks 1 alternate HISTORICAL and none RETIRED. Limits: docs/evidence/canonical-owner-guard-2026-10-30/README.md. Extended 2026-12-23: the per-file guard read only files under greg/; tests/unit/test_live_path_classification.py follows imports through every package."

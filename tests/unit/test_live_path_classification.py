@@ -22,9 +22,10 @@ an alternate reached through another package (greg -> foundry -> business) was n
 Limits. greg/ itself is one owner record (OWN-0008): a module inside greg/ is only checked against the registry and for
 a docstring whose paragraph opens by declaring it historical. A ``path`` row covers what is added to that package
 later. A dynamic import whose name is computed fails, unless ALLOWED_DYNAMIC here (outside greg/) or in that guard
-(greg/) lists it; a module executed from a file path, or code in a string, is not followed. The run-time half sees what
-importing the two entry points loads, not what a mission loads later. The test reads code and data; it attaches,
-activates and retires nothing.
+(greg/) lists it, and so does a computed ``-m`` module, unless ALLOWED_STARTED lists it; a module executed from a file
+path, or code in a string, is not followed. The run-time half sees what importing the two entry points loads, not what
+a mission loads later. The test reads code and data; it attaches, activates and
+retires nothing.
 """
 from __future__ import annotations
 
@@ -66,6 +67,11 @@ ALLOWED_DYNAMIC = {
     ("foundry/completion.py", "run"):
         "imports a registered implementation of a numbered system; every one of them is followed",
 }
+# Lists that start ``-m`` with a computed module name, in any live module, by (file, scope).
+ALLOWED_STARTED = {
+    ("foundry/systems/mcp_gateway.py", "_params"):
+        "starts the module an MCP provider record names; inside a body's worker only foundry.mcp.foundry_server passes",
+}
 DECLARES_ITSELF = re.compile(      # the first words of a paragraph
     r"(?i)(?:\A|\n\s*\n)[\s*`]*(?:status\W+)?(?:historical|retired|superseded|archived|obsolete)\b\W*(?:[.:;]|by\b|\Z)")
 
@@ -85,14 +91,22 @@ def owner_module(reference: str, root: Path) -> str | None:
     return None
 
 
-def started_modules(tree: ast.AST) -> set[str]:
-    """Constant module names passed as ``-m`` in an argument list."""
-    out = set()
+def started_modules(tree: ast.AST) -> tuple[set[str], list[tuple[int, str]]]:
+    """Modules passed as ``-m`` in an argument list: the constant names, and (line, scope) of each computed one.
+    ``git commit -m <message>`` is not a module."""
+    names, computed = set(), []
     for node in ast.walk(tree):
         if isinstance(node, (ast.List, ast.Tuple)):
             words = [guard._str(e) for e in node.elts]
-            out |= {b for a, b in zip(words, words[1:]) if a == "-m" and b}
-    return out
+            for n, word in enumerate(words[:-1]):
+                if word == "-m" and "commit" not in words[:n]:
+                    if words[n + 1] is not None:
+                        names.add(words[n + 1])
+                    else:
+                        line = node.elts[n + 1].lineno
+                        inside = [s for s in guard._scopes(tree) if s[0] <= line <= s[1]]
+                        computed.append((line, max(inside)[2] if inside else "module"))
+    return names, computed
 
 
 def registered_systems(root: Path) -> tuple[set[str], set[str]]:
@@ -112,6 +126,7 @@ class Live:
         self.imports: dict[str, set[str]] = {}           # live module -> repository modules it names
         self.refs: dict[str, list[tuple[int, str]]] = {}
         self.unresolved: list[tuple[str, int, str]] = []
+        self.started: list[tuple[str, int, str]] = []    # -m with a computed module name
         queue = deque(guard.module_name(p, root) for p in guard.python_files(root, "greg"))
         while queue:
             module = queue.popleft()
@@ -123,12 +138,15 @@ class Live:
             self.refs[module] = reach.refs
             relative = path.relative_to(root).as_posix()
             self.unresolved += [(relative, line, scope) for line, scope in reach.unresolved_scopes()]
-            named = {owner_module(ref, root) for ref in {r for _, r in reach.refs} | started_modules(tree)}
+            started, computed = started_modules(tree)
+            self.started += [(relative, line, scope) for line, scope in computed]
+            named = {owner_module(ref, root) for ref in {r for _, r in reach.refs} | started}
             if module == "foundry.systems":
                 named |= {m for group in registered_systems(root) for m in group if source_file(m, root)}
             self.imports[module] = named - {None, module}
             packages = {module.rsplit(".", n)[0] for n in range(1, module.count(".") + 1)}      # importing a.b runs a
-            queue.extend(self.imports[module] | packages)
+            # a directory without __init__.py (scripts/, verifier/) runs nothing: only its modules are live
+            queue.extend(self.imports[module] | {p for p in packages if source_file(p, root)})
 
     @property
     def outside(self) -> set[str]:
@@ -346,6 +364,12 @@ def test_every_computed_import_outside_greg_on_the_live_path_is_accounted_for():
     assert [k for k in ALLOWED_DYNAMIC if k not in found] == []
 
 
+def test_every_child_process_started_by_a_computed_module_name_is_accounted_for():
+    found = {(path, scope): line for path, line, scope in live().started}
+    assert {k: v for k, v in found.items() if k not in ALLOWED_STARTED} == {}
+    assert [k for k in ALLOWED_STARTED if k not in found] == []
+
+
 # -- the guard itself, on planted code ---------------------------------------------------------------------------
 
 def _tree(tmp_path: Path, extra: dict[str, str] | None = None) -> Path:
@@ -371,6 +395,18 @@ def test_an_unlisted_package_is_reported_however_it_is_reached(tmp_path):
         graph = Live(_tree(tmp_path / str(n), {"foundry/__init__.py": text}))     # two hops: greg -> foundry -> lab
         assert "lab.old" in graph.outside, text
         assert {line.split()[0] for line in unseen(graph.outside, [FOUNDRY])} == {"lab", "lab.old"}, text
+
+
+def test_a_module_of_a_directory_without_an_init_file_is_reported_by_name(tmp_path):
+    graph = Live(_tree(tmp_path, {"foundry/__init__.py": "import bench.run\n", "bench/run.py": ""}))
+    assert [line.split()[0] for line in unseen(graph.outside, [FOUNDRY])] == ["bench.run"]
+
+
+def test_a_computed_child_module_is_reported_and_a_commit_message_is_not(tmp_path):
+    graph = Live(_tree(tmp_path, {"foundry/__init__.py": (
+        "import sys\ndef start(name):\n    return [sys.executable, '-m', name]\n"
+        "def commit(text):\n    return ['git', 'commit', '-q', '-m', text]\n")}))
+    assert graph.started == [("foundry/__init__.py", 3, "start")]
 
 
 def test_a_registered_foundry_implementation_is_live_without_a_literal_import(tmp_path):

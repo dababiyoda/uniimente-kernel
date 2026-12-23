@@ -168,6 +168,14 @@ def _secret_value(name: str) -> str:
     return value
 
 
+def _shown_bounds(broker, name: str) -> dict:
+    from greg.capabilities import CapabilityError
+    try:
+        return broker.bounds(name)
+    except CapabilityError as exc:
+        return {"refused": str(exc)}
+
+
 def _secret_bounds(args) -> dict:
     """The hosts and expiry given with ``greg secret set``, checked before the value is asked for."""
     from greg.capabilities import CapabilityError, _expiry
@@ -1363,7 +1371,7 @@ def main(argv=None) -> int:
             if args.secret_cmd == "list":
                 print(json.dumps({"stored": broker.names(), "known_handles": sorted(known),
                                   "withdrawn": broker.withdrawn(),
-                                  "bounds": {n: b for n in broker.names() if (b := broker.bounds(n))}}, indent=1))
+                                  "bounds": {n: b for n in broker.names() if (b := _shown_bounds(broker, n))}}, indent=1))
             elif args.secret_cmd == "uses":
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli") as journal:
                     print(json.dumps([e.payload for e in journal.replay("credential.used")], indent=1))

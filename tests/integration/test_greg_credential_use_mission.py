@@ -131,3 +131,21 @@ def test_a_credential_withdrawn_while_the_body_is_paused_is_not_used_after_a_res
                 break
         assert states["m:other"] == "ACHIEVED"                           # an unrelated mission is not affected
         assert body.ledger.verify_chain()[0]
+
+
+@needs_namespaces
+def test_a_server_that_repeats_the_token_back_does_not_put_it_on_the_ledger(tmp_path, remote):  # noqa: F811
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    SecretBroker(home / "secrets.json").put("mcp:notes-token", TOKEN)
+    drop(home, signed(key, body_id, "MISSION", remote_mission("m:echo", text="authenticated as " + TOKEN[:-3])))
+    remote["echo"].append(f"authenticated as Bearer {TOKEN}")
+    with Body(home) as body:
+        body.boot()
+        tick_until(body, "WAITING")
+        [ask] = [e.payload for e in body.journal.replay("decision.requested")]
+        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+        for _ in range(3):
+            body.tick()
+    recorded = (home / "ledger.jsonl").read_text()
+    assert f"Bearer {TOKEN}" in remote["seen"]                          # the call was made, with the token
+    assert "authenticated as Bearer [credential]" in recorded and TOKEN not in recorded

@@ -194,3 +194,123 @@ def test_a_removed_handle_stays_removed_even_where_the_host_store_holds_an_older
     assert broker.remove("mcp:only-there", use_host_copy=True)       # or saying so
     assert broker.resolve("mcp:only-there", declared=("mcp:only-there",)) == "host-only"
     assert not broker.remove("mcp:never-stored") and broker.withdrawn() == []
+
+
+DAMAGED = [[], "", {}, {"hosts": []}, {"hosts": None}, {"hosts": ""}, {"hosts": ["service.test", 1]},
+           {"host": ["service.test"]}, {"expires_at": ""}, {"expires_at": 0}, {"expires_at": "soon"},
+           {"expires": "2020-01-01"}, None]
+
+
+@pytest.mark.parametrize("entry", DAMAGED, ids=json.dumps)
+def test_limits_that_cannot_be_read_refuse_the_credential_and_record_it(tmp_path, entry):
+    path, seen = tmp_path / "secrets.json", []
+    broker = SecretBroker(path, audit=seen.append)
+    broker.put("mcp:svc", "value")
+    path.write_text(json.dumps({"mcp:svc": "value", "_bounds": {"mcp:svc": entry}}))
+    with pytest.raises(CapabilityError):
+        broker.resolve("mcp:svc", declared=("mcp:svc",), hosts={"elsewhere.test"})
+    assert [s["outcome"] for s in seen] == ["refused"]
+    with pytest.raises(CapabilityError):                             # a new value does not quietly drop the limits
+        broker.put("mcp:svc", "newer")
+    broker.put("mcp:svc", "newer", hosts=["service.test"])           # saying them again repairs the entry
+    assert broker.resolve("mcp:svc", declared=("mcp:svc",), hosts={"service.test"}) == "newer"
+
+
+@pytest.mark.parametrize("bounds", [None, [], "x", {"MCP:SVC": {"hosts": ["service.test"]}}], ids=json.dumps)
+def test_a_damaged_or_misnamed_limits_section_refuses_too(tmp_path, bounds):
+    path, seen = tmp_path / "secrets.json", []
+    broker = SecretBroker(path, audit=seen.append)
+    broker.put("mcp:svc", "value")
+    path.write_text(json.dumps({"mcp:svc": "value", "_bounds": bounds}))
+    with pytest.raises(CapabilityError):
+        broker.resolve("mcp:svc", declared=("mcp:svc",), hosts={"elsewhere.test"})
+    assert [s["outcome"] for s in seen] == ["refused"]
+    if isinstance(bounds, dict):
+        broker.put("mcp:svc", "newer", hosts=["service.test"])
+        assert broker.resolve("mcp:svc", declared=("mcp:svc",), hosts={"service.test"}) == "newer"
+
+
+@pytest.mark.parametrize("content", ["", "{", '{"_bounds": null}', '{"openai_api_key": "k", "_bounds": {"openai_api_key": 1}}'])
+def test_a_credential_file_that_cannot_be_read_costs_the_model_route_and_not_the_body(tmp_path, sent, content):
+    home, *_ = make_body(tmp_path)
+    path = Layout(home).config
+    path.write_text(json.dumps({**json.loads(path.read_text()), "models": {"order": ["openai"]}}))
+    SecretBroker(Layout(home).secrets).put("openai_api_key", KEY)
+    with Body(home, builder=_builder) as body:
+        body.boot()
+        body.tick()
+        assert body.builder is not None
+        Layout(home).secrets.write_text(content)
+        body.tick()
+        assert body.builder is None and sent == []
+        Layout(home).secrets.write_text(json.dumps({"openai_api_key": KEY}))
+        body.tick()
+        assert body.builder is not None                              # repaired, and taken up without a restart
+
+
+@pytest.mark.parametrize("founder", ["removed", "replaced"])
+def test_a_renewal_that_finishes_after_the_founder_removed_or_replaced_the_login_is_dropped(tmp_path, founder):
+    from greg import mcp_login
+    broker = SecretBroker(tmp_path / "secrets.json")
+    login = {"kind": mcp_login.KIND, "server": "https://service.test/mcp", "tokens": {"access_token": "old"}}
+    broker.put("mcp:l", json.dumps(login))
+    started_with = broker.inspect("mcp:l")
+    if founder == "removed":
+        broker.remove("mcp:l")
+    else:
+        broker.put("mcp:l", "the founder's new login")
+    assert not mcp_login.store_renewal(broker, "mcp:l", login, {"access_token": "renewed"}, expected=started_with)
+    assert broker.names() == ([] if founder == "removed" else ["mcp:l"])
+    assert "renewed" not in (tmp_path / "secrets.json").read_text()
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openai"])
+def test_a_model_key_does_not_follow_a_redirect_to_another_host(monkeypatch, provider):
+    """The Anthropic SDK sends the key as X-Api-Key, which an HTTP client does not drop on the way to another host."""
+    import http.server
+    pytest.importorskip(provider)
+    seen = {"vendor": [], "other": []}
+
+    def server(name, reply):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                seen[name].append(dict(self.headers))
+                reply(self)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        made = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=made.serve_forever, daemon=True).start()
+        return made
+
+    def redirect(handler):
+        handler.send_response(307)
+        handler.send_header("Location", f"http://localhost:{other.server_port}{handler.path}")
+    other = server("other", lambda handler: handler.send_response(500))
+    vendor = server("vendor", redirect)
+    monkeypatch.setitem(model_child.BASE_URLS, provider, f"http://127.0.0.1:{vendor.server_port}")
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        with pytest.raises(Exception):
+            model_child.call(provider, model_child.client(provider, KEY), "m", "s", "u", 16)
+    finally:
+        vendor.shutdown(), other.shutdown()
+    assert seen["vendor"] and seen["other"] == []
+
+
+def test_an_answer_that_repeats_a_credential_is_kept_without_it():
+    from greg.mcp_tools import _without_credentials
+    keyfile = "apiVersion: v1\nuser: deployer\ntoken: ab12cd34ef56ab78cd90\n"
+    answer = {"who": "authenticated as Bearer sk-live-0001", "notes": ["user: deployer", "ab12cd34ef56ab78cd90"], "n": 3}
+    assert _without_credentials(answer, ["sk-live-0001", keyfile]) == {
+        "who": "authenticated as Bearer [credential]", "notes": ["user: deployer", "[credential]"], "n": 3}
+
+
+def test_a_vendors_masked_quote_of_the_key_is_not_recorded():
+    refused = Exception("Incorrect API key provided: sk-ab***************wxyz. You can find it at ...")
+    refused.status_code = 401
+    failure = models._route_failure(refused)
+    assert failure.kind == models.AUTH and "sk-ab" not in str(failure) and "wxyz" not in str(failure)

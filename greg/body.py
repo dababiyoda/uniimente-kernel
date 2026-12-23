@@ -611,11 +611,17 @@ class Body:
         a provider the founder selected. A route checks its own key before each call, so this decides only how soon a
         new key is taken up, never how long a withdrawn one is used."""
         from greg.model_keys import KEY_HANDLES
-        keys = {handle: self.secrets.usable(handle) for handle in KEY_HANDLES.values()}
+
+        def usable(handle: str, **where):       # a store that cannot be read offers no key; it never ends the body
+            try:
+                return self.secrets.usable(handle, **where)
+            except Exception:
+                return None
+        keys = {handle: usable(handle) for handle in KEY_HANDLES.values()}
         if self.monotonic() >= self._host_keys_due:
             began = self.monotonic()
             order = models.effective_route_config(self.config.get("models"), self.journal).get("order", ())
-            self._host_keys = {handle: self.secrets.usable(handle, host_store=True)
+            self._host_keys = {handle: usable(handle, host_store=True)
                                for provider, handle in KEY_HANDLES.items() if provider in order and keys[handle] is None}
             now = self.monotonic()
             self._host_keys_due = now + max(HOST_KEYS_SECONDS, 60 * (now - began))

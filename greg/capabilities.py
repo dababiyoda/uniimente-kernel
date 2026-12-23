@@ -251,22 +251,35 @@ class SecretBroker:
         finally:
             os.close(fd)
 
-    def put(self, name: str, value: str, *, hosts=None, expires_at: str | None = None) -> None:
+    def put(self, name: str, value: str, *, hosts=None, expires_at: str | None = None, expected: str | None = None) -> bool:
         """Store a value. ``hosts`` None keeps the hosts the handle is already bound to (a new key for the same
-        service stays bound), an empty list unbinds it. The expiry is the new value's own: none given, none kept."""
+        service stays bound), an empty list unbinds it. The expiry is the new value's own: none given, none kept.
+        ``expected``: store only if this is still the value held (a renewal of a login the founder removed or replaced
+        meanwhile is dropped); returns whether it was stored."""
         if name == self.BOUNDS:
             raise CapabilityError(f"{name!r} is reserved")
         if expires_at is not None:
             _expiry(expires_at)                         # an unreadable expiry is refused here, not at the first use
         with self._writing():
             data = self._file()
-            bounds = data.pop(self.BOUNDS, {})
-            prior = bounds.pop(name, {})                # what was bound before never outlives this call by accident
+            if expected is not None and data.get(name) != expected:
+                return False
+            prior = self._bound(data, name) if hosts is None else {}      # limits that cannot be read are not dropped
+            bounds = {n: b for n, b in self._entries(data).items() if n.lower() != name.lower()}
             kept = prior.get("hosts") if hosts is None else sorted({str(h).lower() for h in hosts})
             bound = {**({"hosts": kept} if kept else {}), **({"expires_at": expires_at} if expires_at else {})}
             if bound:
                 bounds[name] = bound
             self._write({**data, name: value, **({self.BOUNDS: bounds} if bounds else {})})
+            return True
+
+    def _entries(self, data: dict) -> dict:
+        """Take the bounds out of ``data`` for a write. Entries that cannot be read stay as they are, still refused."""
+        bounds = data.pop(self.BOUNDS, {})
+        if not isinstance(bounds, dict):
+            raise CapabilityError("the limits in the credential file cannot be read; nothing was changed. Repair or "
+                                  f"delete the {self.BOUNDS!r} entry in {self.path}, then store the credentials again")
+        return bounds
 
     def remove(self, name: str, *, use_host_copy: bool = False) -> bool:
         """Withdraw a handle. The host's own store may hold an older copy, which the lookup would fall through to with
@@ -276,8 +289,8 @@ class SecretBroker:
             return False
         with self._writing():
             data = self._file()
-            bounds = data.pop(self.BOUNDS, {})
-            stored, prior = data.pop(name, None) is not None, bounds.pop(name, {})
+            bounds = self._entries(data)
+            stored, prior = data.pop(name, None) is not None, bounds.pop(name, None) or {}
             if use_host_copy:
                 changed = stored or "withdrawn" in prior
             else:
@@ -296,15 +309,33 @@ class SecretBroker:
         return sorted(set(self._file()) - {self.BOUNDS})
 
     def bounds(self, name: str) -> dict:
-        """The hosts a handle is bound to and when it expires, as the founder stored them; empty when unbounded."""
-        return dict(self._file().get(self.BOUNDS, {}).get(name, {}))
+        """The hosts a handle is bound to and when it expires, as the founder stored them; empty when unbounded.
+
+        ``greg secret`` writes these, so an entry in any other form is damage or a hand edit. What it meant to say is
+        not known, and reading it as "no bounds" would release the value anywhere: it is refused."""
+        return self._bound(self._file(), name)
+
+    def _bound(self, data: dict, name: str) -> dict:
+        every = data.get(self.BOUNDS, {})
+        near = [n for n in every if isinstance(n, str) and n.lower() == name.lower()] if isinstance(every, dict) else []
+        if isinstance(every, dict) and not near:
+            return {}
+        bound = every.get(name) if isinstance(every, dict) else None
+        hosts = bound.get("hosts", ["any"]) if isinstance(bound, dict) else None
+        if not (near == [name] and bound and not set(bound) - {"hosts", "expires_at", "withdrawn"}
+                and isinstance(hosts, list) and hosts and all(isinstance(h, str) and h for h in hosts)):
+            raise CapabilityError(f"the limits stored for credential {name!r} cannot be read; it is not used until you "
+                                  f"store it again with greg secret set {name} --host <host> (--host any: no limit)")
+        if "expires_at" in bound:
+            _expiry(bound["expires_at"])
+        return dict(bound)
 
     def usable(self, name: str, *, host_store: bool = False) -> str | None:
         """A digest of the stored value while it may be used, None once it is removed or has expired. A process that
         keeps a value (a model route keeps its key) compares this to see that it must stop using it. The file only,
         unless ``host_store``: that also asks the host's own store, a process each time."""
         data = self._file()
-        value, bound = data.get(name), data.get(self.BOUNDS, {}).get(name, {})
+        value, bound = data.get(name), self._bound(data, name)
         expires = bound.get("expires_at")
         if name == self.BOUNDS or "withdrawn" in bound or (expires and _expiry(expires) <= datetime.now(timezone.utc)):
             return None
@@ -327,7 +358,7 @@ class SecretBroker:
         data = self._file()
         if name in data and name != self.BOUNDS:
             return data[name]
-        value = None if "withdrawn" in data.get(self.BOUNDS, {}).get(name, {}) else self._host_copy(name)
+        value = None if "withdrawn" in self._bound(data, name) else self._host_copy(name)
         if value is None:
             raise CapabilityError(f"credential {name!r} unavailable")
         return value
@@ -357,7 +388,10 @@ class SecretBroker:
         say, which a host-bound handle refuses. ``use``: who asks (capability, mission_id, target), for the record."""
         if name not in declared:
             self.refuse(name, f"credential {name!r} not declared by this capability", hosts=hosts, use=use)
-        bound = self.bounds(name)
+        try:
+            bound = self.bounds(name)
+        except CapabilityError as exc:
+            self.refuse(name, str(exc), hosts=hosts, use=use)
         if "withdrawn" in bound:
             self.refuse(name, f"credential {name!r} was removed at {bound['withdrawn']}; store a new one with "
                               f"greg secret set {name}", hosts=hosts, use=use)

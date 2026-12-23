@@ -134,7 +134,8 @@ def classify(exc: BaseException) -> str:
 
 def _route_failure(exc: BaseException) -> RouteError:
     kind = classify(exc)
-    message = f"{type(exc).__name__}: {exc}"[:300]
+    # OpenAI quotes the refused key with its middle starred out: its two ends are still the key's, and this is recorded.
+    message = re.sub(r"\S*\*{3,}\S*", "[key]", f"{type(exc).__name__}: {exc}")[:300]
     if kind in REFUSAL_CLASSES:
         return Refusal(f"provider policy rejected the request: {message}"[:300], kind=kind)
     return RouteError(message, kind=kind)

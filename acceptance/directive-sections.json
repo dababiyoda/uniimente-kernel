@@ -504,7 +504,8 @@
    "depends_on": [
     "WU-01",
     "WU-13"
-   ]
+   ],
+   "closed_by": "branch claude/s73-final-report-20261215 (draft child of #196): `python -m acceptance final-report [--since <ref>] [--outcomes <run>] [--ci <check-runs>]` computes section 73's forty items from the directive map, greg/path.json, the intent, placement and deliberation records, the organ manifests, git, a recorded run and a recorded CI list, and marks each item it cannot compute NOT_RECORDED or PROSE_ONLY (acceptance/final_report.py); tests/unit/test_final_report.py; scripts/ci/check_final_report_mutants.py"
   },
   {
    "id": "S15-A",
@@ -5884,47 +5885,62 @@
   {
    "n": 73,
    "heading": "REQUIRED FINAL REPORT",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S73.A1",
      "ask": "The 40-item final report is computed from evidence, with prose-only items marked",
      "excerpt": "At the end of a substantial reconciliation/build session, report:",
      "owner_paths": [
-      "acceptance/directive.py"
+      "acceptance/final_report.py",
+      "acceptance/__main__.py",
+      "tests/unit/test_final_report.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_final_report.py::test_the_report_carries_section_73s_forty_items_in_order",
+      "tests/unit/test_final_report.py::test_an_item_without_its_input_is_not_recorded_and_carries_no_value",
+      "tests/unit/test_final_report.py::test_every_computed_item_names_its_sources",
+      "tests/unit/test_final_report.py::test_the_report_is_complete_only_when_all_forty_are_computed",
+      "tests/unit/test_final_report.py::test_a_ci_record_of_another_commit_says_nothing_about_this_one",
+      "tests/unit/test_final_report.py::test_a_status_item_is_not_recorded_when_its_section_moved",
+      "tests/unit/test_final_report.py::test_every_status_item_rests_on_sections_that_exist",
+      "tests/unit/test_final_report.py::test_the_change_since_a_ref_lists_files_and_the_capability_delta",
+      "tests/unit/test_final_report.py::test_the_command_prints_the_report_and_marks_what_it_could_not_compute"
+     ],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Reports are hand-written",
-      "unit": "S73-A"
-     }
+     "tier": "UNIT_VERIFIED",
+     "coverage": "covered",
+     "tests_tier": "UNIT_VERIFIED"
     },
     {
      "id": "S73.A2",
      "ask": "Completeness is never inflated in machine-readable claims",
      "excerpt": "Never inflate completeness.",
      "owner_paths": [
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/final_report.py"
      ],
      "evidence": [
       "tests/unit/test_directive_sections.py::test_done_is_refused_while_an_ask_is_open",
       "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
-      "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused"
+      "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused",
+      "tests/unit/test_final_report.py::test_an_inflated_report_is_refused",
+      "tests/unit/test_final_report.py::test_a_complete_report_never_says_the_prompt_is_built_unless_the_directive_report_does",
+      "tests/unit/test_final_report.py::test_a_report_missing_its_inputs_is_never_complete_even_when_the_rest_is_computed"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "PRINCIPLE",
-      "reason": "A standing rule; guarded for the harness and this map, not for prose reports",
+      "reason": "A standing rule; guarded for the harness, this map and the computed final report (acceptance/final_report.py report_problems refuses a report that claims more than its items show); a hand-written prose report is still unguarded",
       "guarded_by": [
        "tests/unit/test_directive_sections.py::test_done_is_refused_while_an_ask_is_open",
        "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
-       "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused"
+       "tests/unit/test_directive_sections.py::test_a_deleted_or_relabelled_ask_is_refused",
+       "tests/unit/test_final_report.py::test_an_inflated_report_is_refused",
+       "tests/unit/test_final_report.py::test_a_complete_report_never_says_the_prompt_is_built_unless_the_directive_report_does",
+       "tests/unit/test_final_report.py::test_a_report_missing_its_inputs_is_never_complete_even_when_the_rest_is_computed"
       ]
      }
     }

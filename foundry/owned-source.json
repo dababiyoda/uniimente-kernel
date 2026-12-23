@@ -13,6 +13,7 @@
     "acceptance/directive-sections.json",
     "acceptance/directive-sections.schema.json",
     "acceptance/directive.py",
+    "acceptance/final_report.py",
     "acceptance/missions.json",
     "acceptance/missions.schema.json",
     "adapters/README.md",

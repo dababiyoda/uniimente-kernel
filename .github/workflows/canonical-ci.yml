@@ -160,6 +160,8 @@ jobs:
         run: python scripts/ci/check_acceptance_mutants.py
       - name: Capability delta mutations (an ask counts as gained only when met through new or changed evidence; losses are listed, never netted)
         run: python scripts/ci/check_capability_delta_mutants.py
+      - name: Final report mutations (section 73's forty items computed from evidence; an uncomputed item is marked, never filled in or counted complete)
+        run: python scripts/ci/check_final_report_mutants.py
       - name: Consistent backup mutations
         run: python scripts/ci/check_consistent_backup_mutants.py
       - name: Cathedral detector mutations (activity rising while founder-tier outcomes do not)

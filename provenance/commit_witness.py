@@ -91,6 +91,20 @@ class WitnessSigner:
             self.key, _canon(witness.unsigned()), hashlib.sha256).hexdigest()
         return witness
 
+    def sign_record(self, record: dict) -> str:
+        """Sign a versioned witness record (contract v2) with this signer's key.
+
+        The gate's single signing seam for durable records. Canonicalisation is
+        version-aware and lives in `provenance.witness_v2`; the key discipline
+        (fail closed outside development) stays here.
+        """
+        from provenance import witness_v2
+        return witness_v2.sign(record, self.key)
+
+    def verify_record(self, record: dict) -> bool:
+        from provenance import witness_v2
+        return witness_v2.verify(record, self.key)
+
     def verify(self, witness: CommitWitness) -> bool:
         expected = "hmac-sha256:" + hmac.new(
             self.key, _canon(witness.unsigned()), hashlib.sha256).hexdigest()

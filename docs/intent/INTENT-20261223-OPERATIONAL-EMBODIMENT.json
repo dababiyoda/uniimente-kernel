@@ -7,6 +7,7 @@
   "docs/intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md"
  ],
  "source_sha256": "4eb4dc007d1cbb23deaaf2eac29aae351326d09c8e53728fbc1cdb50b35a9414",
+ "source_preservation": "Digest, length, headings and the excerpts this record relies on. The full text stays in the session transcript (INTENT-20261223-SUMMARIES-ONLY, draft #515). The first commits of draft #542 carried it in full; history is not rewritten.",
  "owner": "Alfonso Lopez",
  "state": "active",
  "changed_axis": "immediate priority and evidence discipline; the final effect, completion boundary and authority envelope are unchanged",
@@ -34,7 +35,8 @@
   "#503"
  ],
  "conflicts": [
-  "none found with INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM; its D2 already settles the worker-lease question this message lists as open"
+  "none found with INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM; its D2 already settles the worker-lease question this message lists as open",
+  "The founder's answers of 2026-12-23 (draft #515) settle the standing-approval question (F.G4) this message lists as open; the limits still go to the founder with their tests before they take effect"
  ],
  "next_review_trigger": "the founder-device run, or the first use of the launcher that damages a sentinel",
  "supersedes": [],

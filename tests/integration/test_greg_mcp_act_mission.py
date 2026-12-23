@@ -141,7 +141,8 @@ def test_a_write_waits_for_the_founder_and_lands_only_where_the_mission_names(tm
         assert shown["consequence_class"] == "external_contact" and shown["tool"] == "scribe.write_note"
         assert shown["may_write"] == [str(data / "notes")] and shown["may_reach"] == "no network"   # before answering
         assert not note.exists() and not list(body.journal.replay("mission.action"))   # nothing ran before the answer
-    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                 "accepts": ask["consequence_disclosure"]["sha256"]}))
     with Body(home) as body:
         body.boot()
         out = tick_until(body, {"ACHIEVED"})
@@ -202,7 +203,8 @@ def test_a_networked_tool_reaches_only_the_signed_host_and_its_credential_stays_
         assert ask["authority_requested"]["may_reach"] == ["service.test:443 through the relay"]
         assert ask["authority_requested"]["credentials"] == ["mcp:courier-token"]
         assert TOKEN not in json.dumps(ask)                      # the ask names the handle, never the value
-    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                 "accepts": ask["consequence_disclosure"]["sha256"]}))
     with Body(home) as body:
         body.boot()
         out = tick_until(body, {"ACHIEVED"})
@@ -248,7 +250,8 @@ def test_the_official_filesystem_server_writes_only_the_folder_the_founder_appro
         body.boot()
         tick_until(body, {"WAITING"})
         ask = approval(body)
-    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                 "accepts": ask["consequence_disclosure"]["sha256"]}))
     with Body(home) as body:
         body.boot()
         out = tick_until(body, {"ACHIEVED"})

@@ -20,12 +20,16 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 from egregore.goals import GoalRegistry
 from greg import goal_gravity as gg, routing
 from greg.body import Body, Layout, ingest_external, observe
 from tests.integration.test_whole_machine_trace import WholeWorld, founder_trace
 from tests.unit.test_greg_goal_gravity import GOAL, MID, expected_w2_request
 from tests.unit.test_greg_ventures import organs  # noqa: F401  (pytest fixture: stand-in organs under data/)
+
+pytestmark = pytest.mark.usefixtures("signed_checkout")
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV = {**os.environ, "PYTHONPATH": str(ROOT), "GREG_FOUNDER_PASSPHRASE": ""}

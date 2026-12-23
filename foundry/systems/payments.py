@@ -250,6 +250,17 @@ class Rail:
             raise PaymentError(f"metered amount {usage_total} does not match charge {amount_cents}")
         idem = "case-" + hashlib.sha256(f"{case_id}:{amount_cents}".encode()).hexdigest()[:24]
         from foundry.systems.kernel_stack import run_under_grant
+        from policy import disclosure
+
+        def disclose(p):
+            disclosure.attach(p, parties=[f"the buyer of case {case_id}"], systems=["the payment processor"],
+                              resources=[f"${amount_cents / 100:.2f} from the buyer"],
+                              effects=[{"effect": f"The buyer is charged ${amount_cents / 100:.2f}.",
+                                        "reversibility": "partial",
+                                        "correction": "refund the charge; processing fees may not come back"}],
+                              controls={"limits": "one execution under a single-use grant",
+                                              "observed_by": "the Gate's receipt",
+                                              "stopped_by": "revoking the grant before it runs"})
         moved: dict = {}
 
         def execute(_proposal):                 # runs only after the Gate admitted the grant and claimed dispatch
@@ -272,7 +283,8 @@ class Rail:
             record = None
         else:
             record = run_under_grant(self.gate, grant, consequence_class="financial", evidence_refs=[delivery_receipt],
-                                     expected_outcome="payment settled", executor=execute, **effect)
+                                     expected_outcome="payment settled", executor=execute,
+                                     disclose=disclose, **effect)
         if record is not None and record.state != "recorded":
             if moved or record.state == "reconciliation_required":
                 raise PaymentError(f"charge outcome unknown ({record.state}); reconcile with the processor, never "

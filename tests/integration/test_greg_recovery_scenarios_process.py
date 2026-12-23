@@ -71,6 +71,7 @@ from tests.greg_fixtures import horizon, make_body, mission, note_check, signed,
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = yaml.safe_load((ROOT / "tests" / "recovery" / "recovery-tests.yaml").read_text())["tests"]
 ENV = {**os.environ, "PYTHONPATH": str(ROOT), "GREG_FOUNDER_PASSPHRASE": ""}
+pytestmark = pytest.mark.usefixtures("signed_checkout")      # its bodies are real processes (conftest.py)
 TICK = "0.1"
 
 SEED = 20261015      # the kill offsets are random.Random(SEED) draws

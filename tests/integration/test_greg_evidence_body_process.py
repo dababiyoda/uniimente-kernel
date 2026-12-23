@@ -47,6 +47,7 @@ from tests.greg_fixtures import (drop, host_worker_confinement, make_body, missi
 from tests.unit.test_greg_ventures import organs  # noqa: F401  (pytest fixture: stand-in organs under data/)
 
 ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.usefixtures("signed_checkout")      # its bodies are real processes (conftest.py)
 OBSERVER = "spiffe://uniimente.internal/greg/evidence-body-test"
 # Cert-bundle variables a host may point outside the system roots: the worker envelope refuses those by design.
 CERT_ENV = ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS")

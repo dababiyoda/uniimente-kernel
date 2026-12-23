@@ -677,8 +677,12 @@ def main(argv=None) -> int:
             q.add_argument("--problem", help="cognition: bounded problem JSON to review and sign")
         if name == "accept":
             q.add_argument("event_id"); q.add_argument("--text", default="accepted after morning review")
+        if name == "resume":
+            q.add_argument("--restore", metavar="EPISODE", help="end this integrity containment episode (founder key)")
         if name == "decide":
             q.add_argument("request_id"); q.add_argument("answer"); q.add_argument("--reason", default="")
+            q.add_argument("--accept-permanent", metavar="SHA256",
+                           help="accept the permanent consequences this request discloses, naming its disclosure")
         if name == "critique":
             q.add_argument("event_id"); q.add_argument("--verdict", required=True)
             q.add_argument("--evidence-type", required=True); q.add_argument("--text", required=True)
@@ -1338,7 +1342,9 @@ def main(argv=None) -> int:
                     print(json.dumps(reputation.score(reputation.from_greg(events), now=now), indent=1))
         elif args.cmd == "decide":
             print(_drop(home, "DECISION", {"request_id": args.request_id, "answer": args.answer,
-                                           "reason": args.reason}, args))
+                                           "reason": args.reason,
+                                           **({"accepts": args.accept_permanent} if args.accept_permanent else {})},
+                        args))
         elif args.cmd == "critique":
             body = {"target_event_id": args.event_id, "verdict": args.verdict,
                     "evidence_type": args.evidence_type, "text": args.text}
@@ -1352,7 +1358,8 @@ def main(argv=None) -> int:
                 body["failure_claim"] = {"missed_failing": args.claim_failing}
             print(_drop(home, "CRITIQUE", body, args))
         elif args.cmd in ("pause", "resume"):
-            print(_drop(home, "BODY_" + args.cmd.upper(), {}, args))
+            restore = {"restore": args.restore} if getattr(args, "restore", None) else {}
+            print(_drop(home, "BODY_" + args.cmd.upper(), restore, args))
         elif args.cmd == "stop":
             if args.local:  # physical/OS-level authority over this machine always works
                 Layout(home).stop_file.touch()

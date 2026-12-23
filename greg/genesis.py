@@ -364,7 +364,7 @@ def genomes_by_signature(genomes, inputs: dict) -> list:
     """Genomes in ``genomes`` (a capabilities.genome.GenomeRegistry) whose required inputs are exactly ``inputs``'
     keys (an optional input's type ends in ``?``), in registration order. A query of the library by interface,
     never an instantiation. It lives here, not on GenomeRegistry, because capabilities/genome.py is frozen code of
-    the Cortex held-out evaluation (cortex/evaluation/run.py FROZEN_CODE, freeze-v0.2.3.json)."""
+    the Cortex held-out evaluation (cortex/evaluation/run.py FROZEN_CODE, freeze-v0.2.5.json)."""
     wanted = set(inputs)
     return [g for g in genomes._genomes.values()
             if {k for k, kind in g.interface.get("inputs", {}).items() if not str(kind).endswith("?")} == wanted]

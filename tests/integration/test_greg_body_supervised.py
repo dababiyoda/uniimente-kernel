@@ -25,8 +25,9 @@ from provenance.ledger import EvidenceLedger
 
 ROOT = Path(__file__).resolve().parents[2]
 SUPERVISORD = shutil.which("supervisord")
-pytestmark = pytest.mark.skipif(SUPERVISORD is None, reason="supervisord (requirements-dev) not installed; "
-                                                            "no substitute supervisor is used")
+pytestmark = [pytest.mark.usefixtures("signed_checkout"),
+              pytest.mark.skipif(SUPERVISORD is None, reason="supervisord (requirements-dev) not installed; "
+                                                            "no substitute supervisor is used")]
 
 
 def supervisor_endpoint(tmp_path):

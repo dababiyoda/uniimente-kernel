@@ -144,7 +144,8 @@ class GoalGravityLoop:
                  genomes: Any = None, cognition: Any = None, memory: Any = None,
                  attention_policy: AttentionPolicy | None = None,
                  source: str = "spiffe://uniimente.internal/egregore/goal-gravity",
-                 body_mode: bool = False, attention_store: Any = None):
+                 body_mode: bool = False, attention_store: Any = None,
+                 consequences: Mapping[str, Mapping[str, Any]] | None = None):
         if not hasattr(ledger, "append") or not hasattr(ledger, "by_type") or not hasattr(ledger, "records"):
             raise ContractError("ledger must provide append(), by_type() and records")
         self.ledger = ledger
@@ -172,7 +173,7 @@ class GoalGravityLoop:
         self.gps = BackcastGPSAdapter(ledger=ledger, world=self.world, genomes=genomes, memory=memory, source=source)
         self.classifier = InterventionClassifier(ledger=ledger, registry=self.registry, compiled=compiled,
                                                  passports=passports, actor=actor, legal_principal=legal_principal,
-                                                 source=source)
+                                                 source=source, consequences=consequences)
         self.detector = FavorableIntersectionDetector(ledger=ledger, world=self.world, source=source)
         self.retention = AsymmetryRetention(ledger=ledger, registry=self.registry, genomes=genomes, source=source) if genomes is not None else None
         if attention_store is None and self._body_mode:

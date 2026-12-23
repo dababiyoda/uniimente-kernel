@@ -37,6 +37,8 @@ from greg.body import Body, Layout, observe
 from greg.missions import MissionBook
 from tests.greg_fixtures import drop, make_body, mission, signed, workspace, host_worker_confinement
 
+pytestmark = pytest.mark.usefixtures("signed_checkout")
+
 ROOT = Path(__file__).resolve().parents[2]
 # Cert-bundle variables a host may point outside the system certificate roots: the worker envelope refuses those by
 # design (tests/unit/test_greg_worker_isolation.py), so the Body here gets none.

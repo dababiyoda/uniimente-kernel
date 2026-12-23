@@ -20,6 +20,7 @@ from loom.pattern import StepSpec, WorkflowPattern
 from loom.ratify import Ratifier
 from loom.weaver import Operation, Weaver, LoomRefused
 from provenance.ledger import EvidenceLedger, ReconciliationRequired, sha256_json
+from policy import disclosure
 from policy.consequence_gate import ConsequenceGate
 from policy.engine import Proposal
 from events.spine import EventSpine
@@ -143,13 +144,20 @@ class ResearchLine:
 
     def propose_search(self, *, actor, legal_principal, evidence_confidence, evidence_refs):
         """Prepare data for upstream authorization; never issue a grant or passport."""
-        return Proposal(
+        proposal = Proposal(
             actor=actor, legal_principal=legal_principal, action_class="research.search",
             objective="research-line:" + sha256_json(self.job), payload=self._search_effect(),
             target=self.search.base_url + "/search", consequence_class="external_contact",
             evidence_confidence=evidence_confidence, evidence_refs=list(evidence_refs),
             estimated_cost_usd=0.0, requested_capability="research.read",
             expected_outcome="search results captured for review")
+        return disclosure.attach(
+            proposal, parties=["the operators of the configured search engines"], systems=[self.search.base_url],
+            information=["the query text"],
+            effects=[{"effect": "The query text reaches external search engines.", "reversibility": "partial",
+                      "correction": "nothing recalls a sent query; it carries only the query text"}],
+            controls={"limits": "one execution under a single-use grant", "observed_by": "the Gate's receipt",
+                      "stopped_by": "revoking the grant before it runs"})
 
     def _sources(self, state, params, *, gate=None, proposal=None, grant=None, approver=None):
         if self.fixture_results is not None:
@@ -166,7 +174,8 @@ class ResearchLine:
                 evidence_confidence=proposal.evidence_confidence, evidence_refs=proposal.evidence_refs)
             exact = ("action_class", "objective", "payload", "target", "consequence_class",
                      "estimated_cost_usd", "requested_capability", "expected_outcome")
-            if any(getattr(proposal, key) != getattr(expected, key) for key in exact):
+            if any(getattr(proposal, key) != getattr(expected, key) for key in exact) or \
+                    proposal.context.get("consequence_disclosure") != expected.context["consequence_disclosure"]:
                 raise LoomRefused("search proposal differs from the exact configured disclosure")
             captured = {}
             def dispatch(authorized):

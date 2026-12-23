@@ -438,6 +438,10 @@ def _ask_details(r: dict) -> str:
                         f"({_e((mech.get('license_assessment') or {}).get('verdict') or 'not assessed')}), "
                         f"{_e(source)}; qualified on {_e(q.get('cases'))} frozen cases with {_e(q.get('failures'))} "
                         f"failures; {_e(mech.get('competence'))}" if mech else ""))
+    told = asks.disclosure_lines(r.get("consequence_disclosure"))
+    if told:
+        parts.append("<br><b>What approving causes:</b><ul>" + "".join(f"<li>{_e(line)}</li>" for line in told)
+                     + "</ul>")
     requested = r.get("authority_requested") or {}
     reach = {k: v for k, v in requested.items()
              if k in ("tool", "remote_server", "may_write", "may_reach", "credentials")}
@@ -662,9 +666,12 @@ def home_parts(console: Console) -> dict:
         for r in st["decisions_required"]:
             # On a capability ask Approve would only record an answer, never attach (greg/asks.py), and answering
             # removes the ask; offer Attach and Reject instead (#168).
-            approve = "" if _attachable(r) else _form(console, "/decide", {"request_id": r["request_id"],
-                                                                           "answer": "approve"}, "Approve",
-                                                      disabled=not can) + " "
+            told = r.get("consequence_disclosure") or {}
+            permanent = bool(told.get("acceptance_required"))
+            approve = "" if _attachable(r) else _form(
+                console, "/decide", {"request_id": r["request_id"], "answer": "approve",
+                                     **({"accepts": told["sha256"]} if permanent else {})},
+                "Approve and accept the permanent consequences" if permanent else "Approve", disabled=not can) + " "
             if r["kind"] in asks.OPEN_UNTIL_OBSERVED:
                 # Answering changes nothing for the mission; only the file does. No button to mistake for it.
                 actions = "<span class=muted>Nothing to click: save the file, and GREG notices it.</span>"
@@ -1028,7 +1035,8 @@ def make_handler(console: Console):
                     console.proposals.pop(form.get("proposal", ""), None)
                 elif path == "/decide":
                     target = console.sign("DECISION", {"request_id": form["request_id"], "answer": form["answer"],
-                                                       "reason": "decided in the GREG console"})
+                                                       "reason": "decided in the GREG console",
+                                                       **({"accepts": form["accepts"]} if form.get("accepts") else {})})
                     console.flash.append(f"Decision signed: {target.name}")
                 elif path == "/attach":
                     target = console.attach(form.get("request_id", ""), form.get("capability_id", ""))

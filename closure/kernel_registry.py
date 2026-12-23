@@ -133,13 +133,14 @@ def build_registry() -> ClosureRegistry:
         return gate, passports, ledger, actor
 
     def _proposal(actor_id):
+        from policy.disclosure import attach_sandbox
         from policy.engine import Proposal
-        return Proposal(
+        return attach_sandbox(Proposal(
             actor=actor_id, legal_principal="alfonso_lopez", action_class="draft.publish",
             objective="test.objective", payload={"text": "hello governed world"}, target="sandbox:outbox",
             consequence_class="external_contact", evidence_confidence=0.9,
             evidence_refs=["sha256:" + "a" * 64], estimated_cost_usd=0.0,
-            requested_capability="draft.publish", expected_outcome="draft queued")
+            requested_capability="draft.publish", expected_outcome="draft queued"))
 
     def _synthetic_gate_run(gate, proposal, *, executor):
         # Closure probe only: explicit fixture grant before Gate entry.
@@ -650,18 +651,19 @@ def build_registry() -> ClosureRegistry:
 
     # ---------------------------------------------------------------- Phase 5 twins
     def twins_technical():
+        from policy.disclosure import attach_sandbox
         from policy.engine import Proposal
         from twins.tribunal import CounterfactualTribunal
         from twins.twin import Amendment, InstitutionalTwin
         compiled = _compile()
         twin = InstitutionalTwin(compiled, Amendment(
             description="raise floor", evidence_thresholds={"external_contact": 0.75}))
-        corpus = [(Proposal(actor="a", legal_principal="alfonso_lopez",
+        corpus = [(attach_sandbox(Proposal(actor="a", legal_principal="alfonso_lopez",
                             action_class="draft.publish", objective="t", payload={},
                             target="sandbox:outbox", consequence_class="external_contact",
                             evidence_confidence=c, evidence_refs=["sha256:" + "a" * 64],
                             estimated_cost_usd=0.0, requested_capability="draft.publish",
-                            expected_outcome="q"), "good" if c >= 0.8 else "weak")
+                            expected_outcome="q")), "good" if c >= 0.8 else "weak")
                   for c in (0.95, 0.9, 0.85, 0.8, 0.72, 0.71)]
         from policy.engine import evaluate
         main_d = [evaluate(compiled, p, identity_ok=True, grant=None) for p, _ in corpus]

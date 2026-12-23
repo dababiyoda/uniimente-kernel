@@ -51,6 +51,7 @@ from tests.fixtures.genesis_scripted_cli import search
 from tests.greg_fixtures import drop, mission, signed
 
 ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.usefixtures("signed_checkout")      # its bodies are real processes (conftest.py)
 CLI = ROOT / "tests" / "fixtures" / "genesis_scripted_cli.py"
 LIVE = "test_a_live_builder_creates_the_capability_from_a_run_time_contract"
 LIVE_CAP_USD = 0.40
@@ -457,7 +458,7 @@ def _key(path: Path) -> Path:
     ids=["not-asked", "no-model", "no-signed-budget"])
 def test_a_live_run_that_did_not_happen_is_recorded_as_such_never_as_a_pass(tmp_path, asked, outcome, reason):
     """The acceptance recorder's own view of the live test, in a fresh pytest: no outcome here is ``passed``."""
-    node, target = f"{Path(__file__).relative_to(ROOT)}::{LIVE}", tmp_path / "outcomes.json"
+    node, target = f"tests/integration/{Path(__file__).name}::{LIVE}", tmp_path / "outcomes.json"
     bin_dir = install_cli(tmp_path)
     ran = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "acceptance._plugin",
                           f"--basetemp={tmp_path / 'inner'}", node], cwd=ROOT, capture_output=True, text=True, timeout=120,

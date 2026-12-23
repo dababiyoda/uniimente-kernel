@@ -39,6 +39,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from compiler.ucl_compiler import compile_constitution
 from events.spine import EventSpine
 from greg import anchor, asks, compute, dataplane, doctor, gravity, improvement, metrics, models, presence, sop, tribunal
+from greg import containment
 from greg.authority import AuthorityOffice
 from greg.capabilities import BUILTINS, CapabilityRegistry, SecretBroker
 from greg.founder import FounderAuthError, FounderVerifier, instant, key_id, spent_nonce, validate_device_grant
@@ -574,7 +575,7 @@ class Body:
         signer = WitnessSigner(key=self.layout.witness_key.read_bytes(), env="production")
         self.registry = CapabilityRegistry()
         self.office = AuthorityOffice(compiled=self.compiled, passports=self.passports, signer=signer,
-                                      ledger=self.ledger, registry=self.registry)
+                                      ledger=self.ledger, registry=self.registry, containment_of=self.integrity_mode)
         from greg.cognition.catalog import initial_state
         for manifest, adapter in BUILTINS.values():
             self.registry.register(manifest, adapter, state=initial_state(manifest.capability_id))
@@ -782,7 +783,8 @@ class Body:
         if prior:
             if envelope.get("kind") == "DECISION":
                 self.engine.book.rebuild()
-                if not any(a.get("command_digest") == digest for a in self.engine.book.answers.values()):
+                if not any(a.get("command_digest") == digest for a in self.engine.book.answers.values()) \
+                        and not any(w.get("revoked_by") == digest for w in self.engine.book.withdrawn.values()):
                     # an acceptance someone else wrote for this very envelope, with no answer the book counts: its
                     # nonce is spent there, so re-applying cannot help; say so instead of dropping it silently
                     raise MissionError("this signed decision is already recorded as accepted, but no answer counts "
@@ -893,6 +895,15 @@ class Body:
         if kind == "BODY_PAUSE":
             self.journal.record("body.paused", {"command_digest": digest}, key=digest)
             return {"paused": True}
+        if kind == "BODY_RESUME" and "restore" in body:
+            self.integrity_mode(fresh=True)
+            out = containment.restore(self.journal, self._integrity[1], str(body["restore"]), principal=principal,
+                                      command_digest=digest, at=iso(self.clock()))
+            rid = "req-containment-" + out["episode"]
+            self.journal.record("decision.withdrawn", {
+                "request_id": rid, "mission_id": None, "why": "the founder restored constitutional integrity",
+                "evidence": {"command_digest": digest}, "at": iso(self.clock())}, key=[rid, "withdrawn"])
+            return out
         if kind == "BODY_RESUME":
             self.journal.record("body.resumed", {"command_digest": digest}, key=digest)
             answered = {e.payload["request_id"] for e in self.journal.replay("decision.")
@@ -1034,6 +1045,24 @@ class Body:
             # (MissionEngine.interrupt_withdrawn); nothing else changes an act the Gate already admitted.
             self.ingest_inbox(only_kind="BODY_STOP")
         return self.stop_requested or self.layout.stop_file.exists()
+
+    def integrity_mode(self, *, fresh: bool = False) -> containment.Containment:
+        """The integrity mode in force: the protected files as they are, and the episode the ledger holds open."""
+        seen = None if fresh else containment.fingerprint()
+        if fresh or getattr(self, "_integrity", (None, None))[0] != seen:
+            self._integrity = (seen or containment.fingerprint(), containment.read())
+        return containment.judge(self._integrity[1], containment.open_episode(self.journal))
+
+    def _hold_integrity(self) -> containment.Containment:
+        """Retain a new integrity finding and ask the founder once about its episode. Written on the turn."""
+        self.integrity_mode()
+        containment.enter(self.journal, self._integrity[1], iso(self.clock()))
+        episode = containment.open_episode(self.journal)
+        if episode is not None:
+            ask = containment.ask(episode)
+            if all(e.payload["request_id"] != ask["request_id"] for e in self.journal.replay("decision.requested")):
+                asks.record(self.journal, ask)
+        return self.integrity_mode()
 
     def paused(self) -> bool:
         if self.layout.pause_file.exists():
@@ -1227,6 +1256,9 @@ class Body:
             ask = hold_ask(hold)
             if all(e.payload["request_id"] != ask["request_id"] for e in self.journal.replay("decision.requested")):
                 asks.record(self.journal, ask)
+        held = self._hold_integrity()
+        if held.mode != containment.NORMAL:
+            record["containment"] = held.to_dict()
         moved = self._notice_move(boot_id)
         if moved is not None:
             record["moved"] = moved["move_id"]
@@ -1333,6 +1365,10 @@ class Body:
             hold = crash_loop_hold(self.journal)
             self._heartbeat("HELD" if hold else "PAUSED", [])
             return {"commands": commands, "paused": True, **({"held": hold["why"]} if hold else {})}
+        held = self._hold_integrity()
+        if held.mode == containment.HARD:      # nothing runs: not a sensor, not a proposal; commands were read above
+            self._heartbeat("CONTAINED", [])
+            return {"commands": commands, "contained": held.to_dict()}
         self._drop_withdrawn_model_keys()
         # untrusted observations dropped while the body runs, read before Goal Gravity so a goal they wake is
         # served this tick; reading them is data only and changes what a mission may do in no way
@@ -1903,7 +1939,9 @@ def status(home: str | Path) -> dict:
                          "stop_file_present": layout.stop_file.exists(),
                          "pause_file_present": layout.pause_file.exists(),
                          "crash_loop_hold": (crash_loop_hold(journal) or {}).get("why"),
-                         "contained_faults": contained_faults(journal, layout)},
+                         "contained_faults": contained_faults(journal, layout),
+                         "integrity": containment.judge(containment.read(),
+                                                        containment.open_episode(journal)).to_dict()},
             # Missions and persistent goals are different objects: missions under "missions" (and under
             # "goals", the legacy key older phone/Mac clients read), founder-signed Goal Gravity goals under
             # "gravity". Neither key is ambiguous once "keys" is read.

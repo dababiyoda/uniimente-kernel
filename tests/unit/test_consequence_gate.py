@@ -12,6 +12,7 @@ from compiler.ucl_compiler import compile_constitution
 from identity.machine_passport import PassportRegistry
 from policy.consequence_gate import ConsequenceGate, GrantIssuer, BudgetOffice
 from policy.engine import Proposal, Verdict, evaluate, explain
+from policy.disclosure import EXTERNAL_CLASSES, attach_sandbox
 from provenance.ledger import EvidenceLedger
 from provenance.commit_witness import WitnessSigner, new_witness
 
@@ -39,7 +40,10 @@ def make_proposal(actor_id, **kw):
         evidence_refs=["sha256:" + "a" * 64], estimated_cost_usd=0.0,
         requested_capability="draft.publish", expected_outcome="draft queued")
     defaults.update(kw)
-    return Proposal(**defaults)
+    proposal = Proposal(**defaults)
+    if proposal.consequence_class in EXTERNAL_CLASSES:
+        attach_sandbox(proposal)        # the outbox of these tests is an in-memory stub
+    return proposal
 
 
 def authorized_run(gate, proposal, *, executor, **kwargs):
@@ -245,18 +249,19 @@ def test_witness_proves_the_exact_sentence(stack):
     assert witness["constitution_hash"].startswith("sha256:") # this exact law
     assert witness["evidence_refs"]                           # this exact evidence
     assert witness["expected_outcome"] == "draft queued"      # this exact result
-    from provenance.commit_witness import CommitWitness
-    w = CommitWitness(**witness)
-    assert gate.signer.verify(w)                              # proof remains valid
+    assert witness["witness_version"] == 2                    # contract v2: this exact class, confidence, exposure
+    assert witness["consequence_class"] == "external_contact" and witness["evidence_confidence"] == 0.9
+    assert witness["exposure_ceiling_usd"] is not None
+    assert gate.signer.verify_record(witness)                 # proof remains valid
 
 
 def test_witness_tamper_detected(stack):
     gate, passports, ledger, actor, _ = stack
     rec = authorized_run(gate, make_proposal(actor.passport_id), executor=GOOD)
     witness = [r for r in ledger.by_type("witness")][0].payload
+    assert gate.signer.verify_record(witness)
     witness["expected_outcome"] = "forged outcome"
-    from provenance.commit_witness import CommitWitness
-    assert not gate.signer.verify(CommitWitness(**witness))
+    assert not gate.signer.verify_record(witness)
 
 
 def test_no_approver_pending_human_expires(stack):

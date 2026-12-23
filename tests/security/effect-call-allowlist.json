@@ -1344,6 +1344,17 @@
    "pin": "82ff1e5b57e95b46ac8eb16632a4ca1de95883095cf007a5d21d295c56b15e4d"
   },
   {
+   "module": "governance/integrity/__init__.py",
+   "qualname": "_git",
+   "callee": "subprocess.run",
+   "count": 1,
+   "serves": [
+    "operator:python -m governance.integrity (Alfonso, and CI's integrity step)"
+   ],
+   "justification": "read-only git plumbing (rev-parse, rev-list, cat-file) on this checkout for the append-only history of the integrity record files, fsmonitor off, every GIT_* variable dropped, 120 s timeout; git is the file found first on the ambient PATH and runs unconfined as the person or CI job. The body imports this module (greg/containment.py) and never reaches the site: it calls verify(read_history=False)",
+   "pin": "6bca1f030f2a26de451552373d39960ab2ce87f26792bf66a3398c77a2ae1757"
+  },
+  {
    "module": "greg/remote.py",
    "qualname": "notify_desktop",
    "callee": "subprocess.run",
@@ -1713,6 +1724,14 @@
    "count": 1,
    "searches": "<computed>",
    "note": "the private clone with its origin removed; the env the caller builds is not read through _tracked_run, so the scan records <computed>; _tracked_run sets PATH=/usr/bin:/bin in its own pinned Popen call, so git is found only there whatever the caller passes"
+  },
+  {
+   "module": "governance/integrity/__init__.py",
+   "qualname": "_git",
+   "program": "git",
+   "count": 1,
+   "searches": "<computed>",
+   "note": "env is the caller's without GIT_*: the file found first on the ambient PATH runs unconfined as the person or CI job running python -m governance.integrity; the body never reaches it (greg/containment.py passes read_history=False)"
   },
   {
    "module": "greg/doctor.py",

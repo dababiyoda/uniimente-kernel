@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loom.ratify import Ratifier
+from policy import disclosure
 from policy.engine import Proposal
 from provenance.commit_witness import sha256_obj
 from foundry.territory import TerritoryGraph
@@ -149,4 +150,10 @@ class CompanyFoundry:
             estimated_cost_usd=estimated_cost_usd,
             requested_capability="media.publish",
             expected_outcome="artifact live on declared account")
+        disclosure.attach(
+            proposal, parties=["anyone who sees the post"], systems=[platform],
+            effects=[{"effect": "The artifact becomes public under the company's name.", "reversibility": "partial",
+                      "correction": "delete or correct the post; people may already have read or copied it"}],
+            controls={"limits": "one execution under a single-use grant", "observed_by": "the Gate's receipt",
+                      "stopped_by": "revoking the grant before it runs"})
         return proposal

@@ -41,10 +41,11 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, retry, routing
+from greg import asks, containment, improvement, retry, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
+from policy import disclosure
 from greg.textform import canon as _canon, stable as _stable, stable_tail as _stable_tail
 from provenance.ledger import sha256_json
 
@@ -88,7 +89,9 @@ def transient_delay(streak: int) -> int:
 NOT_ANSWERABLE = {"SCOPE_RENEWAL": "an expired mandate is not renewed by a decision: sign a new MISSION with a "
                                    "new horizon (and supersede this one), or LIFECYCLE abandon it",
                   # greg/body.py hold_ask: an "approve" would lift nothing and close the ask on a still-held body
-                  "CRASH_LOOP_HOLD": "a crash-loop hold is not lifted by a decision: sign BODY_RESUME (or BODY_STOP)"}
+                  "CRASH_LOOP_HOLD": "a crash-loop hold is not lifted by a decision: sign BODY_RESUME (or BODY_STOP)",
+                  "CONTAINMENT": "integrity containment is not lifted by a decision: restore or authorize the files, "
+                                 "then sign greg resume --restore"}
 
 
 class MissionError(ValueError):
@@ -1062,6 +1065,7 @@ class MissionState:
     spent_usd: float = 0.0
     approved_scopes: set = field(default_factory=set)
     rejected_scopes: set = field(default_factory=set)
+    acceptances: dict = field(default_factory=dict)     # approved external scope -> {disclosure sha256, signed until}
     observations: dict = field(default_factory=dict)    # check_id -> latest observation data
     next_observe_at: str | None = None
     actions_done: int = 0
@@ -1299,13 +1303,27 @@ def unused_authority(request: dict, answer: dict, *, consumed: bool, reconciled:
     return None
 
 
+def acceptance_problem(request: dict, body: dict) -> str | None:
+    """Why this decision may not approve this request, or None. A request whose disclosure names permanent
+    consequences is approved only by a decision that also accepts them, naming that exact disclosure."""
+    shown = request.get("consequence_disclosure") or {}
+    accepts = body.get("accepts")
+    if accepts is not None and (body.get("answer") != "approve" or accepts != shown.get("sha256")):
+        return "the decision accepts a disclosure this request does not carry; read the request again"
+    if body.get("answer") == "approve" and shown.get("tier") == disclosure.MATERIALLY_IRREVERSIBLE and accepts is None:
+        return ("approving does not accept its permanent consequences: " + "; ".join(shown["irreversible"])
+                + f". To accept them, sign the decision with accepts={shown['sha256']}")
+    return None
+
+
 def answer_record(request: dict, body: dict, command_digest: str) -> dict:
     """The one shape of a ``decision.answered`` row: what ``MissionEngine.answer`` records for the signed DECISION
     ``body`` answering ``request``, and the only record the mission fold applies (re-derived from the signature,
     never read from the row)."""
     return {"request_id": body.get("request_id"), "mission_id": request.get("mission_id"),
             "answer": body.get("answer"), "reason": str(body.get("reason", ""))[:500],
-            "command_digest": command_digest}
+            "command_digest": command_digest,
+            **({"accepts": body["accepts"]} if body.get("accepts") is not None else {})}
 
 
 def _own(value):
@@ -1620,10 +1638,12 @@ class MissionBook:
                 m.actions_done += 1
                 m.spent_usd += data.get("cost_usd", 0.0)
                 m.failed.pop(aid, None)
-                if data.get("cost_cap_usd", 0.0) > 0 and data.get("scope_digest") in m.approved_scopes:
-                    # One paid approval funds one run (#157), even a run that books $0 (a provider reporting no
+                if data.get("scope_digest") in m.approved_scopes and (
+                        data.get("cost_cap_usd", 0.0) > 0 or data["scope_digest"] in m.acceptances):
+                    # A disclosed approval covers one execution, as its disclosure says. And one paid approval funds one run (#157), even a run that books $0 (a provider reporting no
                     # spend leaves the spend state, and so the digest, unchanged): the next selection asks again.
                     m.approved_scopes.discard(data["scope_digest"])
+                    m.acceptances.pop(data["scope_digest"], None)
                     self.consumed |= {rid for rid, r in self.requests.items()
                                       if r.get("mission_id") == m.mission_id and r.get("kind") == "APPROVAL"
                                       and r.get("scope_digest") == data["scope_digest"] and rid in self.answers}
@@ -1704,6 +1724,13 @@ class MissionBook:
             return
         if data["answer"] == "approve":
             m.approved_scopes.add(request["scope_digest"])
+            shown = request.get("consequence_disclosure")
+            if shown:
+                # The disclosure's validity runs from the signature, read from the signed envelope.
+                signed = ((self._signed.get(data.get("command_digest")) or {}).get("envelope") or {}).get("issued_at")
+                m.acceptances[request["scope_digest"]] = {
+                    "sha256": shown["sha256"],
+                    "until": iso(instant(signed) + timedelta(hours=shown["valid_hours"])) if signed else None}
         elif data["answer"] == "reject":
             m.rejected_scopes.add(request["scope_digest"])
             if request.get("action_id"):
@@ -1819,6 +1846,9 @@ class MissionBook:
         reconcile = str(data.get("answer")).startswith("reconcile_")
         if data.get("answer") not in DECISION_ANSWERS or reconcile != (request.get("kind") == "RECONCILIATION"):
             return "the answer does not fit the request's kind: the command path refuses it"
+        problem = acceptance_problem(request, cmd["envelope"]["body"])
+        if problem is not None:
+            return problem
         if data != answer_record(request, cmd["envelope"]["body"], cmd["digest"]):
             return "not the record MissionEngine.answer writes for the signed DECISION (its words or mission differ)"
         return None
@@ -2126,6 +2156,8 @@ class MissionEngine:
     def answer(self, body: dict, command_digest: str, *, signer: str = "founder"):
         rid, answer = body.get("request_id"), body.get("answer")
         request = self.book.requests.get(rid)
+        if answer == "revoke" and request is not None:
+            return self._revoke_approval(rid, request, command_digest)
         if request is None or answer not in DECISION_ANSWERS:
             raise MissionError("unknown decision request or answer")
         if request["kind"] in asks.FOUNDER_KEY_ANSWERS and signer != "founder":
@@ -2142,6 +2174,9 @@ class MissionEngine:
             raise MissionError("reconciliation requests take reconcile_* answers")
         if request["kind"] != "RECONCILIATION" and answer.startswith("reconcile_"):
             raise MissionError("reconcile answers apply only to reconciliation requests")
+        problem = acceptance_problem(request, body)
+        if problem is not None:
+            raise MissionError(problem)
         # The row counts once Body.apply records this command's acceptance (MissionBook re-derives it from the
         # signature). Its identity is its own content, so the only row that can hold it is this exact record: a row
         # anyone else wrote under the request id or the command's digest cannot refuse the founder's answer. A row
@@ -2152,6 +2187,30 @@ class MissionEngine:
         if retained is None or retained.payload != record:
             self.journal.record("decision.answered", record)
         self.book.rebuild()
+
+    def _revoke_approval(self, rid: str, request: dict, command_digest: str) -> None:
+        """Take back an approval before it is used. It only narrows, so any signer who may decide may revoke."""
+        given = self.book.answers.get(rid)
+        if given is None or rid in self.book.withdrawn or unused_authority(
+                request, given, consumed=rid in self.book.consumed, reconciled=False) != "approval":
+            raise MissionError("nothing to revoke: this request holds no unused approval")
+        self._void_approval(request["mission_id"], rid, "revoked by a signed decision before it was used",
+                            revoked_by=command_digest)
+
+    def _void_approval(self, mission_id: str, rid: str, why: str, **extra) -> None:
+        self.journal.record("decision.withdrawn", {"request_id": rid, "mission_id": mission_id, "why": why,
+                                                   "voids_approval": True, **extra}, key=[rid, "void", why])
+        self.book.rebuild()
+
+    @staticmethod
+    def _accepted(m: MissionState, now: datetime) -> dict:
+        """The disclosures whose approval is still in its validity, by exact scope."""
+        return {scope: a["sha256"] for scope, a in m.acceptances.items()
+                if a["until"] is not None and now < instant(a["until"])}
+
+    def _usable_scopes(self, m: MissionState, now: datetime) -> set:
+        """The approved scopes the Gate may honour now: a disclosed approval past its validity is not one."""
+        return m.approved_scopes - (set(m.acceptances) - set(self._accepted(m, now)))
 
     # -- the multi-person work fabric (section 41): a roster the founder sets, read by every later routing ---------
     def set_roster(self, roster: dict, command_digest: str) -> dict:
@@ -2320,7 +2379,10 @@ class MissionEngine:
                        # the same reach the loop's ask shows: one scope has one request, whichever path asks first
                        **exact_reach(scope["capability"], s.get("params", {})),
                        **({"spend": f"${cost:.2f} for this one action"} if cost > 0 else {})},
-            now=now, resource=resource, evidence=evidence, quoted=quoted, params=s.get("params", {}))
+            now=now, resource=resource, evidence=evidence, quoted=quoted, params=s.get("params", {}),
+            disclosed=self.registry.manifests[scope["capability"]].disclosure(
+                target=scope["target"], cost_usd=cost,
+                expected_outcome=s.get("expected_outcome", "strategy executed")))
 
     # -- the loop ---------------------------------------------------------------
     def tick(self, now: datetime, *, should_stop=None) -> list[dict]:
@@ -2465,7 +2527,8 @@ class MissionEngine:
                  recommendation: str, alternatives: list | None = None, requested: dict, now: datetime,
                  resource: dict | None = None, evidence: dict | None = None, quoted: tuple = (),
                  instance: dict | None = None, consequence: str = "the mission waits; no action is taken",
-                 move_digest: str | None = None, params: dict | None = None, compensation: bool = False) -> str:
+                 move_digest: str | None = None, params: dict | None = None, compensation: bool = False,
+                 disclosed: dict | None = None) -> str:
         """One escalation per exact scope, recorded through the founder-ask contract (greg/asks.py).
 
         ``resource`` makes it a section-60 resource ask: evidence, costed options with their
@@ -2479,6 +2542,19 @@ class MissionEngine:
         an APPROVAL's scope digest binds; the ask keeps a bounded view of them for the founder (``params_view``).
         ``compensation`` marks an APPROVAL whose approve runs the compensation signed with ``action_id``, never
         that action again, so the surfaces name it that way. Display only, like the params view."""
+        shown = disclosure.request_view(requested["consequence_class"], disclosed) if disclosed else None
+        if shown is not None:
+            # An open or approved request for this scope whose disclosure is no longer the act's, or whose approval
+            # has run out, cannot authorize it: take it back and ask with what is true now.
+            for old, r in list(self.book.requests.items()):
+                if r.get("mission_id") != m.mission_id or r.get("kind") != kind or r.get("scope_digest") != scope_digest \
+                        or old in self.book.withdrawn or old in self.book.consumed \
+                        or (self.book.answers.get(old) or {}).get("answer") == "reject":
+                    continue
+                stale = (r.get("consequence_disclosure") or {}).get("sha256") != shown["sha256"]
+                if stale or (old in self.book.answers and scope_digest not in self._accepted(m, now)):
+                    self._void_approval(m.mission_id, old, "what the action would cause was not disclosed as it is now"
+                                        if stale else "the approval's validity ran out before it was used")
         epoch = 0
         while True:
             rid = "req-" + sha256_json({"mission": m.mission_id, "kind": kind, "scope": scope_digest,
@@ -2503,6 +2579,8 @@ class MissionEngine:
                 message["bound_params"] = params_view(params)
             if compensation:
                 message["compensation"] = True
+            if shown is not None:
+                message["consequence_disclosure"] = shown
         if evidence is not None:
             message["evidence"] = evidence
         if resource is not None:
@@ -2591,6 +2669,10 @@ class MissionEngine:
             return (False, sensor) if sensor else (True, "every check's sensor is read-only now")
         if b["type"] == "outage":                # _after_outage re-runs the search when its back-off elapses
             return False, "host outage: the search re-runs after the back-off"
+        if b["type"] == "containment":
+            return not any(self.office.contained(manifest.consequence_class) for s in m.spec["strategies"]
+                           if s["action_id"] in b["withheld"] for manifest in [self._resolve(s)[0]]
+                           if manifest is not None), b["why"]
         if b["type"] == "human_work":            # an answer is not the work; only observing the deliverable is
             return False, f"awaiting the deliverable for {b['function']}; GREG does not perform or fake it"
         return False, "unknown blocker"
@@ -4213,7 +4295,7 @@ class MissionEngine:
                                 key=[mid, aid, "compensated"])
             return "DECLINED"
         held = m.compensation_hold
-        if held is not None and scope not in m.approved_scopes:
+        if held is not None and scope not in self._usable_scopes(m, now):
             # Founder policy 2026-11-11: the device key whose command ended this mission was revoked before the Gate
             # dispatched this compensation (the lookup above found nothing for it). A revoked device's command
             # starts no new execution, so the compensation needs a decision of its own for this exact scope. An
@@ -4230,9 +4312,11 @@ class MissionEngine:
                                      "consequence_class": manifest.consequence_class, "cost_usd": 0.0}, now=now,
                           evidence={"original_receipt": original, "lifecycle": m.status, "ended_by": dict(held)},
                           consequence="the executed effect stands; nothing is run for it", params=params,
+                          disclosed=manifest.disclosure(target=target, cost_usd=0.0,
+                                                        expected_outcome=f"compensation of {aid}"),
                           quoted=(held["signer"],), compensation=True)
             return "WAITING"
-        if m.status == "SUPERSEDED" and scope not in m.approved_scopes:
+        if m.status == "SUPERSEDED" and scope not in self._usable_scopes(m, now):
             # A successor mission may rely on this effect: undoing it is the founder's call, for this exact scope.
             self._request(m, kind="APPROVAL", scope_digest=scope, action_id=aid,
                           why=f"compensation of {aid}: the mission was superseded, and its successor may rely on "
@@ -4245,8 +4329,12 @@ class MissionEngine:
                                      "consequence_class": manifest.consequence_class, "cost_usd": 0.0}, now=now,
                           evidence={"original_receipt": original, "lifecycle": m.status},
                           consequence="the executed effect stands; nothing is run for it", params=params,
+                          disclosed=manifest.disclosure(target=target, cost_usd=0.0,
+                                                        expected_outcome=f"compensation of {aid}"),
                           compensation=True)
             return "WAITING"
+        if self.office.contained(manifest.consequence_class) is not None:
+            return "WAITING"      # the obligation stands until integrity is restored; it is not judged failed
         outcome = self.office.act(
             mission_id=mid, cone=m.cone, command_digest=m.command_digest, manifest=manifest, adapter=adapter,
             ctx=self._context(m, manifest), params=params, target=target, cost_usd=0.0,
@@ -4254,7 +4342,7 @@ class MissionEngine:
             # Unpaid by construction (cost 0; self-spending capabilities refused), so an overrun of the cone
             # by earlier spend is no reason to refuse undoing an effect: the budget clause sees what it adds.
             attempt=compensation_attempt(aid, original), spent_usd=min(m.committed_usd, m.cone.budget_usd),
-            approved_scopes=m.approved_scopes)
+            approved_scopes=self._usable_scopes(m, now), acceptances=self._accepted(m, now))
         if outcome.status in ("OUTSIDE_SCOPE", "NEEDS_DECISION"):
             self._request(m, kind="APPROVAL", scope_digest=outcome.scope_digest, action_id=aid,
                           why=f"compensation of {aid}: " + "; ".join(outcome.reasons)[:400],
@@ -4265,6 +4353,8 @@ class MissionEngine:
                                      "consequence_class": manifest.consequence_class, "cost_usd": 0.0}, now=now,
                           evidence={"original_receipt": original, "lifecycle": m.status},
                           consequence="the executed effect stands; nothing is run for it", params=params,
+                          disclosed=manifest.disclosure(target=target, cost_usd=0.0,
+                                                        expected_outcome=f"compensation of {aid}"),
                           compensation=True)
             return "WAITING"
         return self._record_compensation(m, action, klass, record, outcome, now)
@@ -4614,6 +4704,18 @@ class MissionEngine:
         demotions = improvement.strategy_demotions(self.journal)
         demoted = {c[3]["action_id"] for c in candidates if improvement.demotion_rank(m.spec, c[3], demotions)}
         candidates.sort(key=lambda c: (c[3]["action_id"] in demoted, *c[:3]))
+        if candidates:
+            # Integrity containment disables a class of effects, not the mission: what is still safe is chosen, and an
+            # act that waits is not a failure of its strategy (nothing is recorded against it).
+            withheld = {c[3]["action_id"]: self.office.contained(manifest.consequence_class) for c in candidates
+                        for manifest in [self._resolve(c[3])[0]] if manifest is not None}
+            free = [c for c in candidates if withheld.get(c[3]["action_id"]) is None]
+            if not free:
+                why = withheld[candidates[0][3]["action_id"]]
+                self._block(m, {"type": "containment", "why": why, "withheld": sorted(withheld),
+                                "lifted_by": containment.RESTORE_LIFTS})
+                return {"state": "BLOCKED", "blocker": m.blocker}
+            candidates = free
         s = candidates[0][3]
         routing_decision = {"chosen": s["action_id"], "expected_value": round(-candidates[0][0], 4),
                             "reliability": round(candidates[0][4], 4),
@@ -4688,7 +4790,8 @@ class MissionEngine:
                 cost_usd=float(s.get("cost_usd", 0.0)),
                 expected_outcome=s.get("expected_outcome", "strategy executed"),
                 evidence_refs=evidence + [r for r in sources if r not in evidence], attempt=attempt,
-                spent_usd=m.committed_usd, approved_scopes=m.approved_scopes,
+                spent_usd=m.committed_usd, approved_scopes=self._usable_scopes(m, now),
+                acceptances=self._accepted(m, now),
                 evidence_confidence=float(s.get("evidence_confidence", 1.0)), signed_scopes=signed)
 
         def finish(outcome, off_turn: bool):
@@ -4844,7 +4947,8 @@ class MissionEngine:
                                            **({"spend": f"${float(s['cost_usd']):.2f} for this one action"}
                                               if float(s.get("cost_usd", 0.0)) > 0 else {})},
                                 now=now, resource=self._spend_ask(m, s, outcome, routing_decision)
-                                if float(s.get("cost_usd", 0.0)) > 0 else None, params=bound_params)
+                                if float(s.get("cost_usd", 0.0)) > 0 else None, params=bound_params,
+                                disclosed=outcome.disclosure)
             self._block(m, {"type": "decision", "request_id": rid, "action_id": aid, "why": record["reasons"][:3],
                             "reconsider": "founder approves or rejects this exact scope"})
             return {"state": "WAITING", "blocker": m.blocker}

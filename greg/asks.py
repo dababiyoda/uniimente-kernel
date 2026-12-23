@@ -396,10 +396,31 @@ def open_requests(events, *, counted=None, uncounted=None, pending=()) -> list[d
 NOT_ANSWERABLE = {
     "SCOPE_RENEWAL": "Approve or Reject cannot renew a mandate. Sign a new MISSION with a new horizon and "
                      "supersede this one (`greg mission ...`, then LIFECYCLE SUPERSEDED), or abandon it.",
+    "CONTAINMENT": "Approve or Reject cannot restore integrity. Restore or authorize the named files, then sign "
+                   "`greg resume --restore <episode>` with your founder key.",
     "CRASH_LOOP_HOLD": "Approve or Reject cannot lift the hold. Only a signed BODY_RESUME does (`greg resume`, the "
                        "Resume button, or a device key you delegated BODY_RESUME to), and it withdraws this ask; "
                        "BODY_STOP stops the body.",
 }
+
+
+def disclosure_lines(shown: dict | None) -> list[str]:
+    """A request's consequence disclosure in plain sentences, for every surface that asks for a decision.
+    greg/phone/core.js disclosureLines prints the same ones."""
+    if not shown:
+        return []
+    lines = ["What will happen: " + shown["action"], "Intended outcome: " + shown["intended_outcome"]]
+    words = {"reversible": "Can be undone", "partial": "Can be corrected, not fully undone",
+             "irreversible": "Permanent"}
+    lines += [f"{words[e['reversibility']]}: {e['effect']} Correction: {e['correction']}." for e in shown["effects"]]
+    lines += [f"Affected {k}: " + ", ".join(shown["affected"][k]) for k in ("parties", "systems", "resources",
+                                                                            "information")]
+    lines += ["Limits: " + shown["controls"]["limits"], "Observed by: " + shown["controls"]["observed_by"],
+              "How to stop it: " + shown["controls"]["stopped_by"],
+              f"An approval covers one execution and lapses {shown['valid_hours']} hours after you sign it."]
+    if shown.get("acceptance_required"):
+        lines.append(shown["acceptance_required"])
+    return lines
 
 
 def surface(request: dict) -> dict:
@@ -408,7 +429,7 @@ def surface(request: dict) -> dict:
     digest, never these."""
     keys = ("request_id", "kind", "mission_id", "action_id", "resource", "why_now", "recommendation",
             "expected_effect", "options", "alternatives", "uncertainty", "authority_requested", "bound_params",
-            "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
+            "consequence_disclosure", "compensation", "evidence", "consequence_of_no_response", "deadline", "deadline_evidence",
             "wording_withheld", "answered", "unsigned_answer_recorded", "unsigned_answer_cause", "unsigned_answer_why")
     shown = {k: request[k] for k in keys if k in request}
     if "resource" in request:

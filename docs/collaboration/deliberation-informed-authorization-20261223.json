@@ -1,0 +1,288 @@
+{
+ "decision_id": "INFORMED-AUTHORIZATION-20261223",
+ "title": "Consequence disclosure, explicit acceptance of permanent consequences, and graded integrity containment on the existing authority path",
+ "problem": "An approval on the #196 line named an action, target and cost but not what could not be undone, so approving silently accepted every permanent consequence. The Gate's signed record dropped confidence, class, ceiling and forecast. A changed protected file was reported by a CI command but did not change what a running body could do.",
+ "founder_intent_refs": [
+  "docs/intent/INTENT-20261223-INFORMED-AUTHORIZATION-AND-CONTINUITY.json",
+  "docs/FOUNDER_EFFECT_COMPILER.md (INTENT-0030)"
+ ],
+ "baseline": "7342c18f88944a2bb30ac00117128857c4168ac2: approvals bind exact scope and version, not consequences; an irreversible class had an evidence floor that no path reached; integrity is a CI check only",
+ "alternatives": [
+  {
+   "name": "Disclosure and acceptance on the existing ask, answer and policy path (selected)",
+   "description": "Capabilities declare consequences; the engine classifies them into five tiers; the ask shows them; a materially irreversible action needs the signed answer to carry the digest of the disclosure shown; the authority office checks it again at dispatch",
+   "advantages": [
+    "No second approval store, gate or ledger",
+    "A changed disclosure voids the acceptance"
+   ],
+   "disadvantages": [
+    "Declarations are written by the capability's author and can be incomplete"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Stronger wording on the approval screen only",
+   "description": "Show the permanent consequences and keep the same answer",
+   "advantages": [
+    "Smallest change"
+   ],
+   "disadvantages": [
+    "Approval still equals acceptance, which is the defect",
+    "Nothing for the Gate to check"
+   ],
+   "revival_evidence": "Evidence that explicit acceptance adds founder time and changes no decision"
+  },
+  {
+   "name": "Refuse every irreversible action",
+   "description": "Treat permanent consequences as prohibited",
+   "advantages": [
+    "Safest single rule"
+   ],
+   "disadvantages": [
+    "Forbids what the founder explicitly wants to be able to authorize"
+   ],
+   "revival_evidence": "Founder instruction"
+  },
+  {
+   "name": "An external policy engine such as Open Policy Agent or Cedar",
+   "description": "Move the decision to a mature policy service",
+   "advantages": [
+    "Mature evaluation and tooling"
+   ],
+   "disadvantages": [
+    "A second authority plane beside the compiled constitution",
+    "Does not supply disclosure, acceptance or containment"
+   ],
+   "revival_evidence": "The compiled policy outgrows its evaluator"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "An approval keeps standing for unstated permanent consequences, and a changed Gate can still act until someone reads CI.",
+  "advantages": [
+   "No new declarations to maintain"
+  ],
+  "disadvantages": [
+   "Contradicts the founder's 2026-12-23 directive"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The founder can authorize the irreversible, knowingly. Both halves are tested: it is refused without acceptance and runs with it.",
+   "material_concerns": [
+    "Asking for acceptance too often would train the founder to click through"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_informed_authorization.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Everything hangs on the ask, the authority office and the engine that already exist. Containment is one more reason the same office refuses.",
+   "material_concerns": [
+    "policy/engine.py and greg/authority.py are not protected files"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "policy/disclosure.py",
+    "greg/authority.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked stale, replayed, edited, expired and revoked acceptances, a softened disclosure, an undeclared capability and a self-ended containment. Each is refused by a test.",
+   "material_concerns": [
+    "A capability author can understate a consequence; undeclared is treated as permanent, understated is not caught"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_consequence_disclosure.py",
+    "tests/integration/test_greg_informed_authorization.py",
+    "tests/integration/test_greg_containment.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "A body on this branch runs restricted until the Gate patch is signed: internal work continues, external action waits.",
+   "material_concerns": [
+    "Every new external capability must declare its consequences"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_containment.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The ask names affected parties and what cannot be undone for them. Outcomes stay unverified until someone other than the actor reads them.",
+   "material_concerns": [
+    "No affected third party has reviewed any declaration"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/asks.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A materially irreversible action runs only with the acceptance of the disclosure shown",
+   "finding": "Refused without it, with another digest, after expiry, after revocation and on replay; runs once with it",
+   "reference": "tests/integration/test_greg_informed_authorization.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "A changed protected file withholds external action and leaves internal work running",
+   "finding": "Restricted, recovery and hard modes each observed on a real body",
+   "reference": "tests/integration/test_greg_containment.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The disclosure is complete",
+   "finding": "Not shown. The system checks that a disclosure exists, is unchanged and was accepted; it cannot tell that an author left something out",
+   "reference": "policy/disclosure.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "No permanent consequence on an approval that did not name it, and no legitimate accepted action blocked.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "One digest ties what was shown to what was accepted to what runs",
+    "amplified_value": "The same digest is on the ledger, so a later audit can prove what the founder knew"
+   },
+   {
+    "id": "A2",
+    "statement": "Containment is graded",
+    "amplified_value": "Integrity can be strict without stopping harmless work, so there is no pressure to loosen it"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Declarations can be wrong or incomplete",
+    "severity": "high",
+    "response_type": "protective",
+    "redesigned_response": "Undeclared counts as permanent, so silence costs the capability rather than the founder"
+   },
+   {
+    "id": "D2",
+    "statement": "More founder prompts",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Only the materially irreversible tier needs the extra acceptance; one screen, one button"
+   }
+  ],
+  "selected_design": "policy/disclosure.py tiers read by policy/engine.py; CapabilityManifest.consequences; accepts on the signed answer; greg/containment.py read by AuthorityOffice",
+  "comparisons": {
+   "baseline": "Approval equals acceptance",
+   "do_nothing": "Directive unmet",
+   "simplest_viable_alternative": "Wording only",
+   "strongest_competing_architecture": "External policy engine",
+   "reversible_experiment": "Revert the commits; old approvals keep their meaning"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Wording only",
+    "rejection_reason": "Nothing enforces it",
+    "revival_evidence": "Evidence acceptance changes no decision"
+   },
+   {
+    "name": "Refuse every irreversible action",
+    "rejection_reason": "Contradicts the founder",
+    "revival_evidence": "Founder instruction"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked as deployed: gaming the declaration, recovering out of containment, and a body that never starts because git is missing.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "An author marks a permanent consequence as recoverable",
+    "strengthening_response": "Not closed. The declaration is in reviewed source and its digest is on the ledger; independent review of declarations is the next step"
+   },
+   {
+    "id": "W2",
+    "category": "reversibility",
+    "statement": "A body reverts the changed file and leaves containment by itself",
+    "strengthening_response": "The episode is durable and ends only on a founder-key answer that names it, while the files verify"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "A slow or missing git reads as tampering",
+    "strengthening_response": "The running body compares files only; git history is checked by CI and by the manual command"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "policy/engine.py, greg/authority.py and greg/containment.py can be edited without a founder signature",
+    "mitigation": "Named in the amendment dossier for the founder to add",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "Founder answer to the dossier"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "No mechanism here can prove a disclosure complete",
+    "review_trigger": "The first external capability proposed for real use"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "The cost is the point for permanent consequences only",
+    "review_trigger": "Founder feedback on prompt volume"
+   }
+  ],
+  "final_design": "As in pass 1, with durable containment episodes and a running check that starts no process",
+  "recommendation": "NEEDS_FOUNDER_DECISION"
+ },
+ "dissent": {
+  "present": true,
+  "handling": "Kept open; it does not block a draft.",
+  "entries": [
+   {
+    "role": "adversarial reviewer",
+    "position": "A disclosure written by the capability's own author is weak evidence; until someone else reviews it, acceptance may rest on an incomplete statement",
+    "rationale": "The tests prove the digest was accepted, not that the text was complete",
+    "evidence_threshold": "An independent review of each external capability's declaration",
+    "owner": "An independent review of each external capability's declaration",
+    "review_trigger": "The first external capability proposed for real use"
+   }
+  ]
+ },
+ "authority_impact": {
+  "level": "constitutional",
+  "changes_authority": false,
+  "requires_authorized_human": true,
+  "approval_status": "pending",
+  "approver": "Alfonso Lopez"
+ },
+ "migration_plan": "Existing standing approvals for materially irreversible actions stop being usable and are asked again with the disclosure. Version 1 witness records stay readable and unchanged; missing fields stay UNRECORDED.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the branch's commits",
+   "Witness v2 records already written stay on the ledger; keep provenance/witness_v2.py to read them"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A materially irreversible action dispatched without a matching acceptance",
+  "Containment left without a founder-key answer",
+  "A disclosed and accepted in-scope action that cannot run"
+ ],
+ "decision": "NEEDS_FOUNDER_DECISION",
+ "decision_owner": "Alfonso Lopez",
+ "review_trigger": "Founder review of the draft pull request and the amendment dossier"
+}

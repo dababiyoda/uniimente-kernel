@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
+from policy.disclosure import attach_declared
 from policy.engine import Proposal
 
 from .contracts import CandidateProposal, ContractError, canonical_copy, require_text
@@ -14,6 +15,7 @@ def bind_for_gate(
     actor: str,
     legal_principal: str,
     context: Mapping[str, Any] | None = None,
+    consequences: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> Proposal:
     """Bind a proposal to real accountability immediately before gate review."""
     if not isinstance(candidate, CandidateProposal):
@@ -23,7 +25,7 @@ def bind_for_gate(
     legal_principal = require_text("legal_principal", legal_principal)
     if legal_principal.casefold() == "uniimente":
         raise ContractError("UNIIMENTE may never be the legal principal")
-    return Proposal(
+    return attach_declared(Proposal(
         actor=actor,
         legal_principal=legal_principal,
         action_class=candidate.action_class,
@@ -42,7 +44,7 @@ def bind_for_gate(
             "egregore_execution_authority": "none",
         },
         proposal_id=f"egregore:{candidate.candidate_id}",
-    )
+    ), consequences)
 
 
 def submit_through_gate(
@@ -55,6 +57,7 @@ def submit_through_gate(
     approver: Callable[[Proposal, Any], Any] | None = None,
     standing_grant: dict | None = None,
     context: Mapping[str, Any] | None = None,
+    consequences: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> Any:
     """Submit to the pre-existing gate; never call an executor directly."""
     if not hasattr(gate, "run"):
@@ -64,6 +67,7 @@ def submit_through_gate(
         actor=actor,
         legal_principal=legal_principal,
         context=context,
+        consequences=consequences,
     )
     return gate.run(
         proposal,

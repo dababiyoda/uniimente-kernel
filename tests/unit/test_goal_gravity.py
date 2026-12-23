@@ -48,11 +48,12 @@ def stack():
     return compiled, passports, ledger, gate, actor
 
 
-def make_loop(stack, *, ledger=None, genomes=None, policy=None):
+def make_loop(stack, *, ledger=None, genomes=None, policy=None, consequences=None):
     compiled, passports, default_ledger, gate, actor = stack
     return GoalGravityLoop(ledger=ledger or default_ledger, compiled=compiled, passports=passports,
                            actor=actor.passport_id, legal_principal="alfonso_lopez",
-                           genomes=genomes if genomes is not None else GenomeRegistry(), attention_policy=policy)
+                           genomes=genomes if genomes is not None else GenomeRegistry(), attention_policy=policy,
+                           consequences=consequences)
 
 
 def brief_move(**kw):

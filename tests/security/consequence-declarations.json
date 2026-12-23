@@ -1,0 +1,75 @@
+{
+ "purpose": "What each built-in capability with an outside effect declares it cannot undo. Changing an entry changes what the founder is asked to accept: review it as an authority change.",
+ "declarations": {
+  "daleobanks.publish": {
+   "consequence_class": "external_contact",
+   "tier": "partially_irreversible",
+   "parties": [
+    "anyone who sees the post"
+   ],
+   "effects": [
+    {
+     "effect": "If DALEOBANKS is live, the draft becomes public under its account.",
+     "reversibility": "partial",
+     "correction": "delete or correct the post; people may already have read or copied it"
+    }
+   ]
+  },
+  "linux.keyboard": {
+   "consequence_class": "external_contact",
+   "tier": "materially_irreversible",
+   "parties": [
+    "whoever the program in that window acts on or sends to"
+   ],
+   "effects": [
+    {
+     "effect": "The program in that window acts on the input as if a person had given it. It may send, publish, buy, overwrite or delete, and some of that cannot be undone.",
+     "reversibility": "irreversible",
+     "correction": "undo it in that program, where it offers that"
+    }
+   ]
+  },
+  "linux.pointer": {
+   "consequence_class": "external_contact",
+   "tier": "materially_irreversible",
+   "parties": [
+    "whoever the program in that window acts on or sends to"
+   ],
+   "effects": [
+    {
+     "effect": "The program in that window acts on the input as if a person had given it. It may send, publish, buy, overwrite or delete, and some of that cannot be undone.",
+     "reversibility": "irreversible",
+     "correction": "undo it in that program, where it offers that"
+    }
+   ]
+  },
+  "market.settle": {
+   "consequence_class": "financial",
+   "tier": "bounded_recoverable_external",
+   "parties": [
+    "none: the buyer and the money are synthetic"
+   ],
+   "effects": [
+    {
+     "effect": "A test charge is made on the loopback emulator and booked. No real money moves.",
+     "reversibility": "reversible",
+     "correction": "discard the emulator and the test books"
+    }
+   ]
+  },
+  "mcp.act": {
+   "consequence_class": "external_contact",
+   "tier": "materially_irreversible",
+   "parties": [
+    "whoever the tool's server acts on or sends to"
+   ],
+   "effects": [
+    {
+     "effect": "The tool may write, send, change or delete whatever the approved paths, hosts and credentials allow. GREG cannot undo it.",
+     "reversibility": "irreversible",
+     "correction": "only what the tool's own service offers"
+    }
+   ]
+  }
+ }
+}

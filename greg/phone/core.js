@@ -121,6 +121,19 @@ function approvalCovers(r) {
   return "Approving covers this exact scope: " + parts.join("; ") + "." + asked;
 }
 
+// What a decision causes, in the sentences of greg/asks.py disclosure_lines.
+export function disclosureLines(d) {
+  if (!d) return [];
+  const words = { reversible: "Can be undone", partial: "Can be corrected, not fully undone", irreversible: "Permanent" };
+  const lines = ["What will happen: " + d.action, "Intended outcome: " + d.intended_outcome];
+  for (const e of d.effects) lines.push(`${words[e.reversibility]}: ${e.effect} Correction: ${e.correction}.`);
+  for (const k of ["parties", "systems", "resources", "information"]) lines.push(`Affected ${k}: ` + d.affected[k].join(", "));
+  lines.push("Limits: " + d.controls.limits, "Observed by: " + d.controls.observed_by, "How to stop it: " + d.controls.stopped_by,
+    `An approval covers one execution and lapses ${d.valid_hours} hours after you sign it.`);
+  if (d.acceptance_required) lines.push(d.acceptance_required);
+  return lines;
+}
+
 // What the founder reads before answering one ask, in the console's order (greg/console.py _ask_details): a
 // malformed scope first, every key the ask requests, what approving an APPROVAL covers, and what silence does.
 // Pure, so node tests it without a browser.
@@ -132,6 +145,7 @@ export function askTerms(r) {
   if (rest.length) lines.push("Authority requested: " + rest.map(([k, v]) => `${k}: ${shownValue(v)}`).join("; "));
   if (r.kind === "APPROVAL") lines.push(approvalCovers(r));
   if (r.advantage_summary) lines.push("Advantage case (no score): " + r.advantage_summary);
+  lines.push(...disclosureLines(r.consequence_disclosure));
   if (r.consequence_of_no_response) lines.push("If you do not answer: " + r.consequence_of_no_response);
   return lines;
 }
@@ -141,5 +155,12 @@ export function askTerms(r) {
 export function askAnswers(r) {
   if (r.answerable === false) return [];
   if (r.kind === "RECONCILIATION") return [["It happened", "reconcile_executed"], ["It did not happen", "reconcile_not_executed"]];
-  return [["Approve", "approve"], ["Reject", "reject"]];
+  const permanent = (r.consequence_disclosure || {}).acceptance_required;
+  return [[permanent ? "Approve and accept the permanent consequences" : "Approve", "approve"], ["Reject", "reject"]];
+}
+
+// The DECISION body to sign. An approve of permanent consequences names the disclosure that was shown.
+export function decisionBody(r, answer, reason) {
+  const d = r.consequence_disclosure || {};
+  return { request_id: r.request_id, answer, reason, ...(answer === "approve" && d.acceptance_required ? { accepts: d.sha256 } : {}) };
 }

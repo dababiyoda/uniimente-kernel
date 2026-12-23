@@ -20,6 +20,7 @@ from egregore.contracts import canonical_copy, digest, ContractError, IntegrityC
 from egregore.goal_chase_evaluator import evaluate_result
 from events.spine import Event, WorkflowStep, WorkflowKilled, durable_workflow, resume_workflow
 from memory.causal import CausalMemory
+from policy.disclosure import attach_sandbox
 from policy.engine import Proposal, Verdict, evaluate
 from provenance.ledger import sha256_json, GENESIS_PREV
 
@@ -495,6 +496,7 @@ class GoalChase:
                             requested_capability=action["capability"],
                             expected_outcome=action["expected_outcome"],
                             proposal_id=str(uuid5(NAMESPACE, digest(scope))))
+        attach_sandbox(proposal)        # every goal-chase action is a simulation: its payload says so
         identity_ok, _ = self.gate.passports.verify(self.actor)
         policy = evaluate(self.gate.compiled, proposal, identity_ok=identity_ok, grant=None)
         resolution = {"action_id": aid, "scope": scope, "capability_resolved": True,

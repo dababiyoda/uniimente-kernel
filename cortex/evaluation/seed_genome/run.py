@@ -112,9 +112,14 @@ def main():
     ap.add_argument('--freeze', action='store_true')
     ap.add_argument('--out', type=Path)
     args = ap.parse_args()
+    # v17 = v16 joined with #521's greg/models.py (the line's v15). Neither seal covers both; ours for 0.2.5 is v15-pr540.
     # v15 = #521: greg/models.py checks a route's key against the founder's store before each call (a withdrawn key
     # stops there) and keeps a refused key's visible ends out of the record; the seed path, its static rules and
     # scoring are untouched.
+    # v16 = the two v14 lines joined: #540's cortex 0.2.5 and S50-A's greg/models.py. Neither side's seal covers both.
+    # v15-pr540 = cortex 0.2.5: the freeze also hashes the four modules the policy engine now imports (0.2.4 missed them).
+    # v14-pr540 = cortex 0.2.4: cortex/contracts.py carries CORTEX_VERSION 0.2.4. The policy engine the scored path imports
+    # requires a consequence disclosure for external acts; the seed path, its static rules and scoring are untouched.
     # v14 = gap-map unit S50-A (#419): greg/models.py qualifies a route the founder's signed selection names with a
     # fresh-nonce echo probe before its first real prompt; the seed path, its static rules and scoring are untouched.
     # v13 = cortex 0.2.3 (review findings 4 and 5 on #196): cortex/contracts.py carries CORTEX_VERSION 0.2.3; the
@@ -140,7 +145,7 @@ def main():
     # and freeze-v7-pr169.json: v7 = the door namespace stopped showing the founder's home to the Claude Code CLI;
     # v6 = #26 confined the paid model routes. v5 = the committed converged tree (v4 was written before the final
     # greg/models.py merge and the protobuf pin); v1-v8 kept.
-    manifest = HERE / 'freeze-v15.json'
+    manifest = HERE / 'freeze-v17.json'
     frozen = inputs()
     if args.freeze:
         if manifest.exists():

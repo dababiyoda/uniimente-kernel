@@ -234,6 +234,7 @@ def _held_in_dispatch(home, capability):
         ledger.close()
 
 
+@pytest.mark.usefixtures("signed_checkout")      # its body is a real process (conftest.py)
 def test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch(tmp_path):
     rs, wmi = _organs()
     require_supervisord("supervisord (requirements-dev) not installed; no substitute supervisor is used")
@@ -363,7 +364,7 @@ EXPECTED_VERSION = os.environ.get("GREG_TEST_EXPECTED_VERSION", "0.1.2")
 def test_repo_guardian_over_real_checkouts(tmp_path):
     """E.G6 (c): the signed repo-guardian mission reads the real Kernel, DALEOBANKS and WealthMachine checkouts'
     origin/main and finds them consistent on the Kernel boundary pin; it changes none of them."""
-    repos = {"kernel": Path(os.environ.get("GREG_TEST_KERNEL", ROOT)).resolve(),
+    repos = {"kernel": Path(os.environ.get("GREG_TEST_KERNEL", Path(__file__).parents[2])).resolve(),
              "dale": Path(os.environ["GREG_TEST_DALEOBANKS"]).resolve(),
              "wmi": Path(os.environ["GREG_TEST_WMI"]).resolve()}
     for role, path in repos.items():

@@ -91,6 +91,37 @@ class WitnessSigner:
             self.key, _canon(witness.unsigned()), hashlib.sha256).hexdigest()
         return witness
 
+    def sign_record(self, record: dict) -> str:
+        """Sign a versioned witness record (contract v2) with this signer's key.
+
+        The gate's single signing seam for durable records. Canonicalisation is
+        version-aware and lives in `provenance.witness_v2`; the key discipline
+        (fail closed outside development) stays here.
+        """
+        from provenance import witness_v2
+        return witness_v2.sign(record, self.key)
+
+    def verify_record(self, record: dict) -> bool:
+        from provenance import witness_v2
+        return witness_v2.verify(record, self.key)
+
+    def open_record(self, record: dict) -> CommitWitness | None:
+        """The witness a ledger record holds, or None unless this signer's signature covers every field of it.
+
+        Reads both contract versions, so a reader need not rebuild ``CommitWitness`` from a record whose
+        later-version fields that class does not have. A field the signature does not cover, or a v2 field removed
+        or changed, makes the whole record None."""
+        from provenance import witness_v2
+        if not isinstance(record, dict) or not self.verify_record(record):
+            return None
+        if set(record) - {"signature", *witness_v2.signed_fields(witness_v2.detect_version(record))}:
+            return None
+        known = CommitWitness.__dataclass_fields__
+        try:
+            return CommitWitness(**{k: v for k, v in record.items() if k in known})
+        except TypeError:      # a signed record that is not a witness
+            return None
+
     def verify(self, witness: CommitWitness) -> bool:
         expected = "hmac-sha256:" + hmac.new(
             self.key, _canon(witness.unsigned()), hashlib.sha256).hexdigest()

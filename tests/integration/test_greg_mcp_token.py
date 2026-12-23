@@ -118,7 +118,8 @@ def test_an_approved_call_sends_the_registered_token_to_its_server(tmp_path, gua
         [ask] = [e.payload for e in body.journal.replay("decision.requested")]
     assert ask["authority_requested"]["credentials"] == ["mcp:notes-token"] and TOKEN not in json.dumps(ask)
     assert guarded["notes"] == [] and carried() == at_registration     # the token is not used before approval
-    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+    drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                 "accepts": ask["consequence_disclosure"]["sha256"]}))
     with Body(home) as body:
         body.boot()
         out = tick_until(body, "ACHIEVED")
@@ -176,7 +177,8 @@ def test_the_founder_asks_a_registered_service_in_words_and_greg_sees_the_change
         shown = ask["authority_requested"]
         assert shown["remote_server"] == "https://service.test/mcp" and shown["credentials"] == ["mcp:notes"]
         assert guarded["notes"] == [] and carried() == at_registration       # nothing before approval
-        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                     "accepts": ask["consequence_disclosure"]["sha256"]}))
         with Body(home) as body:
             body.boot()
             out = tick_until(body, "ACHIEVED")

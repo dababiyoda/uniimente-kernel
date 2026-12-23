@@ -1163,3 +1163,11 @@ def test_every_composition_path_follows_the_one_dispatch_rule(tmp_path):
     with pytest.raises(OperationError, match="no op"):
         any_operation(35, "nope")
     assert shell and teams and workflows              # each resolves through implementation_for at call time
+
+
+def test_a_body_wide_ask_is_a_node_and_never_breaks_the_causal_graph():
+    """A crash-loop hold and an integrity containment ask name no mission; ``greg foundry why`` crashed on either."""
+    from foundry.systems import graph
+    g = graph.from_greg([{"type": "greg.decision.requested", "event_id": "e1",
+                          "payload": {"request_id": "req-containment-1", "mission_id": None, "scope_digest": "d"}}])
+    assert g.nodes["authority:req-containment-1"]["status"] == "requested" and g.to_dict()["edges"] == []

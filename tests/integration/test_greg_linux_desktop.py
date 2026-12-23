@@ -25,6 +25,8 @@ import zlib
 
 import pytest
 
+from policy.disclosure import digest
+
 from greg import capabilities as caps
 from greg.body import Body
 from greg.capabilities import BUILTINS, CapabilityError, InvocationContext, SecretBroker
@@ -402,8 +404,12 @@ def test_desktop_input_runs_only_through_the_gate_under_an_external_contact_gran
         assert not [e for e in client.events() if e["type"] == KEY_PRESS]
         cone = _cone(["linux.keyboard"], "external_contact")
         first = body.office.act(cone=cone, approved_scopes=set(), **kwargs)
-        done = first if first.status == "DONE" else body.office.act(cone=cone, approved_scopes={first.scope_digest},
-                                                                    **kwargs)
+        assert first.status == "NEEDS_DECISION"
+        # What the program does with a keystroke may be permanent: approving the scope alone does not accept that.
+        approved = body.office.act(cone=cone, approved_scopes={first.scope_digest}, **kwargs)
+        assert approved.status == "NEEDS_DECISION" and not [e for e in client.events() if e["type"] == KEY_PRESS]
+        done = body.office.act(cone=cone, approved_scopes={first.scope_digest},
+                               acceptances={first.scope_digest: digest(first.disclosure)}, **kwargs)
         assert done.status == "DONE", (first.status, first.reasons, done.status, done.reasons)
         typed = [e["text"] for e in client.events() if e["type"] == KEY_PRESS and e["window"] == target]
         assert "".join(typed) == "gated"

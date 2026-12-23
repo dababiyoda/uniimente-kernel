@@ -324,13 +324,20 @@ def test_route_reaches_real_gate_and_only_explicit_grant_reaches_executor(cost):
         executed.append(proposal.payload)
         return {"observed_outcome": "synthetic checklist draft queued", "result_class": "positive"}
 
-    args = dict(actor=actor.passport_id, legal_principal="alfonso_lopez", executor=executor)
+    # The host says what its executor causes; without that the act counts as permanent and waits for a person.
+    declared = {candidate.requested_capability: dict(
+        effects=[{"effect": "A synthetic draft is queued in memory.", "reversibility": "reversible",
+                  "correction": "drop the queue"}], parties=["none: synthetic"], systems=["this test"],
+        controls={"limits": "one run", "observed_by": "the receipt", "stopped_by": "revoking the grant"})}
+    args = dict(actor=actor.passport_id, legal_principal="alfonso_lopez", executor=executor, consequences=declared)
     denied = submit_through_gate(gate, candidate, **args)
     assert denied.state == "refused"
     assert executed == []
     bound = bind_for_gate(candidate, actor=actor.passport_id, legal_principal="alfonso_lopez")
     # Test-only grant, issued outside the planner. No real outreach or deployment.
     grant = gate.grants.issue_single_action(proposal=bound, policy_version="1.0.0")
+    undeclared = submit_through_gate(gate, candidate, standing_grant=grant, **{**args, "consequences": None})
+    assert undeclared.state != "recorded" and executed == []          # a grant accepts no permanent consequence
     completed = submit_through_gate(gate, candidate, standing_grant=grant, **args)
     assert completed.state == "recorded"
     assert executed == [candidate.payload]

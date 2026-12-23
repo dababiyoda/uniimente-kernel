@@ -34,8 +34,9 @@ from tests.integration.test_greg_body_supervised import greg, heartbeat, history
 
 ROOT = Path(__file__).resolve().parents[2]
 SUPERVISORD = shutil.which("supervisord")
-pytestmark = pytest.mark.skipif(SUPERVISORD is None or not sys.platform.startswith("linux"),
-                                reason="needs supervisord (requirements-dev) and Linux; no substitute is used")
+pytestmark = [pytest.mark.usefixtures("signed_checkout"),
+              pytest.mark.skipif(SUPERVISORD is None or not sys.platform.startswith("linux"),
+                                reason="needs supervisord (requirements-dev) and Linux; no substitute is used")]
 # Cert-bundle variables a host may point outside the system roots: the worker envelope refuses them by design.
 CERT_ENV = ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS")
 MID, CAP, MARK = "m:two-workers", 0.5, "d-g8-codex-stub"

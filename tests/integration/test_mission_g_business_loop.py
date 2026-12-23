@@ -34,6 +34,8 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from foundry.systems import marketplace, media_company, offers, payments
@@ -41,6 +43,8 @@ from greg.body import Body, observe
 from greg.founder import public_bytes, sign_command
 from tests.greg_fixtures import drop, make_body, mission, workspace
 from tests.unit.test_greg_owned_company import order, spec
+
+pytestmark = pytest.mark.usefixtures("signed_checkout")
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV = {**os.environ, "PYTHONPATH": str(ROOT), "GREG_FOUNDER_PASSPHRASE": ""}

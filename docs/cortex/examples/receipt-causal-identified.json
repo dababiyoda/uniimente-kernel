@@ -2,7 +2,7 @@
   "accountability": {
     "falsification_conditions": [
       {
-        "condition": "a better-identified estimate (e.g. randomized) outside [1.78944137091114, 2.159079471914521], a failed refutation, or an identification assumption shown false",
+        "condition": "a better-identified estimate (e.g. randomized) outside [1.7894413709111396, 2.1590794719145205], a failed refutation, or an identification assumption shown false",
         "route": "cortex.evidence_causal@0.1.0"
       }
     ],
@@ -140,7 +140,7 @@
   "execution_authority": "none",
   "expenditure": {
     "model_calls": 0,
-    "seconds": 0.097858,
+    "seconds": 0.112395,
     "solver_calls": 0,
     "usd": 0.0
   },
@@ -255,23 +255,23 @@
   "output": {
     "answer": {
       "ci95": [
-        1.78944137091114,
-        2.159079471914521
+        1.7894413709111396,
+        2.1590794719145205
       ],
-      "effect": 1.9649018006827104,
+      "effect": 1.9649018006827108,
       "estimand": "average treatment effect of t on y",
-      "naive_difference": 3.1419732121427613
+      "naive_difference": 3.14197321214276
     },
     "per_route": [
       {
         "answer": {
           "ci95": [
-            1.78944137091114,
-            2.159079471914521
+            1.7894413709111396,
+            2.1590794719145205
           ],
-          "effect": 1.9649018006827104,
+          "effect": 1.9649018006827108,
           "estimand": "average treatment effect of t on y",
-          "naive_difference": 3.1419732121427613
+          "naive_difference": 3.14197321214276
         },
         "assumptions": [
           "z blocks every backdoor path from t to y",
@@ -283,7 +283,7 @@
         ],
         "expenditure": {
           "model_calls": 0,
-          "seconds": 0.096716,
+          "seconds": 0.110825,
           "solver_calls": 0,
           "usd": 0.0
         },
@@ -296,11 +296,11 @@
             "z"
           ],
           "ci95_bootstrap": [
-            1.78944137091114,
-            2.159079471914521
+            1.7894413709111396,
+            2.1590794719145205
           ],
           "estimand": "average treatment effect of t on y",
-          "estimate": 1.9649018006827104,
+          "estimate": 1.9649018006827108,
           "evidence_assessment": {
             "as_of": "2026-09-30",
             "available": [],
@@ -345,7 +345,7 @@
           ],
           "method": "stratified",
           "n": 600,
-          "naive_difference": 3.1419732121427613,
+          "naive_difference": 3.14197321214276,
           "outcome": "y",
           "positivity": {
             "dropped_fraction": 0.0,
@@ -354,17 +354,17 @@
           "proof_class": "causal_estimate",
           "refutations": [
             {
-              "estimate": -0.012219575573566177,
+              "estimate": -0.012219575573566314,
               "name": "placebo_treatment",
               "passed": true
             },
             {
               "estimates": [
-                1.8268750119231065,
+                1.8268750119231076,
                 1.7914404845070528,
-                2.065500106033005,
-                1.882921070377065,
-                1.9901477738982198
+                2.0655001060330047,
+                1.8829210703770642,
+                1.9901477738982207
               ],
               "name": "data_subset_stability",
               "passed": true
@@ -390,11 +390,11 @@
         "z"
       ],
       "ci95_bootstrap": [
-        1.78944137091114,
-        2.159079471914521
+        1.7894413709111396,
+        2.1590794719145205
       ],
       "estimand": "average treatment effect of t on y",
-      "estimate": 1.9649018006827104,
+      "estimate": 1.9649018006827108,
       "evidence_assessment": {
         "as_of": "2026-09-30",
         "available": [],
@@ -439,7 +439,7 @@
       ],
       "method": "stratified",
       "n": 600,
-      "naive_difference": 3.1419732121427613,
+      "naive_difference": 3.14197321214276,
       "outcome": "y",
       "positivity": {
         "dropped_fraction": 0.0,
@@ -448,17 +448,17 @@
       "proof_class": "causal_estimate",
       "refutations": [
         {
-          "estimate": -0.012219575573566177,
+          "estimate": -0.012219575573566314,
           "name": "placebo_treatment",
           "passed": true
         },
         {
           "estimates": [
-            1.8268750119231065,
+            1.8268750119231076,
             1.7914404845070528,
-            2.065500106033005,
-            1.882921070377065,
-            1.9901477738982198
+            2.0655001060330047,
+            1.8829210703770642,
+            1.9901477738982207
           ],
           "name": "data_subset_stability",
           "passed": true
@@ -470,7 +470,7 @@
   ],
   "protection": null,
   "ranking": null,
-  "receipt_id": "sha256:c45fd28529ac8e13a9c08503bb027529aab7cfc5a8aff9669cd47b430d908492",
+  "receipt_id": "sha256:57a26ca9e250c086a439e587140fa0359ed15e1a3d7ec532400909d60068c3c6",
   "route": {
     "attempts": [],
     "composition": false,
@@ -519,7 +519,7 @@
     "verifier": "cortex.verifier.adversarial@0.1.0"
   },
   "versions": {
-    "cortex": "0.2.3",
+    "cortex": "0.2.5",
     "policy": "cortex-route-policy/0.2.2",
     "routes": {
       "cortex.evidence_causal@0.1.0": "0.1.0"

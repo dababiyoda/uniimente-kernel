@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from enum import Enum
 
 from compiler.ucl_compiler import CompiledConstitution, KERNEL_INVARIANT_REQUIREMENTS
+from policy import disclosure as consequence_disclosure
 
 
 class Verdict(str, Enum):
@@ -55,6 +56,9 @@ class Proposal:
     expected_outcome: str
     context: dict = field(default_factory=dict)
     proposal_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    # CONTRADICTION-0003, Option A: the preregistered probability that the action succeeds. Recorded in
+    # witness v2 for later calibration. Policy never reads it; None means nothing was preregistered.
+    predicted_success_probability: float | None = None
 
 
 @dataclass
@@ -121,11 +125,17 @@ def evaluate(compiled: CompiledConstitution, proposal: Proposal,
                               [f"{proposal.action_class} is reserved; requires {', '.join(req)}"],
                               law, ["human_approval"], rules)
 
-    # Consequence class always requiring human approval.
-    if proposal.consequence_class in ALWAYS_HUMAN_CLASSES:
-        return PolicyDecision(Verdict.REQUIRE_HUMAN,
-                              [f"consequence class {proposal.consequence_class} always requires human approval"],
-                              law + ["approval-lifecycle.yaml"], ["human_approval"], rules)
+    # An effect that leaves the institution is disclosed before anyone, or anything, may allow it.
+    tier = None
+    if proposal.consequence_class in consequence_disclosure.EXTERNAL_CLASSES:
+        disclosed = proposal.context.get("consequence_disclosure")
+        undisclosed = consequence_disclosure.problems(disclosed, proposal)
+        if undisclosed:
+            reasons.extend(undisclosed)
+            missing.append("consequence_disclosure")
+        else:
+            tier = consequence_disclosure.tier(proposal.consequence_class, disclosed)
+        law.append("policy/disclosure.py")
 
     # Grant: at proposal time the gate may issue capability next, so a missing
     # grant is not itself a refusal; but a non-zero cost with no budget
@@ -167,6 +177,19 @@ def evaluate(compiled: CompiledConstitution, proposal: Proposal,
 
     if reasons:
         return PolicyDecision(Verdict.DENY, reasons, law, missing, rules + ["deny_by_default"])
+
+    # A human decides last, so nobody is asked to approve what evidence, grant or budget already refuses. The
+    # proposal cannot carry its own acceptance: only the approval path, which verifies signatures, answers this.
+    human = []
+    if proposal.consequence_class in ALWAYS_HUMAN_CLASSES:
+        human.append(f"consequence class {proposal.consequence_class} always requires human approval")
+    if tier == consequence_disclosure.MATERIALLY_IRREVERSIBLE:
+        human.append("permanent consequences need explicit human acceptance: "
+                     + "; ".join(consequence_disclosure.permanent(disclosed)
+                                 or ["the action itself is classed irreversible"]))
+    if human:
+        return PolicyDecision(Verdict.REQUIRE_HUMAN, human, law + ["approval-lifecycle.yaml"], ["human_approval"],
+                              rules)
 
     return PolicyDecision(Verdict.ALLOW, ["all kernel invariant preconditions satisfied"],
                           law + ["constitution.ucl"], [], rules + ["kernel_invariant"])

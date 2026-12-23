@@ -109,7 +109,8 @@ def from_greg(events) -> Graph:
             g.add(f"decision:{p['mission_id']}", "Decision", label=p["spec"].get("founder_expression", "")[:120])
         elif kind == "decision.requested":
             g.add(f"authority:{p['request_id']}", "Authority", status="requested", scope=p.get("scope_digest"))
-            g.link(f"decision:{p['mission_id']}", "requested", f"authority:{p['request_id']}")
+            if p.get("mission_id"):      # a body-wide ask (a crash-loop hold, integrity containment) has no mission
+                g.link(f"decision:{p['mission_id']}", "requested", f"authority:{p['request_id']}")
         elif kind == "decision.answered":
             g.add(f"authority:{p['request_id']}", "Authority", status=p["answer"])
         elif kind == "mission.action" and p.get("status") == "DONE":

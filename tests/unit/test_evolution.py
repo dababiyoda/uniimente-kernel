@@ -18,6 +18,7 @@ from evolution.spider_web import SpiderWebAudit, EIGHT_SIDES, SUPER_NODES
 from evolution.strategy_tree import StrategyTree, StrategyBranch, BRANCH_KINDS
 from identity.machine_passport import PassportRegistry
 from policy.consequence_gate import ConsequenceGate
+from policy.disclosure import attach_sandbox
 from policy.engine import Proposal
 from provenance.ledger import EvidenceLedger
 from provenance.commit_witness import WitnessSigner
@@ -146,6 +147,7 @@ def _replay(thresholds):
                      evidence_confidence=conf, evidence_refs=["sha256:" + "a" * 64],
                      estimated_cost_usd=0.0, requested_capability="draft.publish",
                      expected_outcome="queued")
+        attach_sandbox(p)
         g = gate.grants.issue_single_action(proposal=p, policy_version="1.0.0")
         rec = gate.run(p, standing_grant=g, executor=lambda pr: {"observed_outcome": "queued",
                                                "result_class": "positive"})

@@ -54,7 +54,9 @@ def test_the_founder_asks_for_a_change_approves_its_exact_scope_and_sees_it_veri
     assert "Approving lets it:" in decision and "append_line" in decision
     assert f"write: <code>{data}</code> (nothing else)" in decision and "no network" in decision
     request_id = re.search(r"name='request_id' value='([^']+)'", decision).group(1)
-    http(port, "/decide", {"csrf": token(page), "request_id": request_id, "answer": "approve"})
+    assert "Permanent: " in decision and "Approve and accept the permanent consequences" in decision
+    accepts = re.search(r"name='accepts' value='([^']+)'", decision).group(1)
+    http(port, "/decide", {"csrf": token(page), "request_id": request_id, "answer": "approve", "accepts": accepts})
     out, chain_ok = _tick(home, "ACHIEVED")
     assert out[0]["state"] == "ACHIEVED" and chain_ok, out
     assert plan.read_text() == "one\ntwo\nthree\nship the wedge\n"
@@ -97,7 +99,8 @@ def test_words_reach_the_official_filesystem_server_and_its_write_is_checked_by_
         with Body(home) as body:
             [ask] = [e.payload for e in body.journal.replay("decision.requested")]
         assert ask["authority_requested"]["may_write"] == [str(data / "notes")] and not today.exists()
-        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve"}))
+        drop(home, signed(key, body_id, "DECISION", {"request_id": ask["request_id"], "answer": "approve",
+                                                     "accepts": ask["consequence_disclosure"]["sha256"]}))
         out, chain_ok = _tick(home, "ACHIEVED")
         assert out[0]["state"] == "ACHIEVED" and chain_ok and today.read_text() == "the wedge first", out
     finally:

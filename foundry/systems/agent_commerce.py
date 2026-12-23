@@ -262,9 +262,20 @@ class Storefront:
             return {"observed_outcome": "delivered", "result_class": "positive",
                     "output": {"delivery_receipt": made["address"]}, "validation_status": "self_reported"}
 
+        def disclose(p):
+            from policy import disclosure
+            disclosure.attach(p, parties=[f"the agent that placed order {order['order_id']}"],
+                              systems=["the storefront's delivery channel"],
+                              effects=[{"effect": "The buyer receives the deliverable.", "reversibility": "partial",
+                                        "correction": "refund the order; what was received stays received"}],
+                              controls={"limits": "one execution under a single-use grant",
+                                              "observed_by": "the Gate's receipt",
+                                              "stopped_by": "revoking the grant before it runs"})
+
         record = run_under_grant(self.gate, grant, consequence_class="external_contact",
                                  evidence_refs=["sha256:" + hashlib.sha256(pi_id.encode()).hexdigest()],
-                                 expected_outcome="delivered", executor=deliver, **effect)
+                                 expected_outcome="delivered", executor=deliver, disclose=disclose,
+                                 **effect)
         if record.state != "recorded" and (made or record.state == "reconciliation_required"):
             self._save(s)
             raise CommerceError(f"delivery of {order['order_id']} has an unknown outcome ({record.state}); "

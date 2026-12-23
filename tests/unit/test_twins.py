@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from compiler.ucl_compiler import compile_constitution
+from policy.disclosure import attach_sandbox
 from policy.engine import EVIDENCE_THRESHOLDS, Proposal, evaluate
 from provenance.ledger import EvidenceLedger
 from twins.tribunal import CounterfactualTribunal
@@ -22,18 +23,18 @@ WEAK_CONF = [0.72, 0.71]               # floor 0.70 admits them; 0.75 refuses
 
 
 def _corpus():
-    return ([(Proposal(actor="a", legal_principal="alfonso_lopez",
+    return ([(attach_sandbox(Proposal(actor="a", legal_principal="alfonso_lopez",
                        action_class="draft.publish", objective="t", payload={"c": c},
                        target="sandbox:outbox", consequence_class="external_contact",
                        evidence_confidence=c, evidence_refs=["sha256:" + "a" * 64],
                        estimated_cost_usd=0.0, requested_capability="draft.publish",
-                       expected_outcome="queued"), "good") for c in GOOD_CONF]
-            + [(Proposal(actor="a", legal_principal="alfonso_lopez",
+                       expected_outcome="queued")), "good") for c in GOOD_CONF]
+            + [(attach_sandbox(Proposal(actor="a", legal_principal="alfonso_lopez",
                          action_class="draft.publish", objective="t", payload={"c": c},
                          target="sandbox:outbox", consequence_class="external_contact",
                          evidence_confidence=c, evidence_refs=["sha256:" + "a" * 64],
                          estimated_cost_usd=0.0, requested_capability="draft.publish",
-                         expected_outcome="queued"), "weak") for c in WEAK_CONF])
+                         expected_outcome="queued")), "weak") for c in WEAK_CONF])
 
 
 class TestTwin:

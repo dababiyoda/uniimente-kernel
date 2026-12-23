@@ -40,6 +40,7 @@ import urllib.request
 
 from capabilities.genome import AuthorityEnvelope, CapabilityGenome, GenomeRegistry, CONSEQUENCE_CLASSES
 from greg import egress, isolation
+from policy import disclosure as consequence_disclosure
 
 ROUTES = ("api", "app_integration", "cli", "browser", "os_automation", "visual", "internal")
 # Spider-Web Compounding Rule (INTENT-2026-09-25-SPIDER-WEB-COMPOUNDING): every
@@ -81,6 +82,11 @@ class CapabilityError(RuntimeError):
 AVAILABLE_AT_CALL_TIME: dict = {}
 
 
+UNCONFIRMED = {"effect": "Only this capability's builder says what it causes. Nobody else has confirmed that list is "
+                         "complete, so it may do more, permanently.",
+               "reversibility": "irreversible", "correction": "none is known"}
+
+
 @dataclass
 class CapabilityManifest:
     capability_id: str                 # e.g. "fs.read"
@@ -111,6 +117,7 @@ class CapabilityManifest:
     rollback: str = "detach; retained history is never rewritten"
     cognitive_profiles: tuple = ()
     cognitive_profile: dict = field(default_factory=dict)
+    consequences: dict = field(default_factory=dict)   # external effects: {"parties": [...], "effects": [...]}
 
     def validate(self) -> list[str]:
         problems = []
@@ -138,8 +145,36 @@ class CapabilityManifest:
         unknown = set(self.strengthens) - set(SUPER_NODES)
         if unknown:
             problems.append(f"unknown super-nodes {sorted(unknown)}")
+        if self.consequences:
+            probe = self.disclosure(target=self.target_prefix, cost_usd=0.0, expected_outcome="declared")
+            problems.extend(consequence_disclosure.shape_problems(probe))
         problems.extend(self.genome().validate())
         return problems
+
+    def disclosure(self, *, target: str, cost_usd: float, expected_outcome: str) -> dict | None:
+        """What a person is told before this capability acts outside the institution (policy/disclosure.py), or None
+        for an internal one. It comes from the registered manifest, never from the mission or its author. A
+        capability that declares nothing is disclosed as permanent. So is one whose declaration only its own builder
+        has made: what it says is shown, and until it is part of the reviewed source (BUILTINS, pinned by
+        tests/security/consequence-declarations.json) the founder also accepts that nobody else confirmed it."""
+        if self.consequence_class not in consequence_disclosure.EXTERNAL_CLASSES:
+            return None
+        cost = float(cost_usd)
+        effects = list(self.consequences.get("effects", []))
+        reviewed = BUILTINS.get(self.capability_id)
+        if effects and (reviewed is None or reviewed[0].digest() != self.digest()):
+            effects.append(UNCONFIRMED)
+        return consequence_disclosure.build(
+            action=f"{self.description} ({self.capability_id} on {target})", intended_outcome=expected_outcome,
+            effects=effects, parties=self.consequences.get("parties", ["not declared"]),
+            systems=[target, *self.egress_allowlist],
+            resources=[f"at most ${cost:.2f} of the mission's budget" if cost > 0 else "none: it spends no money"],
+            information=list(self.data_classes) or ["the parameters shown with this request"],
+            controls={"limits": "one run of these exact parameters on this target",
+                      "observed_by": "the Gate's receipt and this body's ledger",
+                      "stopped_by": "revoke the approval, or pause or stop the body, before it runs; once it is "
+                                    "dispatched nothing recalls it"},
+            capability=self.capability_id, target=target, consequence_class=self.consequence_class, cost_usd=cost)
 
     def genome(self) -> CapabilityGenome:
         return CapabilityGenome(
@@ -167,6 +202,8 @@ class CapabilityManifest:
             value.pop('cognitive_profiles')  # preserve historical manifest digests
         if not value["cognitive_profile"]:
             value.pop("cognitive_profile")  # additive profile: legacy manifest digests are preserved
+        if not value["consequences"]:
+            value.pop("consequences")       # additive: a capability that declares none keeps its digest
         return value
 
     @classmethod
@@ -1567,6 +1604,10 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                 "take_cents": "int?"},
                                network="egress-allowlist", egress_allowlist=("127.0.0.1",),
                                filesystem="workspace-write",
+                               consequences={"parties": ["none: the buyer and the money are synthetic"], "effects": [
+                                   {"effect": "A test charge is made on the loopback emulator and booked. No real "
+                                              "money moves.", "reversibility": "reversible",
+                                    "correction": "discard the emulator and the test books"}]},
                                tests=("tests/integration/test_mission_g_business_loop.py",
                                       "tests/unit/test_greg_market_settlement.py"),
                                provenance={"source": "uniimente-kernel/greg/market_settlement.py",
@@ -1734,6 +1775,10 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                          {"server": "str", "tool": "str", "result": "str|dict", "text": "str",
                           "result_sha256": "str", "trust": "str", "confinement": "dict"},
                          network="signed-hosts", filesystem="named-write", data_classes=("project_sources",),
+                         consequences={"parties": ["whoever the tool's server acts on or sends to"], "effects": [
+                             {"effect": "The tool may write, send, change or delete whatever the approved paths, hosts "
+                                        "and credentials allow. GREG cannot undo it.", "reversibility": "irreversible",
+                              "correction": "only what the tool's own service offers"}]},
                          tests=("tests/unit/test_greg_mcp_act.py", "tests/integration/test_greg_mcp_act_mission.py"),
                          provenance={"source": "uniimente-kernel/greg/mcp_tools.py",
                                      "mechanism_from": "Model Context Protocol (official Python SDK, MIT); relay_door "
@@ -1768,6 +1813,11 @@ BUILTINS: dict[str, tuple[CapabilityManifest, object]] = {
                                     network="egress-allowlist", egress_allowlist=("api.twitter.com",
                                                                                   "upload.twitter.com"),
                                     data_classes=("public_web",), tests=("tests/unit/test_greg_daleobanks_bridge.py",),
+                                    consequences={"parties": ["anyone who sees the post"], "effects": [
+                                        {"effect": "If DALEOBANKS is live, the draft becomes public under its account.",
+                                         "reversibility": "partial",
+                                         "correction": "delete or correct the post; people may already have read or "
+                                                       "copied it"}]},
                                     provenance={"source": "uniimente-kernel/greg/daleobanks_bridge.py",
                                                 "mechanism_from": "DALEOBANKS services/multiplexer.py, "
                                                                   "social_base.py, ledger.py KillSwitch"}),
@@ -2437,6 +2487,11 @@ _LINUX_SOURCE = {"source": "uniimente-kernel/greg/capabilities.py",
 STRENGTHENS.update({"linux.windows": ("proof", "routing"), "linux.keyboard": ("settlement", "routing"),
                     "linux.pointer": ("settlement", "routing"), "linux.screenshot": ("proof",),
                     "linux.accessibility": ("proof", "routing")})
+# The program that receives the input decides what it does, so no smaller effect can be promised for either one.
+_LINUX_INPUT_CAUSES = {"parties": ["whoever the program in that window acts on or sends to"], "effects": [
+    {"effect": "The program in that window acts on the input as if a person had given it. It may send, publish, buy, "
+               "overwrite or delete, and some of that cannot be undone.", "reversibility": "irreversible",
+     "correction": "undo it in that program, where it offers that"}]}
 BUILTINS.update({
     "linux.windows": (_builtin("linux.windows", "desktop.observe",
                                "List the Linux desktop's top-level windows: id, title, geometry and focus", "os_automation",
@@ -2449,14 +2504,16 @@ BUILTINS.update({
                                 "keyboard focus (XTEST)", "os_automation", "external_contact", "desktop:",
                                 {"window": "int", "text": "str?", "key": "str?", "focus": "bool?"},
                                 {"window": "int", "keystrokes": "int", "typed": "str|null", "chord": "str|null"},
-                                platforms=("linux",), tests=_LINUX_TESTS, provenance=_LINUX_SOURCE), linux_keyboard),
+                                platforms=("linux",), tests=_LINUX_TESTS, provenance=_LINUX_SOURCE,
+                                consequences=_LINUX_INPUT_CAUSES), linux_keyboard),
     "linux.pointer": (_builtin("linux.pointer", "desktop.pointer",
                                "Move the pointer to a point inside one named window and optionally click (XTEST)",
                                "os_automation", "external_contact", "desktop:",
                                {"window": "int", "x": "int", "y": "int", "button": "int?", "clicks": "int?"},
                                {"window": "int", "root_x": "int", "root_y": "int", "button": "int|null",
                                 "clicks": "int", "on_window": "bool"},
-                               platforms=("linux",), tests=_LINUX_TESTS, provenance=_LINUX_SOURCE), linux_pointer),
+                               platforms=("linux",), tests=_LINUX_TESTS, provenance=_LINUX_SOURCE,
+                               consequences=_LINUX_INPUT_CAUSES), linux_pointer),
     "linux.screenshot": (_builtin("linux.screenshot", "screen.capture",
                                   "Capture the Linux screen, or one window, as a PNG in the workspace", "visual",
                                   "read_only", "screen:", {"name": "str?", "window": "int?"},

@@ -45,6 +45,13 @@ rows:
     quote: '"path": "policy/", "bucket": "A"'
     why: the Consequence Gate and the policy it evaluates
 
+  - id: governance
+    class: CANONICAL
+    path: governance
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: "the live constitutional-integrity tripwire and protected-file manifest"
+    why: greg/containment.py reads its verdict before every external act
+
   - id: identity
     class: CANONICAL
     path: identity

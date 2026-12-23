@@ -31,6 +31,7 @@ from tests.greg_fixtures import drop, host_worker_confinement, make_body, missio
 from tests.unit.test_greg_goal_gravity import GOAL, MID
 
 ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.usefixtures("signed_checkout")      # its bodies are real processes (conftest.py)
 # The worker envelope refuses a certificate variable that points outside the system roots, by design.
 CERT_ENV = ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS")
 ENV = {**{k: v for k, v in os.environ.items() if k not in CERT_ENV}, "PYTHONPATH": str(ROOT)}

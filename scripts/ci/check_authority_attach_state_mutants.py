@@ -23,7 +23,7 @@ MUTANTS = [
     (AUTHORITY, "the refusal leaves no record", '"type": "greg.authority.refused_unattached"',
      '"type": "greg.authority.refused_unattached_unrecorded"'),
     (BODY, "the body builds its office with no registry",
-     "ledger=self.ledger, registry=self.registry)", "ledger=self.ledger, registry=None)"),
+     "registry=self.registry, containment_of", "registry=None, containment_of"),
 ]
 
 

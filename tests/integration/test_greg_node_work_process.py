@@ -62,11 +62,11 @@ def test_a_node_process_answers_a_lease_and_is_kept_only_if_verified(tmp_path):
         "node_id": NODE, "node_public_key": node_public,
         "light_cone": {"capabilities": ["compute.benchmark"], "targets": [nodes.target(NODE)],
                        "max_consequence_class": "read_only", "budget_usd": 0, "horizon": horizon(30)}})
-    before = compute.benchmark(RUNS, workload=SMALL)
+    before = compute.benchmark(RUNS, workload=nodes.fresh_workload(**SMALL))
     with Body(home) as b:
-        lease = nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+        lease = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
     wire = nodes.lease_for_node(lease)
-    assert "before" not in wire
+    assert not {"before", "expected_output_digest"} & set(wire)
 
     # Another machine's key: its receipt is refused and the lease stays open.
     rogue = node_process(wire, rogue_pem, tmp_path / "rogue-receipt.json")
@@ -76,7 +76,7 @@ def test_a_node_process_answers_a_lease_and_is_kept_only_if_verified(tmp_path):
     assert refused["admitted"] is False and any("signature does not verify" in r for r in refused["reasons"])
 
     # The real node, SIGKILLed mid-work: no receipt exists, nothing is admitted.
-    big = {**SMALL, "sha256_rounds": 50_000_000}
+    big = nodes.fresh_workload(**{**SMALL, "sha256_rounds": 50_000_000})
     with Body(home) as b:
         long_lease = nodes.lease(b.journal, NODE, workload=big, runs=RUNS,
                                  before={**before, "workload_digest": compute.sha256_json(
@@ -112,7 +112,8 @@ def test_a_node_process_answers_a_lease_and_is_kept_only_if_verified(tmp_path):
     # The node answers a second lease, but the founder revokes it first: that receipt is refused, and the one
     # admitted before the revocation stays admitted (applying it again returns its admission).
     with Body(home) as b:
-        second = nodes.lease(b.journal, NODE, workload=SMALL, runs=RUNS, before=before)
+        again = compute.benchmark(RUNS, workload=nodes.fresh_workload(**SMALL))
+        second = nodes.lease(b.journal, NODE, workload=again["workload"], runs=RUNS, before=again)
     answer = node_process(nodes.lease_for_node(second), node_pem, tmp_path / "second-receipt.json")
     assert answer.wait(timeout=180) == 0
     apply(home, key, body_id, "NODE_REVOKE", {"node_id": NODE})

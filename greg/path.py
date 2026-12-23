@@ -481,9 +481,12 @@ def infrastructure_scaling(journal: Journal) -> dict:
     In ledger order: a COMPUTE or BODY_AVAILABILITY ask (greg/compute.py, greg/presence.py), the founder's signed
     DECISION approving it, a node enrolled by NODE_ENROLL after
     that answer, a receipt that node signed for an evaluation lease and the body admitted inside the node's cone
-    (greg/node_work.py), and that evaluation's RETAIN: the node's benchmark of the leased workload VERIFIED faster than the
+    (greg/node_work.py), and RETAIN as that node's latest evaluation: the node's benchmark of the leased workload VERIFIED faster than the
     body's own. The node's timings are its own signed measurement; the body verifies that it did the work. Whether the
     machine was bought, rented or borrowed, and at what price, is the founder's and is not on the ledger.
+
+    The improvement must be in what was short. A speed benchmark answers a COMPUTE decision; it says nothing about
+    BODY_AVAILABILITY, which stays open here until availability is measured before and after the change.
     """
     from greg import node_work as nodes
     from greg.missions import signed_answer
@@ -500,16 +503,18 @@ def infrastructure_scaling(journal: Journal) -> dict:
                               "answer": row["answer"], "command_digest": row["command_digest"],
                               "seq": seq[event.event_id]})
     enrolled = [(e.payload, seq[e.event_id]) for e in journal.replay("node.enrolled")]
-    retained = {(e["node_id"], e["enrollment_digest"]): e for e in nodes.evaluations(journal) if e["decision"] == nodes.RETAIN}
+    latest = {(e["node_id"], e["enrollment_digest"]): e for e in nodes.evaluations(journal)}
+    retained = {k: e for k, e in latest.items() if e["decision"] == nodes.RETAIN}
     regressed = [e for e in nodes.evaluations(journal) if e["decision"] != nodes.RETAIN]
     closures = []
     for enrollment, at in enrolled:
-        authorized = [d for d in decisions if d["seq"] < at]
+        authorized = [d for d in decisions if d["seq"] < at and d["kind"] == "COMPUTE"]
         kept = retained.get((enrollment["node_id"], enrollment["command_digest"]))
         if authorized and kept:
             closures.append({"node_id": enrollment["node_id"], "decision": authorized[-1]["request_id"],
                              "answer": authorized[-1]["answer"], "enrollment_digest": enrollment["command_digest"],
                              "lease_id": kept["lease_id"], "verdict": kept["verdict"]["verdict"],
+                             "timing_evidence": kept["timing_evidence"],
                              "relative_effect": kept["verdict"].get("relative_effect"),
                              "commands": [authorized[-1]["command_digest"], enrollment["command_digest"]]})
     missing = []
@@ -519,6 +524,9 @@ def infrastructure_scaling(journal: Journal) -> dict:
         missing.append("the founder has not authorized an infrastructure change in answer to a measured ask")
     elif not any(at > d["seq"] for _, at in enrolled for d in decisions):
         missing.append("no node was enrolled after the founder's decision")
+    elif not any(d["kind"] == "COMPUTE" for d in decisions):
+        missing.append("the approved change is for availability, and a speed benchmark does not measure that: "
+                       "availability before and after the change is not measured yet")
     elif not closures:
         missing.append("no node enrolled after the decision was benchmarked and VERIFIED better (RETAIN)"
                        + (f"; {len(regressed)} evaluation(s) were REGRESS" if regressed else ""))

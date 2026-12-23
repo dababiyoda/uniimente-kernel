@@ -216,16 +216,16 @@
  },
  "counts": {
   "by_lineage": {
-   "#158": 389,
-   "#179": 130,
+   "#158": 394,
+   "#179": 134,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
    "admission held-out": 157,
    "canary": 1,
-   "dev": 303,
-   "held-out": 70,
+   "dev": 311,
+   "held-out": 71,
    "review-pilot": 14,
    "train": 9
   },
@@ -235,8 +235,8 @@
    "admission held-out / #158": 106,
    "admission held-out / #179": 51,
    "canary / #158": 1,
-   "dev / #158": 243,
-   "dev / #179": 37,
+   "dev / #158": 248,
+   "dev / #179": 40,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 39,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 561,
+  "exposures": 570,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -27506,6 +27506,50 @@
     [
      5,
      5
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "86701f7556ffe01db1f3d1493e8238a2e10b4d5c",
+    "line_commits": [
+     "86701f7556ffe01db1f3d1493e8238a2e10b4d5c"
+    ],
+    "lines": [
+     125
+    ],
+    "path": "tests/unit/test_greg_outcome_resolution_review2.py",
+    "sha256": "sha256:78d0d194eb89e700b5238a15823c31bdbe032e0ffccbfbee06a527f16983b061"
+   },
+   "exposure_commit": "86701f7556ffe01db1f3d1493e8238a2e10b4d5c",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:15f9eb46d7b2681d258d433411e665e91d9222cbae4a4bbd0c0b85129968b37c",
+    "commit": "86701f7556ffe01db1f3d1493e8238a2e10b4d5c",
+    "delegates": [],
+    "function": "maxflow_instance",
+    "key": "greg.cognition.genomes.flow:maxflow_instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.flow",
+    "module_file_sha256": "sha256:c4c30d7925a3ef63da2e537571dfefe7a7ec961dc1957fd3f329ab35d8800007",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_greg_outcome_resolution_review2.py|dev|-|greg.cognition.genomes.flow:maxflow_instance:125",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 1,
+   "part": "greg.cognition.genomes.flow:maxflow_instance:125",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     3,
+     3
     ]
    ]
   },

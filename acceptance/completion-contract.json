@@ -482,7 +482,7 @@
    "missing_dependencies": [],
    "observed_failures": [
     "Payments run against a loopback test-mode emulator only",
-    "Owned-company fulfillment and proof run only on an in-process Body (G.R5, G.R6: SANDBOX_VERIFIED); no real Body process runs them (G gap G1)"
+    "Owned-company fulfillment and proof run only on an in-process Body; since 2026-12-15 the #54 fulfillment and the Gate-receipted proof also run in a real Body process (G.R5, G.R6 BODY_VERIFIED, still partial; G gap G1 closed)"
    ],
    "recovery": "Distributed controls charge exactly once and compensate.",
    "resources": "Offline emulators.",
@@ -603,7 +603,7 @@
    "authority": "Synthetic by default; only observed customers and live money close externally (G2).",
    "missing_dependencies": [],
    "observed_failures": [
-    "No real Body process runs any stage of the loop: every Body-level node is an in-process Body (G.R1, R2, R5, R6, R11 are SANDBOX_VERIFIED; G gap G1)"
+    "Since 2026-12-15 one real Body process runs all eight stages (G gap G1 closed), but every G requirement is still partial, and intake through the real organs is skipped (G gap G6)"
    ],
    "recovery": "Settlement states reconcile; unknown outcomes need reconciliation.",
    "resources": "Test mode only.",

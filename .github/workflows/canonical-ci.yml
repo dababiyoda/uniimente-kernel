@@ -83,9 +83,13 @@ jobs:
           if bwrap --unshare-user --unshare-pid --unshare-net --die-with-parent --ro-bind / / -- /usr/bin/true; then
             echo "bubblewrap namespaces: usable"
           else
-            echo "bubblewrap namespaces: NOT usable on this runner; real-isolation tests skip and say why"
+            echo "bubblewrap namespaces: NOT usable on this runner; the worker confinement step below fails"
           fi
-      - name: Worker confinement, acceptance and collector escape regressions (skip reasons shown)
+      - name: Worker confinement, acceptance and collector escape regressions (real isolation required, never skipped)
+        env:
+          # pytest exits 0 on a skip: without this, a runner without usable bubblewrap passed this step with every
+          # real-isolation test skipped (tests/unit/test_ci_require_gates.py)
+          GREG_REQUIRE_WORKER_ISOLATION: "1"
         run: python -m pytest -q -rs tests/unit/test_greg_worker_isolation.py tests/unit/test_greg_workers.py
       - name: Release exclusions (uncleared third-party data never ships)
         run: python scripts/check_release_exclusions.py
@@ -156,16 +160,22 @@ jobs:
         run: python scripts/ci/check_acceptance_mutants.py
       - name: Capability delta mutations (an ask counts as gained only when met through new or changed evidence; losses are listed, never netted)
         run: python scripts/ci/check_capability_delta_mutants.py
+      - name: Final report mutations (section 73's forty items computed from evidence; an uncomputed item is marked, never filled in or counted complete)
+        run: python scripts/ci/check_final_report_mutants.py
       - name: Consistent backup mutations
         run: python scripts/ci/check_consistent_backup_mutants.py
       - name: Cathedral detector mutations (activity rising while founder-tier outcomes do not)
         run: python scripts/ci/check_cathedral_detector_mutants.py
+      - name: Wedge ladder mutations (a venture's section-63 rung comes from the ledger, every rung below it is met, and an unrecordable rung is never met)
+        run: python scripts/ci/check_wedge_ladder_mutants.py
       - name: Effect-call allowlist mutations (every process or connection GREG's code opens is listed)
         run: python scripts/ci/check_effect_call_allowlist_mutants.py
       - name: Retained-receipt mutations (a retained Gate receipt is read by its result, as the call that produced it read it)
         run: python scripts/ci/check_retained_receipt_mutants.py
       - name: Deliberation record mutations (each check of the founder's two-pass protocol validator fails a test when removed)
         run: python scripts/ci/check_deliberation_record_mutants.py
+      - name: Deliberation audit mutations (a material decision cites a record; consensus is reached, not manufactured)
+        run: python scripts/ci/check_deliberation_audit_mutants.py
 
   mutation_gates_b:
     name: "10b · Mutation gates (B)"
@@ -190,6 +200,8 @@ jobs:
           fi
       - name: Standing-approval regression mutations (a failed run under a standing approval withdraws it)
         run: python scripts/ci/check_standing_approval_regression_mutants.py
+      - name: Continue-while-asking mutations (an open APPROVAL never idles the checks the awaited move does not advance)
+        run: python scripts/ci/check_continue_while_asking_mutants.py
       - name: Capability disposition mutations (RETAIN, REPAIR, REGRESS or REMOVE proposed after outcomes, never applied)
         run: python scripts/ci/check_capability_disposition_mutants.py
       - name: Path predicates and build frontier mutations
@@ -206,8 +218,12 @@ jobs:
         run: python scripts/ci/check_canonical_owner_guard_mutants.py
       - name: Node revocation and enrolled-node receipt mutations (NODE_REVOKE founder-only, receipts admitted only inside the node's cone)
         run: python scripts/ci/check_node_revoke_mutants.py
+      - name: Black-start obligation mutations (a lost body's report names what is owed, unknown outcomes first)
+        run: python scripts/ci/check_black_start_obligations_mutants.py
       - name: Routing-outcome mutations (one outcome per execution; a material change supersedes, wording churn does not)
         run: python scripts/ci/check_routing_outcome_mutants.py
+      - name: Trust-floor mutations (a venture claims no surplus while an outcome is rejected, refuted, or paid and undelivered)
+        run: python scripts/ci/check_trust_floors_mutants.py
       - name: Gate-rule mutations (what the shared runner counts as caught; a gate no workflow names is seen; the unwired list cannot grow)
         run: python scripts/ci/check_gate_rules_mutants.py
       - name: Authority attach-state mutations (the office refuses a capability the founder has not left ATTACHED)
@@ -228,6 +244,10 @@ jobs:
         run: python scripts/ci/check_compose_rehearsal_mutants.py
       - name: Compile-unanswered mutations (a compile receipt that did not answer is no measured failure; a host stop is retried, not asked about at once)
         run: python scripts/ci/check_compile_unanswered_mutants.py
+      - name: Vault-absent mutations (no worker GREG launches, confined or supervised under the Landlock floor, can read the body's vault or a copy of it)
+        run: python scripts/ci/check_vault_absent_mutants.py
+      - name: Organ outage mutations (an organ that times out or will not start is a transient dependency failure, retried with back-off; no deficit, quarantine or NO_STRATEGY ask)
+        run: python scripts/ci/check_organ_outage_mutants.py
 
   verifier:
     # Its V2 re-runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the
@@ -361,6 +381,10 @@ jobs:
         run: python -m pytest -q tests/unit/test_greg_cognition_seed_path.py tests/unit/test_greg_seed_compat.py tests/integration/test_greg_cognition_process.py
       - name: GREG cognition boundary mutation check
         run: python scripts/ci/check_greg_cognition_mutants.py
+      - name: Bounded unknown (a request lacking one input the founder bounds gets a conditional finding, never an answer) and its mutation check
+        run: |
+          python -m pytest -q tests/unit/test_greg_bounded_unknown.py
+          python scripts/ci/check_bounded_unknown_mutants.py
       - name: GREG challenges its best answer one number at a time (Mind item 3) and its mutation check
         run: |
           python -m pytest -q tests/unit/test_greg_challenge_leaves.py
@@ -387,8 +411,13 @@ jobs:
           python scripts/ci/check_layers_one_mission_mutants.py
       - name: Residual safeguards (cross-engine certificates, legitimacy, disclosure packages, characterization, thinking budget, venture and media cases, the Task Fabric evaluator, restore from a tested backup, failure closures) and their mutation check
         run: |
-          python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py
+          python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py tests/unit/test_greg_advantage.py
           python scripts/ci/check_cognition_residual_mutants.py
+          python scripts/ci/check_advantage_mutants.py
+      - name: CI runner packing composition (forecast_then_pack places every job once, within the capacity, on at most K runners, at the optimum of its forecasts) and its mutation check
+        run: |
+          python -m pytest -q tests/unit/test_greg_composition_pack.py
+          python scripts/ci/check_pack_recipe_mutants.py
       - name: Seed Genome 120-case frozen engineering comparison
         run: python -m cortex.evaluation.seed_genome.run --out seed-genome-results.json
       - name: Migrated seed compatibility against original sealed cases

@@ -1,0 +1,251 @@
+{
+ "decision_id": "DELIB-20261223-BLACK-START-OBLIGATIONS",
+ "title": "A black start lists what the lost body still owed (S47.A4)",
+ "problem": "greg/black_start.py verified the ledger, asserted shutdown and listed credentials, but never said which missions, questions or uncertain actions were open, which section 47 asks for.",
+ "founder_intent_refs": [
+  "INTENT-20261022-OSS-METABOLISM",
+  "INTENT-2026-09-30-MASTER-BUILD-DIRECTIVE"
+ ],
+ "baseline": "#196 at 4227a8ac: the report has no obligations field.",
+ "alternatives": [
+  {
+   "name": "Proposed: read the canonical MissionBook projection",
+   "description": "List unfinished missions, unanswered questions and actions of unknown outcome from verified history",
+   "advantages": [
+    "One projection, the engine's own",
+    "Read-only"
+   ],
+   "disadvantages": [
+    "Imports the mission module into the recovery core"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "A second reader inside the core",
+   "description": "Parse rows directly",
+   "advantages": [
+    "No import"
+   ],
+   "disadvantages": [
+    "A second definition of what a mission's status is, free to drift"
+   ],
+   "revival_evidence": "The mission module can no longer be imported on a bare host"
+  },
+  {
+   "name": "Settle the unknown outcomes during black start",
+   "description": "Reconcile as the engine does",
+   "advantages": [
+    "Fewer steps for the founder"
+   ],
+   "disadvantages": [
+    "Writes to a ledger under inspection and decides before a restore is tested"
+   ],
+   "revival_evidence": "A founder ruling that black start may write"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A founder restoring a dead machine must replay the ledger by hand to learn what is open.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "An action that may have happened can be repeated by accident"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Section 47 names the obligation inventory.",
+   "material_concerns": [
+    "Do not present the list as settled"
+   ],
+   "evidence_refs": [
+    "acceptance/directive-sections.json S47.A4"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "Reuses MissionBook; adds one field.",
+   "material_concerns": [
+    "The import stays inside the function"
+   ],
+   "evidence_refs": [
+    "greg/black_start.py _obligations"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Unknown outcomes come first; an unverified history yields no list.",
+   "material_concerns": [
+    "An action begun without a claim may never have reached the world"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_black_start.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "The notice gives counts and names the actions to check.",
+   "material_concerns": [
+    "Long lists are cut at ten in the notice, never in the report"
+   ],
+   "evidence_refs": [
+    "greg/black_start.py notification"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "Repeating an unknown payment or message is the harm avoided.",
+   "material_concerns": [
+    "No secret value is read"
+   ],
+   "evidence_refs": [
+    "greg/black_start.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The report names the open mission, question and unknown action",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_black_start.py",
+   "finding": "the field does not exist on 4227a8ac"
+  },
+  {
+   "claim": "Each part is load-bearing",
+   "tier": "sandbox_execution",
+   "reference": "scripts/ci/check_black_start_obligations_mutants.py",
+   "finding": "10 of 10 mutants caught"
+  },
+  {
+   "claim": "A real body process that owes nothing reports nothing owed",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_recovery_scenarios_process.py -k black_start",
+   "finding": "1 passed"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The unknown list is exact",
+   "tier": "sandbox_execution",
+   "reference": "greg/missions.py _recover_dispatch",
+   "finding": "the engine clears an action begun without a Gate claim as never executed; black start lists it anyway, so it can over-report, never under-report"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "After a machine is lost, the founder sees what was still open before anything runs again.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Uncertain consequences are named before a restore runs",
+    "amplified_value": "Fewer duplicate payments or messages"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The core imports the mission module",
+    "severity": "low",
+    "response_type": "modularity",
+    "redesigned_response": "Imported only when history verifies"
+   },
+   {
+    "id": "D2",
+    "statement": "It can over-report an action that never left the machine",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Stated in the report and settled by the engine after a tested restore"
+   }
+  ],
+  "comparisons": {
+   "baseline": "integrity, shutdown and credentials only",
+   "do_nothing": "manual replay",
+   "simplest_viable_alternative": "read MissionBook (selected)",
+   "strongest_competing_architecture": "reconcile during black start",
+   "reversible_experiment": "remove the obligations field"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Settle during black start",
+    "rejection_reason": "writes before the restore is tested",
+    "revival_evidence": "a founder ruling"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attack: finished missions, answered questions, recorded outcomes, expired mandates, tampered history.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A tampered ledger could name false obligations",
+    "strengthening_response": "Nothing is derived unless the whole history verifies"
+   },
+   {
+    "id": "W2",
+    "category": "comprehensibility",
+    "statement": "An expired mission looks live",
+    "strengthening_response": "mandate_expired is computed on the clock the core is given"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "local import, covered by packaging tests",
+    "owner": "session_013k41DnwrjzpXL33r3j9BgB",
+    "review_trigger": "The first real restore, or a new kind of obligation on the ledger"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "rationale": "over-reporting is the safe direction",
+    "owner": "session_013k41DnwrjzpXL33r3j9BgB",
+    "review_trigger": "The first real restore, or a new kind of obligation on the ledger"
+   }
+  ],
+  "final_design": "_obligations(journal, now) reads MissionBook once and fills report.obligations; the notice states the counts and the actions to check.",
+  "residual_risks": [
+   {
+    "risk": "Not yet run on a founder's own lost machine",
+    "mitigation": "The scenario runs on a real process with a test key",
+    "owner": "session_013k41DnwrjzpXL33r3j9BgB",
+    "review_trigger": "first real restore"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No dissent recorded; no independent reviewer has read this yet.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None; the report gains one field.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Remove the obligations field",
+   "Or revert the commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "The core writes to the ledger or settles an outcome",
+  "A recorded UNCERTAIN action is missing from the list"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
+ "review_trigger": "The first real restore, or a new kind of obligation on the ledger"
+}

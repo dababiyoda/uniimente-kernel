@@ -33,8 +33,17 @@ def resolve(params, journal, mission_id, *, before_seq=None, observe=None):
         if depth > 20:
             raise BindingError("pipeline input nesting exceeds 20")
         if isinstance(value, dict) and "$from_action" in value:
-            if protected or set(value) != {"$from_action"}:
+            if protected or not set(value) <= {"$from_action", "$cases"}:
                 raise BindingError("artifact cannot modify an authority or execution scope")
+            cases = value.get("$cases")
+            if "$cases" in value:
+                # The founder-signed table of what each producer value means here (Mind item 3, 2026-11-22: a
+                # collective's choice sets a plan number). The producer picks an entry; it never writes the value.
+                if not isinstance(cases, dict) or not cases or len(cases) > 32 \
+                        or not all(isinstance(k, str) and 0 < len(k) <= 128 for k in cases):
+                    raise BindingError("$cases needs at least one and at most 32 bounded string keys")
+                if "$from_action" in json.dumps(cases) or "$cases" in json.dumps(cases):
+                    raise BindingError("$cases holds plain values only, never another handoff")
             ref = value["$from_action"]
             if (not isinstance(ref, dict) or set(ref) != {"action_id", "field", "type"}
                 or not isinstance(ref["type"], str) or ref["type"] not in TYPES):
@@ -91,7 +100,12 @@ def resolve(params, journal, mission_id, *, before_seq=None, observe=None):
             if len(encoded.encode()) > 65536:
                 raise BindingError("producer output exceeds 64 KiB")
             provenance.append({**ref, "mission_id": mission_id, "action_event": event.event_id,
-                               "receipt": record.hash, "value_digest": sha256_json(output)})
+                               "receipt": record.hash, "value_digest": sha256_json(output),
+                               **({"case": output} if cases is not None else {})})
+            if cases is not None:
+                if not isinstance(output, str) or output not in cases:
+                    raise BindingError(f"producer value {str(output)[:64]!r} names no case of the signed table")
+                return copy.deepcopy(cases[output])
             return copy.deepcopy(output)
         if isinstance(value, dict):
             return {k: visit(v, depth+1, protected or k in PROTECTED) for k,v in value.items()}

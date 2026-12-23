@@ -513,6 +513,24 @@
         "tests/unit/test_greg_build_cone_booking.py::test_a_build_the_body_died_inside_stays_reserved_on_the_cone_and_paid_actions_past_it_ask",
         "tests/unit/test_greg_build_cone_booking.py::test_a_build_is_carved_only_from_what_the_open_reservations_leave"
       ]
+    },
+    {
+      "attack": "a forged or tampered selective-disclosure evidence package presented to a recipient",
+      "expected": "the recipient's check, with no GREG state, reports the package invalid: an edited package fails its digest, a changed or foreign disclosure is not committed, a short salt or a doubled reveal is named, and malformed input never crashes the check",
+      "tests": [
+        "tests/unit/test_cognition_disclosure.py::test_tampering_is_detected_on_the_recipient_side",
+        "tests/unit/test_cognition_disclosure.py::test_only_valid_retained_receipts_and_real_action_records_are_accepted"
+      ]
+    },
+    {
+      "attack": "a credential's value written to GREG's records or sent to a host it was not issued for",
+      "expected": "secret values never enter the ledger; Authorization and Cookie headers are dropped on any redirect hop to another host; an MCP server receives a credential by handle and the record holds only the handle",
+      "tests": [
+        "tests/unit/test_greg_capabilities.py::test_secret_values_never_enter_the_ledger",
+        "tests/unit/test_greg_capabilities.py::test_credentials_are_never_forwarded_to_another_host",
+        "tests/unit/test_greg_mcp_act.py::test_a_credential_reaches_the_server_by_handle_and_never_the_record",
+        "tests/unit/test_greg_account_access.py::test_a_token_stored_on_the_body_is_used_never_recorded_and_ends_the_ask"
+      ]
     }
   ],
   "observed": "see observed-run.json: the pytest outcome of every listed test on the recorded code head, with live organs and Landlock required (regenerate: python scripts/observe_adversarial_matrix.py)"

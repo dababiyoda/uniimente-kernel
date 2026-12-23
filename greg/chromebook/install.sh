@@ -385,6 +385,8 @@ fi
 echo "Ready."
 printf '%s' "$DOCTOR" | "$GREG_PY" -c 'import json,sys; e=json.load(sys.stdin).get("engines",{}); print("Reasoning engines present: %s of %s%s" % (e.get("present"), e.get("total"), (" (missing: " + ", ".join(e.get("missing", [])) + ")") if e.get("missing") else ""))' || true
 
+printf '%s' "$DOCTOR" | "$GREG_PY" -c 'import json,sys; a=json.load(sys.stdin).get("acceptance_isolation", {}); a.get("code_missions_can_close", True) or print("WARNING: %s (%s)." % (a["effect"], a["why"]))' || true
+
 step "6/8 Body"
 mkdir -p "$READ_ROOT" "$DELIVER_ROOT"
 # #26: GREG's network is confined behind its egress relay whenever this machine can do it (doctor probe).

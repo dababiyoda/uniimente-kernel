@@ -194,3 +194,23 @@ runs. Memory PSI read 0.0 throughout.
 - **Not achieved:** founder-device verification and external verification.
 
 Authority delta: none. The asks still buy, rent and install nothing.
+
+## Update, 2026-12-23: optimization tested first, options priced
+
+The ask above listed cloud and an additional node without a price. It now works in section 48's order.
+
+- **Test first.** The first ask recommends optimizing the heaviest measured workload, whatever the prices say. An ask
+  raised again compares that workload's step times before and after your last answer. Fewer than 5 steps on a side
+  leaves the recommendation at "optimize".
+- **Then compare.** Write prices in `compute-prices.json` in the body's home:
+
+  ```json
+  {"cloud": {"usd_per_hour": 0.68, "source": "provider price page", "as_of": "2026-12-23"},
+   "node":  {"usd": 900, "life_months": 36, "source": "shop quote", "as_of": "2026-12-23"}}
+  ```
+
+  GREG compares them at the constrained hours its telemetry measured, projected to 30 days, and gives the break-even.
+  It fetches no price. Without a price, or with one older than 90 days, it recommends nothing on cost.
+- **Not counted:** power, installation time and data transfer. GREG can't tell whether the priced machine is large
+  enough; `greg compute benchmark` and `verify` check that after enrollment.
+- `greg compute status` shows the same facts. Tests: `tests/unit/test_greg_compute_options.py`. Tier: SANDBOX.

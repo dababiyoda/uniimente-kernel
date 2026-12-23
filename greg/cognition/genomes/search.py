@@ -43,8 +43,9 @@ LINEAGE = ("INTENT-20261007-POLYINTELLIGENCE-MIND-CONTINUATION", "INTENT-2026100
 
 
 def _common(**kw):
+    kw.setdefault("lineage", LINEAGE)
     return dict(buildability="BUILDABLE_NOW", memory_model="stateless",
-                learning_rule="none (competence settles per geometry through GREG outcomes)", lineage=LINEAGE, **kw)
+                learning_rule="none (competence settles per geometry through GREG outcomes)", **kw)
 
 
 def _abstain(reason, **certificate):
@@ -821,6 +822,20 @@ HX_VERIFY_EMPTIES = 20            # the verifier solves positions with at most t
 HX_SOLVE_NODES = 3_000_000        # node cap of an exact solve (verifier and evaluation)
 HX_UCT_C = 1.0
 HX_BENCH_BUDGET = 60_000
+HX_V110_DECLARATION = (
+    "written before 1.1.0 was implemented or run on any seed. Frozen result (admission v7, seeds 1600-1629): "
+    "EXPERIMENTAL; UCT 29 correct / 1 wrong, flat Monte Carlo 29 / 1; 1-1-28 against flat Monte Carlo. Diagnosed "
+    "cause: the benchmark world is at the ceiling - flat Monte Carlo picks a winning move on 29 of 30 positions, so no "
+    "method could win more than about one instance against it; the world cannot reward any search over flat Monte "
+    "Carlo, UCT's included. Its filter keeps positions where up to half the mover's moves win, and averaging random "
+    "playouts finds one of many winners. One change, declared as a world change: the benchmark keeps only positions "
+    "with exactly one winning move (otherwise unchanged: 6x6 and 7x7, 17-20 empty cells, no one-move tactics, the "
+    "same 60,000 placements, the same exact truth); UCT (c = 1.0) is unchanged. Predicted effect: flat Monte Carlo "
+    "falls well below 29 of 30; UCT falls less, because concentrating playouts on promising root moves and reading the "
+    "opponent's replies is what separates a unique winner whose averaged random-playout win rate need not be the "
+    "highest; direction only: UCT better than flat Monte Carlo on development seeds; alpha-beta stays weaker. If flat "
+    "Monte Carlo still saturates or UCT does not beat it, that is reported and nothing further is changed. "
+    "Development seeds 0-9 are run once after this declaration; the design is not changed after seeing them")
 
 
 def _hex(data):
@@ -1239,10 +1254,25 @@ def mcts_verify(data, output, certificate):
 
 
 def mcts_instance(seed):
+    """1.1.0's benchmark world (a declared world change; the solver is unchanged): positions from seeded uniform
+    random play on 6x6 and 7x7 boards, stopped with 17-20 empty cells, kept only when nobody has joined, there are no
+    one-move tactics, and the mover has exactly one winning move. In 1.0.0's world (``mcts_instance_v100``, up to
+    half the moves winning) flat Monte Carlo was correct on 29 of 30 held-out positions in admission v7, so no method
+    could show an edge over it there. Truth is the exact set of winning moves (``hex_exact``)."""
+    return _mcts_positions(seed, unique_winner=True)
+
+
+def mcts_instance_v100(seed):
+    """search_mcts 1.0.0's benchmark world, kept for lineage: positions as in ``mcts_instance`` but kept when the
+    mover has a winning move and at most half of its moves win (the choice matters)."""
+    return _mcts_positions(seed, unique_winner=False)
+
+
+def _mcts_positions(seed, unique_winner):
     """Positions from seeded uniform random play on 6x6 and 7x7 boards, stopped with 17-20 empty cells. A position is
     kept only when nobody has joined, the mover cannot join at once and faces no immediate join (no one-move
-    tactics), the mover has a winning move, and at most half of the mover's moves win (the choice matters). Truth
-    is the exact set of winning moves (``hex_exact``)."""
+    tactics) and the mover has a winning move: exactly one (``unique_winner``), or at most half of its moves.
+    Truth is the exact set of winning moves (``hex_exact``)."""
     r = random.Random(f"genome:search_mcts:{seed}")
     n = (6, 7)[seed % 2]
     full = _hex_masks(n)[0]
@@ -1262,7 +1292,7 @@ def mcts_instance(seed):
                 or _bit_threats(n, mine, empty, player) or _bit_threats(n, theirs, empty, _other(player))):
             continue
         winning = hex_exact(n, cells, player)
-        if winning is None or not winning or 2 * len(winning) > empties:
+        if winning is None or not winning or (len(winning) != 1 if unique_winner else 2 * len(winning) > empties):
             continue
         rows = ["".join(cells[k * n:(k + 1) * n]) for k in range(n)]
         data = {"hex_size": n, "hex_stones": rows, "to_move": player, "simulation_budget": HX_BENCH_BUDGET}
@@ -1394,7 +1424,7 @@ INTELLIGENCES = [
         competitor=fs_cpsat, subregion=fs_subregion, tolerance=1e-9),
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="solver.search.mcts_hex", version="1.0.0", family="search_mcts", layer=3,
+            intelligence_id="solver.search.mcts_hex", version="1.1.0", family="search_mcts", layer=3,
             operation="hex_move_select", epistemic_class="strategic",
             subgeometry="move selection in a two-player connection game (Hex) with a simulator and a placement "
                         "budget: a large branching factor and no reliable static evaluation",
@@ -1430,23 +1460,33 @@ INTELLIGENCES = [
                              "averages away"),
             known_failure_modes=("plain UCT without RAVE or priors: weak on large boards at small budgets",
                                  "random playouts misjudge positions decided by deep forcing sequences",
-                                 "on the development positions flat Monte Carlo was almost as good (see the v7 "
-                                 "draft): the edge over the simple baseline is not established"),
+                                 "in 1.0.0's benchmark world flat Monte Carlo was as good (1-1-28 in admission v7, "
+                                 "29 of 30 correct for both): that world could not show an edge over it"),
             counterindications=("games with a reliable static evaluation and shallow tactics (alpha-beta)",
                                 "positions small enough to solve exactly within the budget (solve them)",
                                 "one-player problems with a known model (dynamic programming)"),
             abstention_conditions=("a budget below one playout", "a decided game",
                                    "UNKNOWN when the budget is not spent within the latency budget"),
-            benchmark_suite="positions from seeded uniform random play on 6x6 and 7x7 boards with 17-20 empty cells, "
-                            "no immediate win or threat, a won position for the mover with at most half of its moves "
-                            "winning; 60,000 placements for every arm; truth by the exact solve (evaluation and "
+            benchmark_suite="1.1.0 (declared world change): positions from seeded uniform random play on 6x6 and "
+                            "7x7 boards with 17-20 empty cells, no immediate win or threat, exactly one winning move "
+                            "for the mover; 60,000 placements for every arm; truth by the exact solve (evaluation and "
                             "verifier code, never the solver's); seeds 0-9 dev, held-out seeds fixed by the "
-                            "admission freeze",
+                            "admission freeze. 1.0.0's world (at most half of the mover's moves winning) is kept as "
+                            "mcts_instance_v100",
             baseline="flat Monte Carlo at the same placement budget (playouts spread round-robin over the moves, "
                      "best win rate)",
             competitor="iterative-deepening alpha-beta with the Shannon-Anshelevich resistance evaluation (the "
                        "classical pre-MCTS Hex design) at the same placement budget and a 10 s cap; no Hex engine is "
-                       "installed", **_common()),
+                       "installed",
+            **_common(lineage=LINEAGE + ("search_mcts 1.0.0 (the same UCT, in the world mcts_instance_v100): "
+                                         "EXPERIMENTAL in admission v7, 1-1-28 against flat Monte Carlo",
+                                         "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json"
+                                         "#genomes.search_mcts"))),
         solve=mcts_solve, verify=mcts_verify, instance=mcts_instance, score=mcts_score, baseline=hex_flat_mc,
-        competitor=hex_alphabeta, subregion=mcts_subregion, tolerance=1e-9),
+        competitor=hex_alphabeta, subregion=mcts_subregion, tolerance=1e-9,
+        notes={"version_1_1_0_declaration": HX_V110_DECLARATION,
+               "world_change": "1.1.0 changes the benchmark world (instance generator), not the solver, the "
+                               "verifier, the score, the baseline or the competitor: mcts_solve is byte-for-byte "
+                               "1.0.0's. Instances take tens of seconds each to generate (exact solves of rejected "
+                               "draws)"}),
 ]

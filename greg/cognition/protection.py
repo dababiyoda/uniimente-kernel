@@ -39,6 +39,20 @@ class AffectedParty:
                 raise CognitionError("bounded proposal/reference lists required")
 
 
+# What an intervention can do to the person it protects. An unmeasured dimension counts as the worst case: unknown is
+# never coerced to zero (cognition.contracts.ConsequenceVector).
+VICTIM_DIMENSIONS = ("physical", "privacy", "disclosure", "reputation", "financial", "rights", "irreversibility")
+REVIEW_ORDER_RULE = ("safety first: interventions a gate does not block come before blocked ones; among them, the "
+                     "lowest exposure of the affected party (the worst of its physical, privacy, disclosure, "
+                     "reputation, financial, rights and irreversibility harm, unmeasured counted as 1) comes first; "
+                     "deterrence strength (a lower conditional exploit payoff) only breaks ties of exposure, then the "
+                     "supplied order. An order for qualified reviewers, never a recommendation")
+
+
+def victim_exposure(consequences: dict) -> float:
+    return max(1.0 if consequences.get(k) is None else float(consequences[k]) for k in VICTIM_DIMENSIONS)
+
+
 def assess(data, geometry):
     from .solvers import result
     party = AffectedParty(**data["affected_party"])
@@ -72,7 +86,7 @@ def assess(data, geometry):
         restitution = number(option["restitution_cost"], low=0)
         modeled.append({"id": option["id"], "blocked": blocked, "blocked_by": blocked_by, "legitimacy": gates,
                         "conditional_expected_exploit_payoff": benefit * opportunity - detection * durability * accountability * restitution,
-                        "consequences": asdict(risk),
+                        "consequences": asdict(risk), "victim_exposure": victim_exposure(asdict(risk)),
                         "limitations": "supplied hypothetical incentives; legality, consent and empirical probabilities unverified"})
     actions = []
     if party.immediate_harm or party.continuing_harm:
@@ -80,7 +94,12 @@ def assess(data, geometry):
     if party.evidence_at_risk:
         actions.append("preserve_evidence")
     actions.extend(["investigate", "escalate", "repair", "prevent_recurrence"])
+    # victim protection outranks deterrence: a stronger deterrent that exposes the person it protects is reviewed after
+    # a weaker one that does not (directive 2026-10-07, section 2)
+    order = sorted(range(len(modeled)), key=lambda i: (modeled[i]["blocked"], modeled[i]["victim_exposure"],
+                                                       modeled[i]["conditional_expected_exploit_payoff"], i))
     out = {"affected_party": asdict(party), "review_priorities": actions, "interventions": modeled,
+           "review_order": [modeled[i]["id"] for i in order], "review_order_rule": REVIEW_ORDER_RULE,
            "recommendation": None, "authority_created": False}
     proof = {"payoffs": modeled, "strategies": "supplied proposals only", "value": None,
              "constraints": {"rights_are_hard_constraints": True, "lawful_and_consensual_required": True,

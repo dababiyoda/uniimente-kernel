@@ -8,7 +8,8 @@ Critique is a founder-signed command. It is appended as new evidence and never
 edits the reviewed record. It becomes, explicitly and traceably:
 
 * a binding strategy exclusion (policy correction the engine enforces), and/or
-* a regression obligation that stays open in every report until closed, and/or
+* a regression obligation that stays open in every report until closed (one that names a check of a live
+  mission closes only on that check failing before and passing after, greg/improvement.py), and/or
 * a preference note for future planning.
 
 "Alfonso disliked this" (founder_judgment) and "evidence shows this failed"
@@ -72,6 +73,8 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
             closed.discard(e.payload["regression_id"])
     regressions = [c["regression"] for c in critiques if c.get("regression")
                    and c["regression"]["regression_id"] not in closed]
+    from greg import improvement
+    checks = improvement.check_regressions(journal)
     ok, chain = journal.ledger.verify_chain()
     status = {}
     if engine is not None:
@@ -89,7 +92,9 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
     usage = sop.model_usage(journal)
     report = {
         "reality_status": "RETAINED_EVIDENCE_PROJECTION",
-        "window": {"after_event": previous, "events": len(events)},
+        # what a signed review of this report names: everything up to this event, and the hash that fixes it
+        "window": {"after_event": previous, "events": len(events),
+                   "through_event": all_events[-1].event_id if all_events else None},
         # Asked first: a quiet night means nothing unless GREG was actually running.
         "q0_was_i_present": presence.summary(journal, now=now or utcnow(), since=since, heartbeat=heartbeat),
         "q1_goals_worked_on": [{"mission_id": mid, "intended_effect": missions[mid]["intended_effect"],
@@ -121,7 +126,10 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
                        "capabilities_reused": compounding.retained_reuse(journal)["reuses"],
                        "critiques_applied": [c["critique_id"] for c in critiques]},
         "q10_retain": sorted({a["capability"] for a in done if a.get("capability")}),
-        "q11_change": [{"regression_id": r["regression_id"], "description": r["description"]} for r in regressions],
+        "q11_change": [{"regression_id": r["regression_id"], "description": r["description"],
+                        **({"check": {k: checks[r["regression_id"]][k] for k in ("condition", "failed", "why_open")
+                                      if k in checks[r["regression_id"]]}} if r["regression_id"] in checks else {})}
+                       for r in regressions],
         "q12_decisions_required": [asks.surface(r) for r in open_requests],
         "q13_tonight": [{"mission_id": mid, **st} for mid, st in status.items()
                         if st["status"] not in ("ACHIEVED", "ABANDONED", "SUPERSEDED")],
@@ -149,7 +157,6 @@ def morning_report(journal: Journal, engine=None, *, now=None, heartbeat: dict |
                                         "next": where["next"], "pull_forward_seams": where["pull_forward_seams"]}
     report["appraisals"] = [e.payload for e in journal.replay("mission.appraised")]
     report["routing_knowledge"] = routing.routing_knowledge(journal)
-    from greg import improvement
     report["learning"] = improvement.report(journal, journal.ledger)   # kept, rejected, reverted, expired
     from greg import goal_gravity          # persistent goals: what woke, what was asked, what is stopped
     report["goal_gravity"] = goal_gravity.morning_section(journal)
@@ -166,10 +173,35 @@ def mark_reviewed(journal: Journal, report: dict) -> None:
                                          "at": iso(utcnow())}, key=report["report_digest"])
 
 
+def reviewed(journal: Journal, body: dict, command_digest: str, now) -> dict:
+    """Apply a founder-signed review of the morning report on a running body (S30.A3).
+
+    It names the last event the report covered and that event's hash, which fixes every record before it. The next
+    report starts after it; anything recorded since stays in that report. It answers no ask, accepts no closure and
+    grants nothing."""
+    if set(body) - {"note"} != {"through_event", "through_event_hash"} or not isinstance(body.get("note", ""), str):
+        raise CritiqueError("a review names exactly through_event and through_event_hash, with an optional note")
+    order = {e.event_id: i for i, e in enumerate(journal.replay())}
+    through = body["through_event"]
+    if not isinstance(through, str) or through not in order:
+        raise CritiqueError("a review must name a retained event")
+    if journal.event_hash(through) != body["through_event_hash"]:
+        raise CritiqueError("the reviewed event's hash is not this ledger's: the report was read from another ledger")
+    last = [e.payload["through_event"] for e in journal.replay("tribunal.reported")]
+    if last and last[-1] in order and order[through] <= order[last[-1]]:
+        raise CritiqueError("a later or equal review is already recorded; a review never moves back")
+    record = {"through_event": through, "through_event_hash": body["through_event_hash"], "at": iso(now),
+              "signed": True, "command_digest": command_digest, "note": body.get("note", "")[:1000],
+              "authority_changed": False}
+    journal.record("tribunal.reported", record, key=command_digest)
+    return record
+
+
 def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
     """Apply a founder-signed critique without rewriting the criticized history."""
     required = {"target_event_id", "verdict", "evidence_type", "text"}
-    if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "attention", "failure_claim"}:
+    if not required <= set(body) or set(body) - required - {"exclude_strategy", "regression", "regression_check",
+                                                    "attention", "failure_claim"}:
         raise CritiqueError("critique needs target_event_id, verdict, evidence_type, text")
     if body["verdict"] not in VERDICTS or body["evidence_type"] not in EVIDENCE_TYPES:
         raise CritiqueError("unknown verdict or evidence type")
@@ -194,6 +226,13 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
             epistemic["failure_claim"] = improvement.EPISTEMIC["failure_claim"]
     except improvement.ImprovementError as exc:
         raise CritiqueError(str(exc)) from exc
+    if "regression_check" in body:
+        if epistemic or not body.get("regression"):
+            raise CritiqueError("a regression check needs a regression description, and brief labels close their own way")
+        try:
+            check_condition = improvement.check_close_condition(engine.book, body["regression_check"])
+        except improvement.ImprovementError as exc:
+            raise CritiqueError(str(exc)) from exc
     if epistemic:
         if target.type != "greg.mission.action" or target.payload.get("status") != "DONE" \
                 or target.payload.get("capability") != improvement.CAPABILITY:
@@ -204,7 +243,8 @@ def critique(journal: Journal, engine, body: dict, command_digest: str) -> dict:
                                 "reconciled by the founder without a receipt")
         record["epistemic"] = {**epistemic, "is_truth": False}
     if body.get("regression"):
-        condition = ("a test or check that fails on the criticized behavior" if not epistemic else
+        condition = (check_condition if "regression_check" in body else
+                     "a test or check that fails on the criticized behavior" if not epistemic else
                      improvement.claim_close_condition() if "failure_claim" in epistemic
                      else improvement.attention_close_condition(record["attention"])
                      if any(record["attention"].values()) else "a test or check that fails on the criticized behavior")

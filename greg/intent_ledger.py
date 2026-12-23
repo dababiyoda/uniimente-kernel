@@ -86,6 +86,11 @@ DIALECTS: dict[str, dict] = {
                   "single_bottleneck_metric", "reality_status", "clauses", "hardware_correction_2026_09_26",
                   "classification"),
     },
+    "decision-record": {
+        "origin": "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM (numbered decisions, where the source is kept)",
+        "fields": {},
+        "extra": ("decisions", "source_session", "source_preservation"),
+    },
 }
 CONTAINER_KEY = "intents"     # INTENT-20261013-GOAL-GRAVITY.json holds {"intents": [record, ...]}
 

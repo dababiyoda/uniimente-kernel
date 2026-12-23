@@ -38,7 +38,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, routing
+from greg import asks, improvement, retry, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -105,6 +105,9 @@ def validate_mission(spec: dict) -> dict:
             raise MissionError(f"strategy {strategy['action_id']}: declined_if applies only to a person's step "
                                "(human.* or professional.*)")
         _validate_bindings(strategy, set(actions))
+        problems = retry.validate(strategy, cone.budget_usd, cone.horizon)
+        if problems:
+            raise MissionError("; ".join(problems))
         outside = compensation_outside(cone, strategy["compensate"]) if "compensate" in strategy else []
         if "compensate" in strategy and strategy["compensate"]["capability"] in METERED_SPEND:
             outside.append(f"{strategy['compensate']['capability']} spends money by itself, and a compensation "
@@ -1833,12 +1836,30 @@ class MissionEngine:
         mid, state = body.get("mission_id"), body.get("state")
         if mid not in self.book.missions or state not in LIFECYCLE_STATES:
             raise MissionError("unknown mission or lifecycle state")
-        if self.book.missions[mid].status in TERMINAL:
-            raise MissionError("terminal mission cannot change lifecycle")
-        self.journal.record("mission.lifecycle", {"mission_id": mid, "state": state,
-                                                  "reason": body.get("reason", ""),
-                                                  "command_digest": command_digest}, key=command_digest)
-        self.book.rebuild()
+        mission = self.book.missions[mid]
+        if mission.status in TERMINAL:
+            # Only this same signed end, re-applied after a body died between its record and its withdrawals below,
+            # passes: it finishes them. Any other command on an ended mission is refused.
+            if mission.ended_command != command_digest:
+                raise MissionError("terminal mission cannot change lifecycle")
+            ended = self.journal.retained("mission.lifecycle", command_digest)
+        else:
+            ended = self.journal.record("mission.lifecycle", {"mission_id": mid, "state": state,
+                                                              "reason": body.get("reason", ""),
+                                                              "command_digest": command_digest}, key=command_digest)
+            self.book.rebuild()
+        if state in ("ABANDONED", "SUPERSEDED"):
+            # The founder ended the mission: its own attach asks no longer ask for anything. Only those: an ended
+            # mission's compensations still wait for approvals of their own, and a body-level attach ask (no
+            # mission_id) may stand for other missions. Dated by the end itself, so a replay records the same fact.
+            for request in self.book.open_requests():
+                if request.get("kind") == "CAPABILITY_ATTACH" and request.get("mission_id") == mid:
+                    rid = request["request_id"]
+                    self.journal.record("decision.withdrawn", {
+                        "request_id": rid, "mission_id": mid, "at": ended.occurred_at,
+                        "why": f"the founder ended the mission ({state}); this attach was asked only for it",
+                        "evidence": {"command_digest": command_digest}}, key=[rid, "withdrawn", "mission-ended"])
+            self.book.rebuild()
 
     def answer(self, body: dict, command_digest: str, *, signer: str = "founder"):
         rid, answer = body.get("request_id"), body.get("answer")
@@ -2126,7 +2147,7 @@ class MissionEngine:
                                                                                              "worker.appraise")
                                  else self.journal if manifest.capability_id in ("memory.precedents", "daleobanks.outcome")
                                  or manifest.capability_id.startswith(("artifact.", "cognition.", "pipeline.", "institution.",
-                                                                       "organ.", "foundry.")) else None,
+                                                                       "organ.", "foundry.", "market.")) else None,
                                  artifact_root=self.artifact_root, stop_check=self._stop_check,
                                  # eligibility view for the Mind, and for the evaluator that asks it
                                  capability_registry=self.registry if manifest.capability_id.startswith("cognition.")
@@ -2593,6 +2614,9 @@ class MissionEngine:
                             "founder-signed mission mandate"]},
                 key=[m.mission_id, aid, "standing", attempt])
             return {"state": "RETRYING", "action": aid, "why": "standing reconciliation of an inert interruption"}
+        settled = self._retry_reconciliation(m, s, manifest, aid, attempt, record, now)
+        if settled is not None:
+            return settled
         unmet = [k for k, ok in proof["predicates"].items() if not ok]
         # One reconciliation per dispatch (#178 H1): the request names this attempt's proposal and grant, so the
         # answer settles exactly this dispatch and a later uncertain dispatch opens its own request.
@@ -2618,6 +2642,39 @@ class MissionEngine:
                         "why": "uncertain completion; no blind retry",
                         "reconsider": "founder reconciliation decision"})
         return {"state": "BLOCKED", "blocker": m.blocker}
+
+    def _retry_reconciliation(self, m: MissionState, s: dict, manifest, aid: str, attempt: int,
+                              record: dict | None, now: datetime) -> dict | None:
+        """The founder-signed bounded retry (greg/retry.py, Decision 1 of 2026-12-15): when GREG's own retained
+        evidence establishes that the interrupted attempt collected and committed nothing, the attempt is reconciled
+        as not executed with that proof, its signed cap stays booked, and the next tick dispatches the retry under a
+        fresh grant. Anything the evidence does not establish is left to the founder's reconciliation (None)."""
+        if manifest is None or retry.config(s) is None:
+            return None
+        record = record or {}
+        reserved = float(record.get("reserved_usd", signed_cost(m.spec, aid)) or 0.0)
+        spent = sum(float(e.payload.get("cost_usd", 0.0) or 0.0) for e in self.journal.replay("mission.action")
+                    if e.payload.get("mission_id") == m.mission_id and e.payload.get("action_id") == aid
+                    and e.payload.get("status") in ("DONE", "RECONCILED_NOT_EXECUTED"))
+        proof = retry.proof(strategy=s, capability_id=manifest.capability_id,
+                            consequence_class=manifest.consequence_class,
+                            mission_workspace=self.workspace_root / m.mission_id.replace(":", "_"), attempt=attempt,
+                            grant_id=record.get("grant_id"), spent_on_strategy_usd=spent + reserved, now=now)
+        if not proof["holds"]:
+            return None
+        booked = reserved if manifest.capability_id in METERED_SPEND else 0.0
+        self.journal.record("mission.action", {
+            "mission_id": m.mission_id, "action_id": aid, "attempt": attempt,
+            "status": "RECONCILED_NOT_EXECUTED", "capability": manifest.capability_id,
+            "reconciles": {"proposal_id": record.get("proposal_id"), "grant_id": record.get("grant_id")},
+            "route": "retry_reconciliation", "dispatch_route": manifest.route, "receipt": None,
+            "at": iso(now), "mandate": m.command_digest, "proof": proof, "cost_usd": booked,
+            "spend_basis": "the interrupted attempt's signed cap, booked: a metered provider may have spent while "
+                           "it ran" if booked else "unmetered: nothing booked",
+            "reasons": ["bounded retry: GREG's retained evidence establishes the interrupted attempt collected and "
+                        "committed nothing; reconciled under the founder-signed retry allowance"]},
+            key=[m.mission_id, aid, "retry", attempt])
+        return {"state": "RETRYING", "action": aid, "why": "bounded retry after an evidence-established non-execution"}
 
     def _resume_unsettled(self, m: MissionState, now: datetime, *, displace: bool = False) -> dict | None:
         """A dispatch recorded UNCERTAIN whose settlement never became durable: the body died after that record
@@ -2994,7 +3051,16 @@ class MissionEngine:
 
     def _record_routing_outcomes(self, m: MissionState):
         """Close the routing loop: an executed strategy that did not change the world
-        lowers its capability's reliability for every future mission."""
+        lowers its capability's reliability for every future mission.
+
+        One outcome per receipted execution, corrected only by a material change. ``m.failed`` holds the latest
+        observation's wording, which moves while the blame stands (another step moves the same check part way):
+        re-recording it under the execution's fact identity raised EventError out of the tick and stopped a Body
+        (draft #435, G.G5). A new wording of the same blame is not recorded; a material change (``routing.material``:
+        the blame moves to another check, or the verdict, capability or receipt differs) is appended as a revision
+        that names the record it ``supersedes``, so a changed outcome or a later correction is never dropped."""
+        current = {(h.payload.get("mission_id"), h.payload.get("action_id"), h.payload.get("receipt")): h
+                   for h in routing.current_outcomes(self.journal) if h.payload.get("receipt")}
         for aid, reason in m.failed.items():
             if not blames_strategy(reason):
                 continue
@@ -3006,10 +3072,15 @@ class MissionEngine:
                 last = done[-1]
                 # A dispatch the founder reconciled as executed has no receipt: it is identified by its attempt.
                 which = last.get("receipt") or ["reconciled attempt", last["attempt"]]
-                self.journal.record("routing.outcome", {"mission_id": m.mission_id, "action_id": aid,
-                                                        "capability": last["capability"], "verdict": "ineffective",
-                                                        "receipt": last.get("receipt"), "reason": reason[:300]},
-                                    key=[m.mission_id, aid, which])
+                outcome = {"mission_id": m.mission_id, "action_id": aid, "capability": last["capability"],
+                           "verdict": "ineffective", "receipt": last.get("receipt"), "reason": reason[:300]}
+                prior = current.get((m.mission_id, aid, last.get("receipt")))
+                if prior is None:
+                    self.journal.record("routing.outcome", outcome, key=[m.mission_id, aid, which])
+                elif routing.material(prior.payload) != routing.material(outcome):
+                    self.journal.record(
+                        "routing.outcome", {**outcome, "supersedes": prior.event_id},
+                        key=[m.mission_id, aid, which, "revision", prior.event_id], causal_parent=prior.event_id)
 
     def _correction_lifted(self, m: MissionState) -> tuple[bool, str]:
         """Whether the step a correction blocker holds may go on: its input is no longer held (requalified, the
@@ -3983,6 +4054,8 @@ class MissionEngine:
             gain = len(set(s["advances"]) & failing)
             if not gain or s["action_id"] in m.failed or s["action_id"] in m.excluded:
                 continue
+            if not retry.may_dispatch(s, m.attempts.get(s["action_id"], 0), now)[0]:
+                continue           # a signed retry allowance spent or past its deadline: the founder decides
             if prepare_for is not None and (s["action_id"] == prepare_for or not self._inside_cone(m, s, now)):
                 continue
             if set(s.get("requires", [])) & unproven:

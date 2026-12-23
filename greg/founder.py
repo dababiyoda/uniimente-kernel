@@ -39,6 +39,7 @@ COMMAND_KINDS = (
     "DECISION",           # answer one pending decision request, bound to its exact scope
     "LIFECYCLE",          # pause / resume / supersede / abandon one mission
     "CRITIQUE",           # morning-tribunal critique of retained evidence
+    "TRIBUNAL_REVIEWED",  # the founder read the morning report up to one named event; moves the review window only
     "CAPABILITY_ATTACH",  # attach a verified capability under a stated ceiling
     "CAPABILITY_DETACH",
     "BODY_PAUSE", "BODY_RESUME", "BODY_STOP",
@@ -272,6 +273,10 @@ class FounderVerifier:
         public_hex, principal = self._public(kid, kind=None, now=now)
         if abs(instant(at) - now) > READ_SKEW:
             raise FounderAuthError("read signature too old or from the future")
+        device = self.devices.get(kid) if kid not in self.enrolled else None
+        if device and device.get("signed_not_before") and instant(at) < instant(device["signed_not_before"]):
+            raise FounderAuthError("read signed before this device key's current delegation: nothing the key "
+                                   "signed before it was delegated again ever verifies")
         try:
             Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_hex)).verify(
                 bytes.fromhex(signature), _read_bytes(self.body_id, method, path, at))

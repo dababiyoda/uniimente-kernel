@@ -65,6 +65,10 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt -r requirements-cognition.txt
+      # Runs first so an invalid escape fails in seconds, not after the two-hour suite (#343). The full
+      # suite below runs it again; that costs about four seconds.
+      - name: No invalid escape sequences in tracked Python files
+        run: python -m pytest -q tests/unit/test_invalid_escape_sequences.py
       - name: Measure actual host isolation facilities
         run: python scripts/ci/probe_isolation.py
       - name: OS filesystem confinement and escape regression checks
@@ -202,6 +206,8 @@ jobs:
         run: python scripts/ci/check_canonical_owner_guard_mutants.py
       - name: Node revocation and enrolled-node receipt mutations (NODE_REVOKE founder-only, receipts admitted only inside the node's cone)
         run: python scripts/ci/check_node_revoke_mutants.py
+      - name: Routing-outcome mutations (one outcome per execution; a material change supersedes, wording churn does not)
+        run: python scripts/ci/check_routing_outcome_mutants.py
       - name: Gate-rule mutations (what the shared runner counts as caught; a gate no workflow names is seen; the unwired list cannot grow)
         run: python scripts/ci/check_gate_rules_mutants.py
       - name: Authority attach-state mutations (the office refuses a capability the founder has not left ATTACHED)
@@ -224,6 +230,8 @@ jobs:
         run: python scripts/ci/check_compile_unanswered_mutants.py
       - name: Correction-watch mutations (a corrected output holds every step that would use it; settlement withholds the outcomes it impugns; a signed watch re-reads delivered claims)
         run: python scripts/ci/check_correction_watch_mutants.py
+      - name: Critique and review mutations (a critique closes only on its check failing then passing; a signed review moves the window only)
+        run: python scripts/ci/check_critique_review_mutants.py
 
   verifier:
     # Its V2 re-runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the
@@ -610,6 +618,14 @@ jobs:
           else
             echo "bubblewrap namespaces: NOT usable on this runner; the confined browser tests skip and say why"
           fi
+      # Acceptance D.G10: the research_post chain (a real page in Chromium -> recorded facts -> content worker ->
+      # DALEOBANKS verify -> one publish decision -> known outcome) runs on the Body; without a browser it would skip.
+      - name: Research-post chain on the Body (Mission D G10; a missing or unrunnable browser fails)
+        env:
+          GREG_REQUIRE_BROWSER: "1"
+        run: |
+          test -x "$GREG_CHROMIUM" || { echo "::error::GREG_CHROMIUM does not name the browser installed above: '$GREG_CHROMIUM'"; exit 1; }
+          python -m pytest -q -rs tests/integration/test_greg_research_post_chain.py
       - name: Browser tests (a missing or unrunnable browser fails; other skips are listed)
         env:
           GREG_REQUIRE_BROWSER: "1"

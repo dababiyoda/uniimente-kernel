@@ -1,0 +1,284 @@
+{
+ "decision_id": "GAP-J-G5-G10-RETENTION-ROUTING-20261215",
+ "title": "Mission J: a retained capability is executed for a later goal (G5, partly) and learning is proven on a real Body process (G10)",
+ "problem": "J.G5: Goal Gravity retention registered a genome name; the later goal only stopped waiting because the name matched its declared missing capability, and its move ran a stub executor. J.G10: no Mission J evidence came from a real Body process; every learning test drove an in-process Body with a test clock.",
+ "founder_intent_refs": [
+  "acceptance/missions.json Mission J gaps G5 and G10",
+  "Claim #96 comment 7743252484, lane 11",
+  "docs/intent/INTENT-20261019-UPWARD-ASCENT.md section 6 (subtraction test)"
+ ],
+ "baseline": "6cc647ac: egregore/retention.py registers CapabilityGenome rows only; tests/unit/test_goal_gravity.py::test_compounding_makes_next_comparable_mission_cheaper asserts missing_capabilities emptied; no J node is in body_process_tests",
+ "alternatives": [
+  {
+   "name": "Retention carries an executable template procedure, accepted by running its cases (selected)",
+   "description": "A reusable capability asset may carry a template procedure plus acceptance cases; retain runs the cases and refuses on failure; hydration re-runs them; retention.executor(key) is the callable a caller hands one turn, and refuses when no accepted procedure exists.",
+   "advantages": [
+    "Evaluates no code: plain {name} fields from the declared inputs only",
+    "A registry row alone executes nothing",
+    "No change to the loop: it still constructs no executor and holds none between turns"
+   ],
+   "disadvantages": [
+    "Only text-template procedures are retainable",
+    "Runs through the egregore loop's own Gate, not a GREG body mission"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Import an entrypoint module:function named in the genome",
+   "description": "Retain a code reference and run it as the executor.",
+   "advantages": [
+    "Any procedure"
+   ],
+   "disadvantages": [
+    "Retention would load arbitrary code named by a ledger record: an authority expansion"
+   ],
+   "revival_evidence": "A signed, sandboxed code-capability path (GREG Genesis already has one)"
+  },
+  {
+   "name": "Have the loop build the executor itself",
+   "description": "GoalGravityLoop.turn resolves retained capabilities into executors.",
+   "advantages": [
+    "No caller wiring"
+   ],
+   "disadvantages": [
+    "Breaks the module's invariant that the loop never constructs an executor"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Drive G10 through `python -m greg run` with network GitHub",
+   "description": "The plain CLI process.",
+   "advantages": [
+    "The exact CLI argv"
+   ],
+   "disadvantages": [
+    "Needs a real GitHub repository with a failing ready PR behind ten drafts, and a token: an external dependency"
+   ],
+   "revival_evidence": "G11's founder run over real repositories"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "J1b keeps a registry-row effect as its only Goal Gravity evidence and Mission J has no BODY tier.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Sentence 2 of Mission J stays violated for Goal Gravity",
+   "Learning durability is shown only in-process"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The gain must be a task outcome caused by the retained mechanism: the later goal's move actually runs it, and the arms that lack it do not execute.",
+   "material_concerns": [
+    "Model calls and cost do not discriminate in declared-move mode; they are asserted equal, not claimed"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_goal_gravity_retention_dividend.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "egregore/retention.py stays the one owner of retention and is left byte-identical (the frozen Cortex 0.2.3 evaluation hashes it); the executable procedures live in egregore/retained_procedures.py, which extends AsymmetryRetention without changing it; the Gate pipeline and the loop are unchanged; the GREG learning engine (greg/improvement.py) is untouched for G10.",
+   "material_concerns": [
+    "G5's GREG-mission half is not built and stays open"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "egregore/retained_procedures.py",
+    "tests/integration/test_greg_learning_process.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a row with no procedure, a procedure failing its cases, an edited ledger record, attribute/index/conversion/format-spec fields, a move above the retained envelope. Five manual mutants of the guards each fail a test.",
+   "material_concerns": [
+    "Mutants were run by hand; no CI mutant gate exists for egregore/retained_procedures.py"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_goal_gravity_retention_dividend.py::test_the_accepted_procedure_survives_a_restart_and_an_edited_record_is_never_executed"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "The process test runs in about 8 s and passed 4 of 4 runs; it reads the journal through observe() while the driver is the one writer.",
+   "material_concerns": [
+    "tests/integration/test_greg_goal_gravity_process.py fails on the base 6cc647ac as well (noise wakes a pull); unrelated, reported"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_learning_process.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "No tier above BODY_VERIFIED; per-test key; GitHub fixture; the founder's claim is scripted; the executor's claim stays internally_observed.",
+   "material_concerns": [
+    "Real repositories and Alfonso's labels remain G11"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "acceptance/missions.json"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A retained procedure is executed for the later goal and withholding it removes the gain",
+   "finding": "Retained arm executes on turn 1, 0 deficits, receipt holds the brief rendered for 'drones'; withheld: no execution in 3 turns, 3 deficits; row-only: one attempt refused at dispatch, outcome unknown",
+   "reference": "tests/unit/test_goal_gravity_retention_dividend.py::test_a_retained_capability_is_executed_for_the_later_goal_and_withholding_it_removes_the_gain",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Retention runs acceptance and refuses unsafe or failing procedures",
+   "finding": "A failing case refuses retention and registers nothing; four unsafe templates are refused",
+   "reference": "tests/unit/test_goal_gravity_retention_dividend.py::test_retention_runs_the_acceptance_cases_and_refuses_a_procedure_that_fails_them",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Learning retained in a killed Body process improves a later brief in a new process",
+   "finding": "Retained arm evidence_score 0, replaced shadow 2, both 11 API calls; appraised VERIFIED",
+   "reference": "tests/integration/test_greg_learning_process.py::test_learning_retained_in_a_killed_body_process_measurably_improves_a_later_brief",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Goal Gravity compounding is shown on GREG",
+   "finding": "Not shown: the body-hosted loop takes no executor; G5 stays OPEN with a narrowed gap",
+   "reference": "acceptance/missions.json J.G5",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A later goal or brief does measurably better because an earlier verified success left something it actually runs.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Retention compounds by execution, not by a name",
+    "amplified_value": "J1b's Goal Gravity branch has a task-outcome measure with a subtraction test"
+   },
+   {
+    "id": "A2",
+    "statement": "Mission J has a BODY_VERIFIED requirement",
+    "amplified_value": "J1 durability is shown across a real SIGKILL of a running Body loop"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Template procedures only",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "Kept deliberately: nothing is evaluated; code capabilities stay with GREG Genesis"
+   },
+   {
+    "id": "D2",
+    "statement": "The driver replaces GitHub in the process",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Declared in body_process_tests' note; only briefs.FETCH is replaced"
+   }
+  ],
+  "comparisons": {
+   "baseline": "Retention registers a genome row; the later goal runs a stub executor",
+   "do_nothing": "J1b's Goal Gravity evidence stays a registry-row effect; no J BODY tier",
+   "simplest_viable_alternative": "Template procedure accepted by running its own cases",
+   "strongest_competing_architecture": "Retain a code entrypoint and run it as the executor",
+   "reversible_experiment": "Revert removes the implementation field; rows replay as before"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Code entrypoint",
+    "rejection_reason": "Loads code a ledger record names: an authority expansion",
+    "revival_evidence": "A signed, sandboxed code-capability path"
+   },
+   {
+    "name": "Loop-built executor",
+    "rejection_reason": "Breaks the loop's no-executor invariant",
+    "revival_evidence": "None"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for name-only effects, stale acceptance, authority inflation and process-tier inflation.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A hydrated record could execute on the strength of its original pass",
+    "strengthening_response": "Acceptance re-runs on every hydration; an edited record replays its row but never its procedure"
+   },
+   {
+    "id": "W2",
+    "category": "other",
+    "statement": "A retained procedure could run a move above its retained envelope",
+    "strengthening_response": "The executor refuses a proposal whose consequence class exceeds the retained envelope"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "The harness's static reader did not see a driver written inside a class",
+    "strengthening_response": "The driver is written by the module-level start() the test calls, the pattern the reader follows"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "G5's GREG-mission half and model-call/cost measures remain unbuilt",
+    "owner": "the next lane on J.G5",
+    "threshold": "a GREG body mission consuming an egregore-retained capability",
+    "mitigation": "J.G5 stays OPEN with a narrowed gap and next step",
+    "review_trigger": "A lane takes J.G5's GREG-mission half"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #96 integration lead",
+    "rationale": "Nothing evaluated is deliberate; code capabilities stay with GREG Genesis",
+    "review_trigger": "A retained procedure that a template cannot express"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "this session",
+    "rationale": "Declared in body_process_tests' note; only briefs.FETCH is replaced",
+    "review_trigger": "G11's real-repository run"
+   }
+  ],
+  "final_design": "egregore/retained_procedures.py (beside egregore/retention.py, which is unchanged because the frozen Cortex evaluation hashes it): a capability asset (RetainedAsset) may carry a template procedure with acceptance cases; retain runs them and refuses on failure; hydration re-runs them; ProceduralRetention.executor(key) runs only an accepted procedure, within its retained envelope. tests/integration/test_greg_learning_process.py drives the J1 acquisition lever on a Body.run driver process across SIGKILL.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: an optional implementation field on a retained asset; older retention records hydrate as rows without procedures.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits; J1's tier returns to SANDBOX_VERIFIED and G10 reopens"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A retained procedure executed without passing its acceptance cases",
+  "A registry row alone yielding an executed move",
+  "A J requirement declared above BODY_VERIFIED"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #96 integration lead, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "J.G5's GREG-mission half, or J.G1/J.G3 landing (the paired counterfactual this process test already reads)"
+}

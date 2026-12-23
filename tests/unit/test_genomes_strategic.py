@@ -26,7 +26,7 @@ EVIDENCE = {"bimatrix_nash": "exact_calculation", "mechanism_check": "exhaustive
             "verify_liveness": "exhaustive_check"}
 DEPS = {"bimatrix_nash": "scipy", "mechanism_check": None, "verify_liveness": "scipy"}
 ANSWER_SEEDS = {"bimatrix_nash": (0, 1, 2, 3), "mechanism_check": (0, 1, 2, 4), "verify_liveness": (0, 1, 4, 6)}
-BUDGET = {"latency_s": 5.0, "compute": 100000}
+BUDGET = {"latency_s": 600.0, "compute": 100000}     # the wall clock has no say over an answer: see TIGHT_BUDGET
 _CACHE: dict = {}
 
 
@@ -1098,7 +1098,11 @@ ABSTAIN = {
 # (Canonical CI job 1 on #299, e0f84ed1) the 5-second budget ran out after 18,110 states and the genome answered,
 # truthfully, UNKNOWN "latency budget exhausted". These tests give the clock no say; the timeout answer is pinned
 # separately below.
-NATIVE_BUDGET = dict(BUDGET, latency_s=600.0)
+NATIVE_BUDGET = BUDGET
+# The genomes' latency budget is wall time. A shared 5 s budget ran out on loaded CI runners on solves that take
+# 0.07-0.1 s quietly (#299 job 1, #280 job 1, #196 job 9), so every test that asserts an answer passes BUDGET, which
+# gives the clock no say; speed is asserted in CPU seconds where it matters. Only the timeout path uses TIGHT_BUDGET.
+TIGHT_BUDGET = dict(BUDGET, latency_s=5.0)
 
 
 @pytest.mark.parametrize("family", FAMILIES)
@@ -1134,10 +1138,37 @@ def test_a_liveness_check_that_runs_out_of_time_is_unknown_never_an_abstention_o
     # Founder, 2026-11-12: "A timeout does not establish measured failure." Out of time before the state limit, the
     # genome claims neither that the problem is outside its competence nor any verdict about the system.
     monkeypatch.setattr(strategic, "time", _SlowClock(100.0))
-    out = item("verify_liveness").solve(copy.deepcopy(ABSTAIN["verify_liveness"][2]), BUDGET)
+    out = item("verify_liveness").solve(copy.deepcopy(ABSTAIN["verify_liveness"][2]), TIGHT_BUDGET)
     assert out["status"] == "UNKNOWN" and out["output"] is None, out
     assert out["missing"] == ["latency budget exhausted"], out
     assert out["certificate"]["states_explored"] <= strategic.LV_NATIVE_STATES, out
+
+
+def _state_cap_instance():
+    data = _counter("stutter", top=1990)
+    data["system"]["variables"][1]["max"] = 9
+    data["system"]["commands"][1]["update"] = {"t": ["mod", ["+", "t", 1], 10]}
+    return data
+
+
+def test_the_shared_budget_gives_a_slow_machine_no_say_over_an_answer(monkeypatch):
+    # Every test that asserts an answer passes BUDGET. On loaded CI runners the old 5 s wall-clock budget ran out on
+    # solves that take 0.07-0.1 s quietly: #299 job 1, #280 job 1 and #196 job 9 (2026-11-23) answered UNKNOWN. Half
+    # a second per clock reading is such a machine; the answers must not change, and the timeout path keeps its own
+    # TIGHT_BUDGET (test above). Only the state-cap instance reads the clock often enough (12 times) to run out of 5 s;
+    # the others read it 0-3 times and show that answers do not change.
+    instances = [(family, dev(family, seed)[0]) for family in FAMILIES for seed in ANSWER_SEEDS[family]]
+    instances.append(("verify_liveness", _state_cap_instance()))
+    quiet = [item(family).solve(copy.deepcopy(data), BUDGET)["output"] for family, data in instances]
+    assert None not in quiet
+    monkeypatch.setattr(strategic, "time", _SlowClock(0.5))
+    for (family, data), expected in zip(instances, quiet):
+        out = item(family).solve(copy.deepcopy(data), BUDGET)
+        assert out["status"] == "ANSWER" and out["output"] == expected, (family, out["status"], out["missing"])
+    # The genome reads its deadline from the budget, not a constant: on the same slow machine the tight budget runs
+    # out (review of #376: a genome that ignored budget["latency_s"] passed the 100 s-per-reading timeout test).
+    out = item("verify_liveness").solve(_state_cap_instance(), TIGHT_BUDGET)
+    assert out["status"] == "UNKNOWN" and out["missing"] == ["latency budget exhausted"], out
 
 
 def test_out_of_scope_liveness_requests_are_refused_by_every_arm():

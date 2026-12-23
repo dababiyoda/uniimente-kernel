@@ -34,6 +34,7 @@
     greg gravity authorize g.json --supersedes GOAL --key K   replace an admitted goal (the old one is kept)
     greg gravity goals | greg gravity evidence GOAL   read-only; greg gravity control GOAL --kind stop_pushing --value true --key K
     greg cathedral [--days N | --since T] [--body [HOME]]   read-only: git activity against founder-tier outcomes
+    greg --home COPY black-start [--out N.json]   read-only recovery core over a copied home; signs nothing
     greg compute status                       read-only: pressure, the sustained bottleneck, COMPUTE asks, step time
     greg compute benchmark --out B.json       a fixed workload in a scratch directory; writes B.json only
     greg compute verify --before A.json --after B.json   did the change measurably help
@@ -481,14 +482,14 @@ def main(argv=None) -> int:
     cm.add_argument("--print-only", action="store_true")
 
     for name in ("mission", "decide", "critique", "pause", "resume", "stop", "attach", "detach", "lifecycle",
-                 "accept", "realize"):
+                 "accept", "realize", "reviewed"):
         q = sub.add_parser(name)
         q.add_argument("--key")
         q.add_argument("--no-passphrase", action="store_true")
         q.add_argument("--ttl-hours", type=int, default=24)
         if name == "mission":
-            q.add_argument("action", choices=["submit", "new"])
-            q.add_argument("target", help="mission JSON file (submit) or template name (new)")
+            q.add_argument("action", choices=["submit", "new", "show"])
+            q.add_argument("target", help="mission JSON file (submit, show) or template name (new)")
             q.add_argument("--repo", action="append", default=[], help="role=path (repo-guardian, integration-watch)")
             q.add_argument("--pin"); q.add_argument("--version", dest="pkg_version")
             q.add_argument("--cadence-seconds", type=int, default=None, help="standing missions (default per template)")
@@ -539,12 +540,17 @@ def main(argv=None) -> int:
             q.add_argument("event_id"); q.add_argument("--verdict", required=True)
             q.add_argument("--evidence-type", required=True); q.add_argument("--text", required=True)
             q.add_argument("--exclude-strategy", action="store_true"); q.add_argument("--regression")
+            q.add_argument("--regression-check", nargs=2, metavar=("MISSION", "CHECK"), default=None,
+                           help="with --regression: it closes only when this live mission's check fails, then passes")
             q.add_argument("--missed", action="append", default=None,
                            help="brief label: a key the brief should have flagged (owner/repo#N or local:NAME)")
             q.add_argument("--noise", action="append", default=None,
                            help="brief label: a flagged key that was not worth your attention")
             q.add_argument("--claim-failing", action="append", default=None,
                            help="failure claim: owner/repo#N was failing and the brief missed it (GREG verifies it)")
+        if name == "reviewed":
+            q.add_argument("through_event", help="window.through_event of the `greg morning` report you read")
+            q.add_argument("--note", default="")
         if name == "stop":
             q.add_argument("--local", action="store_true")
         if name in ("attach", "detach"):
@@ -628,6 +634,10 @@ def main(argv=None) -> int:
     it.add_argument("--file", help="read the content from this file instead of stdin")
     st = sub.add_parser("start", help="clear a persisted stop (local physical authority)")
     st.add_argument("--local", action="store_true", required=True)
+    bks = sub.add_parser("black-start", help="read-only recovery core over a COPY of a body home: verifies the "
+                         "chain and constitution, asserts shutdown, lists the revocations to sign; writes nothing "
+                         "in that home (exit 0 shown down, 1 not shown down, 3 history does not verify)")
+    bks.add_argument("--out", help="also write the notification for Alfonso here (outside the home; not sent)")
     sub.add_parser("status"); sub.add_parser("decisions"); sub.add_parser("vepmc"); sub.add_parser("routing")
     sub.add_parser("autonomy", help="read-only: the level each (capability, action class, target pattern, budget band) "
                                     "has earned from the ledger; it grants nothing")
@@ -806,6 +816,16 @@ def main(argv=None) -> int:
         elif args.cmd == "founder" and args.founder_cmd == "enroll":
             with Body(home) as body:
                 print(json.dumps(body.enroll_founder(args.pubkey), indent=1))
+        elif args.cmd == "mission" and args.action == "show":
+            # What signing this mission file lets GREG do, its bounded retries and maximum exposure (Decision 1,
+            # 2026-12-15), shown before anything is signed. Reads the file only; signs and drops nothing.
+            from greg.missions import validate_mission
+            from greg.planner import authority_summary
+            from greg.capabilities import BUILTINS
+            spec = validate_mission(json.loads(Path(args.target).read_text()))
+            print(json.dumps({"mission_id": spec["mission_id"], "signing_lets_greg": authority_summary(
+                spec, [{"capability_id": cid, "consequence_class": m.consequence_class}
+                       for cid, (m, _) in BUILTINS.items()])}, indent=1))
         elif args.cmd == "mission":
             if args.action == "submit":
                 spec = json.loads(Path(args.target).read_text())
@@ -1167,11 +1187,20 @@ def main(argv=None) -> int:
                 body["exclude_strategy"] = True
             if args.regression:
                 body["regression"] = args.regression
+            if args.regression_check:
+                body["regression_check"] = dict(zip(("mission_id", "check_id"), args.regression_check))
             if args.missed is not None or args.noise is not None:
                 body["attention"] = {"missed": args.missed or [], "noise": args.noise or []}
             if args.claim_failing:
                 body["failure_claim"] = {"missed_failing": args.claim_failing}
             print(_drop(home, "CRITIQUE", body, args))
+        elif args.cmd == "reviewed":
+            with observe(home) as journal:
+                if not any(e.event_id == args.through_event for e in journal.replay()):
+                    raise BodyError("this body's ledger holds no such event; read `greg morning` again")
+                through_hash = journal.event_hash(args.through_event)
+            print(_drop(home, "TRIBUNAL_REVIEWED", {"through_event": args.through_event, "note": args.note,
+                                                    "through_event_hash": through_hash}, args))
         elif args.cmd in ("pause", "resume"):
             print(_drop(home, "BODY_" + args.cmd.upper(), {}, args))
         elif args.cmd == "stop":
@@ -1426,7 +1455,7 @@ def main(argv=None) -> int:
                                              "your approval"}, indent=1))
         elif args.cmd == "mcp":
             from greg import mcp_tools
-            servers = mcp_tools.installed_servers(json.loads(Layout(home).config.read_text())["read_roots"])
+            servers = mcp_tools.installed_servers(Layout(home).read_config()["read_roots"])
             if args.tools:
                 for server in servers.values():
                     try:
@@ -1436,6 +1465,13 @@ def main(argv=None) -> int:
                     except Exception as exc:
                         server["tools"] = f"not listed: {str(exc)[:200]}"
             print(json.dumps(servers, indent=1))
+        elif args.cmd == "black-start":
+            from greg import black_start
+            report = black_start.assess(home)
+            if args.out:
+                report["notification_written"] = str(black_start.write_notification(report, args.out))
+            print(json.dumps(report, indent=1, default=str))
+            return black_start.exit_code(report)
         elif args.cmd == "doctor":
             from greg.doctor import chromebook
             report = chromebook()
@@ -1451,7 +1487,8 @@ def main(argv=None) -> int:
                         mark_reviewed(body.journal, report)
                 except WriterConflict:
                     raise BodyError("the body is running and owns the ledger; read the report without "
-                                    "--mark-reviewed, or accept/critique the closure (signed) instead")
+                                    "--mark-reviewed, then sign it as read: greg reviewed "
+                                    "THROUGH_EVENT --key K (window.through_event)")
             else:
                 report = morning_projection(home)
             print(json.dumps(report, indent=1, default=str))

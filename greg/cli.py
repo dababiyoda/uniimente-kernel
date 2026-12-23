@@ -472,6 +472,9 @@ def main(argv=None) -> int:
     vp.add_argument("presentation")
     css.add_parser("calibration", help="read-only: forecast calibration from realized values bound to receipts, "
                                        "and forecasts/construction objectives still awaiting a realization")
+    im = css.add_parser("impact", help="read-only: how much each open evidence correction moves the results that rest "
+                                       "on it, by recomputing them with the corrected value")
+    im.add_argument("--cause", help="one cause id (default: every cause not requalified)")
     cm = css.add_parser("mission")
     cm.add_argument("--request", required=True, help="bounded cognition request JSON")
     cm.add_argument("--id", required=True, help="durable mission identity")
@@ -943,6 +946,13 @@ def main(argv=None) -> int:
                 with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                     data = {"calibration": outcome_calibration(journal),
                             "awaiting_realization": awaiting_realization(journal), "authority_created": False}
+            elif args.cognition_cmd == "impact":
+                from greg.impact import assess
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    try:
+                        data = {"reports": assess(journal, cause_id=args.cause), "authority_created": False}
+                    except KeyError:
+                        raise BodyError(f"no evidence correction has the cause id {args.cause}") from None
             elif args.cognition_cmd == "knowledge":
                 from greg.cognition.settlement import competence
                 from greg.cognition.cells import cells

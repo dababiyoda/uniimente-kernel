@@ -1,0 +1,266 @@
+{
+ "decision_id": "INTENT-OPUS-ABSOLUTUM-RECORD-20261215",
+ "title": "Record the founder directive OPUS MAXIMUS ABSOLUTUM of 2026-12-15 as an intent record, with its full text held until the founder decides where it may live",
+ "problem": "The founder's directive of 2026-12-15 answers three open decisions (#417's retry budget, #423's lease contract, #438's organ-side E.G5) and redirects acceptance work. It is only in the session transcript, so a new session cannot rebuild it, and nothing ties the wave-2 lanes' work to it. An earlier directive with the same title was held out of this public repository pending a founder decision (draft #361).",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md",
+  "Board #96 claim 7745263681 (wave 2, lane P)",
+  "Draft #361 REALITY-REPORT-2026-12-12 decision 3"
+ ],
+ "baseline": "6cc647ac: no record of the directive; D1 to D3 are visible only as a paraphrase in board comment 7745263681",
+ "alternatives": [
+  {
+   "name": "Record, ledger and test; the full text in a ready commit until the founder decides (selected)",
+   "description": "The source file keeps the title, 25 headings, the digest of the exact message and 38 verbatim excerpts. The record and the ledger quote only those. The full text is one commit away, and the test then checks it against the digest.",
+   "advantages": [
+    "Every decision and conflict is traceable now",
+    "Nothing irreversible is published while a founder decision on the same title is open"
+   ],
+   "disadvantages": [
+    "A new session cannot read the whole directive from the repository until the founder answers"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Commit the full text now, as every earlier directive was",
+   "description": "Follow the house pattern and the lane brief literally.",
+   "advantages": [
+    "Complete context for every future session"
+   ],
+   "disadvantages": [
+    "Pre-empts an open founder decision on a same-titled directive; a public commit cannot be withdrawn"
+   ],
+   "revival_evidence": "The founder says 'publish it' (REALITY-REPORT-2026-12-12 decision 3) or equivalent"
+  },
+  {
+   "name": "Digest only, with no excerpts",
+   "description": "Keep only the hash and a paraphrase.",
+   "advantages": [
+    "Discloses nothing of the text"
+   ],
+   "disadvantages": [
+    "Readers cannot check the record's claims against the founder's words; paraphrase is the reduction INTENT-20261215-AMBITION-NOT-REDUCTION warns against"
+   ],
+   "revival_evidence": "The founder asks for the text to stay entirely private"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "The decisions stay in a transcript and a board paraphrase; lanes R, L and E cite no durable record.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Context loss across sessions, the failure the cognition SOP names"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The record quotes the founder's words, curly apostrophes included, and never paraphrases a decision without its quotation beside it.",
+   "material_concerns": [
+    "The lead's working copy had normalised 23 apostrophes; the exact text was recovered from the transcript"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "tests/unit/test_founder_directive_20261215.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Uses the existing record schema, ledger and test pattern (2026-11-11, 2026-11-12); adds no new intent machinery.",
+   "material_concerns": [
+    "Both this PR and #437 add a ledger entry at the top: a textual merge"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "docs/FOUNDER_INTENT_LEDGER.md"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a record quoting words the message lacks, a tampered full text, a missing section, a lost decision.",
+   "material_concerns": [
+    "A one-word change in the added full text fails the digest test (checked)"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "tests/unit/test_founder_directive_20261215.py::test_the_source_is_either_whole_and_matching_or_says_why_it_is_withheld"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Publishing the full text later is one commit; the test switches to checking it without edits.",
+   "material_concerns": [
+    "Other sessions cite same-titled texts not in this message; they are named as unreconciled"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "docs/intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "Private founder material is not published merely to make it accessible; the open decision is surfaced, not decided by an agent.",
+   "material_concerns": [
+    "Excerpts are public; they are limited to decisions and rules the board already paraphrased"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "docs/intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The record and ledger quote only the message",
+   "finding": "6 tests pass; all 6 fail on 6cc647ac",
+   "reference": "tests/unit/test_founder_directive_20261215.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The ready full-text commit matches the recorded digest",
+   "finding": "With the full text added, 6 pass; with one word changed, the digest test fails",
+   "reference": "tests/unit/test_founder_directive_20261215.py::test_the_source_is_either_whole_and_matching_or_says_why_it_is_withheld",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The founder wants every directive kept verbatim in the repository",
+   "finding": "Every earlier directive is; the lane brief asks for it; the founder has not answered decision 3",
+   "reference": "docs/intent/sources/",
+   "tier": "primary_source"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "Any session can find the directive's decisions, conflicts and exact words, with no irreversible publication made on the founder's behalf.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "D1 to D3 are durable and testable",
+    "amplified_value": "Lanes R, L and E can cite one record"
+   },
+   {
+    "id": "A2",
+    "statement": "The exact text is fixed by digest now",
+    "amplified_value": "A later full-text commit cannot drift"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The full text is not in the repository yet",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Named as a founder decision with a ready commit"
+   },
+   {
+    "id": "D2",
+    "statement": "Same-titled texts in other sessions are not reconciled",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "Named in conflicts with their board comments; each session records its own"
+   }
+  ],
+  "selected_design": "Intent record, ledger entry, digest-anchored source with headings and excerpts, and a test that checks the full text if present",
+  "comparisons": {
+   "baseline": "No record",
+   "do_nothing": "Transcript and board paraphrase only",
+   "simplest_viable_alternative": "Digest only",
+   "strongest_competing_architecture": "Full text committed now",
+   "reversible_experiment": "Revert the commit; the full-text commit can be added or dropped"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Full text now",
+    "rejection_reason": "Pre-empts an open founder decision; irreversible",
+    "revival_evidence": "Founder says publish it"
+   },
+   {
+    "name": "Digest only",
+    "rejection_reason": "Claims cannot be checked against the words",
+    "revival_evidence": "Founder asks for full privacy"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for selective quotation, drift between copies and over-caution.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "Chosen excerpts could tilt the reading of the whole",
+    "strengthening_response": "All 25 headings are listed, and the excerpts include constraints against the lanes' own convenience (no silent budget doubling, no grant extension)"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "Two copies of the text exist (normalised and exact)",
+    "strengthening_response": "Both digests are recorded; the test pins the exact one"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "The founder never answers and the full text stays out",
+    "mitigation": "Listed in the consolidated founder-decision package (section XIX, ninth step)",
+    "owner": "session_012cg2bknzWBFYr1ZucX4Bru (lead)",
+    "review_trigger": "Founder answer on decision 3"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the founder",
+    "rationale": "Only the founder can grant publication",
+    "review_trigger": "Founder answer"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "sessions 01JBR3a3 and 01Kucyfn",
+    "rationale": "Their texts are not available to this lane",
+    "review_trigger": "Those sessions record their sources"
+   }
+  ],
+  "final_design": "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM with D1 to D3 as active requirements, conflicts with #417, #423, the 23 gaps, #361 and #437 recorded, a digest-anchored source, a ledger entry, and a test that verifies the full text whenever it is added.",
+  "recommendation": "RETAIN"
+ },
+ "dissent": {
+  "present": true,
+  "handling": "The lane brief asked for the verbatim file; this lane withheld the full text for the reason above and prepared it as one commit. The lead or founder may overrule.",
+  "entries": [
+   {
+    "role": "lane brief (lead session)",
+    "position": "Commit the verbatim source file now",
+    "rationale": "Every earlier directive is verbatim in docs/intent/sources",
+    "evidence_threshold": "The founder's answer to REALITY-REPORT-2026-12-12 decision 3, or a statement that this directive differs from the withheld one",
+    "owner": "session_012cg2bknzWBFYr1ZucX4Bru (lead)",
+    "review_trigger": "Founder answer on publication"
+   }
+  ]
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: documentation and a test only.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A quotation in the record or ledger that the message does not contain",
+  "A full text whose digest differs from the recorded one",
+  "The full text pushed publicly before the founder's answer"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "the #196 integrator for intake; the founder for publication of the full text",
+ "review_trigger": "Founder answer on publication, or any lane citing this record finds a decision misstated"
+}

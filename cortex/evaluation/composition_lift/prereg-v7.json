@@ -1,0 +1,81 @@
+{
+ "schema": "greg-p6-preregistration/2",
+ "id": "P6-v7-F9",
+ "family_id": "F9",
+ "title": "F9: GREG lays its own Canonical CI runs onto K runners (forecast_then_pack against its constituents, practitioners and the hindsight optimum)",
+ "intent_refs": [
+  "INTENT-20261021-MIND-MAXIMUM-CONTINUATION point 6",
+  "INTENT-20261007-VERIFIED-POLYINTELLIGENCE-LIFT"
+ ],
+ "question": "On Canonical CI runs of this repository created after this pre-registration's freeze commit, does the routed composition forecast_then_pack (per-job duration quantile -> capacity bisection over bin packing), served through greg.cognition.cortex.reason, give a lower total realized makespan on K runners than the better of its two constituents, with no more wrong plans, significantly by an exact one-sided sign test, within the latency rule?",
+ "runner": "cortex/evaluation/composition_lift/run_v7.py",
+ "natural": true,
+ "data_provenance": {
+  "source": "GitHub Actions REST API, dababiyoda/uniimente-kernel, workflow Canonical CI (id 320578873): each run's recorded attempt and its jobs' name, conclusion, start and completion time; built by cortex/evaluation/data/build_ci_jobs.py",
+  "file": "cortex/evaluation/data/ci_jobs_dev.json.gz (development, runs created 2026-11-05T00:00:00Z..2026-12-14T00:00:00Z, 428 runs); held-out and bridge extracts are built by the runner after the freeze and their digests recorded in the results",
+  "sha256": "ee663e70ad9526ab9c20681a57719793b70c835898898ba73cae23074c96fb7c",
+  "licence": "first-party operational metadata of the founder's own repository, read through GitHub's documented API under existing read access; no third-party data; evaluation use"
+ },
+ "n_heldout": 60,
+ "partition_rule": "held-out: the first 30 usable Canonical CI runs created at or after the committer time of the commit that adds freeze-v7.json, in creation order (run id breaks ties), each with K = 2 and K = 3 (60 items); none exists when this file is committed. Development: the 428 runs of the dev extract; the last 20 usable choose the static quantile. Runs created between the dev window's end and the freeze are read as history only (bridge extract), never items. A usable run has at least two jobs, distinct job names, and every job concluded success or failure with start and completion times.",
+ "item": "one usable run and K in {2, 3}. A job's history is its durations (completion - start, whole seconds, at least 1) in every usable run created before the item's run, the most recent 200.",
+ "cost_metric": "realized makespan in seconds: the largest sum, over the K runners, of the realized durations of the jobs a plan puts there. An arm that does not decide, or whose plan does not place every job exactly once on at most K runners, is costed at the lpt_median plan and counted (fallback / wrong).",
+ "constituents": [
+  {
+   "arm": "forecast_only",
+   "intelligence": "forecast_quantile (forecast_distribution) at the static quantile; jobs dealt round-robin in name order (the forecaster has no packer)"
+  },
+  {
+   "arm": "pack_only",
+   "intelligence": "binpack_cpsat (bin_packing_min_bins), bisected over capacity on each job's last observed duration (the packer has no forecaster)"
+  }
+ ],
+ "static_arm": {
+  "recipe": "forecast_then_pack",
+  "quantile": 0.6,
+  "chosen_on": "development",
+  "must_decide": true,
+  "selection": "the quantile in {0.5, 0.6, 0.7} with the lowest total realized makespan of the static arm on the last 20 usable development runs (K = 2 and 3), ties to the lower quantile"
+ },
+ "routed_arm": {
+  "entry": "chain",
+  "recipe": null,
+  "note": "one recipe matches the {job_histories, runners} geometry, so routed and static are expected to give the same plans; reported, not assumed"
+ },
+ "compiled_arm": {
+  "entry": "compile",
+  "geometry": {
+   "consequence_class": "read_only"
+  }
+ },
+ "practitioner_arms": [
+  "lpt_median: longest-processing-time first on each job's median of its last 20 durations (in process)",
+  "round_robin: jobs dealt in name order (what a fixed runner list does; in process)"
+ ],
+ "ablations": [
+  "lpt_forecast: the static arm's canonical forecasts packed by LPT instead of exact bisection"
+ ],
+ "bound": "hindsight: the exact minimum makespan on realized durations (CP-SAT, proven optimal), reported, never an arm of the rule",
+ "latency_rule": {
+  "kind": "multiplier",
+  "value": 10.0,
+  "also": "routed median latency <= 120 s"
+ },
+ "rule": "F9 lifts when all hold on the held-out items: (1) routed total realized makespan < the best constituent's (best = lower held-out total of forecast_only and pack_only); (2) routed wrong plans <= the best constituent's; (3) exact one-sided sign test of routed against the best constituent over items (ties dropped), p < 0.05; (4) routed median latency <= 120 s and <= 10x the best constituent's median. VPL = families meeting their rule. Practitioner, ablation, compiled and per-K comparisons, and the gap to hindsight, are reported and are not part of the rule.",
+ "alpha": 0.05,
+ "declared_before_heldout": true,
+ "predictions": {
+  "expected": "After the development run: NO_LIFT is the expected verdict. Routed ties pack_only and loses to lpt_median, whose 20-run median predicts these durations better than the forecasting genome's quantile. The design is frozen as declared, not tuned to win.",
+  "not_a_rule": true
+ },
+ "development_looks": [
+  "2026-12-15 pilot (in a scratchpad, before this file): 296 usable dev runs, K in {2,3,4}: hindsight 175.6/130.7/103.5 min mean; LPT on 20-run median 188.3/140.4/109.7; LPT on last 188.3/189.6..; round-robin 200.4/194.7/136.9. K = 4 excluded: the longest job fixes the optimum in 155 of 233 runs.",
+  "run_v7.py --select on the last 20 usable dev runs (static arm only, three quantiles): recorded in development-select-v7.json: totals 0.5 -> 368036 s, 0.6 -> 366164 s, 0.7 -> 369745 s; chosen 0.6 (within 1% of the others)",
+  "run_v7.py --dev on the same 20 runs, every arm: recorded in development-v7.json: 40 items, every arm decided every item. Totals (s): hindsight 335441; lpt_median 353896; routed = static = compiled 366164; pack_only 366409 (best constituent); lpt_forecast 369664; forecast_only = round_robin 427278. Routed vs pack_only 15-14-11 (p 0.5); vs lpt_median 8-20-12. The rule's lift is NOT met on development (sign test)."
+ ],
+ "integrity": "freeze-v7.json pins the sha256 of every file in run_v7.FROZEN_FILES (runner, pre-registration, vpl_metrics, the data builder and dev extract, the recipe, cortex, worker, compiler, contracts, catalog, the forecasting genome, the library, the verifier, the capability registry) and the solver distributions; the held-out run refuses when any differs or any of them is modified in the working tree. This is lighter than run_v6's clean room by design: the held-out runs do not exist at the freeze, so the remaining risk (code changed after the held-out runs are seen) is what the hashes cover. Assumption stated: a job's duration on one runner transfers to another.",
+ "authority_created": false,
+ "known_weaknesses": [
+  "forecast_only deals jobs round-robin in name order, so its plan never depends on its forecasts and equals round_robin; it is a weak constituent by construction, so the rule's best constituent is in practice pack_only. Disclosed before the freeze."
+ ]
+}

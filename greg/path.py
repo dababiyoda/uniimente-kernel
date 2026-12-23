@@ -249,6 +249,80 @@ def business_loop_closed(journal: Journal) -> dict:
                    structural=bool(cases), passed=passed, refused=refused)
 
 
+# Stage groups in loop order; within a group order is free (a case invoiced after delivery is paid after the buyer
+# confirms, greg/templates.py business_case payment_terms), but every stage of a group precedes every stage after it.
+WHOLE_LOOP_STAGES = (("researched",), ("offer_qa",), ("paid", "outcome_confirmed"), ("measured",), ("interpreted",))
+
+
+def business_whole_loop(journal: Journal) -> dict:
+    """The business whole loop of directive section 58, closed twice in a row with the second iteration improved.
+
+    research -> grounded output -> QA -> authorized external effect -> analytics -> interpretation -> improvement ->
+    business/customer result -> preserved causal episode. Each iteration is a whole-loop business case
+    (greg/templates.py ``business_iteration``) that ``business_loop_closed`` counts as closed, whose stages were
+    each first observed passing in that order: a person's research, the offer checked against the signed price,
+    payment reconciled, the buyer's confirmation, the outcome records counted against the target signed before any
+    was counted, then GREG's interpretation. The improvement is a second iteration that names the first as its
+    prior, states its change, was registered only after the first's interpretation, and met a strictly higher target.
+    The episode is the pair, read back from the ledger. That the higher bar was met *because of* the change is not
+    identified here; that the customers are real is Alfonso's acceptance of each case, as in N3.
+    """
+    seq = {r.payload.get("event_id"): r.seq for r in journal.ledger.by_type("event")}
+    closed = {c["mission_id"] for c in business_loop_closed(journal)["cases"]}
+    registered = {e.payload["mission_id"]: (seq.get(e.event_id, 0), e.payload["spec"])
+                  for e in journal.replay("mission.registered")}
+    first_pass = {}
+    for e in journal.replay("mission.observed"):
+        if e.payload["passed"]:
+            first_pass.setdefault((e.payload["mission_id"], e.payload["check_id"]), seq.get(e.event_id, 0))
+    iterations, incomplete = {}, []
+    for mid, (_, spec) in registered.items():
+        inputs = (spec.get("provenance") or {}).get("inputs") or {}
+        if not inputs.get("whole_loop"):
+            continue
+        missing = [] if mid in closed else ["case_not_closed"]
+        at = [[first_pass.get((mid, stage)) for stage in group] for group in WHOLE_LOOP_STAGES]
+        missing += [f"stage_not_observed:{s}" for group, seen in zip(WHOLE_LOOP_STAGES, at)
+                    for s, a in zip(group, seen) if a is None]
+        seen = [[a for a in group if a is not None] for group in at]
+        if any(max(early) > min(late) for i, early in enumerate(seen) if early
+               for late in seen[i + 1:] if late):
+            missing.append("stages_out_of_order")
+        if missing:
+            incomplete.append({"mission_id": mid, "missing": missing})
+        else:
+            iterations[mid] = {"target": inputs["target"], "prior": inputs.get("prior"),
+                               "change": inputs.get("change"), "interpreted_at": at[-1][0]}
+    episodes = []
+    for mid, it in iterations.items():
+        prior = it["prior"]
+        if prior is None:
+            continue
+        why = []
+        if prior not in iterations:
+            why.append(f"prior_not_a_closed_iteration:{prior}")
+        else:
+            if registered[mid][0] <= iterations[prior]["interpreted_at"]:
+                why.append("registered_before_prior_interpretation")
+            if not it["target"] > iterations[prior]["target"]:
+                why.append("target_not_higher_than_prior")
+        if why:
+            incomplete.append({"mission_id": mid, "missing": why})
+            continue
+        episodes.append({"prior": prior, "next": mid, "change": it["change"],
+                         "targets": [iterations[prior]["target"], it["target"]],
+                         "stages": [s for group in WHOLE_LOOP_STAGES for s in group]})
+    missing = [] if episodes else ["no second whole-loop iteration met a higher target after interpreting the first"]
+    passed, refused = _at_founder_tier(journal, {f"{e['prior']}->{e['next']}": [e["prior"], e["next"]]
+                                                 for e in episodes})
+    return _tiered({"value": len(passed), "structural_value": len(episodes), "episodes": episodes,
+                    "iterations": sorted(iterations), "incomplete": incomplete, **({"missing": missing} if missing else {}),
+                    "reality": "stage order, reconciliation, measured counts against pre-signed targets and GREG's own "
+                               "effects are proven from the ledger; that the change caused the higher count is not "
+                               "identified, and that the customers are real is attested by Alfonso's acceptance"},
+                   structural=bool(episodes), passed=passed, refused=refused)
+
+
 def _acceptances(journal: Journal, missions) -> list[str]:
     """Critique ids of Alfonso's signed accepting critiques of these missions' closures (or appraisals).
 
@@ -405,7 +479,9 @@ def venture_compounding(journal: Journal) -> dict:
     twice, as closed N3 cases in another venture, with fewer founder interventions, less model
     spend or less time per outcome and no quality failure. The books run that venture's reconciled
     revenue through capital/allocation-policy.yaml against the amounts Alfonso signed; GREG moves
-    and allocates no money. Whether a second venture could stand alone is Alfonso's judgment.
+    and allocates no money. Revenue on which a trust floor is broken (greg/trust_floors.py: an outcome rejected or
+    refuted, or paid for and never delivered) funds nothing. Whether a second venture could stand alone is Alfonso's
+    judgment.
     """
     from greg import venture_books
     moved = venture_books.transfers(journal)
@@ -421,8 +497,11 @@ def venture_compounding(journal: Journal) -> dict:
             f"{t['procedure_id']} {t['from_venture']}->{t['to_venture']}: {', '.join(t.get('why_not', []))}"
             for t in moved))
     if proven and not funded:
+        distrusted = sorted({b["venture"] for b in ledgers if b.get("trust_floors") == "BROKEN"
+                             and b["venture"] in {t["to_venture"] for t in proven}})
         missing.append("the second venture's verified revenue leaves no surplus after signed obligations and "
-                       "reserves (or none were signed)")
+                       "reserves (or none were signed)" + (f"; trust floor broken in {', '.join(distrusted)}"
+                                                           if distrusted else ""))
     # Every closure the result rests on carries the tier: the runs that taught the procedure, the runs in
     # the second venture, and the cases whose revenue funds that venture's books.
     into = {b["venture"] for b in funded}
@@ -666,6 +745,117 @@ def measure(journal: Journal | None, node_id: str, data: dict | None = None) -> 
         out["on_the_path"] = (f"not yet: the path stops at {active} until its exit evidence holds; this measurement "
                               "is reported, not counted")
     return out
+
+
+# -- directive section 15: off-node work is admitted only for one of five reasons --------------------
+# "At all times keep exactly one operationally primary developmental node. Parallel work is allowed only when it
+# directly: clears the active gate; preserves a necessary future seam; removes a blocker; protects validated
+# capability; produces decisive evidence." and "Do not attempt Node 8 because the destination contains Node 8."
+# A pull-forward seam (``position()['pull_forward_seams']``) was the only off-node work admitted by rule. This
+# checks any proposed work item against the active node read from the same ledger, and admits off-node work only
+# when it names one of the five reasons and the facts that make it direct. Each reason's facts are checked against
+# the path, not trusted: the gate it clears is the active one, the node a seam is needed by lies ahead of it, the
+# blocked node is not achieved, the protected capability is an achieved node, and decisive evidence names both
+# outcomes and what each changes. Admission orders work; it moves no node, grants no installation, activation or
+# consequence authority, and writes nothing.
+
+OFF_NODE_REASONS = {
+    "CLEARS_ACTIVE_GATE": ("gate",),                     # the active node whose gate this work clears
+    "PRESERVES_FUTURE_SEAM": ("seam", "needed_by"),      # the interface kept open, and the later node that needs it
+    "REMOVES_BLOCKER": ("blocker", "blocks"),            # what blocks, and the not-yet-achieved node it blocks
+    "PROTECTS_VALIDATED_CAPABILITY": ("protects",),      # an achieved node whose capability this work protects
+    "PRODUCES_DECISIVE_EVIDENCE": ("decides", "if_met", "if_not_met"),  # the open node it decides, both outcomes
+}
+ON_ACTIVE_NODE = "ON_ACTIVE_NODE"
+OFF_NODE_RULE = ("work on the operationally primary node is admitted; work on any other node is admitted only when it "
+                 "directly clears the active gate, preserves a necessary future seam, removes a blocker, protects "
+                 "validated capability or produces decisive evidence, names the facts its reason rests on and cites "
+                 "evidence refs. That the destination contains a node is never a reason. Admission moves no node and "
+                 "grants no installation, activation or consequence authority")
+DESTINATION_IS_NOT_A_REASON = "Do not attempt Node 8 because the destination contains Node 8 (directive section 15)"
+
+
+def _refused(work: dict, why: str, **extra) -> dict:
+    return {"id": work.get("id") if isinstance(work, dict) else None, "admitted": False, "why": why, **extra}
+
+
+def admit_work(work: dict, journal: Journal | None = None, data: dict | None = None,
+               where: dict | None = None) -> dict:
+    """Whether one proposed work item may proceed now (directive section 15), against the one primary node.
+
+    ``work`` names ``id`` and the path ``node`` it advances. On the active node it is admitted as such. Off it, it
+    names a ``reason`` from ``OFF_NODE_REASONS``, that reason's fields and non-empty ``evidence_refs``; each field
+    is checked against the path as measured on ``journal`` (or the given ``where``). Anything else is refused with
+    the reason, and the active node is reported unchanged."""
+    data = data or load()
+    if not isinstance(work, dict) or not str(work.get("id") or "").strip():
+        return _refused(work if isinstance(work, dict) else {}, "a work item names its id")
+    where = where or position(journal, data)
+    ids = [n["id"] for n in data["nodes"]]
+    active = (where.get("active") or {}).get("id")
+    achieved = set(where.get("achieved") or [])
+    node = work.get("node")
+    base = {"node": node, "active": active}
+    if node not in ids:
+        return _refused(work, f"unknown node {node!r}; work is placed on a path node", **base)
+    if node == active:
+        return {"id": work["id"], "admitted": True, "basis": ON_ACTIVE_NODE, **base}
+    reason = work.get("reason")
+    if not isinstance(reason, str) or reason not in OFF_NODE_REASONS:
+        why = (DESTINATION_IS_NOT_A_REASON if "DESTINATION" in str(reason).upper()
+               else f"off the active node {active}, work names one of {sorted(OFF_NODE_REASONS)}; got {reason!r}")
+        return _refused(work, why, **base)
+    missing = [f for f in OFF_NODE_REASONS[reason] if not str(work.get(f) or "").strip()]
+    if missing:
+        return _refused(work, f"{reason}: missing {missing}", reason=reason, **base)
+    not_text = [f for f in OFF_NODE_REASONS[reason] if not isinstance(work[f], str)]
+    if not_text:                                   # a list or dict here would be unhashable in the checks below
+        return _refused(work, f"{reason}: {not_text} must each be text", reason=reason, **base)
+    refs = work.get("evidence_refs")
+    if not (isinstance(refs, list) and refs and all(isinstance(r, str) and r.strip() for r in refs)):
+        return _refused(work, f"{reason}: 'directly' is shown by evidence_refs; none cited", reason=reason, **base)
+    index = {i: k for k, i in enumerate(ids)}
+    problem = None
+    if reason == "CLEARS_ACTIVE_GATE" and work["gate"] != active:
+        problem = f"the gate cleared is {work['gate']!r}; the active gate is {active!r}"
+    elif reason == "PRESERVES_FUTURE_SEAM":
+        later = work["needed_by"]
+        if later not in index:
+            problem = f"needed_by names unknown node {later!r}"
+        elif active is not None and index[later] <= index[active]:
+            problem = f"a future seam is needed by a node after the active {active}; {later} is not after it"
+    elif reason == "REMOVES_BLOCKER":
+        if work["blocks"] not in index:
+            problem = f"blocks names unknown node {work['blocks']!r}"
+        elif work["blocks"] in achieved:
+            problem = f"{work['blocks']} is achieved; nothing there is blocked"
+    elif reason == "PROTECTS_VALIDATED_CAPABILITY" and work["protects"] not in achieved:
+        problem = (f"validated capability is an achieved node ({sorted(achieved)}); {work['protects']!r} is not "
+                   "achieved on this evidence")
+    elif reason == "PRODUCES_DECISIVE_EVIDENCE":
+        if work["decides"] not in index:
+            problem = f"decides names unknown node {work['decides']!r}"
+        elif work["decides"] in achieved:
+            problem = f"{work['decides']} is already achieved; evidence about it decides nothing open"
+        elif str(work["if_met"]).strip() == str(work["if_not_met"]).strip():
+            problem = "evidence is decisive only when its two outcomes lead to different next steps"
+    if problem:
+        return _refused(work, f"{reason}: {problem}", reason=reason, **base)
+    seams = {s["node"] for s in where.get("pull_forward_seams") or []}
+    out = {"id": work["id"], "admitted": True, "basis": reason, **base}
+    if reason == "PRESERVES_FUTURE_SEAM":
+        out["pull_forward_seam_open"] = bool({node, work["needed_by"]} & seams)
+    return out
+
+
+def admit_all(items, journal: Journal | None = None, data: dict | None = None) -> dict:
+    """Every proposed work item checked by ``admit_work`` against one reading of the path."""
+    data = data or load()
+    where = position(journal, data)
+    decisions = [admit_work(w, journal, data, where) for w in items or []]
+    return {"active": (where.get("active") or {}).get("id"), "rule": OFF_NODE_RULE,
+            "admitted": [d for d in decisions if d["admitted"]],
+            "refused": [d for d in decisions if not d["admitted"]]}
 
 
 # -- the build frontier, beside the acceptance frontier ---------------------------------------------
@@ -972,3 +1162,163 @@ def validate_placements(record: dict, path: dict | None = None) -> None:
             raise PathError(f"{pid}: say what adapts, ports or reroutes")
         if cls != "HISTORICAL_EVIDENCE" and not (p.get("activation_evidence") or p.get("inheritance_test")):
             raise PathError(f"{pid}: say what evidence would activate the next step")
+
+
+# -- directive section 5: one disposition index ------------------------------------------------
+# "Every material artifact must be accounted for." The repository metabolism record and the inheritance
+# placements each speak their own vocabulary (RETAIN_CANONICAL, LAB, BENCHMARK, ...; class names; archives).
+# The index in the metabolism record translates them into the section-5 vocabulary, one current disposition
+# per material path. This only reads records and the tree: it grants, attaches, activates and deletes nothing.
+
+SECTION5 = ("PRODUCTIZE", "EXTRACT", "RECOMBINE", "ADAPT", "RETAIN_AS_ALTERNATIVE", "EVIDENCE", "ARCHIVE",
+            "KILL_ACTIVE_COMPLEXITY")
+SECTION5_TREE = "uniimente-kernel"     # the repository whose every tracked file must resolve to one row
+# Leading words of the metabolism vocabulary whose section-5 meaning is fixed. Any other wording is a judgement
+# the index row must explain in its `reason`.
+SECTION5_TRANSLATION = {"RETAIN_CANONICAL": "PRODUCTIZE", "PRODUCTIZE": "PRODUCTIZE", "EXTRACTED": "EXTRACT",
+                        "EXTRACT_NEXT": "EXTRACT", "MECHANISM_EXTRACTED_INTO": "EXTRACT", "RECOMBINE": "RECOMBINE",
+                        "ADAPT": "ADAPT", "BENCHMARK": "RETAIN_AS_ALTERNATIVE", "COMPARE": "RETAIN_AS_ALTERNATIVE",
+                        "LAB": "EVIDENCE", "RETAIN_LABORATORY": "EVIDENCE", "HISTORICAL": "EVIDENCE",
+                        "RETAIN_HISTORICAL": "EVIDENCE", "SUPERSEDED": "ARCHIVE"}
+SECTION5_RULE = ("each material path has exactly one current section-5 disposition: a tracked file of the kernel takes "
+                 "the row naming it, else the one glob row matching it, else the row of its longest directory prefix; "
+                 "a path the metabolism names takes its last naming entry's disposition, translated; a path an "
+                 "inheritance placement archived is ARCHIVE (it left the tree; its lineage did not); every other row "
+                 "says why. No blanket row covers the whole tree.")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+METABOLISM_FILE = _REPO_ROOT / "docs" / "collaboration" / "REPOSITORY-METABOLISM-2026-09-25.json"
+INHERITANCE_FILE = _REPO_ROOT / "docs" / "collaboration" / "DEVELOPMENTAL-INHERITANCE-2026-09-30.json"
+
+
+def metabolism_paths(entry: dict) -> list[str]:
+    """The paths one metabolism entry names ('a/ + b/', 'x.py, y.py', 'p.py symbol', '(repository)' -> '.')."""
+    out = []
+    for part in re.sub(r"\(.*?\)", "", entry["path"]).replace(" + ", ",").split(","):
+        out.append(part.strip().split(" ")[0] or ".")
+    return list(dict.fromkeys(out))
+
+
+def section5_translation(text: str) -> str | None:
+    """The fixed section-5 meaning of a metabolism disposition, or None when its wording needs a stated reason."""
+    match = re.match(r"[A-Z_]+", str(text).strip())
+    return SECTION5_TRANSLATION.get(match.group(0).rstrip("_")) if match else None
+
+
+def tracked_files(root: Path = _REPO_ROOT) -> list[str]:
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise PathError(f"the disposition index needs the tracked file list (git ls-files): {exc}") from None
+    return [p for p in out.decode().split("\0") if p]
+
+
+def _governing_row(rows: dict, file: str) -> tuple[str | None, list[str]]:
+    """The row that governs one tracked file, and any rival rows that would make it ambiguous."""
+    import fnmatch
+    if file in rows:
+        return file, []
+    globs = [p for p in rows if any(c in p for c in "*?[") and fnmatch.fnmatchcase(file, p)]
+    prefixes = [p for p in rows if p.endswith("/") and file.startswith(p)]
+    if globs:
+        # A glob may not silently override a directory row narrower than the glob's own literal directory:
+        # '*.py' would otherwise replace every directory's disposition, translated ones included.
+        literal = re.split(r"[*?\[]", globs[0], maxsplit=1)[0]
+        literal = literal[:literal.rfind("/") + 1]
+        return globs[0], globs[1:] + [p for p in prefixes if len(p) > len(literal)]
+    return (max(prefixes, key=len), []) if prefixes else (None, [])
+
+
+def disposition_index(record: dict | None = None, placements: dict | None = None,
+                      tracked: list[str] | None = None) -> dict:
+    """Check the section-5 index and resolve every material path to its one current disposition.
+
+    Returns {"vocabulary", "rows", "tree": {file: disposition}, "named": {"repo:path": disposition}}.
+    Raises PathError naming every problem: a path without a disposition, two rows for one path, a row whose
+    disposition is stale against its source, a wrong fixed translation, an archive that is not ARCHIVE, a
+    row for a path that does not exist, or a blanket row over the whole tree.
+    """
+    record = record if record is not None else json.loads(METABOLISM_FILE.read_text())
+    placements = placements if placements is not None else json.loads(INHERITANCE_FILE.read_text())
+    tracked = tracked if tracked is not None else tracked_files()
+    index = record.get("section5_index") or {}
+    problems: list[str] = []
+    if tuple(index.get("vocabulary") or ()) != SECTION5:
+        problems.append(f"section5_index.vocabulary must be exactly {list(SECTION5)} (directive section 5)")
+    current: dict[tuple, str] = {}                       # (repo, path) -> disposition text of its last naming entry
+    for entry in record.get("entries") or []:
+        for path in metabolism_paths(entry):
+            current[(entry["repo"], path)] = entry["disposition"]
+    archived: dict[tuple, tuple] = {}                    # (repo, path) -> (placement id, classification)
+    for p in placements.get("placements") or []:
+        for path in (p.get("archived") or {}).get("paths") or []:
+            archived[(SECTION5_TREE, path)] = (p["id"], p["classification"])
+    rows: dict[tuple, dict] = {}
+    for row in index.get("rows") or []:
+        key = (row.get("repo"), row.get("path"))
+        where = f"{key[0]}:{key[1]}"
+        if not key[0] or not key[1]:
+            problems.append(f"row {row!r}: repo and path are required")
+            continue
+        if key in rows:
+            problems.append(f"{where}: two rows, so two current dispositions")
+            continue
+        rows[key] = row
+        disposition, source = row.get("disposition"), row.get("source")
+        if disposition not in SECTION5:
+            problems.append(f"{where}: {disposition!r} is not a section-5 disposition")
+        if key[0] == SECTION5_TREE and key[1] in (".", "/", "*", "**"):
+            problems.append(f"{where}: no blanket row may cover the whole tree")
+        if key in archived:
+            pid, cls = archived[key]
+            if source != f"placement:{pid}" or disposition != "ARCHIVE" or row.get("from") != cls:
+                problems.append(f"{where}: archived by placement {pid}; its row is ARCHIVE from placement:{pid} "
+                                f"({cls})")
+            continue
+        if key[0] == SECTION5_TREE and disposition == "ARCHIVE":
+            problems.append(f"{where}: ARCHIVE in the tree needs an inheritance placement that archived it")
+        if source == "metabolism":
+            if key not in current:
+                problems.append(f"{where}: no metabolism entry names this path")
+            elif row.get("from") != current[key]:
+                problems.append(f"{where}: stale; its current metabolism disposition is {current[key]!r}")
+            else:
+                fixed = section5_translation(current[key])
+                if fixed and disposition != fixed:
+                    problems.append(f"{where}: {current[key]!r} translates to {fixed}, not {disposition}")
+                if not fixed and not str(row.get("reason", "")).strip():
+                    problems.append(f"{where}: {current[key]!r} has no fixed translation; give the reason")
+        elif source == "index":
+            if key in current:
+                problems.append(f"{where}: the metabolism names this path; its row derives from it")
+            if not str(row.get("reason", "")).strip():
+                problems.append(f"{where}: an index-only row says why")
+        else:
+            problems.append(f"{where}: source must be 'metabolism', 'index' or the archiving placement")
+    for key in sorted(set(current) | set(archived)):
+        if key not in rows:
+            problems.append(f"{key[0]}:{key[1]}: named by a record but has no section-5 disposition")
+    tree_rows = {path: row for (repo, path), row in rows.items() if repo == SECTION5_TREE}
+    resolved: dict[str, str] = {}
+    used: set[str] = set()
+    for file in tracked:
+        path, rivals = _governing_row(tree_rows, file)
+        if path is None:
+            problems.append(f"{SECTION5_TREE}:{file}: material path without a section-5 disposition")
+            continue
+        if rivals:
+            problems.append(f"{SECTION5_TREE}:{file}: matched by several rows {[path, *rivals]}; a glob may "
+                            "not override another glob or a narrower directory row")
+        used.add(path)
+        resolved[file] = tree_rows[path]["disposition"]
+    tracked_set = set(tracked)
+    for path in tree_rows:
+        if path not in used and (SECTION5_TREE, path) not in archived:
+            problems.append(f"{SECTION5_TREE}:{path}: governs no tracked file (gone without an archive, or "
+                            "shadowed by narrower rows)")
+        if (SECTION5_TREE, path) in archived and path in tracked_set:
+            problems.append(f"{SECTION5_TREE}:{path}: archived by a placement but still tracked")
+    if problems:
+        raise PathError("section-5 disposition index:\n  " + "\n  ".join(sorted(set(problems))))
+    return {"vocabulary": list(SECTION5), "rows": len(rows), "tree": resolved,
+            "named": {f"{r}:{p}": row["disposition"] for (r, p), row in rows.items()}}

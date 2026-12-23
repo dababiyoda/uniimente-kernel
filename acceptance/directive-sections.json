@@ -4070,14 +4070,15 @@
       "greg/compute.py",
       "greg/body.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_node_work.py::test_a_node_is_kept_only_when_its_improvement_is_verified",
-      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "NODE_ENROLL records a node that does no work; no N8 predicate",
+      "unit": "WU-06"
+     }
     },
     {
      "id": "S48.A4",
@@ -4128,16 +4129,16 @@
      "evidence": [
       "tests/unit/test_greg_node_revoke.py::test_node_revoke_is_a_founder_only_command_kind",
       "tests/unit/test_greg_node_revoke.py::test_a_device_key_delegated_every_device_kind_cannot_sign_node_commands",
-      "tests/unit/test_greg_node_revoke.py::test_enrol_revoke_re_enrol_is_allowed",
-      "tests/unit/test_greg_node_work.py::test_a_lease_goes_only_to_an_active_node_inside_its_cone",
-      "tests/unit/test_greg_node_work.py::test_a_forged_misdirected_or_lazy_receipt_is_refused_with_its_reason",
-      "tests/unit/test_greg_node_work.py::test_a_revoked_re_enrolled_or_late_node_cannot_answer_an_old_lease",
-      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified"
+      "tests/unit/test_greg_node_revoke.py::test_enrol_revoke_re_enrol_is_allowed"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "NODE_REVOKE exists: only the founder key enrolls or revokes a node, a revoked node is inactive, and its node_id can be enrolled again. Still open: nothing leases work to a node or verifies anything a node signs, so there are no node-signed receipts and no admission of a node's work inside its cone",
+      "unit": "WU-06"
+     },
      "note": "Corrected 2026-11-11. Of the reason recorded on 2026-10-30 ('No NODE_REVOKE and no node-signed receipts'), the first half described the tree before NODE_REVOKE (WU-06 part a1) and tests/unit/test_greg_node_revoke.py landed on this line; the second half stands (part a2). The canonical-ci.yml step that runs the mutant gate is named for receipts 'admitted only inside the node's cone', which neither the gate nor its test file mentions. Limits: docs/evidence/node-revoke-2026-10-30/README.md."
     },
     {
@@ -5747,15 +5748,15 @@
      "owner_paths": [
       "greg/compute.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_node_work.py::test_n8_closes_structurally_on_ask_then_decision_then_enrollment_then_verified_retain",
-      "tests/unit/test_greg_node_work.py::test_n8_stays_open_without_each_link",
-      "tests/integration/test_greg_node_work_process.py::test_a_node_process_answers_a_lease_and_is_kept_only_if_verified"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "An enrolled node does no work",
+      "unit": "WU-06"
+     }
     },
     {
      "id": "S72.A3",

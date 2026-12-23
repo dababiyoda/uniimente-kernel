@@ -1,0 +1,248 @@
+{
+  "decision_id": "R1-RAILSCOUT-CI-20261223",
+  "title": "The signed missions over the real organs run in CI, and WealthMachine's assessment gets a consumer contract",
+  "problem": "The signed venture missions over the real RailScout, WealthMachine and DALEOBANKS (E.G1-G3) ran only locally: CI job 8 had no RailScout, and pytest exits 0 on a skip. GREG read ten fields of WealthMachine's assessment with no contract, accepted an assessment of another packet, and its appraiser raised KeyError on a stored receipt that lacked a field.",
+  "founder_intent_refs": [
+    "INTENT-20261001-FULL-MACHINE-COMPLETION",
+    "acceptance/missions.json gaps G.G6 and L.G2"
+  ],
+  "baseline": "4227a8ac: railscout-consumer.yml runs the capability-level real-organ tests; no CI job runs the signed missions. With the old greg/ventures.py, 11 of the contract file's tests fail (KeyError, or no refusal).",
+  "alternatives": [
+    {
+      "name": "A step in job 8, and a shared requirement helper (selected)",
+      "description": "Check RailScout out at PR #9's commit beside job 8's organs; run named nodes; fail on an absent checkout and on any skip. Merged with the line at 7342c18f, whose railscout-consumer.yml runs the cross-organ missions: job 8 keeps only the DALEOBANKS venture mission, which needs its venv",
+      "advantages": [
+        "DALEOBANKS and its interpreter are already there",
+        "About half a minute"
+      ],
+      "disadvantages": [
+        "The pin is a draft PR's commit"
+      ],
+      "revival_evidence": "Selected"
+    },
+    {
+      "name": "Extend railscout-consumer.yml",
+      "description": "Add DALEOBANKS and its environment to that workflow",
+      "advantages": [
+        "canonical-ci.yml untouched"
+      ],
+      "disadvantages": [
+        "Installs DALEOBANKS a second time per change"
+      ],
+      "revival_evidence": "Job 8 nearing its 30-minute limit"
+    },
+    {
+      "name": "Wait for RAILSCOUT #9",
+      "description": "Do nothing until RailScout's main has the appraiser",
+      "advantages": [
+        "Canonical pin"
+      ],
+      "disadvantages": [
+        "The missions stay unexercised in CI"
+      ],
+      "revival_evidence": "None"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "The signed real-organ missions keep skipping in CI; a changed WealthMachine output fails as KeyError.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "A regression in the organ bridge reads as a pass"
+    ]
+  },
+  "roles": [
+    {
+      "role": "founder-intent steward",
+      "position": "A cited proof should run where changes are judged.",
+      "material_concerns": [
+        "Do not present a draft pin as the canonical organ"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_organ_requirement.py",
+        "tests/unit/test_greg_railscout_contract.py"
+      ]
+    },
+    {
+      "role": "systems architect",
+      "position": "Reuse job 8's checkouts, the existing contract function and the existing gate; put the assessment check in _canonical_view, which both assess and the appraiser's re-run pass through.",
+      "material_concerns": [
+        "#469 edits assess's WealthMachine call"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_organ_requirement.py",
+        "tests/unit/test_greg_railscout_contract.py"
+      ]
+    },
+    {
+      "role": "adversarial reviewer",
+      "position": "Attacked with an unset name, a wrong revision, an assessment of another packet, and stored receipts missing a field.",
+      "material_concerns": [
+        "A re-run alone cannot refute a stored receipt if the appraiser raises first"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_organ_requirement.py",
+        "tests/unit/test_greg_railscout_contract.py"
+      ]
+    },
+    {
+      "role": "operator and maintainer",
+      "position": "The step runs before the other job 8 steps because the missions audit the organ checkouts for stray ledgers.",
+      "material_concerns": [
+        "The repo-guardian test reads the organs' moving main and is not run"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_organ_requirement.py",
+        "tests/unit/test_greg_railscout_contract.py"
+      ]
+    },
+    {
+      "role": "evidence and welfare guardian",
+      "position": "The gaps stay open; the changed job has not been observed on GitHub.",
+      "material_concerns": [
+        "The Organs link is reported short on a host without the checkouts"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_organ_requirement.py",
+        "tests/unit/test_greg_railscout_contract.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "The CI step passes on the pinned revisions",
+      "finding": "The step's own commands, read from the workflow and run locally on RailScout 232f7242, WealthMachineIntelligence 0e80582d and DALEOBANKS 664ac98c: 9 passed, 0 skipped, rc 0",
+      "reference": ".github/workflows/canonical-ci.yml",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "It cannot pass by skipping",
+      "finding": "GREG_TEST_RAILSCOUT unset: rc 1 (4 failed, 5 errors). The switch also off: 9 skipped, and the skip count exits 1",
+      "reference": "tests/unit/test_organ_requirement.py",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "The contract closes real failures",
+      "finding": "11 failed, 7 passed, 1 skipped with 4227a8ac's greg/ventures.py; all pass with the change; 23 of 23 mutants caught",
+      "reference": "scripts/ci/check_railscout_contract_mutants.py",
+      "tier": "unit_test"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "RailScout is integrated",
+      "finding": "Its appraiser is only on draft PR #9; G.G6 and L.G2 stay OPEN",
+      "reference": "acceptance/missions.json",
+      "tier": "historical_artifact"
+    },
+    {
+      "claim": "The confined variant is covered",
+      "finding": "test_real_organs_assess_unchanged_with_no_network skipped locally (no bubblewrap) and may still skip in railscout-consumer.yml",
+      "reference": "tests/unit/test_greg_ventures.py",
+      "tier": "sandbox_execution"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "A change that breaks a signed mission over the real organs fails CI, and an unreadable organ output is refused by name.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "The organ bridge is judged on real organ code inside a signed mission",
+        "amplified_value": "Mission L's Organs link rests on real organs"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "The pin names a draft PR's commit",
+        "severity": "medium",
+        "response_type": "governance",
+        "redesigned_response": "Pinned by commit, commented as a draft, held equal across both workflows, and the gaps stay open"
+      }
+    ],
+    "selected_design": "Job 8 step, tests/organ_requirement.py, wealthmachine_assessment_problems",
+    "comparisons": {
+      "baseline": "missions skip in CI",
+      "do_nothing": "silent organ regressions",
+      "simplest_viable_alternative": "environment names only, with skips counted",
+      "strongest_competing_architecture": "extend railscout-consumer.yml",
+      "reversible_experiment": "revert the commit"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Wait for RAILSCOUT #9",
+        "rejection_reason": "The merge is the founder's; the wiring does not depend on it",
+        "revival_evidence": "None"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Re-attacked for a wrong revision, a skip from another cause, and a conflict with #469.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "RAILSCOUT's main checked out by mistake would have skipped or failed obscurely",
+        "strengthening_response": "A name set to something that is not that organ's checkout always fails"
+      },
+      {
+        "id": "W2",
+        "category": "gaming",
+        "statement": "A skip for another reason (supervisord) still exits 0",
+        "strengthening_response": "GREG_REQUIRE_SUPERVISOR=1 and a skip count that exits 1"
+      }
+    ],
+    "residual_risks": [
+      {
+        "risk": "The draft commit disappears if RAILSCOUT #9's branch is rewritten and collected",
+        "mitigation": "The checkout step fails loudly; re-pin",
+        "owner": "CI owner",
+        "review_trigger": "RAILSCOUT #9 changes or merges"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "accepted",
+        "owner": "CI owner",
+        "rationale": "No canonical revision exists yet",
+        "review_trigger": "RAILSCOUT #9 merges"
+      }
+    ],
+    "final_design": "Job 8 runs nine real-organ mission tests with absence and skips refused; both organs' outputs are held to a named contract in assess and in the appraiser.",
+    "recommendation": "EXPERIMENT"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "None",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Revert this commit"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "Job 8 exceeds its time limit because of this step",
+    "A valid WealthMachine assessment is refused by the contract"
+  ],
+  "decision": "EXPERIMENT",
+  "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+  "review_trigger": "RAILSCOUT #9 merges, or #469 lands"
+}

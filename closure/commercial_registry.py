@@ -6,6 +6,7 @@ Kernel while allowing bounded organs to be added, removed, or quarantined.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import os
 
 from closure.framework import ClosureRegistry, ModuleClosures
@@ -93,6 +94,17 @@ def _business_stack():
     compiler = BusinessGenomeCompiler(
         genome_registry=registry, ratifier=Ratifier(ledger), ledger=ledger)
 
+    # Fresh each run: positioning stands only on evidence that is still current (business/market.py).
+    seen = {"observed_on": datetime.now(timezone.utc).date().isoformat()}
+    market = {"competitors": [{"id": "manual-audit", "name": "manual audit", "offer": "a yearly review",
+                               "price": "900.00", "currency": "USD", **seen,
+                               "source": {"ref": "closure fixture", "sha256": "e" * 64, "quote": "900.00 per review"}}],
+              "customer_evidence": [{"id": "lead", **seen, "source": {"ref": "closure fixture", "sha256": "e" * 64,
+                                                                      "quote": "we cannot show what the agent did"}}],
+              "positioning": {"statement": "an audit with receipts, for less than a manual review",
+                              "for_customer": "operations lead", "customer_evidence": ["lead"],
+                              "competitors": ["manual-audit"]}}
+
     def genome(**overrides):
         values = dict(
             name="closure-audit-business", problem="agents without auditability",
@@ -104,7 +116,7 @@ def _business_stack():
             required_workflows=[], legal_restrictions=["no unowned systems"],
             regenerative_effect="hardens the gate corpus",
             kill_condition="zero paid audits over two windows",
-            falsification_test="ten offers in ninety days; zero acceptances kills")
+            falsification_test="ten offers in ninety days; zero acceptances kills", market=market)
         values.update(overrides)
         return BusinessGenome(**values)
 

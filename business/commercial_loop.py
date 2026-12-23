@@ -141,6 +141,9 @@ class CommercialLoop:
     def present_offer(self, case_id: str) -> CustomerCase:
         self._require_alive()
         case = self._cases[case_id]
+        unpositioned = self.business.genome.positioning_problem()
+        if unpositioned:
+            raise CommercialLoopError(f"no offer goes out on positioning that no longer stands: {unpositioned}")
         self._advance(case, "offer", {"offer": self.business.genome.offer,
                                       "price_usd": self.business.genome.price_usd})
         return case

@@ -43,6 +43,7 @@ import uuid
 
 from adapters.daleobanks_opportunity import VERDICT_RANK as VERDICT_RANK
 from adapters.daleobanks_opportunity import justified_verdict
+from greg import venture_figures
 from greg.capabilities import CapabilityError, InvocationContext, _inside
 
 KERNEL_ROOT = Path(__file__).resolve().parents[1]
@@ -386,7 +387,7 @@ def render(inputs: dict) -> str:
              f"{assessment['risk_level']}",
              f"- Requires your approval: yes. GREG executed nothing beyond reading sources and running both organs.",
              "", "## What would change the verdict", "", inputs["flip"], ""]
-    lines += _render_revenue(inputs)
+    lines += _render_revenue(inputs) + venture_figures.render_market(inputs["canonical"])
     lines += ["## Governing transaction", "", appraisal["transaction"], "",
              f"Failure layer: {appraisal['failure']['layer']} — {appraisal['failure']['description']}", "",
              "## Evidence (source bytes verified; assertions not independently verified)", ""]
@@ -466,7 +467,8 @@ def assess(params, ctx: InvocationContext) -> dict:
     packet = packet_from_appraisal(receipt)
     assessment = _organ(_WEALTHMACHINE, packet, str(p["wmi_root"]), str(KERNEL_ROOT), cwd=p["wmi_root"],
                         confined=confined)
-    canonical = _canonical_view(packet, receipt["appraisal"], assessment)
+    canonical = venture_figures.with_market(_canonical_view(packet, receipt["appraisal"], assessment), params, ctx,
+                                            p["source_root"])
     verdict, why = binding_verdict(receipt["appraisal"]["status"], assessment["go_no_go"],
                                    canonical["packet_unresolved"], packet.get("evidence"))
     receipts = cognition_receipts(ctx, params["cognition"]) if params.get("cognition") else None
@@ -486,7 +488,8 @@ def assess(params, ctx: InvocationContext) -> dict:
         inputs["economics_sha256"] = params["economics_sha256"]
     text = render(inputs)
     basis = inputs.get("economics_sha256")
-    path = _deliver(text, ctx, f"venture-{receipt['receipt_sha256'][:16]}" + (f"-{basis[7:15]}" if basis else ""))
+    path = _deliver(text, ctx, f"venture-{receipt['receipt_sha256'][:16]}" + (f"-{basis[7:15]}" if basis else "")
+                    + venture_figures.market_suffix(canonical))
     return {"path": str(path), "sha256": hashlib.sha256(text.encode()).hexdigest(), "bytes": len(text.encode()),
             "inputs": inputs, "inputs_digest": inputs_digest(inputs), "verdict": verdict,
             "railscout_status": receipt["appraisal"]["status"], "engine_verdict": assessment["go_no_go"],
@@ -514,6 +517,8 @@ def status(params, ctx: InvocationContext) -> dict:
     marker = f"manifest {digest}"
     for path in found:
         text = path.read_text(encoding="utf-8")
+        if not venture_figures.market_current(text, params, ctx):
+            continue
         if marker in text and _same_economics(text, params):
             verdict = text.split("**Binding verdict: ", 1)[1].split("**", 1)[0]
             return {"assessed": True, "verdict": verdict, "path": path.name, "manifest_sha256": digest}
@@ -571,7 +576,8 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
             return False, "the packet is not the deterministic mapping of the appraisal"
         engine = _organ(_WEALTHMACHINE, inputs["packet"], str(paths["wmi_root"]), str(KERNEL_ROOT),
                         cwd=paths["wmi_root"], confined=confined)
-        recomputed = _canonical_view(inputs["packet"], again["appraisal"], engine)
+        recomputed = venture_figures.reproduce_market(_canonical_view(inputs["packet"], again["appraisal"], engine),
+                                                      inputs.get("canonical"))
     except (CapabilityError, OSError, ValueError) as exc:
         return False, f"organ re-run failed: {exc}"
     if any(engine[k] != inputs["assessment"][k] for k in STABLE_ASSESSMENT):

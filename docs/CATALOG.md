@@ -14,14 +14,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 240 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 252 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
-| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 522 | Measured evidence (frozen runs, admissions, proofs) |
+| [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 530 | Measured evidence (frozen runs, admissions, proofs) |
 | [`cortex`](#cortex-and-seed-genome-specifications-and-evidence) | 79 | Cortex and Seed Genome specifications and evidence |
-| [`opus-maximus`](#opus-maximus-deliverables-al) | 14 | OPUS MAXIMUS deliverables A–L |
-| [`open-source`](#open-source-mechanism-harvest-records) | 25 | Open-source mechanism harvest records |
+| [`opus-maximus`](#opus-maximus-deliverables-al) | 15 | OPUS MAXIMUS deliverables A–L |
+| [`open-source`](#open-source-mechanism-harvest-records) | 27 | Open-source mechanism harvest records |
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
@@ -87,7 +87,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (38)
+### Intent record (39)
 
 | File | Date | Title |
 |---|---|---|
@@ -100,6 +100,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-20261028-OPUS-MAXIMUS-REISSUE.json`](intent/INTENT-20261028-OPUS-MAXIMUS-REISSUE.json) | 2026-10-28 | The 77-section OPUS MAXIMUS master build directive, re-issued with a preamble: one persistent GREG over an ecology of in |
 | [`intent/INTENT-20261022-GREG-FULL-MACHINE-COORDINATION.json`](intent/INTENT-20261022-GREG-FULL-MACHINE-COORDINATION.json) | 2026-10-22 | INTENT-20261022-GREG-FULL-MACHINE-COORDINATION |
 | [`intent/INTENT-20261021-MIND-MAXIMUM-CONTINUATION.json`](intent/INTENT-20261021-MIND-MAXIMUM-CONTINUATION.json) | 2026-10-21 | INTENT-20261021-MIND-MAXIMUM-CONTINUATION |
+| [`intent/INTENT-20261021-INTEGRATION-CANDIDATE.json`](intent/INTENT-20261021-INTEGRATION-CANDIDATE.json) | 2026-10-21 | INTENT-20261021-INTEGRATION-CANDIDATE |
 | [`intent/INTENT-20261019-UPWARD-ASCENT.md`](intent/INTENT-20261019-UPWARD-ASCENT.md) | 2026-10-19 | INTENT-20261019-UPWARD-ASCENT |
 | [`intent/INTENT-20261014-competency-compiler.json`](intent/INTENT-20261014-competency-compiler.json) | 2026-10-14 | INTENT-20261014-competency-compiler |
 | [`intent/INTENT-20261014-ONE-MACHINE.json`](intent/INTENT-20261014-ONE-MACHINE.json) | 2026-10-14 | INTENT-20261014-ONE-MACHINE |
@@ -130,7 +131,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (51)
+### Verbatim founder source (52)
 
 | File | Date | Title |
 |---|---|---|
@@ -156,6 +157,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md`](intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md) | 2026-10-28 | Founder "UNIIMENTE / GREG OPUS MAXIMUS MASTER BUILD DIRECTIVE", re-issued 2026-10-28 (verbatim) |
 | [`intent/sources/GREG-FULL-MACHINE-COMPLETION-2026-10-22-source.md`](intent/sources/GREG-FULL-MACHINE-COMPLETION-2026-10-22-source.md) | 2026-10-22 | Founder directive, 2026-10-22 (verbatim; current chat, session_01FBS4KNJR59nSbdGbxo8Mbx) |
 | [`intent/sources/MIND-MAXIMUM-CONTINUATION-2026-10-21-source.md`](intent/sources/MIND-MAXIMUM-CONTINUATION-2026-10-21-source.md) | 2026-10-21 | Founder directive, 2026-10-21 (verbatim; current chat, session_01GRT2jX7cQXwvMkn64ZgvLk) |
+| [`intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md`](intent/sources/INTEGRATION-CANDIDATE-DIRECTIVE-2026-10-21-source.md) | 2026-10-21 | Integration-candidate directive — 2026-10-21 (founder source) |
 | [`intent/sources/ONE-MACHINE-CORRECTIVE-DIRECTIVE-2026-10-14-source.md`](intent/sources/ONE-MACHINE-CORRECTIVE-DIRECTIVE-2026-10-14-source.md) | 2026-10-14 | Founder source: UNIIMENTE / GREG — OPUS MAXIMUS — Founder's Corrective Build Directive and Final Founder-Intent Amendmen |
 | [`intent/sources/MIND-LINEAGE-CONVERGENCE-2026-10-14-source.md`](intent/sources/MIND-LINEAGE-CONVERGENCE-2026-10-14-source.md) | 2026-10-14 | Founder decision: convergence of the two Mind lineages — 2026-10-14 (verbatim) |
 | [`intent/sources/FABLE-5-1-MASTER-BUILD-PROMPT-2026-10-14-source.md`](intent/sources/FABLE-5-1-MASTER-BUILD-PROMPT-2026-10-14-source.md) | 2026-10-14 | Founder source: UNIIMENTE / GREG — OPUS MAXIMUS — FABLE 5.1 complete-source reconstruction, invention and whole-machine  |
@@ -188,7 +190,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (86)
+### Deliberation (five lenses, two passes) (88)
 
 | File | Date | Title |
 |---|---|---|
@@ -211,6 +213,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json`](collaboration/deliberation-gap-i-g7-g8-appraisal-isolation-20261215.json) | 2026-12-15 | Held-out acceptance cases judged by a parent that never runs the worker's code |
 | [`collaboration/deliberation-gap-i-g7-evaluator-sovereignty-20261215.json`](collaboration/deliberation-gap-i-g7-evaluator-sovereignty-20261215.json) | 2026-12-15 | Frozen pytest acceptance judged by a parent that never runs the worker's code |
 | [`collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json`](collaboration/deliberation-gap-g-g1-g5-mission-g-body-20261215.json) | 2026-12-15 | Mission G runs through a real greg run Body, with founder-approved synthetic settlement and #37 standing-exclusion learn |
+| [`collaboration/deliberation-gap-e-g5-organ-correlation-20261215.json`](collaboration/deliberation-gap-e-g5-organ-correlation-20261215.json) | 2026-12-15 | Each organ keeps its own record of a Kernel-requested operation, and a separate observer reconciles both organs with the |
+| [`collaboration/deliberation-gap-e-g5-g7-observer-planes-20261215.json`](collaboration/deliberation-gap-e-g5-g7-observer-planes-20261215.json) | 2026-12-15 | A separate organ observer, a run-time single-plane census and organ governance that only narrows the Kernel grant |
 | [`collaboration/deliberation-gap-d-g7-g8-leases-body-20261215.json`](collaboration/deliberation-gap-d-g7-g8-leases-body-20261215.json) | 2026-12-15 | A worker's lease ends with its grant, and a two-worker mission runs in a supervised Body from signed CLI messages |
 | [`collaboration/deliberation-gap-blocked-inventory-20261215.json`](collaboration/deliberation-gap-blocked-inventory-20261215.json) | 2026-12-15 | Each acceptance gap labelled 'cannot be built now' carries a per-gap dependency analysis that acceptance check enforces |
 | [`collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json`](collaboration/deliberation-gap-b-g9-per-seed-rows-20261215.json) | 2026-12-15 | Every recorded genome-admission status is re-derived from its retained rows and recorded rule inputs |
@@ -381,13 +385,19 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/GREG-BODY-DECISION-2026-09-25.md`](collaboration/GREG-BODY-DECISION-2026-09-25.md) | 2026-09-25 | GREG Body 1 — founder-intent reconciliation and bounded build decision |
 | [`collaboration/FIRST_BODY_DECISION_2026-09-22.md`](collaboration/FIRST_BODY_DECISION_2026-09-22.md) | 2026-09-22 | GREG first body: founder intent and bounded convergence decision |
 
-### Evidence and proof (41)
+### Evidence and proof (47)
 
 | File | Date | Title |
 |---|---|---|
 | [`collaboration/lineage-archive/pr158-a832c73/docs/evidence/greg-protected-evolution/2026-10-14/README.md`](collaboration/lineage-archive/pr158-a832c73/docs/evidence/greg-protected-evolution/2026-10-14/README.md) | 2026-10-14 | P8 cycle 3: the constraint-release search policy, 2026-10-14 |
 | [`collaboration/lineage-archive/pr155-ef5f078/docs/evidence/greg-protected-evolution/2026-10-14/README.md`](collaboration/lineage-archive/pr155-ef5f078/docs/evidence/greg-protected-evolution/2026-10-14/README.md) | 2026-10-14 | P8 protected evolutionary cognition: first run, 2026-10-14 |
 | [`collaboration/full-machine-organ-pr-receipts-20261001.json`](collaboration/full-machine-organ-pr-receipts-20261001.json) | 2026-10-01 |  |
+| [`collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-shadow-vs-static-v0.1/results.json`](collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-shadow-vs-static-v0.1/results.json) |  |  |
+| [`collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-shadow-vs-static-v0.1/freeze.json`](collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-shadow-vs-static-v0.1/freeze.json) |  |  |
+| [`collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-shadow-vs-static-v0.1/README.md`](collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-shadow-vs-static-v0.1/README.md) |  | Shadow versus static routing, v0.1 (P4 exit test) |
+| [`collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-portfolio-p6-v0.1/results.json`](collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-portfolio-p6-v0.1/results.json) |  |  |
+| [`collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-portfolio-p6-v0.1/freeze.json`](collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-portfolio-p6-v0.1/freeze.json) |  |  |
+| [`collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-portfolio-p6-v0.1/README.md`](collaboration/lineage-archive/pr143-89303f3/tests/evidence/greg-portfolio-p6-v0.1/README.md) |  | P6 composition: parallel formal-engine portfolio (frozen, then run) |
 | [`collaboration/goal-chase-v0-evidence/sandbox.jsonl`](collaboration/goal-chase-v0-evidence/sandbox.jsonl) |  |  |
 | [`collaboration/goal-chase-v0-evidence/report.json`](collaboration/goal-chase-v0-evidence/report.json) |  |  |
 | [`collaboration/goal-chase-v0-evidence/inspect.txt`](collaboration/goal-chase-v0-evidence/inspect.txt) |  |  |
@@ -427,10 +437,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/goal-chase-attention-evidence/approve.json`](collaboration/goal-chase-attention-evidence/approve.json) |  |  |
 | [`collaboration/GREG-ONE-MISSION-PROOF.md`](collaboration/GREG-ONE-MISSION-PROOF.md) |  | GREG-001: one persistent local mission |
 
-### Other (56)
+### Other (60)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/MIND-LINEAGE-RESIDUALS-2026-12-23.md`](collaboration/MIND-LINEAGE-RESIDUALS-2026-12-23.md) | 2026-12-23 | What #143, #145 and #154 still hold that the full-machine line does not (2026-12-23) |
 | [`collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md`](collaboration/REPOSITORY-DISPOSITIONS-2026-11-12.md) | 2026-11-12 | Dispositions and review-found defect classes, 2026-11-12 |
 | [`collaboration/CONTEXT-ROUTE-2026-11-12.md`](collaboration/CONTEXT-ROUTE-2026-11-12.md) | 2026-11-12 | Context route, source access and propagation receipt |
 | [`collaboration/ACCESS-BOUNDARY-2026-11-12.md`](collaboration/ACCESS-BOUNDARY-2026-11-12.md) | 2026-11-12 | Access boundary of this session, as inspected on 2026-11-12 (16:20-16:30 UTC) |
@@ -458,6 +469,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/ORGAN-PR-PLACEMENTS-2026-09-30.json`](collaboration/ORGAN-PR-PLACEMENTS-2026-09-30.json) | 2026-09-30 |  |
 | [`collaboration/GREG-GATE-REPAIR-20260930.md`](collaboration/GREG-GATE-REPAIR-20260930.md) | 2026-09-30 | GREG: truthful closure proof and founder-key installation |
 | [`collaboration/ONE-GREG-FRONTIER-2026-09-27.md`](collaboration/ONE-GREG-FRONTIER-2026-09-27.md) | 2026-09-27 | One GREG frontier — convergence record (2026-09-27) |
+| [`collaboration/ONE-GREG-FRONTIER-2026-09-27-CORRECTION-2026-12-15.md`](collaboration/ONE-GREG-FRONTIER-2026-09-27-CORRECTION-2026-12-15.md) | 2026-09-27 | Correction to ONE-GREG-FRONTIER-2026-09-27 (dated 2026-12-15) |
 | [`collaboration/GREG-USABLE-2026-09-25.md`](collaboration/GREG-USABLE-2026-09-25.md) | 2026-09-25 | GREG integration decision |
 | [`collaboration/GOAL-CHASE-HOST-2026-09-22.md`](collaboration/GOAL-CHASE-HOST-2026-09-22.md) | 2026-09-22 | GoalChase sandbox host: bounded unattended wakeup |
 | [`collaboration/lineage-archive/pr158-a832c73/cortex/evaluation/learned_routing/suite-v3.json`](collaboration/lineage-archive/pr158-a832c73/cortex/evaluation/learned_routing/suite-v3.json) |  |  |
@@ -475,6 +487,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`collaboration/lineage-archive/pr155-ef5f078/cortex/evaluation/composition_lift/run_v2.py`](collaboration/lineage-archive/pr155-ef5f078/cortex/evaluation/composition_lift/run_v2.py) |  |  |
 | [`collaboration/lineage-archive/pr155-ef5f078/cortex/evaluation/composition_lift/freeze-v3.json`](collaboration/lineage-archive/pr155-ef5f078/cortex/evaluation/composition_lift/freeze-v3.json) |  |  |
 | [`collaboration/lineage-archive/pr155-ef5f078/cortex/evaluation/composition_lift/freeze-v2.json`](collaboration/lineage-archive/pr155-ef5f078/cortex/evaluation/composition_lift/freeze-v2.json) |  |  |
+| [`collaboration/lineage-archive/pr143-89303f3/greg/cognition/routing_eval.py`](collaboration/lineage-archive/pr143-89303f3/greg/cognition/routing_eval.py) |  |  |
+| [`collaboration/lineage-archive/pr143-89303f3/greg/cognition/portfolio.py`](collaboration/lineage-archive/pr143-89303f3/greg/cognition/portfolio.py) |  |  |
 | [`collaboration/lineage-archive/README.md`](collaboration/lineage-archive/README.md) |  | Lineage archive |
 | [`collaboration/goal-chase-v0-inspection.json`](collaboration/goal-chase-v0-inspection.json) |  |  |
 | [`collaboration/ROLLOUT.md`](collaboration/ROLLOUT.md) |  | Cross-repository collaboration rollout |
@@ -518,6 +532,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 | Run or record | Files | Date | Title |
 |---|---:|---|---|
+| [`evidence/organ-observer-2026-12-15/pass-after.log`](evidence/organ-observer-2026-12-15/pass-after.log) | 1 | 2026-12-15 |  |
+| [`evidence/organ-observer-2026-12-15/mutants.log`](evidence/organ-observer-2026-12-15/mutants.log) | 1 | 2026-12-15 |  |
+| [`evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log`](evidence/organ-observer-2026-12-15/fail-before-6cc647ac.log) | 1 | 2026-12-15 |  |
+| [`evidence/organ-observer-2026-12-15/DALEOBANKS-publish-attempt-correlation.patch`](evidence/organ-observer-2026-12-15/DALEOBANKS-publish-attempt-correlation.patch) | 1 | 2026-12-15 |  |
+| [`evidence/organ-correlation-2026-12-15/real-organs-pass-after.log`](evidence/organ-correlation-2026-12-15/real-organs-pass-after.log) | 1 | 2026-12-15 |  |
+| [`evidence/organ-correlation-2026-12-15/mutants.log`](evidence/organ-correlation-2026-12-15/mutants.log) | 1 | 2026-12-15 |  |
+| [`evidence/organ-correlation-2026-12-15/fail-before-aa33db18.log`](evidence/organ-correlation-2026-12-15/fail-before-aa33db18.log) | 1 | 2026-12-15 |  |
+| [`evidence/organ-correlation-2026-12-15/README.md`](evidence/organ-correlation-2026-12-15/README.md) | 1 | 2026-12-15 | E.G5: both organs' own records reconcile with the Gate receipts |
 | [`evidence/greg-composition-lift/2026-12-15-v7`](evidence/greg-composition-lift/2026-12-15-v7/README.md) | 3 | 2026-12-15 | P6 v7: F9, GREG lays its own Canonical CI runs onto K runners — pre-registered, frozen, held-out pending |
 | [`evidence/canonical-owner-guard-2026-11-21/README.md`](evidence/canonical-owner-guard-2026-11-21/README.md) | 1 | 2026-11-21 | Registered-body guard, exact pins and history guard (MW-C, 2026-11-21) |
 | [`evidence/live-pr-placement/2026-11-13`](evidence/live-pr-placement/2026-11-13/README.md) | 5 | 2026-11-13 | Section 53 placement from live state, 2026-11-13: stacks through a merged parent |
@@ -846,10 +868,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`opus-maximus/REPOSITORY_CONVERGENCE_MAP.md`](opus-maximus/REPOSITORY_CONVERGENCE_MAP.md) |  | Repository Convergence Map |
 
-### Requirements and coverage (3)
+### Requirements and coverage (4)
 
 | File | Date | Title |
 |---|---|---|
+| [`opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md`](opus-maximus/DIRECTIVE_2026-10-21_REQUIREMENT_EVIDENCE.md) | 2026-10-21 | Requirement-to-evidence table: integration-candidate directive of 2026-10-21 |
 | [`opus-maximus/SOURCE_COVERAGE_LEDGER.md`](opus-maximus/SOURCE_COVERAGE_LEDGER.md) |  | Source Coverage Ledger — OPUS MAXIMUS one-GREG trunk |
 | [`opus-maximus/SOURCE_COVERAGE_LEDGER.json`](opus-maximus/SOURCE_COVERAGE_LEDGER.json) |  | uniimente-source-coverage-ledger/1 |
 | [`opus-maximus/FOUNDER_INTENT_COVERAGE_MATRIX.md`](opus-maximus/FOUNDER_INTENT_COVERAGE_MATRIX.md) |  | Founder Intent Coverage Matrix |
@@ -876,10 +899,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Open-source mechanism harvest records
 
-### Deliberation (five lenses, two passes) (6)
+### Deliberation (five lenses, two passes) (8)
 
 | File | Date | Title |
 |---|---|---|
+| [`open-source/deliberation-venture-trust-floors-2026-12-23.json`](open-source/deliberation-venture-trust-floors-2026-12-23.json) | 2026-12-23 | A venture's surplus is withheld while a trust floor is broken (S44.A2) |
+| [`open-source/deliberation-black-start-obligations-2026-12-23.json`](open-source/deliberation-black-start-obligations-2026-12-23.json) | 2026-12-23 | A black start lists what the lost body still owed (S47.A4) |
 | [`open-source/deliberation-gravity-genesis-route-2026-11-21.json`](open-source/deliberation-gravity-genesis-route-2026-11-21.json) | 2026-11-21 | Route egregore Goal Gravity capability deficits into GREG Capability Genesis (C.G11) |
 | [`open-source/deliberation-appraisal-formed-attach-2026-11-13.json`](open-source/deliberation-appraisal-formed-attach-2026-11-13.json) | 2026-11-13 | The independent appraiser audits the genesis chain and attach authority of formed capabilities (C.G9) |
 | [`open-source/deliberation-behaviour-discovery-2026-11-04.json`](open-source/deliberation-behaviour-discovery-2026-11-04.json) | 2026-11-04 | Capability Genesis finds an installed tool by its behaviour against a founder-signed contract before it builds |

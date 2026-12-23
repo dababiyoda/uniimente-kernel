@@ -65,8 +65,7 @@
     "MW-C",
     "S38-A"
    ],
-   "note": "Depends on S38-A (this map, 2026-10-30): a team of parallel workers needs dispatch that does not freeze other missions",
-   "closed_by": "greg/teams.py worker.team over Foundry #48 (#338, adopted into #196 at d776ca13); tests/unit/test_greg_teams.py. Whether parallelism pays before it is chosen stays with WU-04"
+   "note": "Depends on S38-A (this map, 2026-10-30): a team of parallel workers needs dispatch that does not freeze other missions"
   },
   {
    "id": "WU-04",
@@ -201,8 +200,7 @@
     "WU-04",
     "WU-06",
     "WU-08"
-   ],
-   "closed_by": "claude/mug-path-acceptance-20261223 on #196 4227a8ac: greg/path_acceptance.py (greg acceptance --path) runs the exit predicate of every node greg/path.json gives one, by one rule, on a rehearsal, a test key's body or the founder's; it checks the body itself, so a predicate that wrongly says met on a refused body is overruled; N5 is judged once WU-04 gives it a predicate, without a change here; tests/unit/test_greg_path_acceptance.py"
+   ]
   },
   {
    "id": "S3-A",
@@ -352,8 +350,7 @@
    "title": "Non-blocking worker dispatch: a long worker must not freeze every other mission",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 38 (unnamed there)",
    "depends_on": [],
-   "note": "Rewrites dispatch in greg/missions.py: after open PRs #201, #209 and #214",
-   "closed_by": "#273, merged into #196 on 2026-11-13 (d04b2563, df2455ea): a long worker runs off the Body's turn while other missions close; tests/unit/test_greg_background_dispatch.py"
+   "note": "Rewrites dispatch in greg/missions.py: after open PRs #201, #209 and #214"
   },
   {
    "id": "S40-A",
@@ -419,8 +416,7 @@
    "depends_on": [
     "WU-07",
     "S45-A"
-   ],
-   "closed_by": "greg/trust_floors.py: claims_stand and paid_is_delivered under every venture's books and node N7; tests/unit/test_greg_trust_floors.py. Refunds (WU-07, #418) and engagement cost are listed as not measured"
+   ]
   },
   {
    "id": "S46-A",
@@ -434,8 +430,7 @@
    "id": "S47-B",
    "title": "Black-start recovery core: read-only obligation inventory and safe shutdown when GREG's runtime cannot start",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 47 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "#335 (greg/black_start.py: integrity, shutdown, credentials to revoke) and the obligation inventory added here; tests/unit/test_greg_black_start.py, tests/integration/test_greg_recovery_scenarios_process.py::test_black_start_environment"
+   "depends_on": []
   },
   {
    "id": "S50-A",
@@ -801,7 +796,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I6 is partial: expired, consumed and rotated-out authority are refused only at UNIT or SANDBOX tier, not in a real Body process"
+      "reason": "I.I6 is partial: expired, consumed and rotated-out authority are refused only at UNIT or SANDBOX tier; A1+ autonomy issuance still names its authorizer by caller string (I.G5)"
      }
     },
     {
@@ -1130,15 +1125,16 @@
      "ask": "A source coverage manifest records each source's reference, version, inspection status, relevance, intent, claims, contradictions, tier and open questions",
      "excerpt": "Create or update a SOURCE COVERAGE MANIFEST.",
      "owner_paths": [
-      "docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json",
-      "greg/source_coverage.py"
+      "docs/opus-maximus/SOURCE_COVERAGE_LEDGER.json"
      ],
-     "evidence": [
-      "tests/unit/test_source_coverage_ledger.py"
-     ],
+     "evidence": [],
      "required_tier": "UNIT_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "The ledger exists as a document; no validator checks its fields or its read status"
+     }
     },
     {
      "id": "S10.A2",
@@ -1639,7 +1635,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R3 is partial: the no-network clause of the acquired-solution route is shown only by a UNIT-level socket probe. C.R6 (provenance), C.G10 (package route on a supervised Body) and C.G12 (binary licenses) are closed"
+      "reason": "C.R3 and C.R6 are partial: the package route is not BODY_VERIFIED (C.G10), and missions.json still lists C.G12 (binary licenses not inspected) open, though #201 (bd7e3f9e) now records an installed binary's DEP-5 license where the body has dpkg"
      }
     },
     {
@@ -1932,7 +1928,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-GENESIS rests on requirements partial at their tiers: C.R1, C.R3, C.R7, C.R8 and C.R9, with the oracle order (C.G7) unproven on the line. The appraiser audit (C.G9) and the package and console attach (C.G10) are closed"
+      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (oracle order C.G7, appraiser audit C.G9, package and console attach C.G10)"
      }
     },
     {
@@ -1972,7 +1968,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R7 and C.R9 are partial. Hostile attach authorization (C.G8) and the appraiser's audit of the attach (C.G9) are closed at SANDBOX; still open: on the builder route the solution source sits in the test and the function-to-solution mapping is prewritten (C.R9, C.G2)"
+      "reason": "C.R7 and C.R9 are partial: hostile attach-authorization controls are untested and the appraiser does not audit the genesis chain (C.G8, C.G9)"
      }
     },
     {
@@ -2043,17 +2039,19 @@
      "excerpt": "TEMPORARY ORGANIZATION ↓ BUSINESS",
      "owner_paths": [
       "foundry/systems/teams.py",
-      "greg/teams.py",
       "greg/workers.py"
      ],
      "evidence": [
-      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve",
-      "tests/unit/test_greg_teams.py::test_one_signed_action_fields_two_concurrent_workers_under_one_grant"
+      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Foundry #48 teams exist but no signed GREG action fields a worker organization",
+      "unit": "WU-03"
+     }
     }
    ]
   },
@@ -2307,7 +2305,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "L.L3 is partial: on the one-mission process run the Learning link is a tally; retained learning that improves a later run is shown on a separate process run (J.G10, closed)"
+      "reason": "L.L3 is partial: at BODY tier the Learning link is a tally (J.G10)"
      }
     },
     {
@@ -3222,7 +3220,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-HANDS rests on D.R1b, D.R3 and I.I5, all partial: lease coherence over time (D.G7) and the provider workers' unconfined network. Two workers in one mission (D.G1), the budget across workers (D.G4) and acceptance across a handoff (D.R6) are closed"
+      "reason": "BODY-HANDS rests on partial requirements: one worker per mission, an empty lease assertion (D.G7), no multi-worker budget (D.G4)"
      }
     },
     {
@@ -3240,8 +3238,8 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "worker.team runs two workers at once under one grant; nothing yet measures that running them in parallel materially improves the outcome before it is chosen",
-      "unit": "WU-04"
+      "reason": "No mission runs two WorkOrders; dispatch is sequential",
+      "unit": "WU-03"
      }
     },
     {
@@ -3285,28 +3283,26 @@
   {
    "n": 39,
    "heading": "ORGANIZATIONAL MORPHOGENESIS",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S39.A1",
      "ask": "A temporary organization declares mission, workers, tasks, context, tools, data boundaries, budgets, leases, ceilings, outputs, evaluation and termination on GREG's path",
      "excerpt": "A temporary organization should define:",
      "owner_paths": [
-      "foundry/systems/teams.py",
-      "greg/teams.py",
-      "greg/workers.py"
+      "foundry/systems/teams.py"
      ],
      "evidence": [
-      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve",
-      "tests/unit/test_greg_teams.py::test_one_signed_action_fields_two_concurrent_workers_under_one_grant",
-      "tests/unit/test_greg_teams.py::test_members_whose_caps_exceed_the_signed_cap_never_start",
-      "tests/unit/test_greg_teams.py::test_two_members_may_not_share_a_role_or_a_work_order",
-      "tests/unit/test_greg_teams.py::test_a_team_the_founder_ends_mid_work_dissolves_and_keeps_its_cap_until_reconciled"
+      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Foundry #48 teams declare most fields but commission no real workers on GREG's path",
+      "unit": "WU-03"
+     }
     },
     {
      "id": "S39.A2",
@@ -3409,17 +3405,15 @@
       "greg/planner.py",
       "greg/sop.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_sop_from_words.py::test_a_ratified_sop_drafts_later_requests_without_a_model_and_cuts_cost_per_outcome",
-      "tests/unit/test_greg_sop_from_words.py::test_words_fit_a_procedure_only_exactly_and_never_two_ways",
-      "tests/unit/test_greg_sop_first_planning.py::test_typed_inputs_come_from_the_words_and_no_paid_route_is_reached",
-      "tests/unit/test_greg_sop_first_planning.py::test_words_that_fit_two_procedures_ask_which_and_reach_no_paid_route",
-      "tests/unit/test_greg_sop_first_planning.py::test_words_that_restate_no_procedure_go_on_to_the_other_routes"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Planning never consults ratified SOPs first",
+      "unit": "S40-A"
+     }
     },
     {
      "id": "S40.A5",
@@ -3532,7 +3526,6 @@
      ],
      "evidence": [
       "tests/unit/test_greg_community_evidence.py",
-      "tests/unit/test_goal_gravity_community_sources.py",
       "mission:I.I4"
      ],
      "required_tier": "SANDBOX_VERIFIED",
@@ -3540,7 +3533,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Goal Gravity counts one community source once in an in-process body; the cited tests compute UNIT_VERIFIED, short of SANDBOX_VERIFIED",
+      "reason": "Community evidence is weighted per source but Goal Gravity counts intake by volume",
       "unit": "S42-B"
      }
     },
@@ -3729,20 +3722,21 @@
      "excerpt": "Engagement that destroys trust is failure.",
      "owner_paths": [
       "greg/resilience.py",
-      "greg/trust_floors.py",
       "greg/venture_books.py"
      ],
      "evidence": [
       "tests/integration/test_greg_adversarial_machine.py",
-      "tests/unit/test_greg_resilience.py",
-      "tests/unit/test_greg_trust_floors.py::test_an_acceptance_does_not_outlive_the_founders_later_rejection",
-      "tests/unit/test_greg_trust_floors.py::test_abandoning_a_paid_case_breaks_the_floor_until_a_case_for_that_payment_delivers",
-      "tests/unit/test_greg_trust_floors.py::test_a_refuted_or_unreproducible_outcome_breaks_the_floor_and_a_source_that_moved_on_does_not"
+      "tests/unit/test_greg_resilience.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Local-gain-versus-whole is caught per strategy; ventures have no trust-floored objective vector",
+      "unit": "S44-A"
+     }
     },
     {
      "id": "S44.A3",
@@ -3793,15 +3787,13 @@
      "owner_paths": [
       "greg/cognition/restatement.py"
      ],
-     "evidence": [
-      "tests/unit/test_restatement_fact_interpretation.py"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Fact and interpretation are separated and source quality decides acceptance in unit tests; no in-process Body appraisal is cited, so SANDBOX_VERIFIED is not attained",
+      "reason": "The restatement contract does not label interpretation or weigh declared source quality",
       "unit": "S45-B"
      }
     },
@@ -3834,7 +3826,11 @@
      ],
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "B.B5 is partial: epistemic-limit fields are not asserted in a real Body process (B.G6)"
+     }
     },
     {
      "id": "S45.A5",
@@ -3953,7 +3949,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "BODY-RECOVERY rests on H requirements partial at their tiers: H.H.3 is SANDBOX only and the supervisor itself is not interrupted (H.G7). H.G12 and H.G14 are closed"
+      "reason": "BODY-RECOVERY rests on H requirements partial at their tiers (H.3 SANDBOX only; H.G7, H.G12, H.G14)"
      }
     },
     {
@@ -4000,16 +3996,17 @@
      "ask": "A black-start core inventories obligations and shuts down safely when GREG's runtime cannot start",
      "excerpt": "* recoverable state.",
      "owner_paths": [
-      "greg/black_start.py"
+      "greg/recovery.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_black_start.py::test_the_core_lists_what_is_still_owed_and_an_unknown_outcome_first",
-      "tests/integration/test_greg_recovery_scenarios_process.py::test_black_start_environment"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No read-only recovery core (H.G13)",
+      "unit": "S47-B"
+     }
     },
     {
      "id": "S47.A5",
@@ -4055,19 +4052,15 @@
      "owner_paths": [
       "greg/compute.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_compute_closure.py::test_the_ask_names_the_heaviest_workload_only_when_the_journal_timed_steps",
-      "tests/unit/test_greg_compute_closure.py::test_a_clearly_faster_after_is_verified"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "greg/compute.py quantifies the delay as a labelled estimate, puts optimization first and verifies a change by benchmark; the cloud and hardware alternatives carry no price, so they are listed and not compared on cost",
+      "reason": "No quantified cost or optimization benchmark",
       "unit": "WU-05"
-     },
-     "tests_tier": "SANDBOX_VERIFIED"
+     }
     },
     {
      "id": "S48.A3",
@@ -4203,7 +4196,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (C.R1, C.R3, C.R7, C.R8, C.R9; oracle order C.G7). C.G9 and C.G12 are closed"
+      "reason": "LOOP-GENESIS rests on requirements partial at their tiers (C.G7, C.G9, C.G12)"
      }
     },
     {
@@ -4261,7 +4254,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R7 is partial: hostile attach authorizations are refused in-process (C.G8, closed), not yet in a real Body process"
+      "reason": "C.R7 is partial: refusal paths for hostile attach authorization are untested (C.G8)"
      }
     },
     {
@@ -4662,24 +4655,20 @@
      "ask": "One founder-mode acceptance driver runs each predicated node's acceptance and refuses rehearsal and test keys",
      "excerpt": "* founder acceptance/rejection through legitimate authority.",
      "owner_paths": [
-      "greg/path_acceptance.py",
       "greg/metrics.py",
       "greg/path.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_founder_tier.py::test_fixture_closures_never_move_the_path_in_any_predicate",
-      "tests/unit/test_greg_path_acceptance.py::test_a_met_claim_below_the_founder_tier_is_refused_on_a_founder_body",
-      "tests/unit/test_greg_path_acceptance.py::test_a_node_added_to_the_path_is_judged_without_changing_the_driver",
-      "tests/unit/test_greg_path_acceptance.py::test_a_predicate_that_wrongly_says_met_is_overruled_on_a_refused_body",
-      "tests/unit/test_greg_path_acceptance.py::test_a_whole_path_rehearsal_is_refused_even_after_its_key_attests",
-      "tests/unit/test_greg_path_acceptance.py::test_an_attested_keys_closure_is_accepted_and_the_next_node_is_not",
-      "tests/unit/test_greg_path_acceptance.py::test_every_predicated_node_is_run_and_an_empty_founder_body_is_not_yet",
-      "tests/unit/test_greg_path_acceptance.py::test_the_same_closure_signed_by_a_test_key_is_refused_with_the_reason"
+      "tests/unit/test_greg_founder_tier.py::test_fixture_closures_never_move_the_path_in_any_predicate"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tests_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "The founder tier refuses test-key closures on every predicate; no one driver runs each predicated node's acceptance in founder mode, rehearsal and device alike",
+      "unit": "MU-G"
+     }
     }
    ]
   },
@@ -4908,14 +4897,17 @@
       "tests/unit/test_greg_sop_compounding.py",
       "tests/unit/test_greg_venture_books.py",
       "tests/unit/test_greg_rehearse_path.py::test_one_throwaway_body_reaches_n3_then_n4_then_n7_in_that_order",
-      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path",
-      "tests/integration/test_greg_rehearse_path_process.py::test_the_path_runs_on_one_body_process_killed_and_restarted_between_n4_and_n7",
-      "tests/integration/test_greg_rehearse_path_process.py::test_the_command_is_greg_rehearse_path_process"
+      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path"
      ],
-     "tests_tier": "BODY_VERIFIED",
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "BODY_VERIFIED",
-     "coverage": "covered"
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "greg rehearse --path reaches N3, then N4, then N7 structurally on one throwaway body. That run is in-process sandbox evidence, not a registered real Body process, so the ask is not BODY_VERIFIED",
+      "unit": "WU-02"
+     }
     },
     {
      "id": "S61.A2",
@@ -5661,17 +5653,14 @@
       "greg/rehearsal.py"
      ],
      "evidence": [
-      "mission:L.L3",
-      "tests/integration/test_greg_rehearse_path_process.py::test_the_path_runs_on_one_body_process_killed_and_restarted_between_n4_and_n7",
-      "tests/integration/test_greg_rehearse_path_process.py::test_the_command_is_greg_rehearse_path_process"
+      "mission:L.L3"
      ],
-     "tests_tier": "BODY_VERIFIED",
      "required_tier": "BODY_VERIFIED",
      "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "One body process now pursues N3, then N4, then N7 under one set of signed goals, killed and restarted between N4 and N7 (greg rehearse --path --process). Still partial: N1, N2 and N5 are not reached in that run, and mission L's trace (L.L3) caps the tier and coverage",
+      "reason": "The nodes are reached on separate bodies; no whole-path run on one",
       "unit": "WU-02"
      }
     },
@@ -5683,19 +5672,15 @@
       "greg/compute.py",
       "greg/asks.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_compute_closure.py::test_after_a_signed_answer_a_still_sustained_cpu_bottleneck_is_asked_again",
-      "tests/unit/test_greg_compute_closure.py::test_a_clearly_faster_after_is_verified"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The measured bottleneck, optimization first, the founder's decision and bounded enrollment each exist (greg/compute.py); the alternatives carry no price and no one run goes from the bottleneck to an enrolled node",
+      "reason": "No quantified, optimization-first compute closure",
       "unit": "WU-05"
-     },
-     "tests_tier": "SANDBOX_VERIFIED"
+     }
     },
     {
      "id": "S71.A3",
@@ -6072,17 +6057,15 @@
      ],
      "evidence": [
       "tests/unit/test_greg_rehearse_path.py::test_one_throwaway_body_reaches_n3_then_n4_then_n7_in_that_order",
-      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path",
-      "tests/integration/test_greg_rehearse_path_process.py::test_the_path_runs_on_one_body_process_killed_and_restarted_between_n4_and_n7",
-      "tests/integration/test_greg_rehearse_path_process.py::test_the_command_is_greg_rehearse_path_process"
+      "tests/unit/test_greg_rehearse_path.py::test_the_command_is_greg_rehearse_path"
      ],
-     "tests_tier": "BODY_VERIFIED",
+     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "BODY_VERIFIED",
-     "tier": "BODY_VERIFIED",
+     "tier": "SANDBOX_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "greg rehearse --path --process runs N3, then N4, then N7 on one real Body.run process, SIGKILLed and restarted between N4 and N7 (BODY_VERIFIED). It is not yet the whole buildable path: N1 (a VEPMC closure: its teaching cases miss only interruption_survived), N2 (a genesis closure) and N5 (shared human work) are not reached in that same run",
+      "reason": "greg rehearse --path runs N3 then N4 then N7 on one throwaway body. That evidence is sandbox (an in-process body), not a registered real Body process, so the ask is not BODY_VERIFIED",
       "unit": "WU-02"
      }
     },

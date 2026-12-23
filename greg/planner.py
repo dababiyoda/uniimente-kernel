@@ -854,6 +854,9 @@ def vet(draft: dict, text: str, ctx: PlannerContext, *, origin: str, extra: dict
                            "horizon": horizon.isoformat().replace("+00:00", "Z")}
     draft.pop("auto_attach", None)
     draft.pop("standing_reconciliation", None)     # the founder adds a standing mandate, never a model
+    for strategy in draft.get("strategies", []) if isinstance(draft.get("strategies"), list) else []:
+        if isinstance(strategy, dict):
+            strategy.pop("retry", None)            # and a retry allowance (greg/retry.py), never a model
     if clamped:
         extra = {**extra, "clamped": clamped}
     return _proposal(draft, origin, notes=["drafted by a model; review every check and strategy before signing"]
@@ -1049,10 +1052,14 @@ def authority_summary(spec: dict, capabilities: list[dict]) -> dict:
         if signed and not within:            # this one step only (greg/sop.py); the cone itself is unchanged
             words += " (pre-approved by this signature)"
         (inside if within or signed else ask).append(words)
+    from greg import retry
+    bounded = retry.disclosure(spec)
     return {"may_do_without_asking": ["observe: " + ", ".join(sorted({c["sensor"].get("capability") or
                                                                       c["sensor"].get("function") for c in
                                                                       spec["success_checks"]}))] + inside,
             "must_ask_you_first": ask, "budget_usd": cone["budget_usd"], "expires": cone["horizon"],
+            # Decision 1 (2026-12-15): a bounded retry and its maximum exposure are shown before signing.
+            **({"bounded_retry": bounded, "max_exposure_usd": cone["budget_usd"]} if bounded else {}),
             "never": ["spend beyond the budget", "act after the horizon", "anything financial or irreversible "
                       "without its own decision"],
             "closure": "closes only when the checks are re-observed passing" if spec["closure"]["kind"] == "bounded"

@@ -1,0 +1,56 @@
+{
+ "intent_id": "INTENT-20261223-INFORMED-AUTHORIZATION-AND-CONTINUITY",
+ "title": "An irreversible action needs its consequences disclosed and explicitly accepted; an integrity problem contains, it does not cripple",
+ "statement": "Faithful summary, not verbatim. The founder may authorize an irreversible action, but approving an action is not accepting every permanent consequence of it. A request states the exact action, the intended outcome and foreseeable consequences, what is reversible, partly reversible or irreversible, who and what is affected, the mitigation and containment available, and the scope and duration. If those are plainly disclosed and explicitly accepted, the action may proceed inside its authorized scope once every other gate is satisfied. A capability is engineered to satisfy a constitutional requirement; the requirement is not weakened to fit the capability. An integrity problem moves the body between normal, restricted, recovery and hard containment, and recovery is never a way around enforcement. One constitutional foundation and one authority model serve every organ.",
+ "exact_source_excerpt": "approval of an action must not automatically constitute acceptance of every possible permanent consequence",
+ "source_refs": [
+  "Founder execution directive, 2026-12-23, given in the implementing session's chat; the full text is with the founder and is not published here",
+  "docs/collaboration/deliberation-informed-authorization-20261223.json",
+  "docs/governance/AMENDMENT-DOSSIER-2026-12-23.md"
+ ],
+ "source_date": "2026-12-23",
+ "intended_effect": "No permanent consequence reaches the world on an approval that did not name it. A legitimate, disclosed, accepted action still runs. A changed protected file stops external action without stopping harmless work.",
+ "owner": "Alfonso Lopez (founder authority); the implementing session on branch claude/port-87-governance-20261223",
+ "state": "active",
+ "status": "active",
+ "authority_level": "active_requirement; implemented as a sandbox draft for founder review",
+ "consequence_class": "authority_narrowing",
+ "binding_scope": "Reversible implementation, tests, one dedicated branch and one draft pull request into the #196 line. No merge, deployment, publication, spending, outside contact, canary or founder-key action.",
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication; it signs nothing",
+  "No file under constitution/, authority/ or identity/ is changed",
+  "policy/consequence_gate.py is changed by one separately listed patch and stays rejected by the integrity check until the founder signs its digest",
+  "No second gate, grant issuer, ledger or approval store is added"
+ ],
+ "success_evidence": [
+  "tests/unit/test_consequence_disclosure.py",
+  "tests/integration/test_greg_informed_authorization.py",
+  "tests/integration/test_greg_containment.py"
+ ],
+ "failure_evidence": [
+  "A materially irreversible action dispatched on an approval that did not carry the digest of the disclosure shown",
+  "A disclosed and accepted action, inside its scope, refused for want of anything the founder was not told",
+  "An external action dispatched while a protected file differs from its authorized digest",
+  "Containment ended by anything but the founder key while the files verify"
+ ],
+ "dependencies": [
+  "A founder key enrolled by the founder in governance/integrity/founder-keys.json",
+  "greg/missions.py asks and answers; greg/authority.py; policy/engine.py"
+ ],
+ "conflicts": [
+  "Draft #182 changes the same Gate file and waits for the same signature",
+  "Draft #480 reads witness records in the version 1 shape and needs signer.open_record"
+ ],
+ "next_review_trigger": "Founder review of the draft and of the amendment dossier; the first founder signature",
+ "supersedes": [],
+ "superseded_by": [],
+ "implementation_refs": [
+  "policy/disclosure.py",
+  "policy/engine.py",
+  "greg/authority.py",
+  "greg/missions.py",
+  "greg/capabilities.py",
+  "greg/containment.py",
+  "provenance/witness_v2.py"
+ ]
+}

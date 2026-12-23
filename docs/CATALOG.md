@@ -14,8 +14,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 89 | Founder intent records and their verbatim sources |
-| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 223 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 90 | Founder intent records and their verbatim sources |
+| [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 224 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
 | [`evidence`](#measured-evidence-frozen-runs-admissions-proofs) | 518 | Measured evidence (frozen runs, admissions, proofs) |
@@ -25,7 +25,8 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
-| Elsewhere (`*.md`) | 85 | READMEs and notes beside code |
+| [`governance`](#governance) | 1 |  |
+| Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
 
@@ -87,10 +88,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (38)
+### Intent record (39)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-20261223-INFORMED-AUTHORIZATION-AND-CONTINUITY.json`](intent/INTENT-20261223-INFORMED-AUTHORIZATION-AND-CONTINUITY.json) | 2026-12-23 | An irreversible action needs its consequences disclosed and explicitly accepted; an integrity problem contains, it does  |
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
 | [`intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json`](intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json) | 2026-11-11 | Revoking a device voids its unused authority; completed effects and history stay; a suspected compromise opens a review |
@@ -188,10 +190,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Collaboration records: handoffs, deliberations, reviews, reconciliations
 
-### Deliberation (five lenses, two passes) (73)
+### Deliberation (five lenses, two passes) (74)
 
 | File | Date | Title |
 |---|---|---|
+| [`collaboration/deliberation-informed-authorization-20261223.json`](collaboration/deliberation-informed-authorization-20261223.json) | 2026-12-23 | Consequence disclosure, explicit acceptance of permanent consequences, and graded integrity containment on the existing  |
 | [`collaboration/deliberation-supervisor-standby-20261218.json`](collaboration/deliberation-supervisor-standby-20261218.json) | 2026-12-18 | `greg run` stands by while another process holds the ledger writer; a killed supervisor is proven on a real Body (accept |
 | [`collaboration/deliberation-gap-ag5-dg10-browser-20261216.json`](collaboration/deliberation-gap-ag5-dg10-browser-20261216.json) | 2026-12-16 | A.G5 and D.G10 closed with tests in a real Chromium: the phone closes without stalling the mission, and the research_pos |
 | [`collaboration/deliberation-w2-lease-governs-worker-20261215.json`](collaboration/deliberation-w2-lease-governs-worker-20261215.json) | 2026-12-15 | The lease governs the worker: clamp or abstain before dispatch, kill the whole tree at the deadline, never commit after  |
@@ -972,6 +975,14 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 |---|---|---|
 | [`developmental/TARGET_FORM_002_SPEC.md`](developmental/TARGET_FORM_002_SPEC.md) |  | TARGET_FORM_002 — Specification (NOT IMPLEMENTED) |
 
+## governance
+
+### Other (1)
+
+| File | Date | Title |
+|---|---|---|
+| [`governance/AMENDMENT-DOSSIER-2026-12-23.md`](governance/AMENDMENT-DOSSIER-2026-12-23.md) | 2026-12-23 | Four amendment records, with their evidence, for the founder to ratify or correct |
+
 ## Elsewhere in the tree
 
 | File | Title |
@@ -1040,6 +1051,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`tests/evidence/append-only-witness-20261014/results.md`](../tests/evidence/append-only-witness-20261014/results.md) | Append-only witness — evidence (2026-10-14) |
 | [`tests/evidence/cognition-residual-2026-10-13/README.md`](../tests/evidence/cognition-residual-2026-10-13/README.md) | Residual cognition safeguards — 2026-10-13 |
 | [`tests/evidence/cortex-seed-v0.2.3/README.md`](../tests/evidence/cortex-seed-v0.2.3/README.md) | Cortex 0.2.3: optimality proofs are bound, and only a conclusive engine confirms |
+| [`tests/evidence/cortex-seed-v0.2.4/README.md`](../tests/evidence/cortex-seed-v0.2.4/README.md) | Cortex 0.2.4: re-frozen because the policy engine it imports now requires a consequence disclosure |
 | [`tests/evidence/cross-organ-mission-20261014/results.md`](../tests/evidence/cross-organ-mission-20261014/results.md) | Cross-organ mission — evidence (2026-10-14) |
 | [`tests/evidence/goal-gravity-20261013/README.md`](../tests/evidence/goal-gravity-20261013/README.md) | Evidence bundle: Goal Gravity (INTENT-20261013-GOAL-GRAVITY) |
 | [`tests/evidence/greg-body/README.md`](../tests/evidence/greg-body/README.md) | GREG body evidence — 2026-09-25 (refreshed 2026-09-26: Spider-Web; then reconciliation, phone, browser) |

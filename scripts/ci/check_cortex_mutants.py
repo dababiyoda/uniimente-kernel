@@ -157,8 +157,8 @@ OSS_MUTANTS = [
      '            if repair and repair.get("capability_id") == manifest.capability_id:',
      "            if False:"),
     ("a package qualified before a kill is skipped on restart, never registered", "greg/genesis.py",
-     'if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):',
-     "if prior is not None:"),
+     'if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):\n'
+     '                self._route(', 'if prior is not None:\n                self._route('),
     ("a binary verified before a kill is skipped on restart, never registered", "greg/genesis.py",
      'unregistered = prior is not None and prior["passed"] and manifest.capability_id not in self.registry.state',
      "unregistered = False"),

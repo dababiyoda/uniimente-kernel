@@ -12,9 +12,6 @@ writes nothing inside that home. Over a copy, it:
 - **Revokes credentials, by proposal only.** It lists every device delegation and every unrevoked node enrollment
   as the founder-signed command that would end it (``greg device revoke ... --suspected-compromise``,
   ``greg node revoke``). It holds no key and signs nothing. Founder keys are listed; only the founder rotates them.
-- **Inventories obligations.** It lists what the body still owes, read from the verified ledger: every mission not
-  ended, every dispatch whose outcome is unknown with the worst-case spend still reserved for it, every
-  compensation owed, and every founder ask nobody answered. It settles none of them.
 - **Notifies Alfonso, by file only.** It writes the notification it would send to ``--out``, which must be outside
   the home. ``reality_status`` says it was not sent: sending needs a channel the founder authorizes.
 
@@ -125,42 +122,6 @@ def _credentials(journal: Journal, now: datetime) -> dict:
             "founder_keys_note": "not revoked here: only the founder rotates a founder key (greg founder rotate)"}
 
 
-def _obligations(journal: Journal) -> dict:
-    """What the body still owes, from the mission book's own fold. Read-only: nothing is settled, retried or closed."""
-    from greg import asks
-    from greg.missions import COMPENSATION_SETTLED, TERMINAL, MissionBook
-
-    book = MissionBook(journal)
-    live = [m for m in book.missions.values() if m.status not in TERMINAL]
-    recorded = {(e.payload.get("mission_id"), e.payload.get("action_id"), e.payload.get("attempt"))
-                for e in journal.replay("mission.action")}
-    # A dispatch the body recorded as UNCERTAIN, or one it announced (its write-ahead intent) and died inside.
-    unknown = {(m.mission_id, action, record.get("attempt")): "recorded UNCERTAIN"
-               for m in book.missions.values() for action, record in m.uncertain.items()}
-    for e in journal.replay("mission.dispatching"):
-        key = (e.payload.get("mission_id"), e.payload.get("action_id"), e.payload.get("attempt"))
-        if key not in recorded:
-            unknown[key] = "dispatch announced, no outcome recorded"
-    dispatches = [{"mission_id": mid, "action_id": action, "attempt": attempt, "why": why,
-                   "reserved_usd": book.missions[mid].reserved.get((action, attempt), 0.0)
-                   if mid in book.missions else None}
-                  for (mid, action, attempt), why in unknown.items()]
-    settled = {(e.payload.get("mission_id"), e.payload.get("action_id"))
-               for e in journal.replay("mission.compensated") if e.payload.get("status") in COMPENSATION_SETTLED}
-    owed = [{k: e.payload.get(k) for k in ("mission_id", "action_id", "consequence_class", "reason")}
-            for e in journal.replay("mission.compensation_required")
-            if (e.payload.get("mission_id"), e.payload.get("action_id")) not in settled]
-    waiting = asks.open_requests([*journal.replay("decision."), *journal.replay("mission.")],
-                                 counted=book.answers, uncounted=book.unverified)
-    return {"settled_here": "none",
-            "missions": [{"mission_id": m.mission_id, "status": m.status, "paused": m.paused,
-                          "founder_expression": m.spec.get("founder_expression"), "horizon": m.cone.horizon,
-                          "spent_usd": m.spent_usd, "reserved_usd": m.reserved_usd} for m in live],
-            "dispatches_of_unknown_outcome": dispatches, "compensations_owed": owed,
-            "founder_asks": [{k: r.get(k) for k in ("request_id", "kind", "mission_id", "action_id")}
-                             for r in waiting]}
-
-
 def assess(home: str | Path, *, now: datetime | None = None) -> dict:
     """The read-only report over ``home``. Opens nothing for writing."""
     from events.spine import EventSpine
@@ -177,7 +138,7 @@ def assess(home: str | Path, *, now: datetime | None = None) -> dict:
               "stage": "1_read_only_core", "writes_in_home": "none",
               "integrity": {**integrity, "heartbeat": heartbeat_error or "read"}, "verified": verified}
     if ledger is None:
-        report.update(outcome=ESCALATE, shutdown=None, credentials=None, obligations=None,
+        report.update(outcome=ESCALATE, shutdown=None, credentials=None,
                       unavailable=("the history does not verify: nothing is derived from it. Keep it read-only, "
                                    "keep this copy, and restore from a tested backup (greg/recovery.py)"))
         return report
@@ -185,7 +146,6 @@ def assess(home: str | Path, *, now: datetime | None = None) -> dict:
         journal = Journal(EventSpine(ledger), actor="spiffe://uniimente.internal/greg/black-start")
         report["shutdown"] = _shutdown(journal, layout, heartbeat)
         report["credentials"] = _credentials(journal, now)
-        report["obligations"] = _obligations(journal)
     finally:
         ledger.close()
     report["outcome"] = (ESCALATE if not verified
@@ -210,11 +170,6 @@ def notification(report: dict) -> dict:
         n_dev, n_node = len(creds.get("device_delegations", [])), len(creds.get("nodes", []))
         lines.append(f"Credentials still standing: {n_dev} device delegation(s) and {n_node} node enrollment(s). "
                      "Each is listed with the command you would sign to revoke it; nothing was revoked.")
-        owes = report["obligations"]
-        lines.append(f"Still owed: {len(owes['missions'])} mission(s) not ended, "
-                     f"{len(owes['dispatches_of_unknown_outcome'])} dispatch(es) of unknown outcome, "
-                     f"{len(owes['compensations_owed'])} compensation(s) and {len(owes['founder_asks'])} unanswered "
-                     "ask(s). Nothing was settled.")
     return {"to": "Alfonso (founder)", "subject": f"GREG black start: {report['outcome']}",
             "text": " ".join(lines), "report": report, "reality_status": NOT_SENT}
 

@@ -784,8 +784,6 @@ def black_start(scenario: dict, tmp_path: Path) -> None:
     # notify Alfonso: written outside the copy, and not sent
     sent = json.loads(out.read_text())
     assert sent["reality_status"].startswith("NOT_SENT") and sent["report"]["outcome"] == "shown_down"
-    assert report["obligations"] == {"settled_here": "none", "missions": [], "dispatches_of_unknown_outcome": [],
-                                     "compensations_owed": [], "founder_asks": []}     # its one mission was achieved
     assert "1 device delegation(s)" in sent["text"] and report["notification_written"] == str(out.resolve())
     # A second run refuses to overwrite the notification, and refuses to write one inside the home.
     assert black_start_cli(copy, "--out", str(out))[0] != 0 and json.loads(out.read_text()) == sent
@@ -828,7 +826,7 @@ def black_start(scenario: dict, tmp_path: Path) -> None:
         kept = snapshot(damaged)
         code, report, err = black_start_cli(damaged)
         assert code == 3 and report["outcome"] == "remain_read_only_and_escalate", (name, code, report, err[-800:])
-        assert report["credentials"] is None and report["shutdown"] is None and report["obligations"] is None, name
+        assert report["credentials"] is None and report["shutdown"] is None, name
         assert snapshot(damaged) == kept, name
 
 

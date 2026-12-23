@@ -430,8 +430,7 @@
    "id": "S47-B",
    "title": "Black-start recovery core: read-only obligation inventory and safe shutdown when GREG's runtime cannot start",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 47 (unnamed there)",
-   "depends_on": [],
-   "closed_by": "greg/black_start.py: read-only integrity, shutdown, credential and obligation report over a copied home; tests/unit/test_greg_black_start.py, tests/integration/test_greg_recovery_scenarios_process.py::test_black_start_environment"
+   "depends_on": []
   },
   {
    "id": "S50-A",
@@ -2039,18 +2038,20 @@
      "ask": "The temporary-organization scale is reachable from GREG's mission path",
      "excerpt": "TEMPORARY ORGANIZATION ↓ BUSINESS",
      "owner_paths": [
-      "greg/teams.py",
-      "foundry/systems/teams.py"
+      "foundry/systems/teams.py",
+      "greg/workers.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_teams.py::test_one_signed_action_fields_two_concurrent_workers_under_one_grant",
-      "tests/unit/test_greg_teams.py::test_a_team_the_founder_ends_mid_work_dissolves_and_keeps_its_cap_until_reconciled",
-      "tests/unit/test_greg_teams.py::test_each_members_context_tools_and_lease_hold_and_an_expired_lease_ends_the_team"
+      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Foundry #48 teams exist but no signed GREG action fields a worker organization",
+      "unit": "WU-03"
+     }
     }
    ]
   },
@@ -3227,18 +3228,17 @@
      "ask": "Parallel workers run when parallelism materially improves the outcome",
      "excerpt": "when parallelism materially improves outcome.",
      "owner_paths": [
-      "greg/teams.py"
+      "greg/workers.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_teams.py::test_one_signed_action_fields_two_concurrent_workers_under_one_grant"
+      "mission:D.R1b"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "BODY_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Two workers run at once under one signed action (greg/teams.py). Nothing measures whether that beat one worker on the same orders, and nothing declines a team that would not",
+      "reason": "No mission runs two WorkOrders; dispatch is sequential",
       "unit": "WU-03"
      }
     },
@@ -3283,28 +3283,26 @@
   {
    "n": 39,
    "heading": "ORGANIZATIONAL MORPHOGENESIS",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S39.A1",
      "ask": "A temporary organization declares mission, workers, tasks, context, tools, data boundaries, budgets, leases, ceilings, outputs, evaluation and termination on GREG's path",
      "excerpt": "A temporary organization should define:",
      "owner_paths": [
-      "greg/teams.py",
       "foundry/systems/teams.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_teams.py::test_one_signed_action_fields_two_concurrent_workers_under_one_grant",
-      "tests/unit/test_greg_teams.py::test_members_whose_caps_exceed_the_signed_cap_never_start",
-      "tests/unit/test_greg_teams.py::test_two_members_may_not_share_a_role_or_a_work_order",
-      "tests/unit/test_greg_teams.py::test_each_members_context_tools_and_lease_hold_and_an_expired_lease_ends_the_team",
-      "tests/unit/test_greg_teams.py::test_a_team_the_founder_ends_mid_work_dissolves_and_keeps_its_cap_until_reconciled"
+      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "note": "The shipped Claude Code provider runs with a scripted process in place of the CLI; no paid worker ran."
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Foundry #48 teams declare most fields but commission no real workers on GREG's path",
+      "unit": "WU-03"
+     }
     },
     {
      "id": "S39.A2",
@@ -3998,20 +3996,17 @@
      "ask": "A black-start core inventories obligations and shuts down safely when GREG's runtime cannot start",
      "excerpt": "* recoverable state.",
      "owner_paths": [
-      "greg/black_start.py"
+      "greg/recovery.py"
      ],
-     "evidence": [
-      "tests/integration/test_greg_recovery_scenarios_process.py::test_black_start_environment",
-      "tests/unit/test_greg_black_start.py::test_an_uncertain_dispatch_is_listed_with_its_mission_and_the_ask_that_settles_it",
-      "tests/unit/test_greg_black_start.py::test_a_dispatch_the_body_died_inside_is_listed_though_no_outcome_was_recorded",
-      "tests/unit/test_greg_black_start.py::test_a_compensation_is_owed_until_it_is_settled",
-      "tests/unit/test_greg_black_start.py::test_history_that_does_not_verify_yields_no_inventory"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "note": "The core shows whether the body is down and names what stops it; it never stops a running one itself. It signs, settles and sends nothing."
+     "tier": "INTENDED",
+     "coverage": "gap",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "No read-only recovery core (H.G13)",
+      "unit": "S47-B"
+     }
     },
     {
      "id": "S47.A5",
@@ -4057,18 +4052,13 @@
      "owner_paths": [
       "greg/compute.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_compute_closure.py::test_quantify_names_the_heaviest_measured_workload_and_labels_the_delay_an_estimate",
-      "tests/unit/test_greg_compute_closure.py::test_the_ask_names_the_heaviest_workload_only_when_the_journal_timed_steps",
-      "tests/unit/test_greg_compute_closure.py::test_a_clearly_faster_after_is_verified"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The delay is estimated, the heaviest workload is named, and optimization is recommended before growth. No optimization is tried before the ask, and the cloud and hardware options carry no price",
+      "reason": "No quantified cost or optimization benchmark",
       "unit": "WU-05"
      }
     },
@@ -4791,21 +4781,18 @@
      "ask": "Autonomy is earned per (capability, action class, target, budget) on GREG's path, granted by the founder and regressed after failure",
      "excerpt": "For capability X, performing action class Y, against target Z, under budget B, what level of autonomy has evidence earned?",
      "owner_paths": [
-      "greg/autonomy.py",
-      "autonomy/levels.py"
+      "autonomy/levels.py",
+      "greg/sop.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_standing_approval_regression.py::test_the_earned_level_climbs_to_supervised_canary_and_no_higher_and_grants_nothing",
-      "tests/unit/test_greg_standing_approval_regression.py::test_an_ineffective_run_regresses_its_standing_approval_and_the_scope_is_asked_again",
-      "tests/unit/test_autonomy_signed_issuance.py"
+      "tests/unit/test_autonomy.py"
      ],
-     "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
+     "tier": "UNIT_VERIFIED",
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Evidence earns a level per capability, action class, target pattern and budget band, and a failure drops it at once. A body refuses the founder's signed AUTONOMY_GRANT: no Body command applies one, and its terms above the evidence ceiling await Alfonso's decision",
+      "reason": "autonomy/levels.py is not on GREG's path; standing approvals do not regress after failure",
       "unit": "WU-09"
      }
     },
@@ -5685,17 +5672,13 @@
       "greg/compute.py",
       "greg/asks.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_compute_closure.py::test_the_ask_names_the_heaviest_workload_only_when_the_journal_timed_steps",
-      "tests/unit/test_greg_compute_closure.py::test_compute_stays_stdlib_and_never_provisions"
-     ],
-     "tests_tier": "SANDBOX_VERIFIED",
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The body asks with a measured bottleneck and alternatives, and enrolls a node only when the founder signs. It cannot say it tested optimization first, and the alternatives carry no costs",
+      "reason": "No quantified, optimization-first compute closure",
       "unit": "WU-05"
      }
     },

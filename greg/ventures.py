@@ -591,6 +591,71 @@ def status(params, ctx: InvocationContext) -> dict:
     return {"assessed": False, "verdict": None, "path": None, "manifest_sha256": digest}
 
 
+def changes(journal) -> list[dict]:
+    """Each time a mission's current memo became another one: the verdict before and after, and what in the evidence
+    differs (directive of 2026-12-23, section 15). Read from the receipts of its passing ``venture.status`` looks, so
+    evidence that goes back to an earlier state is seen too, though no organ runs again. It reports; it decides
+    nothing."""
+    def output(receipt):
+        record = journal.ledger.find(receipt) if receipt else None
+        result = record.payload.get("result") if record is not None and record.record_type == "receipt" else None
+        return result.get("output") if isinstance(result, dict) and isinstance(result.get("output"), dict) else {}
+
+    memos = {}                                                 # memo file name -> the assessment that wrote it
+    for e in journal.replay("mission.action"):
+        if e.payload.get("capability") == "venture.assess" and e.payload.get("status") == "DONE":
+            made = output(e.payload.get("receipt"))
+            if made.get("path") and isinstance(made.get("inputs"), dict):
+                memos[Path(made["path"]).name] = made
+    sensed = {(e.payload["mission_id"], c["check_id"]) for e in journal.replay("mission.registered")
+              for c in e.payload["spec"].get("success_checks", [])
+              if (c.get("sensor") or {}).get("capability") == "venture.status"}
+    current, found = {}, []
+    for e in journal.replay("mission.observed"):
+        p = e.payload
+        if not p.get("passed") or (p.get("mission_id"), p.get("check_id")) not in sensed:
+            continue
+        name = output(p.get("receipt")).get("path")
+        before = current.get(p["mission_id"])
+        if name not in memos or name == before:
+            continue
+        current[p["mission_id"]] = name
+        if before is not None:
+            found.append({"mission_id": p["mission_id"], "at": p.get("at"), "event_id": e.event_id,
+                          "memo_before": before, "memo": name, **_difference(memos[before], memos[name])})
+    return found
+
+
+def _difference(old: dict, new: dict) -> dict:
+    a, b = old["inputs"]["railscout"]["appraisal"], new["inputs"]["railscout"]["appraisal"]
+    said = lambda c: {k: c.get(k) for k in ("stance", "kind", "assertion", "excerpt")}
+    was, now = ({c["id"]: said(c) for c in x["claims"]} for x in (a, b))
+    line = lambda i, c: f"{c['stance']} [{i}] {c['assertion']}"
+    code = [k.removesuffix("_head") for k in ("railscout_head", "wmi_head")
+            if old["inputs"]["organs"].get(k) != new["inputs"]["organs"].get(k)]
+    out = {"question": b["question"], "verdict_before": old["verdict"], "verdict": new["verdict"],
+           "verdict_moved": old["verdict"] != new["verdict"], "why": new["inputs"]["binding"]["why"],
+           "claims_added": [line(i, c) for i, c in now.items() if i not in was],
+           "claims_removed": [line(i, c) for i, c in was.items() if i not in now],
+           "claims_changed": [f"{line(i, was[i])} -> {line(i, c)}" for i, c in now.items() if i in was and was[i] != c],
+           "gaps_closed": [m for m in a["missing"] if m not in b["missing"]],
+           "gaps_opened": [m for m in b["missing"] if m not in a["missing"]],
+           "conflicts_opened": [t for t in b.get("contradictions", []) if t not in a.get("contradictions", [])],
+           "conflicts_settled": [t for t in a.get("contradictions", []) if t not in b.get("contradictions", [])],
+           "engine_before": old["engine_verdict"], "engine": new["engine_verdict"], "organ_code_changed": code}
+    head = (f"the verdict moved from {out['verdict_before']} to {out['verdict']}" if out["verdict_moved"] else
+            f"the verdict is still {out['verdict']}")
+    parts = [f"{label}: {'; '.join(out[k])}" for k, label in
+             (("gaps_closed", "gaps closed"), ("gaps_opened", "gaps opened"),
+              ("conflicts_opened", "evidence now conflicts on"), ("conflicts_settled", "evidence no longer conflicts on"),
+              ("claims_added", "added"),
+              ("claims_removed", "removed"), ("claims_changed", "changed")) if out[k]]
+    if code:       # then the evidence alone does not explain a different verdict, and the line must not imply it
+        parts.append(f"the code of {' and '.join(code)} also changed between the two")
+    out["summary"] = f"{head}. " + (". ".join(parts) or "No claim or gap differs; the signal file does") + "."
+    return out
+
+
 def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, confined: bool = False) -> tuple[bool, str]:
     """Appraiser: the memo is the render of its receipt, and both organs reproduce the receipt."""
     if not isinstance(output, dict) or "inputs" not in output:

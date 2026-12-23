@@ -4,7 +4,7 @@
  "statement": "If GREG cannot read whether an outside action worked, it does not do the action again. It asks the founder first.",
  "exact_source_excerpt": "Yes to all",
  "source_refs": [
-  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23, after 21:53 UTC: 'Yes to all'",
+  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23T22:11:24.859Z: 'Yes to all'",
   "The question it answers, put at 19:55 UTC and again at 21:53 UTC: 'Do you agree with all five of my recommendations?'",
   "The point agreed to: 'If GREG can't read whether an outside action worked, may it do it again?' Recommended: 'No, it asks you first.'"
  ],

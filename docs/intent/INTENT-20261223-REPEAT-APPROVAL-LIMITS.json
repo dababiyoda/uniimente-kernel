@@ -4,7 +4,7 @@
  "statement": "One approval may cover repeats of the same action only when the action is read-only or reversible local work. It ends after 7 days, 20 runs or the first failure. It never covers money, publishing, messages, credentials or anything irreversible.",
  "exact_source_excerpt": "Yes to all",
  "source_refs": [
-  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23, after 21:53 UTC: 'Yes to all'",
+  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23T22:11:24.859Z: 'Yes to all'",
   "The question it answers, put at 19:55 UTC and again at 21:53 UTC: 'Do you agree with all five of my recommendations?'",
   "The point agreed to: 'May one approval cover repeats of the same action?' Recommended: 'Yes, only for read-only or reversible local work, ending after 7 days, 20 runs or the first failure. Never for money, publishing, messages, credentials or anything irreversible. It comes back to you with tests before it takes effect.'"
  ],

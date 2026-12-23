@@ -11,7 +11,7 @@ The founder answered "Yes to all" to five recommendations in session `session_01
 | [`INTENT-20261223-NO-BLIND-REPEAT`](intent/INTENT-20261223-NO-BLIND-REPEAT.json) | If GREG cannot read whether an outside action worked, it does not repeat it. It asks. | To build, after #498 |
 | [`INTENT-20261223-REPEAT-APPROVAL-LIMITS`](intent/INTENT-20261223-REPEAT-APPROVAL-LIMITS.json) | One approval covers repeats only for read-only or reversible local work, for 7 days, 20 runs or until the first failure. | To build; the founder sees the tests before it takes effect |
 | [`INTENT-20261223-BLOCKED-IS-NOT-VERIFIED`](intent/INTENT-20261223-BLOCKED-IS-NOT-VERIFIED.json) | A mission that truthfully ends blocked is counted separately, never as verified. | VEPMC already counts this way |
-| [`INTENT-20261223-SUMMARIES-ONLY`](intent/INTENT-20261223-SUMMARIES-ONLY.json) | Full directives are not published in this public repository. | In force; older full texts wait for the founder |
+| [`INTENT-20261223-SUMMARIES-ONLY`](intent/INTENT-20261223-SUMMARIES-ONLY.json) | Full directives are not published in this public repository. | In force. The older ones already public in full stay as they are (founder, the same day) |
 | [`INTENT-20261223-INTEGRATOR-CHOOSES-OWNERS`](intent/INTENT-20261223-INTEGRATOR-CHOOSES-OWNERS.json) | The integrator chooses the canonical goal runtime, status ladder and autonomy levels, under the collaboration protocol. | Open to the integrator |
 
 ## Finish and connect the whole institution, and prove it in one mission — 2026-12-23

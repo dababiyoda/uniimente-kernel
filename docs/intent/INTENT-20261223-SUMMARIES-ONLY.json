@@ -4,9 +4,11 @@
  "statement": "The founder's full directives are not published in the public repository. Digests, headings, excerpts and summaries are.",
  "exact_source_excerpt": "Yes to all",
  "source_refs": [
-  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23, after 21:53 UTC: 'Yes to all'",
+  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23T22:11:24.859Z: 'Yes to all'",
   "The question it answers, put at 19:55 UTC and again at 21:53 UTC: 'Do you agree with all five of my recommendations?'",
-  "The point agreed to: 'May your full directives be published? The repo is public.' Recommended: 'No, summaries only.'"
+  "The point agreed to: 'May your full directives be published? The repo is public.' Recommended: 'No, summaries only.'",
+  "Second founder chat reply to the same session, 2026-12-23T22:25:44.070Z: 'yes, leave the older directives as they are'",
+  "The question it answers: 'Should the older directives stay as they are?', asked with the fact that about 30 are in the public repository in full, some since September"
  ],
  "source_preservation": "The answer in full, with the question and the recommendation it accepts.",
  "owner": "Alfonso Lopez",
@@ -17,7 +19,7 @@
   "from_now_on": "A new directive is recorded as its digest, length, headings and the excerpts the record relies on, as this folder does for 2026-12-15 and 2026-12-23.",
   "withheld": "The full texts of the directives of 2026-12-12, 2026-12-15 and 2026-12-23 stay out of the repository.",
   "542": "Its author replaces the full text with digest, headings and excerpts before the pull request is merged. Earlier commits keep the text and stay public: history is not rewritten and no branch is deleted without the founder.",
-  "older_directives": "Many earlier directives are on the integration line in full, some since September. The question did not mention them. They stay as they are until the founder decides."
+  "older_directives": "They stay as they are, in full (founder, 2026-12-23). That covers every directive that was public in full before this answer, on the integration line or on another branch. Do not delete, shorten or move them for this reason. The device directive on #542 is not one of them: the first question named it."
  },
  "constitutional_constraints": [
   "Chat text is intent evidence, not founder authentication; it authorizes no runtime act"
@@ -32,7 +34,7 @@
  "conflicts": [
   "The preservation rule keeps founder sources. A digest lets the private original be checked against the record later."
  ],
- "next_review_trigger": "The founder decides about the older texts, or names a private place for full directives",
+ "next_review_trigger": "The founder names a private place for full directives, or changes this answer",
  "supersedes": [],
  "superseded_by": [],
  "implementation_refs": [

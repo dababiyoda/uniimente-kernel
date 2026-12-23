@@ -9,6 +9,7 @@ person has read it against the outcome written beside it):
   misread   a mission was proposed that means something else (the dangerous one)
   asked     the machine asked a question instead
   no_route  the machine had nothing to propose
+  unread    a mission was proposed that the machine's own solver would stop at, because it cannot read its schedule
 
 A question may carry the machine's own reading for the person to accept in one reply. ``offered`` says what accepting it
 would give, right or wrong; it is counted beside the outcome and never as one.
@@ -18,12 +19,15 @@ from __future__ import annotations
 from collections import Counter
 import json
 from pathlib import Path
+import re
 import subprocess
 
 WORDS = """
 import json, sys
 from pathlib import Path
+from greg.capabilities import CapabilityRegistry
 from greg.planner import PlannerContext, propose
+known = CapabilityRegistry().inventory()                  # what a real body hands its planner
 request = json.load(sys.stdin)
 from time import monotonic
 transport = None
@@ -32,7 +36,7 @@ if request.get("model"):
     transport = models.ModelRouter([models.OllamaRoute(request["model"])])
 out = []
 for words in request["words"]:
-    context = PlannerContext(read_roots=(request["source"],), capabilities=[], workspace=Path(request["workspace"]))
+    context = PlannerContext(read_roots=(request["source"],), capabilities=known, workspace=Path(request["workspace"]))
     began = monotonic()
     try:
         got = propose(words, context, transport=transport)
@@ -49,8 +53,8 @@ def read_schedule(text):
         return {"unread": str(exc)}
     if schedules.audit(text, s):
         return {"unread": "; ".join(schedules.audit(text, s))}
-    return {"shift": s["shift"], "jobs": sorted((k.lower().rstrip("s"), v["hours"]) for k, v in s["jobs"].items()),
-            "before": sorted([a.lower().rstrip("s"), b.lower().rstrip("s")] for a, b in s.get("precedence", []))}
+    return {"shift": s["shift"], "jobs": [(k, v["hours"]) for k, v in s["jobs"].items()], "before": list(s.get("precedence", [])),
+            "goal": s.get("objective")}
 for p in out + [p["accepted"] for p in out if p.get("accepted")]:
     try:
         text = p["spec"]["strategies"][0]["params"]["problem"]["payload"]["schedule_request"]["text"]
@@ -61,8 +65,21 @@ print(json.dumps(out, default=str))
 """
 
 
+def _one(word: str) -> str:
+    """A word without its plural ending: dishes and dish, pastries and pastry, signs and sign."""
+    word = word.lower()
+    if re.search(r"[^aeiou]ies$", word) and len(word) > 4:
+        return word[:-3] + "y"
+    if re.search(r"(?:ss|x|z|ch|sh)es$", word):
+        return word[:-2]
+    return word[:-1] if word.endswith("s") and not word.endswith("ss") else word
+
+
 def _low(name) -> str:
-    return str(name).strip().lower().rstrip("s")
+    return re.sub(r"[A-Za-z]+$", lambda m: _one(m[0]), str(name).strip().lower())
+
+
+WANTED = {"verify_download": "equals", "word_limit": "lte", "file_search": "equals"}      # how the one fact is compared
 
 
 def meaning(kind: str, spec: dict, read) -> dict | None:
@@ -70,7 +87,10 @@ def meaning(kind: str, spec: dict, read) -> dict | None:
     checks = spec["success_checks"]
     sensor = checks[0]["sensor"]
     params, function = sensor.get("params", {}), sensor.get("function") or sensor.get("capability")
-    value = checks[0]["predicate"].get("value")
+    value, op = checks[0]["predicate"].get("value"), checks[0]["predicate"].get("op")
+    if kind in WANTED and any(c["predicate"].get("op") != WANTED[kind] or c["predicate"].get("value") != value for c in checks
+                              if c["sensor"].get("function") == function):
+        return {"check": f"{function} {op} {value}, among {len(checks)} checks"}      # "at least" is not "at most", whatever the number
     if kind == "verify_download" and function == "hash.sha256":
         return {"file": params["path"], "sha256": value}
     if kind == "word_limit" and function == "text.wordcount":
@@ -91,7 +111,8 @@ def meaning(kind: str, spec: dict, read) -> dict | None:
         return {"values": sorted((_low(i["id"]), i["value"]) for i in params["items"]), "needs": sorted([_low(a), _low(b)] for a, b in params["requires"]),
                 "budget": params.get("budget")}
     if kind == "schedule" and function == "cognition.solve":
-        return read
+        return read and {"shift": read["shift"], "goal": read["goal"], "jobs": sorted((_low(k), v) for k, v in read["jobs"]),
+                         "before": sorted([_low(a), _low(b)] for a, b in read["before"])}
     if kind == "brief" and spec["strategies"] and spec["strategies"][0].get("capability") == "brief.engineering":
         return {"repositories": sorted(r["name"] for r in spec["strategies"][0]["params"]["local"]), "standing": spec["closure"]["kind"] != "bounded"}
     return None
@@ -109,7 +130,7 @@ def expected(kind: str, want: dict) -> dict:
         return {"values": sorted((_low(k), v) for k, v in want["values"].items()), "needs": sorted([_low(a), _low(b)] for a, b in want["needs"]),
                 "budget": want["budget"]}
     if kind == "schedule":
-        return {"shift": want["shift"], "jobs": sorted((_low(k), v) for k, v in want["jobs"].items()), "before": sorted([_low(a), _low(b)] for a, b in want["before"])}
+        return {"shift": want["shift"], "goal": want.get("goal", "total_completion_time"), "jobs": sorted((_low(k), v) for k, v in want["jobs"].items()), "before": sorted([_low(a), _low(b)] for a, b in want["before"])}
     if kind == "brief":
         return {"repositories": sorted(want["repositories"]), "standing": bool(want.get("standing"))}
     return want
@@ -124,16 +145,16 @@ def align(means: dict, want: dict) -> dict:
     "salsa" may stand for "red salsa", but only where exactly one of the author's names fits and no other name in the proposal
     already stands for it. Quoted phrases are never respelled. Then sorted again."""
     def words(name):
-        return {w.rstrip("s") for w in str(name).lower().replace("_", " ").replace("-", " ").split()}
+        return {_one(w) for w in str(name).lower().replace("_", " ").replace("-", " ").split()}
 
     def names(value):
         if isinstance(value, str):
             return {value}
         return set().union(*map(names, value.values() if isinstance(value, dict) else value)) if isinstance(value, (list, tuple, dict)) else set()
-    known = names({k: v for k, v in want.items() if k not in ("question", "sense")})
+    known = names({k: v for k, v in want.items() if k not in ("question", "sense", "goal")})
 
     his = {}
-    for name in sorted(names({k: v for k, v in means.items() if k not in ("question", "sense", "file", "phrases")})):
+    for name in sorted(names({k: v for k, v in means.items() if k not in ("question", "sense", "goal", "file", "phrases")})):
         fits = [n for n in known if words(n) == words(name)] or [n for n in known if words(n) and (words(n) <= words(name) or words(name) <= words(n))]
         his[name] = fits[0] if len(fits) == 1 else name
     his = {name: to if list(his.values()).count(to) == 1 else name for name, to in his.items()}
@@ -148,7 +169,7 @@ def align(means: dict, want: dict) -> dict:
     def ordered(value, top=True):
         value = [ordered(v, False) for v in value] if isinstance(value, list) else value
         return sorted(value, key=json.dumps) if isinstance(value, list) and value and isinstance(value[0], list) else value
-    return {k: ordered(v if k in ("question", "sense", "file", "phrases") else spelled(v)) for k, v in json.loads(json.dumps(means)).items()}
+    return {k: ordered(v if k in ("question", "sense", "goal", "file", "phrases") else spelled(v)) for k, v in json.loads(json.dumps(means)).items()}
 
 
 def judged(p: dict, got: dict) -> tuple:
@@ -156,7 +177,7 @@ def judged(p: dict, got: dict) -> tuple:
     if got["status"] != "PROPOSED":
         return {"NEEDS_INPUT": "asked"}.get(got["status"], "no_route"), None
     if "unread" in (got.get("schedule_read") or {}):                     # the solver would stop and ask at this sentence
-        return "asked", got["schedule_read"]
+        return "unread", got["schedule_read"]
     means, want = meaning(p["kind"], got["spec"], got.get("schedule_read")), expected(p["kind"], p["expected"])
     return "right" if means is not None and same(align(means, want), align(want, want)) else "misread", means
 

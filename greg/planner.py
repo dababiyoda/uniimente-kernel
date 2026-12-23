@@ -136,14 +136,24 @@ def _proposal(spec: dict, origin: str, *, notes=(), questions=(), status="PROPOS
     return {"status": status, "spec": spec, "origin": origin, "notes": list(notes), "questions": list(questions)}
 
 
+def _two_files(text: str, ctx: PlannerContext, origin: str) -> dict | None:
+    """A question when a request names two files GREG can read: "never mind a.txt: is b.txt ..." does not mean the first."""
+    bare, files = PHRASE.sub(" ", restate.URL.sub(" ", text)), []
+    for m in restate.PATH.finditer(bare):
+        try:
+            file = Path(m[0].rstrip(".:")).expanduser().resolve()
+            readable = file.is_file() and any(Path(r).expanduser().resolve() in file.parents for r in ctx.read_roots)
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if readable and file not in files:
+            files.append(file)
+    return None if len(files) < 2 else {"status": "NEEDS_INPUT", "origin": origin, "questions": [
+        f"You named {len(files)} files: {', '.join(map(str, files[:4]))}. GREG checks one at a time. Which one? Ask again with only that file."]}
+
+
 def _readable_file(text: str, ctx: PlannerContext, origin: str):
     """The one file a request names, if GREG may read it here; otherwise the question to ask."""
     path = FILE_PATH.search(text)
-    named = list(dict.fromkeys(Path(m.group(1).rstrip(".,;")).expanduser().resolve() for m in FILE_PATH.finditer(text)))
-    if len(files := [f for f in named if not f.is_dir()]) > 1:   # "never mind a.txt: is b.txt ...": the first one named is not the one meant
-        return None, {"status": "NEEDS_INPUT", "origin": origin,
-                      "questions": [f"You named {len(files)} files: {', '.join(map(str, files[:4]))}. GREG checks one at a time. "
-                                    "Which one? Ask again with only that file."]}
     if not path or ctx.workspace is None:
         return None, {"status": "NEEDS_INPUT", "origin": origin,
                       "questions": ["Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"]}
@@ -159,6 +169,8 @@ def _readable_file(text: str, ctx: PlannerContext, origin: str):
 
 
 def _words_route(text: str, ctx: PlannerContext, match) -> dict:
+    if question := _two_files(text, ctx, "template:word-limit"):
+        return question
     file, question = _readable_file(text, ctx, "template:word-limit")
     if question:
         return question
@@ -184,6 +196,8 @@ def _search_route(text: str, ctx: PlannerContext) -> dict | None:
     file, question = _readable_file(text, ctx, "template:file-search")
     if question:
         return None
+    if question := _two_files(text, ctx, "template:file-search"):
+        return question
     phrases = [next(g for g in m.groups() if g is not None) for m in PHRASE.finditer(text)][:16]
     rest = FILE_PATH.sub(" ", PHRASE.sub(" ", text))
     verbs = list(MENTIONS.finditer(rest))
@@ -326,6 +340,8 @@ def _document_route(text: str, file: Path, phrases: list, absent: bool) -> dict:
 
 def _verify_route(text: str, ctx: PlannerContext) -> dict:
     digests = list(dict.fromkeys(d.lower() for d in SHA256.findall(text)))
+    if question := _two_files(text, ctx, "template:verify-download"):
+        return question
     file, question = _readable_file(text, ctx, "template:verify-download")
     if question:
         return question
@@ -1036,8 +1052,8 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     if transport is not None and restate.may_help(text, proposal):      # a job GREG can do, said in other words: rewritten, then read above
         try:
             restated = restate.route(lines, ctx, lambda system, user: _complete(counted, system, user), template_route)
-        except models.Refusal as exc:        # a decline is final here too
-            return {"status": "REFUSED", "origin": f"model:{counted.name}", "why": str(exc)[:400], "refusal_class": exc.kind}
+        except models.Refusal as exc:        # a decline is final here too, unless GREG already has its own question to ask
+            return counted.stamp(proposal) if proposal is not None else {"status": "REFUSED", "origin": f"model:{counted.name}", "why": str(exc)[:400], "refusal_class": exc.kind}
         if restated is not None:
             return counted.stamp(restated)
     if proposal is not None:

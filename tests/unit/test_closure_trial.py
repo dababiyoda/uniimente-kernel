@@ -193,10 +193,10 @@ def test_names_are_compared_as_a_person_would_and_values_are_not():
 
 FAKE_PLANNER = """
 class PlannerContext:
-    def __init__(self, **k): pass
+    def __init__(self, **k): assert k["capabilities"] == ["all of them"]
 def limit(n):
     return {"status": "PROPOSED", "spec": {"intended_effect": "x", "strategies": [], "success_checks": [
-        {"sensor": {"function": "text.wordcount", "params": {"path": "/f"}}, "predicate": {"value": n}}]}}
+        {"sensor": {"function": "text.wordcount", "params": {"path": "/f"}}, "predicate": {"op": "lte" if n != 7 else "gte", "value": n}}]}}
 def propose(words, context, transport=None):
     kind, n = words.split()
     return limit(int(n)) if kind == "say" else {"status": "NEEDS_INPUT", "questions": ["?"], "reading": f"say {n}"} if kind == "offer" else {"status": "NEEDS_INPUT", "questions": ["?"]}
@@ -205,8 +205,9 @@ def propose(words, context, transport=None):
 
 def test_a_reading_offered_is_scored_beside_the_outcome_and_never_as_understood(tmp_path):
     kernel = tmp_path / "kernel"
-    for name, text in (("greg/planner.py", FAKE_PLANNER), ("cortex/organs/schedule_extraction.py", "")):
-        (kernel / name).parent.mkdir(parents=True)
+    for name, text in (("greg/planner.py", FAKE_PLANNER), ("greg/capabilities.py", "class CapabilityRegistry:\n    def inventory(self): return ['all of them']\n"),
+                       ("cortex/organs/schedule_extraction.py", "")):
+        (kernel / name).parent.mkdir(parents=True, exist_ok=True)
         (kernel / name).write_text(text)
     want = {"file": "/f", "max_words": 5}
     asked = [{"id": f"w{i}", "kind": k, "words": w, "expected": want} for i, (k, w) in enumerate(
@@ -216,3 +217,18 @@ def test_a_reading_offered_is_scored_beside_the_outcome_and_never_as_understood(
         ("right", None), ("misread", None), ("asked", "right"), ("asked", "wrong"), ("asked", None), ("asked", "wrong"), ("misread", None)]
     assert got["total"] == {"right": 1, "misread": 2, "asked": 4}
     assert got["offered"] == {"asked: right reading offered": 1, "asked: wrong reading offered": 1, "must ask: wrong reading offered": 1}
+
+
+def test_the_scorer_reads_the_comparison_the_goal_and_plurals():
+    def limit(op, more=()):
+        checks = [{"sensor": {"function": "text.wordcount", "params": {"path": "/f"}}, "predicate": {"op": op, "value": 500}}, *more]
+        return {"status": "PROPOSED", "spec": {"strategies": [], "success_checks": checks}}
+    p = {"kind": "word_limit", "expected": {"file": "/f", "max_words": 500}}
+    assert phrasings.judged(p, limit("lte"))[0] == "right" and phrasings.judged(p, limit("gte"))[0] == "misread"
+    assert phrasings.judged(p, limit("lte", limit("gte")["spec"]["success_checks"]))[0] == "misread"
+    spec = {"strategies": [], "success_checks": [{"sensor": {"capability": "cognition.solve"}, "predicate": {"op": "equals", "value": True}}]}
+    read = {"shift": 9, "goal": "total_completion_time", "jobs": [["dish", 4], ["Pastry", 2], ["glass", 1]], "before": [["dish", "glass"]]}
+    p = {"kind": "schedule", "expected": {"shift": 9, "jobs": {"dishes": 4, "pastries": 2, "glasses": 1}, "before": [["dishes", "glasses"]]}}
+    assert phrasings.judged(p, {"status": "PROPOSED", "spec": spec, "schedule_read": read})[0] == "right"
+    assert phrasings.judged(p, {"status": "PROPOSED", "spec": spec, "schedule_read": {**read, "goal": "feasible"}})[0] == "misread"
+    assert phrasings.judged(p, {"status": "PROPOSED", "spec": spec, "schedule_read": {"unread": "Minimize lateness."}})[0] == "unread"

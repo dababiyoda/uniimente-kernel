@@ -159,6 +159,19 @@ belts line lines machine oven today tonight tomorrow day morning now this that t
 tell give show help figure out work decide deciding choose choosing pick picking think thinking consider considering look looking about trying try plan planning possible
 profit money time way ways soon early average total finish finished done go goes going drive deliver delivering move moving send sending take taking through up down
 find know s d ll m re ve t new shop business week weekend question questions between""".split())
+PLAIN = set("""i we you they he she it im id ill ive were its thats lets my our your their his her us me them the a an and or but so also to in on at for with from by of is are am be been was
+do does did have has had can could will would should may might must this that these those there here please pls plz thanks thank hi hey hello ok okay what which how who if
+check checks see look tell know want need make sure whether confirm still any ca wo""".split())
+USED = {k: set(v.split()) for k, v in {        # what each kind's fixed sentences already say, in other words
+    "check_file": "file files copy checksum hash digest match matches matching against verify intact same right correct",
+    "word_limit": "word words file limit most under over below above past within fit fits long longer lower short enough more less fewer than maximum max allowed allow only all up cap cutoff cut cuts off "
+                  "keep stay come get gets gave takes very anything reject rejects rejected",
+    "file_search": "file mention mentions mentioned say says said contain contains appear appears include includes find phrase word words never anywhere nowhere somewhere just only clean clear",
+    "network": "shortest quickest fastest most maximum flow much both directions direction one either mile miles minute minutes hour hours long",
+    "plan": "profit most best maximum least cheapest cost costs earn earns bring brings per each hour hours at than more less limit only up total way uses altogether combined over exactly",
+    "portfolio": "earn earns pay pays bring brings cost costs need needs spend budget most best worth than doing only once",
+    "schedule": "hour hours shift takes one single finish finishes finished earliest average total completion lowest soonest sum everything gets start until once after before ahead follow follows then wait waits",
+    "repositories": "repo repos repository repositories codebase state status brief engineering doing going"}.items()}
 HOLE = re.compile(r"\b(?:await\w*|(?:not|isn['\u2019]?t|hasn['\u2019]?t been) (?:yet )?(?:known|decided|settled|confirmed|sure|certain)|(?:don|doesn|didn)['\u2019]?t (?:know|remember|recall)|no idea|unknown|tbd|tbc|to be (?:confirmed|decided)|"
                   r"haven['\u2019]?t (?:got|heard|decided|measured|worked out)|can['\u2019]?t (?:remember|recall)|forg[eo]t(?:ten)?|escapes me|waiting (?:on|for) (?:a |the )?(?:quote|price|number|figure)s?)\b"
                   r"(?!\s+(?:which|what|how|where|who|about|to\b))", re.I)
@@ -598,7 +611,7 @@ def outside(text: str, kind: str) -> str:
     if kind in ("portfolio", "plan") or kind == "schedule":
         if m := re.search(r"\beither\b|\bnot both\b|(?<!which )\b(?:only|just) one\b(?! (?:thing|job|at)\b)|(?<!which )\bone of (?:them|these|those|the two)\b|\binstead of\b|"
                           r"\bpick (?:one|two|\d)\b|\bat most (?:one|two|three|\d+) of\b|\b(?:can(?:no|['\u2019]?)t|can not|won['\u2019]?t|couldn['\u2019]?t) (?:\w+ ){0,3}(?:both|all (?:of (?:them|these)|three|four))\b(?! without)|"
-                          r"\bonly (?:\w+ ){0,4}(?:one|two|three|\d+) (?:of (?:them|these|those)|(?:\w+ )?(?:jobs?|projects?|offers?|gigs?|deals?))\b|\b(?:the )?same (?:day|weekend|week|time|night|date|slot)\b",
+                          r"\bonly (?:\w+ ){0,4}(?:one|two|three|\d+) (?:of (?:them|these|those)|(?:\w+ )?(?:jobs?|projects?|offers?|gigs?|deals?))\b|\b(?:the )?same (?:day|weekend|week|time|night|date|slot|morning|afternoon|evening)\b|\b(?:clash|overlap|conflict)\w*|\bin (?:only )?one place\b",
                           bare, re.I) if kind != "schedule" else re.search(r"\b(?:until|before|after|once|needs?) (?:either|one of)\b", bare, re.I):
             return Beside(f"it cannot weigh an either-or (\"{m[0]}\"); ask about each choice by itself")
     if kind in ("network", "plan", "portfolio", "schedule"):
@@ -727,6 +740,32 @@ def problems(text: str, sentences: list[str], kind: str) -> list[str]:
         kept = Foreign if opposite and re.search(GOALS[opposite], wish, re.I) else str
         out.append(kept(f"you did not say the goal is to {goal}" if goal.endswith("ize") else f"you did not ask for the {goal}"))
     return out + {"network": _about_links, "plan": _about_plan, "portfolio": _about_items, "schedule": _about_items}[kind](said, read, kind)
+
+
+def unused(text: str, sentences: list[str], kind: str) -> list[str]:
+    """The parts of his request that hold something the reading does not: a word, a number, a file or a quoted phrase.
+
+    No list of dangerous words can be complete; this is the other way round. Only words known to add nothing are passed
+    over, and everything else is shown to him. A wrong entry here costs him one tap, not a wrong mission."""
+    said, reading = Said(text), " ".join(sentences)
+    known = PLAIN | USED[kind] | (set() if kind in ("check_file", "word_limit", "file_search", "repositories") else CHAT)
+    for w in re.findall(r"[A-Za-z]+", re.sub(r"\"[^\"]*\"|\S*/\S*", " ", reading)):
+        known = known | _forms(w)
+    out = []
+    plain = said.text.lower()
+    if kind in ("plan", "schedule"):                    # "80 boards", "34 lb of sugar", "4h": what a number counts; "one kiln": the machine
+        amount = r"(\d\s*|\b(?:%s)\s+)((?:h|hrs?|lbs?|kg|oz|g|litres?|liters?|cups?|scoops?|pounds?)\b)?((?:\s*of)?\s*[a-z]+)?" % ("one|a single" if kind == "schedule" else "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)))
+        plain = re.sub(amount, lambda m: m[1] + " " * (len(m[0]) - len(m[1])) if kind == "plan" or not m[1].strip().isdigit() else m[1] + " " * len(m[2] or "") + (m[3] or ""), plain)
+    for a, b in said.clauses:
+        here = said.whole[a:b]
+        no = [] if " never " in reading or re.search(NEG + r"(?:\W+\w+){0,4}?\W+(?:more|over|longer|exceed\w*|above|past)\b", plain[a:b]) else re.findall(NEG, plain[a:b])
+        strange = no + [w for w in re.findall(r"[a-z]+", re.sub(NEG + r"|['\u2019](?:s|re|ve|ll|d|m)\b", " ", plain[a:b])) if not _forms(w) & known and w not in NUMBER_WORDS and not (len(w) == 1 and w in "xy")]
+        strange += [p for p in said.paths if p in here and p not in reading] + [x for x in said.phrases if f'"{x}"' not in reading and x in here]
+        if kind == "file_search":
+            strange += [n for n in said.numbers if a <= n.start < b]
+        if strange and here.strip():
+            out.append(" ".join(here.split()))
+    return out
 
 
 def _left_over(said: Said, used, things: int, kind: str) -> list[str]:
@@ -976,7 +1015,7 @@ def _about_items(said: Said, read: list, kind: str) -> list[str]:
         labels.append(f"{r['x']} {r.get('verb') or 'takes'} {float(r['n']):g}")
     for r in read:
         if r.get("limit"):
-            uses.append((float(r["limit"]), lambda n, g: not n.direct and n.bound in ("le", "have", "lt") and n.money != "gain"))
+            uses.append((float(r["limit"]), lambda n, g: not n.direct and n.bound in ("le", "have") and n.money != "gain"))
             labels.append(f"spend at most {float(r['limit']):g}")
         if r.get("shift"):
             uses.append((float(r["shift"]), lambda n, g: not n.direct and n.unit == "hour"))
@@ -992,6 +1031,8 @@ def _about_items(said: Said, read: list, kind: str) -> list[str]:
     out += [f"{n} is given twice" for n in sorted(twice)]
     said_so = {(r["first"], r["second"]) for r in read if r.get("first")}
     said_so |= {(need, r["who"]) for r in read if r.get("who") for need in re.split(r",? and |, ", r["what"])}
+    if kind == "schedule" and "Minimize total completion time." not in [r["end"] for r in read if r.get("end")]:
+        out.append(Foreign("the goal is missing; without 'Minimize total completion time.' any order would do"))
     could, stated, unclear = said.order()
     if circle := _circle(said_so | stated):
         return [Settle(f"which of {', '.join(circle)} comes first, since each waits for another in a circle")]
@@ -1151,6 +1192,11 @@ def _both_ways(sentences: list[str], kind: str) -> list[str]:
     return out
 
 
+def _listed(parts: list[str]) -> str:
+    shown = [f'"{x[:117] + "..." if len(x) > 120 else x}"' for x in parts[:8]]
+    return ", ".join(shown) + (f" and {len(parts) - 8} more parts" if len(parts) > 8 else "")
+
+
 def _his_numbers(text: str, sentences: list[str], kind: str) -> bool:
     """Whether every number in the reading is one he wrote."""
     values = {n.value for n in Said(text).numbers}
@@ -1241,8 +1287,9 @@ def route(text: str, ctx, complete, read) -> dict | None:
                 kind == "repositories" and (not all(n.lower() in names for n in _brief_names(sentences[0])) or _also_named(text, sentences[0], ())):
             return asked
         unsure = "; ".join(f for f in found if f not in question)
+        left = [x for x in unused(text, sentences, kind) if x not in question]
         asked["reading"] = plain
-        asked["questions"] = [f"{question}{f' GREG could not confirm its reading either: {unsure[:400]}.' if unsure else ''} GREG's reading{', without that' if isinstance(question, Beside) else ''}: {plain} "
+        asked["questions"] = [f"{question}{f' GREG could not confirm its reading either: {unsure[:400]}.' if unsure else ''}{f' GREG did not use: {_listed(left)}.' if left else ''} GREG's reading{', without that' if isinstance(question, Beside) else ''}: {plain} "
                               "If that is what you mean, send it as it stands; if not, correct it and send that."]
         return asked
     for turn in range(2):                               # one chance to correct what GREG names
@@ -1293,6 +1340,11 @@ def route(text: str, ctx, complete, read) -> dict | None:
         except (MissionError, ValueError, TypeError, KeyError, IndexError, RecursionError):
             break
         if proposal is not None and proposal["status"] == "PROPOSED" and proposal["origin"] == KINDS[kind]:
+            if unused(text, sentences, kind):           # GREG proposes at once only what uses everything he said
+                asked = ask("GREG read your request, and some of it is not in what it would do.", sentences, kind)
+                if "reading" not in asked:
+                    asked["questions"] = [f"{asked['questions'][0]} It did not use: {_listed(unused(text, sentences, kind))}. Say it again without that, or say what it changes."]
+                return asked
             spec = proposal["spec"]
             spec["founder_expression"] = " ".join(text.split())
             spec["provenance"].update({"model": author, "rounds": turn + 1, **({"routes_tried": tried} if tried else {}), **identity})

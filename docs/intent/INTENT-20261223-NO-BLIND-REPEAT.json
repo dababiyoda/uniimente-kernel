@@ -1,0 +1,42 @@
+{
+ "intent_id": "INTENT-20261223-NO-BLIND-REPEAT",
+ "title": "GREG does not repeat an outside action whose result it cannot read; it asks",
+ "statement": "If GREG cannot read whether an outside action worked, it does not do the action again. It asks the founder first.",
+ "exact_source_excerpt": "Yes to all",
+ "source_refs": [
+  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23T22:11:24.859Z: 'Yes to all'",
+  "The question it answers, put at 19:55 UTC and again at 21:53 UTC: 'Do you agree with all five of my recommendations?'",
+  "The point agreed to: 'If GREG can't read whether an outside action worked, may it do it again?' Recommended: 'No, it asks you first.'"
+ ],
+ "source_preservation": "The answer in full, with the question and the recommendation it accepts.",
+ "owner": "Alfonso Lopez",
+ "state": "active",
+ "authority_level": "active_requirement",
+ "binding_scope": "dababiyoda/uniimente-kernel: every mission action with an effect outside the body, and every action whose effect class is unknown.",
+ "executable_interpretation": {
+  "unreadable": "The check of a finished action gives no reading: its source is missing, unreadable or incomplete.",
+  "then": "The action is not dispatched again. The founder is asked, and told what was done and what cannot be read.",
+  "not_changed": "A check that is read and fails is a measured failure. The existing rules for that stay as they are.",
+  "status": "Not implemented when this was written. The author of #498 reports a repeat on the line at 321f3aac with a test double (issue #96, comment 8006596110); this session's nearest test did not reproduce it."
+ },
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication; it authorizes no runtime act"
+ ],
+ "success_evidence": [
+  "A test in which an outside action ran once, its check then becomes unreadable while another check still fails, and the count of outside calls stays at 1 while one question is open"
+ ],
+ "failure_evidence": [
+  "A second outside call after an unreadable check, without a new founder answer"
+ ],
+ "dependencies": [
+  "#498 lands first, because it changes the same dispatch code in greg/missions.py"
+ ],
+ "conflicts": [],
+ "next_review_trigger": "The change is on the line with its test, or a mission is found that cannot make progress under this rule",
+ "supersedes": [],
+ "superseded_by": [],
+ "implementation_refs": [
+  "greg/missions.py"
+ ],
+ "authority_delta": "none; it removes a repeat the engine can make today"
+}

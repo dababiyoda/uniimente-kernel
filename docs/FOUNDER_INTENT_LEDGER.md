@@ -2,6 +2,31 @@
 
 # Founder Intent Ledger
 
+## Five standing answers — 2026-12-23
+
+The founder answered "Yes to all" to five recommendations in session `session_01KucyfnCuSTnjx5Fa6T4A3d`. Each record holds the question, the recommendation and its limits. It is chat intent evidence, not founder authentication.
+
+| Record | The answer | Where it stands |
+|---|---|---|
+| [`INTENT-20261223-NO-BLIND-REPEAT`](intent/INTENT-20261223-NO-BLIND-REPEAT.json) | If GREG cannot read whether an outside action worked, it does not repeat it. It asks. | To build, after #498 |
+| [`INTENT-20261223-REPEAT-APPROVAL-LIMITS`](intent/INTENT-20261223-REPEAT-APPROVAL-LIMITS.json) | One approval covers repeats only for read-only or reversible local work, for 7 days, 20 runs or until the first failure. | To build; the founder sees the tests before it takes effect |
+| [`INTENT-20261223-BLOCKED-IS-NOT-VERIFIED`](intent/INTENT-20261223-BLOCKED-IS-NOT-VERIFIED.json) | A mission that truthfully ends blocked is counted separately, never as verified. | VEPMC already counts this way |
+| [`INTENT-20261223-SUMMARIES-ONLY`](intent/INTENT-20261223-SUMMARIES-ONLY.json) | Full directives are not published in this public repository. | In force. The older ones already public in full stay as they are (founder, the same day) |
+| [`INTENT-20261223-INTEGRATOR-CHOOSES-OWNERS`](intent/INTENT-20261223-INTEGRATOR-CHOOSES-OWNERS.json) | The integrator chooses the canonical goal runtime, status ladder and autonomy levels, under the collaboration protocol. | Open to the integrator |
+
+## Finish and connect the whole institution, and prove it in one mission — 2026-12-23
+
+`INTENT-20261223-OPUS-MAXIMUS-SUPREME` ([record](intent/INTENT-20261223-OPUS-MAXIMUS-SUPREME.json), [source](intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md)): the founder's "OPUS MAXIMUS, Supreme Founder Execution Directive" of 2026-12-23 in session `session_01KucyfnCuSTnjx5Fa6T4A3d`. It is chat intent evidence, not founder authentication. The source keeps its digest, 31 headings and excerpts; the full text is not published (`INTENT-20261223-SUMMARIES-ONLY`).
+
+- **The order of work (section XXVII):** correctness defects first, then convergence, then one connected mission, then retained competence shown on a later mission. "The next decisive product achievement must be an integrated mission, not another isolated subsystem."
+- **The proof (section XXV):** eighteen connected behaviours, ending in "A subsequent comparable mission benefits measurably from that retained competence." and "Compare against simpler baselines."
+- **CI (section XXIV):** "Treat CI as scarce institutional infrastructure." and "Preserve the canonical acceptance suite."
+- **New against the record:** transfer through recombined memory (VI), encumbrances and conditional settlement in simulation (XXI), and keeping the founder's personal information out of other domains (XXII).
+- **Kept as they are:** "Trial 3, round 1 remains historically recorded as 0/1 under its original predeclared acceptance criterion." "The approximately six-month founder-guided developmental period remains binding."
+- **Gap found:** the November 22 coordination directive it calls binding has no record in `docs/intent`.
+
+**Changed axis:** priority and sequence. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 
 `INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).

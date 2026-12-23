@@ -14,7 +14,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | Area | Files | What it holds |
 |---|---:|---|
 | [`(top)`](#doctrine-orders-and-top-level-references) | 31 | Doctrine, orders and top-level references |
-| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 91 | Founder intent records and their verbatim sources |
+| [`intent`](#founder-intent-records-and-their-verbatim-sources) | 98 | Founder intent records and their verbatim sources |
 | [`collaboration`](#collaboration-records-handoffs-deliberations-reviews-reconciliations) | 260 | Collaboration records: handoffs, deliberations, reviews, reconciliations |
 | [`decisions`](#architecture-decision-records) | 6 | Architecture decision records |
 | [`deliberations`](#founder-rulings) | 1 | Founder rulings |
@@ -87,10 +87,16 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 
 ## Founder intent records and their verbatim sources
 
-### Intent record (39)
+### Intent record (45)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/INTENT-20261223-SUMMARIES-ONLY.json`](intent/INTENT-20261223-SUMMARIES-ONLY.json) | 2026-12-23 | Full founder directives are not published in this public repository; summaries only |
+| [`intent/INTENT-20261223-REPEAT-APPROVAL-LIMITS.json`](intent/INTENT-20261223-REPEAT-APPROVAL-LIMITS.json) | 2026-12-23 | One approval covers repeats only for read-only or reversible local work, within limits |
+| [`intent/INTENT-20261223-OPUS-MAXIMUS-SUPREME.json`](intent/INTENT-20261223-OPUS-MAXIMUS-SUPREME.json) | 2026-12-23 | OPUS MAXIMUS, Supreme Founder Execution Directive: finish and connect the whole institution, prove it in one mission, an |
+| [`intent/INTENT-20261223-NO-BLIND-REPEAT.json`](intent/INTENT-20261223-NO-BLIND-REPEAT.json) | 2026-12-23 | GREG does not repeat an outside action whose result it cannot read; it asks |
+| [`intent/INTENT-20261223-INTEGRATOR-CHOOSES-OWNERS.json`](intent/INTENT-20261223-INTEGRATOR-CHOOSES-OWNERS.json) | 2026-12-23 | The integrator chooses the canonical goal runtime, status ladder and autonomy levels |
+| [`intent/INTENT-20261223-BLOCKED-IS-NOT-VERIFIED.json`](intent/INTENT-20261223-BLOCKED-IS-NOT-VERIFIED.json) | 2026-12-23 | A mission that truthfully ends blocked is counted separately, never as a verified mission |
 | [`intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json`](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json) | 2026-12-15 | OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording |
 | [`intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json`](intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json) | 2026-11-12 | Convergence is the next engineering outcome; then one useful operational path, a second case, and review findings turned |
 | [`intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json`](intent/INTENT-20261111-REVOKED-DEVICE-AUTHORITY.json) | 2026-11-11 | Revoking a device voids its unused authority; completed effects and history stay; a suspected compromise opens a review |
@@ -131,10 +137,11 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`intent/INTENT-0027-organize-around-existing-work.md`](intent/INTENT-0027-organize-around-existing-work.md) |  | Intent Record INTENT-0027 |
 | [`intent/INTENT-0001-uniimente-as-legal-principal.md`](intent/INTENT-0001-uniimente-as-legal-principal.md) |  | Intent Record INTENT-0001 |
 
-### Verbatim founder source (52)
+### Verbatim founder source (53)
 
 | File | Date | Title |
 |---|---|---|
+| [`intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md`](intent/sources/OPUS-MAXIMUS-SUPREME-2026-12-23-source.md) | 2026-12-23 | Founder directive of 2026-12-23: "UNIIMENTE / GREG — OPUS MAXIMUS, Supreme Founder Execution Directive" |
 | [`intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md`](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md) | 2026-12-15 | Founder directive of 2026-12-15: "OPUS MAXIMUS ABSOLUTUM: Full-Machine Acceptance, Operational Resilience, and Instituti |
 | [`intent/sources/project-context-2026-11-12/manifest.json`](intent/sources/project-context-2026-11-12/manifest.json) | 2026-11-12 | passive_project_source_snapshot |
 | [`intent/sources/project-context-2026-11-12/README.md`](intent/sources/project-context-2026-11-12/README.md) | 2026-11-12 | Original project sources available to repository workers |

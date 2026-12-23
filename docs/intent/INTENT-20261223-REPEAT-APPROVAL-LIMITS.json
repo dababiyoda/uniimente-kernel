@@ -1,0 +1,56 @@
+{
+ "intent_id": "INTENT-20261223-REPEAT-APPROVAL-LIMITS",
+ "title": "One approval covers repeats only for read-only or reversible local work, within limits",
+ "statement": "One approval may cover repeats of the same action only when the action is read-only or reversible local work. It ends after 7 days, 20 runs or the first failure. It never covers money, publishing, messages, credentials or anything irreversible.",
+ "exact_source_excerpt": "Yes to all",
+ "source_refs": [
+  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23T22:11:24.859Z: 'Yes to all'",
+  "The question it answers, put at 19:55 UTC and again at 21:53 UTC: 'Do you agree with all five of my recommendations?'",
+  "The point agreed to: 'May one approval cover repeats of the same action?' Recommended: 'Yes, only for read-only or reversible local work, ending after 7 days, 20 runs or the first failure. Never for money, publishing, messages, credentials or anything irreversible. It comes back to you with tests before it takes effect.'"
+ ],
+ "source_preservation": "The answer in full, with the question and the recommendation it accepts.",
+ "owner": "Alfonso Lopez",
+ "state": "active",
+ "authority_level": "active_requirement",
+ "binding_scope": "dababiyoda/uniimente-kernel: what an approval of an exact scope covers after its first run.",
+ "executable_interpretation": {
+  "covers": "Repeats of the same exact scope, read-only or reversible inside the body.",
+  "ends": "At the first of: 7 days after the approval, 20 runs, one failure.",
+  "never": [
+   "money",
+   "publishing",
+   "messages",
+   "credentials",
+   "anything irreversible"
+  ],
+  "every_other_action": "One approval, one run.",
+  "before_it_takes_effect": "The change goes back to the founder with its tests. This record alone changes no running behaviour."
+ },
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication; it authorizes no runtime act",
+  "An approval never widens: a new scope needs a new approval"
+ ],
+ "success_evidence": [
+  "Tests for each limit (time, runs, first failure) and for each excluded kind, shown to the founder before the change takes effect"
+ ],
+ "failure_evidence": [
+  "A repeat of an excluded kind under an earlier approval",
+  "The change reaches the line and no founder answer about its tests is recorded"
+ ],
+ "dependencies": [
+  "STANDING-APPROVAL-REGRESSION-20261030, which already withdraws an approval on failure evidence",
+  "A deliberation record, because this changes what an approval authorizes"
+ ],
+ "conflicts": [
+  "greg/goal_gravity.py APPROVE_MEANS: an approval of an unpaid scope lasts for the mission's lifetime. That text and behaviour stand until the change is accepted, and are wider than this answer."
+ ],
+ "next_review_trigger": "The change and its tests are ready for the founder",
+ "supersedes": [],
+ "superseded_by": [],
+ "implementation_refs": [
+  "greg/goal_gravity.py",
+  "greg/missions.py",
+  "greg/autonomy.py"
+ ],
+ "authority_delta": "none now; when accepted, it narrows what one approval of an unpaid action covers"
+}

@@ -1,0 +1,45 @@
+{
+ "intent_id": "INTENT-20261223-INTEGRATOR-CHOOSES-OWNERS",
+ "title": "The integrator chooses the canonical goal runtime, status ladder and autonomy levels",
+ "statement": "The integrator chooses which implementation is canonical in the three undecided sets of duplicate parts, under the founder's collaboration protocol.",
+ "exact_source_excerpt": "Yes to all",
+ "source_refs": [
+  "Founder chat reply to session_01KucyfnCuSTnjx5Fa6T4A3d, 2026-12-23T22:11:24.859Z: 'Yes to all'",
+  "The question it answers, put at 19:55 UTC and again at 21:53 UTC: 'Do you agree with all five of my recommendations?'",
+  "The point agreed to: 'Who chooses between three sets of duplicate internal parts?' Recommended: 'The integrator, under your protocol.'"
+ ],
+ "source_preservation": "The answer in full, with the question and the recommendation it accepts.",
+ "owner": "Alfonso Lopez",
+ "state": "active",
+ "authority_level": "delegated_authority",
+ "binding_scope": "dababiyoda/uniimente-kernel: the three owner records marked NEEDS_FOUNDER_DECISION in docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml (goal runtime, status evidence ladder, autonomy levels). Nothing else.",
+ "executable_interpretation": {
+  "may": "Name one canonical implementation per set, with a deliberation record: five roles, the alternatives, two strengthening passes and a rollback.",
+  "keeps": "The versions not chosen stay in the repository as registered alternatives.",
+  "still_the_founders": "A choice that gives any component more autonomy or authority than it has today, or that edits a locked path in .github/CODEOWNERS."
+ },
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication; it authorizes no runtime act",
+  "A delegate cannot extend, copy or pass on this permission"
+ ],
+ "success_evidence": [
+  "Three owner records that name a canonical owner and link a deliberation record"
+ ],
+ "failure_evidence": [
+  "An alternative is deleted",
+  "A choice raises an autonomy level and no founder decision names it"
+ ],
+ "dependencies": [
+  "CANONICAL-OWNER-GUARD-20261030",
+  "docs/RECURSIVE_COLLABORATION_PROTOCOL.md",
+  "The integrator named on #196"
+ ],
+ "conflicts": [],
+ "next_review_trigger": "All three are chosen, or a choice would change authority",
+ "supersedes": [],
+ "superseded_by": [],
+ "implementation_refs": [
+  "docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml"
+ ],
+ "authority_delta": "The integrator gains one permission: three named choices, under conditions. It cannot be extended or passed on."
+}

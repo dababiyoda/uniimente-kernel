@@ -14,7 +14,7 @@
  "source_location": "docs/intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md",
  "source_date": "2026-12-15",
  "source_session": "session_012cg2bknzWBFYr1ZucX4Bru, message sent 2026-12-15T18:19:23.047Z",
- "source_preservation": "Digest, headings and excerpts are in the repository. The full text is withheld until the founder answers whether the same-titled directive may be published (draft #361, REALITY-REPORT-2026-12-12 decision 3). A ready commit adds it; the test then checks it against the recorded digest.",
+ "source_preservation": "Digest, headings and excerpts are in the repository. The full text is not published: the founder answered on 2026-12-23, summaries only (INTENT-20261223-SUMMARIES-ONLY).",
  "changed_axis": "immediate priority, sequence, and the implementation mechanism of two existing contracts: the code_change retry budget and the worker execution deadline (CLAUDE.md developmental-inheritance axes). The final intended effect, the completion boundary BODY + ORGANS + MIND, and the authority envelope are unchanged.",
  "intended_effect": "Fewer unnecessary founder interventions with no increase in unauthorized execution, duplicate consequences or financial exposure. A worker never acts past the authority that governs it. Organ records can be reconciled independently with the Kernel's. Each defect found becomes a repair plus a protection against its whole class. Acceptance records describe executable reality, and the 23 not-buildable-now gaps each get a precise dependency class instead of a collective founder-blocked label.",
  "decisions": [
@@ -113,7 +113,7 @@
   "Same-titled texts elsewhere: on 2026-12-15, session_01JBR3a3EWx4WHPygqRSdcyF (board #96 7745043358, packages A to C: retiring #114 to #128, founder critique changing strategy choice, #70 and #87) and session_01KucyfnUWZ9nbVBojf8Q6CX (7745317939, a 'section XI' on premise-change propagation) cite a founder directive of 2026-12-15 whose content this message does not hold. This message's section XI is functional morphogenesis. Those texts were not available to this lane and are not reconciled here; each should be recorded from its own session.",
   "#437's INTENT-20261215-AMBITION-NOT-REDUCTION is complementary, not conflicting. Both add a ledger entry at the top of docs/FOUNDER_INTENT_LEDGER.md, so a textual merge is expected; keep both."
  ],
- "next_review_trigger": "The founder says whether this directive may be published or names a private place for it; lanes R, L or E land their drafts; the founder corrects or replaces a decision; or the #196 integrator takes or declines their heads",
+ "next_review_trigger": "Lanes R, L or E land their drafts; the founder corrects or replaces a decision; or the #196 integrator takes or declines their heads",
  "supersedes": [
   "Reading the code_change template's single-run budget as the only offer for new code_change missions (#417 finding; sequencing and option only)",
   "Leaving refusal or bounding before dispatch, when a worker's timeout outruns its lease, as an open founder option (#423 finding)",

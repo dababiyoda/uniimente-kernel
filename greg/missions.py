@@ -3404,7 +3404,9 @@ class MissionEngine:
             # then pursued or asked about as itself, not as a broken sensor).
             unread = set(m.blocker["failing_checks"]) & set(self.sensor_errors)
             attached = self._release_attached(m, now)    # what they read may be a step that waited for its method
-            if unread and not attached:
+            if attached:
+                unread = set()
+            if unread:
                 self._schedule(m, now, m.spec["closure"].get("cadence_seconds", 3600))
                 return {"state": "WAITING", "blocker": m.blocker, "still_unread": sorted(unread)}
             rid = m.blocker["request_id"]

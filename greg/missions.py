@@ -122,6 +122,14 @@ def validate_mission(spec: dict) -> dict:
             raise MissionError(f"strategy {strategy['action_id']}: declined_if applies only to a person's step "
                                "(human.* or professional.*)")
         _validate_bindings(strategy, set(actions))
+        try:
+            payable = math.isfinite(float(strategy.get("cost_usd", 0.0)))
+        except OverflowError:
+            payable = False
+        if not payable:
+            # the contract states no upper limit, and selection converts it on every turn: one such mission raised
+            # there each time, so no other mission was stepped and the crash-loop breaker held the whole body
+            raise MissionError(f"strategy {strategy['action_id']}: cost_usd is too large to be an amount of money")
         problems = retry.validate(strategy, cone.budget_usd, cone.horizon)
         if problems:
             raise MissionError("; ".join(problems))

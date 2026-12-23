@@ -24,6 +24,14 @@ def solve(params):
     return reason(params, registry=registry_view(), trusted_clock=True)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def solvers_loaded():
+    """A cold machine loads the solver libraries during the first solve, which can use up its 5-second limit; a
+    scenario would then start from an answer that was never given."""
+    for params in (request("warm", 1), repack(10)):
+        solve({**params, "geometry": {"latency_limit": 30}})
+
+
 def request(name, capacity, expression=LINEAR):
     return {"problem_id": name, "operation": "calculate",
             "data": {"expression": expression, "variables": {"cap": capacity}}}

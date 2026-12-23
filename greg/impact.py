@@ -69,12 +69,20 @@ def _leaves(value, path=""):
 
 
 def _number(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return type(v) is int or type(v) is float and math.isfinite(v)
+
+
+def _relative(a, b) -> float | None:
+    try:
+        return float(abs(b - a) / abs(a)) if a else None
+    except OverflowError:                              # more than a double can hold
+        return None
 
 
 def difference(before, after) -> dict:
     """Which values differ, and by how much. ``largest_relative`` is |after - before| / |before| over the numbers that
-    differ (None when a number moved from zero or a non-number changed and nothing else did)."""
+    differ (None when a number moved from zero, or by more than a float can hold, or a non-number changed, and
+    nothing else did)."""
     old, new = dict(_leaves(before)), dict(_leaves(after))
     rows = []
     for path in sorted(old.keys() | new.keys()):
@@ -84,8 +92,11 @@ def difference(before, after) -> dict:
                 continue
             row = {"field": path, "before": a, "after": b}
             if _number(a) and _number(b):
-                row["change"] = b - a
-                row["relative"] = abs(b - a) / abs(a) if a else None
+                row["relative"] = _relative(a, b)
+                try:
+                    row["change"] = b - a
+                except OverflowError:                  # one of them is an integer no float can be taken from
+                    row["change"] = None
         else:
             row = {"field": path, **({"before": old[path]} if path in old else {"after": new[path]})}
         rows.append(row)

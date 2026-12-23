@@ -23,6 +23,8 @@ MUTANTS = [
      "        self._admit()            # last, before the write-ahead", "        # last, before the write-ahead"),
     (M, "a repair is formed after a STOP",
      "        self._admit()             # the sensors before it", "        # the sensors before it"),
+    (M, "a capability is formed after a STOP",
+     "            self._admit()         # a formation may", "            # a formation may"),
     (M, "a person's refusal is read through the Gate after a STOP",
      "        self._admit()\n        outcome = self.office.act(", "        outcome = self.office.act("),
     (M, "the stop is never consulted inside a step",

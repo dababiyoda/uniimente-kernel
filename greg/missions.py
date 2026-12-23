@@ -2027,7 +2027,7 @@ class MissionEngine:
     # -- the loop ---------------------------------------------------------------
     def tick(self, now: datetime, *, should_stop=None) -> list[dict]:
         """One turn per mission. ``should_stop`` is consulted before every mission step (from #112) and, within a
-        step, before each sensor, before a repair and before an action (``_admit``): a stop that arrives mid-tick,
+        step, before each sensor, before a repair or a capability formation and before an action (``_admit``): a stop that arrives mid-tick,
         during one of a mission's own sensors included, admits no further dispatch."""
         self._stop_check = should_stop
         self.book.rebuild()
@@ -3235,6 +3235,7 @@ class MissionEngine:
         if resource is not None:                  # never searched, built or attached: a person does this work
             return self._escalate_human(m, spec, function, resource, purpose, now)
         if self.genesis is not None:
+            self._admit()         # a formation may search, qualify or commission a paid build
             # a cognition residual carries the compiler's own deficit (geometry, inputs, fitting methods) to Genesis
             extra = {"deficit": cognition} if cognition is not None else {}
             capability, deferred = self._form(m, function, now, lambda: self.genesis.resolve(

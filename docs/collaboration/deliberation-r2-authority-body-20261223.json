@@ -10,7 +10,7 @@
   "alternatives": [
     {
       "name": "Check the stop at each admission point inside a step (selected)",
-      "description": "MissionEngine._admit before each sensor, a repair, a refusal reading and the write-ahead of an action; StopRequested ends the step",
+      "description": "MissionEngine._admit before each sensor, a repair, a capability formation (added on the integrating session's review), a refusal reading and the write-ahead of an action; StopRequested ends the step",
       "advantages": [
         "One small rule in the canonical engine",
         "No write-ahead intent is left unsettled"
@@ -157,7 +157,7 @@
         "redesigned_response": "Bounded: a directory listing per call, small beside a Gate dispatch"
       }
     ],
-    "selected_design": "_admit at four points in greg/missions.py",
+    "selected_design": "_admit at five points in greg/missions.py (each sensor, a repair, a capability formation, a refusal reading, an action's write-ahead)",
     "comparisons": {
       "baseline": "stop read between missions",
       "do_nothing": "one more consequence after a STOP",
@@ -212,7 +212,7 @@
         "review_trigger": "A measured tick regression"
       }
     ],
-    "final_design": "MissionEngine._admit with StopRequested, a five-mutant gate in job 10b's list, and two real-process test files.",
+    "final_design": "MissionEngine._admit with StopRequested, a six-mutant gate in job 10b's list, and two real-process test files.",
     "recommendation": "EXPERIMENT"
   },
   "dissent": {

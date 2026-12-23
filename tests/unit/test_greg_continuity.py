@@ -208,7 +208,7 @@ def test_stop_arriving_during_a_missions_own_sensor_ends_that_step_before_its_ne
     body.close()
 
 
-def test_a_stop_that_arrived_during_a_step_admits_neither_a_repair_nor_a_read_of_a_persons_refusal(tmp_path):
+def test_a_stop_that_arrived_during_a_step_admits_no_repair_no_formation_and_no_read_of_a_persons_refusal(tmp_path):
     home, *_ = make_body(tmp_path)
     with Body(home, clock=Clock()) as body:
         engine, calls = body.engine, []
@@ -216,7 +216,9 @@ def test_a_stop_that_arrived_during_a_step_admits_neither_a_repair_nor_a_read_of
         waiting = SimpleNamespace(mission_id="m:only", blocker={"action_id": "ask"}, spec={"strategies": [{
             "action_id": "ask", "declined_if": {"sensor": {"capability": "fs.read", "target": "fs:no"}}}]})
         engine._stop_check = lambda: True
-        for act in (engine._self_repair, engine._declined):
+        engine.genesis.resolve = lambda **kw: calls.append(kw)
+        for act in (engine._self_repair, engine._declined, lambda m, now: engine._deficit(
+                m, {"function": "hash.sha256"}, now, purpose="a digest")):
             with pytest.raises(StopRequested):
                 act(waiting, body.clock())
         assert calls == []

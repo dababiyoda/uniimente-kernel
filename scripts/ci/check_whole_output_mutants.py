@@ -358,8 +358,8 @@ MUTANTS = [
      'wanted = reference',
      F + 'test_a_statement_in_another_encoding_is_not_reported_unmatched'),
     ('an oversized statement is read before it is refused', "greg/business_loop.py",
-     'data = bounded_read(path, "statement exceeds read ceiling")',
-     'data = path.read_bytes()',
+     '"no statement exported yet"}\n    data = bounded_read(path, "statement exceeds read ceiling")',
+     '"no statement exported yet"}\n    data = path.read_bytes()',
      F + 'test_an_oversized_statement_is_refused_before_it_is_read'),
     # bounded text query (tests/unit/test_greg_text_query.py): every byte read, in bounded memory, coverage stated
     ('a match carried across two pieces is cut off by a short tail', "greg/textquery.py",

@@ -8,7 +8,11 @@ Two measurements from the body ledger. GREG moves no money and allocates nothing
    (``capital/treasury.py`` over ``capital/allocation-policy.yaml``) against the per-tier amounts
    Alfonso signed with ``TREASURY_REQUIREMENTS``. Surplus for founder-authorized reinvestment
    exists only after every tier above reinvestment is fully funded; with no signed requirements
-   there is no surplus figure at all, not a zero.
+   there is no surplus figure at all, not a zero. The waterfall runs on revenue **net of each case's
+   after-life** (``greg/business_loop.after_life``): refunds and chargebacks found under the case's
+   reference in the statement Alfonso exports are taken off, a case refunded in full counts as
+   terminated and keeps nothing, and while any case's after-life is undecided there is no surplus
+   figure for its venture, because what is owed back is unknown.
 2. **Transfer.** A procedure ratified from one venture's verified cases (``greg/sop.py``) and run in
    a second venture is a capability transplant. It counts when at least two of its runs there
    closed N3 and they cost fewer founder interventions, less model spend or less time per verified
@@ -92,6 +96,19 @@ def _closed_cases(journal: Journal) -> dict:
     return out
 
 
+def _after_life(journal: Journal, mission_ids) -> dict:
+    """mission_id -> the case's after-life, read from the statement its signed ``paid`` check names."""
+    from greg.business_loop import UNDECIDED, after_life
+    specs = {e.payload["mission_id"]: e.payload["spec"] for e in journal.replay("mission.registered")}
+    out = {}
+    for mid in mission_ids:
+        paid = [c for c in (specs.get(mid) or {}).get("success_checks", [])
+                if c.get("sensor", {}).get("capability") == "business.reconcile"]
+        out[mid] = (after_life(paid[0]["sensor"]["params"]) if len(paid) == 1 else
+                    {"state": UNDECIDED, "net": None, "why": "no single signed reconciliation for this case"})
+    return out
+
+
 class _Sink:
     """The treasury's ledger interface, kept in memory: these are projections, not postings."""
 
@@ -105,19 +122,38 @@ class _Sink:
 def books(journal: Journal) -> list[dict]:
     """Per venture and currency: verified revenue, the waterfall, and any reinvestable surplus."""
     cases, signed = _closed_cases(journal), declared(journal)
+    lives = _after_life(journal, [m for m, (venture, _, _) in cases.items() if venture])
     revenue = {}
     for mid, (venture, currency, amount) in cases.items():
         if venture:
-            entry = revenue.setdefault((venture, currency), {"revenue": Decimal(0), "cases": []})
-            entry["revenue"] += amount
+            entry = revenue.setdefault((venture, currency), {"revenue": Decimal(0), "gross": Decimal(0),
+                                                             "cases": [], "after_life": {}, "undecided": []})
+            life = lives[mid]
+            entry["gross"] += amount
             entry["cases"].append(mid)
+            entry["after_life"][mid] = {k: life[k] for k in ("state", "net", "refunded", "charged_back", "why",
+                                                             "sha256") if k in life}
+            if life["net"] is None:
+                entry["undecided"].append(mid)
+            else:
+                entry["revenue"] += Decimal(life["net"])
     protected = protected_tiers()
     out = []
     for key in sorted(set(revenue) | set(signed)):
         venture, currency = key
-        total = revenue.get(key, {"revenue": Decimal(0), "cases": []})
-        row = {"venture": venture, "currency": currency, "verified_revenue": str(total["revenue"].quantize(CENT)),
-               "cases": sorted(total["cases"])}
+        total = revenue.get(key, {"revenue": Decimal(0), "gross": Decimal(0), "cases": [], "after_life": {},
+                                  "undecided": []})
+        net = None if total["undecided"] else str(total["revenue"].quantize(CENT))
+        row = {"venture": venture, "currency": currency, "verified_revenue": net,
+               "gross_revenue": str(total["gross"].quantize(CENT)),
+               "reversed": None if net is None else str((total["gross"] - total["revenue"]).quantize(CENT)),
+               "cases": sorted(total["cases"]), "after_life": total["after_life"]}
+        if total["undecided"]:
+            row.update(surplus_for_reinvestment=None, undecided_cases=sorted(total["undecided"]),
+                       why="the after-life of " + ", ".join(sorted(total["undecided"])) + " is undecided (refunds or "
+                           "chargebacks unknown), so no net revenue and no surplus can be stated")
+            out.append(row)
+            continue
         if key not in signed:
             row.update(surplus_for_reinvestment=None,
                        why="no signed TREASURY_REQUIREMENTS: obligations and reserves are unknown, so no surplus "

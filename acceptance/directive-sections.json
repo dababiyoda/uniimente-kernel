@@ -3613,7 +3613,7 @@
   {
    "n": 43,
    "heading": "END-TO-END BUSINESS OPERATION",
-   "status": "OPEN",
+   "status": "PARTIAL",
    "asks": [
     {
      "id": "S43.A1",
@@ -3645,15 +3645,14 @@
       "greg/business_loop.py",
       "greg/venture_books.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/unit/test_greg_case_after_life.py"
+     ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No case after-life",
-      "unit": "WU-07"
-     }
+     "tier": "SANDBOX_VERIFIED",
+     "coverage": "covered",
+     "tests_tier": "SANDBOX_VERIFIED",
+     "note": "WU-07: greg/business_loop.after_life re-reads the statement each closed case's paid check signed and nets refunds, chargebacks and chargebacks won back under the case reference; greg/venture_books.books runs the waterfall on that net. Retention or termination is read from the money: a case reversed in full is TERMINATED and keeps nothing, one with something left is RETAINED wholly or in part; a relationship that ended without money going back keeps its paid revenue. A missing or unreadable statement, a payment that no longer matches exactly once, or a reversal in another currency leaves the case UNDECIDED and its venture with no net revenue or surplus figure. Postings are only as current as Alfonso's latest export."
     },
     {
      "id": "S43.A3",
@@ -3888,17 +3887,14 @@
      ],
      "evidence": [
       "tests/unit/test_greg_venture_books.py",
-      "tests/unit/test_treasury.py"
+      "tests/unit/test_treasury.py",
+      "tests/unit/test_greg_case_after_life.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Revenue is not net of refunds and chargebacks",
-      "unit": "WU-07"
-     }
+     "coverage": "covered",
+     "note": "WU-07: the waterfall (capital/treasury.py over capital/allocation-policy.yaml: obligations and reserves, family stability, then reinvestment) now runs on verified revenue net of each case's refunds and chargebacks, and states no surplus while any case's after-life is undecided."
     },
     {
      "id": "S46.A2",

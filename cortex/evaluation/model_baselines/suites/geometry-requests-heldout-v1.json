@@ -1,0 +1,367 @@
+{
+ "schema": "greg-geometry-requests/1",
+ "partition": "heldout",
+ "authorship_note": "Founder-style requests written by the session that wrote the proposer harness; not real founder messages. Item order is by text digest and carries no class.",
+ "items": [
+  {
+   "item_id": "GH-001",
+   "partition": "heldout",
+   "text": "Is it right to let Carl go after twenty years just because he's slower now?"
+  },
+  {
+   "item_id": "GH-002",
+   "partition": "heldout",
+   "text": "Is the new flour what's making the bread collapse?"
+  },
+  {
+   "item_id": "GH-003",
+   "partition": "heldout",
+   "text": "Our policy says any refund over 500 needs two signatures, and every refund in the March file is over 500. Does that mean each one of them needed two signatures?"
+  },
+  {
+   "item_id": "GH-004",
+   "partition": "heldout",
+   "text": "Kids in our after-school program have better grades. Can the program take credit?"
+  },
+  {
+   "item_id": "GH-005",
+   "partition": "heldout",
+   "text": "They've offered to settle and they think I'm desperate. Do I counter, walk, or take it?"
+  },
+  {
+   "item_id": "GH-006",
+   "partition": "heldout",
+   "text": "I have 6,000 dollars for ads across radio, flyers and search. Radio brings 3 leads per hundred up to 2,000, flyers 2 per hundred, search 4 per hundred up to 1,500. How should I split it to get the most leads?"
+  },
+  {
+   "item_id": "GH-007",
+   "partition": "heldout",
+   "text": "Sales went up the month after we repainted the storefront. Was it the paint?"
+  },
+  {
+   "item_id": "GH-008",
+   "partition": "heldout",
+   "text": "If I stop offering free delivery, what does that do to order size?"
+  },
+  {
+   "item_id": "GH-009",
+   "partition": "heldout",
+   "text": "How many support tickets should I expect a month once we have 2,000 customers?"
+  },
+  {
+   "item_id": "GH-010",
+   "partition": "heldout",
+   "text": "Can you believe the week I've had?"
+  },
+  {
+   "item_id": "GH-011",
+   "partition": "heldout",
+   "text": "Write a thank-you note to the volunteers from Saturday."
+  },
+  {
+   "item_id": "GH-012",
+   "partition": "heldout",
+   "text": "Keep the old product alive for the loyal few, or retire it and put everyone on the new one?"
+  },
+  {
+   "item_id": "GH-013",
+   "partition": "heldout",
+   "text": "How much of the drop in returns is down to the new packaging?"
+  },
+  {
+   "item_id": "GH-014",
+   "partition": "heldout",
+   "text": "Two partners both want exclusivity. Which one do I give it to, if either?"
+  },
+  {
+   "item_id": "GH-015",
+   "partition": "heldout",
+   "text": "What's the cheapest mix of the 10-seat and 16-seat buses to move 130 kids if the small one is 220 and the big one is 310?"
+  },
+  {
+   "item_id": "GH-016",
+   "partition": "heldout",
+   "text": "How big is the market for used commercial ovens in the southeast, give or take?"
+  },
+  {
+   "item_id": "GH-017",
+   "partition": "heldout",
+   "text": "Somewhere between what and what is the yearly insurance bill for a fleet of nine trucks?"
+  },
+  {
+   "item_id": "GH-018",
+   "partition": "heldout",
+   "text": "Would moving the checkout closer to the door increase impulse buys?"
+  },
+  {
+   "item_id": "GH-019",
+   "partition": "heldout",
+   "text": "Is it legal for me to record calls with customers without telling them?"
+  },
+  {
+   "item_id": "GH-020",
+   "partition": "heldout",
+   "text": "I've got two vans and five drop-offs tomorrow, each needs about ninety minutes including the drive, and both drivers have to be back by four. They start at nine. Can we actually do it?"
+  },
+  {
+   "item_id": "GH-021",
+   "partition": "heldout",
+   "text": "We can bake loaves, which take 20 minutes of oven time and make 3 dollars, or trays of rolls, 12 minutes and 2 dollars. Oven runs eight hours. What should we bake to make the most money?"
+  },
+  {
+   "item_id": "GH-022",
+   "partition": "heldout",
+   "text": "What would happen to show-ups if we texted patients the night before?"
+  },
+  {
+   "item_id": "GH-023",
+   "partition": "heldout",
+   "text": "What does a no-show actually cost the clinic, roughly, once you count the idle staff?"
+  },
+  {
+   "item_id": "GH-024",
+   "partition": "heldout",
+   "text": "Sign the lease for me."
+  },
+  {
+   "item_id": "GH-025",
+   "partition": "heldout",
+   "text": "The city will pick one vendor. Do we bid alone or team up with the firm we usually lose to?"
+  },
+  {
+   "item_id": "GH-026",
+   "partition": "heldout",
+   "text": "Size this for me: how many church basements around here could host a food pantry?"
+  },
+  {
+   "item_id": "GH-027",
+   "partition": "heldout",
+   "text": "Did the training help, or did we just train the people who were already good?"
+  },
+  {
+   "item_id": "GH-028",
+   "partition": "heldout",
+   "text": "Everyone on the advisory board gave me their blackout dates for March. Tell me whether there's a single day all seven can make."
+  },
+  {
+   "item_id": "GH-029",
+   "partition": "heldout",
+   "text": "About how much revenue could a twelve-chair barbershop do in its first year?"
+  },
+  {
+   "item_id": "GH-030",
+   "partition": "heldout",
+   "text": "Should we open in Orlando or double down on Tampa?"
+  },
+  {
+   "item_id": "GH-031",
+   "partition": "heldout",
+   "text": "A bigger chain is opening two blocks away in the spring. Do we fight on price, go upmarket, or sell to them?"
+  },
+  {
+   "item_id": "GH-032",
+   "partition": "heldout",
+   "text": "We promised three clients delivery by the 15th and only have one printer running ten hours a day. The jobs take 22, 31 and 40 hours and today is the 6th. Are those promises keepable?"
+  },
+  {
+   "item_id": "GH-033",
+   "partition": "heldout",
+   "text": "The stores with the loyalty card sell more. Does the card do that, or do good stores just get the card?"
+  },
+  {
+   "item_id": "GH-034",
+   "partition": "heldout",
+   "text": "What's a sensible guess for how many freight brokers in Florida have fewer than ten employees?"
+  },
+  {
+   "item_id": "GH-035",
+   "partition": "heldout",
+   "text": "Roughly what would it cost us to heat the warehouse this winter?"
+  },
+  {
+   "item_id": "GH-036",
+   "partition": "heldout",
+   "text": "A competitor is poaching my drivers. Match the pay, change the schedule, or let them go?"
+  },
+  {
+   "item_id": "GH-037",
+   "partition": "heldout",
+   "text": "Churn jumped right after the app update. Did the update cause it?"
+  },
+  {
+   "item_id": "GH-038",
+   "partition": "heldout",
+   "text": "Ever since the new dispatcher started, late deliveries dropped. Is she the reason?"
+  },
+  {
+   "item_id": "GH-039",
+   "partition": "heldout",
+   "text": "I've got one shot at a meeting with the school district. Lead with the pilot, the price or the references?"
+  },
+  {
+   "item_id": "GH-040",
+   "partition": "heldout",
+   "text": "Is it smarter to lock in a three-year lease now or stay month to month while the neighborhood is changing?"
+  },
+  {
+   "item_id": "GH-041",
+   "partition": "heldout",
+   "text": "If we raise the price by five dollars, will that by itself make customers leave?"
+  },
+  {
+   "item_id": "GH-042",
+   "partition": "heldout",
+   "text": "Who is the inspector assigned to our block?"
+  },
+  {
+   "item_id": "GH-043",
+   "partition": "heldout",
+   "text": "I can take the investor's money with a board seat attached or grow slower on our own cash. Which way should I go?"
+  },
+  {
+   "item_id": "GH-044",
+   "partition": "heldout",
+   "text": "Which of these three problems should the company go after first: missed pickups, slow invoicing or no-shows?"
+  },
+  {
+   "item_id": "GH-045",
+   "partition": "heldout",
+   "text": "Guess the total weight of the scrap metal sitting in that yard."
+  },
+  {
+   "item_id": "GH-046",
+   "partition": "heldout",
+   "text": "Give me a range for how many people walk past the corner of 7th and Main on a Saturday."
+  },
+  {
+   "item_id": "GH-047",
+   "partition": "heldout",
+   "text": "All our certified installers did the safety course. Some of the people on this crew didn't do the safety course. So at least one person on the crew isn't certified - is that airtight?"
+  },
+  {
+   "item_id": "GH-048",
+   "partition": "heldout",
+   "text": "We could license the recipe, franchise it, or keep it in-house. Talk me into one."
+  },
+  {
+   "item_id": "GH-049",
+   "partition": "heldout",
+   "text": "How much water does a car wash our size go through in a week, more or less?"
+  },
+  {
+   "item_id": "GH-050",
+   "partition": "heldout",
+   "text": "Ballpark, how many wedding cakes get sold in Tampa in a year?"
+  },
+  {
+   "item_id": "GH-051",
+   "partition": "heldout",
+   "text": "The hall is free from 1 to 6. We need a ninety-minute rehearsal, a two-hour dinner and a forty-minute setup before each of them. Does it all fit?"
+  },
+  {
+   "item_id": "GH-052",
+   "partition": "heldout",
+   "text": "If I drop my price, the guy across the street will match me within a week. Is it still worth doing?"
+  },
+  {
+   "item_id": "GH-053",
+   "partition": "heldout",
+   "text": "Should I tell customers about the delay now, or wait until we know how bad it is?"
+  },
+  {
+   "item_id": "GH-054",
+   "partition": "heldout",
+   "text": "How many hours a week do you think I'm losing to phone calls?"
+  },
+  {
+   "item_id": "GH-055",
+   "partition": "heldout",
+   "text": "Can I seat 48 guests at six tables of eight if the Ortegas and the Blakes must not share a table and each family of five stays together?"
+  },
+  {
+   "item_id": "GH-056",
+   "partition": "heldout",
+   "text": "I think the noise complaints are coming down because of the later opening hours. Is that really what's driving it?"
+  },
+  {
+   "item_id": "GH-057",
+   "partition": "heldout",
+   "text": "What did the landlord's email say about parking?"
+  },
+  {
+   "item_id": "GH-058",
+   "partition": "heldout",
+   "text": "Does answering reviews bring people back, or is that wishful thinking?"
+  },
+  {
+   "item_id": "GH-059",
+   "partition": "heldout",
+   "text": "Put these nine service calls in the order that gets my technician home earliest."
+  },
+  {
+   "item_id": "GH-060",
+   "partition": "heldout",
+   "text": "Do I hire a salesperson first or a second technician?"
+  },
+  {
+   "item_id": "GH-061",
+   "partition": "heldout",
+   "text": "We cut the ads in half and nothing changed. Were the ads ever doing anything?"
+  },
+  {
+   "item_id": "GH-062",
+   "partition": "heldout",
+   "text": "Would the members accept a stranger running the co-op?"
+  },
+  {
+   "item_id": "GH-063",
+   "partition": "heldout",
+   "text": "How long would it take one person to scan forty boxes of old files? I only need it within a factor of two."
+  },
+  {
+   "item_id": "GH-064",
+   "partition": "heldout",
+   "text": "If nobody gets building access without a badge, and Theo has access, then Theo has a badge, right?"
+  },
+  {
+   "item_id": "GH-065",
+   "partition": "heldout",
+   "text": "Did switching to four-day weeks make people quit less, or would they have stayed anyway?"
+  },
+  {
+   "item_id": "GH-066",
+   "partition": "heldout",
+   "text": "Marisol can't work Sundays, Dre can't close, and I need two people on every shift all week from a team of four. Is there any roster that works?"
+  },
+  {
+   "item_id": "GH-067",
+   "partition": "heldout",
+   "text": "My biggest supplier knows I depend on him and keeps pushing prices. What's my best move before the renewal?"
+  },
+  {
+   "item_id": "GH-068",
+   "partition": "heldout",
+   "text": "Every vendor on list A passed screening. Quill isn't on list A. Can I conclude Quill failed screening?"
+  },
+  {
+   "item_id": "GH-069",
+   "partition": "heldout",
+   "text": "Rule one: no discount stacks. Rule two: members always get the member discount. If a member also has a coupon, do those two rules force the coupon to be ignored?"
+  },
+  {
+   "item_id": "GH-070",
+   "partition": "heldout",
+   "text": "Find me the smallest number of guards that still keeps two people on every door round the clock."
+  },
+  {
+   "item_id": "GH-071",
+   "partition": "heldout",
+   "text": "If we opened a second kitchen, order of magnitude, what would we spend before the first plate goes out?"
+  },
+  {
+   "item_id": "GH-072",
+   "partition": "heldout",
+   "text": "I need a rough number for how many gallons of paint three school gyms will take."
+  }
+ ]
+}

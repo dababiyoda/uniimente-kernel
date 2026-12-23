@@ -1,0 +1,82 @@
+name: Model baselines
+
+# Runs one model-gated evaluation (cortex/evaluation/model_baselines, acceptance B.G1 and B.G7) with a pinned local
+# model. Manual only: it downloads about 8 GB and can take hours on a CPU runner, and a held-out run is one look.
+#
+# Pins (cortex.evaluation.model_baselines.common.PINS, read from the registries on 2026-12-23): the official Ollama
+# 0.40.25 image by index digest, and qwen2.5:7b by manifest digest. A registry tag can move, so the pulled manifest is
+# checked against the pin and its license text is read by greg.licensing before any item is asked; a mismatch stops
+# the run. No secret, no hosted model and no repository write: the result is uploaded for a person to commit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      evaluation:
+        description: "crossgeo_v04 is B.G1; geometry_requests is B.G7"
+        type: choice
+        required: true
+        options: [crossgeo_v04, geometry_requests]
+      partition:
+        description: "heldout is the one pre-registered look; run dev first"
+        type: choice
+        required: true
+        default: dev
+        options: [dev, heldout]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-baselines
+  cancel-in-progress: false
+
+jobs:
+  model_baselines:
+    name: "${{ inputs.evaluation }} on ${{ inputs.partition }} with the pinned local model"
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      EVALUATION: ${{ inputs.evaluation }}
+      PARTITION: ${{ inputs.partition }}
+      LLM_BASE_URL: http://127.0.0.1:11434/v1
+      LLM_MODEL: qwen2.5:7b
+      LLM_MAX_TOKENS: "1024"
+      LLM_TIMEOUT_SECONDS: "300"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt -r requirements-cognition.txt
+      - name: Start the pinned Ollama image and pull the model
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama"
+          docker run -d --name ollama --user "$(id -u):$(id -g)" -p 127.0.0.1:11434:11434 \
+            -v "$RUNNER_TEMP/ollama:/ollama" -e HOME=/ollama -e OLLAMA_MODELS=/ollama/models \
+            -e OLLAMA_CONTEXT_LENGTH=8192 -e OLLAMA_NUM_PARALLEL=1 \
+            docker.io/ollama/ollama@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+          for _ in $(seq 60); do docker exec ollama ollama list && break; sleep 2; done
+          docker exec ollama ollama pull "$LLM_MODEL"
+          echo "OLLAMA_MODELS=$RUNNER_TEMP/ollama/models" >> "$GITHUB_ENV"
+      - name: Check the pulled model's digest and license
+        run: python -c "from cortex.evaluation.model_baselines.common import model_identity; print(model_identity())"
+      - name: Run the evaluation
+        run: |
+          budget=(); if [ "$EVALUATION" = crossgeo_v04 ]; then budget=(--deadline-minutes 300); fi
+          python -m "cortex.evaluation.model_baselines.$EVALUATION" run --partition "$PARTITION" \
+            --out "out/$PARTITION-result.json" "${budget[@]}"
+      - name: Re-derive the held-out verdict from the stored rows (a skip fails)
+        if: ${{ !cancelled() && inputs.partition == 'heldout' }}
+        run: |
+          set -o pipefail
+          GREG_MODEL_BASELINE_RESULT="$PWD/out/heldout-result.json" python -m pytest -q -rs \
+            tests/unit/test_model_baselines.py -k "accepted_result and $EVALUATION" | tee rederive.txt
+          if grep -qi "skipped" rederive.txt; then echo "::error::the gated acceptance test skipped"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-baselines-${{ inputs.evaluation }}-${{ inputs.partition }}
+          path: out/
+          if-no-files-found: warn

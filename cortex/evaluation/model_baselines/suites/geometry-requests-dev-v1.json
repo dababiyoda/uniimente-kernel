@@ -1,0 +1,147 @@
+{
+ "schema": "greg-geometry-requests/1",
+ "partition": "dev",
+ "authorship_note": "Founder-style requests written by the session that wrote the proposer harness; not real founder messages. Item order is by text digest and carries no class.",
+ "items": [
+  {
+   "item_id": "GD-001",
+   "partition": "dev",
+   "text": "Our regulars spend more since the remodel. Because of the remodel?"
+  },
+  {
+   "item_id": "GD-002",
+   "partition": "dev",
+   "text": "No one under 18 runs the slicer. Ana runs the slicer. Does it follow she's at least 18?"
+  },
+  {
+   "item_id": "GD-003",
+   "partition": "dev",
+   "text": "Launch now with bugs or wait two months and risk losing the lead?"
+  },
+  {
+   "item_id": "GD-004",
+   "partition": "dev",
+   "text": "The distributor wants sole rights to the region. Take it or leave it?"
+  },
+  {
+   "item_id": "GD-005",
+   "partition": "dev",
+   "text": "Can I fire someone over a social media post in Florida?"
+  },
+  {
+   "item_id": "GD-006",
+   "partition": "dev",
+   "text": "Would paying drivers weekly instead of monthly make them stay longer?"
+  },
+  {
+   "item_id": "GD-007",
+   "partition": "dev",
+   "text": "Is it fair to charge new customers less than old ones?"
+  },
+  {
+   "item_id": "GD-008",
+   "partition": "dev",
+   "text": "Cheapest way to cover 40 shifts with part-timers at 90 a shift and full-timers at 400 a week for five shifts?"
+  },
+  {
+   "item_id": "GD-009",
+   "partition": "dev",
+   "text": "Ballpark the cost of fencing a two-acre lot."
+  },
+  {
+   "item_id": "GD-010",
+   "partition": "dev",
+   "text": "How much bread gets thrown out here in a month, do you think?"
+  },
+  {
+   "item_id": "GD-011",
+   "partition": "dev",
+   "text": "Give me a low and a high for monthly data charges across 30 tablets."
+  },
+  {
+   "item_id": "GD-012",
+   "partition": "dev",
+   "text": "Should I buy the building or keep renting?"
+  },
+  {
+   "item_id": "GD-013",
+   "partition": "dev",
+   "text": "Can my three crews finish all seven driveways before the rain on Thursday if each one takes a day?"
+  },
+  {
+   "item_id": "GD-014",
+   "partition": "dev",
+   "text": "Thanks, that's all for tonight."
+  },
+  {
+   "item_id": "GD-015",
+   "partition": "dev",
+   "text": "Is the glue what's causing the cracks?"
+  },
+  {
+   "item_id": "GD-016",
+   "partition": "dev",
+   "text": "Every order over 50 ships free and this order is 62. So it ships free, yes?"
+  },
+  {
+   "item_id": "GD-017",
+   "partition": "dev",
+   "text": "Do reminder calls actually reduce no-shows?"
+  },
+  {
+   "item_id": "GD-018",
+   "partition": "dev",
+   "text": "Read me the notes from Tuesday's call."
+  },
+  {
+   "item_id": "GD-019",
+   "partition": "dev",
+   "text": "Roughly how many pizzas does a place like ours sell on game day?"
+  },
+  {
+   "item_id": "GD-020",
+   "partition": "dev",
+   "text": "Pick the delivery route with the fewest total miles through these eight stops."
+  },
+  {
+   "item_id": "GD-021",
+   "partition": "dev",
+   "text": "Who should I bring on as a partner: the one with money or the one with contacts?"
+  },
+  {
+   "item_id": "GD-022",
+   "partition": "dev",
+   "text": "Is there a time next week when both the plumber and the inspector can be here?"
+  },
+  {
+   "item_id": "GD-023",
+   "partition": "dev",
+   "text": "How many dentists are there in this county, give or take?"
+  },
+  {
+   "item_id": "GD-024",
+   "partition": "dev",
+   "text": "My rival just cut prices by ten percent. Follow, hold, or add a service?"
+  },
+  {
+   "item_id": "GD-025",
+   "partition": "dev",
+   "text": "Did the new sign bring in the extra foot traffic?"
+  },
+  {
+   "item_id": "GD-026",
+   "partition": "dev",
+   "text": "Do we go after restaurants or hotels first?"
+  },
+  {
+   "item_id": "GD-027",
+   "partition": "dev",
+   "text": "If we open an hour earlier, will that raise sales or just move them?"
+  },
+  {
+   "item_id": "GD-028",
+   "partition": "dev",
+   "text": "About how long until the freezer pays for itself?"
+  }
+ ]
+}

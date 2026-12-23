@@ -13,7 +13,7 @@ from mutation_harness import run  # scripts/ci/mutation_harness.py: the shared l
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "tests/unit/test_greg_trust_floors.py"
-T, B, P = "greg/trust_floors.py", "greg/venture_books.py", "greg/path.py"
+T, B, P, C = "greg/trust_floors.py", "greg/venture_books.py", "greg/path.py", "greg/tribunal.py"
 MUTANTS = [
     (T, "a founder rejection breaks nothing", '        if e.payload["verdict"] == "reject":', "        if False:"),
     (T, "an earlier acceptance outlives a later rejection", "            verdicts[mid] = e\n",
@@ -51,9 +51,9 @@ MUTANTS = [
     (T, "a confirmation GREG wrote counts as the buyer's", ' and _served(journal, mid, missions[mid].spec)', ""),
     (T, "a step of GREG's may claim the confirmation", '"outcome_confirmed" not in own and ', ""),
     (P, "a venture whose floor is broken may still teach", ' if t["from_venture"] not in broken]', "]"),
-    ("greg/tribunal.py", "any word marks a breach", 'or body["breach"] not in BREACHES', ""),
-    ("greg/tribunal.py", "an acceptance may carry a breach", 'body["verdict"] != "reject" or ', ""),
-    ("greg/tribunal.py", "a marked breach is not recorded", '**({"breach": body["breach"]} if "breach" in body else {})}', "}"),
+    (C, "any word marks a breach", 'or body["breach"] not in BREACHES', ""),
+    (C, "an acceptance may carry a breach", 'body["verdict"] != "reject" or ', ""),
+    (C, "a marked breach is not recorded", '**({"breach": body["breach"]} if "breach" in body else {})}', "}"),
     (P, "N7 does not name the broken floor", 'if distrusted else ""', 'if False else ""'),
 ]
 

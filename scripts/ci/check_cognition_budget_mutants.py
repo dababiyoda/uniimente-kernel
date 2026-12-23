@@ -3,6 +3,9 @@ from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 MUTANTS = [
     ("mandatory verification reserve",
      'self.verification_reserve = max(.01, self.total_seconds * (.1 if family == "cortex" else .5))',

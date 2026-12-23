@@ -15,7 +15,18 @@ What this server is allowed to do, and nothing else:
   outright while the ledger ends inside a record not yet complete: it may be the
   key's revocation);
 * accept a signed command envelope, pre-verify it (so unauthenticated traffic
-  cannot flood the inbox), and drop it atomically into the inbox.
+  cannot flood the inbox), and drop it atomically into the inbox;
+* answer ``/api/alerts`` with the founder alert policy below.
+
+Founder alerts (directive section 28, "receive alerts"). One policy, ``alerts()``, derives the
+alerts from what the body has recorded (its ledger read-only, plus the heartbeat and the
+STOP/PAUSE files in its home). Both surfaces call that one function: the phone reads it over the
+same signed read as status, and the local desktop gets it from ``python -m greg.remote alerts
+--notify``, which hands each new alert to the platform notifier (``notify-send`` on Linux and
+ChromeOS, ``osascript`` on macOS). An alert is information, never a command: nothing here answers,
+lifts or grants anything. An alert's id depends only on what raised it, so both surfaces agree on
+it, a client that was closed sees every alert still standing when it opens again, and an alert
+clears when its cause clears in the record.
 
 It never opens the ledger for writing, never holds a private key, never issues a
 grant and never decides anything. The body verifies every command again. It binds
@@ -26,19 +37,24 @@ Alfonso's enrolled devices.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 from greg import untrusted_json
+import os
 from pathlib import Path
 import secrets
+import shutil
+import subprocess
 import sys
 
 from events.spine import EventSpine
-from greg.body import (Layout, arrival_name, consumed_nonces, device_delegations, pending_revocations,
-                       revocation_candidates, status)
-from greg.founder import FounderAuthError, FounderVerifier
+from greg import asks
+from greg.body import (BREAKER, Layout, arrival_name, body_pauses, consumed_nonces, device_delegations, inbox_stamp,
+                       observe, pending_revocations, revocation_candidates, status)
+from greg.founder import FounderAuthError, FounderVerifier, instant
 from greg.journal import Journal
 from provenance.ledger import EvidenceLedger
 
@@ -138,6 +154,16 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
         config = layout.read_config()
         return _json(200, {"protocol": "greg-remote-v1", "body_id": config["body_id"],
                            "server_time": now.isoformat().replace("+00:00", "Z")})
+    if method == "GET" and path == "/api/alerts":
+        with _Reader(home, now=now) as reader:
+            try:
+                principal = reader.verifier.verify_read(headers, method=method, path=path, now=now)
+            except (FounderAuthError, ValueError) as exc:
+                raise RemoteError(401, str(exc))
+            if reader.torn and principal != "founder":
+                raise RemoteError(503, DEVICE_WAITS)
+        return _json(200, {"principal": principal, "policy": ALERT_POLICY,
+                           "alerts": alerts(home, now=now, principal=principal)})
     if method == "GET" and path in ("/api/status", "/api/decisions", "/api/vepmc", "/api/commands"):
         with _Reader(home, now=now) as reader:
             try:
@@ -182,8 +208,10 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
                 raise RemoteError(503, DEVICE_WAITS)
         if len(list(layout.inbox.glob("*.json"))) >= MAX_PENDING:
             raise RemoteError(429, "inbox full; the body is not keeping up")
-        # Named by when it arrived here, never by the signer's own issued_at (greg.body.arrival_name)
-        name = f"{arrival_name(now)}-remote-{envelope['kind'].lower()}-{envelope['nonce'][:8]}"
+        # The founder's commands keep their signing order; a device's is named by when it arrived here, never by the
+        # issued_at the device wrote itself (greg.body.arrival_name)
+        placed = inbox_stamp(envelope["issued_at"]) if principal == "founder" else arrival_name(now)
+        name = f"{placed}-remote-{envelope['kind'].lower()}-{envelope['nonce'][:8]}"
         target = layout.inbox / f"{name}-{secrets.token_hex(4)}.json"
         tmp = target.with_suffix(".tmp")
         tmp.write_text(json.dumps(envelope))
@@ -191,6 +219,148 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
         return _json(202, {"delivered_to_inbox": target.name, "signer": principal, "nonce": envelope["nonce"],
                            "note": "the body verifies and applies it; check /api/commands"})
     raise RemoteError(404, "not found")
+
+
+ALERT_POLICY = "greg-alerts-v1"
+SILENT_AFTER = timedelta(minutes=10)      # a heartbeat older than this, on a body not stopped, is an alert
+DEVICE_EXPIRY_NOTICE = timedelta(days=3)  # a phone delegation this close to expiry is an alert
+REJECTION_WINDOW = timedelta(hours=24)  # a refused signed command is an alert for this long after it was refused
+SEVERITIES = ("critical", "high", "notice")
+
+
+def _alert(rule: str, key, severity: str, title: str, detail: str, action: str, source: str) -> dict:
+    digest = hashlib.sha256(json.dumps([rule, key], sort_keys=True, default=str).encode()).hexdigest()
+    return {"alert_id": f"alert-{rule}-{digest[:16]}", "rule": rule, "severity": severity, "title": title,
+            "detail": detail or "", "action": action, "source": source}
+
+
+def alerts(home: str | Path, *, now: datetime | None = None, principal: str = "founder") -> list[dict]:
+    """The founder alert policy: every alert standing in the body's record, most severe first.
+
+    Read-only and deterministic for a given record and ``now``. ``principal`` only changes what a decision alert
+    says (a delegated device is told when an ask needs the founder key), never which alerts exist."""
+    now = now or datetime.now(timezone.utc)
+    layout = Layout(home)
+    full = status(home)
+    out: list[dict] = []
+    beat = full.get("heartbeat") or full.get("background")
+    if full.get("state") == "NEVER_STARTED" or not layout.ledger.exists():
+        return [_alert("never_started", full.get("body_id"), "notice", "GREG has never started",
+                       "The body has no history yet.", "start it on the body's computer (greg start)", "home")]
+    security = full["security"]
+    if not security["chain_verified"]:
+        out.extend([_alert("chain_broken", security.get("chain"), "critical", "History chain does not verify",
+                          f"The ledger's hash chain failed verification: {security.get('chain')}",
+                          "stop using this body's record until it is restored from a verified copy", "ledger")])
+    if security.get("crash_loop_hold"):
+        out.extend([_alert("crash_loop_hold", security["crash_loop_hold"], "critical", "GREG is held after repeated "
+                          "crashes", str(security["crash_loop_hold"]),
+                          "read the body's error log, fix the cause, then sign BODY_RESUME", "ledger")])
+    if security.get("stop_file_present"):
+        out.extend([_alert("body_stopped", "STOP", "high", "GREG is stopped",
+                          "A founder stop is in force; the supervisor does not restart the body.",
+                          "on the body's computer, clear it with greg start", "home")])
+    with observe(home, actor="spiffe://uniimente.internal/greg/alert-reader") as journal:
+        pauses = body_pauses(journal, pause_file=layout.pause_file.exists())
+        rejected = [e.payload for e in journal.replay("command.rejected")]
+    for pause in pauses:
+        if pause.get("by") == BREAKER and security.get("crash_loop_hold"):
+            continue   # already the critical hold alert above
+        out.extend([_alert("body_paused", pause.get("by"), "notice", "GREG is paused",
+                          f"{pause.get('by')}" + (f": {pause['why']}" if pause.get("why") else ""),
+                          pause.get("lifted_by", "a signed BODY_RESUME"), "ledger")])
+    for ask in asks.for_signer(full.get("decisions_required", []), principal):
+        if ask.get("answered"):
+            continue
+        out.extend([_alert("decision_required", ask["request_id"], "high",
+                          f"Decision needed: {ask.get('kind')}" + (f" · {ask['mission_id']}"
+                                                                  if ask.get("mission_id") else ""),
+                          ask.get("why_now", ""),
+                          ask.get("answer_effect") if ask.get("answerable") is False
+                          else "answer it under Decisions", "ledger")])
+    for fault in security.get("contained_faults") or []:
+        key = fault.get("file") or [fault.get("error"), fault.get("site"), fault.get("boot_id")]
+        out.extend([_alert("contained_fault", key, "high", "A fault is contained",
+                          fault.get("file") or str(fault.get("error", "")), fault.get("clear_with", ""), "ledger")])
+    for item in rejected:
+        try:
+            if now - instant(item["at"]) > REJECTION_WINDOW:
+                continue   # a refusal changed nothing; it is news for a day, not a standing alert
+        except (KeyError, TypeError, ValueError, FounderAuthError):
+            continue
+        out.extend([_alert("command_rejected", [item.get("file"), item.get("reason")], "notice",
+                          "The body refused a signed command", f"{item.get('file')}: {item.get('reason')}",
+                          "sign it again if you meant it; a refused command changed nothing", "ledger")])
+    for device in security.get("devices") or []:
+        left = instant(device["expires_at"]) - now
+        if left <= DEVICE_EXPIRY_NOTICE:   # expired is a new alert, so a surface that showed "soon" shows it again
+            out.extend([_alert("device_expiring", [device["device_key_id"], device["expires_at"], left <= timedelta(0)],
+                              "high" if left <= timedelta(0) else "notice",
+                              f"Device {device['label']} " + ("has expired" if left <= timedelta(0)
+                                                              else "expires soon"),
+                              f"Its delegation ends at {device['expires_at']}.",
+                              "delegate it again with greg device enroll and the founder key", "ledger")])
+    if beat and beat.get("state") != "STOPPED" and not security.get("stop_file_present"):
+        try:
+            age = now - instant(beat["at"])
+        except (KeyError, TypeError, ValueError, FounderAuthError):
+            age = None
+        if age is not None and age > SILENT_AFTER:
+            out.extend([_alert("body_silent", beat.get("at"), "high", "GREG has gone silent",
+                              f"Last heartbeat {beat.get('at')} ({int(age.total_seconds() // 60)} minutes ago), "
+                              f"state {beat.get('state')}.",
+                              "check the body's computer is on and its supervisor is running", "heartbeat")])
+    return sorted(out, key=lambda a: (SEVERITIES.index(a["severity"]), a["rule"], a["alert_id"]))
+
+
+DELIVERED_FILE = "alerts-delivered.json"   # this desktop's own note of what it already showed; never the ledger
+
+
+def desktop_notifier():
+    """The argv builder for this machine's notifier, or None: notify-send (Linux, ChromeOS Linux), osascript (macOS)."""
+    if shutil.which("notify-send"):
+        return "notify-send", lambda a: ["notify-send", "--app-name=GREG",
+                                         "--urgency=" + ("critical" if a["severity"] == "critical" else "normal"),
+                                         "GREG: " + a["title"], (a["detail"] + "\n" + a["action"]).strip()]
+    if shutil.which("osascript"):
+        return "osascript", lambda a: ["osascript", "-e", "display notification " + json.dumps(
+            (a["detail"] + " " + a["action"]).strip(), ensure_ascii=False) + " with title "
+            + json.dumps("GREG: " + a["title"], ensure_ascii=False)]
+    return None
+
+
+def notify_desktop(home: str | Path, *, now: datetime | None = None) -> dict:
+    """Deliver each alert this desktop has not yet shown to the local notifier, once.
+
+    The note of what was shown is kept in the body home beside the ledger, never in it; an alert that clears is
+    dropped from the note, so the same cause raised again is shown again."""
+    current = alerts(home, now=now)
+    note = Layout(home).home / DELIVERED_FILE
+    try:
+        shown = set(json.loads(note.read_text())["shown"])
+    except (OSError, ValueError, KeyError, TypeError):
+        shown = set()
+    notifier = desktop_notifier()
+    delivered, failed = [], []
+    if notifier is not None:
+        for alert in current:
+            if alert["alert_id"] in shown:
+                continue
+            try:
+                done = subprocess.run(notifier[1](alert), capture_output=True, timeout=15, check=False)
+                ok = done.returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+            (delivered if ok else failed).extend([alert["alert_id"]])
+        standing = {a["alert_id"] for a in current}
+        keep = sorted((shown & standing) | set(delivered))
+        tmp = note.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"policy": ALERT_POLICY, "shown": keep}))
+        os.chmod(tmp, 0o600)
+        tmp.replace(note)
+    return {"policy": ALERT_POLICY, "notifier": notifier[0] if notifier else None, "alerts": current,
+            "delivered": delivered, "failed": failed,
+            **({} if notifier else {"note": "no desktop notifier found (notify-send or osascript); printed only"})}
 
 
 def _json(status_code: int, data) -> tuple[int, str, bytes]:
@@ -259,3 +429,28 @@ def serve(home: str | Path, host: str = "127.0.0.1", port: int = 8765) -> int:
     finally:
         server.server_close()
     return 0
+
+
+def main(argv=None) -> int:
+    """``python -m greg.remote alerts [--home H] [--notify] [--watch SECONDS]``: the desktop end of the alert policy."""
+    import argparse
+    import time
+
+    from greg.cli import DEFAULT_HOME
+    parser = argparse.ArgumentParser(prog="python -m greg.remote")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    cmd = sub.add_parser("alerts", help="print the founder alerts; --notify shows new ones on this desktop")
+    cmd.add_argument("--home", default=DEFAULT_HOME)
+    cmd.add_argument("--notify", action="store_true", help="hand each alert not yet shown to the desktop notifier")
+    cmd.add_argument("--watch", type=float, default=0, help="repeat every SECONDS (0: once)")
+    args = parser.parse_args(argv)
+    while True:
+        result = notify_desktop(args.home) if args.notify else {"policy": ALERT_POLICY, "alerts": alerts(args.home)}
+        print(json.dumps(result, indent=1, default=str), flush=True)
+        if not args.watch:
+            return 0
+        time.sleep(args.watch)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

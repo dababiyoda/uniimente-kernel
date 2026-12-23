@@ -52,6 +52,7 @@ import math
 import os
 from pathlib import Path
 import re
+import secrets as _secrets
 import shutil
 import subprocess
 
@@ -682,8 +683,23 @@ class ClaudeCodeRoute:
                                env={**env, **CLI_NO_MODEL_FALLBACK})
 
 
+QUALIFY_SYSTEM = ("You are being checked before GREG uses you. Reply with exactly the token the user sends, and "
+                  "nothing else: no quotes, no explanation.")
+
+
+def qualification_key(route) -> str:
+    """What a qualification covers: the route and the model it calls (a new Ollama model is a new route)."""
+    return f"{route.name}|{getattr(route, 'model', None) or ''}"
+
+
 class ModelRouter:
-    """Preference order, demotion after consecutive failures, a cooldown, and a true author per answer."""
+    """Preference order, demotion after consecutive failures, a cooldown, and a true author per answer.
+
+    A route the founder's signed selection named (``needs_qualification``, set by ``available_routes``) answers a
+    known-answer probe before its first real prompt (directive section 50: a newly selected model route is qualified
+    before mission use). The probe carries a fresh nonce, is paid from the same call's budget, and passes only on an
+    exact echo from the selected model. A pass is recorded (``model.route`` outcome ``qualified``) and replayed after a
+    restart, so each route and model is probed once; a route that fails never receives the caller's prompt."""
 
     def __init__(self, routes, *, demote_after: int = 2, cooldown=timedelta(minutes=10), clock=None, record=None):
         self.routes = list(routes)
@@ -694,6 +710,7 @@ class ModelRouter:
         self.record = record                     # optional callback(dict): durable routing evidence
         self.health = {r.name: {"consecutive_failures": 0, "last_failure": None} for r in self.routes}
         self.name = "router[" + ",".join(r.name for r in self.routes) + "]"
+        self.qualified: set = set()              # qualification_key()s that passed their probe
         self.last = None                         # {"route", "tried", "cost_usd"} of the latest call
 
     def observe(self, event: dict):
@@ -701,9 +718,11 @@ class ModelRouter:
         h = self.health.get(event.get("route"))
         if h is None:
             return
+        if event.get("outcome") == "qualified" and event.get("qualification"):
+            self.qualified.add(event["qualification"])
         if event.get("outcome") == "ok":
             h.update(consecutive_failures=0)
-        elif event.get("outcome") == "failed":
+        elif event.get("outcome") in ("failed", "unqualified"):
             h.update(consecutive_failures=h["consecutive_failures"] + 1, last_failure=event.get("at"))
 
     def order(self):
@@ -721,6 +740,22 @@ class ModelRouter:
         for route in self.order():
             remaining = None if budget_usd is None else budget_usd - spent
             at = self.clock().isoformat()
+            if getattr(route, "needs_qualification", False) and qualification_key(route) not in self.qualified:
+                try:
+                    passed, cost, why, kind = self._probe(route, remaining)
+                except Unbounded as exc:
+                    tried.append({"route": route.name, "outcome": "skipped", "why": str(exc)[:200]})
+                    continue
+                spent += cost
+                if not passed:       # the caller's prompt never reaches a route that failed its qualification
+                    tried.append({"route": route.name, "outcome": "unqualified", "why": why[:200],
+                                  **({"class": kind} if kind else {}), **({"cost_usd": cost} if cost else {})})
+                    self._note(route, "unqualified", at, why, kind)
+                    continue
+                self.qualified.add(qualification_key(route))
+                self._note(route, "qualified", at, None, extra={"qualification": qualification_key(route),
+                                                                 **({"cost_usd": cost} if cost else {})})
+                remaining = None if budget_usd is None else budget_usd - spent
             try:
                 result = route.complete(system, user, budget_usd=remaining)
             except Refusal as exc:   # terminal: the next vendor is never asked the same thing
@@ -761,9 +796,26 @@ class ModelRouter:
         raise RouteError("every model route failed: " + "; ".join(f"{t['route']}: {t.get('why', '')}"
                                                                   for t in tried)[:600])
 
-    def _note(self, route, outcome, at, why, kind=None):
+    def _probe(self, route, budget_usd) -> tuple:
+        """(passed, cost_usd, why, class) of one known-answer probe; ``Unbounded`` propagates (no budget left)."""
+        token = "GREG-QUALIFY-" + _secrets.token_hex(8)
+        try:
+            result = route.complete(QUALIFY_SYSTEM, token, budget_usd=budget_usd)
+        except Unbounded:
+            raise
+        except RouteError as exc:
+            return False, float(exc.cost_usd or 0.0), f"qualification probe failed: {exc}", exc.kind
+        cost = float(result.get("cost_usd") or 0.0)
+        if result.get("substituted"):
+            return False, cost, "qualification probe was answered by a model outside the selection", \
+                MODEL_SUBSTITUTION
+        if str(result.get("text") or "").strip() != token:
+            return False, cost, "qualification probe answer did not echo its token", BAD_OUTPUT
+        return True, cost, "", None
+
+    def _note(self, route, outcome, at, why, kind=None, extra=None):
         event = {"route": route.name, "provider": route.provider, "outcome": outcome, "at": at,
-                 "why": (why or "")[:200]}
+                 "why": (why or "")[:200], **(extra or {})}
         if kind is not None:
             event["class"] = kind
         self.observe(event)
@@ -801,7 +853,10 @@ def available_routes(secrets=None, *, config: dict | None = None, claude_budget_
             unavailable[name] = "no credential store"
             continue
         try:
-            routes.append(builders[name]())
+            route = builders[name]()
+            if name in config.get("qualify_routes", ()):   # named by a founder-signed selection: probe before use
+                route.needs_qualification = True
+            routes.append(route)
         except KeyError:
             unavailable[name] = "unknown route"
         except Exception as exc:   # missing key, SDK not installed, CLI absent
@@ -837,4 +892,5 @@ def effective_route_config(initial: dict | None, journal) -> dict:
         selection = validate_route_selection(changes[-1].payload["selection"])
         config.pop("ollama_model", None)
         config.update(selection)
+        config["qualify_routes"] = list(selection["order"])   # a signed selection's routes qualify before use
     return config

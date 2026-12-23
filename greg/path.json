@@ -1040,7 +1040,7 @@
       "intended_effect": "Many real subsystems cohere so the whole behaves like one persistent agent, with no claim of consciousness",
       "node": "N10",
       "feasibility": "FRONTIER",
-      "current_reality": "PARTIAL (one interface, one ledger, one Gate)",
+      "current_reality": "INTEGRATED in part: one interface, one ledger, one Gate",
       "nearest_precursor": [
         "greg/body.py",
         "greg/console.py"
@@ -1107,7 +1107,7 @@
       "node": "N5",
       "feasibility": "REQUIRES_RESEARCH",
       "prerequisite": "P4 learned routing and protected evaluators",
-      "current_reality": "#140 quorum and evolve_vector exist on the operation path; cortex families reserved and disabled",
+      "current_reality": "IMPLEMENTED in part: #140 quorum and evolve_vector exist on the operation path; cortex families reserved and disabled",
       "nearest_precursor": [
         "greg/cognition/solvers.py",
         "cortex/genome.py",

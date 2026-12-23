@@ -540,20 +540,22 @@
      "excerpt": "Tested does not mean real-world verified.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/claims.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified"
+      "tests/unit/test_acceptance_harness.py::test_without_a_run_nothing_is_verified",
+      "tests/unit/test_reality_claims.py::test_the_crosswalk_is_total_and_monotone_and_removing_a_mapping_fails",
+      "tests/unit/test_reality_claims.py::test_an_inflated_claim_fails_the_guard",
+      "tests/unit/test_reality_claims.py::test_an_evidence_ref_must_name_something_checkable",
+      "tests/unit/test_reality_claims.py::test_the_repository_claims_stay_within_their_evidence",
+      "tests/unit/test_reality_claims.py::test_a_major_status_claim_that_names_no_level_fails"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Enforced for missions, the completion contract and this map; no inflation guard reads the other machine-readable claims (foundry/completion.py, greg/metrics.py, path evidence_status) on one ladder",
-      "unit": "WU-13"
-     }
+     "coverage": "covered",
+     "note": "Closed 2026-12-23. acceptance/claims.py (on this line since WU-13) maps every status vocabulary in use, the path's evidence_status now included, onto the one acceptance ladder and fails a machine-readable claim above what its evidence kind can establish. It now also fails a major status claim that names no level: a Foundry system that says COMPLETE (37 of 51 named none) or a path horizon whose reality names none (2 did). Limits: it reads labels in JSON and YAML, not prose, and it cannot tell whether a referenced record proves the declared kind."
     },
     {
      "id": "S1.A3",
@@ -4523,20 +4525,22 @@
      "excerpt": "Every major status claim must identify its strongest truthful evidence level.",
      "owner_paths": [
       "acceptance/__init__.py",
-      "acceptance/directive.py"
+      "acceptance/directive.py",
+      "acceptance/claims.py"
      ],
      "evidence": [
       "tests/unit/test_acceptance_harness.py::test_no_status_beyond_tests_can_be_declared_or_claimed_without_tests",
-      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused"
+      "tests/unit/test_directive_sections.py::test_a_tier_above_what_the_evidence_can_establish_is_refused",
+      "tests/unit/test_reality_claims.py::test_the_crosswalk_is_total_and_monotone_and_removing_a_mapping_fails",
+      "tests/unit/test_reality_claims.py::test_an_inflated_claim_fails_the_guard",
+      "tests/unit/test_reality_claims.py::test_an_evidence_ref_must_name_something_checkable",
+      "tests/unit/test_reality_claims.py::test_the_repository_claims_stay_within_their_evidence",
+      "tests/unit/test_reality_claims.py::test_a_major_status_claim_that_names_no_level_fails"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Several partial ladders, each enforced in its own domain; no crosswalk or guard over all claims",
-      "unit": "WU-13"
-     }
+     "coverage": "covered",
+     "note": "Closed 2026-12-23. acceptance/claims.py (on this line since WU-13) maps every status vocabulary in use, the path's evidence_status now included, onto the one acceptance ladder and fails a machine-readable claim above what its evidence kind can establish. It now also fails a major status claim that names no level: a Foundry system that says COMPLETE (37 of 51 named none) or a path horizon whose reality names none (2 did). Limits: it reads labels in JSON and YAML, not prose, and it cannot tell whether a referenced record proves the declared kind."
     },
     {
      "id": "S56.A2",

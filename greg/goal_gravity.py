@@ -1321,7 +1321,7 @@ def _release_pulls(body, reg: GoalRegistry, facts: FounderFacts, at: datetime) -
         live |= set(facts.specs[gid].authority.get("missions", []))
     released = []
     for mid, m in sorted(body.engine.book.missions.items()):
-        if m.pull is not None and mid not in live and body.engine.release_pull(
+        if m.pull is not None and m.pull_by is None and mid not in live and body.engine.release_pull(
                 mid, at, why="no admitted, open, unstopped goal binds this mission any more"):
             released.append(mid)
     return released
@@ -1663,7 +1663,7 @@ def tick(body, now: datetime) -> dict | None:
         try:
             body.engine.book.rebuild()
             released = [mid for mid, m in sorted(body.engine.book.missions.items()) if m.pull is not None
-                        and body.engine.release_pull(mid, now, why="goal gravity faulted this turn: " + why)]
+                        and m.pull_by is None and body.engine.release_pull(mid, now, why="goal gravity faulted this turn: " + why)]
         except CONTAINED:            # the mission book itself is unreadable: the engine's own tick reports it
             released = []
         return {"state": "FAULT", "why": why, **({"pulls_released": released} if released else {})}

@@ -1886,7 +1886,10 @@ def status(home: str | Path) -> dict:
         from greg.missions import MissionBook, active_constraint
         book = MissionBook(journal)
         paused = body_pauses(journal, pause_file=layout.pause_file.exists())
+        from greg import resumption
+        resumed = resumption.latest(journal)
         missions = [{"mission_id": mid, "intended_effect": spec["intended_effect"],
+                     **({"resumption": resumed[mid]} if mid in resumed else {}),
                      "closure": spec["closure"]["kind"], "achieved": mid in achieved,
                      "active_constraint": active_constraint(book.missions[mid], book, body_paused=paused)
                      if mid in book.missions else None}

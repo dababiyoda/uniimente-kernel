@@ -159,6 +159,8 @@ jobs:
         run: python scripts/ci/check_wasm_lifecycle_mutant.py
       - name: Canonical WorkOrder and reobservation mutations
         run: python scripts/ci/check_worker_appraisal_mutants.py
+      - name: Resumption mutations (a resume weighs the pause and adds no authority)
+        run: python scripts/ci/check_resumption_mutants.py
       - name: Appraiser attach-state mutations (the separate appraiser runs nothing for a capability that is not ATTACHED)
         run: python scripts/ci/check_appraiser_attach_state_mutants.py
       - name: Whole-output judgment mutations (a check decided over the output its receipt kept, never on what it could not measure)

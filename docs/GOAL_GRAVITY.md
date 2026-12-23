@@ -201,7 +201,8 @@ goal_gravity.tick (nothing at all without a goal record):
   guard      every signed closure (revoke, supersede), stop / change, narrowing preference and priority floor is
              restored if an unsigned record widened it, on a completed goal too
   release    a pending goal pull of a mission that no admitted, open, unstopped goal binds is released unserved
-             (greg.mission.pull_released); a faulted turn releases every pending pull
+             (greg.mission.pull_released); a faulted turn releases every pending pull. A look asked for by your resume of
+             a mission (greg.mission.resumption, greg/resumption.py) belongs to no goal and is not released
   settle     a signature-verified DECISION for exactly that request and answer, rejecting a goal move's exact
              scope, is also the goal's route refusal
   sense      mission observations (check predicate recomputed from the Gate receipt of that check's own sensor

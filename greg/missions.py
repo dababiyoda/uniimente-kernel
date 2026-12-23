@@ -41,7 +41,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, retry, routing
+from greg import asks, improvement, resumption, retry, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -1047,6 +1047,17 @@ def evaluate_receipt(predicate: dict, result: dict | None, artifact_root) -> tup
     return verdict == TRUE, (INSUFFICIENT_EVIDENCE + detail) if verdict == INSUFFICIENT else detail
 
 
+def _moment(at: str) -> datetime:
+    return datetime.fromisoformat(at.replace("Z", "+00:00"))
+
+
+def _pause_edge(m: "MissionState", paused: bool, event_id: str | None) -> tuple:
+    """(pause, resume) awaiting reconciliation after one more pause or resume of ``m``."""
+    if paused:
+        return m.paused_event or event_id, None
+    return m.paused_event, (event_id if m.paused_event is not None else None)
+
+
 @dataclass
 class MissionState:
     spec: dict
@@ -1072,6 +1083,11 @@ class MissionState:
     # A persistent goal's pull (greg/goal_gravity.py) not yet served while the mission waits on an APPROVAL:
     # only ``observe_now`` sets it, so a mission no goal is bound to never has one.
     pull: str | None = None
+    pull_by: str | None = None          # "resume" when the founder's resume set it: no goal owns it, so none releases it
+    # The founder's pause and the resume that followed, by ledger event, until the mission reconciles what arrived
+    # between them (greg/resumption.py). A second pause before that keeps the first one's start.
+    paused_event: str | None = None
+    resumed_event: str | None = None
     # (action_id, attempt) -> worst-case USD of a dispatch whose completion is unknown (UNCERTAIN). It counts
     # against the signed budget until a founder reconciliation settles that one dispatch: executed books it as
     # spent, not executed releases it (except a metered run's, which is booked: its provider may have spent while it
@@ -1506,6 +1522,11 @@ class MissionBook:
         if kind == "device.revoked":
             self._revoked(data, event_id)
             return
+        if kind in ("body.paused", "body.resumed"):
+            for m in self.missions.values():
+                if m.status not in TERMINAL and not m.paused:
+                    m.paused_event, m.resumed_event = _pause_edge(m, kind == "body.paused", event_id)
+            return
         mid = data.get("mission_id")
         m = self.missions.get(mid)
         if kind in ("genesis.built", "genesis.unbuilt"):
@@ -1544,6 +1565,7 @@ class MissionBook:
             return
         elif kind == "mission.lifecycle":
             m.paused = data["state"] == "PAUSED"
+            m.paused_event, m.resumed_event = _pause_edge(m, m.paused, event_id)
             if m.paused:              # a founder pause ends any goal pull; a later wake pulls afresh
                 m.pull = None
             if data["state"] in ("ABANDONED", "SUPERSEDED"):
@@ -1656,7 +1678,13 @@ class MissionBook:
         elif kind == "mission.schedule":
             m.next_observe_at = data["next_observe_at"]
             if "cause" in data:       # a persistent goal pulled this observation forward (observe_now)
-                m.pull = data["next_observe_at"]
+                m.pull, m.pull_by = data["next_observe_at"], None
+        elif kind == "mission.resumption":
+            m.paused_event = m.resumed_event = None
+            at = data.get("reassess_at")
+            if at is not None:            # timing only, like observe_now
+                m.next_observe_at = min(m.next_observe_at or at, at, key=_moment)
+                m.pull, m.pull_by = at, "resume"
         elif kind == "mission.prepared":
             m.pull = None             # the pull was served while the mission waited on the founder
         elif kind == "mission.pull_released":
@@ -2759,6 +2787,10 @@ class MissionEngine:
         recovered = self._recover_dispatch(m, now)  # killed inside a dispatch: the Gate's record decides (#178 H3)
         if recovered is not None:
             return recovered
+        if m.resumed_event is not None:      # the founder resumed it: weigh what arrived before anything new runs
+            resumption.weigh_resume(self, m, now)
+            self.book.rebuild()
+            m = self.book.missions[m.mission_id]
         resumed = self._resume_unsettled(m, now)     # no blocker: a question a crash lost comes first
         if resumed is not None:
             return resumed

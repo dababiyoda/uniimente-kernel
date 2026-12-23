@@ -1,0 +1,255 @@
+{
+  "decision_id": "RESUMPTION-20261223",
+  "title": "A resume weighs what arrived during the pause and may look at the world once",
+  "problem": "Evidence that arrives while a mission is paused is recorded but changes nothing at the resume: the mission waits for its next scheduled look, up to a day later. The founder decided on 2026-12-23 that it should be eligible to cause an immediate reassessment, without any stored trigger being executed.",
+  "founder_intent_refs": [
+    "INTENT-20261223-RESUMPTION",
+    "INTENT-0030",
+    "#96 comment 7997811071"
+  ],
+  "baseline": "7342c18f: a pause ends a goal's pending pull; a resume records mission.lifecycle ACTIVE and nothing else",
+  "alternatives": [
+    {
+      "name": "One reconciliation record per resume (selected)",
+      "description": "On the mission's first step after a signed resume, record what arrived, the authority left and one decision. The record itself brings the next read-only observation forward when something counted.",
+      "advantages": [
+        "One atomic fact: a crash either has it or makes it again",
+        "Works with or without a goal",
+        "No new scheduler, state or permission"
+      ],
+      "disadvantages": [
+        "Relevance is a match on names, so a report that describes the problem without naming the mission or a target is not recognised"
+      ],
+      "revival_evidence": "Selected"
+    },
+    {
+      "name": "Always look once on resume",
+      "description": "Every resume brings the next observation forward, whatever arrived.",
+      "advantages": [
+        "The simplest rule",
+        "Misses nothing"
+      ],
+      "disadvantages": [
+        "Irrelevant evidence, or none, causes work, which the founder's text excludes",
+        "Leaves no account of what was considered"
+      ],
+      "revival_evidence": "Resumes that kept their schedule and should not have, on real missions"
+    },
+    {
+      "name": "Keep triggers pending through a pause",
+      "description": "Do not end a goal's pull when the founder pauses; serve it at the resume.",
+      "advantages": [
+        "Few lines"
+      ],
+      "disadvantages": [
+        "Executes a stored trigger without checking it again, which the founder rejected",
+        "Does nothing for a mission no goal is bound to",
+        "Breaks the test that protects the pause"
+      ],
+      "revival_evidence": "None"
+    }
+  ],
+  "do_nothing_option": {
+    "expected_outcome": "A resumed mission can miss, for up to a day, evidence the body already holds.",
+    "advantages": [
+      "No change"
+    ],
+    "disadvantages": [
+      "The founder's decision is unmet"
+    ]
+  },
+  "roles": [
+    {
+      "role": "founder-intent steward",
+      "position": "Each of the founder's listed cases has a test. One session took all five roles here; this is not independent review.",
+      "material_concerns": [
+        "'Materially changed' and 'plan still appropriate' are answered by re-reading the world, not by judging text"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_greg_resumption.py"
+      ]
+    },
+    {
+      "role": "systems architect",
+      "position": "The book folds the pause and the resume; the engine reconciles in its own step; Goal Gravity only learns that this look is not a goal's to release.",
+      "material_concerns": [
+        "greg/missions.py is edited by several open drafts (#484, #445, #518, #532)"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "greg/missions.py"
+      ]
+    },
+    {
+      "role": "adversarial reviewer",
+      "position": "Attacked: many and repeated reports, contradiction, instruction-shaped text, a stranger's resume, a kill before and after the record, a dispatch of unknown outcome, a second pause before the reconciliation.",
+      "material_concerns": [
+        "Anyone who can write to intake can cause one early read per resume, no more"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/integration/test_greg_resumption_process.py"
+      ]
+    },
+    {
+      "role": "operator and maintainer",
+      "position": "greg status shows the decision, the counts, the authority left and what was read first.",
+      "material_concerns": [
+        "A mission resumed by an older version reconciles once after the upgrade: one extra read"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "greg/body.py"
+      ]
+    },
+    {
+      "role": "evidence and welfare guardian",
+      "position": "The record keeps digests and sources of outside reports, never their text.",
+      "material_concerns": [
+        "The time of a report is when it was received, not when its author observed the world; the intake carries no such claim"
+      ],
+      "recommendation": "EXPERIMENT",
+      "evidence_refs": [
+        "tests/unit/test_greg_resumption.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "claim": "Evidence from the pause is acted on seconds after the resume, inside the signed mandate",
+      "finding": "The check is re-read and the one in-mandate repair runs; nothing happens during the pause",
+      "reference": "tests/unit/test_greg_resumption.py::test_relevant_evidence_from_the_pause_is_looked_at_when_the_mission_resumes",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "A body killed while it reconciles looks once and repairs once",
+      "finding": "Killed just before and just after the record, in its own process",
+      "reference": "tests/integration/test_greg_resumption_process.py::test_a_body_killed_while_it_reconciles_looks_once_and_repairs_once",
+      "tier": "sandbox_execution"
+    },
+    {
+      "claim": "A dispatch of unknown outcome is not repeated",
+      "finding": "One effect, one reconciliation question",
+      "reference": "tests/integration/test_greg_resumption_process.py::test_a_resume_never_repeats_a_dispatch_whose_outcome_is_unknown",
+      "tier": "sandbox_execution"
+    }
+  ],
+  "counterevidence": [
+    {
+      "claim": "Relevant evidence is always recognised",
+      "finding": "Only when it names the mission or the base name of one of its targets, or is a capability change or an appraisal of this mission",
+      "reference": "greg/resumption.py _relevant",
+      "tier": "unit_test"
+    },
+    {
+      "claim": "Every pause is covered",
+      "finding": "A PAUSE file placed by hand leaves no ledger record, so its removal causes no reconciliation",
+      "reference": "greg/body.py paused",
+      "tier": "unit_test"
+    }
+  ],
+  "pass_1": {
+    "intended_outcome": "Pausing costs the founder no awareness, and resuming grants no authority.",
+    "advantages": [
+      {
+        "id": "A1",
+        "statement": "A resume is an inspectable decision",
+        "amplified_value": "The founder can see why a mission looked, or did not"
+      }
+    ],
+    "disadvantages": [
+      {
+        "id": "D1",
+        "statement": "Name matching can miss a relevant report",
+        "severity": "medium",
+        "response_type": "evidence",
+        "redesigned_response": "The mission's own schedule still finds it; the counts of what was not recognised are recorded"
+      }
+    ],
+    "selected_design": "greg/resumption.py weigh_resume, called once by MissionEngine._step; the pause and resume folded by MissionBook",
+    "comparisons": {
+      "baseline": "The resume changes nothing but the pause flag",
+      "do_nothing": "Up to a day of missed evidence",
+      "simplest_viable_alternative": "Always look once on resume",
+      "strongest_competing_architecture": "Keep goal triggers pending through the pause",
+      "reversible_experiment": "Revert the commit"
+    },
+    "rejected_alternatives": [
+      {
+        "name": "Always look once on resume",
+        "rejection_reason": "Works on irrelevant evidence and accounts for nothing",
+        "revival_evidence": "Resumes that kept their schedule wrongly"
+      },
+      {
+        "name": "Keep triggers pending",
+        "rejection_reason": "Executes stored triggers, which the founder rejected",
+        "revival_evidence": "None"
+      }
+    ]
+  },
+  "pass_2": {
+    "attack_summary": "Re-attacked for blanket permission, repeated work, a flood of reports, and a goal releasing the look.",
+    "new_weaknesses": [
+      {
+        "id": "W1",
+        "category": "fragility",
+        "statement": "Goal Gravity released the look of a mission waiting on an approval, because no goal owned it",
+        "strengthening_response": "The look is marked as the resume's and only a goal's own pull is released"
+      },
+      {
+        "id": "W2",
+        "category": "gaming",
+        "statement": "A flood of reports could multiply work",
+        "strengthening_response": "One record and at most one look per resume; 33 reports cause one read"
+      }
+    ],
+    "residual_risks": [
+      {
+        "risk": "A relevant report that names nothing is counted as irrelevant",
+        "mitigation": "The mission's own schedule",
+        "owner": "the #196 integrator",
+        "review_trigger": "A real mission that kept its schedule and should not have"
+      }
+    ],
+    "pass_1_disadvantage_dispositions": [
+      {
+        "disadvantage_id": "D1",
+        "outcome": "accepted",
+        "owner": "the #196 integrator",
+        "rationale": "The mission's own schedule still finds it",
+        "review_trigger": "A real miss"
+      }
+    ],
+    "final_design": "A signed resume is reconciled once, before anything new runs: evidence since the pause is weighed, the authority left is stated, and at most one read-only look is brought forward. Everything after it is the ordinary mission step.",
+    "recommendation": "EXPERIMENT"
+  },
+  "dissent": {
+    "present": false,
+    "handling": "None recorded.",
+    "entries": []
+  },
+  "authority_impact": {
+    "level": "standard",
+    "changes_authority": false,
+    "requires_authorized_human": false,
+    "approval_status": "not_required",
+    "approver": null
+  },
+  "migration_plan": "None. Old ledgers fold as before; a mission paused and resumed by an older version reconciles once.",
+  "rollback_plan": {
+    "possible": true,
+    "steps": [
+      "Revert the PR's commit"
+    ],
+    "reason_impossible": null
+  },
+  "kill_criteria": [
+    "An act after a resume without its own grant",
+    "More than one look from one resume",
+    "Outside text changing anything but the time of the next observation"
+  ],
+  "decision": "EXPERIMENT",
+  "decision_owner": "the integration owner, on this draft's evidence; merge remains the founder's",
+  "review_trigger": "The founder changes the rule, or a real resume looked or kept its schedule wrongly"
+}

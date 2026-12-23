@@ -2884,16 +2884,14 @@
       "greg/capabilities.py"
      ],
      "evidence": [
-      "tests/unit/test_greg_capabilities.py::test_secrets_resolve_only_for_declared_handles"
+      "tests/unit/test_greg_capabilities.py::test_secrets_resolve_only_for_declared_handles",
+      "tests/unit/test_greg_host_credential_store.py::test_a_credential_kept_in_a_real_linux_keyring_is_read_for_the_capability_that_declares_it",
+      "tests/unit/test_greg_host_credential_store.py::test_a_store_that_fails_waits_or_answers_nothing_is_an_unavailable_credential"
      ],
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "A 0600 file plus a read-only macOS Keychain lookup; no Linux Secret Service backend",
-      "unit": "MU-C"
-     }
+     "coverage": "covered",
+     "note": "2026-12-23: a declared handle is read from the host's own store: the macOS login Keychain, or on Linux the desktop session's Secret Service (secret-tool), tested against a real GNOME Keyring on a private D-Bus session. The founder adds the items; the body only looks up. Not claimed: `greg secret set` still writes the 0600 file, the macOS lookup has no test on a Mac, and a Linux host with no desktop session (a server) has no Secret Service, so it keeps the file."
     }
    ]
   },

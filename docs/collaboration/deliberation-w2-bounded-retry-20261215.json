@@ -1,0 +1,303 @@
+{
+ "decision_id": "W2-BOUNDED-RETRY-20261215",
+ "title": "A founder-signed bounded retry: one retry of a worker commission, only after GREG's own evidence shows the interrupted attempt left no result",
+ "problem": "templates.code_change signs a budget of exactly one run (#417's finding). An interrupted worker commission therefore stops for a founder reconciliation, and the re-run stops again for a paid approval; measured in a supervised Body, the single-attempt mission also needs a third approval, for the $0 handoff write, because the re-run spent the mission past its cone. Decision 1 of the 2026-12-15 directive asks for an opt-in, disclosed retry with a per-attempt cap, a cumulative ceiling, a deadline and reconciliation first, without reinterpreting any signature already given.",
+ "founder_intent_refs": [
+  "DIRECTIVE-2026-12-15 section I, Decision 1 (bounded retry)",
+  "DIRECTIVE-2026-12-15 sections VII, VIII and XVII (evidence and completion discipline)",
+  "#417 finding: templates.code_change signs a budget of exactly one run",
+  "#96 wave-2 claim comment 7745263681 (lanes R and L)"
+ ],
+ "baseline": "#423 head 8cd953bfd67299e12dbe8055af618d7f159b1ab8: an interrupted worker.commission is settled only by the standing reconciliation (CONSEQUENCE_INERT workers) or a founder RECONCILIATION, and the re-run past the signed budget needs a founder APPROVAL",
+ "alternatives": [
+  {
+   "name": "A signed retry block on the strategy, settled by GREG's retained evidence (selected)",
+   "description": "contracts/greg-mission.schema.json gains strategies[].retry (per-attempt cap, retries <= 1, max attempts, cumulative ceiling, deadline, eligibility). The cone's budget is the ceiling, so the retry spends inside what was signed. greg/retry.py proves non-execution from the order's own files (lease and evidence of this grant, no collected result, no review branch) plus attempts, deadline and ceiling; missions.py records RECONCILED_NOT_EXECUTED with route retry_reconciliation, the cap booked, and the next tick dispatches under a fresh grant.",
+   "advantages": [
+    "No old signature changes meaning: without the block nothing differs",
+    "The maximum exposure is in the signed spec and shown before signing (CLI mission show, console, authority summary)",
+    "Uses the existing reconciliation record, routing set and grant path: no second ledger or engine"
+   ],
+   "disadvantages": [
+    "Non-execution is established for the commit consequence, not for spend at a metered provider: the cap stays booked",
+    "A localized edit in greg/missions.py, which lane F owns"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Raise the template's budget to two runs",
+   "description": "code_change signs budget_usd * 2 so the re-run needs no paid approval.",
+   "advantages": [
+    "One line"
+   ],
+   "disadvantages": [
+    "The reconciliation still needs the founder",
+    "The extra money is unexplained in what the founder signs and usable by any action"
+   ],
+   "revival_evidence": "None"
+  },
+  {
+   "name": "Extend the standing reconciliation to metered CLI workers",
+   "description": "Treat a CLI worker as consequence-inert when its clone is discarded.",
+   "advantages": [
+    "No new spec field"
+   ],
+   "disadvantages": [
+    "False: a metered provider spends and may act remotely; it would erase spend and authority truth"
+   ],
+   "revival_evidence": "A provider with a verified idempotency or cancellation receipt"
+  },
+  {
+   "name": "Retry with an idempotency key at the provider",
+   "description": "Re-send the same request id so the provider deduplicates.",
+   "advantages": [
+    "Would make retry safe even after execution"
+   ],
+   "disadvantages": [
+    "No supported provider here offers a verified idempotency mechanism for agent runs"
+   ],
+   "revival_evidence": "A provider documenting and the Body verifying request deduplication"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Every interrupted paid worker costs the founder three decisions in a supervised Body (reconciliation, re-run approval, the handoff approval the re-run forces).",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "Decision 1 unmet",
+   "Founder burden grows with every Body restart during a worker"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "Decision 1's terms are tested one by one: opt-in, disclosed exposure ($0.50 x 2 = $1.00), old signatures unchanged, fresh grant, reconcile first, spend kept booked, four interruption points in a real supervised Body.",
+   "material_concerns": [
+    "Directive XVII: the tests show behaviour in a container Body, not founder-device acceptance"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_bounded_retry_body.py",
+    "tests/unit/test_greg_bounded_retry.py"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The proof lives in greg/retry.py; missions.py only calls it from _settle_uncertain after the standing proof fails and filters dispatch by may_dispatch. Routing counts retry_reconciliation as a reconciliation route, and revocation reads the same set.",
+   "material_concerns": [
+    "missions.py is lane F's; the edits are two calls and one method"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/retry.py",
+    "greg/missions.py",
+    "greg/routing.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a result left on disk, a review branch already made, a second interruption, a deadline passed before and after reconciliation, files from another grant, a model draft adding a retry, an inconsistent block (caps, ceiling above cone, deadline past horizon, other capabilities).",
+   "material_concerns": [
+    "Seven mutants in scripts/ci/check_worker_appraisal_mutants.py; the attempt-count mutant is caught only by the pure proof test because the cumulative ceiling also refuses a second retry (defence in depth)"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "scripts/ci/check_worker_appraisal_mutants.py"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Consumers of reconciliation routes checked: routing.RECONCILIATION_ROUTES, revocation, the planner (a model draft cannot carry retry), console and CLI summaries.",
+   "material_concerns": [
+    "#422 also changes code_change's signature: a textual conflict to resolve at integration"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/templates.py",
+    "greg/planner.py",
+    "greg/cli.py"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The interrupted attempt's cap stays booked (spend truth), the proof's predicates are recorded on the reconciliation, and a retry the evidence cannot justify goes to the founder.",
+   "material_concerns": [
+    "The founder cannot yet see the retry route apart from his own reconciliation in Mission Control except via the record's route field"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/integration/test_greg_bounded_retry_body.py::test_an_attempt_that_left_no_result_is_retried_under_a_new_grant_with_no_founder_decision"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "Interrupted before or during execution, the retry runs under a new grant with no founder decision",
+   "finding": "Supervised Body, stub codex on PATH, SIGKILL after grant_dispatch or mid-worker: UNCERTAIN, RECONCILED_NOT_EXECUTED (retry_reconciliation), DONE at attempt 1; 0 decisions; two distinct grants; spent $1.00 = ceiling; one commit on greg/add-sub; appraisal VERIFIED",
+   "reference": "tests/integration/test_greg_bounded_retry_body.py::test_an_attempt_that_left_no_result_is_retried_under_a_new_grant_with_no_founder_decision",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The single-attempt baseline needs three decisions for the same interruption",
+   "finding": "RECONCILIATION, APPROVAL (worker.commission), APPROVAL (fs.write handoff past the cone)",
+   "reference": "tests/integration/test_greg_bounded_retry_body.py::test_the_single_attempt_baseline_needs_three_founder_decisions_for_the_same_interruption",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "A result that may exist is never retried without the founder",
+   "finding": "Killed after the commission returned and before its receipt: GREG asks one RECONCILIATION and dispatches nothing for ten ticks; after the founder's answer the retry needs no paid approval (1 decision against 3)",
+   "reference": "tests/integration/test_greg_bounded_retry_body.py::test_an_attempt_whose_result_may_exist_is_not_retried_without_the_founder",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "A persisted receipt is never run again",
+   "finding": "Killed after the receipt: one DONE, one grant, no decisions",
+   "reference": "tests/integration/test_greg_bounded_retry_body.py::test_an_attempt_whose_receipt_persisted_is_never_run_again",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Fail before",
+   "finding": "On 8cd953bf the new files fail: no greg.retry module, code_change has no retries parameter (5 failed, 1 error)",
+   "reference": "PR body, fail-before section",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Non-execution is proved",
+   "finding": "Only of the local commit consequence. A metered remote provider may have spent or acted; the cap is booked and a remote side effect beyond the clone is not observed",
+   "reference": "greg/retry.py proof docstring",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "An interrupted paid worker is retried once, inside what the founder signed, without asking him, whenever GREG's own evidence shows the attempt left nothing.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "Founder decisions per interruption fall from 3 to 0 where eligible and from 3 to 1 where a result may exist",
+    "amplified_value": "Body restarts during long workers stop costing founder attention"
+   },
+   {
+    "id": "A2",
+    "statement": "The exposure is signed and shown before signing",
+    "amplified_value": "No spend authority is created after the fact"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Booked cap may exceed real spend",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "spend_basis on the record says so; actual spend reconciliation is a later metering task"
+   },
+   {
+    "id": "D2",
+    "statement": "Edits in lane F's missions.py",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Localized and named in the PR"
+   }
+  ],
+  "selected_design": "strategies[].retry signed in the spec; greg/retry.proof from _settle_uncertain; may_dispatch in _pursue",
+  "comparisons": {
+   "baseline": "Founder reconciliation and approval for every interruption",
+   "do_nothing": "Three decisions per interruption",
+   "simplest_viable_alternative": "Double the template budget",
+   "strongest_competing_architecture": "Provider idempotency keys",
+   "reversible_experiment": "Revert the commits; specs without the block are unchanged"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Double the budget",
+    "rejection_reason": "Reconciliation still needs the founder; unexplained authority",
+    "revival_evidence": "None"
+   },
+   {
+    "name": "Treat CLI workers as inert",
+    "rejection_reason": "False for metered providers",
+    "revival_evidence": "A verified cancellation receipt"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for blind retries, spend erasure, deadline races and old-signature reinterpretation.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A deadline passing between reconciliation and dispatch would still have run the retry",
+    "strengthening_response": "may_dispatch refuses attempt > 0 at or after the deadline; the mission asks NO_STRATEGY"
+   },
+   {
+    "id": "W2",
+    "category": "gaming",
+    "statement": "A model-drafted mission could add a retry allowance",
+    "strengthening_response": "planner.vet drops strategies' retry; only the template offers it"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "Files left by an earlier grant could prove the wrong attempt",
+    "strengthening_response": "evidence_of_this_attempt requires lease and evidence grant to be absent or the interrupted grant"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A retried worker that outlives the 900 s grant",
+    "mitigation": "Decision 2 (lease governs the worker) in the stacked PR",
+    "owner": "lanes R and L",
+    "review_trigger": "The stacked lease PR"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "lanes R and L",
+    "rationale": "Booking the cap is the truthful upper bound until spend is metered; the record names its basis",
+    "review_trigger": "A metered provider reporting actual spend for interrupted runs"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the integration owner",
+    "rationale": "Two calls and one method, named in the PR for lane F",
+    "review_trigger": "Lane F's next missions.py change"
+   }
+  ],
+  "final_design": "strategies[].retry, signed and disclosed; on an UNCERTAIN worker.commission, greg/retry.proof over the order's retained files, attempts, deadline and ceiling settles it as RECONCILED_NOT_EXECUTED (route retry_reconciliation, cap booked) or leaves it to the founder; may_dispatch bounds attempts and the deadline; every retry gets a fresh grant.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: an optional spec field; existing signed missions have none and behave as before.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the PR's commits; any signed spec with a retry block is then refused by the schema and must be re-signed without it"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A retry dispatched while the order's evidence shows a collected result or a review branch",
+  "Total spend on a strategy above its signed cumulative ceiling",
+  "A third attempt, or an attempt after the signed deadline",
+  "A mission without a retry block asked fewer questions than before"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the integration owner, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The stacked Decision 2 PR, #422's template change, or a founder correction of the retry terms"
+}

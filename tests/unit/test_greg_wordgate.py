@@ -165,7 +165,7 @@ def test_the_plain_sentence_offered_is_what_he_asked_and_starts(ctx, words, read
 @pytest.mark.parametrize("words", [
     "Make sure {b} isn't {SHA}", "{b} should be anything except {SHA}", "summarise {a} in under 200 words please", "{a} must not be under 500 words", "stop the daily brief", "{a} fails to mention \"deposit\"", "does {a} contain \"30 days\" or \"60 days\"?",
     "turn off the daily brief", "kill the daily brief on shop", "zap the daily brief on shop", "Every morning brief me on shop. Cancel that.", "delete every mention of \"x\" from {a}", "undo the note that says \"x\"", "take the note \"x\" down",
-    "brief on the warehouse repo please", "Don't verify {b} against {SHA} yet", "merge the open prs on shop", "brief me on shop, on second thought skip it", "change shop: actually no, don't change anything"])
+    "brief on the warehouse repo please", "Don't verify {b} against {SHA} yet", "merge the open prs on shop", "brief me on shop, on second thought skip it", "change shop: actually no, don't change anything", "tell me if {a} is under 300 words, but only once ive finished it"])
 def test_a_request_that_may_mean_the_opposite_is_not_given_a_reading_to_accept(ctx, words):
     proposal = ask(words, ctx)
     assert proposal["status"] == "NEEDS_INPUT" and "reading" not in proposal and proposal["questions"][0], proposal
@@ -307,7 +307,9 @@ def test_words_about_the_brief_he_has_neither_start_one_nor_offer_one(ctx, words
 
 @pytest.mark.parametrize("words", [
     "When it's finished, see if {a} is under 500 words", "once the download is done, check {b} is {SHA}", "see if {a} is under 500 words tomorrow", "every monday at 7am check {a} is under 500 words", "Verify {b} against {SHA} at 3pm", "Make a note \"x y\" tomorrow",
-    "brief me on shop when the build is done", "Does {a} mention \"no pets\"? What does that mean for us?"])
+    "brief me on shop when the build is done", "Does {a} mention \"no pets\"? What does that mean for us?",
+    "i want a brief on billing but the card payments work has to be merged first", "how long would it take you to check something the size of {a} against {SHA}?",
+    "What does it actually prove if {b} has the checksum {SHA}?"])
 def test_another_time_or_a_question_after_it_is_shown_and_not_one_tap_away(ctx, words):
     asked = ask(words, ctx)
     assert asked["status"] == "NEEDS_INPUT" and "reading" not in asked and "GREG's reading: " in asked["questions"][0], asked

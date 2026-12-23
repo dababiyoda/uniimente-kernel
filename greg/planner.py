@@ -244,13 +244,14 @@ def _search_route(text: str, ctx: PlannerContext, *, plainly: bool = False) -> d
     phrases = [next(g for g in m.groups() if g is not None) for m in PHRASE.finditer(text)][:16]
     if any(not p.strip() for p in phrases):
         return {"status": "NEEDS_INPUT", "origin": "template:file-search", "questions": ["The quotes hold no words. Which phrase should GREG look for?"]}
-    rest = FILE_PATH.sub(" ", PHRASE.sub(" ", text))
+    outside = PHRASE.sub(plainwords.PHRASE, text)          # a "not" inside the quotes decides nothing
+    rest = FILE_PATH.sub(" ", outside.replace(plainwords.PHRASE, " "))
     verbs = list(MENTIONS.finditer(rest))
     if not phrases or not verbs and not plainly:
         return None                         # the mention verb was inside a quoted phrase: not a search request
     negated = [v for v in verbs if any(n.start() <= v.start() < n.end() for n in NEGATED_VERB.finditer(rest))]
     loose = LOOSE_POLARITY.findall(NEGATED_VERB.sub(" ", rest))
-    denied = plainwords.absence(FILE_PATH.sub(plainwords.FILE, PHRASE.sub(plainwords.PHRASE, text)))
+    denied = plainwords.absence(FILE_PATH.sub(plainwords.FILE, outside))
     if denied is None if plainly or loose else 0 < len(negated) < len(verbs):          # "neither "x" nor "y"" is plain; "only "x"" is not
         why = (f"outside the quotes, {', '.join(repr(w) for w in dict.fromkeys(w.lower() for w in loose))} "
                "could change that") if loose else "the request says both" if negated else "it may be either"

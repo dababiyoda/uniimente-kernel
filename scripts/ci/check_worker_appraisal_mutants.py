@@ -3,9 +3,14 @@ from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+APPRAISAL = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
+FREEZE = "tests/unit/test_greg_worker_containment.py::"
+FROZEN = FREEZE + "test_helpers_the_runner_and_shadowing_modules_are_part_of_the_frozen_evaluator"
+NAMED = FREEZE + "test_scripts_and_configuration_are_frozen_but_named_code_is_not"
 MUTANTS = [
-    ("canonical commission binding", "greg/workers.py", "if ctx.journal is not None:", "if False:"),
-    ("worker world reobservation", "greg/appraisal.py", '"worker.appraise", "browser.trace"', '"browser.trace"'),
+    ("canonical commission binding", "greg/workers.py", "if ctx.journal is not None:", "if False:", APPRAISAL),
+    ("worker world reobservation", "greg/appraisal.py", '"worker.appraise", "browser.trace"', '"browser.trace"',
+     APPRAISAL),
     ("read-only journal propagation", "greg/appraisal.py", '"artifact.inspect", "worker.appraise", "daleobanks.outcome")',
      '"artifact.inspect", "daleobanks.outcome")'),
     # A worker's own tests cannot certify its own change (greg/evidence_strength.py).
@@ -165,8 +170,17 @@ MUTANTS = [
      "if next_attempt > 0 and (deadline is None or now >= deadline):", "if False:",
      "tests/unit/test_greg_bounded_retry.py::test_a_deadline_that_passes_after_the_reconciliation_stops_the_retry"),
     ("retry reconciliation books nothing", "greg/missions.py",
-     "booked = reserved if manifest.capability_id in METERED_SPEND else 0.0", "booked = 0.0",
+     'booked = reconciled_booking(manifest.capability_id, "reconcile_not_executed", reserved,\n                                    self._interrupted_output(record))["cost_usd"]', 'booked = 0.0',
      "tests/unit/test_greg_bounded_retry.py::test_with_the_retry_an_interruption_with_no_result_is_reconciled_by_evidence_and_retried_under_a_new_grant"),
+    ("a reported overspend is hidden from the retry's signed ceiling", "greg/missions.py",
+     "spent_on_strategy_usd=spent + booked, now=now)", "spent_on_strategy_usd=spent + reserved, now=now)",
+     "tests/unit/test_greg_bounded_retry.py::"
+     "test_a_run_that_reported_more_than_its_cap_leaves_no_room_for_the_retry_and_the_founder_is_told"),
+    ("the appraiser takes a retry's booking at the cap whatever the run reported", "greg/appraisal.py",
+     'if (by_founder or action.get("route") == "retry_reconciliation") and manifest is not None:',
+     "if by_founder and manifest is not None:",
+     "tests/unit/test_greg_bounded_retry.py::"
+     "test_the_appraiser_refutes_a_retry_that_booked_the_cap_for_a_run_that_reported_more"),
     ("retry allowance ignored at signing", "greg/missions.py",
      "problems = retry.validate(strategy, cone.budget_usd, cone.horizon)", "problems = []",
      "tests/unit/test_greg_bounded_retry.py::test_an_inconsistent_retry_block_is_refused_at_signing"),
@@ -195,6 +209,30 @@ MUTANTS = [
     ('template timeout not fitted to the lease', 'greg/templates.py',
      '    if timeout_seconds > fits:\n', '    if False:\n',
      'tests/integration/test_greg_lease_governs_worker.py::test_the_code_change_template_fits_its_worker_inside_the_grant'),
+    # The frozen evaluator (#173 I.G6 and the PR #184 port's review 0afd309): each guard of evaluator_findings/appraise.
+    ("evaluator: helper directory of a named test", "greg/workers.py",
+     'or any(path.startswith(d + "/") for d in helper_dirs)', "", FROZEN),
+    ("evaluator: package test's nearest test directory", "greg/workers.py", 'part in TEST_DIRS), "")',
+     'part in ()), "")', FREEZE + "test_a_test_inside_packages_freezes_its_test_directory_not_the_code"),
+    ("evaluator: named test directory frozen whole", "greg/workers.py", "                helper_dirs.add(path)",
+     "                pass", FREEZE + "test_a_named_test_directory_freezes_every_existing_file_in_it"),
+    ("evaluator: interpreter hooks and plugin metadata", "greg/workers.py", "allowed(path, EVALUATOR_RUNTIME) or ", "",
+     FROZEN),
+    ("evaluator: -m and -p modules", "greg/workers.py", "or module(path) or shadows(path)", "or shadows(path)", NAMED),
+    ("evaluator: shadowing modules", "greg/workers.py", "or module(path) or shadows(path)", "or module(path)", FROZEN),
+    ("evaluator: shadowing packages", "greg/workers.py", 'elif entry + "/__init__.py" in after', "elif False", FROZEN),
+    ("evaluator: standard-library shadows", "greg/workers.py", "SHADOWED_MODULES | {m.split",
+     "RUNNER_MODULES | {m.split", FROZEN),
+    ("evaluator: executed scripts and named configuration", "greg/workers.py",
+     'frozen = {p for p in map(norm, targets["scripts"] | targets["config"]) if p}', "frozen = set()", NAMED),
+    ("evaluator: shell -c commands", "greg/workers.py", "                            _acceptance_targets(command, out)",
+     "                            pass", NAMED),
+    ("evaluator: named code stays writable", "greg/workers.py", 'elif not path.endswith(".py"):', "else:", NAMED),
+    ("evaluator: named non-Python files frozen", "greg/workers.py", 'elif not path.endswith(".py"):', "elif False:",
+     NAMED),
+    ("evaluator: shared files never override a rejection", "greg/workers.py",
+     'if evaluator["shared"] and verdict == "ACCEPTED":', 'if evaluator["shared"]:',
+     FREEZE + "test_a_project_file_change_never_turns_a_rejection_into_a_founder_decision"),
 ]
 DEFAULT_TEST = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 

@@ -1908,8 +1908,13 @@ def appraise(params: dict, ctx: InvocationContext) -> dict:
 
             def confined_tests(tests, cwd, *, timeout):
                 # every acceptance run, including the evidence-strength runs, keeps the body's confinement
-                return run_tests(tests, cwd, timeout=timeout, stop_check=ctx.stop_check,
-                                 confinement=ctx.worker_confinement)
+                results = run_tests(tests, cwd, timeout=timeout, stop_check=ctx.stop_check,
+                                    confinement=ctx.worker_confinement)
+                if ctx.stop_check is not None and ctx.stop_check() and not all(t["passed"] for t in results):
+                    # The stop kills the run, so its failure says nothing about the work: no verdict, never REJECTED.
+                    raise CapabilityError("the body was stopped while the appraisal's tests ran; no verdict",
+                                          failure_class="transient")
+                return results
             with_tests = confined_tests(acceptance_commands(order["acceptance"], names), fresh, timeout=timeout)
             failed = [t for t in with_tests if not t["passed"]]
             if failed:

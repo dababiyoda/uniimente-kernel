@@ -118,18 +118,22 @@ def test_one_budget_covers_the_whole_compiled_decision(registry, timed, monkeypa
     r = compile_(registry, {**SENSITIVE, "latency_budget": 40}, MODEL)
     assert r["state"] == "WORLD_UNVERIFIED" and isinstance(r["result"], dict)
     sens, budget = r["sensitivity"], r["resource_use"]["budget"]
-    # answer 16s (24 left), first re-run 16s (8 left), then the 16s tail no longer fits: two inputs stay untested
-    assert list(sens["inputs"]) == ["constraints"] and set(sens["not_run"]) == {"objective", "variables"}
+    # answer 16s (24 left), first re-run 16s (8 left), then the 16s tail no longer fits. One number is challenged
+    # at a time, numbers in the answer (x = 5, y = 0) first: the rhs 5, then the two lower bounds 0
+    assert list(sens["inputs"]) == ["constraints[0].rhs"]
+    stopped = {k for k, why in sens["not_run"].items() if not why.startswith("beyond")}
+    assert stopped == {"variables.x[0]", "variables.y[0]", "constraints[0].coefficients.x"}
+    assert len(sens["not_run"]) == sens["numeric_inputs"] - 1 == 8
     assert timed.limits == [30, 24]                      # the 30s step ceiling, then only what remained
     assert len(r["intermediate_receipts"]) == 1 + len(sens["inputs"])
     assert any("not tested within the thinking budget" in d for d in r["dissent"])
     assert budget["total_source"] == "declared latency_budget" and budget["spent_s"] == 32
-    assert [s["decision"] for s in budget["steps"]] == ["RUN", "RUN", "STOP", "STOP"]
+    assert [s["decision"] for s in budget["steps"]] == ["RUN", "RUN", "STOP", "STOP", "STOP"]
     # with room for every re-run, all of them run: the budget narrows only when it binds
     timed.clock.now, timed.limits[:] = 0.0, []
-    wide = compile_(registry, {**SENSITIVE, "latency_budget": 70}, MODEL)
-    assert set(wide["sensitivity"]["inputs"]) == {"constraints", "objective", "variables"}
-    assert wide["sensitivity"]["not_run"] == {}
+    wide = compile_(registry, {**SENSITIVE, "latency_budget": 90}, MODEL)   # 16s answer + four 16s re-runs
+    assert len(wide["sensitivity"]["inputs"]) == compiler.SENSITIVITY_RUNS
+    assert all(why.startswith("beyond") for why in wide["sensitivity"]["not_run"].values())
 
 
 def test_a_spent_budget_narrows_the_result_instead_of_skipping_required_evidence(registry, timed):

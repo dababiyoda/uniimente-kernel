@@ -361,6 +361,10 @@ jobs:
         run: python -m pytest -q tests/unit/test_greg_cognition_seed_path.py tests/unit/test_greg_seed_compat.py tests/integration/test_greg_cognition_process.py
       - name: GREG cognition boundary mutation check
         run: python scripts/ci/check_greg_cognition_mutants.py
+      - name: GREG challenges its best answer one number at a time (Mind item 3) and its mutation check
+        run: |
+          python -m pytest -q tests/unit/test_greg_challenge_leaves.py
+          python scripts/ci/check_challenge_leaves_mutants.py
       - name: Residual safeguards (cross-engine certificates, legitimacy, disclosure packages, characterization, thinking budget, venture and media cases, the Task Fabric evaluator, restore from a tested backup, failure closures) and their mutation check
         run: |
           python -m pytest -q tests/unit/test_cognition_residual_safeguards.py tests/unit/test_cognition_disclosure.py tests/unit/test_cognition_characterize.py tests/unit/test_cognition_thinking_budget.py tests/unit/test_greg_ventures.py tests/unit/test_greg_media_case.py tests/unit/test_greg_task_fabric.py tests/unit/test_greg_restore.py tests/unit/test_greg_failure_closure.py

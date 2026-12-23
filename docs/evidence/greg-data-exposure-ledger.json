@@ -106,7 +106,7 @@
     ]
    }
   ],
-  "equality_digest": "sha256:090586b5e8e8b79d0bc82fcd2fa4e48b144221faf41f63995f346c0f7a42c470",
+  "equality_digest": "sha256:a88b8dfbd7bd96c89cfbb76ab6f43651e08f36d53c5cd1c4fe9524f2dd1ba731",
   "equivalences": [
    {
     "a": "greg.cognition.genomes.collective:flock_dropout_instance",
@@ -199,7 +199,7 @@
     ]
    }
   ],
-  "generators_sampled": 88,
+  "generators_sampled": 89,
   "sample_seeds": [
    0,
    1,
@@ -217,14 +217,14 @@
  "counts": {
   "by_lineage": {
    "#158": 394,
-   "#179": 114,
+   "#179": 117,
    "both": 42
   },
   "by_role": {
    "P8 held-out": 7,
-   "admission held-out": 150,
+   "admission held-out": 151,
    "canary": 1,
-   "dev": 297,
+   "dev": 299,
    "held-out": 72,
    "review-pilot": 14,
    "train": 9
@@ -233,10 +233,10 @@
    "P8 held-out / #158": 6,
    "P8 held-out / #179": 1,
    "admission held-out / #158": 106,
-   "admission held-out / #179": 44,
+   "admission held-out / #179": 45,
    "canary / #158": 1,
    "dev / #158": 248,
-   "dev / #179": 26,
+   "dev / #179": 28,
    "dev / both": 23,
    "held-out / #158": 13,
    "held-out / #179": 40,
@@ -245,7 +245,7 @@
    "train / #158": 6,
    "train / #179": 3
   },
-  "exposures": 550,
+  "exposures": 553,
   "overlaps": {
    "identical_suite_items": 1,
    "same_data_items": 2,
@@ -314,10 +314,10 @@
    },
    "#179": {
     "glob": "docs/evidence/.*/PREREGISTRATION\\.md",
-    "matched": 3,
+    "matched": 4,
     "missing": [],
     "no_declaration": [],
-    "parsed": 3
+    "parsed": 4
    }
   },
   "admission freezes (#158 form)": {
@@ -330,10 +330,10 @@
    },
    "#179": {
     "glob": "docs/evidence/greg-genome-admission/[^/]+/freeze\\.json",
-    "matched": 3,
+    "matched": 4,
     "missing": [],
     "no_declaration": [],
-    "parsed": 3
+    "parsed": 4
    }
   },
   "admission freezes (#179 operation form)": {
@@ -24665,6 +24665,88 @@
   },
   {
    "artifact": {
+    "commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef",
+    "path": "docs/evidence/greg-genome-admission/2026-12-15-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:f51d6bb9182b6586ad46160db11085b1ff9c71250f3e5d2dff0944646e10ba3a"
+   },
+   "exposure_commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef",
+   "family": "forecast_seasonal_quantile",
+   "generator": {
+    "code_sha256": "sha256:b86cfe8f61518b02320d6ca88387501a7224f1535ce740d07fcbcb29cf9b582f",
+    "commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.forecasting_seasonal:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_seasonal",
+    "module_file_sha256": "sha256:0c4928e7a8a5462f6b10d34921e43421c8ccf00a704a4504bb3bf132100a2482",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-15-v11/freeze.json|admission held-out|forecast_seasonal_quantile|heldout",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "results bind this freeze's digest: docs/evidence/greg-genome-admission/2026-12-15-v11/results.json",
+   "n": 30,
+   "part": "heldout",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "admission held-out",
+   "seeds": [
+    [
+     2100,
+     2129
+    ]
+   ]
+  },
+  {
+   "artifact": {
+    "commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef",
+    "path": "docs/evidence/greg-genome-admission/2026-12-15-v11/freeze.json",
+    "read_at": "HEAD",
+    "sha256": "sha256:f51d6bb9182b6586ad46160db11085b1ff9c71250f3e5d2dff0944646e10ba3a"
+   },
+   "exposure_commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef",
+   "family": "forecast_seasonal_quantile",
+   "generator": {
+    "code_sha256": "sha256:b86cfe8f61518b02320d6ca88387501a7224f1535ce740d07fcbcb29cf9b582f",
+    "commit": "6f0c2f9f73e8bd6bb839cfa2f9cc01ee31c5a0ef",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.forecasting_seasonal:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_seasonal",
+    "module_file_sha256": "sha256:0c4928e7a8a5462f6b10d34921e43421c8ccf00a704a4504bb3bf132100a2482",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|docs/evidence/greg-genome-admission/2026-12-15-v11/freeze.json|dev|forecast_seasonal_quantile|dev",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "development seeds are run by builders (admission --dev) by protocol",
+   "n": 10,
+   "part": "dev",
+   "present_in": [
+    "#179"
+   ],
+   "program": "admission",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
     "commit": "12c8eb1614d93826cfc6ad1896ca5395d6c9eb23",
     "path": "tests/evidence/antifragility-2026-10-15/workload.json",
     "sha256": "sha256:c1a6a1b64992b20795ef08abb0dbeb19263395248d1add6256b4bb335581c79e"
@@ -26885,6 +26967,50 @@
   },
   {
    "artifact": {
+    "commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
+    "line_commits": [
+     "b3b2702f8ac2406e32ec8e22969a45f9db766789"
+    ],
+    "lines": [
+     85
+    ],
+    "path": "tests/unit/test_greg_forecast_seasonal_genome.py",
+    "sha256": "sha256:42d7a90ec3d34f241be1e1ec78ee542e0ad11c767de31f91e0d139b27a22a893"
+   },
+   "exposure_commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
+   "family": null,
+   "generator": {
+    "code_sha256": "sha256:b86cfe8f61518b02320d6ca88387501a7224f1535ce740d07fcbcb29cf9b582f",
+    "commit": "b3b2702f8ac2406e32ec8e22969a45f9db766789",
+    "delegates": [],
+    "function": "instance",
+    "key": "greg.cognition.genomes.forecasting_seasonal:instance",
+    "kind": "code",
+    "module": "greg.cognition.genomes.forecasting_seasonal",
+    "module_file_sha256": "sha256:0c4928e7a8a5462f6b10d34921e43421c8ccf00a704a4504bb3bf132100a2482",
+    "prng": [],
+    "resolved": true
+   },
+   "id": "#179|tests/unit/test_greg_forecast_seasonal_genome.py|dev|-|greg.cognition.genomes.forecasting_seasonal:instance:85",
+   "lineages": [
+    "#179"
+   ],
+   "looked_at": true,
+   "looked_at_basis": "a test asserts on these instances",
+   "n": 10,
+   "part": "greg.cognition.genomes.forecasting_seasonal:instance:85",
+   "present_in": [],
+   "program": "test fixture",
+   "role": "dev",
+   "seeds": [
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "artifact": {
     "commit": "32196c390a2179408bca5793ab1d0cbc253d4f1b",
     "line_commits": [
      "32196c390a2179408bca5793ab1d0cbc253d4f1b"
@@ -27998,6 +28124,44 @@
    "not_in_any_exposure": [],
    "path": "docs/evidence/greg-genome-admission/2026-11-05-v10/PREREGISTRATION.md",
    "sha256": "sha256:fb702a95a29fe615c5a3409cddada117db1bd8ac9a8b8e84db8ab4d99d00d25a"
+  },
+  {
+   "commit": "370db34dbbb97689a8c207499155203acfb6530f",
+   "declared_ranges": [
+    [
+     1000,
+     1929
+    ],
+    [
+     2000,
+     2009
+    ],
+    [
+     2100,
+     2129
+    ],
+    [
+     2600,
+     2629
+    ],
+    [
+     5001,
+     5040
+    ]
+   ],
+   "lineage": "#179",
+   "not_in_any_exposure": [
+    [
+     1000,
+     1929
+    ],
+    [
+     2000,
+     2009
+    ]
+   ],
+   "path": "docs/evidence/greg-genome-admission/2026-12-15-v11/PREREGISTRATION.md",
+   "sha256": "sha256:644f353fe3735c3d2f556df5ec01fcc87cf0f122a806cb91eff90032dbe3b430"
   }
  ],
  "reservations": {

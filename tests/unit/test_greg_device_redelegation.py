@@ -321,6 +321,33 @@ def test_the_body_refuses_every_command_of_a_re_delegation_recorded_with_no_time
                 body.verifier().verify(fresh, now=clock.now)
 
 
+@pytest.mark.parametrize("anchor_recorded", [True, False])
+def test_a_read_signed_under_a_re_delegation_with_no_time_is_refused_as_its_commands_are(tmp_path, anchor_recorded):
+    """Reads and commands follow one rule. Reads kept an older check that skipped an unreadable anchor, so the key's
+    commands were refused while its reads were accepted."""
+    from greg.founder import sign_read
+    home, key, body_id, phone, phone_public, clock, grant = _world(tmp_path)
+    with Body(home, clock=clock) as body:
+        body.apply(signed(key, body_id, "DEVICE_ENROLL", grant, now=clock.now), channel="inbox")
+        [first] = [e.payload for e in body.journal.replay("device.enrolled")]
+        clock.advance(10)
+        body.apply(signed(key, body_id, "DEVICE_REVOKE", {"device_key_id": key_id(phone_public)}, now=clock.now),
+                   channel="inbox")
+        clock.advance(10)
+        again = {k: v for k, v in first.items() if k != "at"} | {"command_digest": "legacy-re-delegation"}
+        if anchor_recorded:
+            again["at"] = iso(clock.now)
+        body.journal.record("device.enrolled", again, key=[first["device_key_id"], "legacy-re-delegation"])
+        clock.advance(1)
+        headers = sign_read(phone, body_id=body_id, method="GET", path="/api/status", now=clock.now)
+        read = lambda: body.verifier().verify_read(headers, method="GET", path="/api/status", now=clock.now)  # noqa: E731
+        if anchor_recorded:
+            assert read().startswith("device:")
+        else:
+            with pytest.raises(FounderAuthError, match="current delegation"):
+                read()
+
+
 @pytest.mark.parametrize("revoked", [True, False])
 def test_the_founder_key_never_rotates_to_a_device_key_so_its_old_tokens_stay_dead(tmp_path, revoked):
     """Rotated in, a key that is (or was, then revoked) a delegated device would make every unexpired token it signed

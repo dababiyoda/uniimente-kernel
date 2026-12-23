@@ -50,8 +50,10 @@ def test_the_third_unavailable_run_is_final_on_its_own_tick(tmp_path, monkeypatc
     with Body(home, clock=clock) as b:
         b.journal.record("mission.achieved", {"mission_id": "m:x", "at": "t"}, key=["m:x", "achieved"])
         for tick in range(APPRAISAL_ATTEMPTS + 2):        # two more ticks after the bound: nothing more runs
-            clock.advance(APPRAISAL_RETRY_SECONDS * 2 ** APPRAISAL_ATTEMPTS)   # past any run's back-off
+            # past the retry back-off (H.G7 waits APPRAISAL_RETRY_SECONDS * 2**(attempt-1)): one run per tick is due
+            clock.advance(APPRAISAL_RETRY_SECONDS * 2 ** APPRAISAL_ATTEMPTS)
             b._close_out(clock())
             verdicts = [e.payload["verdict"] for e in b.journal.replay("mission.appraised")]
+            assert len(requests) == min(tick + 1, APPRAISAL_ATTEMPTS), f"tick {tick}"
             assert verdicts == ([] if tick < APPRAISAL_ATTEMPTS - 1 else ["UNAVAILABLE"]), f"tick {tick}"
     assert len(requests) == APPRAISAL_ATTEMPTS

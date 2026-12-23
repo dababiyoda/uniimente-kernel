@@ -288,7 +288,7 @@ class FounderVerifier:
         if abs(instant(at) - now) > READ_SKEW:
             raise FounderAuthError("read signature too old or from the future")
         device = self.devices.get(kid) if kid not in self.enrolled else None
-        if device and device.get("signed_not_before") and instant(at) < instant(device["signed_not_before"]):
+        if device and signed_before_delegation(device, instant(at)):
             raise FounderAuthError("read signed before this device key's current delegation: nothing the key "
                                    "signed before it was delegated again ever verifies")
         try:

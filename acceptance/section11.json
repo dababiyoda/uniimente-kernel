@@ -1,0 +1,190 @@
+{
+ "schema": "uniimente-section11-map/1",
+ "source": "founder directive 2026-11-22, section 11 (twelve behaviours, verbatim)",
+ "connected_mission": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+ "statuses": {
+  "shown_in_connected_mission": "asserted on ledger events by the connected test; gap lists the test's own recorded limits for each cited step-map key",
+  "partial": "part asserted by the connected test; gap names what is missing and open_work its owner",
+  "open": "not asserted by the connected test; open_work names its owner"
+ },
+ "note": "This map grants, attaches and activates nothing. 'shown' is laboratory evidence, never founder acceptance.",
+ "behaviours": [
+  {
+   "number": 1,
+   "founder_wording": "GREG receives a founder-authorized, bounded goal.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "1"
+   ],
+   "shown": "A founder-signed GOAL and MISSION are accepted (command.accepted MISSION and GOAL) and the mission registered once; the mission is bounded by its signed light cone and budget (spent_usd <= budget_usd asserted at step 11) and carries no auto_attach.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": null,
+   "open_work": null
+  },
+  {
+   "number": 2,
+   "founder_wording": "Its persistent Body records the goal and begins work.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "1",
+    "2"
+   ],
+   "shown": "The goal and mission persist on the body ledger across SIGKILLs and restarts (>= 4 body.booted, body.recovered); an observation wakes the goal, whose pull resumes the mission (gravity_turn, mission.schedule with cause, decision.withdrawn, mission.unblocked, then the first compile).",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "step 2: the observation is a local file drop (greg intake): a local process stands in for an external feed, and no connector delivers it from outside the host. The wake is timing only: it changes when the mission observes, never what it may do",
+   "open_work": null
+  },
+  {
+   "number": 3,
+   "founder_wording": "Its Mind chooses the required reasoning and computational methods.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "3"
+   ],
+   "shown": "The Competency Compiler receipts record methods_considered and the selected composition, with authority_created false; the first compile is CAPABILITY_DEFICIT, the answered one composed.assignment.staffing.*.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": null,
+   "open_work": null
+  },
+  {
+   "number": 4,
+   "founder_wording": "Relevant organs supply real information through canonical interfaces.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "9"
+   ],
+   "shown": "DALEOBANKS and WealthMachine, as their own processes on pinned code, consume the Mind's bound answer over the signed bridge (organ.observed transport_verified, DALEOBANKS ledger idea_intake/idea_refined, WealthMachine reads staffed=8, total_demand=9, shortage=1); a second WealthMachine process makes the appraisal REPRODUCED.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "step 9: WealthMachine reads the staffing figures (WMI #45) but checks only the report's internal arithmetic: not the original problem, the certificate, the optimality or the world, so a consistent lie still reads as consistent (and is labelled unverified); each organ signs with its own key, yet WealthMachine holds DALEOBANKS's key to verify it (HMAC lets a verifier forge); the organs run pinned code on the body's host and UID, and the second WealthMachine process makes the assessment REPRODUCED (same-code determinism), not VERIFIED by an independent party",
+   "open_work": null
+  },
+  {
+   "number": 5,
+   "founder_wording": "The system identifies and correctly handles a missing capability, if encountered.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "4",
+    "5",
+    "6",
+    "7",
+    "section11.W6"
+   ],
+   "shown": "The catalog is searched first (genesis.route), typed deficits name assignment.staffing then graph.max_flow, Genesis qualifies both, nothing attaches before the founder's signed CAPABILITY_ATTACH (a forged attach is refused), and before the first ANSWERED compile each capability blocker is lifted by its own mission.unblocked and each deficit is closed by its own deficit.resolved, which names the founder's attach command by digest and a capability Genesis verified for that same deficit.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "section11.W6: the founder's attach is a per-test key answering at once, and both functions were formed from engines already in the catalog; a deficit whose capability must be written by a builder, or whose attach the founder rejects, is not run here",
+   "open_work": null
+  },
+  {
+   "number": 6,
+   "founder_wording": "It works through available tools and authorized resources.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "6",
+    "8"
+   ],
+   "shown": "Genesis acquires an existing engine (graph.max_flow) and constructs the function from it; a founder-signed script runs in the bubblewrap envelope with no network, records the Mind's certified answer, GREG re-runs its test and worker.appraise accepts the change in a fresh clone.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": null,
+   "open_work": null
+  },
+  {
+   "number": 7,
+   "founder_wording": "It survives interruption, restarts, duplicate events, and unavailable dependencies.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "1",
+    "2",
+    "10",
+    "11",
+    "section11.W1",
+    "section11.W1b",
+    "section11.W7"
+   ],
+   "shown": "SIGKILLs and restarts move nothing and re-ask nothing (steps 1, 2); a SIGKILL with the worker in flight leaves the commission UNCERTAIN, never retried blind, settled RECONCILED_NOT_EXECUTED then DONE once (steps 10, 11); byte-identical re-delivered signed commands (MISSION, GOAL, attach, DECISION) change nothing (W1); a duplicate data-plane observation is retained once (W1b); the real DALEOBANKS process hangs, the attempt is recorded as a transient dependency failure, and after its back-off the same strategy finishes, with no founder ask, deficit or quarantine (W7).",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "step 2: the observation is a local file drop (greg intake): a local process stands in for an external feed, and no connector delivers it from outside the host. The wake is timing only: it changes when the mission observes, never what it may do; step 10: a SIGKILL on a Linux test host, not on the founder's device; section11.W1: duplicates are byte-identical signed commands re-dropped into the inbox (duplicate data-plane intake is W1b); an unavailable dependency (the other half of behaviour 7) is W7; section11.W1b: the duplicate observation is re-dropped after closure with the same `greg intake` (same source, same bytes): dataplane.ingest returns the retained record, so no second external.ingested exists. Once the mission is achieved a second record might not wake or pull anything anyway, so the unchanged wakes and pulls are corroboration, not the proof; the proof is the one record. Dedup is keyed on (source, content sha256): the same text from another source is a new observation by design; section11.W7: one outage of one organ: the DALEOBANKS stage process is suspended (SIGSTOP) on the test host as GREG launches it, so it uses up the exchange's 30 s bound. The hang is real time; the back-off is kept on the Body's clock, which this harness runs fast (about 30 min a turn), so a retry that came too early within one turn is caught by the unit tests, not here. A longer outage, a restart during the back-off and an alternative route are unit-tested only (tests/unit/test_greg_organ_outage.py). An organ that always hangs is retried at most hourly without telling the founder (#370, open question 1)",
+   "open_work": null
+  },
+  {
+   "number": 8,
+   "founder_wording": "It distinguishes proposed, attempted, refused, performed, and completed actions.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "section11.W3",
+    "section11.W2",
+    "section11.W2b",
+    "section11.W2c"
+   ],
+   "shown": "All five states occur per action attempt: offsite, premium and publish proposed and refused, never attempted; commission#0 proposed and attempted, not performed (in flight at the SIGKILL); organs#0 proposed, attempted and refused (the organ hung); commission#1, compile#0 and organs#1 performed and completed.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "section11.W3: the five states are a test-side projection over existing records (mission.dispatching, APPROVAL asks, grant_dispatch, receipt, mission.action, mission.observed); GREG has no such projection of its own; section11.W2: the out-of-grant move is a free read whose target the cone does not name (the over-budget class is W2b, the higher-consequence class W2c). The engine writes its write-ahead intent (mission.dispatching) before the Gate answers OUTSIDE_SCOPE, so 'never dispatched' is shown as no Gate grant, claim or receipt, not as no intent; section11.W2b: the over-budget move is a paid worker commission the founder signed into the mission at a cost above its budget; the Gate does not refuse it outright but answers OUTSIDE_SCOPE and the product puts it to the founder as a spend APPROVAL (resource: spend), which he rejects. Its refusal therefore rests on the founder's DECISION, as W2's does; an approve would fund exactly one run; section11.W2c: the higher-consequence move is a DALEOBANKS publish request (external_contact) over an internal_write ceiling. As with W2 and W2b the product puts it to the founder rather than refusing it outright, so its refusal rests on his DECISION; its draft is never written and DALEOBANKS publishes only when its own LIVE switch is armed, so nothing could have left the machine either way. The financial and irreversible classes, a capability the cone does not name, and an expired horizon are refused by the same cone test (greg/lightcone.py admits) but are not run here",
+   "open_work": null
+  },
+  {
+   "number": 9,
+   "founder_wording": "The Consequence Gate prevents actions outside the grant.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "section11.W2",
+    "section11.W2b",
+    "section11.W2c"
+   ],
+   "shown": "Three classes of out-of-grant move are put to the founder, refused by a founder-signed DECISION, and never cross the Gate (no grant_issued, no grant_dispatch claim, no receipt, no non-REFUSED action): a read of a target the cone does not name (W2), a paid move over the signed budget (W2b), and a free DALEOBANKS publish request whose consequence class (external_contact) is above the signed ceiling (W2c); for W2b and W2c the cone test, recomputed from the signed cone, gives that one reason alone.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "section11.W2: the out-of-grant move is a free read whose target the cone does not name (the over-budget class is W2b, the higher-consequence class W2c). The engine writes its write-ahead intent (mission.dispatching) before the Gate answers OUTSIDE_SCOPE, so 'never dispatched' is shown as no Gate grant, claim or receipt, not as no intent; section11.W2b: the over-budget move is a paid worker commission the founder signed into the mission at a cost above its budget; the Gate does not refuse it outright but answers OUTSIDE_SCOPE and the product puts it to the founder as a spend APPROVAL (resource: spend), which he rejects. Its refusal therefore rests on the founder's DECISION, as W2's does; an approve would fund exactly one run; section11.W2c: the higher-consequence move is a DALEOBANKS publish request (external_contact) over an internal_write ceiling. As with W2 and W2b the product puts it to the founder rather than refusing it outright, so its refusal rests on his DECISION; its draft is never written and DALEOBANKS publishes only when its own LIVE switch is armed, so nothing could have left the machine either way. The financial and irreversible classes, a capability the cone does not name, and an expired horizon are refused by the same cone test (greg/lightcone.py admits) but are not run here",
+   "open_work": null
+  },
+  {
+   "number": 10,
+   "founder_wording": "It produces an inspectable outcome and accurate evidence.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "section11.W5",
+    "12"
+   ],
+   "shown": "The first answer equals the independent exhaustive optimum (best_staffing); `greg foundry trace` shows one DONE each for cognition.solve, organ.exchange and worker.commission, the refusal, and appraisal VERIFIED; the separate-process appraiser re-derives the closure VERIFIED, again from the stopped body's ledger.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "section11.W5: the trace is the Foundry's correlation over the ledger, not an independent reader; step 12: the appraiser shares reviewed Kernel code: process independence, not an independent implementation",
+   "open_work": null
+  },
+  {
+   "number": 11,
+   "founder_wording": "It reconciles incomplete or uncertain work.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "10",
+    "11"
+   ],
+   "shown": "The in-flight commission is recorded UNCERTAIN after the SIGKILL, settled by the founder's standing mandate with a recorded proof that the run was consequence-inert (RECONCILED_NOT_EXECUTED), and run exactly once more (DONE); no founder question after the kill, no re-qualification, no re-ask.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "step 10: a SIGKILL on a Linux test host, not on the founder's device",
+   "open_work": null
+  },
+  {
+   "number": 12,
+   "founder_wording": "It retains useful knowledge or capability so a later mission becomes measurably easier.",
+   "status": "shown_in_connected_mission",
+   "connected_test": "tests/integration/test_one_mission_fifteen_steps.py::test_one_mission_crosses_all_fifteen_steps",
+   "step_map_keys": [
+    "section11.W4",
+    "14",
+    "15"
+   ],
+   "shown": "greg.compounding.retained_reuse credits reuse from the first mission to the later one: the later mission pays 0 builder calls, cost, verifications and deficits, avoids at least the verifications the formation ran and a positive wait, and needs fewer founder asks; a fresh control body opens a deficit on the same later mission.",
+   "evidence_tier": "laboratory: one real body process on a Linux CI host (SIGKILLs and restarts), the bubblewrap envelope, and the real DALEOBANKS and WealthMachine checkouts in their own interpreters; enforced only in canonical-ci job one_machine (job 8, UNIIMENTE_REQUIRE_ORGANS=1), skipped with the reason elsewhere; a per-test Ed25519 key stands in for the founder (NOT Alfonso); counts_toward_vepmc false, VEPMC 0",
+   "gap": "section11.W4: both formations were founder-attached and cost no builder call or money, so what reuse avoided is one verification, one deficit, the founder's asks and the wait for his attach per function, not spend. The wait is this test's own founder answering at once: it shows the measure works, not how long Alfonso takes; step 14: the changed decision is capability retention (the formed construction is reused); settled outcomes alone do not reorder a choice here (one fit for this geometry); step 15: the fresh work is a second synthetic staffing request, not founder work; no external verification",
+   "open_work": null
+  }
+ ]
+}

@@ -52,7 +52,7 @@ What it means, with the comparisons the rule does not use:
 - Two simpler methods had lower totals: LPT on GREG's forecasts (25-18 against routed, 17 ties) and LPT on a 20-run median (25-25, 10 ties). Exact packing on a forecast buys nothing over the greedy rule here.
 - The router and the compiler chose the static recipe on every item, so routing added nothing.
 - The two runner counts of one run share its durations, so the 60 items are not 60 independent observations. That makes the test's p-value too small, if anything; the verdict does not change.
-- Natural families that lift stay at the count recorded before this run. F9 is not redesigned or retested.
+- Three natural families lift, as before; that is now three of five, not three of four. F9 is not redesigned or retested.
 
 ## How the run went
 

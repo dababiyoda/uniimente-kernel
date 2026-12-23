@@ -236,6 +236,8 @@ jobs:
         run: python scripts/ci/check_db_query_mutants.py
       - name: Venture-figure mutations (stale or uncited competitor evidence is refused; positioning falls with its evidence; an unknown balance stays unknown; currencies never mix)
         run: python scripts/ci/check_venture_figures_mutants.py
+      - name: Content-derivative mutations (a format derived from an approved item keeps its claims, citations and hedges; nothing is sent)
+        run: python scripts/ci/check_content_derivatives_mutants.py
 
   verifier:
     # Its V2 re-runs tests/unit, so inside job 1 it pushed that job past its 30 minutes once the

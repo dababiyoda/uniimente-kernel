@@ -565,6 +565,7 @@
     "greg/dataplane.py",
     "greg/dbquery.py",
     "greg/dbquery_worker.py",
+    "greg/derivatives.py",
     "greg/discover.py",
     "greg/disposition.py",
     "greg/doctor.py",

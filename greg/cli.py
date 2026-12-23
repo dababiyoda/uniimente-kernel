@@ -52,7 +52,7 @@ import os
 from pathlib import Path
 import sys
 
-from greg import service
+from greg import derivatives, service
 from greg.body import (Body, BodyError, Layout, init_body, morning_projection, observe, send_signed,
                        status)
 from greg.founder import FounderAuthError, generate_founder_key, load_founder_key, public_bytes
@@ -782,6 +782,7 @@ def main(argv=None) -> int:
     bl = sub.add_parser("blockers", help="read-only: each open mission blocker, typed: why, when it is reconsidered, "
                                          "the evidence and authority it needs, and the next move")
     bl.add_argument("--mission", default=None, help="only this mission's blocker")
+    derivatives.add_parser(sub)
     rh = sub.add_parser("rehearse", help="credential-free rehearsal: a throwaway body and REHEARSAL key run the "
                                           "Founder's First Mission end to end, or --path for N3 then N4 then N7 "
                                           "on that one body")
@@ -1232,6 +1233,12 @@ def main(argv=None) -> int:
             from greg import blockers
             with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
                 print(json.dumps(blockers.open_blockers(journal, home=home, mission_id=args.mission), indent=1))
+        elif args.cmd == "content":
+            try:
+                with observe(home, actor="spiffe://uniimente.internal/greg/cli-reader") as journal:
+                    print(json.dumps(derivatives.main(args, journal), indent=1, ensure_ascii=False))
+            except derivatives.DerivativeError as exc:
+                raise BodyError(str(exc)) from None
         elif args.cmd == "acceptance":
             from greg import acceptance
             return acceptance.main(home)

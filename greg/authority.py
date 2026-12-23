@@ -22,6 +22,7 @@ import urllib.parse
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
+from greg import containment
 from greg.capabilities import CapabilityError, CapabilityManifest, InvocationContext, InvocationBudgetWindow
 from greg.lightcone import LightCone
 from policy.consequence_gate import ConsequenceGate, GrantIssuer
@@ -48,12 +49,15 @@ class ActionOutcome:
 
 
 class AuthorityOffice:
-    def __init__(self, *, compiled, passports, signer, ledger, registry, grants: GrantIssuer | None = None):
+    def __init__(self, *, compiled, passports, signer, ledger, registry, grants: GrantIssuer | None = None,
+                 containment_of=None):
         """``registry``: the body's CapabilityRegistry, required. ``act`` refuses a capability the founder has not
         left ATTACHED (behaviour B: "the Kernel must deny affected execution immediately"), whatever path reached
         the office. There is no office without one: leaving the argument out is a TypeError, and an office whose
         registry is None refuses every act, since it cannot tell what is attached."""
         self.compiled, self.passports, self.signer, self.ledger = compiled, passports, signer, ledger
+        # The body's reading of its own integrity (greg/containment.py). Without one the office reads the files itself.
+        self.containment_of = containment_of or (lambda *, fresh: containment.judge(containment.read(), None))
         self.registry = registry
         self.grants = grants or GrantIssuer()
         self.gate = ConsequenceGate(compiled=compiled, passports=passports, grants=self.grants,
@@ -90,6 +94,11 @@ class AuthorityOffice:
                 return "REFUSED", (f"target {target!r} does not name the host {host!r} "
                                    f"that {manifest.target_from} would contact")
         return None
+
+    def contained(self, consequence_class: str) -> str | None:
+        """Why integrity containment refuses this class now, or None. An external act reads the files afresh."""
+        fresh = consequence_class in consequence_disclosure.EXTERNAL_CLASSES
+        return self.containment_of(fresh=fresh).refusal(consequence_class)
 
     def attach_refusal(self, manifest: CapabilityManifest, adapter, ctx) -> str | None:
         """Why this act may not execute on this body now, or None. Attach state is the founder's (signed
@@ -221,6 +230,12 @@ class AuthorityOffice:
                                          "scope_digest": scope, "capability": manifest.capability_id,
                                          "mission_id": mission_id, "reason": unattached})
             return ActionOutcome("REFUSED", [unattached], **base)
+        contained = self.contained(consequence)
+        if contained is not None:       # before any cone, passport, grant or dispatch, whoever approved the act
+            self.ledger.append("event", {"type": "greg.authority.refused_contained", "proposal_id": proposal_id,
+                                         "scope_digest": scope, "capability": manifest.capability_id,
+                                         "mission_id": mission_id, "reason": contained})
+            return ActionOutcome("REFUSED", [contained], **base)
         # The adapter is told which capability it runs as by the Kernel: the registered manifest, on a copy of the
         # context, so nothing the caller does to its own context object afterwards reaches the adapter.
         ctx = replace(ctx, manifest=self.registry.manifests[manifest.capability_id])

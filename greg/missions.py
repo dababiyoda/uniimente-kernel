@@ -38,7 +38,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, retry, routing
+from greg import asks, containment, improvement, retry, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -72,7 +72,9 @@ def retry_delay(streak: int) -> int:
 NOT_ANSWERABLE = {"SCOPE_RENEWAL": "an expired mandate is not renewed by a decision: sign a new MISSION with a "
                                    "new horizon (and supersede this one), or LIFECYCLE abandon it",
                   # greg/body.py hold_ask: an "approve" would lift nothing and close the ask on a still-held body
-                  "CRASH_LOOP_HOLD": "a crash-loop hold is not lifted by a decision: sign BODY_RESUME (or BODY_STOP)"}
+                  "CRASH_LOOP_HOLD": "a crash-loop hold is not lifted by a decision: sign BODY_RESUME (or BODY_STOP)",
+                  "CONTAINMENT": "integrity containment is not lifted by a decision: restore or authorize the files, "
+                                 "then sign greg resume --restore"}
 
 
 class MissionError(ValueError):
@@ -2347,6 +2349,10 @@ class MissionEngine:
             return True, "re-evaluate strategies at cadence"
         if b["type"] == "outage":                # _after_outage re-runs the search when its back-off elapses
             return False, "host outage: the search re-runs after the back-off"
+        if b["type"] == "containment":
+            return not any(self.office.contained(manifest.consequence_class) for s in m.spec["strategies"]
+                           if s["action_id"] in b["withheld"] for manifest in [self._resolve(s)[0]]
+                           if manifest is not None), b["why"]
         if b["type"] == "human_work":            # an answer is not the work; only observing the deliverable is
             return False, f"awaiting the deliverable for {b['function']}; GREG does not perform or fake it"
         return False, "unknown blocker"
@@ -3801,6 +3807,8 @@ class MissionEngine:
                                                         expected_outcome=f"compensation of {aid}"),
                           compensation=True)
             return "WAITING"
+        if self.office.contained(manifest.consequence_class) is not None:
+            return "WAITING"      # the obligation stands until integrity is restored; it is not judged failed
         outcome = self.office.act(
             mission_id=mid, cone=m.cone, command_digest=m.command_digest, manifest=manifest, adapter=adapter,
             ctx=self._context(m, manifest), params=params, target=target, cost_usd=0.0,
@@ -4140,6 +4148,18 @@ class MissionEngine:
                             "failing_checks": sorted(failing), "reconsider": "founder revises mission"})
             return {"state": "BLOCKED", "blocker": m.blocker}
         candidates.sort(key=lambda c: c[:3])
+        if candidates:
+            # Integrity containment disables a class of effects, not the mission: what is still safe is chosen, and an
+            # act that waits is not a failure of its strategy (nothing is recorded against it).
+            withheld = {c[3]["action_id"]: self.office.contained(manifest.consequence_class) for c in candidates
+                        for manifest in [self._resolve(c[3])[0]] if manifest is not None}
+            free = [c for c in candidates if withheld.get(c[3]["action_id"]) is None]
+            if not free:
+                why = withheld[candidates[0][3]["action_id"]]
+                self._block(m, {"type": "containment", "why": why, "withheld": sorted(withheld),
+                                "lifted_by": containment.RESTORE_LIFTS})
+                return {"state": "BLOCKED", "blocker": m.blocker}
+            candidates = free
         s = candidates[0][3]
         routing_decision = {"chosen": s["action_id"], "expected_value": round(-candidates[0][0], 4),
                             "reliability": round(candidates[0][4], 4),

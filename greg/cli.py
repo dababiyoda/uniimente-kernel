@@ -533,6 +533,8 @@ def main(argv=None) -> int:
             q.add_argument("--problem", help="cognition: bounded problem JSON to review and sign")
         if name == "accept":
             q.add_argument("event_id"); q.add_argument("--text", default="accepted after morning review")
+        if name == "resume":
+            q.add_argument("--restore", metavar="EPISODE", help="end this integrity containment episode (founder key)")
         if name == "decide":
             q.add_argument("request_id"); q.add_argument("answer"); q.add_argument("--reason", default="")
             q.add_argument("--accept-permanent", metavar="SHA256",
@@ -1170,7 +1172,8 @@ def main(argv=None) -> int:
                 body["failure_claim"] = {"missed_failing": args.claim_failing}
             print(_drop(home, "CRITIQUE", body, args))
         elif args.cmd in ("pause", "resume"):
-            print(_drop(home, "BODY_" + args.cmd.upper(), {}, args))
+            restore = {"restore": args.restore} if getattr(args, "restore", None) else {}
+            print(_drop(home, "BODY_" + args.cmd.upper(), restore, args))
         elif args.cmd == "stop":
             if args.local:  # physical/OS-level authority over this machine always works
                 Layout(home).stop_file.touch()

@@ -430,6 +430,42 @@ def test_the_browser_renders_behind_the_relay_and_its_page_cannot_reach_anything
                for e in mine)
 
 
+@pytest.mark.parametrize("capability", ["browser.render", "browser.session"])
+def test_a_site_that_is_down_never_passes_a_check_on_what_its_page_must_not_say(tmp_path, capability):
+    """Before: behind the relay a refused connection reached the browser as an empty page, so a mission checking that a page
+    does not say something was ACHIEVED while the site was down."""
+    from greg.worker_isolation import WorkerIsolationError, _backend
+    if capability == "browser.session" and playwright_api() is None:
+        no_browser("browser.session needs Python Playwright")
+    if not BUILTINS[capability][0].available()[0]:
+        no_browser("no runnable browser here")
+    try:
+        _backend(require_bubblewrap=True)
+    except WorkerIsolationError as exc:
+        pytest.skip(f"no bubblewrap network namespaces here: {exc}")
+    with socket.create_server(("127.0.0.1", 0)) as gone:
+        url = f"http://127.0.0.1:{gone.getsockname()[1]}/"
+    home, key, body_id = body_with_confined_egress(tmp_path)
+    if capability == "browser.render":
+        sensor, strategies, field = {"capability": capability, "params": {"url": url}, "target": "web:127.0.0.1"}, [], "text"
+    else:
+        sensor = {"capability": "browser.trace", "params": {"session": "down"}, "target": "web:127.0.0.1"}
+        strategies = [{"action_id": "browse", "capability": capability, "target": "web:127.0.0.1", "cost_usd": 0,
+                       "params": {"url": url, "session": "down",
+                                  "steps": [{"op": "extract", "selector": "body", "as": "said"}]},
+                       "advances": ["quiet"], "rationale": "read what the page says"}]
+        field = "extracted.said"
+    check = {"check_id": "quiet", "description": "the page does not say it is out of order", "sensor": sensor,
+             "predicate": {"op": "not_contains", "field": field, "value": "out of order"}}
+    drop(home, signed(key, body_id, "MISSION", mission(
+        "m:down", checks=[check], strategies=strategies, targets=("web:127.0.0.1",), ceiling="internal_write",
+        capabilities=sorted({capability, sensor["capability"]}))))
+    with Body(home) as body:
+        body.boot()
+        states = [body.tick()["missions"][0]["state"] for _ in range(4)]
+    assert "ACHIEVED" not in states, states
+
+
 @pytest.mark.parametrize("in_browser_allowlist", ["kept", "removed"])
 def test_a_browser_session_drives_pages_behind_the_relay_and_nothing_else_leaves(tmp_path, monkeypatch,
                                                                                  in_browser_allowlist):

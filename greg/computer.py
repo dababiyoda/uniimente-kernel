@@ -356,7 +356,7 @@ def _behind_door(home: Path, binary: str, door) -> str:
     from foundry.systems.relay_door import SCRATCH_ROOTS
     namespace = namespace_argv(writable=[home], readonly=[str(Path(binary).resolve().parent)], chdir=home,
                                tmp_roots=(*SCRATCH_ROOTS, tempfile.gettempdir()))
-    command = namespace + door_argv(sys.executable, door.control, [binary], keep_fds=(3, 4))
+    command = namespace + door_argv(sys.executable, door.control, [binary], keep_fds=(3, 4), pages=True)
     launcher = home / "chromium-behind-door"
     launcher.write_text("#!/bin/sh\nexec " + " ".join(shlex.quote(a) for a in command) + ' "$@"\n')
     launcher.chmod(0o700)

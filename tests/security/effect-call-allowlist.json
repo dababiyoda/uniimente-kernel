@@ -530,8 +530,8 @@
    "serves": [
     "capability:browser.render"
    ],
-   "justification": "confined browser.render: the browser runs in a bubblewrap network namespace whose only way out is a door to a relay allowlisted for the target alone, ended at RENDER_SECONDS; without namespaces nothing runs, and on this route no browser is started outside the namespace (the binary is the first installed candidate, handed over without the check cannot_render runs); the bwrap that builds the namespace is the file found first on the body's ambient PATH (worker_isolation._backend probes it, relay_door.namespace_argv runs it), run with the body's privileges",
-   "pin": "7d79ed6f0a8668bf2035d524d795b2287c7d2d2a507447b01febbe36d1dd46e9"
+   "justification": "confined browser.render: the browser runs in a bubblewrap network namespace whose only way out is a door to a relay allowlisted for the target alone, ended at RENDER_SECONDS; a plain-http request the relay refuses ends without an answer, so the browser never shows the refusal as the page; without namespaces nothing runs, and on this route no browser is started outside the namespace (the binary is the first installed candidate, handed over without the check cannot_render runs); the bwrap that builds the namespace is the file found first on the body's ambient PATH (worker_isolation._backend probes it, relay_door.namespace_argv runs it), run with the body's privileges",
+   "pin": "3c710a2378b59b4ab42fbf090faa7313587a3937ea2f2213564f268c8e01f00d"
   },
   {
    "module": "greg/capabilities.py",

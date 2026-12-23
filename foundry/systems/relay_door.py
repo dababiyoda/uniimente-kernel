@@ -14,6 +14,10 @@ provider client cannot run that way. This door gives them the same single way ou
   program    started with HTTPS_PROXY/HTTP_PROXY naming the door, and any ``{door}`` in its argv replaced by the door's
              address (``--proxy-server={door}`` for Chromium).
 
+A refused or unreachable plain-http request is answered 403 with the relay's reason, which a program can read. A browser
+cannot: it shows that answer as the site's page, an empty one, so a site that was down read as a page that says nothing.
+For a browser (``pages``) the door closes without an answer instead, and the page fails to load.
+
 The control channel is an inherited descriptor when the body starts the namespace itself. When another launcher
 starts the program (Playwright's driver starts Chromium, so no descriptor of the body's survives the way there), the
 door instead connects once to a Unix socket in a private directory; the body accepts exactly one connection from its
@@ -47,11 +51,12 @@ if sys.argv[1].startswith("unix:"):
     control.connect(sys.argv[1][5:])
 else:
     control = socket.socket(fileno=int(sys.argv[1]))
-rest, keep = sys.argv[2:], ()
+rest, keep, pages = sys.argv[2:], (), False
 while rest and rest[0] != "--":
     option = rest.pop(0)
     if option.startswith("--keep="):
         keep = tuple(int(x) for x in option[7:].split(",") if x)
+    pages = pages or option == "--pages"
 argv = rest[1:]
 lock = threading.Lock()
 listener = socket.socket()
@@ -91,6 +96,11 @@ def ask(host, port):
         os.close(fd)
     return None, msg.decode("utf-8", "replace").strip()[:200] or "relay closed"
 
+def refuse(client, answer, tunnel=False):
+    if tunnel or not pages:
+        client.sendall(answer)
+    client.close()
+
 def handle(client):
     try:
         head = b""
@@ -110,8 +120,7 @@ def handle(client):
             host, _, port = target.rpartition(":")
             upstream, why = ask(host.strip("[]"), int(port))
             if upstream is None:
-                client.sendall(("HTTP/1.1 403 Forbidden\r\nX-Relay: %s\r\nContent-Length: 0\r\n\r\n" % why).encode())
-                client.close()
+                refuse(client, ("HTTP/1.1 403 Forbidden\r\nX-Relay: %s\r\nContent-Length: 0\r\n\r\n" % why).encode(), True)
                 return
             client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
             if rest:
@@ -121,15 +130,13 @@ def handle(client):
             host, _, port = hostport.rpartition(":") if ":" in hostport.rsplit("]", 1)[-1] else (hostport, "", "80")
             upstream, why = ask(host.strip("[]"), int(port or 80))
             if upstream is None:
-                client.sendall(("HTTP/1.1 403 Forbidden\r\nX-Relay: %s\r\nContent-Length: 0\r\n\r\n" % why).encode())
-                client.close()
+                refuse(client, ("HTTP/1.1 403 Forbidden\r\nX-Relay: %s\r\nContent-Length: 0\r\n\r\n" % why).encode())
                 return
             kept = [l for l in lines[1:] if not l.lower().startswith((b"proxy-", b"connection:", b"keep-alive:"))]
             request = ("%s /%s %s" % (method, path, version)).encode()
             upstream.sendall(b"\r\n".join([request, *kept, b"Connection: close"]) + b"\r\n\r\n" + rest)
         else:
-            client.sendall(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n")
-            client.close()
+            refuse(client, b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n")
             return
         pump(client, upstream)
     except (OSError, ValueError):
@@ -243,18 +250,19 @@ def namespace_argv(*, writable=(), readonly=(), chdir: str, tmp_roots=None, hidd
             "--chdir", str(chdir), "--"]
 
 
-def door_argv(python: str, control, argv: list[str], *, keep_fds=()) -> list[str]:
+def door_argv(python: str, control, argv: list[str], *, keep_fds=(), pages: bool = False) -> list[str]:
     """The command that runs inside the namespace: the door first, then the program behind it.
 
     ``control`` is an inherited descriptor (int) or ``Door.control`` (``"unix:<path>"``); ``keep_fds`` are descriptors
-    above stderr the program itself must receive from its launcher."""
+    above stderr the program itself must receive from its launcher; ``pages`` says the program shows answers as pages."""
     if not argv or not all(isinstance(a, str) for a in argv):
         raise ValueError("door needs a program argv of strings")
     control = control if isinstance(control, str) and control.startswith("unix:") else str(int(control))
     keep = [int(fd) for fd in keep_fds]
     if any(fd <= 2 for fd in keep):
         raise ValueError("keep_fds names descriptors above stderr only")
-    return [python, "-I", "-c", DOOR, control, *([f"--keep={','.join(map(str, keep))}"] if keep else []), "--", *argv]
+    return [python, "-I", "-c", DOOR, control, *([f"--keep={','.join(map(str, keep))}"] if keep else []),
+            *(["--pages"] if pages else []), "--", *argv]
 
 
 class Door:

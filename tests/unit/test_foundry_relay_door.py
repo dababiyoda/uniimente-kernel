@@ -96,6 +96,43 @@ def test_a_program_in_the_namespace_reaches_only_its_allowlist_and_every_decisio
     assert journal.verify()["intact"]
 
 
+ASKER = r'''
+import json, os, socket, sys
+port = int(os.environ["HTTP_PROXY"].rsplit(":", 1)[1])
+out = {}
+for name, ask in json.loads(sys.argv[1]).items():
+    s = socket.create_connection(("127.0.0.1", port))
+    s.sendall(ask.encode())
+    s.settimeout(20)
+    out[name] = s.recv(300).decode()
+print(json.dumps(out))
+'''
+
+
+@pytest.mark.parametrize("pages", [False, True])
+def test_a_browser_is_never_given_the_doors_own_answer_as_a_page(tmp_path, upstream, pages):
+    """Another program reads the reason in the 403. A browser shows that answer as the site's page, and it is empty, so a
+    site that was down read as a page that says nothing. A refused CONNECT is not a page: a browser fails on it."""
+    relay = Relay({"browser.render": {"allow": [["127.0.0.1", upstream]], "external": False}},
+                  Journal(tmp_path / "egress.jsonl"))
+    asks = {"page": f"GET http://127.0.0.1:{upstream}/hello HTTP/1.1\r\nHost: 127.0.0.1:{upstream}\r\n\r\n",
+            "refused": f"GET http://127.0.0.1:{upstream + 1}/ HTTP/1.1\r\nHost: x\r\n\r\n",
+            "no proxy request": "GET /hello HTTP/1.1\r\nHost: x\r\n\r\n",
+            "tunnel": "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"}
+    with Door(relay, "browser.render") as door:
+        argv = [BWRAP, "--unshare-user", "--unshare-pid", "--unshare-net", "--die-with-parent", "--ro-bind", "/", "/",
+                "--proc", "/proc", "--dev", "/dev", "--",
+                *door_argv(sys.executable, door.fd, [sys.executable, "-c", ASKER, json.dumps(asks)], pages=pages)]
+        run = subprocess.run(argv, pass_fds=[door.fd], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr[-800:]
+    out = json.loads(run.stdout)
+    assert out["page"].startswith("HTTP/1.0 200") and out["tunnel"].startswith("HTTP/1.1 403")
+    if pages:
+        assert out["refused"] == out["no proxy request"] == ""
+    else:
+        assert "X-Relay: " in out["refused"] and out["no proxy request"].startswith("HTTP/1.1 405")
+
+
 def test_without_the_door_the_namespace_has_no_network_at_all(tmp_path, upstream):
     """The program ignoring its proxy settings is the program having no network: nothing to bypass."""
     relay = Relay({}, Journal(tmp_path / "egress.jsonl"))

@@ -1250,7 +1250,7 @@ def _render_behind_relay(argv, relay, host: str, port: int, loopback: bool, prof
                    connect=relay.connect, proxy=relay.proxy)
     with Door(scoped, "browser.render") as door:
         namespace = namespace_argv(writable=[profile], readonly=[str(Path(argv[0]).resolve().parent)], chdir=profile)
-        return subprocess.run(namespace + door_argv(sys.executable, door.fd, argv), pass_fds=[door.fd],
+        return subprocess.run(namespace + door_argv(sys.executable, door.fd, argv, pages=True), pass_fds=[door.fd],
                               capture_output=True, timeout=RENDER_SECONDS, env=env)
 
 

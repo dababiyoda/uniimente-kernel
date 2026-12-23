@@ -143,27 +143,26 @@ def dp_solve(data, budget):
         following = set()
         for state in frontier:
             k = choice[state]
-            policy[".".join(map(str, state))] = k
+            policy[tuple(zip(state[::2], state[1::2]))] = k
             following.add(state[:2 * k] + (state[2 * k] + 1,) + state[2 * k + 1:])
             following.add(state[:2 * k + 1] + (state[2 * k + 1] + 1,) + state[2 * k + 2:])
         frontier = following
-    return answer({"policy": policy, "expected_reward": after[root]},
+    return answer({"policy": ail.pack(policy), "expected_reward": after[root]},
                   {"method": "backward induction over every count state", "expected_reward": after[root],
                    "states_solved": len(choice), "states_reachable": len(policy),
                    "scope": "Bayes-optimal under the declared Beta priors only"})
 
 
 def dp_verify(data, output, certificate):
-    if (not isinstance(output, dict) or set(output) != {"policy", "expected_reward"}
-            or type(output["expected_reward"]) not in (int, float) or not math.isfinite(output["expected_reward"])):
+    claim = ail.claimed_reward(output)
+    if claim is None:
         return {"output_shape": False}
-    total, problems = ail._enumerate(data, output["policy"])
-    claim = output["expected_reward"]
-    close = lambda x, y: type(x) in (int, float) and abs(x - y) <= 1e-9 * max(1.0, abs(y))   # noqa: E731
+    total, problems, policy = ail._enumerate(data, output["policy"])
+    close = lambda x, y: x is not None and abs(x - y) <= 1e-9 * max(1.0, abs(y))   # noqa: E731
     checks = {"policy_legal_and_complete": not problems,
               "expected_reward_recomputed": not problems and close(claim, total),
               "certificate_reward_matches": isinstance(certificate, dict)
-              and close(certificate.get("expected_reward"), claim)}
+              and close(ail._real(certificate.get("expected_reward")), claim)}
     if problems:
         return checks
     priors, horizon = ail._model(data)
@@ -186,8 +185,7 @@ def dp_verify(data, output, certificate):
         return memo[state]
     checks["reward_is_the_bellman_optimum"] = close(claim, value(tuple((0, 0) for _ in priors), horizon))
     good = True
-    for key, arm in output["policy"].items():
-        state = ail._parse(key, len(priors))
+    for state, arm in policy.items():
         q = options(state, horizon - sum(s + f for s, f in state))
         best = max(q)
         if q[arm] < best - 1e-10 or any(q[j] >= best - 1e-13 for j in range(arm)):
@@ -714,16 +712,14 @@ _COMPETITOR_RULE = ("rule declared before the dev run: of the deployable alterna
 INTELLIGENCES = [
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="solver.bandit.exact_dp", version="1.0.0", family="bandit_exact_dp", layer=3,
+            intelligence_id="solver.bandit.exact_dp", version="1.1.0", family="bandit_exact_dp", layer=3,
             operation="bandit_plan_exact", epistemic_class="strategic",
             subgeometry="repeated choice among 2-3 options with unknown success rates, small enough for every count "
                         "state: a finite-horizon Bernoulli bandit with a declared Beta prior per arm",
             source_provenance="Bellman (1957) backward induction; Beta-Bernoulli conjugacy",
             buildability="BUILDABLE_NOW", native_representation="arm_priors [K] of [alpha, beta]; horizon T",
             required_inputs=("arm_priors", "horizon"),
-            output_contract={"policy": "object: counts key 's0.f0.s1.f1[...]' -> arm index, for every count state "
-                                       "reachable under the policy",
-                             "expected_reward": "exact expected total successes under the declared priors"},
+            output_contract=ail.OUTPUT_CONTRACT,
             algorithm_or_runtime="backward induction over all count states, one total at a time; the policy is then "
                                  "restricted to the states it reaches",
             parameters={"tie_rule": "lowest arm index within 1e-12"}, memory_model=_MEMORY,

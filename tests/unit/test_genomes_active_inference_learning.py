@@ -50,7 +50,7 @@ def test_genome_validates_with_declared_identity():
     assert isinstance(g, IntelligenceGenome) and g.validate() is g
     assert (g.family, g.layer, g.operation, g.epistemic_class, g.evidence_type, g.dependency) == (
         FAMILY, 5, "active_infer_explore", "strategic", "decision_analysis", None)
-    assert g.version == "1.0.1" and g.authority_ceiling == g.consequence_limit == "read_only"
+    assert g.version == "1.1.0" and g.authority_ceiling == g.consequence_limit == "read_only"
     assert any("7743490772" in x for x in g.lineage) and "seeds 0-9 dev" in g.benchmark_suite
     assert ITEM.competitor is ail.bayes_lookahead2 and ITEM.competitor_deployable
 
@@ -166,16 +166,14 @@ def test_two_digamma_implementations_agree():
 # ------------------------------------------------------------------ refutation
 def test_verifier_rejects_every_corruption():
     data, _, out = solved(1)
-    policy, cert = out["output"]["policy"], out["certificate"]
-    root = ".".join("0" for _ in range(2 * len(data["arm_priors"])))
+    policy, cert = ail.unpack(data, out["output"]["policy"]), out["certificate"]
+    root = ((0, 0), (0, 0))
     some = next(k for k in policy if k != root)
     corrupt = []
     o = copy.deepcopy(out["output"]); o["expected_reward"] += 1e-3; corrupt.append((o, cert))
-    o = copy.deepcopy(out["output"]); del o["policy"][some]; corrupt.append((o, cert))
-    o = copy.deepcopy(out["output"]); o["policy"][some] = 7; corrupt.append((o, cert))
-    o = copy.deepcopy(out["output"]); o["policy"]["9.9.9.9"] = 0; corrupt.append((o, cert))
-    o = copy.deepcopy(out["output"]); o["policy"]["00.0.0.0"] = 0; corrupt.append((o, cert))
-    o = copy.deepcopy(out["output"]); o["policy"][root] = 1 - o["policy"][root]; corrupt.append((o, cert))
+    for table in ({k: v for k, v in policy.items() if k != some}, {**policy, some: 7},
+                  {**policy, ((9, 9), (9, 9)): 0}, {**policy, root: 1 - policy[root]}):
+        corrupt.append(({**out["output"], "policy": ail.pack(table)}, cert))
     c = copy.deepcopy(cert); c["root_neg_efe"][0] += 1.0; corrupt.append((out["output"], c))
     c = copy.deepcopy(cert); c["lambda"] = 1.0; corrupt.append((out["output"], c))
     c = copy.deepcopy(cert); c["horizon"] = 3; corrupt.append((out["output"], c))
@@ -186,6 +184,7 @@ def test_verifier_rejects_every_corruption():
 
 @pytest.mark.parametrize("bad", [None, [], {"policy": []}, {"policy": {}, "expected_reward": float("nan")},
                                  {"policy": {"a.b.c.d": 0}, "expected_reward": 1.0},
+                                 {"policy": {}, "expected_reward": 10 ** 400},
                                  {"policy": {}, "expected_reward": 1.0, "extra": 1}])
 def test_malformed_outputs_are_refuted_not_raised(bad):
     data, truth = dev(0)
@@ -233,14 +232,14 @@ def test_a_changed_downstream_action_with_an_honest_reward_is_refused_by_the_rul
     with a correct reward (claim 1 holds) but does not implement active inference (claim 2 fails)."""
     data, _, out = solved(seed)
     priors, horizon = ail._model(data)
-    root = ail._key(tuple((0, 0) for _ in priors))
-    key = next(k for k in out["output"]["policy"] if k != root)
-    fixed, alt = ail._parse(key, len(priors)), (out["output"]["policy"][key] + 1) % len(priors)
+    root, policy = tuple((0, 0) for _ in priors), ail.unpack(data, out["output"]["policy"])
+    fixed = next(k for k in policy if k != root)
+    alt = (policy[fixed] + 1) % len(priors)
     table, value = ail._expand(priors, horizon, lambda c, left: alt if c == fixed else ail._plan(priors, c, left, 1.0)[0],
                                ail._Clock(30))
     cert = {**out["certificate"], "expected_reward": value}
-    checks = ITEM.verify(data, {"policy": table, "expected_reward": value}, cert)
-    assert table[root] == out["output"]["policy"][root]
+    checks = ITEM.verify(data, {"policy": ail.pack(table), "expected_reward": value}, cert)
+    assert table[root] == policy[root]
     assert checks["policy_legal_and_complete"] and checks["expected_reward_recomputed"]
     assert checks["root_action_is_efe_argmin"]
     assert checks["policy_follows_declared_rule_everywhere"] is False
@@ -258,13 +257,60 @@ def test_a_swapped_action_at_an_exact_tie_is_refused_although_its_reward_is_unch
     data = {"arm_priors": [[1.0, 1.0], [1.0, 1.0]], "horizon": 6}
     res = ail.solve(data, {"latency_s": 30})
     assert all(ail.verify(data, res["output"], res["certificate"]).values())
-    root = ail._key(((0, 0), (0, 0)))
-    assert res["output"]["policy"][root] == 0              # symmetric priors: an exact tie, resolved to arm 0
+    assert res["output"]["policy"]["0.0"][0] == "0"         # symmetric priors: an exact tie, resolved to arm 0
     tree, value = ail._expand(ail._model(data)[0], 6,
                             lambda counts, left: 1 if counts == ((0, 0), (0, 0)) else ail._plan(
                                 ail._model(data)[0], counts, left, 1.0)[0], ail._Clock(30))
-    forged = {"policy": tree, "expected_reward": value}
+    forged = {"policy": ail.pack(tree), "expected_reward": value}
     assert abs(value - res["output"]["expected_reward"]) <= 1e-9     # same reward: only the tie rule refutes it
     checks = ail.verify(data, forged, dict(res["certificate"], root_action=1))
     assert checks["policy_legal_and_complete"] and checks["expected_reward_recomputed"]
     assert not checks["policy_follows_declared_rule_everywhere"]
+
+
+# ------------------------------------------------------------------ the packed policy (1.1.0)
+@pytest.mark.parametrize("arms,horizon", [(2, 7), (3, 5)])
+def test_a_packed_policy_says_the_same_as_the_table_it_came_from(arms, horizon):
+    priors = [(1.0, 1.0), (2.0, 1.0), (1.0, 2.0)][:arms]
+    data = {"arm_priors": [list(p) for p in priors], "horizon": horizon}
+    table, value = ail._expand(priors, horizon, lambda c, left: ail._plan(priors, c, left, 1.0)[0], ail._Clock(30))
+    packed = ail.pack(table)
+    assert ail.unpack(data, packed) == table and ail._enumerate(data, packed)[:2] == (pytest.approx(value), [])
+    for counts, arm in table.items():                                # what the declared order says, read by hand
+        (s, f), row = counts[-1], packed[".".join(str(c) for pair in counts[:-1] for c in pair)]
+        order = [(a, n - a) for n in range(horizon) for a in range(n + 1)]
+        assert row[order.index((s, f))] == str(arm)
+
+
+def test_only_one_spelling_of_a_policy_is_accepted():
+    data, _, out = solved(1)
+    policy = out["output"]["policy"]
+    key, row = next((k, r) for k, r in policy.items() if k == "1.0")
+    others = [{**policy, "1.0": row + "-"}, {**policy, "1.0": row + "2"}, {**policy, "1.0": ""},
+              {**policy, "1.0": list(row)}, {**policy, "9.9": "-"}, {**policy, "9.9": "---0"}]
+    for spelling in ("\uff11.0", "\u00b9.0", "01.0", "1.0 ", "+1.0", "1.0.0", "1", "100.0"):     # the first two are digits
+        others.append({**{k: r for k, r in policy.items() if k != key}, spelling: row})
+    for other in others:
+        checks = ITEM.verify(data, {**out["output"], "policy": other}, out["certificate"])
+        assert checks["policy_legal_and_complete"] is False
+
+
+@pytest.mark.parametrize("family,arms,horizon", [
+    (family, *size) for family in ("bandit_exact_dp", FAMILY) for size in ((2, 38), (3, 17))])
+def test_the_largest_accepted_sizes_reach_the_caller_checked(family, arms, horizon):
+    """1.0.x wrote one key per state: from about 32 pulls of two arms the answer was larger than a solver may return,
+    so a request inside the declared bounds ended without an answer."""
+    from greg.cognition.cortex import reason, registry_view
+    from greg.cognition.genomes import library
+    item = library.executables()[family]
+    data = {"arm_priors": [[0.5, 0.5]] * arms, "horizon": horizon}
+    with pytest.raises(GenomeError):
+        item.solve({**data, "horizon": horizon + 1}, BUDGET)          # nothing larger is accepted
+    registry = registry_view()
+    registry.set_state(f"cognition.{family}", "ATTACHED")
+    r = reason({"problem_id": "largest", "operation": item.genome.operation, "data": data,
+                "geometry": {"latency_limit": 30}}, registry=registry)
+    assert r["abstention_state"] == "NONE", r["missing_information"]
+    assert r["evaluator_result"]["verdict"] == "STRUCTURALLY_VERIFIED"
+    total, problems, _ = ail._enumerate(data, r["output"]["policy"])
+    assert not problems and total == pytest.approx(r["output"]["expected_reward"])

@@ -75,6 +75,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import time
 from math import comb, lgamma
 
@@ -119,6 +120,18 @@ def _model(data):
 
 def _key(counts):
     return ".".join(str(c) for pair in counts for c in pair)
+
+
+def pack(table):
+    """{counts: arm} as a small object. One row per setting of every arm but the last, keyed 's0.f0' (three arms:
+    's0.f0.s1.f1'), holding one character per count of the last arm in the order (0,0) (0,1) (1,0) (0,2) (1,1) (2,0)...:
+    the arm to pull, or '-' where the policy never arrives. 1.0.x wrote one key per state, and a two-arm policy of
+    more than about 31 pulls was then larger than a solver may return, so GREG got no answer at all."""
+    rows = {}
+    for counts, arm in table.items():
+        s, f = counts[-1]
+        rows.setdefault(_key(counts[:-1]), {})[(s + f) * (s + f + 1) // 2 + s] = str(arm)
+    return {key: "".join(row.get(i, "-") for i in range(max(row) + 1)) for key, row in rows.items()}
 
 
 def _lam():
@@ -188,7 +201,7 @@ def _plan(priors, counts, left, epistemic):
 
 
 def _expand(priors, horizon, policy, clock):
-    """Expand policy(counts, left) -> arm over its reachable states; (table, expected total reward)."""
+    """Expand policy(counts, left) -> arm over its reachable states; ({counts: arm}, expected total reward)."""
     table = {}
     memo = {}
 
@@ -199,7 +212,7 @@ def _expand(priors, horizon, policy, clock):
             return memo[counts]
         clock.check()
         k = policy(counts, left)
-        table[_key(counts)] = k
+        table[counts] = k
         a, b = _post(priors, counts, k)
         m = a / (a + b)
         v = m * (1.0 + go(_step(counts, k, True), left - 1)) + (1 - m) * go(_step(counts, k, False), left - 1)
@@ -223,7 +236,7 @@ def solve(data, budget):
     except TimeoutError:
         return answer(None, {"reason": "planning exceeded the latency budget"}, status="UNKNOWN",
                       missing=["latency budget for receding-horizon planning over every reachable count state"])
-    return answer({"policy": tree, "expected_reward": value},
+    return answer({"policy": pack(tree), "expected_reward": value},
                   {"method": "receding-horizon expected-free-energy minimisation (reward preference + expected "
                              "information gain about the arm rates), expanded over every reachable count state",
                    "horizon": HORIZON, "lambda": _lam(), "preference_ratio": PREFERENCE_RATIO,
@@ -237,7 +250,7 @@ def solve(data, budget):
 def _arm_policy(data, chooser):
     priors, horizon = _model(data)
     table, value = _expand(priors, horizon, lambda counts, left: chooser(priors, counts, left), _Clock(300.0))
-    return {"policy": table, "expected_reward": value}
+    return {"policy": pack(table), "expected_reward": value}
 
 
 def baseline(data):
@@ -272,28 +285,55 @@ def bayes_lookahead2(data):
 
 
 # =================================================================== independent enumeration and truth
-def _parse(key, arms):
-    parts = key.split(".") if isinstance(key, str) else []
-    if len(parts) != 2 * arms or not all(p.isdigit() and (p == "0" or not p.startswith("0")) for p in parts):
+def _real(value):
+    """A claimed number as a float, or None: a forged answer may hold anything, and an integer too large for a float
+    makes ``math.isfinite`` and subtraction raise."""
+    try:
+        return finite(value)
+    except GenomeError:
         return None
-    vals = [int(p) for p in parts]
-    return tuple((vals[2 * i], vals[2 * i + 1]) for i in range(arms))
 
 
-def _enumerate(data, table):
-    """(expected reward, problems) of a policy table, recomputed from the priors."""
+def claimed_reward(output):
+    """The expected reward a well-formed output claims, else None."""
+    return _real(output["expected_reward"]) if (
+        isinstance(output, dict) and set(output) == {"policy", "expected_reward"}) else None
+
+
+ROW = re.compile(r"(?:0|[1-9][0-9]?)(?:\.(?:0|[1-9][0-9]?))*")       # counts stay below MAX_HORIZON: two digits
+
+
+def unpack(data, policy):
+    """{counts: arm} of a packed policy. GenomeError unless it is written exactly as ``pack`` writes one, so no two
+    answers say the same thing in different characters."""
     priors, horizon = _model(data)
-    arms = len(priors)
-    if not isinstance(table, dict):
-        return 0.0, ["policy is not an object"]
-    parsed = {}
-    for key, arm in table.items():
-        state = _parse(key, arms)
-        if state is None or type(arm) is not int or not 0 <= arm < arms:
-            return 0.0, [f"malformed entry {key!r}"]
-        if sum(s + f for s, f in state) >= horizon:
-            return 0.0, [f"entry {key!r} lies past the horizon"]
-        parsed[state] = arm
+    arms, table = len(priors), {}
+    if not isinstance(policy, dict):
+        raise GenomeError("policy is not an object")
+    for key, row in policy.items():
+        head = [int(c) for c in key.split(".")] if isinstance(key, str) and ROW.fullmatch(key) else []
+        if len(head) != 2 * (arms - 1) or not isinstance(row, str) or not row or row[-1] == "-":
+            raise GenomeError(f"malformed row {key!r:.60}")
+        before = tuple((head[2 * i], head[2 * i + 1]) for i in range(arms - 1))
+        pulls = s = 0                                                    # of the last arm: s successes in `pulls`
+        for char in row:
+            if char != "-":
+                if char not in "012"[:arms]:
+                    raise GenomeError(f"row {key!r}: {char!r} is not an arm")
+                if sum(head) + pulls >= horizon:
+                    raise GenomeError(f"row {key!r} lies past the horizon")
+                table[before + ((s, pulls - s),)] = int(char)
+            pulls, s = (pulls, s + 1) if s < pulls else (pulls + 1, 0)
+    return table
+
+
+def _enumerate(data, policy):
+    """(expected reward, problems, {counts: arm}) of a packed policy, recomputed from the priors."""
+    priors, horizon = _model(data)
+    try:
+        parsed = unpack(data, policy)
+    except GenomeError as exc:
+        return 0.0, [str(exc)], {}
     seen, problems, cache = set(), [], {}
 
     def value(state, left):
@@ -318,7 +358,7 @@ def _enumerate(data, table):
     stray = set(parsed) - seen
     if stray:
         problems.append(f"{len(stray)} entries for states the policy never reaches")
-    return total, problems
+    return total, problems, parsed
 
 
 def optimal_reward(data):
@@ -379,7 +419,7 @@ def _root_neg_efe(data):
 
 
 def _follows_rule(data, table):
-    """True when the action at every state of a (legal, complete) policy table maximises the independently
+    """True when the action at every state of a (legal, complete) policy {counts: arm} maximises the independently
     recomputed -G there, and follows the declared tie rule (lowest arm index). An exact tie in this independent
     arithmetic arises only from arms with identical posteriors, where the solver ties exactly too, so any lower-index
     arm with an exactly equal value refutes the action. Near ties that are not exact (within 1e-7 relative) may still
@@ -387,8 +427,7 @@ def _follows_rule(data, table):
     corruption audit found 1.0.0 accepting a swapped action at exact ties; reward unchanged, tie rule broken.)"""
     priors, horizon = _model(data)
     lam = 1.0 / math.log(PREFERENCE_RATIO)
-    for key, arm in table.items():
-        counts = _parse(key, len(priors))
+    for counts, arm in table.items():
         values = _neg_efe_at(priors, counts, horizon - sum(s + f for s, f in counts), lam)
         best = max(values)
         if values[arm] < best - 1e-7 * max(1.0, abs(best)):
@@ -399,31 +438,30 @@ def _follows_rule(data, table):
 
 
 def verify(data, output, certificate):
-    if (not isinstance(output, dict) or set(output) != {"policy", "expected_reward"}
-            or type(output["expected_reward"]) not in (int, float) or not math.isfinite(output["expected_reward"])):
+    claim = claimed_reward(output)
+    if claim is None:
         return {"output_shape": False}
     checks = {}
-    total, problems = _enumerate(data, output["policy"])
+    total, problems, policy = _enumerate(data, output["policy"])
     checks["policy_legal_and_complete"] = not problems
-    claim = output["expected_reward"]
     checks["expected_reward_recomputed"] = not problems and abs(total - claim) <= CLAIM_RTOL * max(1.0, abs(total))
     cert = certificate if isinstance(certificate, dict) else {}
-    checks["certificate_reward_matches"] = (type(cert.get("expected_reward")) in (int, float)
-                                            and abs(cert["expected_reward"] - claim) <= CLAIM_RTOL * max(1.0, abs(claim)))
+    copy = _real(cert.get("expected_reward"))
+    checks["certificate_reward_matches"] = copy is not None and abs(copy - claim) <= CLAIM_RTOL * max(1.0, abs(claim))
     table, lam = _root_neg_efe(data)
     checks["declared_parameters"] = (cert.get("horizon") == HORIZON and cert.get("preference_ratio") == PREFERENCE_RATIO
                                      and type(cert.get("lambda")) is float and abs(cert["lambda"] - lam) <= 1e-12)
     claimed = cert.get("root_neg_efe")
     checks["root_efe_recomputed"] = (isinstance(claimed, list) and len(claimed) == len(table) and all(
-        type(c) in (int, float) and abs(c - t) <= 1e-6 * max(1.0, abs(t)) for c, t in zip(claimed, table)))
+        c is not None and abs(c - t) <= 1e-6 * max(1.0, abs(t)) for c, t in zip(map(_real, claimed), table)))
     priors, _ = _model(data)
-    root = output["policy"].get(_key(tuple((0, 0) for _ in priors))) if isinstance(output["policy"], dict) else None
+    root = policy.get(tuple((0, 0) for _ in priors))
     best = max(table)
     checks["root_action_is_efe_argmin"] = (type(root) is int and root == cert.get("root_action")
                                            and 0 <= root < len(table) and table[root] >= best - 1e-6 * max(1.0, best))
     # Two different claims, kept apart: the checks above establish a legal policy with an exactly computed reward;
     # this one establishes that every reachable action follows the declared active-inference rule.
-    checks["policy_follows_declared_rule_everywhere"] = not problems and _follows_rule(data, output["policy"])
+    checks["policy_follows_declared_rule_everywhere"] = not problems and _follows_rule(data, policy)
     return checks
 
 
@@ -444,13 +482,12 @@ def instance(seed):
 def score(data, truth, output):
     if not isinstance(output, dict) or "policy" not in output:
         return {"quality": -1e6, "category": "abstain"}
-    claim = output.get("expected_reward")
+    claim = _real(output.get("expected_reward"))
     try:
-        total, problems = _enumerate(data, output["policy"])
+        total, problems, _ = _enumerate(data, output["policy"])
     except (GenomeError, TypeError, ValueError, KeyError, AttributeError):
         return {"quality": -2e6, "category": "wrong"}
-    if (problems or type(claim) not in (int, float) or not math.isfinite(claim)
-            or abs(total - claim) > CLAIM_RTOL * max(1.0, abs(total))):
+    if problems or claim is None or abs(total - claim) > CLAIM_RTOL * max(1.0, abs(total)):
         return {"quality": -2e6, "category": "wrong"}
     return {"quality": -(truth["optimal_reward"] - total) / data["horizon"], "category": "correct"}
 
@@ -461,10 +498,16 @@ def subregion(data):
 
 _DEV = "seeds 0-9 dev, held-out seeds fixed by the admission freeze"
 
+OUTPUT_CONTRACT = {
+    "policy": "object: one row per setting of every arm but the last, keyed 's0.f0' (three arms: 's0.f0.s1.f1'); its "
+              "characters are the arm to pull at each count of the last arm, in the order (0,0) (0,1) (1,0) (0,2) (1,1) "
+              "(2,0)..., '-' where the policy never arrives (``active_inference_learning.unpack`` reads it)",
+    "expected_reward": "exact expected total successes under the declared priors"}
+
 INTELLIGENCES = [
     Executable(
         genome=IntelligenceGenome(
-            intelligence_id="meta.active_inference.efe_bandit", version="1.0.1", family="meta_active_inference_learning",
+            intelligence_id="meta.active_inference.efe_bandit", version="1.1.0", family="meta_active_inference_learning",
             layer=5, operation="active_infer_explore", epistemic_class="strategic",
             subgeometry="repeated choice among options whose success rates are unknown and learned from each trial: "
                         "a finite-horizon Bernoulli bandit with a declared Beta prior per arm",
@@ -475,9 +518,7 @@ INTELLIGENCES = [
             buildability="BUILDABLE_NOW",
             native_representation="arm_priors [K] of [alpha, beta]; horizon T",
             required_inputs=("arm_priors", "horizon"),
-            output_contract={"policy": "object: counts key 's0.f0.s1.f1[...]' -> arm index, for every count state "
-                                       "reachable under the policy",
-                             "expected_reward": "exact expected total successes under the declared priors"},
+            output_contract=OUTPUT_CONTRACT,
             algorithm_or_runtime="receding-horizon (H = min(2, pulls left)) minimisation of expected free energy "
                                  "G = -(predictive success)/lam - expected information gain about the arm's rate, "
                                  "expanded over every reachable count state",

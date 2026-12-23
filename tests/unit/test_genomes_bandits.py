@@ -43,14 +43,14 @@ def ok(family, data, output, cert):
 # ------------------------------------------------------------------ contract and registration
 def test_the_three_genomes_validate_and_are_registered_withheld():
     ex = library.executables()
-    want = {DP: (3, "bandit_plan_exact", "cortex.sequential.bandit"),
-            INDEX: (3, "bandit_index_next", "cortex.sequential.bandit"),
-            PROBE: (5, "active_infer_probe_next", "cortex.meta.active_inference")}
+    want = {DP: (3, "bandit_plan_exact", "cortex.sequential.bandit", "1.1.0"),
+            INDEX: (3, "bandit_index_next", "cortex.sequential.bandit", "1.0.0"),
+            PROBE: (5, "active_infer_probe_next", "cortex.meta.active_inference", "1.0.0")}
     assert set(ITEMS) == set(want)
-    for family, (layer, operation, home) in want.items():
+    for family, (layer, operation, home, version) in want.items():
         g = ITEMS[family].genome
         assert g.validate() is g and ex[family] is ITEMS[family]
-        assert (g.layer, g.operation, g.version, g.authority_ceiling) == (layer, operation, "1.0.0", "read_only")
+        assert (g.layer, g.operation, g.version, g.authority_ceiling) == (layer, operation, version, "read_only")
         assert catalog.FAMILIES[family] == (layer, (operation,), ("strategic",), "genome_certificate", None)
         assert catalog.initial_state(f"cognition.{family}") == "VERIFIED"      # registered, never auto-attached
         assert f"cognition.{family}" in reserved.EXECUTED_ON_GREG[home][0]
@@ -138,10 +138,11 @@ def test_dp_refutes_one_wrong_late_action_too_rare_to_move_the_total():
     data = {"arm_priors": [[0.5, 50.0], [1.0, 1.0]], "horizon": 8}
     res = bd.dp_solve(data, BUDGET)
     caught = 0
-    for key in res["output"]["policy"]:
+    policy = ail.unpack(data, res["output"]["policy"])
+    for key in policy:
         bad = copy.deepcopy(res)
-        bad["output"]["policy"][key] = 1 - bad["output"]["policy"][key]
-        total, problems = ail._enumerate(data, bad["output"]["policy"])
+        bad["output"]["policy"] = ail.pack({**policy, key: 1 - policy[key]})
+        total, problems, _ = ail._enumerate(data, bad["output"]["policy"])
         if problems:
             continue
         bad["output"]["expected_reward"] = bad["certificate"]["expected_reward"] = total
@@ -334,7 +335,7 @@ def test_probe_refuses_impossible_models():
 BANDIT = {"arm_priors": [[1.0, 1.0], [1.0, 2.0]], "horizon": 10}
 
 
-def _evidence(wins, losses, *, version="1.0.0", status="DEFAULT_FOR_GEOMETRY"):
+def _evidence(wins, losses, *, version=ITEMS[DP].genome.version, status="DEFAULT_FOR_GEOMETRY"):
     evidence = copy.deepcopy(compiler.evidence_index())
     base = {"status": "DEFAULT_FOR_GEOMETRY", "evidence": "test", "history": [], "code": None,
             "competitor": ITEMS[DP].genome.competitor}
@@ -343,7 +344,7 @@ def _evidence(wins, losses, *, version="1.0.0", status="DEFAULT_FOR_GEOMETRY"):
                                                                          "ties": 30 - wins - losses,
                                                                          "p_better": sign_test(wins, losses),
                                                                          "p_worse": sign_test(losses, wins)}}}
-    evidence["genomes"][ail.FAMILY] = {**base, "version": "1.0.1", "median_seconds": 0.01}
+    evidence["genomes"][ail.FAMILY] = {**base, "version": ail.INTELLIGENCES[0].genome.version, "median_seconds": 0.01}
     return evidence
 
 

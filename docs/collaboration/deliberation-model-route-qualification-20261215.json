@@ -1,0 +1,289 @@
+{
+ "decision_id": "MODEL-ROUTE-QUALIFICATION-S50A-20261215",
+ "title": "A model route a founder-signed selection names is qualified by a known-answer probe before its first real prompt",
+ "problem": "Directive section 50 asks that a newly selected model route is qualified before mission use (S50.A3). A signed MODEL_ROUTE_SET put the named route straight into use: the first prompt a newly selected route ever saw was a mission's, whether the model answered at all, followed instructions, or was silently substituted.",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 50 (\"* more capable models;\"), ask S50.A3",
+  "acceptance/directive-sections.json gap-map unit S50-A",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION"
+ ],
+ "baseline": "#196 6cc647ac: MODEL_ROUTE_SET records model.configured and rebuilds the router; no qualification, test or evidence before mission use",
+ "alternatives": [
+  {
+   "name": "Probe on first use inside ModelRouter (selected)",
+   "description": "Routes a signed selection names are marked; the router sends each a fresh-nonce echo probe before its first real prompt, paid from the same call's budget, recorded on model.route and replayed after a restart.",
+   "advantages": [
+    "Every caller (genesis builder, planner, console) passes through the one router",
+    "Spend stays inside a budget a caller already holds"
+   ],
+   "disadvantages": [
+    "The first mission call on a new route pays one small extra call",
+    "A probe shows the model answers and follows a literal instruction, not task competence"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Probe when MODEL_ROUTE_SET is applied",
+   "description": "The body probes every named route at once when the signed selection is accepted.",
+   "advantages": [
+    "A broken selection is visible immediately"
+   ],
+   "disadvantages": [
+    "Spends outside any mission budget: the selection is not a spend grant",
+    "Needs a second path for routes that are unreachable at selection time"
+   ],
+   "revival_evidence": "A founder-signed qualification budget attached to MODEL_ROUTE_SET"
+  },
+  {
+   "name": "Offline capability check only (SDK installed, model listed)",
+   "description": "Check that the route can be built and the model exists, with no model call.",
+   "advantages": [
+    "No spend"
+   ],
+   "disadvantages": [
+    "Does not show that the selected model answers or that it is the model that answers"
+   ],
+   "revival_evidence": "A vendor API that attests the serving model without a call"
+  },
+  {
+   "name": "Task-level competence qualification",
+   "description": "Run a frozen task suite through the route before admitting it.",
+   "advantages": [
+    "Measures competence, not only liveness"
+   ],
+   "disadvantages": [
+    "Many paid calls per selection; duplicates routing evidence and the appraiser"
+   ],
+   "revival_evidence": "Routing evidence that a qualified route fails missions it was routed"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A broken, misconfigured or substituted model receives mission prompts first; S50.A3 stays open.",
+  "advantages": [
+   "No extra call"
+  ],
+  "disadvantages": [
+   "The first evidence about a new route is a failed or wrong mission step"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The ask is literal: qualified before mission use. The probe happens before the first real prompt, on every caller's path.",
+   "material_concerns": [
+    "Only routes the founder's own signature named are probed"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_model_qualification.py::test_a_signed_selection_marks_exactly_its_routes"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The router is the one place every model call passes; qualification lives there, with persistence through the existing model.route evidence stream.",
+   "material_concerns": [
+    "No new record type: outcomes qualified and unqualified on model.route; sop.py counts only ok, failed and refused"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/models.py",
+    "greg/sop.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked: a canned reply, a token replayed from an earlier probe, and a substituted model. Each fails the probe and the caller's prompt never reaches the route.",
+   "material_concerns": [
+    "A route that passes the probe can still be weak at the task"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_model_qualification.py::test_the_probe_is_a_fresh_nonce_so_a_canned_reply_cannot_pass",
+    "tests/unit/test_greg_model_qualification.py::test_a_probe_answered_by_a_substituted_model_does_not_qualify"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "One probe per route and model, replayed after a restart; the console reads the body's qualifications so drafting does not probe again.",
+   "material_concerns": [
+    "A qualification never expires"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_model_qualification.py::test_on_a_real_body_a_newly_selected_route_is_qualified_before_any_prompt_and_only_once",
+    "tests/unit/test_greg_model_qualification.py::test_the_console_does_not_probe_a_route_the_body_already_qualified"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The probe's spend is booked in the same call's cost and its outcome is on the ledger with its class.",
+   "material_concerns": [
+    "Probe cost must not escape the caller's budget"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_model_qualification.py::test_a_route_is_probed_once_and_the_probe_is_paid_from_the_same_budget"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A route that fails its probe never receives the mission prompt",
+   "finding": "Liar route probed once, zero prompts; the honest route answers",
+   "reference": "tests/unit/test_greg_model_qualification.py::test_a_selected_route_that_fails_its_probe_never_receives_the_mission_prompt",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "On a real Body, qualification precedes the first prompt and holds across restarts",
+   "finding": "Three boots against a loopback Ollama: unqualified (no prompt sent), qualified then prompt, no probe after restart; a new model is probed again",
+   "reference": "tests/unit/test_greg_model_qualification.py::test_on_a_real_body_a_newly_selected_route_is_qualified_before_any_prompt_and_only_once",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Fail before",
+   "finding": "8 of 9 new tests fail on 6cc647ac; five mutants of greg/models.py are each caught",
+   "reference": "tests/unit/test_greg_model_qualification.py",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Qualification proves the route is fit for missions",
+   "finding": "It shows only that the selected model answers and echoes a literal token; competence remains with routing evidence and the appraiser",
+   "reference": "greg/models.py QUALIFY_SYSTEM",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "No mission prompt reaches a newly selected model route before that route has shown, on the ledger, that the selected model answers.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "A broken or substituted route is caught before it touches a mission",
+    "amplified_value": "The router falls back instead of returning a wrong or empty step"
+   },
+   {
+    "id": "A2",
+    "statement": "The evidence is durable",
+    "amplified_value": "A restart does not pay for the probe again"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "One extra paid call per new route and model",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "Paid from the caller's budget and booked in the call's cost"
+   },
+   {
+    "id": "D2",
+    "statement": "A qualification never expires",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Recorded as a limitation; a new model on the route is a new qualification"
+   }
+  ],
+  "selected_design": "ModelRouter probes routes marked needs_qualification (set by available_routes from effective_route_config's qualify_routes) before their first real prompt; model.route qualified or unqualified; replay in observe; the console reads qualifications",
+  "comparisons": {
+   "baseline": "Routes go straight into use",
+   "do_nothing": "First evidence about a route is a mission step",
+   "simplest_viable_alternative": "Offline check that the route builds",
+   "strongest_competing_architecture": "Task-level competence suite per selection",
+   "reversible_experiment": "Revert the commit; unmarked routes behave as before"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Probe when MODEL_ROUTE_SET is applied",
+    "rejection_reason": "Spends outside any budget the founder signed",
+    "revival_evidence": "A signed qualification budget"
+   },
+   {
+    "name": "Offline capability check only",
+    "rejection_reason": "Does not show the selected model answers",
+    "revival_evidence": "Vendor attestation of the serving model without a call"
+   },
+   {
+    "name": "Task-level competence qualification",
+    "rejection_reason": "Duplicates routing evidence and the appraiser at many paid calls",
+    "revival_evidence": "Qualified routes failing routed missions"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for replayed tokens, substitution, budget escape, lost evidence after restart and a probing console.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "A route could answer every probe with a token it saw before",
+    "strengthening_response": "A fresh random nonce per probe; tested with a replaying route"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "The console could not write the ledger and would probe in every session",
+    "strengthening_response": "It reads the body's qualified records into its router"
+   },
+   {
+    "id": "W3",
+    "category": "gaming",
+    "statement": "A provider could serve the probe from another model",
+    "strengthening_response": "A substituted probe answer does not qualify"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A vendor changes the model behind a stable name after qualification",
+    "mitigation": "Substitution checks on every real call stay in force",
+    "owner": "model route maintainers",
+    "review_trigger": "A substitution recorded on a qualified route"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "One small call per route and model, inside the caller's budget",
+    "review_trigger": "Probe cost visible in a mission's books"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "model route maintainers",
+    "rationale": "Expiry needs a policy the founder has not set",
+    "review_trigger": "A founder ruling on re-qualification cadence"
+   }
+  ],
+  "final_design": "greg/models.py: QUALIFY_SYSTEM, qualification_key, ModelRouter._probe and the qualification gate in complete, observe replays qualified; available_routes marks routes in qualify_routes; effective_route_config sets qualify_routes from the latest signed selection. greg/console.py reads qualifications.",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: routes from a signed selection are probed once on their next call; unmarked routes are unchanged.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; recorded qualified and unqualified events are then ignored by every reader"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A caller's prompt reaches a route marked for qualification before a recorded pass",
+  "Probe spend booked outside the caller's budget"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The first qualification of a real vendor route, or a founder ruling on re-qualification"
+}

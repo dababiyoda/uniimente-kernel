@@ -443,7 +443,8 @@
    "id": "S50-A",
    "title": "Qualify a newly selected model route before mission use (MODEL_ROUTE_SET skips qualification)",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 50 (unnamed there)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "S50-A draft into #196: a route a founder-signed MODEL_ROUTE_SET names answers a fresh-nonce known-answer probe before its first real prompt, paid from the same call's budget; a pass is recorded (model.route qualified, keyed by route and model) and replayed after a restart, a failure never receives the caller's prompt (greg/models.py ModelRouter, effective_route_config); tests/unit/test_greg_model_qualification.py"
   },
   {
    "id": "S51-A",
@@ -4253,21 +4254,18 @@
      "ask": "A newly selected model route is qualified before mission use",
      "excerpt": "* more capable models;",
      "owner_paths": [
-      "greg/models.py"
+      "greg/models.py",
+      "greg/console.py"
      ],
      "evidence": [
+      "tests/unit/test_greg_model_qualification.py",
       "tests/unit/test_greg_models.py",
       "tests/integration/test_greg_vendor_loss.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "MODEL_ROUTE_SET skips qualification, test and evidence",
-      "unit": "S50-A"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S50.A4",

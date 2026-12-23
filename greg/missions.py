@@ -2544,7 +2544,8 @@ class MissionEngine:
             return False
 
     def _prepare(self, m: MissionState, now: datetime) -> dict:
-        """Permitted preparation while the founder decides (a goal pulled this mission; Mission F).
+        """Permitted preparation while the founder decides (a goal pulled this mission, Mission F; or, with no pull,
+        the mission's own observation slot came due: founder directive 2026-11-22, Mind item 1).
 
         The mission re-observes its current checks through the Gate and pursues the failing checks the
         awaited strategy does not advance, with in-cone static strategies only. The decision stays open
@@ -2582,8 +2583,27 @@ class MissionEngine:
                 return done                  # e.g. an uncertain outcome now needs reconciliation
         self.journal.record("mission.prepared", {"mission_id": m.mission_id, "awaiting": rid, "pull": m.pull,
                                                  "still_failing": sorted(failing), "at": iso(now)},
-                            key=[m.mission_id, "prepared", m.pull])
+                            key=[m.mission_id, "prepared", m.pull if m.pull is not None else ["cadence", iso(now)]])
         return {"state": "WAITING", "blocker": m.blocker, "prepared": True, "still_failing": sorted(failing)}
+
+    def _observation_due(self, m: MissionState, now: datetime) -> bool:
+        """An unpulled preparation pass is due once per cadence from the last one for the open question.
+
+        Timed from its own ``mission.prepared`` record, never by moving ``next_observe_at``: an answer the founder
+        signs in between is acted on at once, not after the slot a preparation pass would have pushed out."""
+        if m.next_observe_at and now < datetime.fromisoformat(m.next_observe_at.replace("Z", "+00:00")):
+            return False
+        rid = m.blocker["request_id"]
+        last = [e.payload["at"] for e in self.journal.replay("mission.prepared")
+                if e.payload["mission_id"] == m.mission_id and e.payload.get("awaiting") == rid
+                and e.payload.get("pull") is None]
+        # The first pass is timed from the ask itself: the ask re-observed every check, so a pass on the next tick
+        # would only re-read them (a cognition sensor would re-run its compile).
+        since = last[-1] if last else (self.book.requests.get(rid) or {}).get("created_at")
+        if not since:
+            return True
+        cadence = m.spec["closure"].get("cadence_seconds", 3600)
+        return now >= datetime.fromisoformat(since.replace("Z", "+00:00")) + timedelta(seconds=cadence)
 
     def _step(self, m: MissionState, now: datetime) -> dict:
         if m.status in TERMINAL:
@@ -2679,8 +2699,12 @@ class MissionEngine:
                                           keep=m.blocker.get("attach_candidates", ()))
                 return {"state": "BLOCKED", "blocker": m.blocker}
             if not resolved:
-                if m.pull is not None and self._awaiting_approval(m):
+                if self._awaiting_approval(m) and (m.pull is not None or self._observation_due(m, now)):
                     # Preparation dispatches while the APPROVAL stays open: a question a crash lost comes first.
+                    # A goal's pull brings it forward; without one it runs at the mission's own cadence, so the
+                    # founder's one open question never idles the checks the awaited move does not advance
+                    # (founder directive 2026-11-22, Mind item 1: "ask one precise question, then continue the
+                    # parts that can move independently").
                     resumed = self._resume_unsettled(m, now, displace=True)
                     if resumed is not None:
                         return resumed

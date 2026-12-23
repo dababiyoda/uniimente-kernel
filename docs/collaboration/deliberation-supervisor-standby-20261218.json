@@ -15,7 +15,7 @@
    "advantages": [
     "The restarted supervisor's program stays RUNNING, so it is supervised again the moment the orphan dies",
     "One writer is kept by the existing lock; nothing new arbitrates",
-    "Works the same under supervisord, systemd and launchd: all start `greg run`"
+    "Not tied to one supervisor: supervisord, systemd and launchd all start `greg run` (shown for the first two; not yet for launchd)"
    ],
    "disadvantages": [
     "A founder who runs `greg run` by hand while a Body runs now gets a waiting process instead of an error (it says so once on stderr)",
@@ -85,11 +85,13 @@
    "role": "Adversarial Reviewer",
    "position": "Attacked with a killed supervisor while a non-retry-safe worker runs, a restarted supervisor, the orphan killed later, a STOP file and SIGTERM during the wait, and three mutants (give up at once, ignore the STOP file, announce on every retry); all three caught.",
    "material_concerns": [
-    "Only supervisord is killed in a test; systemd --user and launchd need hosts this container lacks"
+    "The first launchd run recovered without repeating work but failed on two wrong expectations, since corrected. A macOS worker could outlive a killed Body; a watcher now kills its process group, shown on Linux with the parent-death signal turned off"
    ],
    "evidence_refs": [
     "tests/unit/test_greg_run_standby.py",
-    "tests/integration/test_greg_supervisor_kill_process.py"
+    "tests/integration/test_greg_supervisor_kill_process.py",
+    "tests/integration/test_greg_user_supervisor_process.py",
+    "tests/unit/test_greg_workers.py"
    ],
    "recommendation": "EXPERIMENT"
   },
@@ -108,7 +110,7 @@
    "role": "Evidence and Welfare Guardian",
    "position": "The test reads outcomes from ledger replay: one boot while the orphan lives, body.recovered naming the orphan's boot, the standby's first record continuing from the orphan's last, an intact chain, one dispatch of the in-flight commission until the founder's signed answer and exactly one after.",
    "material_concerns": [
-    "The systemd and launchd claims are reasoned, not shown"
+    "systemd is shown on an isolated host with a per-test key, not on the founder's Chromebook; launchd is not shown yet"
    ],
    "evidence_refs": [
     "acceptance/missions.json (H.G7)"
@@ -128,6 +130,18 @@
    "tier": "sandbox_execution",
    "reference": "tests/unit/test_greg_run_standby.py",
    "finding": "3 of 4 fail on c9de0f7f (the fourth, the unchanged refusal outside the main loop, passes before and after); 4 of 4 pass after; 3 of 3 mutants caught"
+  },
+  {
+   "claim": "The standby and the recovery hold under a real systemd user unit",
+   "tier": "sandbox_execution",
+   "reference": "tests/integration/test_greg_user_supervisor_process.py",
+   "finding": "3 passed on an isolated systemd 255 host; on 4227a8ac's body.py systemd restarts the unit instead of keeping a standby. The other two cases (manager killed, body killed) pin recovery that already worked. The launchd tests ran once on macOS and failed (job 158656118845); the corrected tests have not run there"
+  },
+  {
+   "claim": "Where the OS has no parent-death signal, a killed Body's worker and its children are killed",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_workers.py",
+   "finding": "run on Linux with the signal turned off; not yet run on macOS"
   }
  ],
  "counterevidence": [
@@ -162,10 +176,10 @@
    },
    {
     "id": "D2",
-    "statement": "systemd --user and launchd are not exercised",
-    "severity": "medium",
+    "statement": "launchd is not shown yet",
+    "severity": "low",
     "response_type": "evidence",
-    "redesigned_response": "Kept open in H.G7 with its exact host dependency"
+    "redesigned_response": "systemd shown on an isolated host; a CI job with a macOS runner is added for launchd, and H.G7 stays open until it passes"
    }
   ],
   "comparisons": {
@@ -221,9 +235,9 @@
    {
     "disadvantage_id": "D2",
     "outcome": "accepted",
-    "rationale": "Needs hosts this container lacks; recorded open in H.G7",
+    "rationale": "H.G7 stays open until the macOS job passes",
     "owner": "this workstream",
-    "review_trigger": "a host with a systemd PID 1 or macOS becomes available"
+    "review_trigger": "the first result of the user-supervisor workflow"
    }
   ],
   "final_design": "greg/body.py: Body._open_or_stand_by, called by Body.run in place of open(); on WriterConflict it announces once on stderr, then retries open() every STANDBY_POLL_SECONDS (1 s), returning False (exit 0) on STOP or SIGTERM.",
@@ -264,5 +278,5 @@
  ],
  "decision": "EXPERIMENT",
  "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
- "review_trigger": "An independent review of this draft, or the first systemd --user or launchd supervisor interruption on a founder body"
+ "review_trigger": "An independent review of this draft, or the first supervisor interruption on a founder body"
 }

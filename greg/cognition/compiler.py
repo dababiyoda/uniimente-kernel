@@ -22,6 +22,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from functools import lru_cache
 import json
+import math
+import re
 from pathlib import Path
 import time
 
@@ -1543,8 +1545,18 @@ def _state(registry, method: str) -> str | None:
         return None
 
 
+def _refused_input(inner: dict) -> list:
+    """The reasons a method gave for refusing the request's inputs as outside its domain (MODEL_INVALID), when that
+    is the whole of its abstention; empty for anything else. A refuted, timed-out or uncertain answer is never
+    retried on another route here: those are the method's findings about the question, not about its inputs."""
+    if inner.get("abstention_state") != "ABSTAIN":
+        return []
+    why = [str(m) for m in inner.get("missing_information") or []]
+    return why if why and all(m.startswith("MODEL_INVALID") for m in why) else []
+
+
 def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool, receipt: dict, budget, *, pid: str,
-            vector, journal=None):
+            vector, journal=None, after: dict | None = None, evaluate=()):
     """Directive section 24, after the founder's attach: a mechanism Capability Genesis formed for a residual
     geometry (an installed open-source engine qualified on GREG's frozen oracle; ``greg.genesis``) serves it.
 
@@ -1600,7 +1612,7 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
                 receipt["dissent"].append(f"{cid} overran the thinking budget: {spent:.3g}s spent of {limit:.3g}s "
                                           "allotted; the Genesis runner, not the budget, bounds its engine")
         inner = _formed_receipt(pid, manifest, spec, g, vector, data, answer, time.monotonic() - started, high,
-                                [m.capability_id for m, _ in formed])
+                                [m.capability_id for m, _ in formed], after=after)
         if inhibited[cid]:
             receipt["dissent"].append(f"{cid}: {inhibited[cid]}")
         # the compile receipt carries the evidence the formed mechanism was chosen on, not only its own receipt
@@ -1621,6 +1633,18 @@ def _formed(registry, data: dict, g: CompetencyGeometry, body: dict, high: bool,
                        selected_receipt=inner,
                        uncertainty="exact for the declared inputs; whether they describe the world is not verified")
         receipt["resource_use"]["stages"] = 1
+        if "sensitivity" in evaluate:
+            # The challenge every other route gives a high-consequence answer (Mind item 3). Found by composing the
+            # next route (#408) with the per-number challenge (#434) on one mission: an answer served by the
+            # attached engine was never challenged. Each re-run is the same engine on one moved number, accepted
+            # only on GREG's certificate, inside the same four-run cap and thinking budget.
+            def rerun(_key, varied, _limit, manifest=manifest, adapter=adapter):
+                try:
+                    again = genesis.run_formed(manifest, adapter, varied)
+                except Exception as exc:  # noqa: BLE001 - any failed re-run abstains that run only, never the answer
+                    return {"abstention_state": f"ABSTAIN: {str(exc)[:120]}"}
+                return {"abstention_state": "NONE", "output": again}
+            receipt["sensitivity"] = _perturbation_runs(data, answer, budget, receipt, rerun)
         if receipt.get("withheld_best_fit"):
             receipt["withheld_best_fit"]["served_by"] = cid
         return ("WORLD_UNVERIFIED" if high else "ANSWERED"), answer
@@ -1638,7 +1662,7 @@ def _formed_tried(registry, receipt: dict) -> list:
 
 
 def _formed_receipt(pid: str, manifest, spec: dict, g: CompetencyGeometry, vector, data: dict, answer: dict,
-                    latency: float, high: bool, considered: list) -> dict:
+                    latency: float, high: bool, considered: list, after: dict | None = None) -> dict:
     """The formed mechanism's own CognitiveReceipt. Its method is the capability id and its version the package
     version pinned on the Mechanism Card (settlement checks both against Genesis's registration, never against
     BUILTINS). Its evaluator is GREG's certificate, which the adapter checked before this answer existed."""
@@ -1659,8 +1683,9 @@ def _formed_receipt(pid: str, manifest, spec: dict, g: CompetencyGeometry, vecto
         evidence_refs=[], assumptions=["Input and model validity are not established by computation"],
         excluded_variables=[], output=answer, uncertainty={"conditional_on_input": True, "world_confidence": None},
         proof_type=None, proof_artifact=None, alternative_methods_considered=[{"method": c} for c in considered],
-        method_selection_reason="founder-attached mechanism Capability Genesis formed for this residual geometry; no "
-                                "catalogued method fits or can run",
+        method_selection_reason=("founder-attached mechanism Capability Genesis formed for this residual geometry; "
+                                 + (f"the selected {after['method']} refused these inputs: {after['why'][0]}"[:300]
+                                    if after else "no catalogued method fits or can run")),
         strongest_counterargument="the declared inputs may not describe the world; the engine is untrusted and its "
                                   "answer stands only on GREG's certificate",
         falsification_condition="GREG's certificate fails on recomputation, or an observed outcome contradicts this "
@@ -1790,6 +1815,14 @@ def _settled_competence(journal, geometry_class) -> dict:
 SETTLED_ALPHA = 0.05            # family-wise, Holm over the challengers tested against the evidence-ranked first fit
 
 
+@lru_cache(maxsize=4096)
+def _fisher_greater(k_b: int, n_b: int, k_a: int, n_a: int) -> float:
+    """One-sided Fisher exact p that B's correct rate exceeds A's: a pure function of the table, so it is memoized
+    (settlement's decision-value walk asks it for the same few hundred tables many times; review of #221, F2-e)."""
+    from scipy.stats import fisher_exact
+    return float(fisher_exact([[k_b, n_b - k_b], [k_a, n_a - k_a]], alternative="greater")[1])
+
+
 def _settled_preference(eligible: list[dict], settled: dict) -> dict | None:
     """Retained settled outcomes alone can change the choice between two eligible fits (whole-machine trace gap,
     #158, 2026-10-21). The evidence-ranked first fit A is compared with every other undemoted fit B that, like A,
@@ -1805,13 +1838,12 @@ def _settled_preference(eligible: list[dict], settled: dict) -> dict | None:
     n_a, k_a = settled.get(first["method"], (0, 0))
     if n_a < SETTLED_MIN_N:
         return None
-    from scipy.stats import fisher_exact
     tests = []
     for row in eligible[1:]:
         n_b, k_b = settled.get(row["method"], (0, 0))
         if row.get("demoted") or n_b < SETTLED_MIN_N:
             continue
-        p = float(fisher_exact([[k_b, n_b - k_b], [k_a, n_a - k_a]], alternative="greater")[1])
+        p = _fisher_greater(k_b, n_b, k_a, n_a)
         tests.append({"method": row["method"], "settled": [k_b, n_b], "p_one_sided": p})
     if not tests:
         return None
@@ -1856,8 +1888,11 @@ def validate(params) -> tuple[str, dict]:
         raise CognitionError("a compilation request takes problem_id and compile")
     body = params.get("compile")
     if not isinstance(body, dict) or set(body) - {"geometry", "data", "consequence", "evidence_refs", "execute",
-                                                  "human", "assumptions"}:
-        raise CognitionError("compile takes geometry, data, consequence, evidence_refs, assumptions, human, execute")
+                                                  "human", "assumptions", "bounds", "decision"}:
+        raise CognitionError("compile takes geometry, data, consequence, evidence_refs, assumptions, human, execute, "
+                             "bounds, decision")
+    from .budget import DecisionRule
+    DecisionRule.parse(body.get("decision"))            # refuse a malformed decision before anything runs
     strict_data(body)
     if len(canonical(params).encode()) > 4 * 1024 * 1024:
         raise CognitionError("compilation request exceeds 4 MiB")
@@ -1866,7 +1901,23 @@ def validate(params) -> tuple[str, dict]:
         raise CognitionError("bounded problem identity required")
     if not isinstance(body.get("data"), dict):
         raise CognitionError("compile.data is a bounded mapping")
+    if "bounds" in body:
+        _check_bounds(body["bounds"], body["data"])
     return pid, body
+
+
+def _check_bounds(bounds, data) -> None:
+    """``compile.bounds``: the one input the request lacks, as ``{name: [low, high]}``, two finite numbers with
+    low < high. A bound on an input the request already carries would let a range stand in for a stated value."""
+    if not isinstance(bounds, dict) or len(bounds) != 1:
+        raise CognitionError("compile.bounds names exactly one missing input: {name: [low, high]}")
+    [(name, pair)] = bounds.items()
+    if name in data:
+        raise CognitionError(f"compile.bounds names {name!r}, which compile.data already carries")
+    if (not isinstance(pair, list) or len(pair) != 2
+            or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in pair)
+            or not pair[0] < pair[1]):
+        raise CognitionError(f"compile.bounds[{name!r}] is [low, high]: two finite numbers, low < high")
 
 
 def human_packet(g: CompetencyGeometry, body: dict) -> dict:
@@ -1943,6 +1994,9 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
     budget = Controller(float(g.latency_budget) if g.latency_budget else DEFAULT_BUDGET_S,
                         declared=bool(g.latency_budget), clock=CLOCK, caller_window=caller_window,
                         shared_deadline=shared_deadline, shared_compute_limit=shared_compute_limit)
+    from .budget import DecisionRule
+    # The decision this answer feeds, when declared: it prices every optional re-run on this one budget.
+    budget.decision_rule = DecisionRule.parse(body.get("decision"))
     data = body["data"]
     consequence = body.get("consequence") or {}
     evidence = evidence_index()
@@ -1968,6 +2022,12 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
         if result is None:
             receipt["host_stop"] = _host_stop(receipt, noted, budget)
         receipt["requirements"] = list(dict.fromkeys(plan["requirements"]))
+        receipt["requirements_audit"] = _audit_requirements(receipt) if result is not None else []
+        receipt["overlooked"] = [a["requirement"] for a in receipt["requirements_audit"] if a["status"] == "unmet"]
+        if receipt["overlooked"]:
+            receipt["dissent"].append("overlooked: this answer does not meet what its own plan required: "
+                                      + "; ".join(a["requirement"].split(":")[0] + f" ({a['why']})"
+                                                  for a in receipt["requirements_audit"] if a["status"] == "unmet"))
         receipt["dissent"] = list(dict.fromkeys(receipt["dissent"] + plan["dissent"]))
         receipt["latency_s"] = round(time.monotonic() - started, 4)
         receipt["receipt_id"] = digest({k: v for k, v in receipt.items() if k != "receipt_id"})
@@ -2061,7 +2121,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
                    and not (g.geometry and g.geometry not in r["epistemic_classes"])]
     high = g.consequence_class in HIGH_CONSEQUENCE or vector.high
     if not eligible:
-        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal)
+        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal,
+                          evaluate=plan["evaluate"])
         if formed is not None:
             return finish(*formed)
         # catalogued methods and recipes the request supplies in part, flat and (in a one-part recipe's shape) in
@@ -2076,6 +2137,14 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             # missing information, not a capability deficit: Capability Genesis is not asked to build it again
             receipt["missing_information"] = missing
             receipt["abstentions"].append("missing information: the request lacks " + _lacks(missing))
+            if "bounds" in body:
+                [(name, (low, high))] = body["bounds"].items()
+                if any(m["missing_inputs"] == [name] and not m.get("part") for m in missing):
+                    receipt["bounded_answer"] = _bounded_answer(pid, body, name, low, high, registry, journal,
+                                                                model_config, receipt, budget)
+                else:
+                    receipt["abstentions"].append(f"bounds name {name!r}, but no method lacks only that input: "
+                                                  "no bounded answer")
             return finish("ABSTAIN")
         # Cortex 0.2.2 (Seed Cortex 0.1.6 rule): only a capability gap carries a deficit. A request that carries
         # no inputs at all, for a geometry a catalogued method answers natively, lacks inputs; it names no new data
@@ -2175,7 +2244,8 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             except Exception as exc:      # the optional ask never aborts routing; its failure is recorded
                 receipt["founder_attach_ask"] = {"state": "NOT_PREPARED", "why": f"{type(exc).__name__}: {exc}"[:300]}
     if not runnable:
-        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal)
+        formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector, journal=journal,
+                          evaluate=plan["evaluate"])
         if formed is not None:
             return finish(*formed)
         receipt["capability_deficit"] = {
@@ -2355,6 +2425,21 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
     if inner["abstention_state"] != "NONE":
         receipt["abstentions"].append(f"{inner['abstention_state']}: {inner['missing_information']}")
         if not conditional:
+            refused = _refused_input(inner)
+            if refused:
+                # Mind directive item 1: "If one route fails, try the next competent route within budget." The
+                # selected method refused these inputs as outside its domain (not a refuted or uncertain answer):
+                # a founder-attached mechanism Capability Genesis formed for this geometry may still serve them.
+                tried = {"method": chosen["method"], "state": inner["abstention_state"], "why": refused,
+                         "receipt_id": inner["receipt_id"]}
+                formed = _formed(registry, data, g, body, high, receipt, budget, pid=pid, vector=vector,
+                                 journal=journal, after=tried, evaluate=plan["evaluate"])
+                receipt["routes_tried"] = [tried]
+                if formed is not None:
+                    receipt["intermediate_receipts"] = [inner["receipt_id"], *receipt["intermediate_receipts"]]
+                    return finish(*formed)
+                receipt["method_or_composition_selected"] = chosen["method"]
+                receipt["selected_receipt"] = inner
             return finish(inner["abstention_state"])
     # a high-consequence answer is a conditional result (WORLD_UNVERIFIED), never ANSWERED: the answer is kept,
     # evaluated (sensitivity, premises) and labelled; world assumptions and consequence authority stay separate
@@ -2365,6 +2450,13 @@ def _compile(params, noted, *, registry, journal, model_config, caller_window, s
             verdict = _premises_check(pid, chosen["operation"], body["data"]["claim"], geometry_hint, verdict,
                                       registry, journal, model_config, receipt, extra, budget)
         return finish(done, verdict)
+    rule = budget.decision_rule
+    if rule is not None:
+        receipt["decision"] = {"rule": rule.describe(), "baseline": rule.decide(inner["output"]),
+                               "authority_created": False}
+        if receipt["decision"]["baseline"] is None:
+            receipt["dissent"].append(f"decision: the answer carries no numeric {rule.output!r}; the declared "
+                                      "decision is not informed by this result")
     if "sensitivity" in plan["evaluate"]:
         receipt["sensitivity"] = _sensitivity_runs(pid, chosen["operation"], data, inner["output"], geometry_hint,
                                                    registry, journal, model_config, receipt, extra, budget)
@@ -2443,7 +2535,7 @@ def _scaled(value, factor):
 
 def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, model_config, receipt, extra,
                       budget) -> dict:
-    """Perturb each numeric top-level input by +10% (at most four) and re-run the same method on the one path.
+    """Perturb one numeric input at a time by +10% (at most four runs) and re-run the same method on the one path.
 
     Each re-run is optional cognition: the thinking budget starts it only when the slowest measured run fits in
     what remains. An input it cannot afford is reported as untested, never as robust."""
@@ -2459,36 +2551,316 @@ def _sensitivity_runs(pid, operation, data, baseline, hint, registry, journal, m
     return _perturbation_runs(data, baseline, budget, receipt, rerun)
 
 
+BOUNDED_RUNS = 8          # compile runs a bounded answer may spend, the bounds included
+ANSWER_STATES = ("ANSWERED", "WORLD_UNVERIFIED")
+# Outputs that measure an answer rather than state it. They move with a continuous input while the decision stands, so
+# a bounded answer reports their range and never counts them as a change of answer. A method not named here has every
+# output compared: an undeclared diagnostic makes a finding too cautious, never too sure.
+DIAGNOSTIC_OUTPUTS = {"cognition.queue_erlang": {"erlang_c", "occupancy", "p_wait_exceeds_target"}}
+
+
+def _whole_only(receipt, name) -> bool:
+    """True when the method's own validator refused the value of ``name`` for not being a whole number
+    (contracts' ``bounded_int``: "MODEL_INVALID: <name>: integer in [...] required")."""
+    return any(f"MODEL_INVALID: {name}: integer" in str(a) for a in receipt.get("abstentions") or [])
+
+
+def _bounded_answer(pid, body, name, low, high, registry, journal, model_config, receipt, budget) -> dict:
+    """The answer across the declared range of the one input the request lacks (Mind directive item 1: "calculate
+    a range ... or give a conditional recommendation and say what would overturn it").
+
+    The same compile path answers with the input set to values in [low, high]: every whole number when the method
+    takes only whole numbers and the range holds at most BOUNDED_RUNS of them; otherwise both bounds, then bisection
+    of the intervals whose ends disagree, the widest first (when the bounds agree, three evenly spaced interior
+    points instead). Whether the input is a whole number is the method's to say, not the notation of the bounds: when
+    the range holds a whole number, one fraction in it is tried first, and only the method's own refusal of it for
+    not being whole makes the domain ``integer``. Nothing else is ever called exhaustive. Each run is optional
+    cognition on the decision's one thinking budget. The finding is conditional: it names the answer on each side
+    of every change point found, the value that would overturn it, and what was not computed. It answers nothing
+    and creates no authority."""
+    from .cortex import _cpu_delta, _cpu_seconds, reason
+    inner = {k: v for k, v in body.items() if k != "bounds"}
+    points, not_run, whole_only = {}, None, False
+
+    def at(value, step="bound"):
+        nonlocal not_run, whole_only
+        if value in points or not_run is not None:
+            return
+        limit = budget.allot(f"{step}:{name}={value}", required=False)
+        if limit is None:
+            not_run = budget.stops()[-1]["reason"]
+            return
+        cpu_started = _cpu_seconds()
+        out = reason({"problem_id": f"{pid}/{step}/{len(points)}"[:96],
+                      "compile": {**inner, "data": {**body["data"], name: value},
+                                  "geometry": {**body.get("geometry", {}), "latency_budget": limit}}},
+                     registry=registry, journal=journal, model_config=model_config, **budget.inner)
+        budget.done(f"{step}:{name}={value}", cpu_seconds=_cpu_delta(cpu_started))
+        receipt["intermediate_receipts"].append(out["receipt_id"])
+        if step == "domain" and _whole_only(out, name):
+            whole_only = True                                    # not a value the input can take: no point
+            return
+        answered = out["state"] in ANSWER_STATES
+        points[value] = {"value": value, "state": out["state"], "method": out["method_or_composition_selected"],
+                         "result": out["result"] if answered else None, "receipt_id": out["receipt_id"]}
+
+    def key(value):
+        p = points[value]
+        aside = DIAGNOSTIC_OUTPUTS.get(p["method"], ())
+        result = {k: v for k, v in p["result"].items() if k not in aside} if aside and p["result"] else p["result"]
+        return canonical({"state": p["state"], "result": result})
+
+    first, last = math.ceil(low), math.floor(high)                # the whole numbers the range holds
+    if first <= last:
+        at(next((b for b in (low, high) if b != int(b)), first + 0.5), step="domain")
+    integer = whole_only
+    asked = [low, high]
+    if integer:
+        low, high = first, last
+    exhaustive = integer and high - low + 1 <= BOUNDED_RUNS
+
+    if exhaustive:
+        for value in range(low, high + 1):
+            at(value)
+    else:
+        at(low)
+        at(high)
+        if low in points and high in points and key(low) == key(high):
+            for i in range(1, 4):
+                at(low + (high - low) * i // 4 if integer else low + (high - low) * i / 4)
+        while len(points) < BOUNDED_RUNS and not_run is None:
+            done = sorted(points)
+            open_ = [(a, b) for a, b in zip(done, done[1:]) if key(a) != key(b) and not (integer and b - a <= 1)]
+            if not open_:
+                break
+            split = max(open_, key=lambda ab: ab[1] - ab[0])      # the widest disagreement first
+            at((split[0] + split[1]) // 2 if integer else (split[0] + split[1]) / 2)
+    done = sorted(points)
+    changes = [{"between": [a, b], "exact": integer and b - a == 1, "below": points[a]["result"],
+                "below_state": points[a]["state"], "above": points[b]["result"], "above_state": points[b]["state"]}
+               for a, b in zip(done, done[1:]) if key(a) != key(b)]
+    moved = {}
+    for p in points.values():
+        for output in DIAGNOSTIC_OUTPUTS.get(p["method"], ()) if p["result"] else ():
+            moved.setdefault(output, []).append(p["result"][output])
+    moved = {k: [min(v), max(v)] for k, v in sorted(moved.items())}
+    covered = (f"every integer {name} in [{low}, {high}] was computed" if exhaustive and not not_run else
+               f"computed at {name} = {done} only; no other value was computed")
+    finding = {"unknown": name, "range": asked, "domain": "integer" if integer else "continuous",
+               "evaluated": [points[v] for v in done],
+               "exhaustive": exhaustive and not_run is None, "change_points": changes, "coverage": covered,
+               "not_run": not_run, **({"diagnostics": moved} if moved else {}),
+               "authority": "none: a conditional finding, never an answer the Gate acts on"}
+    if not done:
+        finding.update(decisive_fact=name, conditional_recommendation=None,
+                       would_overturn=f"nothing was computed ({not_run}); ask for {name}")
+    elif not any(points[v]["state"] in ANSWER_STATES for v in done):
+        states = sorted({points[v]["state"] for v in done})
+        finding.update(decisive_fact=name,
+                       conditional_recommendation=f"no value computed gives an answer ({', '.join(states)}); {covered}",
+                       would_overturn=f"a {name} the method answers for: ask for {name}")
+    elif not changes:
+        same = points[done[0]]
+        varies = "; ".join(f"{k} varies from {a} to {b}" for k, (a, b) in moved.items() if a != b)
+        finding.update(
+            decisive_fact=None,
+            conditional_recommendation=(f"if {name} lies in [{low}, {high}], the answer is the same: "
+                                        f"{_shown(same['state'], json.loads(key(done[0]))['result'])}"
+                                        + (f" ({varies})" if varies else "") + f"; {covered}"),
+            would_overturn=f"{name} outside [{low}, {high}]" + ("" if finding["exhaustive"] else
+                                                                ", or a value that was not computed"))
+    else:
+        sides = "; ".join(f"{name} = {c['between'][0]} -> {_shown(c['below_state'], c['below'])}, "
+                          f"{name} = {c['between'][1]} -> {_shown(c['above_state'], c['above'])} "
+                          f"(the change lies in ({c['between'][0]}, {c['between'][1]}])" for c in changes)
+        finding.update(
+            decisive_fact=name,
+            conditional_recommendation=f"the answer depends on {name}: {sides}; {covered}",
+            would_overturn=f"which side of {[c['between'] for c in changes]} {name} lies on: the one fact to ask")
+    receipt["abstentions"].append(f"bounded answer over {name} in [{low}, {high}]: {len(done)} runs, "
+                                  f"{len(changes)} change point(s)")
+    return finding
+
+
+def _shown(state, result) -> str:
+    return canonical(result) if state in ANSWER_STATES else state
+
+
+SENSITIVITY_RUNS = 4             # the operator's declared cost: up to four extra isolated runs
+
+
+def _leaves(value, path=""):
+    """Every numeric leaf of an input as ``(path, value)``, in a stable order; booleans are not numbers."""
+    if isinstance(value, bool):
+        return []
+    if isinstance(value, (int, float)):
+        return [(path, value)]
+    if isinstance(value, dict):
+        return [x for k in sorted(value) for x in _leaves(value[k], f"{path}.{k}" if path else str(k))]
+    if isinstance(value, list):
+        return [x for i, v in enumerate(value) for x in _leaves(v, f"{path}[{i}]")]
+    return []
+
+
+def _with_leaf(value, path, new, prefix=""):
+    """``value`` with the one numeric leaf at ``path`` replaced by ``new``; every other leaf unchanged."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return new if prefix == path else value
+    if isinstance(value, dict):
+        return {k: _with_leaf(v, path, new, f"{prefix}.{k}" if prefix else str(k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_with_leaf(v, path, new, f"{prefix}[{i}]") for i, v in enumerate(value)]
+    return value
+
+
+def _skeleton(value):
+    """What the answer decided, not how much: identities and order are kept, and every number is reduced to whether
+    it is zero (a product left out of the plan, a route carrying no flow). Two answers with different skeletons are
+    different decisions; a number that only grows or shrinks changes the value."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, dict, list)):
+        return value
+    if isinstance(value, (int, float)):
+        return abs(value) > 1e-9
+    if isinstance(value, dict):
+        return {k: _skeleton(v) for k, v in value.items()}
+    return [_skeleton(v) for v in value]
+
+
 def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
     """The sensitivity operator's measurement, shared by every route that answers: ``rerun(key, varied, limit)``
-    re-answers the request with one input perturbed and returns a receipt-shaped dict."""
+    re-answers the request with one input perturbed and returns a receipt-shaped dict.
+
+    It challenges the answer one number at a time (Mind item 3, "challenge its best answer"). Scaling a whole
+    input moved every capacity, cost and bound together: a change of units, which cannot say which number the
+    answer rests on. Each run here moves a single numeric leaf by +10% (an integer by at least 1). Leaves whose
+    value appears in the answer are challenged first, as the likeliest to bind; the rest are listed as untested,
+    never as robust. A run whose answer has another skeleton (other edges cut, other items chosen) changed the
+    decision; one whose numbers alone moved changed only the value."""
     from .cortex import _cpu_delta, _cpu_seconds
-    keys = [k for k in sorted(data) if _numbers(data[k])][:4]
-    base = _numbers(baseline)
-    rows, not_run = {}, {}
-    for key in keys:
-        limit = budget.allot(f"sensitivity:{key}", required=False)
-        if limit is None:
-            not_run[key] = budget.stops()[-1]["reason"]
+    # When the requester declared the decision this answer feeds, a re-run starts only while it can still change it
+    # (budget.DecisionRule): one flip settles "fragile", and an answer with no decision value informs nothing.
+    rule = getattr(budget, "decision_rule", None)
+    decided = rule.decide(baseline) if rule is not None else None
+    leaves = _leaves({k: data[k] for k in sorted(data) if _numbers(data[k])})
+    in_answer = set(_numbers(baseline))
+    order = sorted(leaves, key=lambda leaf: float(leaf[1]) not in in_answer)
+    base, base_shape = _numbers(baseline), canonical(_skeleton(baseline))
+    rows, not_run, flips = {}, {}, []
+    for n, (path, value) in enumerate(order):
+        if n >= SENSITIVITY_RUNS:
+            not_run[path] = f"beyond the operator's {SENSITIVITY_RUNS} runs"
             continue
-        varied = {**data, key: _scaled(data[key], 1.1)}
+        limit = budget.allot(f"sensitivity:{path}", required=False,
+                             no_value=rule.no_value(decided, flips) if rule is not None else None)
+        if limit is None:
+            not_run[path] = budget.stops()[-1]["reason"]
+            continue
+        moved_to = (value + max(1, round(abs(value) * 0.1))) if isinstance(value, int) else value * 1.1
+        varied = _with_leaf(data, path, moved_to)
         cpu_started = _cpu_seconds()
-        out = rerun(key, varied, limit)
-        budget.done(f"sensitivity:{key}", cpu_seconds=_cpu_delta(cpu_started))
+        out = rerun(path, varied, limit)
+        budget.done(f"sensitivity:{path}", cpu_seconds=_cpu_delta(cpu_started))
         if not _has_answer(out):
-            rows[key] = {"state": out["abstention_state"]}
+            rows[path] = {"from": value, "to": moved_to, "state": out["abstention_state"]}
             continue
         now = _numbers(out["output"])
-        moved = canonical(out["output"]) != canonical(baseline)
         change = (max((abs(a - b) / max(1e-9, abs(b)) for a, b in zip(now, base)), default=0.0)
                   if len(now) == len(base) else None)
-        rows[key] = {"state": "ANSWERED", "answer_changed": moved, "max_relative_change": change}
+        rows[path] = {"from": value, "to": moved_to, "state": "ANSWERED",
+                      "answer_changed": canonical(out["output"]) != canonical(baseline),
+                      "decision_changed": canonical(_skeleton(out["output"])) != base_shape or len(now) != len(base),
+                      "max_relative_change": change}
+        if rule is not None and decided is not None:
+            now_decided = rule.decide(out["output"])
+            rows[path]["decision"] = now_decided
+            if now_decided is not None and now_decided != decided:   # no decision value leaves it untested
+                flips.append(path)
     fragile = [k for k, v in rows.items() if v.get("answer_changed")]
-    if fragile:
-        receipt["dissent"].append(f"sensitivity: the answer moves when {', '.join(fragile)} change by 10%")
-    if not_run:
-        receipt["dissent"].append(f"sensitivity: {', '.join(not_run)} not tested within the thinking budget; "
+    hinges = [k for k, v in rows.items() if v.get("decision_changed")]
+    value_only = [k for k in fragile if k not in hinges]
+    if hinges:
+        receipt["dissent"].append(f"challenge: the decision changes when {', '.join(hinges)} alone moves by 10%")
+    if value_only:
+        receipt["dissent"].append(f"sensitivity: the value, not the decision, moves when {', '.join(value_only)} "
+                                  "moves by 10%")
+    stopped = [k for k, why in not_run.items() if not why.startswith("beyond")]
+    if stopped:
+        receipt["dissent"].append(f"sensitivity: {', '.join(stopped)} not tested within the thinking budget; "
+                                  "the answer's robustness to them is unknown")
+    if len(not_run) > len(stopped):
+        receipt["dissent"].append(f"sensitivity: {len(not_run) - len(stopped)} of {len(leaves)} numeric inputs "
+                                  f"are beyond the operator's {SENSITIVITY_RUNS} runs and were not challenged; "
                                   "the answer's robustness to them is unknown")
     receipt["resource_use"]["stages"] += len(rows)
-    return {"perturbation": "+10% on each numeric top-level input (at most four)", "inputs": rows,
-            "fragile_inputs": fragile, "not_run": not_run}
+    report = {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
+                              "integers by at least 1)",
+              "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
+              "numeric_inputs": len(leaves), "not_run": not_run}
+    if rule is None:
+        report["decision"] = {"state": "UNDECLARED",
+                              "note": "no decision declared: re-runs were gated by the budget alone, not by value"}
+    elif decided is None:
+        report["decision"] = {"state": "NO_DECISION", "rule": rule.describe()}
+    else:
+        tested = [k for k, v in rows.items() if v.get("decision") is not None]
+        unsettled = [path for path, _ in order if path not in tested and path not in flips]
+        state = "FRAGILE" if flips else ("ROBUST_TO_TESTED_INPUTS" if tested else "UNTESTED")
+        report["decision"] = {"state": state, "rule": rule.describe(), "baseline": decided, "flips_under": flips,
+                              "held_under": [k for k in tested if k not in flips], "untested": unsettled}
+        if flips:
+            receipt["dissent"].append(f"decision: {decided} flips when {', '.join(flips)} changes by 10%")
+        elif unsettled:
+            receipt["dissent"].append(f"decision: {decided} held where tested; untested inputs "
+                                      f"{', '.join(unsettled)} could still flip it")
+    return report
+
+
+def _keys(value) -> set:
+    """Every key anywhere in a nested answer, lower-cased."""
+    if isinstance(value, dict):
+        return {str(k).lower() for k in value} | {x for v in value.values() for x in _keys(v)}
+    if isinstance(value, list):
+        return {x for v in value for x in _keys(v)}
+    return set()
+
+
+_TAIL = re.compile(r"quantile|worst|tail|p9\d|percentile|ruin|var\b|cvar")
+
+
+def _audit_requirements(receipt) -> list[dict]:
+    """Check each requirement the plan set against what this answer delivered (Mind item 3, "notice what it
+    overlooked"). A requirement is ``met`` or ``unmet`` by a named receipt field, ``deferred`` when it belongs to the
+    Gate or the founder by design, or ``unchecked`` when no rule reads it; an unchecked one is never called met."""
+    result, sens = receipt.get("result"), receipt.get("sensitivity") or {}
+    method = receipt.get("method_or_composition_selected") or ""
+    rows = []
+    for req in receipt["requirements"]:
+        if req.startswith("independent verification"):
+            ok = "certif" in str(receipt.get("confidence_type") or "") or bool(receipt.get("proof_artifacts"))
+            row = ("met", "the answer stands on a certificate checked by separate verification code",
+                   "proof_artifacts") if ok else ("unmet", "no certificate or second check", "proof_artifacts")
+        elif req.startswith("fresh external evidence"):
+            ok = receipt.get("state") != "WORLD_UNVERIFIED" and bool(receipt.get("evidence_refs"))
+            row = ("met", "world assumptions carry evidence", "evidence_refs") if ok else \
+                ("unmet", "no fresh evidence for the world assumptions", "state")
+        elif req.startswith(("legitimate authority", "explicit founder decision")):
+            row = ("deferred", "decided by the Kernel Gate or the founder, never by the compile", "authority_state")
+        elif req.startswith("tail bound"):
+            ok = any(_TAIL.search(k) for k in _keys(result))
+            row = ("met", "the answer reports a tail or worst-case figure", "result") if ok else \
+                ("unmet", "no worst-case or high-quantile figure in the answer", "result")
+        elif req.startswith("inversion"):
+            hinges = sens.get("decision_hinges_on") or []
+            row = (("met", f"the decision changes when {', '.join(hinges)} moves by 10%", "sensitivity")
+                   if hinges else ("unmet", "no tested input changed the decision, so no condition is stated",
+                                   "sensitivity"))
+        elif req.startswith("reference class"):
+            ok = any(m in method for m in ("cognition.probabilistic", "cognition.bayes_interval"))
+            row = ("met", f"answered by {method}", "method_or_composition_selected") if ok else \
+                ("unmet", "no base-rate method answered", "method_or_composition_selected")
+        else:
+            row = ("unchecked", "no rule reads this requirement", None)
+        rows.append({"requirement": req, "status": row[0], "why": row[1], "field": row[2]})
+    return rows

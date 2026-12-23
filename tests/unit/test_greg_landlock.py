@@ -215,3 +215,45 @@ print(json.dumps({"sizes": sizes, "signals": info["signals"], "scopes": info["ip
                           timeout=60)
     assert json.loads(proc.stdout) == {"sizes": [size], "signals": signals, "scopes": scopes,
                                        "read": "PermissionError"}, proc.stdout + proc.stderr
+
+
+HOST_SOCKET = """
+import json, socket, sys
+def attempt(call):
+    try:
+        call()
+        return "yes"
+    except PermissionError:
+        return "refused"
+def host(path):
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(path)
+left, right = socket.socketpair()
+left.send(b"x")
+print(json.dumps({"host_service": attempt(lambda: host(sys.argv[1])), "own_pair": right.recv(1) == b"x",
+                  "network": attempt(lambda: socket.socket(socket.AF_INET).close())}))
+"""
+
+
+@pytest.mark.parametrize("filtered", [True, False], ids=["with libseccomp", "without it, and it says so"])
+def test_a_supervised_worker_cannot_connect_to_a_service_of_the_host(tmp_path, monkeypatch, filtered):
+    # Landlock refuses the keyring's files but not a connection to its socket; the unlocked keyring answers any program
+    # of this user. The network is what this posture leaves open, and says so.
+    import socket
+    from greg import isolation, workers
+    require_support()
+    if not filtered:
+        monkeypatch.setattr(isolation, "host_socket_filter", lambda: None)
+    elif isolation.host_socket_filter() is None:
+        pytest.skip("libseccomp is not installed")
+    work = tmp_path / "work"
+    work.mkdir()
+    with socket.socket(socket.AF_UNIX) as service:
+        service.bind(str(tmp_path / "bus"))
+        service.listen()
+        preexec, record = workers._confined(work, sys.executable)
+        run = subprocess.run([sys.executable, "-S", "-c", HOST_SOCKET, str(tmp_path / "bus")], cwd=work,
+                             preexec_fn=preexec, capture_output=True, text=True, timeout=30)
+    assert json.loads(run.stdout) == {"host_service": "refused" if filtered else "yes", "own_pair": True,
+                                      "network": "yes"}, run.stderr
+    assert record["host_sockets"].startswith("denied" if filtered else "reachable: libseccomp is not installed")

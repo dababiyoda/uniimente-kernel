@@ -1,0 +1,8 @@
+# Paths only the founder may approve. No agent or workflow may approve its own change here.
+# scripts/github_alignment_engine.py reads this list for the alignment:founder-gate label.
+/constitution/                @dababiyoda
+/authority/                   @dababiyoda
+/policy/consequence_gate.py   @dababiyoda
+/.github/                     @dababiyoda
+/AGENTS.md                    @dababiyoda
+/CLAUDE.md                    @dababiyoda

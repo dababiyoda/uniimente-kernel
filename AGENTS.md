@@ -1,4 +1,14 @@
 # UNIIMENTE Agent Entry Contract
+> **Active Alignment & Merge-Drain Directive** (founder, 2026-12-23). In force until `main` is drained.
+>
+> 1. Stop opening new feature branches. Work only from the queue on the
+>    [Control Board](https://github.com/dababiyoda/uniimente-kernel/issues/554).
+> 2. Do not stack on a failing or unmerged branch. GREG's code is not on `main` yet, so work on GREG is based on the
+>    integration line `claude/greg-full-machine-completion-whgiee`, and on no other branch.
+> 3. Repair or combine what is open before adding anything. Keep every branch, and name where each part came from.
+> 4. Read the [dev-team SOP](docs/collaboration/GITHUB_DEV_TEAM_SOP.md) before your first edit, and say what you are
+>    taking on [#96](https://github.com/dababiyoda/uniimente-kernel/issues/96).
+> 5. Merging, `constitution/`, `authority/`, `policy/consequence_gate.py`, `.github/` and this file wait for the founder.
 
 This repository is the canonical institutional control plane for **UNIIMENTE: Artificial Egregore**.
 

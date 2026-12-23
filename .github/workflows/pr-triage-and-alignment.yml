@@ -1,0 +1,42 @@
+name: PR triage and alignment board
+
+# Once a day: labels every open pull request in the four core repositories and refreshes the queue on the Control Board.
+#
+# It has no pull_request trigger on purpose. That would run the pull request's own copy of the script with a token
+# that can write, and spend one of the scarce runners on every push. A new or updated PR is labelled at the next
+# daily run, or at once with Actions -> Run workflow. It never merges, closes, approves or deletes, and
+# canonical-ci.yml is untouched.
+#
+# The built-in token can write to this repository only. The other three are labelled when the founder saves
+# ORG_ALIGNMENT_TOKEN: a fine-grained token for those repositories with "Issues" and "Pull requests" write access.
+
+on:
+  schedule:
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: pr-triage-and-alignment
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Label the open pull requests and refresh the board
+        env:
+          GITHUB_TOKEN: ${{ secrets.ORG_ALIGNMENT_TOKEN || github.token }}
+        run: python scripts/github_alignment_engine.py --apply-labels --board-issue 554 --report-md "$GITHUB_STEP_SUMMARY"

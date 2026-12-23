@@ -2,6 +2,9 @@
 from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
 
+# Python reuses bytecode when a source has the same size and whole-second time: one mutant could run as the last one.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
 ROOT = Path(__file__).resolve().parents[2]
 APPRAISAL = "tests/unit/test_greg_workers.py::test_appraisal_binds_acceptance_to_the_original_commission"
 FREEZE = "tests/unit/test_greg_worker_containment.py::"

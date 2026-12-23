@@ -24,7 +24,7 @@ pytest.importorskip("ortools")
 
 from greg.body import Body
 from greg.cognition import compiler, settlement
-from greg.templates import plan_in_words
+from greg.templates import compiled_question, plan_in_words
 from tests.greg_fixtures import Clock, drop, make_body, mission, signed
 from tests.integration.test_greg_mind_item3_one_mission import (
     GEOMETRY,
@@ -147,3 +147,77 @@ def test_a_community_challenge_to_the_attached_engines_answer_is_bound_to_it_and
     [row] = seen["claims"]["claims"]
     assert row["claimed_met"] is False and row["support_sources"] == 2 and "challenge" in row
     assert memory["after"] == [] and memory["competence"] == {}     # talk is not a realization
+
+
+def _question(tmp_path, *reports):
+    """``compiled_question``, GREG's own template, asks for ANSWERED. A high-consequence answer is WORLD_UNVERIFIED, so
+    that check never passes and the mission closes unmet. Returns what each signed report of the objective settled."""
+    home, key, body_id = make_body(tmp_path)[:3]
+    drop(home, signed(key, body_id, "MISSION", plan_in_words(text=PLAN, auto_attach=True)), name="a-plan.json")
+    spec = compiled_question(problem_id="remember", data=PROGRAMME, geometry=GEOMETRY)
+    clock, seen = Clock(), []
+    with Body(home, clock=clock) as body:
+        body.boot()
+        _ticks(body, clock, 3)
+        drop(home, signed(key, body_id, "MISSION", spec), name="b-question.json")
+        _ticks(body, clock, 8)
+        assert body.engine.book.missions[spec["mission_id"]].status != "ACHIEVED"
+        journal = body.journal
+        assert settlement.measured_outcomes(journal) == []            # unreported: nothing, not a failure
+        [row] = [r for r in settlement.awaiting_realization(journal) if r.get("kind") == "objective"]
+        assert row["promised"] == pytest.approx(PROMISED)
+        for realized, source in reports:
+            reply = body.apply(signed(key, body_id, "REALIZATION",
+                                      {"receipt": row["receipt"], "realized": realized, "source": source}))
+            _ticks(body, clock, 2)
+            seen.append({"met": reply["result"]["met"], "outcomes": settlement.measured_outcomes(journal),
+                         "awaiting": settlement.awaiting_realization(journal),
+                         "dispositions": [e.payload["disposition"]
+                                          for e in journal.replay("capability.disposition_proposed")]})
+    return seen
+
+
+def test_a_kept_promise_is_right_though_the_missions_check_asked_for_another_state(tmp_path):
+    """Found by the outside review of #498: the exact promised value was recorded as ``correct: False`` and the founder
+    was asked to REPAIR the engine, because the mission's own check had asked for ANSWERED."""
+    [kept] = _question(tmp_path, (PROMISED, "sensor_observation"))
+    assert kept["met"] is True
+    [outcome] = kept["outcomes"]
+    assert outcome["correct"] is True and outcome["world"]["met"] is True
+    assert outcome["realizable"] is True and outcome["check_passed"] is False                           # the check's own verdict stays on the record
+    assert kept["dispositions"] == ["RETAIN"]
+
+
+def test_a_broken_promise_is_wrong_and_a_dispute_is_neither_whatever_the_check_asked(tmp_path):
+    broken, disputed = _question(tmp_path, (10.0, "sensor_observation"), (PROMISED, "founder_reported"))
+    [outcome] = broken["outcomes"]
+    assert outcome["correct"] is False and outcome["world"]["met"] is False
+    assert broken["dispositions"] == ["REPAIR"]
+    assert disputed["outcomes"] == []
+    [conflict] = [r for r in disputed["awaiting"] if r.get("kind") == "objective_conflict"]
+    assert conflict["scored_as"].startswith("neither")
+
+
+@pytest.mark.parametrize("reported", [True, False])
+def test_a_conditional_answer_the_founder_rejected_teaches_nothing(tmp_path, reported):
+    """The founder rejects the closure that rests on the answer: a world report on it, made before, is withheld, and
+    an answer not yet reported is no longer offered, since no report could settle it."""
+    seen = {}
+
+    def reject(body, clock, receipt):
+        if reported:
+            body.apply(signed(*seen["who"], "REALIZATION", {"receipt": receipt, "realized": 13.0,
+                                                            "source": "sensor_observation"}))
+            [before] = settlement.measured_outcomes(body.journal)
+            assert before["correct"] is True
+        [closure] = [e for e in body.journal.replay("mission.achieved") if e.payload["mission_id"] == "m:remember"]
+        assert body.apply(signed(*seen["who"], "CRITIQUE", {
+            "target_event_id": closure.event_id, "verdict": "reject", "evidence_type": "founder_judgment",
+            "text": "the programme left out a cost"}))["status"] == "APPLIED"
+        _ticks(body, clock, 2)
+
+    home, key, body_id = make_body(tmp_path)[:3]
+    seen["who"] = (key, body_id)
+    memory = _run(tmp_path, body_home=(home, key, body_id), community=reject)
+    assert memory["after"] == [] and memory["competence"] == {} and memory["counts"] == {}
+    assert not [r for r in memory["after_awaiting"] if r.get("claim")]

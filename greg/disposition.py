@@ -20,9 +20,11 @@ and a 95% Wilson upper bound of the correct share below one half, compared unrou
 Counted outcomes are the ones ``settlement.measured_outcomes`` credits to the capability's own id (constructions,
 and installed Python packages Genesis formed; settlement credits no built or binary capability, whose evidence here
 is its faults in service). Once the world has judged any answer of a capability (a REALIZATION report settled it),
-only world-judged outcomes count: an answer judged on its own certificate alone is *pending* until its realization
-arrives, so a demoted capability is not lifted by answers nobody has checked yet. A capability none of whose answers
-is ever realized counts its certificate-checked outcomes, and every proposal says which tier it rests on.
+an answer judged on its own certificate alone is *pending* until its realization arrives, so a demoted capability is
+not lifted by answers nobody has checked yet. An answer that promises nothing a report could settle is never pending:
+its certificate is all the evidence it will ever have, so it keeps counting, right or wrong, and one good report cannot
+hide the failures beside it. A capability none of whose answers is ever realized counts its certificate-checked
+outcomes, and every proposal says which tier it rests on.
 
 A proposal is a fact (``capability.disposition_proposed``), recorded once per capability and evidence. GREG asks the
 founder (kind CAPABILITY_DISPOSITION) when the disposition changes to anything but RETAIN, or when it holds but its
@@ -90,12 +92,15 @@ def evidence(journal: Journal) -> list[dict]:
         cid = capability["capability_id"]
         settled = outcomes.get(cid, [])          # in the order their observations were recorded
         judged = [o for o in settled if (o.get("world") or {}).get("state") in WORLD_JUDGED]
-        counted, tier = (judged, "world") if judged else (settled, "certificate" if settled else None)
+        final = [o for o in settled if o in judged or o.get("realizable") is False]     # no report can still change it
+        counted, tier = settled, "certificate" if settled else None
+        if judged:
+            counted, tier = final, "world" if len(final) == len(judged) else "world and certificate"
         n, k = len(counted), sum(bool(o["correct"]) for o in counted)
         state, faults, why = states[cid]
         low, high = _wilson(k, n)
         rows.append({**capability, "state": state, "in_service_quarantines": faults, "quarantine_why": why,
-                     "settled": n, "correct": k, "tier": tier, "pending": len(settled) - len(judged) if judged else 0,
+                     "settled": n, "correct": k, "tier": tier, "pending": len(settled) - len(counted),
                      "wilson95": [low, high],
                      "outcomes": [{"appraisal_event": o["appraisal_event"], "correct": bool(o["correct"])}
                                   for o in counted]})

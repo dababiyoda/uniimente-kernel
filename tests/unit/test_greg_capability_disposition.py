@@ -201,6 +201,28 @@ def test_certificate_only_answers_wait_as_pending_once_the_world_judges_the_capa
     assert L.open_asks() == [r] and L.proposals()[-1]["request_id"] == r
 
 
+def test_one_good_report_does_not_hide_failures_no_report_can_ever_change(L):
+    """Found by the outside review of #498: an engine's ANSWERED outcomes promise nothing a REALIZATION can report, so
+    calling them pending after one world report withdrew the REMOVE ask for good."""
+    L.register("c")
+    for _ in range(10):
+        L.outcome("c", False, world=False)
+        L.outcomes[-1]["realizable"] = False
+    L.review()
+    [r] = L.open_asks()
+    assert L.proposals()[-1]["disposition"] == "REMOVE"
+    L.outcome("c", True)                                       # the world keeps one conditional answer's promise
+    L.review()
+    last = L.proposals()[-1]
+    assert last["disposition"] == "REMOVE" and L.open_asks() == [r]
+    assert (last["evidence"]["settled"], last["evidence"]["correct"], last["evidence"]["pending"]) == (11, 1, 0)
+    assert last["evidence"]["tier"] == "world and certificate"
+    L.outcome("c", True, world=False)
+    L.outcomes[-1]["realizable"] = True                        # this one can still be reported: it waits
+    L.review()
+    assert L.proposals()[-1]["evidence"]["settled"] == 11 and L.open_asks() == [r]
+
+
 def test_every_formed_provider_is_reviewed_and_faults_count_without_outcomes(L):
     L.register("b", provider="built:coding-agent", kind="built")
     L.register("w", provider="installed:wc", kind=None)              # the catalog-binary route records no kind

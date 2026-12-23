@@ -206,7 +206,12 @@ def _answer_method_version(built, constructed) -> str:
 
 def _formed_conditional_outcome(built, registration, check, producer, data, event, appraisal):
     """The outcome of a formed engine's conditional answer under the signed check's identity, or None when the check
-    does not bind this receipt. It counts in ``measured_outcomes`` only after a world report decides it."""
+    does not bind this receipt. It counts in ``measured_outcomes`` only after a world report decides it.
+
+    The world alone scores it. Its certificate holds (``_formed_conditional`` requires it), and whether the mission's
+    signed check passed is a fact about what that check asked, not about the answer: ``compiled_question`` asks for
+    ANSWERED, which a high-consequence answer never is, so a promise the world kept would be scored wrong. The check's
+    own verdict stays on the record as ``check_passed``."""
     if (not check or producer != "cognition.solve" or check["sensor"].get("capability") != producer
             or digest(check["sensor"].get("params", {})) != built["inputs_digest"]):
         return None
@@ -216,7 +221,7 @@ def _formed_conditional_outcome(built, registration, check, producer, data, even
             "cognitive_receipt": inner["receipt_id"], "method": inner["method"],
             "method_version": inner["method_version"], "answer_version": _answer_version(built),
             "geometry_key": geometry_key(ProblemGeometry(**inner["geometry"])),
-            "correct": data["passed"], "observation_event": event.event_id, "appraisal_event": appraisal.event_id,
+            "correct": True, "check_passed": bool(data["passed"]), "observation_event": event.event_id, "appraisal_event": appraisal.event_id,
             "cost_usd": inner["money_cost"], "latency": inner["latency"], "causal_credit": inner["causal_credit"],
             "evidence_tier": "conditional answer: scored only on a reported world outcome",
             "authority_created": False, "compile_receipt": built["receipt_id"], "selected_by": "competency_compiler",
@@ -407,11 +412,11 @@ def _measure(journal):
                 if cause:
                     impugned.setdefault(identity, cause)
                     continue
-                observations[identity] = outcome
+                promise = _answer_promise(built, functions)
+                observations[identity] = {**outcome, "realizable": promise is not None}
                 if outcome.get("conditional"):
                     conditional.add(identity)
                 claim_receipts[identity].add(data["receipt"])
-                promise = _answer_promise(built, functions)
                 world_seen[identity].update({e.event_id: e for e in world.get(data["receipt"], {}).values()
                                              if e.payload.get("compile_receipt") == built["receipt_id"]
                                              and promise is not None and _promised(e.payload) == promise})
@@ -441,6 +446,7 @@ def _measure(journal):
                              "causal_credit": receipt["causal_credit"],
                              "evidence_tier": "locally reobserved and appraised computation; external outcome unproven",
                              "authority_created": False,
+                             "realizable": False,       # it promises no objective a REALIZATION could report
                              **({"compile_receipt": compiled["receipt_id"],
                                  "selected_by": "competency_compiler"} if compiled else {}),
                              **condition_competence.settlement_fields(compiled, check, data["passed"])}
@@ -472,9 +478,9 @@ def _measure(journal):
 
 
 # World states under which a formed conditional answer is scored (``_world_settled``): a report stands, the live
-# reports agree on the verdict, or a founder-signed resolution accepted one; "disputed" reaches here only when the
-# signed check itself failed, which is wrong whatever the world reports. Unreported and invalidated score nothing.
-WORLD_DECIDED = ("reported", "verdict_concordant", "adjudicated", "disputed")
+# reports agree on the verdict, or a founder-signed resolution accepted one. Unreported, invalidated and disputed
+# score nothing.
+WORLD_DECIDED = ("reported", "verdict_concordant", "adjudicated")
 
 
 def competence(journal):
@@ -1138,7 +1144,7 @@ def _forecast_identity(cognitive) -> tuple:
 
 
 def _construction_claims(journal, constructed, functions, formed=frozenset()) -> dict:
-    """claim identity -> [(ledger receipt, compile receipt, promise, mission id, check passed, observation event)], in observation order, for every observation
+    """claim identity -> [(ledger receipt, compile receipt, promise, mission id, answer not already wrong, observation event)], in observation order, for every observation
     ``measured_outcomes`` would credit to a construction once its mission is appraised (the same identity, from
     ``_constructed_outcome``), and, given ``formed``, to a formed engine's conditional answer
     (``_formed_conditional_outcome``). An answer no signed check observed is in no claim: a realization bound to
@@ -1168,7 +1174,7 @@ def _construction_claims(journal, constructed, functions, formed=frozenset()) ->
         promise = _answer_promise(built, functions)
         if outcome is not None and promise is not None:
             claims[_outcome_identity(outcome)].append((record.hash, built, promise, data["mission_id"],
-                                                        bool(data.get("passed")), event))
+                                                        bool(outcome["correct"]), event))
     return claims
 
 
@@ -1584,10 +1590,13 @@ def awaiting_realization(journal) -> list[dict]:
     order = _realization_order(journal) if claims else {}
     signed = _signed_realizations(journal) if claims else {}
     resolutions, signed_facts = (_resolutions(journal, signed), _signed_facts(journal, signed)) if claims else ([], set())
+    contained = contained_receipts(journal) if claims else {}
     offered, conflicts = {}, []           # ledger receipt -> (claim identity, receipts, mission id, state); disputes
     for identity, seen in claims.items():
         facts = sorted(_claim_facts(seen, world), key=lambda e: order[e.event_id])
         receipts = {receipt for receipt, *_ in seen}
+        if any(receipt in contained for receipt in receipts):
+            continue                      # impugned (``_measure``): no report could settle it until it is requalified
         mission_id = seen[-1][3]
         state = _world_state(facts, resolutions, receipts, signed_facts)
         if state["state"] in ("unreported", "invalidated"):

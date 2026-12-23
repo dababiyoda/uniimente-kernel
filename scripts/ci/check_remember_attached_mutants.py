@@ -17,6 +17,11 @@ TESTS = "tests/integration/test_greg_mind_remembers_attached_answer.py"
 OFFERED = f"{TESTS}::test_the_attached_engines_conditional_answer_is_offered_for_realization_and_unscored_until_then"
 KEPT = f"{TESTS}::test_a_kept_promise_is_remembered_as_what_worked"
 DISPUTE = f"{TESTS}::test_conflicting_reports_score_nothing_until_a_signed_resolution_accepts_one"
+ASKED = f"{TESTS}::test_a_kept_promise_is_right_though_the_missions_check_asked_for_another_state"
+NEITHER = f"{TESTS}::test_a_broken_promise_is_wrong_and_a_dispute_is_neither_whatever_the_check_asked"
+REJECTED = f"{TESTS}::test_a_conditional_answer_the_founder_rejected_teaches_nothing"
+REVIEW = ("tests/unit/test_greg_capability_disposition.py::"
+          "test_one_good_report_does_not_hide_failures_no_report_can_ever_change")
 S = "greg/cognition/settlement.py"
 MUTANTS = [
     ("a conditional answer is scored on its certificate alone", S,
@@ -33,8 +38,8 @@ MUTANTS = [
      "        built = _objective_answer(retained, _constructed_versions(journal), _formed_versions(journal))\n",
      "        built = _constructed(retained, _constructed_versions(journal))\n", KEPT),
     ("a reported world outcome does not decide a conditional answer", S,
-     'WORLD_DECIDED = ("reported", "verdict_concordant", "adjudicated", "disputed")',
-     'WORLD_DECIDED = ("verdict_concordant", "adjudicated", "disputed")', KEPT),
+     'WORLD_DECIDED = ("reported", "verdict_concordant", "adjudicated")',
+     'WORLD_DECIDED = ("verdict_concordant", "adjudicated")', KEPT),
     ("a resolution refuses a formed answer", S,
      "    built = _objective_answer(retained, constructed, formed)\n    if built is None:\n        raise ValueError(\"resolutions",
      "    built = _constructed(retained, constructed)\n    if built is None:\n        raise ValueError(\"resolutions", DISPUTE),
@@ -42,6 +47,17 @@ MUTANTS = [
      ("_construction_claims(journal, constructed, _constructed_functions(journal),\n"
       "                                                        formed)"),
      "_construction_claims(journal, constructed, _constructed_functions(journal))", DISPUTE),
+    ("a kept promise is wrong when the mission's check asked for another state", S,
+     '"correct": True, "check_passed": bool(data["passed"])', '"correct": data["passed"], "check_passed": True', ASKED),
+    ("a disputed conditional answer is called wrong by the mission's check", S,
+     'bool(outcome["correct"]), event))', 'bool(data.get("passed")), event))', NEITHER),
+    ("a rejected conditional answer keeps its score", S,
+     "                if cause:\n                    impugned.setdefault(identity, cause)\n                    continue\n", "",
+     f"{REJECTED}[True]"),
+    ("a rejected answer is still offered for realization", S,
+     "        if any(receipt in contained for receipt in receipts):\n", "        if False:\n", f"{REJECTED}[False]"),
+    ("one good report hides failures no report can change", "greg/disposition.py",
+     'if o in judged or o.get("realizable") is False]', "if o in judged]", REVIEW),
 ]
 
 

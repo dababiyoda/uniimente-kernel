@@ -91,3 +91,19 @@ def test_a_quantity_that_drops_to_zero_is_a_changed_decision_not_a_changed_value
     plan = {"solution": {"x": 3.5, "y": 1.0}, "objective": 12.5}
     assert compiler._skeleton(plan) == compiler._skeleton({"solution": {"x": 3.85, "y": 0.65}, "objective": 12.85})
     assert compiler._skeleton(plan) != compiler._skeleton({"solution": {"x": 4.5, "y": 0.0}, "objective": 13.5})
+
+
+def test_a_rerun_that_abstains_is_not_counted_as_answered():
+    """The plan's words say how many re-runs answered; one that returned no answer tested nothing."""
+    from types import SimpleNamespace
+    budget = SimpleNamespace(allot=lambda *a, **k: 1.0, done=lambda *a, **k: None, stops=list)
+    receipt = {"dissent": [], "resource_use": {"stages": 0}}
+
+    def rerun(path, varied, limit):
+        if path == "b":
+            return {"abstention_state": "INFEASIBLE", "output": None}
+        return {"abstention_state": "NONE", "output": {"total": varied["a"] + varied["b"]}}
+
+    report = compiler._perturbation_runs({"a": 2.0, "b": 3.0}, {"total": 5.0}, budget, receipt, rerun)
+    assert report["inputs"]["b"]["state"] == "INFEASIBLE" and len(report["inputs"]) == 2
+    assert report["answered"] == 1

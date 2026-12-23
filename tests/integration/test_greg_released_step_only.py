@@ -13,7 +13,15 @@ pytest.importorskip("scipy")
 pytest.importorskip("ortools")
 
 from greg.body import Body
-from tests.greg_fixtures import Clock, drop, make_body, mission, note_check, signed, workspace
+from tests.greg_fixtures import (
+    Clock,
+    drop,
+    make_body,
+    mission,
+    note_check,
+    signed,
+    workspace,
+)
 from tests.integration.test_greg_compensation import CONTACT
 from tests.integration.test_greg_mind_layers_one_mission import (
     OPENED,

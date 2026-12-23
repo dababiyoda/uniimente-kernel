@@ -37,7 +37,7 @@ KINDS = {      # what the model may answer -> the planner route that has to read
 # understood and asked (which phrase is the "not" about? which repository?), its own question stands.
 HERE = re.compile(r"does not exist on this body|may only read under")          # his words were read; what is missing is a file, not a meaning
 RETRY = {KINDS[k] for k in ("check_file", "word_limit", "network", "plan", "portfolio", "schedule")} | {
-    "template:repo-guardian", "template:workspace-note"}
+    "template:repo-guardian", "template:workspace-note", "template:delivery-in-words"}
 MAX_REQUEST = 2000          # characters: longer requests do not fit beside the examples in a small local context
 LIKELY = re.compile(r"\d|/|[\"\u201c]|\b(?:route|words?|hours?)\b", re.I)
 REPOSITORY = re.compile(r"\b(?:repos?|repository|repositories|codebase|code)\b", re.I)

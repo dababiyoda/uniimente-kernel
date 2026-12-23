@@ -174,7 +174,8 @@
    "id": "MU-E",
    "title": "Typed blocker projection: every blocker with why, reconsider_when, required_evidence, required_authority, next_move",
    "source": "gap-map review: units the ranked program missed (session 2026-10-30)",
-   "depends_on": []
+   "depends_on": [],
+   "closed_by": "branch claude/mu-e-w4-20261223: an unpaused no_strategy blocker is held and listed while its sensor is still not read-only, re-evaluated at every tick without a block/unblock pair, and lifted once the cause is gone (greg/missions.py _reevaluate_no_strategy, greg/blockers.py); tests/unit/test_greg_blockers.py; scripts/ci/check_typed_blockers_mutants.py"
   },
   {
    "id": "MU-F",
@@ -2526,18 +2527,17 @@
      ],
      "evidence": [
       "tests/unit/test_greg_missions.py",
-      "tests/unit/test_greg_blockers.py::test_each_blocker_type_yields_one_record_with_every_field"
+      "tests/unit/test_greg_blockers.py::test_each_blocker_type_yields_one_record_with_every_field",
+      "tests/unit/test_greg_blockers.py::test_an_unpaused_no_strategy_blocker_is_listed_with_every_field_on_every_surface",
+      "tests/unit/test_greg_blockers.py::test_a_no_strategy_blocker_that_holds_is_reevaluated_every_tick_without_a_block_unblock_pair",
+      "tests/unit/test_greg_blockers.py::test_a_no_strategy_blocker_clears_once_reevaluation_finds_a_readable_sensor",
+      "tests/unit/test_greg_blockers.py::test_a_ledger_holding_the_old_pair_per_tick_folds_as_it_did_and_gains_no_more_pairs"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "greg/blockers.py types every blocker it lists into the six fields, saying 'none required' with the reason where one does not apply. Still open: an unpaused no_strategy blocker is typed but never listed, because the engine's own rule treats it as resolved at every tick although its mission is in effect stuck; listing it needs greg/missions.py to tell re-evaluate from resolved. The six fields are projected on read from the journal's mission.blocked facts, not written as records of their own",
-      "unit": "MU-E"
-     },
-     "note": "Corrected 2026-11-11. The reason recorded on 2026-10-30 ('active_constraint carries some of the six; no typed record carries all') described the tree before greg/blockers.py and tests/unit/test_greg_blockers.py landed on this line (10 blocker cases; mutant gate in Canonical CI job 10). The unlisted case is pinned by test_a_self_clearing_no_strategy_blocker_is_typed_but_not_listed. Limits: docs/evidence/typed-blockers-2026-10-30/README.md."
+     "coverage": "covered",
+     "note": "Closed 2026-12-23 (MU-E). greg/blockers.py types every blocker a pursued mission holds into the six fields, saying 'none required' with the reason where one does not apply. The last case, an unpaused no_strategy blocker, was typed but never listed because greg/missions.py called it resolved at every tick; the engine now holds it while the same sensor is still not read-only, re-observes at every tick as before, and lifts it once the cause is gone. The six fields are projected on read from the journal's mission.blocked facts, not written as records of their own. A blocker the next tick lifts (answered, resolved, withdrawn) is listed only while a pause or hold keeps that tick away; the console's /morning page does not show the section. In-process SANDBOX bodies with per-test keys. Earlier limits: docs/evidence/typed-blockers-2026-10-30/README.md, whose no_strategy limitation this closes."
     },
     {
      "id": "S29.A4",

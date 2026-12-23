@@ -2265,12 +2265,31 @@ class MissionEngine:
                 return False, why
             return ok, why
         if b["type"] == "no_strategy":
-            return True, "re-evaluate strategies at cadence"
+            return self._reevaluate_no_strategy(m)
         if b["type"] == "outage":                # _after_outage re-runs the search when its back-off elapses
             return False, "host outage: the search re-runs after the back-off"
         if b["type"] == "human_work":            # an answer is not the work; only observing the deliverable is
             return False, f"awaiting the deliverable for {b['function']}; GREG does not perform or fake it"
         return False, "unknown blocker"
+
+    def _reevaluate_no_strategy(self, m: MissionState) -> tuple[bool, str]:
+        """Whether the next observation would raise this same no_strategy blocker again (it holds, and stays listed),
+        or something changed (it is lifted, and that observation says what the mission waits on now, if anything).
+        Asked of the first check ``_observe`` would stop at, over the sensors resolved now, so an older ledger's
+        blocker is judged by today's registry and never by its recorded words alone. Records nothing."""
+        for check in m.current_checks():
+            manifest = self._resolve(check["sensor"])[0]
+            if manifest is None:                 # _observe reports the missing capability first
+                break
+            if manifest.consequence_class != "read_only":
+                if m.blocker != self._unreadable(manifest):
+                    break                        # another cause now: lifted, then recorded as its own blocker
+                return False, "still: " + m.blocker["why"]
+        return True, "re-evaluate strategies at cadence"
+
+    @staticmethod
+    def _unreadable(manifest) -> dict:
+        return {"type": "no_strategy", "why": f"sensor {manifest.capability_id} is not read-only"}
 
     def _schedule(self, m: MissionState, now: datetime, seconds: int):
         at = iso(now + timedelta(seconds=seconds))
@@ -2444,7 +2463,10 @@ class MissionEngine:
             return self._after_outage(m, now)
         if m.blocker and m.blocker.get("failing_checks") and not self._blocker_resolved(m)[0]:
             return self._watch_while_blocked(m, now)
-        if m.blocker:
+        # A no_strategy blocker that still holds is re-evaluated, not lifted: the mission re-observes below exactly as
+        # before, and ``_block`` records nothing for a blocker already in place (no block/unblock pair per tick).
+        reevaluating = (m.blocker or {}).get("type") == "no_strategy" and not self._blocker_resolved(m)[0]
+        if m.blocker and not reevaluating:
             resolved, why = self._blocker_resolved(m)
             if not resolved and self._shared_ask_lapsed(m):
                 # the shared ask no longer stands for this mission's need and part of it was never decided: that part
@@ -2830,7 +2852,7 @@ class MissionEngine:
                 self._deficit(m, sensor, now, purpose=f"sensor for {check['check_id']}")
                 return None, None
             if manifest.consequence_class != "read_only":
-                self._block(m, {"type": "no_strategy", "why": f"sensor {manifest.capability_id} is not read-only"})
+                self._block(m, self._unreadable(manifest))
                 return None, None
             # A new observation must not reuse a prior sensor receipt merely
             # because the wall clock repeated its timestamp (clock freeze/NTP).

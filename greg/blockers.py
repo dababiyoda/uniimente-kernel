@@ -179,8 +179,8 @@ def _no_strategy(m, b: dict, request: dict, state: str, held: bool) -> dict:
             "required_evidence": _none(f"it is re-evaluated at every tick and holds while its cause holds ({why})"),
             "required_authority": f"a new founder-signed MISSION (your key) that removes the cause ({why}), "
                                   "superseding this one",
-            "next_move": "GREG re-observes at the next tick and blocks again while the cause holds; revise the "
-                         "mission or abandon it"}
+            "next_move": "GREG re-evaluates it at every tick and lifts it once the cause is gone; while it holds, "
+                         "revise the mission or abandon it"}
 
 
 TYPES = {"decision": _decision, "reconciliation": _reconciliation, "capability": _capability,

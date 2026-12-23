@@ -293,6 +293,22 @@
     "evidence_threshold": "The v2 verdict plus one independent replication of NEW vs B0 on v2's suite",
     "owner": "Alfonso Lopez",
     "review_trigger": "Draft PR review"
+   },
+   {
+    "role": "Systems Architect",
+    "position": "RETAIN, where the decision is EXPERIMENT",
+    "rationale": "There is one producer (a receipt field bound by the digest) and one consumer (an engine hook). The hook reuses existing ask kinds, command kinds and blockers; it adds no ledger type and no second authority path.",
+    "evidence_threshold": "The role stated none. This entry was added on 2026-12-23 from the role's own recorded position and recommendation, because the record left its disagreement out.",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "Draft PR review"
+   },
+   {
+    "role": "Operator and Maintainer",
+    "position": "RETAIN, where the decision is EXPERIMENT",
+    "rationale": "The addition is small: 164 lines of producer and about 120 lines of engine. Ten mutants are all caught, and the seed replay passes 120/120. Rollback is a revert of 1d6b1c1.",
+    "evidence_threshold": "The role stated none. This entry was added on 2026-12-23 from the role's own recorded position and recommendation, because the record left its disagreement out.",
+    "owner": "Alfonso Lopez",
+    "review_trigger": "Draft PR review"
    }
   ]
  },

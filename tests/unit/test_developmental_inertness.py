@@ -118,7 +118,9 @@ CHILD = textwrap.dedent(
 def _run(probe=""):
     script = CHILD.replace("__REPO_ROOT__", REPO_ROOT).replace("__PROBE__", probe)
     return subprocess.run(
-        [sys.executable, "-c", script],
+        # -B: the interpreter's own bytecode cache is not developmental work. Without it, the first import in a
+        # fresh checkout wrote four .pyc files and failed this test, unless an earlier test had warmed the cache.
+        [sys.executable, "-B", "-c", script],
         capture_output=True, text=True, timeout=900,
     )
 

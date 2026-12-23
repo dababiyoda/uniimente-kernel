@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
+import sys
 import threading
 import time
 
@@ -382,3 +384,64 @@ def test_a_member_missing_from_the_team_receipt_still_holds_the_handoff():
     observed.append(SimpleNamespace(payload={"mission_id": "m:team", "check_id": "multiplier_accepted",
                                              "receipt": "r-adder"}))
     assert MissionEngine._handoff_hold(engine, m, "field-team", "r-team") is None   # both accepted: handed on
+
+
+# -- what a team declares for each member (directive S23.A3, S39.A1) --------------------------------------------------
+
+LEASED = {"add-sub": ("SOURCE NOTE A", ["Read", "Edit"], 40, GOOD), "add-mul": ("SOURCE NOTE B", ["Read", "Write"], 50, MUL)}
+
+
+@pytest.mark.parametrize("late", [None, "add-mul"])
+def test_each_members_context_tools_and_lease_hold_and_an_expired_lease_ends_the_team(tmp_path, monkeypatch, late):
+    """Through the shipped Claude Code provider, with a scripted process in place of the CLI: each member's process
+    gets its own context, tools and time limit, never its teammate's. A member that outlives its lease is stopped,
+    its change is not kept, the team still dissolves and the mission does not close."""
+    seen = {}
+
+    def cli(argv, *, input, cwd, timeout, **kwargs):
+        [order] = [o for o in LEASED if LEASED[o][0] in input]        # exactly one member's context is in the prompt
+        tools = argv[argv.index("--tools") + 1].split(",")
+        allowed = argv[argv.index("--allowedTools") + 1:argv.index("--disallowedTools")]
+        seen[order] = (tools, allowed, timeout)
+        for rel, text in LEASED[order][3].items():
+            (Path(cwd) / rel).parent.mkdir(parents=True, exist_ok=True)
+            (Path(cwd) / rel).write_text(text)
+        if order == late:
+            raise subprocess.TimeoutExpired(argv, timeout)
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"result": "done", "total_cost_usd": 0.1}), "")
+
+    monkeypatch.setitem(workers.PROVIDERS, "claude-code", workers.ClaudeCodeWorker(binary=sys.executable, runner=cli))
+    data = tmp_path / "data"
+    data.mkdir()
+    repo = make_repo(data)
+    home, key, body_id, _ = make_body(tmp_path, read_roots=[data])
+    members = [member(role, order, repo, "claude-code", 0.4, "do the assigned change")
+               for role, order in (("adder", "add-sub"), ("multiplier", "add-mul"))]
+    for m in members:
+        context, tools, seconds, _ = LEASED[m["order"]["order"]]
+        m["order"].update(context=context, tools=tools, timeout_seconds=seconds)
+    drop(home, signed(key, body_id, "MISSION", team_mission(repo, members=members)))
+    body = Body(home)
+    loop = start(body)
+    try:
+        wait_for(lambda: actions(home, "worker.team"), "the team action to be recorded")
+        if late is None:
+            wait_for(lambda: payloads(home, "mission.achieved"), "the mission to close on both appraisals")
+        else:
+            # observed once before the team ran, and again after it
+            wait_for(lambda: len([p for p in payloads(home, "mission.observed")
+                                  if p["check_id"] == "multiplier_accepted"]) > 1, "the late member's appraisal")
+    finally:
+        stop(body, loop)
+
+    assert seen == {order: (tools, tools, seconds) for order, (_, tools, seconds, _) in LEASED.items()}
+    out = team_output(home)
+    assert out["team"]["state"] == "DISSOLVED"
+    root = Layout(home).workspace / "m_team" / "work-orders"
+    for order, (_, _, seconds, _) in LEASED.items():
+        lease = json.loads((root / order / "lease.json").read_text())
+        assert (lease["mission_id"], lease["timeout_seconds"], lease["max_budget_usd"]) == ("m:team", seconds, 0.4)
+        assert lease["grant_id"] == receipt_grant(home) and lease["authority_created"] is False
+    if late:
+        assert out["members"][late]["commit"] is None and "exceeded 50s" in out["members"][late]["worker"]["error"]
+        assert not payloads(home, "mission.achieved")

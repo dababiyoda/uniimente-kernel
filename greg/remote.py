@@ -44,6 +44,7 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
+import threading
 
 from events.spine import EventSpine
 from greg import asks
@@ -60,6 +61,7 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
 MAX_COMMAND_BYTES = 64 * 1024
 MAX_PENDING = 100
 NAME_SLOT = "{{FOUNDER_FACING_NAME}}"      # where the phone files show GREG's one name; filled as they are served
+_DELIVERY = threading.Lock()          # one delivery at a time, so the bound and the duplicate check hold together
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' "
                                "'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
@@ -158,19 +160,37 @@ def handle(home: Path, method: str, path: str, headers, body: bytes, *, now: dat
                 principal = reader.verifier.principal(envelope, now=now)
             except (FounderAuthError, ValueError, KeyError, TypeError) as exc:
                 raise RemoteError(403, str(exc))
-        if len(list(layout.inbox.glob("*.json"))) >= MAX_PENDING:
-            raise RemoteError(429, "inbox full; the body is not keeping up")
-        from greg.body import inbox_stamp
-        name = f"{inbox_stamp(envelope['issued_at'])}-remote-{envelope['kind'].lower()}-{envelope['nonce'][:8]}"
-        target = layout.inbox / f"{name}-{secrets.token_hex(4)}.json"
-        tmp = target.with_suffix(".tmp")
-        tmp.write_text(json.dumps(envelope))
-        tmp.replace(target)
+        target = _deliver(layout.inbox, envelope)
         return _json(202, {"delivered_to_inbox": target.name, "signer": principal, "nonce": envelope["nonce"],
                            "note": "the body verifies and applies it; check /api/commands"})
     raise RemoteError(404, "not found")
 
 
+def _deliver(inbox: Path, envelope: dict) -> Path:
+    """Put one verified command in the inbox, or return where the same one already waits.
+
+    The server answers each request on its own thread. Counting and then writing without a lock let concurrent
+    deliveries pass the bound together (16 at once put 9 behind a bound of 3), and a phone that resent a command
+    after a lost reply queued it twice, so the body applied one and reported the other as a rejected replay.
+    The lock covers this server only; the body's nonce history stays the authority on replay.
+    """
+    with _DELIVERY:
+        waiting = sorted(inbox.glob("*.json"))
+        for path in waiting:
+            try:
+                if json.loads(path.read_text(encoding="utf-8")) == envelope:
+                    return path
+            except (OSError, ValueError):
+                continue              # taken by the body meanwhile, or unreadable: it still counts below
+        if len(waiting) >= MAX_PENDING and envelope["kind"] != "BODY_STOP":     # a backlog never blocks a stop
+            raise RemoteError(429, "inbox full; the body is not keeping up")
+        from greg.body import inbox_stamp
+        name = f"{inbox_stamp(envelope['issued_at'])}-remote-{envelope['kind'].lower()}-{envelope['nonce'][:8]}"
+        target = inbox / f"{name}-{secrets.token_hex(4)}.json"
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(json.dumps(envelope))
+        tmp.replace(target)
+        return target
 ALERT_POLICY = "greg-alerts-v1"
 SILENT_AFTER = timedelta(minutes=10)      # a heartbeat older than this, on a body not stopped, is an alert
 DEVICE_EXPIRY_NOTICE = timedelta(days=3)  # a phone delegation this close to expiry is an alert

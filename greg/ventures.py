@@ -164,6 +164,7 @@ _APPRAISAL_FIELDS = {"question": str, "transaction": str, "status": str, "next_a
 _CLAIM_FIELDS = {"id": str, "source_id": str, "stance": str, "kind": str, "assertion": str,
                  "byte_start": int, "byte_end": int}
 _SOURCE_FIELDS = {"id": str, "path": str, "sha256": str, "collected_at": str}
+_MARKET_FIELDS = {"buyer": str, "budget_owner": str, "evidence": dict}
 
 
 def _canonical_bytes(value) -> bytes:
@@ -197,8 +198,19 @@ def railscout_receipt_problems(receipt, manifest: dict | None = None) -> list[st
                               ("candidate", "current_form", str)):
         if isinstance(appraisal.get(name), dict) and not isinstance(appraisal[name].get(field), kind):
             problems.append(f"appraisal.{name}.{field} is missing or not a {kind.__name__}")
-    if "market" in appraisal and not isinstance(appraisal["market"], dict):
+    problems += [f"appraisal.missing[{i}] is not a str" for i, item in enumerate(appraisal.get("missing") or [])
+                 if isinstance(appraisal.get("missing"), list) and not isinstance(item, str)]
+    # Optional fields: absent is allowed (an unstated buyer stays empty), a value of another type is not.
+    market = appraisal.get("market", {})
+    if not isinstance(market, dict):
         problems.append("appraisal.market is not a dict")
+    else:
+        problems += [f"appraisal.market.{f} is not a {k.__name__}" for f, k in _MARKET_FIELDS.items()
+                     if f in market and not isinstance(market[f], k)]
+    counter = appraisal.get("strongest_counterexample")
+    if counter and not (isinstance(counter, dict) and all(isinstance(counter.get(f), str)
+                                                          for f in ("assertion", "excerpt"))):
+        problems.append("appraisal.strongest_counterexample does not state its assertion and excerpt as str")
     sources = appraisal.get("sources") if isinstance(appraisal.get("sources"), list) else []
     if isinstance(appraisal.get("sources"), list) and not sources:
         problems.append("appraisal.sources is empty: a packet cannot be dated from no source")
@@ -209,7 +221,8 @@ def railscout_receipt_problems(receipt, manifest: dict | None = None) -> list[st
             continue
         problems += [f"appraisal.sources[{i}].{f} is missing or not a {k.__name__}"
                      for f, k in _SOURCE_FIELDS.items() if not isinstance(source.get(f), k)]
-        source_ids.add(source.get("id"))
+        if isinstance(source.get("id"), str):
+            source_ids.add(source["id"])
     for i, claim in enumerate(appraisal.get("claims") if isinstance(appraisal.get("claims"), list) else []):
         if not isinstance(claim, dict):
             problems.append(f"appraisal.claims[{i}] is not a dict")
@@ -239,6 +252,34 @@ def _contracted(receipt, manifest: dict) -> dict:
     if problems:
         raise CapabilityError("RailScout receipt breaks GREG's consumer contract: " + "; ".join(problems))
     return receipt
+
+
+_ASSESSMENT_FIELDS = {"opportunity_packet_id": str, "go_no_go": str, "opportunity_score": (int, float),
+                      "market_alignment": (int, float), "risk_level": str, "reasons": list, "cases": list,
+                      "validation_plan": list, "recommended_next_action": str, "requires_human_approval": bool}
+_CASE_FIELDS = ("case", "stance", "severity", "argument")
+
+
+def wealthmachine_assessment_problems(assessment, packet: dict | None = None) -> list[str]:
+    """Consumer contract: every field of WealthMachine's assessment GREG reads, and the packet it answers.
+
+    The wire schema leaves the score, risk, reasons, cases and plan optional, and the memo and the appraiser read all
+    of them, so an assessment that is valid on the wire could still fail as a bare KeyError. What the values may be
+    (the verdict's vocabulary, no authority, human approval required) stays with the wire schema and the adapter."""
+    if not isinstance(assessment, dict):
+        return ["the assessment is not an object"]
+    problems = []
+    for field, kind in _ASSESSMENT_FIELDS.items():
+        value = assessment.get(field)
+        if not isinstance(value, kind) or (isinstance(value, bool) and kind is not bool):
+            problems.append(f"{field} is missing or not a {getattr(kind, '__name__', 'number')}")
+    for i, case in enumerate(assessment.get("cases") if isinstance(assessment.get("cases"), list) else []):
+        problems += [f"cases[{i}].{f} is missing or not a str" for f in _CASE_FIELDS
+                     if not isinstance(case, dict) or not isinstance(case.get(f), str)]
+    if isinstance(packet, dict) and isinstance(assessment.get("opportunity_packet_id"), str) \
+            and assessment["opportunity_packet_id"] != packet.get("id"):
+        problems.append(f"it assesses packet {assessment['opportunity_packet_id']!r}, not the one GREG sent")
+    return problems
 
 
 def packet_from_appraisal(receipt: dict) -> dict:
@@ -383,7 +424,11 @@ def _render_revenue(inputs: dict) -> list[str]:
 
 def _canonical_view(packet: dict, appraisal: dict, assessment: dict) -> dict:
     """Adapt the organ packet. A claim-bound failure is stated as governing_bottleneck for that
-    adaptation only; the packet sent to the venture engine is left unchanged."""
+    adaptation only; the packet sent to the venture engine is left unchanged. The engine's answer is held to GREG's
+    consumer contract first, on the first run and on the appraiser's re-run alike."""
+    problems = wealthmachine_assessment_problems(assessment, packet)
+    if problems:
+        raise CapabilityError("WealthMachine assessment breaks GREG's consumer contract: " + "; ".join(problems))
     stated = evidenced_governing_bottleneck(appraisal)
     subject = dict(packet)
     if stated:
@@ -606,7 +651,16 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
         return False, "retained inputs do not match their digest"
     if ("advantage" in inputs) != (inputs["renderer"] == RENDERER):
         return False, "the memo's advantage case is absent, or its renderer predates the case it carries"
-    expected = render(inputs).encode("utf-8")
+    try:
+        expected = render(inputs).encode("utf-8")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        # An organ output that lacks a field, or holds another type, is refuted by name, not raised out of the appraiser.
+        problems = ([f"RailScout receipt: {p}" for p in railscout_receipt_problems(inputs.get("railscout"))]
+                    + [f"WealthMachine assessment: {p}"
+                       for p in wealthmachine_assessment_problems(inputs.get("assessment"), inputs.get("packet"))])
+        return False, ("the memo cannot be rendered: the receipted organ outputs break the consumer contract: "
+                       + "; ".join(problems) if problems else
+                       f"the memo cannot be rendered from the receipted inputs ({type(exc).__name__}: {exc})")
     path = Path(output["path"])
     if hashlib.sha256(expected).hexdigest() != output.get("sha256"):
         return False, "receipt digest is not the render of its inputs"
@@ -647,6 +701,9 @@ def verify_delivery(output: dict, deliver_root: Path | None, ledger=None, *, con
         problems = railscout_receipt_problems(inputs["railscout"], manifest)
         if problems:
             return False, "the receipted RailScout appraisal breaks the consumer contract: " + "; ".join(problems)
+        problems = wealthmachine_assessment_problems(inputs["assessment"], inputs["packet"])
+        if problems:
+            return False, "the receipted WealthMachine assessment breaks the consumer contract: " + "; ".join(problems)
         again = _organ(_RAILSCOUT, manifest, str(paths["railscout_root"]), str(paths["source_root"]),
                        cwd=paths["railscout_root"], confined=confined)
         if again != inputs["railscout"]:

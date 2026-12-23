@@ -316,6 +316,8 @@ def record(journal: Journal, message: dict, *, quoted=()) -> dict:
 # Asks where an answer is only a record: GREG does not act on "approve". Every surface says so,
 # so a button is never mistaken for hiring someone or handing over a credential.
 ANSWER_ONLY_RECORDS = {
+    "KILL_CONDITION": "Approve records that you reviewed these findings and lets GREG form new capabilities again; it "
+                      "attaches, runs and spends nothing. Reject keeps the suspension. Only your own key answers.",
     "HUMAN_WORK": "Your answer is only recorded; GREG contacts, hires and pays no one. The mission continues "
                   "when the deliverable is observed.",
     "ACCOUNT_ACCESS": "Your answer is only recorded; it grants nothing. Only `greg secret set` on the body gives "
@@ -345,6 +347,7 @@ ANSWER_ONLY_RECORDS = {
 # Asks only the founder key answers: a delegated device's DECISION is refused (greg/missions.py MissionEngine.answer
 # and the fold's mirror of it). A review of what a suspected device signed is not closed by another device.
 FOUNDER_KEY_ANSWERS = {
+    "KILL_CONDITION": "only the founder key clears a kill-condition finding; a device key cannot lift the suspension",
     "DEVICE_INTEGRITY_REVIEW": "only the founder key answers a device integrity review; a device key cannot close "
                                "the review of what a suspected device signed",
 }

@@ -189,3 +189,30 @@ def test_names_are_compared_as_a_person_would_and_values_are_not():
         assert not phrasings.same(phrasings.align(wrong, want), phrasings.align(want, want))
     two = {"values": [["red salsa", 5], ["green salsa", 4]]}                                   # "salsa" could be either: not a match
     assert not phrasings.same(phrasings.align({"values": [["salsa", 5], ["green salsa", 4]]}, two), phrasings.align(two, two))
+
+
+FAKE_PLANNER = """
+class PlannerContext:
+    def __init__(self, **k): pass
+def limit(n):
+    return {"status": "PROPOSED", "spec": {"intended_effect": "x", "strategies": [], "success_checks": [
+        {"sensor": {"function": "text.wordcount", "params": {"path": "/f"}}, "predicate": {"value": n}}]}}
+def propose(words, context, transport=None):
+    kind, n = words.split()
+    return limit(int(n)) if kind == "say" else {"status": "NEEDS_INPUT", "questions": ["?"], "reading": f"say {n}"} if kind == "offer" else {"status": "NEEDS_INPUT", "questions": ["?"]}
+"""
+
+
+def test_a_reading_offered_is_scored_beside_the_outcome_and_never_as_understood(tmp_path):
+    kernel = tmp_path / "kernel"
+    for name, text in (("greg/planner.py", FAKE_PLANNER), ("cortex/organs/schedule_extraction.py", "")):
+        (kernel / name).parent.mkdir(parents=True)
+        (kernel / name).write_text(text)
+    want = {"file": "/f", "max_words": 5}
+    asked = [{"id": f"w{i}", "kind": k, "words": w, "expected": want} for i, (k, w) in enumerate(
+        [("word_limit", "say 5"), ("word_limit", "say 6"), ("word_limit", "offer 5"), ("word_limit", "offer 6"), ("word_limit", "ask 0"), ("ask", "offer 5"), ("ask", "say 5")])]
+    got = phrasings.run(asked, kernel=kernel, python=sys.executable, work=tmp_path / "out", environment={"PATH": "/usr/bin:/bin"})
+    assert [(r["outcome"], r.get("offered")) for r in got["rows"]] == [
+        ("right", None), ("misread", None), ("asked", "right"), ("asked", "wrong"), ("asked", None), ("asked", "wrong"), ("misread", None)]
+    assert got["total"] == {"right": 1, "misread": 2, "asked": 4}
+    assert got["offered"] == {"asked: right reading offered": 1, "asked: wrong reading offered": 1, "must ask: wrong reading offered": 1}

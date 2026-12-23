@@ -104,7 +104,7 @@ def main(argv=None) -> int:
                             model=a.model, timeout=7200 if a.model else 300)
         _write(a.out / "words.json", {"kernel": generate.git(a.kernel, "rev-parse", "HEAD").strip(), "model": a.model,
                                       "phrasings_sha256": hashlib.sha256(asked).hexdigest(), **got})
-        print(json.dumps(got["by_kind"], indent=1), got["total"])
+        print(json.dumps(got["by_kind"], indent=1), got["total"], got["offered"])
         return 0
     blocks = [judge.judge_block(a.out / f"block-{b}", b, a.repositories) for b in numbers]
     _write(a.out / "judged.json", blocks)

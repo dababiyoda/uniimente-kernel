@@ -3,6 +3,7 @@
 The console is exercised over real loopback HTTP; the body applies what it signed.
 Model routes use a fake transport here (a live Claude Code draft is retained in
 tests/evidence/greg-product/)."""
+import html
 import json
 from pathlib import Path
 import re
@@ -261,3 +262,18 @@ def test_delivery_pages_cannot_escape_the_delivery_folder(running):
         with pytest.raises(HTTPError) as err:
             _get(port, bad)
         assert err.value.code == 404
+
+
+def test_a_reading_greg_could_not_confirm_is_one_tap_from_a_proposal_and_still_needs_the_signature(running, monkeypatch):
+    home, key, console, port = running
+    token = re.search(r"name=csrf value='([^']+)'", _get(port, "/")).group(1)
+    reading = "wedding earns 4000. tent costs 3500. wedding needs tent. Which should I do?"
+    asked = {"status": "NEEDS_INPUT", "origin": "restated:ollama:test", "questions": ["GREG could not confirm its reading."], "reading": reading}
+    real = planner.propose
+    monkeypatch.setattr(planner, "propose", lambda text, *a, **k: {**asked, "reading": reading + "</textarea><script>x</script>"} if text == "is the tent worth it?" else real(text, *a, **k))
+    _, page = _post(port, "/ask", {"csrf": token, "text": "is the tent worth it?"})
+    assert "<script>" not in page and "Yes, use this" in page and "What signing lets GREG do" not in page
+    offered = html.unescape(re.search(r"<textarea name=text[^>]*>(.*?)</textarea>", page, re.S).group(1))
+    assert offered.startswith(reading)
+    _, review = _post(port, "/ask", {"csrf": token, "text": reading})
+    assert "What signing lets GREG do" in review and not list(Layout(home).inbox.glob("*-mission-*.json"))

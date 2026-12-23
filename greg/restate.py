@@ -49,7 +49,7 @@ word_limit (is a file short enough): "Is PATH at most N words?" for "N or less",
 file_search (does a file say a phrase, or never say it): "Confirm PATH mentions \\"phrase\\"." or "Confirm PATH never mentions \\"phrase\\"." Several phrases: "Confirm PATH mentions \\"a\\", \\"b\\"."
 network (the shortest way, or the most that can be moved, between two places): one sentence per link, "A to B: N." when it goes one way only, "A and B: N." when it goes both ways. Then one question: "Shortest route from A to C." or "Maximum flow from A to C."
 plan (how many of each thing to make): "Maximize N x + N y." with the profit of one of each, or "Minimize N x + N y." with the cost of one of each. Then one sentence per limit: "N x + N y <= N." Use ">=" for at least and "=" for exactly. A total counts every thing: "x + y <= N." A limit on one thing names only that thing: "x >= N."
-portfolio (which projects or offers to take): "X earns N." or "X costs N." for every item, "X needs Y." for every item that needs another, "Spend at most N." only if a spending limit is stated. Then "Which should I do?"
+portfolio (which projects or offers to take): "X earns N." or "X costs N." for every item, "X needs Y." for every item that needs another, An item with a price and a return gets both: "X costs N." and "X earns N." "Spend at most N." only if a spending limit is stated. Then "Which should I do?"
 schedule (what order to run jobs in): "Shift: N hours." "X takes N hours." for every job, "X before Y." when X must be finished before Y starts. Then "One machine; one job at a time." "Minimize total completion time."
 repositories (how code repositories are doing or what happened in them lately, without changing them): "Give me an engineering brief on NAME and NAME." NAME is the last part of the path.
 
@@ -105,20 +105,20 @@ NOT_UNITS = set("a an the and or but of to from for per on in at is are if by wi
                 "until only plus also not no both all long".split())
 NEG = r"(?:\b(?:not|no|never|none|nothing|nobody|cannot|without|neither|nor|isnt|dont|doesnt|cant|wont|shouldnt|arent|didnt|couldnt)\b|n['\u2019]t\b)"
 MOST = r"(?:at most|up to|(?:no|not) (?:more|longer|bigger|greater|higher) th[ae]n|max(?:imum)?|limit(?:ed|['\u2019]?s)?|cap(?:s|ped)?(?: (?:it|them|us|me|you))?|within|only|" \
-       r"not exceed|fits? (?:in|into|inside)|tops|ceiling|room for|cut-?off|cuts? (?:(?:it|them|us|me|you) )?off|allow(?:s|ed)?(?: (?:us|me|you))?|only get|" \
+       r"not exceed|fits? (?:in|into|inside)|tops|ceiling|room for|cut-?off|(?:chops?|cuts?|lops?|slices?|trims?) (?:\w+ )?off (?:anything|everything|whatever(?:['\u2019]?s| is)?) (?:past|over|after|beyond|above)|cuts? (?:(?:it|them|us|me|you) )?off|allow(?:s|ed)?(?: (?:us|me|you))?|only get|" \
        r"gave (?:us|me)|gives? (?:us|me)|keep (?:it|this|that)|at or (?:under|below)|<=?)"
 LEAST = r"(?:at least|min(?:imum)?|(?:no|not) (?:fewer|less|shorter) th[ae]n|at or (?:over|above)|>=?)"
 BAD = r"\b(?:reject\w*|toss\w*|bin|bins|binned|fail\w*|cuts? (?:\w+ )?off|refus\w+|disqualif\w+|too (?:short|long)|in trouble|thrown out|throw \w+ out|shouldn['\u2019]?t be|" \
       r"not supposed to|doesn['\u2019]?t count|won['\u2019]?t (?:take|read|accept)|sent back|returned)\b"
 UNDER, OVER = r"(?:under|below|(?:less|fewer|shorter|lower) th[ae]n)", r"(?:over|above|past|beyond|exceeds?|(?:more|longer|greater|higher) th[ae]n)"
 LEAD = r"(?:\s|\$|:|\b(?:the|a|an|of|is|are|to|at|be|about|around|just|another|total|only|word|count|limit)\b)*$"
-COST = re.compile(r"\bcosts?\b|\bcosting\b|\bspend\w*\b|\bpric(?:e|ed|ing)\b|\bset\w* (?:\w+ )?back\b|\b(?:i|we|you)\b[^,.;]{0,24}\bpay\b|\bpay(?:ing)? for\b|"
+COST = re.compile(r"\bcosts?\b|\bgoing out\b|\bexpenses?\b|\bcosting\b|\bspend\w*\b|\bpric(?:e|ed|ing)\b|\bset\w* (?:\w+ )?back\b|\b(?:i|we|you)\b[^,.;]{0,24}\bpay\b|\bpay(?:ing)? for\b|"
                   r"\bto pay\b|\bfees?\b|\brun(?:s|ning)? (?:us|me|you)\b|\bbuy(?:ing)?\b", re.I)
-GAIN = re.compile(r"\bearn\w*\b|\bpays?\b|\bpaying\b|\bmak(?:e|es|ing)\b|\bmade\b|\bbring\w*\b|\breturns?\b|\bnets?\b|\bclears?\b|\bprofits?\b|\bgross\w*\b|"
+GAIN = re.compile(r"\bearn\w*\b|\bcoming in\b|\bincome\b|\bpulls? in\b|\btakes? in\b|\bpays?\b|\bpaying\b|\bmak(?:e|es|ing)\b|\bmade\b|\bbring\w*\b|\breturns?\b|\bnets?\b|\bclears?\b|\bprofits?\b|\bgross\w*\b|"
                   r"\bworth\b|\bmargin\b|\bsells?\b|\bgoes? for\b", re.I)
 SELL = re.compile(r"\bsells?\b|\bselling\b|\bcharg\w+\b|\bgo(?:es)? for\b|\bpriced?\b|\brevenue\b", re.I)
 HAVE = re.compile(r"\b(?:have|has|got|having|available|left|budget|free|there(?:'s| is| are)|i've|we've|on hand|to spend|to work with)\b", re.I)
-WANT = re.compile(r"\b(?:want|wants|need|needs|order(?:ed|s)?|cover|fill|deliver|ship|require[sd]?|have to (?:make|ship|deliver)|must)\b", re.I)
+WANT = re.compile(r"\b(?:want|wants|need|needs|order(?:ed|s)?|cover|fill|deliver|ship|require[sd]?|promis\w+|commit\w+|owe|booked|have to (?:make|ship|deliver)|must)\b", re.I)
 PERSON = re.compile(r"\b(?:i|we|you|they|customers?|people)(?:['\u2019](?:d|ll|re|ve))?(?:\s+(?:would|will|do|also|really|only|still|just|can|could|have to|had to))*\s*$", re.I)
 VERB = re.compile(r"\s*(?:['\u2019]\w+\s*)?(?:would|will|can|could|does|do|is|are|was|has|have|costs?|earns?|pays?|makes?|brings?|takes?|needs?|requires?|returns?|gets?|won|don|doesn|isn)\b", re.I)
 GOALS = {      # each fixed goal -> what the person has to have said for it
@@ -128,10 +128,10 @@ GOALS = {      # each fixed goal -> what the person has to have said for it
     "maximum flow": r"\b(?:most|max\w*|as (?:much|many)|how (?:much|many)|highest|biggest)\b",
     "total completion time": r"\b(?:earl\w+|soon\w*|quick\w*|wait\w*|total|sum|add\w*|average|as small|minim\w*|lowest|least)\b"}
 LINK = re.compile(r"\b(?:(?P<for>(?:needed|required|used|necessary|essential) (?:for|by|to do))|"
-                  r"(?P<needs>(?:needs? to|have to|has to|had to|must|got to) (?:first )?(?:buy|get|hire|rent|lease|build|own|have|take on)|calls? for|means (?:buying|getting|hiring|renting|building)|"
+                  r"(?P<needs>(?:needs? to|have to|has to|had to|must|got to|gotta|got ta) (?:first )?(?:buy|get|hire|rent|lease|build|own|have|take on)|calls? for|means (?:buying|getting|hiring|renting|building)|"
                   r"needs?|requires?|depends? on|waits? (?:for|on)|relies on|rely on|without|unless|(?:only )?(?:after|once)|as soon as|only (?:\w+ ){0,2}(?:if|when|after|once)|"
                   r"until|till|follows?|(?:if|when) (?:we|i|you) (?:buy|get|hire|rent|have|do|own))|(?P<then>before|ahead of|prior to|then))\b", re.I)
-ONE_WAY = re.compile(r"\bone[- ]?way\b|\b(?:one|single|same|that) direction\b|\bonly (?:flows?|goes?|runs?|pumps?|moves?)\b|\bcan['\u2019]?t (?:go|come|drive|run) back\b|\bno way back\b", re.I)
+ONE_WAY = re.compile(r"\bone[- ]?way\b|\b(?:one|single|same|that) direction\b|\bonly (?:flows?|goes?|runs?|pumps?|moves?)\b|\bcan['\u2019]?t (?:go|come|drive|run) back\b|\bonly\b[^.;]{0,24}\bin the (?:direction|order|way)s? (?:i |we )?(?:list|said|say|g[ai]v|wrote|show|name|describ)\w*|\bempty\b[^.;]{0,12}\bback\b|\bback empty\b|\bno way back\b", re.I)
 BOTH_WAYS = re.compile(r"\btwo[- ]?way\b|\b(?:both|either|each) (?:ways?|directions?)\b|\bback and forth\b|\bthere and back\b|\beach other\b", re.I)
 FORMS = {      # the only sentences a rewriting may hold; N, X and the rest are read from them below
     "check_file": [r"Verify (?P<path>\S+) against SHA-256 (?P<digest>[0-9a-fA-F]{64})\."],
@@ -149,15 +149,13 @@ MEASURES = {"mile": "miles", "mi": "miles", "km": "km", "kilometer": "km", "kilo
 RELATIVE = re.compile(r"[\s-]*(?:(?!or\b|and\b|no\b|not\b)[a-z]+\s+){0,2}(?:more|less|fewer|longer|shorter|extra|further|cheaper|higher|lower|on top)\b(?! (?:hours?|days?)\b)", re.I)
 NEEDING = re.compile(r"need|require|depend|wait|rel(?:y|ies)|buy|get|hire|rent|have to|must|calls?\b|means|build|follow", re.I)
 PART = r"(?:abstract|intro(?:duction)?|summary|body|sections?|chapters?|pages?|title|headings?|paragraphs?|references|bibliography|footnotes?|appendix|appendices|conclusion|clause|captions?|quotes?)"
-GROUP = r"(?:both(?: of (?:them|these|those))?|(?:each|all|either|neither) of (?:them|these|those)|(?:all )?(?:two|three|four)(?: of (?:them|these|those))?|neither|all of (?:them|these|those))"
-CHAT = set("""i we you they he she it im id ill ive were weve youre its thats lets my our your their his her us me them the a an and or but so also plus both all each of to in on at
-for with from by is are am was be been do does did have has had got get can could will would should may might want wants wanted like make makes making made sell sells
-selling bake produce offer offers build run runs running job jobs work order orders product products item items thing things kind kinds type types batch batches piece
-pieces option options project projects idea ideas choice choices place places spot spots road roads street streets path paths route routes link links pipe pipes belt
-belts line lines machine oven today tonight tomorrow day morning now this that these those there here please pls plz thanks hi hey hello ok okay just what which how who where
-tell give show help figure out work decide deciding choose choosing pick picking think thinking consider considering look looking about trying try plan planning possible
-profit money time way ways soon early average total finish finished done go goes going drive deliver delivering move moving send sending take taking through up down
-find know s d ll m re ve t new shop business week weekend question questions between""".split())
+GROUP = r"(?:both(?: of (?:them|these|those))?|either(?: one)?|(?:each|all|either|neither) of (?:them|these|those)|(?:all )?(?:two|three|four)(?: of (?:them|these|those))?|neither|all of (?:them|these|those))"
+CHANGES_IT = re.compile(NEG + r"|\b(?:only|unless|if|except|instead|same|too|already|own|owns|owned|cancell?ed|promised|committed|given|must|have to|has to|had to|needs? to|every|"
+                        r"more|less|fewer|most of|than|twice|double|triple|half|first|last|next|priorit\w+|urgent\w*|rush|closed|shut|blocked|avoid\w*|skip\w*|stop\w*|pick up|via|through|"
+                        r"so (?:do|does|did|is|are|would|will|has|have)|as well|likewise|while|until|till|once|before|after|then|follow\w*|depend\w*|require\w*|without|rel(?:y|ies)|wait\w*)\b", re.I)
+HOLE = re.compile(r"\b(?:await\w*|(?:not|isn['\u2019]?t|hasn['\u2019]?t been) (?:yet )?(?:known|decided|settled|confirmed|sure|certain)|(?:don|doesn|didn)['\u2019]?t (?:know|remember|recall)|no idea|unknown|tbd|tbc|to be (?:confirmed|decided)|"
+                  r"haven['\u2019]?t (?:got|heard|decided|measured|worked out)|can['\u2019]?t (?:remember|recall)|forg[eo]t(?:ten)?|escapes me|waiting (?:on|for) (?:a |the )?(?:quote|price|number|figure)s?)\b"
+                  r"(?!\s+(?:which|what|how|where|who|about|to\b))", re.I)
 ACT = r"(?:^|[.!?;,]\s*|\b(?:and|then|please|pls|can you|could you|would you|just|also|go)\s+)(?:%s)\b(?!\s+(?:limit|count|sure))"
 SENDS = r"e-?mail|send|forward|post|publish|submit|notify"
 CHANGES = SENDS + r"|print|book|buy|text|upload|deploy|merge|delete|remove|rename|move|replace|rewrite|trim|shorten|cut|fix|edit|change|update(?! (?:me|us)\b)|translate|get rid of|summari[sz]e|proof-?read|sign|back up|roll back|clean up"
@@ -183,6 +181,27 @@ def _singular(word: str) -> str:
     if re.search(r"(?:ss|x|z|ch|sh)es$", w):
         return w[:-2]
     return w[:-1] if len(w) > 2 and w.endswith("s") and not w.endswith("ss") else w
+
+
+SHORT = [(re.compile(rf"(?<![\w/~.\-]){a}(?![\w/\-])", re.I), b) for a, b in (      # how people type -> what it stands for; only where the letters stand alone
+    (r"w/o", "without"), (r"w/", "with "), (r"b4", "before"), (r"'?till?", "until"), (r"n", "and"), (r"r", "are"), (r"u", "you"), (r"ur", "your"), (r"shd", "should"),
+    (r"wld", "would"), (r"cld", "could"), (r"wr?ds", "words"), (r"abt", "about"), (r"cuz|coz|bc", "because"), (r"btwn?", "between"), (r"1[- ]?way", "one way"),
+    (r"2[- ]?way", "two way"), (r"thru", "through"), (r"poss", "possible"), (r"em", "them"), (r"gotta", "have to"), (r"mins", "minutes"), (r"hrs", "hours"))]
+
+
+def _spelled(text: str) -> str:
+    """Typed shorthand written out, outside quotes, for reading only: "hats b4 jackets", "cant have it w/o a hood"."""
+    from greg.planner import PHRASE
+    if len(re.findall(r"(?<![\w'\u2019])[nru](?![\w'\u2019])", text)) == 1 and re.search(r"\b[a-m]\b(?!['\u2019])", re.sub(r"\ba\b", "", text)):
+        text = re.sub(r"(?<![\w'\u2019])([nru])(?![\w'\u2019])", "\\1\u200b", text)      # n beside k and m is a name
+    def out(piece):
+        for pattern, plain in SHORT:
+            piece = pattern.sub(plain, piece)
+        return re.sub(r"(?<=[A-Za-z)])\s*\+\s*(?=[A-Za-z(])", " and ", re.sub(r"(?<=[\w)])\s+[/|]\s+(?=[\w(])", "; ", piece))
+    at, done = 0, ""
+    for m in PHRASE.finditer(text):
+        done, at = done + out(text[at:m.start()]) + m[0], m.end()
+    return (done + out(text[at:])).replace("\u200b", "")
 
 
 def _layout(text: str) -> str:
@@ -225,7 +244,7 @@ class Said:
         from greg.planner import PHRASE
         def blank(m):
             return " " * len(m[0])
-        text = URL.sub(blank, _layout(text))
+        text = _spelled(URL.sub(blank, _layout(text)))
         quoted = [(m, next(g for g in m.groups() if g is not None)) for m in PHRASE.finditer(text)]
         for m, inside in quoted:                                   # a path in quotes is a path, not a phrase to look for
             if PATH.fullmatch(inside):
@@ -252,6 +271,7 @@ class Said:
         self.clauses = split(r"[.;?!](?=\s|$)|,(?!\d{3}\b)|[()]|\s[-\u2013\u2014]+\s")
         self.pieces = split(r"[.;?!](?=\s|$)|,(?!\d{3}\b)|[():]|\s[-\u2013\u2014]+\s|\b(?:and|but|while|plus|or|so|then)\b")
         self.items = self._find_items()
+        self.numbers = [n for n in self.numbers if not any(a <= n.start and n.end <= b and re.search(r"\d", name) for a, b, name in self.items)]       # "Exit 9"
         self._describe()
 
     def _read_numbers(self) -> list:
@@ -282,7 +302,8 @@ class Said:
             out.append(Number(m.start(), m.end(), .5, word=True, odd="a fraction"))
         for m in re.finditer(r"\b(?:takes?|is|are|needs?|lasts?|about|just|only|for)\s+(an?)\s+(?:hour|minute|day)\b(?! and)", text, re.I):
             out.append(Number(m.start(1), m.end(1), 1.0, word=True))
-        out = [n for n in out if not re.match(r"[- ]?ways?\b", text[n.end:], re.I)]          # "two-way" says how, not how many
+        out = [n for n in out if not re.match(r"[- ]?ways?\b", text[n.end:], re.I) and not (              # "two-way" says how, not how many
+            n.word and n.value == 1 and re.search(r"\b(?:either|which|any|no|every|each|this|that|other|another|right|wrong|best|next|last)\s+$", text[:n.start], re.I))]       # "either one"
         return sorted(out, key=lambda n: n.start)
 
     def _find_items(self) -> list:
@@ -361,19 +382,22 @@ class Said:
             if n.bound is None:
                 want = WANT.search(lead)
                 product = want and any(x[1] <= piece[0] + want.start() for x in here)          # "each mug needs 2 hours": what it takes, no demand
-                n.bound = "have" if HAVE.search(lead) and not here else "want" if want and not product or re.search(
+                scarce = here and HAVE.search(lead) and re.match(r"\s*(?:[\w-]+\s+){1,4}(?:left|available|in stock|on hand|to spare)\b", after, re.I)       # "only has 12 spots left"
+                n.bound = "have" if HAVE.search(lead) and not here or scarce else "want" if want and not product or re.search(
                     r"\b(?:way|cost|costs|how|cheaply|order) to \w+ (?:up )?(?:the |my |our )?$", lead, re.I) or re.search(
                     r"\badds? up to\s*$", lead, re.I) or re.match(r"\s*(?:\w+\s+)?(?:in all|in total|total|altogether)\b", after, re.I) and not n.unit in TIME.values() else None
                 if n.bound is None and same and last.bound in ("have", "want") and not here:
                     n.bound = last.bound
             n.each = bool(re.match(r"\s*(?:[A-Za-z]+\s+)?(?:of )?each\b", after, re.I)) and not here and n.bound is not None and n.unit != "money"
             n.money = self._money(n, piece, sentence) if n.unit in ("money", None) else None
-            counted = re.match(r"\s*(?:of (?:them|these|those)|(?:\w+ )?(?:jobs?|orders?|items?|things?|parts?|pieces?|projects?|offers?|options?|products?|kinds?|types?|batches|ones))\b", after, re.I)
+            counted = re.match(r"\s*(?:of (?:them|these|those)|(?:\w+ )?(?:jobs?|orders?|items?|things?|parts?|pieces?|projects?|offers?|options?|products?|kinds?|types?|batches|ones|ideas?|choices|ways|gigs?|deals?|plans?))\b", after, re.I)
             n.count = n.bound in (None, "have", "want") and (bool(counted) or bool(re.search(r"\b(?:all|these|those|the)\s+$", before, re.I)) and not n.unit)
             last = n
         for m in re.finditer(r"\brespectively\b|\bin that order\b", text, re.I):          # "candles and soaps, at $8 and $5 in that order"
             a, b = self._span(self.sentences, m.start())
             mine, names = [n for n in self.numbers if a <= n.start < m.start()], list(dict.fromkeys(x[2] for x in self._between(a, m.start())))
+            if not names and a:                                    # "they use 6, 12 and 20 stems in that order": the order just used
+                names = list(dict.fromkeys(x[2] for x in self._between(self._span(self.sentences, a - 2)[0], a)))
             for n, name in zip(mine, names) if len(mine) == len(names) else ():
                 n.owners, n.direct = [name], True
 
@@ -385,6 +409,8 @@ class Said:
         nearby = re.split(r"[.;]", after)[0]
         if close(LEAST) or re.match(r"[\s-]*(?:\w+\s+)?(?:or (?:more|over|above|longer)|minimum|at least|and up)", after, re.I) or after.startswith("+"):
             return "ge"
+        if re.search(r"\b(?:the )?most (?:i|we|they|you)\b[^.;]{0,30}\b(?:is|are|was)\s*[$]?$", before, re.I):
+            return "le"
         if close(MOST) or re.match(r"[\s-]*(?:\w+\s+)?(?:or (?:less|fewer|under|below|shorter|lower)|max\b|maximum|tops|at (?:the )?(?:very )?most|limit|cap\b)|"
                                          r"[\s-]*(?:\w+\s*)?,?\s*(?:(?:and )?(?:no|not) more\b|is (?:all|(?:the|my|our|their) (?:max|limit|cap|most|cut-?off|ceiling|maximum)))", after, re.I):
             return "le"
@@ -396,6 +422,13 @@ class Said:
     def _money(self, n: Number, piece: tuple, sentence: tuple) -> str | None:
         """cost or gain, from the verb of the number's own piece, or of the pieces before it when it has none."""
         spans = [p for p in self.pieces if sentence[0] <= p[0] <= piece[0]][::-1]
+        holder = next((x for x in reversed(self.items) if x[1] <= n.start), None)
+        if holder and re.fullmatch(r"(?:[^.;,]{0,24}(?=,))?\s*(?:\(|,|-|:)\s*(?:(?:which|that|it)(?:['\u2019]?s| is)|at|for|another|about|it)?\s*", self.text[holder[1]:n.start], re.I) or \
+                holder and re.fullmatch(r"\s+at\s+", self.text[holder[1]:n.start], re.I):
+            lead = self.text[sentence[0]:holder[0]]                # "needs the lift (22,000) and the training (6,000)": what is needed costs
+            link = [m for m in re.finditer(r"\b(?:needs?|requires?|buy|get|hire|rent|calls for)\b", lead, re.I)][-1:]
+            if link and not VERB.search(lead[link[0].end():]) and not GAIN.search(lead[link[0].end():]):
+                return "cost"
         for k, (a, b) in enumerate(spans):
             words = self.text[a:b]
             if COST.search(words):
@@ -411,6 +444,7 @@ class Said:
         """Who must come before whom: (first, second) pairs the words support, those they state, and whether one is unclear."""
         text, could, stated, unclear = self.text, set(), set(), False
         links = list(LINK.finditer(text))
+        previous = []
         self.denied, self.linked = set(), set()                    # pairs he said do not depend on each other; the names every pair came from
 
         def run(mentions, backwards=False):
@@ -420,12 +454,12 @@ class Said:
                 if out:
                     a, b = sorted((out[-1], x))
                     gap = re.sub(r"\([^()]*\d[^()]*\)|,?\s*(?:which|that) (?:costs?|is|are|runs?|would (?:cost|be)) [$\u00a3\u20ac]?[\d,.]*\d\b", " ", text[a[1]:b[0]])
-                    if not re.fullmatch(r"(?:\s|,|&|\b(?:and|or|the|a|an|both|also|done|first|my|our|then|either)\b)+(?:(?<=the )\w+\s)?", gap, re.I):
+                    if not re.fullmatch(r"(?:\s|,|&|\b(?:and|or|the|a|an|both|also|done|first|my|our|then|either|plus|that|those|this|these|same|too|as well(?: as)?|some|new)\b)+(?:(?<=the )\w+\s)?", gap, re.I):
                         break
-                    joint = bool(re.search(r"\b(?:and|or)\b|&", gap, re.I))
+                    joint = bool(re.search(r"\b(?:and|or|plus|as well as)\b|&", gap, re.I))
                     if backwards and not listed and not joint:
                         break                                      # "needs the permit, restaurant earns": a new subject
-                    if not backwards and VERB.match(text[x[1]:]) and not re.search(r"\b(?:is|are|has|have|been)\s+(?:done|ready|finished|up|out)", text[x[1]:x[1] + 24], re.I):
+                    if not backwards and VERB.match(text[x[1]:]) and not re.search(r"\b(?:is|are|has|have|been|both)\s+(?:all |both )?(?:done|ready|finished|up|out|there|in|paid|bought|installed|open|dry|complete\w*|over|off|sorted)\b", text[x[1]:x[1] + 24], re.I):
                         break
                     listed |= joint
                 out.append(x)
@@ -440,6 +474,8 @@ class Said:
             lead = text[sentence[0]:link.start()]
             fronted = not re.search(r"[A-Za-z]{2}", re.sub(r"\b(?:and|but|so|also|only)\b", "", lead, flags=re.I))
             waits = bool(link["needs"] or link["for"])
+            again = i and links[i - 1].end() <= link.start() and right and any(re.fullmatch(
+                r"\s*(?:\([^()]*\))?\s*(?:,|and|or|&|also)+\s*(?:also\s*)?", text[x[1]:link.start()], re.I) for x in left[-1:]) and links[i - 1][0].lower() == link[0].lower()
             if fronted and right:                                  # "after the panels, do the brackets"
                 first = run(right)
                 rest = run(right[len(first):]) or ([right[1]] if len(right) > 1 else [])
@@ -470,6 +506,12 @@ class Said:
                         needed = [x for x in self.items if x[1] <= link.start() and x[2] != subject[0][2]][-1:]
                     if link["for"]:
                         subject, needed = needed, subject
+            lone = re.search(r"(?:^|[,;(]|\b(?:and|but|so|because)\b)\s*(?:and |but |also |so )*(?:it|they|this|that)(?:['\u2019]s|['\u2019]ll|['\u2019]d)?(?:\s+\w+){0,3}\s*$", lead, re.I)
+            if lone and left and not any(x[0] >= sentence[0] + lone.start() for x in left):           # "camp needs the room, and it only works if ..."
+                subject = previous if i and links[i - 1].start() >= sentence[0] and previous else left[:1]
+            if again and previous:                                 # "before the plates (6 hours) and before the mugs": one subject
+                subject = previous
+            previous = subject
             a, b = {x[2] for x in subject}, {x[2] for x in needed}
             if not a or not b:
                 unclear |= bool(a or b) and bool(re.search("need|require|depend|without", link[0], re.I)) and not re.match(
@@ -493,14 +535,14 @@ class Said:
     def pairs(self) -> list:
         """Places said as a link, with the way that was said: (from, to, sure of the way, start, end, sure of the start).
         "4 miles from the yard" is sure of the two places and says nothing of the way: "apart"."""
-        out, head, amount = [], None, r"(?:\(?\s*[$]?\d[\d.,]*\s*[A-Za-z]{0,10}\s*\)?)"
+        out, head, amount = [], None, r"(?:\(?\s*(?:(?:is|in|at|up|to|about|around|only|for|takes?|does|can|carr(?:y|ies)|handles?|lets?|does|holds?|gets?|=|:)\s+){0,4}[$]?\d[\d.,]*(?:\s*[A-Za-z]{1,10}\b(?<!\bto)(?<!\bfrom)){0,3}\s*\)?)"
         for p, q in zip(self.items, self.items[1:]):
             gap, after = self.text[p[1]:q[0]], self.text[q[1]:]
             if p[2] == q[2] or re.search(r"[.;?!](?:\s|$)", gap) or len(gap) > 60:
                 head = None
                 continue
-            opened = re.search(r"\bfrom\s+(?:the )?$", self.text[max(0, p[0] - 12):p[0]], re.I) and not re.match(r"\s*(?:to|and|->)\b", gap, re.I)
-            listed = re.fullmatch(rf"\s*{amount}?\s*(?:,|and|or|&)+\s*(?:the )?", gap, re.I) and re.match(rf"\s*(?:is |in |:)?\s*{amount}", after)
+            opened = re.search(r"\bfrom\s+(?:the )?$", self.text[max(0, p[0] - 12):p[0]], re.I) and not re.match(r"\s*,?\s*(?:to|and|or|but|->)\b", gap, re.I)
+            listed = re.fullmatch(rf"\s*{amount}?\s*(?:,|and|or|&)+\s*(?:the )?", gap, re.I) and re.match(r"\s*(?:\(|in |at |:|,)?\s*(?:up to |about |around )?[$]?\d", after)
             more = re.fullmatch(rf"\s*(?:in )?{amount}?\s*(?:,|and|or|&)*\s*(?:it['\u2019]?s )?(?:{amount}\s*)?(?:to|from)\s+(?:the )?", gap, re.I) and re.search(r"\d", gap) \
                 or re.fullmatch(rf"\s*(?:is |in |:)?\s*{amount}?\s*(?:,|and|or|&)+\s*(?:to|from)\s+(?:the )?", gap, re.I)
             if head and (listed or more) and p[2] == head[1]:      # "the kitchen connects to the hall (3) and the porch (6)"
@@ -509,7 +551,7 @@ class Said:
                             p[1] + (m.end() if (m := re.match(rf"\s*(?:is |in |:)?\s*{amount}", gap)) else 0), q[1], sure))
                 head = (head[0], q[2], head[2])
                 continue
-            apart = re.fullmatch(rf"\s*(?:is|are|lies|sits)?\s*(?:about |around )?{amount}\s*(?:away )?from\s+(?:the )?", gap, re.I)
+            apart = re.fullmatch(r"\s*(?:is|are|lies|sits|['\u2019]s)?\s*(?:about |around |only |just )?\d[\d.,]*\s*(?:[A-Za-z]{1,10}\s+){0,2}?(?:away )?from\s+(?:the )?", gap, re.I)
             if apart:                                              # "the depot is 4 miles from the yard and 9 from the mill"
                 out.append((p[2], q[2], "apart", p[0], q[1], True))
                 head = (p[2], q[2], "apart")
@@ -519,14 +561,14 @@ class Said:
                 head = None
             elif re.search(r"\b(?:to|into|toward|feeds?|down to|reach\w*)\b|->|\u2192|^\s*[-\u2013]\s*$", gap, re.I):
                 out.append((p[2], q[2], True, p[0], q[1], True))
-                head = (p[2], q[2], bool(opened))
+                head = (p[2], q[2], bool(opened) or bool(re.search(r"[a-z]{3,}", re.sub(r"\b(?:to|the|into|down|toward)\b", " ", gap), re.I)))       # "the tank feeds A at 30 and B at 20"
             else:
                 out.append((p[2], q[2], False, p[0], q[1], True))
                 head = (p[2], q[2], True) if opened else None
         return out
 
     def unsaid(self, used: set) -> list:
-        """Clauses that name one of the things, hold no number, gave no link or order, and are neither a plain list nor the question."""
+        """Clauses that name one of the things, hold no number and gave no link or order, and say something that could change the answer."""
         out, goal = [], re.compile("|".join(GOALS.values()), re.I)
         for a, b in self.clauses:
             here = self._between(a, b)
@@ -535,9 +577,10 @@ class Said:
             rest = self.text[a:b]
             for x in reversed(here):
                 rest = rest[:x[0] - a] + " " + rest[x[1] - a:]
-            rest = goal.sub(" ", re.sub(r"\b(?:one|two|both|either)[- ]?(?:way|direction)s?\b|\bhow (?:many|much)\b|\bif (?:i|we) (?:want|wanted|need)\b", " ", rest, flags=re.I)).replace("\u2019", "'")
-            if odd := [w for w in re.findall(r"[a-z]+", rest.lower()) if w not in CHAT and w not in NUMBER_WORDS] or re.findall(NEG + r"|\bso (?:do|does|did|is|are|would|will|has|have)\b", rest, re.I):
-                out.append((" ".join(self.text[a:b].split()), odd))
+            rest = re.sub(r"\bone[- ]at a time\b|\b(?:every|each) (?:single )?(?:one )?of (?:them|these|those)\b|\b(?:only )?(?:one|two|both|either)[- ]?(?:way|direction)s?\b(?: only)?|\b(?:what|which|how)\b.*|\b(?:if|so) (?:i|we) (?:want|wanted|need|can|could)\b|\bif (?:possible|you can|that helps)\b", " ",
+                          rest, flags=re.I)
+            if odd := CHANGES_IT.search(goal.sub(" ", rest)):
+                out.append((" ".join(self.text[a:b].split()), odd[0]))
         return out
 
     def ways(self, start: int, end: int) -> set:
@@ -563,26 +606,30 @@ def outside(text: str, kind: str) -> str:
                                  rf"(?:don['\u2019]?t|not) (?:count|include)|minus|leaving out)\s+(?:\w+\s+){{0,2}}{PART}\b|"
                                  r"\b(?:per|each|every|any|no) (?:paragraph|section|slide|page|sentence|answer)\b", said.about, re.I)):
         return f"it checks a whole file, not \"{m[0].replace(' PATH', '').strip()}\""
+    if kind == "check_file" and (m := re.search(r"\b(?:work out|calculate|compute|generate|create|make)\s+(?:\w+\s+){0,3}(?:hash|checksum|digest|fingerprint|value|one)\b|\bbe (?:worked out|calculated|computed|generated)\b", bare, re.I)):
+        return f"it compares a file with a SHA-256 you give; \"{m[0]}\" asks for a new one"
     if files or kind == "repositories":
         if m := re.search(r"\b(?:every|each) (?:single )?(?:morning|day|night|evening|week|month|hour|time|monday|friday)\b|\b(?:daily|nightly|weekly|hourly)\b", bare, re.I):
             return f"it would look once, not \"{m[0]}\"" + ("; for a standing brief write \"every morning give me an engineering brief on\" and the names" if kind == "repositories" else "")
         if m := re.search(r"\b(?:let me know|tell me|ping me|alert me|warn me|shout) (?:when|once|as soon as|the moment)\b|\bkeep (?:an eye|watch\w*|check\w*)\b|\bwatch\b", bare, re.I):
             return f"it would look once, now, and cannot \"{m[0]}\""
-    if kind == "file_search" and (m := re.search(r"\bhow (?:many times|often|many)\b|\b(?:twice|once)\b|\bcount\b|\bwhere\b(?! it)|\b(?:starts?|begins?|ends?) with\b|\bPHRASE\s*(?:,\s*)?(?:and/)?or\s+(?:even |maybe )?PHRASE|"
-                                              r"\beither\b|\bany of\b|\bat least one\b", said.about, re.I)):
+    if kind == "file_search" and (m := re.search(r"\bhow (?:many times|often|many)\b|\btwice\b|\bcount\b|\bwhere\b(?! it)|\b(?:starts?|begins?|ends?) with\b|"
+                                              r"\bany of\b|\bat least one\b", said.about, re.I)):
         return f"it can say whether every phrase is there, or none is, and cannot take \"{m[0].replace('PHRASE', '...')}\" into account"
     if kind in ("portfolio", "plan") or kind == "schedule":
-        if m := re.search(r"\beither\b|\bnot both\b|(?<!which )\b(?:only|just) one\b(?! (?:thing|job|at)\b)|(?<!which )\bone of (?:them|these|those|the two)\b|\binstead of\b|"
+        if m := re.search(r"\beither\b[^.;?!]{0,40}\bor\b|\b(?:do|pick|choose|take|only) (?:either|one)(?: or the other)?\b(?! (?:thing|job|at|way)\b)|\bnot both\b|(?<!which )\b(?:only|just) one\b(?! (?:thing|job|at)\b)|(?<!which )\bone of (?:them|these|those|the two)\b|\binstead of\b|"
                           r"\bpick (?:one|two|\d)\b|\bat most (?:one|two|three|\d+) of\b|\b(?:can(?:no|['\u2019]?)t|can not|won['\u2019]?t|couldn['\u2019]?t) (?:\w+ ){0,3}(?:both|all (?:of (?:them|these)|three|four))\b(?! without)|"
                           r"\bonly (?:\w+ ){0,4}(?:one|two|three|\d+) (?:of (?:them|these|those)|(?:\w+ )?(?:jobs?|projects?|offers?|gigs?|deals?))\b|\b(?:the )?same (?:day|weekend|week|time|night|date|slot)\b",
                           bare, re.I) if kind != "schedule" else re.search(r"\b(?:until|before|after|once|needs?) (?:either|one of)\b", bare, re.I):
             return f"it cannot weigh an either-or (\"{m[0]}\"); ask about each choice by itself"
     if kind in ("network", "plan", "portfolio", "schedule"):
+        if m := HOLE.search(bare):
+            return f"a fact is still open (\"{m[0]}\"); say it, or leave that part out"
         if odd := next((n.odd for n in said.numbers if n.odd), ""):
             return f"it needs plain amounts, and there is {odd} here; say it as a number in the same unit as the rest"
         for i, n in enumerate(said.numbers):
             ahead = bare[n.end:said.numbers[i + 1].start if i + 1 < len(said.numbers) else len(bare)]
-            if RELATIVE.match(ahead) or re.search(r"\b(?:another|an extra|plus an?|an additional)\s+[$]?$", bare[:n.start], re.I):
+            if RELATIVE.match(ahead) or re.search(r"\b(?:an extra|extra)\s+[$]?$", bare[:n.start], re.I):
                 return f"\"{bare[n.start:n.end].strip()}\" is said as a difference from something else; say the full amount for each thing"
         if m := re.search(r"\b(?:twice|double|triple|half) (?:as|the|that|what)\b|\b(?:two|three|four|\d+) times (?:as|the|more)\b|"
                           r"\bas (?:much|many) (?:\w+ )?as\b(?! (?:possible|(?:we|i|you|they) (?:can|could)|\d))", bare, re.I):
@@ -598,13 +645,32 @@ def outside(text: str, kind: str) -> str:
         return f"it takes every link as given and finds one trip or one flow; \"{m[0]}\" has to be said link by link"
     if kind == "plan" and any(n.rate and n.unit is None for n in Said(text, _things(bare)).numbers):
         return "it needs how long one of each takes, not how many are made in an hour"
-    if kind == "schedule" and (m := re.search(
+    if kind == "schedule" and (m := _unless_denied(
             r"\bdue\b|\bdeadlines?\b|\bno later than\b|\bby (?:hour|noon|midnight|\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|lunch|then|the end)|"
             r"\bo['\u2019]?clock\b|\bnoon\b|\bpick(?:ed|s|ing)?[- ]?up\b|\blate(?:ness|r|st)?\b|\btard\w+|\bon time\b|\b(?:go|goes|be|run|in|done|come|comes|do) (?:first|last|next)\b|\bdo (?:the )?\w+ (?:first|last|next)\b|\bpriorit\w+|\burgent\w*|\brush\b|"
             r"\barriv\w+|\bchange-?overs?\b|\bset-?up\b|\bswitch\w*\b|\b\d{1,2}(?::\d\d)?\s*(?:am|pm)\b|\b(?:both|another|second|each|several|multiple|two|three|four|five|[2-9]) (?:machines?|ovens?|presses|kilns?|"
             r"printers?|people|lathes?|stations?|bays?)\b", bare, re.I)):
         return f"it orders jobs on one machine for the earliest finishes on average, and cannot take \"{m[0]}\" into account"
     return ""
+
+
+def _unless_denied(pattern: str, bare: str, flags) -> re.Match | None:
+    """The first match that is not itself ruled out: "no rules about what goes first", "there is no deadline"."""
+    return next((m for m in re.finditer(pattern, bare, flags) if not re.search(
+        r"\b(?:no|without|what|which|whatever|whichever|whenever|nothing(?:['\u2019]?s| is)?|(?:does|do|did)(?:n['\u2019]?t| not) (?:matter|care|mind)|any)\b(?:\s+\w+){0,4}\s*$", bare[:m.start()], re.I)), None)
+
+
+def _circle(pairs: set) -> list:
+    """Names that wait for each other in a circle; empty when there is none."""
+    after = {}
+    for a, b in pairs:
+        after.setdefault(a, set()).add(b)
+
+    def walk(at, path):
+        if at in path:
+            return path[path.index(at):]
+        return next((c for b in sorted(after.get(at, ())) if (c := walk(b, [*path, at]))), [])
+    return next((c for a in sorted(after) if (c := walk(a, []))), [])
 
 
 def _things(bare: str) -> list:
@@ -688,9 +754,9 @@ def problems(text: str, sentences: list[str], kind: str) -> list[str]:
     return out + {"network": _about_links, "plan": _about_plan, "portfolio": _about_items, "schedule": _about_items}[kind](said, read, kind)
 
 
-def _left_over(said: Said, used, things: int, kind: str) -> list[str]:
+def _left_over(said: Said, used, things: int, kind: str, also=()) -> list[str]:
     return [f"your {n.value:g}{' ' + n.unit if n.unit else ''} was left out" for n in said.numbers
-            if n not in used and not (n.count and n.value == things) and not (
+            if n not in used and not (n.count and n.value in (things, *also)) and not (
                 n.value == 1 and n.unit not in TIME.values() and (n.bound is None or n.bound in ("have", "want") and not n.direct))]
 
 
@@ -724,16 +790,17 @@ def _about_files(said: Said, read: list, kind: str) -> list[str]:
         if sorted(phrases) != sorted(set(said.phrases)):
             return out + ["the quoted phrases differ"]
         there = _wanted(said.about)
+        if there and re.search(r"\bPHRASE\s*(?:,\s*)?(?:and/)?or\s+(?:even |maybe )?(?:the \w+ )?PHRASE|\beither\b", said.about, re.I):      # "not X or Y" is neither; "X or Y" is a choice
+            return out + [Ask("must every phrase be there, or is one of them enough; GREG can only check for all of them")]
         if there is None:
             return out + [Ask("should " + (f"\"{phrases[0]}\"" if len(phrases) == 1 else "each phrase") + " be in the file, or not")]
         if there == bool(r["never"]):
             out.append(Ask(f"should \"{phrases[0]}\" be in the file, or not: your words read as {'yes' if there else 'no'}, the model read them as {'no' if there else 'yes'}"))
         return out
     value = float(r["n"].replace(",", ""))
-    dated = r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?|\b(?:version|draft|v|chapter|page|week|room|part|question|q|no|number|by|at|until|before|due|on)\b\.?"
-    if other := [n for n in said.numbers if n.value != value and n.unit in (None, "word", "char", "character") and not re.search(rf"(?:{dated})\s*$", said.text[:n.start], re.I)
-                 and not re.match(rf"\s*(?:am|pm|o'clock|{dated})\b", said.text[n.end:], re.I) and not (n.value == 1 and n.word)
-                 and not (n.bound is None and re.search(r"[A-Z][a-z]+\s+$", said.text[:n.start]))]:                  # "for English 101"
+    mine = [n for n in said.numbers if n.value == value]
+    if other := [n for n in said.numbers if n.value != value and (n.unit in ("word", "char", "character") or n.unit is None and (n.bound in ("le", "lt", "ge", "gt") or any(
+            re.fullmatch(r"\s*(?:words?)?\s*(?:to|-|\u2013|and|or)\s*", said.text[min(n.end, m.end):max(n.start, m.start)], re.I) for m in mine)))]:
         return out + [Ask(f"which number is the limit, {value:g} or {other[0].value:g}; GREG checks one limit, and only a most")]
     if not re.search(r"\bwords?\b", said.text, re.I):
         return out + ["you did not say words"]
@@ -758,28 +825,39 @@ def _wanted(about: str) -> bool | None:
     A "not" somewhere else ("I'm not a lawyer", "no rush") says nothing about the phrase; two of them, or a question put in
     the negative ("isn't there a ...?"), are for him to settle."""
     text = re.sub(r"\b(?:can(?:not|['\u2019]?t)|could(?: not|n['\u2019]?t)) (?:find|remember|tell|recall|see)\b|\bnot sure\b|\bor not\b|\bif not\b", " ", about, flags=re.I)
-    present = r"(?:say|says|saying|mention\w*|appear\w*|show\w*|contain\w*|ha(?:s|ve)|includ\w+|be|been|in|there|use[sd]?|using|stat\w+|find|see|got|allow\w*|come|comes|say anything about|read)"
+    present = r"(?:say|says|saying|spell\w*|cover\w*|talk\w* about|refer\w* to|mention\w*|appear\w*|show\w*|contain\w*|ha(?:s|ve)|includ\w+|be|been|in|there|use[sd]?|using|stat\w+|find|see|got|allow\w*|come|comes|say anything about|read)"
     no = re.compile(rf"{NEG}\s*(?:\w+\s+){{0,2}}?{present}\b|{NEG}\s*(?:\w+\s+){{0,3}}?PHRASE|\bPHRASE\s+(?:\w+\s+){{0,2}}?{NEG}|\bnowhere\b", re.I)
     gone = re.compile(r"\b(?:remov\w+|delet\w+|missing|gone|absent|avoid\w*|omit\w*|lacks?|lacking|banned|forbidden|scrub\w*|purged?|strip\w*|without|dropp?(?:ed|s)?|"
                       r"(?:free|clean|clear|rid) of|(?:take|took|taken|leave|left|cut|cuts|pull|pulled) (?:\w+ )?(?:PHRASE )?(?:out|from|off)|(?:cut|pulled) PHRASE)\b", re.I)
     several, seen = about.count("PHRASE") > 1, set()
-    clauses, count = re.split(r"[.;?!](?=\s|$)|,\s*(?!PHRASE|and PHRASE|or PHRASE)|\b(?:but|because|so)\b", text), 0
+    clauses = re.split(r"[.;?!](?=\s|$)|,(?!\s*(?:and |or )?PHRASE)|\b(?:but|because|so)\b", text)
     for i, clause in enumerate(clauses):
         holds = "PHRASE" in clause
         about_it = i and any("PHRASE" in c for c in clauses[:i]) and re.match(
-            r"\s*(?:and |i hope |hopefully |ideally )?(?:it|that|they|those|these|there|which|should|shouldn['\u2019]?t|must|mustn['\u2019]?t|had better|better|hope|hopefully|not)\b", clause, re.I)
-        if holds or about_it:
-            if re.search(r"\b(?:only|unless|just)\s+(?:the\s+)?PHRASE|\bPHRASE\s+only\b|\bexcept\b|\bunless\b", clause, re.I) or holds and re.match(
-                    r"\s*(?:is|are|does|do|did|has|have|was|should|can|could|would)n['\u2019]?t\b", clause, re.I):
-                return None
-            found = {m.start() for m in no.finditer(clause)} or ({0} if about_it and re.search(NEG, clause, re.I) and not re.search(r"\bnot? (?:rush|hurry|worries|problem)\b", clause, re.I) else set())
-            count += len(found) + len(gone.findall(clause))
-            if holds:
-                seen.add(bool(found or gone.search(clause)))
-            if clause.count("PHRASE") > 1 and (found or gone.search(clause)) and min([*found, *[m.start() for m in gone.finditer(clause)]]) > clause.index("PHRASE") \
-                    and not re.search(r"PHRASE\s*(?:,|and|or|&)+\s*PHRASE\s*(?!.*PHRASE)", clause):
-                return None
-    return None if count > 1 or several and len(seen) > 1 else not count
+            r"\s*(?:and |i hope |hopefully |ideally |can you confirm |confirm )?(?:it|that|they|those|these|there|which|neither|none|should|shouldn['\u2019]?t|must|mustn['\u2019]?t|had better|better|hope|hopefully|not)\b", clause, re.I)
+        if not (holds or about_it):
+            continue
+        if re.search(r"\b(?:only|unless|just)\s+(?:the\s+)?PHRASE|\bPHRASE\s+only\b|\bexcept\b" + (r"|\bunless\b" if several else ""), clause, re.I) or holds and re.match(
+                r"\s*(?:is|are|does|do|did|has|have|was|should|can|could|would)n['\u2019]?t\b", clause, re.I):
+            return None
+        found, lost = [m.start() for m in no.finditer(clause)], [m.start() for m in gone.finditer(clause)]
+        if about_it and not holds and not found and re.search(NEG, clause, re.I) and not re.search(r"\bnot? (?:rush|hurry|worries|problem)\b", clause, re.I):
+            found = [0]
+        if len(found) + len(lost) > 1:
+            return None                                            # "hasn't been removed", "must not be missing"
+        if holds or found or lost:
+            seen.add(bool(found or lost))
+        listed = re.search(r"PHRASE(?:\s*(?:,|and|or|&|the|words?|phrases?)*\s*PHRASE)+", clause)
+        if clause.count("PHRASE") > 1 and (found or lost) and min(found + lost) > clause.index("PHRASE") and not (listed and listed[0].count("PHRASE") == clause.count("PHRASE")):
+            return None
+    count = True in seen
+    if count and False in seen and (several or not re.search(r"\?", about)):
+        return None
+    said_so = rf"\b{present}\s+(?:\w+\s+){{0,5}}?PHRASE|PHRASE\W+(?:\w+\s+){{0,4}}?(?:in|on|inside|from|within)\s+(?:PATH|there|it\b|(?:the |my |our |this |that )?(?:\w+ )?(?:file|lease|policy|contract|document|doc|agreement|text|copy|letter|terms|paper\w*))|" \
+              rf"PHRASE\W+(?:\w+\s+){{0,3}}?(?:appear\w*|show\w*|there|anywhere|somewhere|mentioned|included|listed|written|used|made it)\b"
+    if not count and not re.search(said_so, text, re.I):
+        return None                                                # "make sure the ... thing is how it should be": he did not say which
+    return not count
 
 
 def _about_links(said: Said, read: list, kind: str) -> list[str]:
@@ -808,12 +886,21 @@ def _about_links(said: Said, read: list, kind: str) -> list[str]:
         general |= said.ways(a, b) if not any(a <= n.start < b for n in joined) else set()
 
     def way(n):
-        for spans in (said.clauses, said.sentences):
-            if len(found := said.ways(*said._span(spans, n.start))) == 1:
+        clause, sentence = said._span(said.clauses, n.start), said._span(said.sentences, n.start)
+        until = min([p[3] for p in joined.values() if p[3] >= n.end], default=sentence[1])       # what is said before the next link starts
+        for a, b in (clause, (joined[n][3], min(until, sentence[1])), sentence):
+            if len(found := said.ways(a, b)) == 1:
                 return found
         return general
     uses = [(float(r["n"]), lambda n, _, r=r: n in joined and {joined[n][0], joined[n][1]} == {r["a"], r["b"]}) for r in links]
     given, missing = _match(uses, said.numbers)
+    for n, p in joined.items():                                    # "six minutes but its one way, toward Pine Court"
+        a, b = said._span(said.sentences, n.start)
+        stop = min([m.start for m in said.numbers if n.end <= m.start < b], default=b)
+        for m in re.finditer(r"\b(?:(toward|towards|heading to|heading for|into)|(out of|away from))\s+(?:the )?", said.text[n.end:stop], re.I):
+            here = [x[2] for x in said.items if x[0] == n.end + m.end()]
+            if here and here[0] in p[:2] and here[0] != (p[1] if m[1] else p[0]):
+                return [Ask(f"which way does the link between {p[0]} and {p[1]} go")]
     if doubt := next((p for p in pairs if not p[5]), None):
         return [Ask(f"where the link to {doubt[1]} starts, from {doubt[0]} or from the place before it")]
     if missing >= 0:
@@ -838,6 +925,9 @@ def _about_links(said: Said, read: list, kind: str) -> list[str]:
     trips = [p for p in pairs if p not in spoken and p[2] is True]
     asking = re.compile("|".join(GOALS[k] for k in ("shortest route", "maximum flow")), re.I)
     wish = next((w for spans in (said.pieces, said.clauses) if (w := [p for p in trips if asking.search(said.text[slice(*said._span(spans, p[3]))])])), [])
+    if not trips:                                                  # "he is at the yard, there's a leak at the court: fastest way there?"
+        spare = [p for p in pairs if p not in spoken and p[2] is False]
+        trips = [p for p in spare if asking.search(said.text[slice(*said._span(said.sentences, p[3]))])]
     trips = {(p[0], p[1]) for p in (wish if len({p[:2] for p in trips}) > 1 and wish else trips)}
     if (s, t) not in trips:
         out.append(f"you did not ask from {s} to {t}")
@@ -864,7 +954,8 @@ def _about_plan(said: Said, read: list, kind: str) -> list[str]:
         uses.append((value, test))
         labels.append(label)
     for value, x, _ in goal:
-        add(value, lambda n, g, x=x: n.owners == [x] and n.unit not in TIME.values() and n.money != wrong and not n.bound, f"{value:g} for one of {x} in the goal")
+        add(value, lambda n, g, x=x: n.owners == [x] and n.unit not in TIME.values() and n.money != wrong and not n.bound and not (
+            n.unit is None and re.match(r"\s", said.text[n.end:]) and any(x0 == n.end + 1 for x0, _, _ in said.items)), f"{value:g} for one of {x} in the goal")
     for r in limits:
         plain = not any(written for _, _, written in r["left"])
         single, at = (r["left"][0][1] if plain and len(r["left"]) == 1 else None), len(uses)
@@ -930,11 +1021,13 @@ def _about_items(said: Said, read: list, kind: str) -> list[str]:
     if missing >= 0:
         return [f"your words do not say {labels[missing]}"]
     names = [r["x"] for r in items]
-    twice = {n for n in names if names.count(n) > 1}
+    twice = {n for n in names if names.count(n) > 1 and (kind != "portfolio" or {r["verb"] for r in items if r["x"] == n} != {"earns", "costs"} or names.count(n) > 2)}
     out += [f"{n} is given twice" for n in sorted(twice)]
     said_so = {(r["first"], r["second"]) for r in read if r.get("first")}
     said_so |= {(need, r["who"]) for r in read if r.get("who") for need in re.split(r",? and |, ", r["what"])}
     could, stated, unclear = said.order()
+    if circle := _circle(said_so | stated):
+        return [Ask(f"which of {', '.join(circle)} comes first, since each waits for another in a circle")]
     out += [Ask(f"does {b} need {a} or not") for a, b in sorted(said_so & said.denied)]
     out += [f"you did not say {b} needs {a} first" for a, b in sorted(said_so - could - said.denied)]
     out += [f"your words say {b} needs {a} first" for a, b in sorted(stated - said_so)]
@@ -944,7 +1037,8 @@ def _about_items(said: Said, read: list, kind: str) -> list[str]:
         out.append("something is needed that is not on the list, or it is not clear what needs what")
     if re.search(r"\b(?:%s)\s+or\s+(?:the |a |an )?(?:%s)\b" % ((r"|".join(re.escape(t) for t in {said.text[a:b].lower() for a, b, _ in said.items}),) * 2), said.text, re.I):
         out.append("one or the other is an either-or, which GREG cannot weigh")
-    return out + _left_over(said, given.values(), len(items), kind)
+    kinds = [sum(r.get("verb") == v for r in items) for v in ("earns", "costs")] if kind == "portfolio" else ()
+    return out + _left_over(said, given.values(), len(items), kind, kinds)
 
 
 def _names_in(sentence: str, kind: str, change) -> str:
@@ -1003,12 +1097,23 @@ def tidy(sentences: list[str], kind: str) -> list[str]:
         return first or name
     out = []
     for sentence in (s.strip() for s in sentences):
+        for fixed in ("Spend at most ", "Which should I do?", "One machine; one job at a time.", "Minimize total completion time.", "Shortest route from ", "Maximum flow from "):
+            sentence = fixed + sentence[len(fixed):] if sentence.lower().startswith(fixed.lower()) else sentence
+        if kind == "check_file":
+            sentence = re.sub(r"\bagainst (?:(?:the )?sha-?256 )?(?:digest )?(?=[0-9a-f]{64})", "against SHA-256 ", sentence, flags=re.I)
+        if kind == "word_limit":
+            sentence = re.sub(r"\b(?:fewer|less|shorter) than (?=\d)", "under ", sentence)
+        if kind == "file_search":
+            sentence = re.sub(r"(?<=\")\s*(?:,\s*)?(?:and|or)\s+(?=\")", ", ", sentence)
+        if kind in ("portfolio", "schedule"):
+            sentence = re.sub(r"^(\w+?)_(earns?|costs?|needs?|takes?|before) ", r"\1 \2 ", sentence)
         if kind == "portfolio" and re.match(r"spend\b", sentence, re.I) and not re.search(r"\d", sentence):
             continue                                    # "no spending limit was stated" written as a limit without a number
         if kind == "plan":
             if sentence.endswith("?"):
                 continue
             sentence = re.sub(r"(\d) [A-Za-z ]+? per ([A-Za-z_]\w*)", r"\1 \2", sentence)
+            sentence = re.sub(r"((?:<=|>=|=) [$]?[\d.,]*\d)(?: [A-Za-z]+){1,3}\.$", r"\1.", sentence)         # "<= 80 hours."
         if kind != "file_search":
             sentence = re.sub(r"(?<=\d),(?=\d{3}\b)", "", sentence)
         sentence = re.sub(r"\b(earn|cost|need|take)(?= )", r"\1s", sentence) if kind in ("portfolio", "schedule") else sentence
@@ -1027,6 +1132,45 @@ def _brief_names(sentence: str) -> list[str]:
     return [n.rstrip("/").rpartition("/")[2] for n in re.split(r",? and |, ", names)]
 
 
+def _also_named(text: str, sentence: str, visible) -> str:
+    """A doubt about which repositories he means: one GREG can see that he named and the rewriting left out, or more than were named."""
+    said, named = Said(text), {n.rpartition("/")[2].lower() for n in _brief_names(sentence)}
+    if missed := [n for n in visible if n.lower() not in named and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", said.whole, re.I)]:
+        return f"do you also want {' and '.join(sorted(missed))} in the brief"
+    if re.search(r"\b(?:the )?other (?:one|repo\w*|codebase)\b", said.text, re.I) and len(named) < 2 or any(
+            n.value > len(named) and re.match(r"\s*(?:\w+\s+)?(?:repo\w*|codebases?)\b", said.text[n.end:], re.I) for n in said.numbers):
+        return "which other repository do you mean"
+    folders = {}
+    for p in set(said.paths):
+        folders.setdefault(p.rpartition("/")[2].lower(), set()).add(p)
+    return next((f"which {n} do you mean, {' or '.join(sorted(v))}" for n, v in folders.items() if len(v) > 1), "")
+
+
+def _all_his(text: str, sentences: list[str], kind: str) -> bool:
+    """Whether every number, name, path, phrase and digest in the reading comes from his own words."""
+    said = Said(text)
+    read, bad = _parse(sentences, kind)
+    words = {f for w in re.findall(r"[a-z]+|\d+", said.text.lower()) for f in _forms(w)}
+    values, whole = {n.value for n in said.numbers}, said.whole.lower()
+    for r in read:
+        for key, value in r.items():
+            if value is None or key in ("how", "op", "ask", "sense", "verb", "bound", "never", "end"):
+                continue
+            if key in ("n", "limit", "shift"):
+                bad += [value] * (float(value.replace(",", "")) not in values)
+            elif key in ("path", "digest"):
+                bad += [value] * (value.lower() not in whole)
+            elif key == "phrases":
+                bad += [q for q in re.findall(r"\"([^\"]+)\"", value) if q not in said.phrases]
+            elif key in ("goal", "left"):
+                terms = _terms(value) or [(None, "", False)]
+                bad += [str(n) for n, _, written in terms if n is None or written and n not in values]
+                bad += [x for _, x, _ in terms if not all(_forms(w) & words for w in re.findall(r"[a-z]+|\d+", x.lower()))]
+            else:                                                  # the name of a thing or a place
+                bad += [w for w in re.findall(r"[a-z]+|\d+", value.lower()) if w != "and" and not _forms(w) & words and w not in whole]
+    return not bad
+
+
 def _his_path(text: str, sentence: str) -> str:
     """The one path he wrote, where the model wrote the same file with a slip in front of it (``~/home/me/a.txt``)."""
     paths = set(Said(text).paths)
@@ -1042,7 +1186,19 @@ def _message(said: str, wrong: str = "") -> str:
                                                     if wrong else "")
 
 
-def _hint(text: str, kind: str, question: str = "") -> str:
+def _both_ways(sentences: list[str], kind: str) -> list[str]:
+    """An offer with a price and a return, as the solver takes it: the return, a cost item of its own, and that the first needs the second."""
+    if kind != "portfolio":
+        return sentences
+    named = {v: {m[1] for s in sentences if (m := re.fullmatch(rf"(\S+) {v} \d+(?:\.\d+)?\.", s))} for v in ("earns", "costs")}
+    out = []
+    for s in sentences:
+        m = re.fullmatch(r"(\S+) costs (\d+(?:\.\d+)?)\.", s)
+        out += [f"{m[1]}_price costs {m[2]}.", f"{m[1]} needs {m[1]}_price."] if m and m[1] in named["earns"] & named["costs"] else [s]
+    return out
+
+
+def _hint(text: str, kind: str, question: str = "", repositories=()) -> str:
     """Why "none of these" or "unclear" deserves one second look, from the words alone; empty when it does not."""
     said = Said(text)
     limits = [n for n in said.numbers if n.unit == "word"]
@@ -1051,9 +1207,10 @@ def _hint(text: str, kind: str, question: str = "") -> str:
         return "look again: it names one file and a number of words, so it may be word_limit"
     if len(set(said.paths)) == 1 and said.phrases:
         return "look again: it names one file and a quoted phrase, so it may be file_search"
-    if kind == "unclear" and len(said.numbers) > 3 and re.search(r"\b(?:goal|shortest|maximum|maximi[sz]e|minimi[sz]e|best)\b", question, re.I):
+    if kind == "unclear" and len(said.numbers) > 3 and re.search(r"\b(?:goal|objective|shortest|maximum|maximi[sz]e|minimi[sz]e|best)\b", question, re.I):
         return "look again: the request itself says what is wanted, such as the most, the cheapest or the quickest"
-    if kind == "unclear" and re.search(r"\brepo(?:s|sitory|sitories)?\b|\bcodebases?\b", said.text, re.I):
+    if (any(p.rstrip("/").rpartition("/")[2].lower() in repositories for p in said.paths) or kind == "unclear" and re.search(
+            r"\brepo(?:s|sitory|sitories)?\b|\bcodebases?\b", said.text, re.I)) and not outside(text, "repositories"):
         return "look again: it asks about code repositories, so it may be repositories"
     if kind == "none" and len([n for n in said.numbers if not n.word]) > 2:                 # several amounts are rarely small talk
         return "look again: it has several numbers, so it may be a network, plan, portfolio or schedule question"
@@ -1093,18 +1250,33 @@ def route(text: str, ctx, complete, read) -> dict | None:
     names = {n.lower(): n for n in ctx.repos()}
     if len(text) > MAX_REQUEST or not LIKELY.search(text) and not any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", text, re.I) for n in names):     # nothing to verify, route, plan or read: no call spent
         return None
-    wrong, tried_as, other = "", None, False
+    wrong, tried_as, first, other, origin = "", None, None, False, ""
+
+    def ask(question, sentences, kind):
+        """The question, and the reading beside it when it is made of his own words and GREG can take it as it stands."""
+        asked = {"status": "NEEDS_INPUT", "origin": origin, "questions": [question], "restated": sentences}
+        try:
+            plain = " ".join(_both_ways(sentences, kind))
+            whole = _all_his(text, sentences, kind) and read(plain, ctx)
+        except (MissionError, ValueError, TypeError, KeyError, IndexError, RecursionError):
+            whole = None
+        if whole and whole["status"] == "PROPOSED" and whole["origin"] == KINDS[kind]:
+            asked["reading"] = plain
+            asked["questions"] = [f"{question} GREG's reading: {plain} If that is what you mean, send it as it stands; if not, correct it and send that."]
+        return asked
     for turn in range(2):                               # one chance to correct what GREG names
         try:
             raw, author, tried, identity = complete(SYSTEM, _message(text, wrong))
         except models.Refusal:
             raise
         except (MissionError, models.RouteError, subprocess.TimeoutExpired, OSError, ValueError):
-            return None                                 # no usable rewriting: the routes after this one still get their turn
+            if tried_as is None:
+                return None                             # no usable rewriting: the routes after this one still get their turn
+            break
         origin = f"restated:{author}"
         try:
             kind, sentences, question = _reply(raw)
-            if kind in ("none", "unclear") and turn == 0 and (hint := _hint(text, kind, question)):
+            if kind in ("none", "unclear") and turn == 0 and (hint := _hint(text, kind, question, names)):
                 wrong, other = hint, kind == "none"
                 continue
             if kind == "unclear" and question and tried_as is None and not other:     # after a failed try, what GREG found is the better question
@@ -1113,14 +1285,17 @@ def route(text: str, ctx, complete, read) -> dict | None:
                 break
             sentences = _his_names(text, [_his_path(text, x) for x in sentences], kind)
             if cannot := outside(text, kind):           # no rewording can fix it: ask now, spend no second call
-                return {"status": "NEEDS_INPUT", "origin": origin, "questions": [f"GREG cannot take this as one job: {cannot}."], "restated": sentences}
+                return ask(f"GREG cannot take this as one job: {cannot}.", sentences, kind)
             found = problems(text, sentences, kind)
             if doubts := [f for f in found if isinstance(f, Ask)]:
-                return {"status": "NEEDS_INPUT", "origin": origin, "questions": [f"GREG is not sure it understood: {'; '.join(doubts)[:600]}?"], "restated": sentences}
-            if kind == "repositories" and not found and (unseen := [n for n in _brief_names(sentences[0]) if n.lower() not in names]):
-                return {"status": "NEEDS_INPUT", "origin": origin, "restated": sentences, "questions": [
-                    f"GREG cannot see a repository called {' or '.join(unseen)}. It can see: {', '.join(names.values()) or 'none'}. Which one?"]}
-            proposal = None if found else read(" ".join(sentences), ctx)
+                return ask(f"GREG is not sure it understood: {'; '.join(doubts)[:600]}?", sentences, kind)
+            if kind == "repositories" and not found:
+                if more := _also_named(text, sentences[0], names):
+                    return ask(f"GREG is not sure it understood: {more}?", sentences, kind)
+                if unseen := [n for n in _brief_names(sentences[0]) if n.lower() not in names]:
+                    return {"status": "NEEDS_INPUT", "origin": origin, "restated": sentences, "questions": [
+                        f"GREG cannot see a repository called {' or '.join(unseen)}. It can see: {', '.join(names.values()) or 'none'}. Which one?"]}
+            proposal = None if found else read(" ".join(_both_ways(sentences, kind)), ctx)
         except (MissionError, ValueError, TypeError, KeyError, IndexError, RecursionError):
             break
         if proposal is not None and proposal["status"] == "PROPOSED" and proposal["origin"] == KINDS[kind]:
@@ -1136,7 +1311,11 @@ def route(text: str, ctx, complete, read) -> dict | None:
             return proposal                             # the sentence was read; what is missing is on this computer
         wrong = "; ".join(found or (proposal or {}).get("questions", []) or ["GREG could not read those sentences"])[:600]
         tried_as = sentences
+        if first is None and _all_his(text, sentences, kind):
+            first = (sentences, kind, wrong)            # the reading given before GREG said a word about it
     if tried_as is None:
         return None                                     # another kind of request, or no rewriting at all
+    if first:
+        return ask(f"GREG could not confirm its reading of your words: {first[2]}.", *first[:2])
     return {"status": "NEEDS_INPUT", "origin": origin, "questions": [
         f"GREG is not sure it understood: {wrong}. Say it again with that made clear."], "restated": tried_as}

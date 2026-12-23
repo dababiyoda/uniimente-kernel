@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import subprocess
 import time
 
@@ -274,3 +275,81 @@ def test_numbers_are_read_as_people_write_them():
 def test_the_prompt_fits_the_context_ollama_opens_by_default():
     longest = len(restate.SYSTEM) + len(restate._message("x" * restate.MAX_REQUEST, "y" * 600))
     assert longest / 3.5 + 400 < 4096
+
+
+DOUBT = "A wedding brings in $4,000 and corporate days $9,000. The tent sets me back $3,500 and is there for the corporate days. which should I do?"
+DOUBT_READ = ["wedding earns 4000.", "corporate_days earns 9000.", "tent costs 3500.", "corporate_days needs tent.", "Which should I do?"]
+
+
+def test_a_reading_greg_cannot_confirm_comes_back_to_accept_in_one_reply(ctx):
+    model = Model(says("portfolio", *DOUBT_READ), says("portfolio", *DOUBT_READ))
+    asked = planner.propose(DOUBT, ctx, transport=model)
+    assert asked["status"] == "NEEDS_INPUT" and "spec" not in asked and "could not confirm" in asked["questions"][0]
+    assert asked["reading"] == " ".join(DOUBT_READ) and asked["reading"] in asked["questions"][0]
+    accepted = planner.propose(asked["reading"], ctx)                       # his reply; no model is needed to read it
+    assert accepted["status"] == "PROPOSED" and accepted["origin"] == "template:portfolio-in-words"
+
+
+def test_the_reading_offered_is_the_one_given_before_any_correction(ctx):
+    changed = [*DOUBT_READ[:3], "wedding needs tent.", DOUBT_READ[-1]]
+    asked = planner.propose(DOUBT, ctx, transport=Model(says("portfolio", *DOUBT_READ), says("portfolio", *changed)))
+    assert asked["reading"] == " ".join(DOUBT_READ) and "could not confirm" in asked["questions"][0]
+
+
+@pytest.mark.parametrize("words, kind, sentences", [
+    (DOUBT, "portfolio", [*DOUBT_READ[:2], "tent costs 3600.", *DOUBT_READ[3:]]),                       # a number he never gave
+    (DOUBT, "portfolio", [*DOUBT_READ[:2], "van costs 3500.", "corporate_days needs van.", DOUBT_READ[-1]]),      # a thing he never named
+    ("is {0}/essay.txt ok for them? 300 words is what they said", "word_limit", ["Is {0}/lease.txt at most 300 words?"])])       # another file
+def test_a_reading_that_holds_what_he_never_said_is_not_offered(ctx, tmp_path, words, kind, sentences):
+    reply = says(kind, *[s.format(tmp_path) for s in sentences])
+    asked = planner.propose(words.format(tmp_path), ctx, transport=Model(reply, reply))
+    assert asked["status"] == "NEEDS_INPUT" and "reading" not in asked
+
+
+def test_what_greg_can_do_of_a_larger_request_is_offered_beside_what_it_cannot(ctx):
+    asked = planner.propose(PICK + " and email the answer to Sam", ctx, transport=Model(says("portfolio", *PICK_READ)))
+    assert "separate job" in asked["questions"][0] and asked["reading"] == " ".join(PICK_READ)
+
+
+def test_an_offer_with_a_price_and_a_return_counts_both(ctx):
+    words = "a lathe costs $5,000 and earns $8,000, a van costs $3,000 and earns $2,000. I can spend at most $6,000. which should I buy?"
+    reply = says("portfolio", "lathe costs 5000.", "lathe earns 8000.", "van costs 3000.", "van earns 2000.", "Spend at most 6000.", "Which should I do?")
+    proposal = planner.propose(words, ctx, transport=Model(reply))
+    assert proposal["status"] == "PROPOSED"
+    params = proposal["spec"]["success_checks"][0]["sensor"]["params"]
+    assert {i["id"]: i["value"] for i in params["items"]} == {"lathe": 8000, "lathe_price": -5000, "van": 2000, "van_price": -3000}
+    assert sorted(map(list, params["requires"])) == [["lathe", "lathe_price"], ["van", "van_price"]] and params["budget"] == 6000
+
+
+def test_a_visible_repository_he_named_is_not_dropped_silently(tmp_path):
+    ctx = planner.PlannerContext(read_roots=(str(tmp_path),), capabilities=CapabilityRegistry().inventory(), workspace=tmp_path / "ws",
+                                 repositories={"shop": {"path": str(tmp_path)}, "billing": {"path": str(tmp_path)}})
+    asked = planner.propose("hows my code doing, shop and also billing", ctx, transport=Model(says("repositories", "Give me an engineering brief on shop.")))
+    assert asked["status"] == "NEEDS_INPUT" and "do you also want billing" in asked["questions"][0]
+
+
+@pytest.mark.parametrize("kind, said, sentences", [
+    ("schedule", "one lathe, one job at a time, 9 hour shift. gears take 4 hours, shafts take 2 hours, pins take 1 hour. gears after shafts, shafts after pins, "
+     "pins after gears. lowest total completion time", ["Shift: 9 hours.", "gears takes 4 hours.", "shafts takes 2 hours.", "pins takes 1 hours.",
+                                                        "shafts before gears.", "pins before shafts.", "gears before pins.", *ORDER_READ[-2:]]),
+    ("plan", "make the most of a plan with 2 sofas and 3 tables, at most 40 in the room", ["Maximize 2 sofas + 3 tables.", "sofas + tables <= 40."]),
+    ("portfolio", "the mill earns 17,000 but I don't know its price yet. the saw earns 5,000 and costs 3,000. which should I buy?",
+     ["mill earns 17000.", "saw earns 5000.", "saw costs 3000.", "Which should I do?"]),
+    ("file_search", "make sure the \"personal guarantee\" part of /d/lease.txt is how it should be", ["Confirm /d/lease.txt mentions \"personal guarantee\"."]),
+    ("check_file", "please calculate a new checksum for /d/new.pdf, last year's was " + "a" * 64, ["Verify /d/new.pdf against SHA-256 " + "a" * 64 + "."])])
+def test_orders_in_a_circle_open_facts_and_other_jobs_are_not_acted_on(kind, said, sentences):
+    assert objections(kind, said, sentences)
+
+
+def test_wrong_readings_written_by_others_stay_refused():
+    """352 requests by four authors who had read nothing here, each with the reading a careless model might give. The checks refuse
+    nearly all the wrong ones and, on wording nobody tuned them to, most of the right ones too: hence the reading offered."""
+    pool = [p for p in json.loads(Path(__file__).with_name("restate_pool.json").read_text()) if p["kind"] != "repositories"]
+    keyed, unclear = [p for p in pool if "right" in p], [p for p in pool if "ask" in p]
+    assert (len(keyed), len(unclear)) == (224, 84)
+    passed = {"right": 0, "wrong": 0}
+    for p in keyed:
+        for reading in passed:
+            passed[reading] += not objections(p["kind"], p["words"], restate._his_names(p["words"], p[reading], p["kind"]))
+    acted = sum(not objections(p["kind"], p["words"], restate._his_names(p["words"], p["tempting"], p["kind"])) for p in unclear)
+    assert passed["wrong"] <= 1 and acted <= 3 and passed["right"] >= 65, (passed, acted)

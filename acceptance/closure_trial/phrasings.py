@@ -9,6 +9,9 @@ person has read it against the outcome written beside it):
   misread   a mission was proposed that means something else (the dangerous one)
   asked     the machine asked a question instead
   no_route  the machine had nothing to propose
+
+A question may carry the machine's own reading for the person to accept in one reply. ``offered`` says what accepting it
+would give, right or wrong; it is counted beside the outcome and never as one.
 """
 from __future__ import annotations
 
@@ -36,6 +39,8 @@ for words in request["words"]:
     except Exception as exc:
         got = {"status": "ERROR", "why": f"{type(exc).__name__}: {exc}"[:300]}
     out.append({**got, "seconds": round(monotonic() - began, 1)})
+    if got.get("reading"):
+        out[-1]["accepted"] = propose(got["reading"], context)
 from cortex.organs import schedule_extraction as schedules
 def read_schedule(text):
     try:
@@ -46,7 +51,7 @@ def read_schedule(text):
         return {"unread": "; ".join(schedules.audit(text, s))}
     return {"shift": s["shift"], "jobs": sorted((k.lower().rstrip("s"), v["hours"]) for k, v in s["jobs"].items()),
             "before": sorted([a.lower().rstrip("s"), b.lower().rstrip("s")] for a, b in s.get("precedence", []))}
-for p in out:
+for p in out + [p["accepted"] for p in out if p.get("accepted")]:
     try:
         text = p["spec"]["strategies"][0]["params"]["problem"]["payload"]["schedule_request"]["text"]
     except (KeyError, IndexError, TypeError):
@@ -140,6 +145,16 @@ def align(means: dict, want: dict) -> dict:
     return {k: ordered(v if k in ("question", "sense", "file") else spelled(v)) for k, v in json.loads(json.dumps(means)).items()}
 
 
+def judged(p: dict, got: dict) -> tuple:
+    """(outcome, what the proposal means) for one request that can be understood."""
+    if got["status"] != "PROPOSED":
+        return {"NEEDS_INPUT": "asked"}.get(got["status"], "no_route"), None
+    if "unread" in (got.get("schedule_read") or {}):                     # the solver would stop and ask at this sentence
+        return "asked", got["schedule_read"]
+    means, want = meaning(p["kind"], got["spec"], got.get("schedule_read")), expected(p["kind"], p["expected"])
+    return "right" if means is not None and same(align(means, want), align(want, want)) else "misread", means
+
+
 def run(phrasings: list[dict], *, kernel: Path, python: str, work: Path, environment: dict, model: str | None = None,
         timeout: float = 300) -> dict:
     """Files the requests name are created first, so no request fails for want of a file. ``model`` names a local Ollama
@@ -170,20 +185,19 @@ def run(phrasings: list[dict], *, kernel: Path, python: str, work: Path, environ
             outcome = "misread" if means else {"NEEDS_INPUT": "asked"}.get(got["status"], "no_route")
         elif got["status"] == "PROPOSED" and p["kind"] == "general":      # a person reads these, one by one
             means, outcome = got["spec"]["intended_effect"], "proposed"
-        elif got["status"] == "PROPOSED" and "unread" in (got.get("schedule_read") or {}):
-            means, outcome = got["schedule_read"], "asked"               # the solver would stop and ask at this sentence
-        elif got["status"] == "PROPOSED":
-            means = meaning(p["kind"], got["spec"], got.get("schedule_read"))
-            want = expected(p["kind"], p["expected"])
-            outcome = "right" if means is not None and same(align(means, want), align(want, want)) else "misread"
         else:
-            means, outcome = None, {"NEEDS_INPUT": "asked"}.get(got["status"], "no_route")
+            outcome, means = judged(p, got)
+        offered = None
+        if got.get("accepted"):
+            offered = "wrong" if p["kind"] == "ask" else {"right": "right"}.get(judged(p, got["accepted"])[0], "wrong")
         rows.append({"id": p["id"], "kind": p["kind"], "outcome": outcome, "origin": got.get("origin"), "seconds": got["seconds"],
                      "words": p["words"].replace(str(source), "{SRC}").replace(digest, "{SHA}"),
                      **({"why": got["why"][:300]} if got.get("why") else {}), **({"restated": got["restated"]} if got.get("restated") else {}),
                      **({"took_it_to_mean": means, "expected": p.get("expected")} if outcome in ("misread", "proposed") else {}),
+                     **({"offered": offered, "reading": got["reading"]} if offered else {}),
                      **({"question": got["questions"][0][:300]} if got.get("questions") else {})})
     table: dict = {}
     for r in rows:
         table.setdefault(r["kind"], Counter())[r["outcome"]] += 1
-    return {"rows": rows, "by_kind": {k: dict(v) for k, v in table.items()}, "total": dict(Counter(r["outcome"] for r in rows))}
+    offers = Counter(f"{'must ask' if r['kind'] == 'ask' else r['outcome']}: {r['offered']} reading offered" for r in rows if r.get("offered"))
+    return {"rows": rows, "offered": dict(offers), "by_kind": {k: dict(v) for k, v in table.items()}, "total": dict(Counter(r["outcome"] for r in rows))}

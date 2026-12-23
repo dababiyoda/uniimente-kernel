@@ -42,7 +42,7 @@ BRIEF = re.compile(r"\b(brief|pull requests?|prs?|ci|checks?|failing|stale|state
                    r"what needs my (attention|decision))\b", re.I)
 # "check" and "brief summary" are what anyone says about anything: alone they ask for an engineering brief only when the
 # request also names a repository or says what checks do.
-LOOSE_BRIEF = re.compile(r"\bbrief\s+(?:summary|overview|email|e-mail|note|message|reply|description|explanation|answer|letter)\b|\bchecks?\b", re.I)
+LOOSE_BRIEF = re.compile(r"\bbrief\s+(?:(?:thank[- ]you|cover|follow[- ]up|welcome|intro\w*|\w+ing)\s+)?(?:summary|overview|email|e-mail|note|message|reply|description|explanation|answer|letter)\b|\bchecks?\b", re.I)
 REPOSITORY_WORDS = re.compile(r"\brepo(?:s|sitory|sitories)?\b|\b(?:failing|failed|broken|red|green|required|status|ci)\s+checks?\b|"
                               r"\bchecks?\b[^.?!]{0,24}\b(?:fail\w*|pass\w*|red|green|broken|ok|okay)\b|"
                               r"\bmy code\b|\bgithub\b|\bbuilds?\b|\bhow are (?:the|my) checks\b|\bdaily check\b(?! (?:of|for|that|the)\b)", re.I)
@@ -585,7 +585,10 @@ def _mcp_act_route(text: str, name: str, server: dict, tool: dict, arguments: di
 def _asks_for_brief(text: str, ctx: PlannerContext) -> bool:
     if BRIEF.search(LOOSE_BRIEF.sub(" ", text)):
         return True
-    return bool(BRIEF.search(text)) and (bool(REPOSITORY_WORDS.search(text)) or any(_names(text, name) for name in ctx.repos()))
+    return bool(BRIEF.search(text)) and (bool(REPOSITORY_WORDS.search(text)) or any(
+        _names(text, name) and re.search(rf"\b(?:brief|checks?)\b(?:\s+\w+){{0,3}}?\s+(?:on|of|about|for|in|at|over)\s+(?:the |my |our )?\S*{re.escape(name)}\b|"
+                                         rf"\b(?:check|checks)\s+(?:the |my |our )?\S*{re.escape(name)}\b|\b{re.escape(name)}\b[^.?!]{{0,20}}\bchecks?\b", text, re.I)
+        for name in ctx.repos()))
 
 
 def _names(text: str, repository: str) -> bool:

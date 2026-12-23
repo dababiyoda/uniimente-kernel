@@ -191,6 +191,14 @@ def test_names_are_compared_as_a_person_would_and_values_are_not():
     assert not phrasings.same(phrasings.align({"values": [["salsa", 5], ["green salsa", 4]]}, two), phrasings.align(two, two))
 
 
+FAKE_CAPABILITIES = """
+class Manifest: capability_id = "all of them"
+BUILTINS = {"x": (Manifest, None)}
+class CapabilityRegistry:
+    def __init__(self): self.known = []
+    def register(self, manifest, adapter, state): self.known.append(manifest.capability_id)
+    def inventory(self): return self.known
+"""
 FAKE_PLANNER = """
 class PlannerContext:
     def __init__(self, **k): assert k["capabilities"] == ["all of them"]
@@ -205,7 +213,8 @@ def propose(words, context, transport=None):
 
 def test_a_reading_offered_is_scored_beside_the_outcome_and_never_as_understood(tmp_path):
     kernel = tmp_path / "kernel"
-    for name, text in (("greg/planner.py", FAKE_PLANNER), ("greg/capabilities.py", "class CapabilityRegistry:\n    def inventory(self): return ['all of them']\n"),
+    for name, text in (("greg/planner.py", FAKE_PLANNER), ("greg/capabilities.py", FAKE_CAPABILITIES),
+                       ("greg/cognition/catalog.py", "def initial_state(name): return 'ready'\n"),
                        ("cortex/organs/schedule_extraction.py", "")):
         (kernel / name).parent.mkdir(parents=True, exist_ok=True)
         (kernel / name).write_text(text)

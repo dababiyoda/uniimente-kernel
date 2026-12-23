@@ -2,17 +2,22 @@
 
 Alfonso writes "the magazine won't take anything over 1200 words, does ~/essay.txt fit?". GREG can do that job, but its
 planner reads only a small controlled language. A model he selected (a free local one is enough) rewrites the request;
-it plans nothing. Three things then stand between its rewriting and a proposal:
+it plans nothing. The rewriting is GREG's *reading* of his words, and it is always shown to him before it can become a
+mission: he sends it back as it stands or corrected, and GREG's own parser reads what he sent as if he had typed it.
 
-* GREG's own parser has to read every sentence of it (``greg.templates``, ``greg.planner``), as if he had typed it;
-* ``problems`` compares it with what he wrote, with no model. ``Said`` reads his words into a table: every number with the
-  thing it belongs to, its unit, whether it is a most or a least, a cost or a gain; who must come before whom; which way
-  each link goes. Every number in the rewriting has to be one of his, used once, for the same thing in the same sense, and
-  none of his may be left over; nor may a clause about those things that the sentences do not say. ``outside`` names what
-  no such sentence can say (either/or, a deadline, two machines, "2 more than", "and email it"). A slip the model can put
+What stands between the model and him, with no model:
+
+* GREG's own parser has to read every sentence of it (``greg.templates``, ``greg.planner``);
+* ``problems`` compares it with what he wrote. ``Said`` reads his words into a table: every number with the thing it belongs
+  to, its unit, whether it is a most or a least, a cost or a gain; who must come before whom; which way each link goes. A
+  reading with something in it that he never said is not shown; other doubts are said beside it. ``outside`` names what no
+  such sentence can say (either/or, a deadline, two machines, "2 more than", "and email it"). A slip the model can put
   right is sent back to it once. What only he can settle (an ``Ask``) goes to him, never to the model: told that a right
   rewriting is wrong, a model obliges;
-* the proposal shows the sentences, and nothing runs until he signs it.
+* ``unused`` points at the parts of his request that the reading takes nothing from, or only some of.
+
+None of this proves a reading right, and an earlier version that acted at once when every check agreed was got past three
+times by outside reviewers. So nothing here ever returns a mission.
 
 The prompt fits the 4,096-token context Ollama uses by default; the whole-mission prompt of ``planner.model_route`` does
 not. A request that is none of these jobs is left to the routes after this one.
@@ -96,7 +101,7 @@ URL = re.compile(r"\b[a-z][a-z+.-]*://\S+|\bwww\.\S+", re.I)
 PATH = re.compile(r"(?<![\w:/.~<])~?/[^\s'\"`\u201c\u201d\u2018\u2019\u2014,;?!()]+")
 DIGEST = re.compile(r"\b[0-9a-fA-F]{64}\b")
 SHA = re.compile(r"\bsha-?\s?256(?:sum)?\b", re.I)
-DIGITS = re.compile(r"(?<![\w.])[$\u00a3\u20ac]?(?P<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?P<over>\s?/\s?\d+)?"
+DIGITS = re.compile(r"(?<![\w.])(?<![A-Za-z]-)[$\u00a3\u20ac]?(?P<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?P<over>\s?/\s?\d+)?"
                     r"(?:\s*(?P<scale>k|thousand|grand|million|hundred)\b)?(?P<th>st|nd|rd|th)?(?P<pct>\s?%|\s+percent\b)?")
 TIME = {"h": "hour", "hr": "hour", "hour": "hour", "m": "minute", "min": "minute", "minute": "minute", "sec": "second", "second": "second",
         "s": "second", "day": "day", "week": "week", "month": "month", "year": "year", "night": "day"}
@@ -159,8 +164,9 @@ belts line lines machine oven today tonight tomorrow day morning now this that t
 tell give show help figure out work decide deciding choose choosing pick picking think thinking consider considering look looking about trying try plan planning possible
 profit money time way ways soon early average total finish finished done go goes going drive deliver delivering move moving send sending take taking through up down
 find know s d ll m re ve t new shop business week weekend question questions between""".split())
-PLAIN = set("""i we you they he she it im id ill ive were its thats lets my our your their his her us me them the a an and or but so also to in on at for with from by of is are am be been was
-do does did have has had can could will would should may might must this that these those there here please pls plz thanks thank hi hey hello ok okay what which how who if
+GREETING = set("please pls plz thanks thank you hi hey hello ok okay so well and but".split())
+PLAIN = set("""i we you they he she it im id ill ive were its thats lets my our your their his her us me them the a an and but so also to in on at for with from by of is are am be been was
+do does did have has had can could will would should may might must this that these those there here please pls plz thanks thank hi hey hello ok okay what which how who
 check checks see look tell know want need make sure whether confirm still any ca wo""".split())
 USED = {k: set(v.split()) for k, v in {        # what each kind's fixed sentences already say, in other words
     "check_file": "file files copy checksum hash digest match matches matching against verify intact same right correct",
@@ -402,7 +408,7 @@ class Said:
             n.each = bool(re.match(r"\s*(?:[A-Za-z]+\s+)?(?:of )?each\b", after, re.I)) and not here and n.bound is not None and n.unit != "money"
             n.money = self._money(n, piece, sentence) if n.unit in ("money", None) else None
             counted = re.match(r"\s*(?:of (?:them|these|those)|(?:\w+ )?(?:jobs?|orders?|items?|things?|parts?|pieces?|projects?|offers?|options?|products?|kinds?|types?|batches|ones))\b", after, re.I)
-            n.count = n.bound in (None, "have", "want") and (bool(counted) or bool(re.search(r"\b(?:all|these|those|the)\s+$", before, re.I)) and not n.unit)
+            n.count = n.bound in (None, "have", "want") and (bool(counted) or bool(re.search(r"\b(?:all|these|those|the)\s+$", before, re.I)) and n.unit in (None, "together"))
             last = n
         for m in re.finditer(r"\brespectively\b|\bin that order\b", text, re.I):          # "candles and soaps, at $8 and $5 in that order"
             a, b = self._span(self.sentences, m.start())
@@ -621,10 +627,10 @@ def outside(text: str, kind: str) -> str:
             return f"it needs plain amounts, and there is {odd} here; say it as a number in the same unit as the rest"
         for i, n in enumerate(said.numbers):
             ahead = bare[n.end:said.numbers[i + 1].start if i + 1 < len(said.numbers) else len(bare)]
-            if RELATIVE.match(ahead) or re.search(r"\b(?:another|an extra|plus an?|an additional)\s+[$]?$", bare[:n.start], re.I):
+            if RELATIVE.match(ahead) and not re.search(r"\bnot (?:a single )?$", bare[:n.start], re.I) or re.search(r"\b(?:another|an extra|plus an?|an additional)\s+[$]?$", bare[:n.start], re.I):
                 return f"\"{bare[n.start:n.end].strip()}\" is said as a difference from something else; say the full amount for each thing"
         if m := re.search(r"\b(?:twice|double|triple|half) (?:as|the|that|what)\b|\b(?:two|three|four|\d+) times (?:as|the|more)\b|"
-                          r"\bas (?:much|many) (?:\w+ )?as\b(?! (?:possible|(?:we|i|you|they) (?:can|could)|\d))", bare, re.I):
+                          r"\bas (?:much|many) (?:\w+ )?as\b(?! (?:possible|(?:we|i|you|they) (?:can|could|need|want|like)|\d))", bare, re.I):
             return f"\"{m[0]}\" compares one thing with another; say the full amount for each"
         times = {n.unit for n in said.numbers if n.unit in TIME.values()}
         if len(times) > 1 or (kind == "schedule" and times - {"hour"}):
@@ -635,7 +641,7 @@ def outside(text: str, kind: str) -> str:
     if kind == "network" and (m := re.search(r"\b(?:except|apart from|other than|but not|aside from|besides)\b|(?<!there )(?<!way )\band back\b(?! and)|\bround trip\b|\bvia\b|\bby way of\b|"
                                               r"\bavoid\w*|\bclosed\b|\bblocked\b|\bstop(?:ping)? (?:at|by|off)\b", bare, re.I)):
         return Beside(f"it takes every link as given and finds one trip or one flow; \"{m[0]}\" has to be said link by link")
-    if kind == "plan" and any(n.rate and n.unit is None for n in Said(text, _things(bare)).numbers):
+    if kind == "plan" and any(n.rate and n.unit is None and n.bound is None for n in Said(text, _things(bare)).numbers):
         return "it needs how long one of each takes, not how many are made in an hour"
     if kind == "schedule" and (m := re.search(
             r"\bdue\b|\bdeadlines?\b|\bno later than\b|\bby (?:hour|noon|midnight|\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|lunch|then|the end)|"
@@ -742,30 +748,39 @@ def problems(text: str, sentences: list[str], kind: str) -> list[str]:
     return out + {"network": _about_links, "plan": _about_plan, "portfolio": _about_items, "schedule": _about_items}[kind](said, read, kind)
 
 
-def unused(text: str, sentences: list[str], kind: str) -> list[str]:
-    """The parts of his request that hold something the reading does not: a word, a number, a file or a quoted phrase.
+def unused(text: str, sentences: list[str], kind: str) -> tuple[list[str], list[str]]:
+    """The parts of his request the reading takes nothing from, and the parts it takes only some of.
 
-    No list of dangerous words can be complete; this is the other way round. Only words known to add nothing are passed
-    over, and everything else is shown to him. A wrong entry here costs him one tap, not a wrong mission."""
+    A help for his eye, not a proof: a part can use every word and still mean more. That is why he always sees the reading."""
     said, reading = Said(text), " ".join(sentences)
+    bare = re.sub(r"\"[^\"]*\"|\S*/\S*", " ", reading)
     known = PLAIN | USED[kind] | (set() if kind in ("check_file", "word_limit", "file_search", "repositories") else CHAT)
-    for w in re.findall(r"[A-Za-z]+", re.sub(r"\"[^\"]*\"|\S*/\S*", " ", reading)):
-        known = known | _forms(w)
-    out = []
+    named = set().union(*(_forms(w) for w in re.findall(r"[^\W\d_]+", bare)))
+    values = {float(v.replace(",", "")) for v in re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?", bare)}
+    goal = re.compile("|".join(GOALS.values()) + r"|\bwhich\b|\bwhat['\u2019]?s? (?:should|to)\b|\bworth\b", re.I)
     plain = said.text.lower()
-    if kind in ("plan", "schedule"):                    # "80 boards", "34 lb of sugar", "4h": what a number counts; "one kiln": the machine
-        amount = r"(\d\s*|\b(?:%s)\s+)((?:h|hrs?|lbs?|kg|oz|g|litres?|liters?|cups?|scoops?|pounds?)\b)?((?:\s*of)?\s*[a-z]+)?" % ("one|a single" if kind == "schedule" else "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)))
-        plain = re.sub(amount, lambda m: m[1] + " " * (len(m[0]) - len(m[1])) if kind == "plan" or not m[1].strip().isdigit() else m[1] + " " * len(m[2] or "") + (m[3] or ""), plain)
+    for n in said.numbers:                              # the number and its unit
+        after = re.match(r"\s*(?:h|hrs?|hours?|lbs?|kg|km|oz|g|ft|litres?|liters?|cups?|scoops?|pounds?|grams?|minutes?|mins?|miles?)\b(?:\s*of\b)?|", plain[n.end:]).end()
+        plain = plain[:n.start] + " " * (n.end + after - n.start) + plain[n.end + after:]
+    nothing, part = [], []
     for a, b in said.clauses:
-        here = said.whole[a:b]
-        no = [] if " never " in reading or re.search(NEG + r"(?:\W+\w+){0,4}?\W+(?:more|over|longer|exceed\w*|above|past)\b", plain[a:b]) else re.findall(NEG, plain[a:b])
-        strange = no + [w for w in re.findall(r"[a-z]+", re.sub(NEG + r"|['\u2019](?:s|re|ve|ll|d|m)\b", " ", plain[a:b])) if not _forms(w) & known and w not in NUMBER_WORDS and not (len(w) == 1 and w in "xy")]
-        strange += [p for p in said.paths if p in here and p not in reading] + [x for x in said.phrases if f'"{x}"' not in reading and x in here]
-        if kind == "file_search":
-            strange += [n for n in said.numbers if a <= n.start < b]
-        if strange and here.strip():
-            out.append(" ".join(here.split()))
-    return out
+        here, words = said.whole[a:b], plain[a:b]
+        mine = [n for n in said.numbers if a <= n.start < b]
+        files = [x for x in (*said.paths, *said.phrases) if x in here]
+        no = re.findall(NEG, words)
+        no = no[1:] if " never " in reading or re.search(NEG + r"(?:\W+\w+){0,4}?\W+(?:more|over|longer|exceed\w*|above|past)\b", words) else no
+        found = re.findall(r"[^\W\d_]+", re.sub(NEG + r"|['\u2019](?:s|re|ve|ll|d|m)\b", " ", words))
+        used = [w for w in found if _forms(w) & (named - PLAIN)] + [n for n in mine if n.value in values] + [x for x in files if x in reading]
+        strange = no + [w for w in found if not _forms(w) & (known | named)] + [n for n in mine if n.value not in values] + [x for x in files if x not in reading]
+        strange += re.findall(r"[^\w\s.,;:?!'\"()\u2018\u2019\u201c\u201d$\u00a3\u20ac/&-]|-(?=\s*\d)|\b(?:or|if)\b", here)          # signs, arrows, "or", "if"
+        if set(found) <= GREETING and not mine and not files:
+            continue
+        if not used and not (goal.search(words) and not strange):
+            nothing.append(" ".join(here.split()))
+        elif strange or not mine and not files and not goal.search(words) and not LINK.search(words) and any(
+                not _forms(w) & (named | PLAIN) for w in found):                                               # "i have to go through the inn"
+            part.append(" ".join(here.split()))
+    return nothing, part + [m[0] for m in URL.finditer(text)]
 
 
 def _left_over(said: Said, used, things: int, kind: str) -> list[str]:
@@ -1060,7 +1075,7 @@ def _names_in(sentence: str, kind: str, change) -> str:
 def _one_word_names(sentence: str, kind: str) -> str:
     """"designer hire costs 9." as "designer_hire costs 9.": a name of two words written with a space."""
     def joined(names):
-        return re.sub(r"(?<=[A-Za-z]) (?!and\b)(?=[A-Za-z])", lambda m: " " if re.search(r"\band$", names[:m.start()]) else "_", names)
+        return re.sub(r"(?<=[A-Za-z0-9]) (?!and\b)(?=[A-Za-z0-9])", lambda m: " " if re.search(r"\band$", names[:m.start()]) else "_", names)
     if kind == "network":
         if m := re.fullmatch(r"(.+?) (to|and) (.+?): ([\d.]+)\.", sentence, re.I):
             return f"{joined(m[1])} {m[2]} {joined(m[3])}: {m[4]}."
@@ -1112,6 +1127,8 @@ def tidy(sentences: list[str], kind: str) -> list[str]:
             spelled.append(name)
         return first or name
     out = []
+    if kind in ("network", "plan", "portfolio", "schedule"):              # two sentences in one string
+        sentences = [part for s in sentences for part in re.split(r"(?<=[.?])\s+(?=[A-Za-z])", s.strip())]
     if kind == "portfolio":
         sentences = [part for s in sentences for part in _one_verb_each(s.strip())]
     for sentence in (s.strip() for s in sentences):
@@ -1125,11 +1142,14 @@ def tidy(sentences: list[str], kind: str) -> list[str]:
             sentence = re.sub(r"(?<=\")\s*(?:,\s*)?(?:and|or)\s+(?=\")", ", ", sentence)
         if kind in ("portfolio", "schedule"):
             sentence = re.sub(r"^(\w+?)_(earns?|costs?|needs?|takes?|before) ", r"\1 \2 ", sentence)
+        if kind == "portfolio":
+            sentence = re.sub(r"^spend[_ ]at[_ ]most:? (?=\d)", "Spend at most ", sentence, flags=re.I)
         if kind == "portfolio" and re.match(r"spend\b", sentence, re.I) and not re.search(r"\d", sentence):
             continue                                    # "no spending limit was stated" written as a limit without a number
         if kind == "plan":
             if sentence.endswith("?"):
                 continue
+            sentence = re.sub(r"\b([A-Za-z_]\w*) ?\* ?(\d+(?:\.\d+)?)", r"\2 \1", re.sub(r"(\d) ?\* ?(?=[A-Za-z_])", r"\1 ", sentence))          # "hay * 2"
             sentence = re.sub(r"(\d) [A-Za-z ]+? per ([A-Za-z_]\w*)", r"\1 \2", sentence)
             sentence = re.sub(r"((?:<=|>=|=) [$]?[\d.,]*\d)(?: [A-Za-z]+){1,3}\.$", r"\1.", sentence)         # "<= 80 hours."
         if kind != "file_search":
@@ -1139,6 +1159,9 @@ def tidy(sentences: list[str], kind: str) -> list[str]:
             sentence = _names_in(_one_word_names(sentence, kind), kind, one)
         if sentence not in out:
             out.append(sentence)
+    if kind == "network":                               # one link written both ways round: the way it runs is read from his words afterwards
+        one_way = {(m[1].lower(), m[2].lower(), m[3]) for x in out if (m := re.fullmatch(r"(\S+) to (\S+): ([\d.]+)\.", x))}
+        out = [x for x in out if not ((m := re.fullmatch(r"(\S+) and (\S+): ([\d.]+)\.", x)) and (m[1].lower(), m[2].lower(), m[3]) in one_way)]
     if kind == "file_search" and len(out) > 1:          # one sentence per phrase says the same as one sentence with all of them
         same = [re.fullmatch(FORMS[kind][0], s) for s in out]
         if all(same) and len({(m["path"], m["never"]) for m in same}) == 1:
@@ -1180,8 +1203,21 @@ def _message(said: str, wrong: str = "") -> str:
                                                     if wrong else "")
 
 
-def _both_ways(sentences: list[str], kind: str) -> list[str]:
-    """An offer with a price and a return, as the solver takes it: the return, a cost item of its own, and that the first needs the second."""
+def _for_solver(sentences: list[str], kind: str) -> list[str]:
+    """The checked reading as the solver behind it takes it. The scheduler takes names of up to 16 letters and reads "150" in a name as an
+    amount: "wedding_cake" for wedding_cake_layers, "F_exhaust" for F_150_exhaust. An offer with a price and a return is the return, a cost item of its own, and that the first needs the second."""
+    if kind == "schedule":
+        names: dict = {}
+        for s in sentences:
+            _names_in(s, kind, lambda n: names.setdefault(n, n))
+        def taken(name):
+            return name.lower() in {v.lower() for v in names.values()}
+        for n in names:
+            if (less := re.sub(r"_?\d{2,}", "", n)) != n and re.match(r"[A-Za-z]", less) and not taken(less):
+                names[n] = less
+            while len(names[n]) > 16 and "_" in names[n] and not taken(less := names[n].rpartition("_")[0]):
+                names[n] = less
+        return [_names_in(s, kind, names.get) for s in sentences]
     if kind != "portfolio":
         return sentences
     named = {v: {m[1] for s in sentences if (m := re.fullmatch(rf"(\S+) {v} \d+(?:\.\d+)?\.", s))} for v in ("earns", "costs")}
@@ -1192,9 +1228,13 @@ def _both_ways(sentences: list[str], kind: str) -> list[str]:
     return out
 
 
-def _listed(parts: list[str]) -> str:
-    shown = [f'"{x[:117] + "..." if len(x) > 120 else x}"' for x in parts[:8]]
-    return ", ".join(shown) + (f" and {len(parts) - 8} more parts" if len(parts) > 8 else "")
+def _left_out(text: str, sentences: list[str], kind: str) -> str:
+    """What the reading leaves out, said to him; empty when it uses everything."""
+    def listed(parts, most):
+        shown = [f'"{x[:117] + "..." if len(x) > 120 else x}"' for x in parts[:most]]
+        return ", ".join(shown) + (f" and {len(parts) - most} more" if len(parts) > most else "")
+    nothing, part = unused(text, sentences, kind)
+    return " ".join([f"It takes nothing from: {listed(nothing, 8)}."] * bool(nothing) + [f"It may miss something in: {listed(part, 4)}."] * bool(part))
 
 
 def _his_numbers(text: str, sentences: list[str], kind: str) -> bool:
@@ -1261,7 +1301,8 @@ def may_help(text: str, proposal: dict | None) -> bool:
 
 
 def route(text: str, ctx, complete, read) -> dict | None:
-    """A proposal read from the rewritten request, a question for the founder, or None to try the next route.
+    """A question for the founder, with GREG's reading to accept where there is one, or None to try the next route. Never a proposal:
+    a model's reading becomes a mission only when he has seen it and sent it back.
 
     ``complete(system, user)`` is one model call returning (text, author, tried, identity); ``read(text, ctx)`` is the
     planner's own route from controlled words to a proposal."""
@@ -1277,7 +1318,7 @@ def route(text: str, ctx, complete, read) -> dict | None:
         """The question and, where the reading holds only what he said and GREG would take it exactly as shown, the reading to accept."""
         asked = {"status": "NEEDS_INPUT", "origin": origin, "questions": [question], "restated": sentences}
         try:
-            found, plain = problems(text, sentences, kind), " ".join(_both_ways(sentences, kind))
+            found, plain = problems(text, sentences, kind), " ".join(_for_solver(sentences, kind))
             if any(isinstance(f, (Foreign, Settle)) for f in found) or not _his_numbers(text, sentences, kind) or kind == "schedule" and _unreadable(plain):
                 return asked
             taken = read(plain, ctx)
@@ -1287,10 +1328,10 @@ def route(text: str, ctx, complete, read) -> dict | None:
                 kind == "repositories" and (not all(n.lower() in names for n in _brief_names(sentences[0])) or _also_named(text, sentences[0], ())):
             return asked
         unsure = "; ".join(f for f in found if f not in question)
-        left = [x for x in unused(text, sentences, kind) if x not in question]
+        left = _left_out(text, sentences, kind)
         asked["reading"] = plain
-        asked["questions"] = [f"{question}{f' GREG could not confirm its reading either: {unsure[:400]}.' if unsure else ''}{f' GREG did not use: {_listed(left)}.' if left else ''} GREG's reading{', without that' if isinstance(question, Beside) else ''}: {plain} "
-                              "If that is what you mean, send it as it stands; if not, correct it and send that."]
+        asked["questions"] = [f"{question}{f' GREG could not confirm its reading either: {unsure[:400]}.' if unsure else ''}{left and ' ' + left} GREG's reading{', without that' if isinstance(question, Beside) else ''}: {plain} "
+                              "What is not in it will not be done. If it is what you mean, send it as it stands; if not, correct it and send that."]
         return asked
     for turn in range(2):                               # one chance to correct what GREG names
         try:
@@ -1334,24 +1375,13 @@ def route(text: str, ctx, complete, read) -> dict | None:
                 if unseen := [n for n in _brief_names(sentences[0]) if n.lower() not in names]:
                     return {"status": "NEEDS_INPUT", "origin": origin, "restated": sentences, "questions": [
                         f"GREG cannot see a repository called {' or '.join(unseen)}. It can see: {', '.join(names.values()) or 'none'}. Which one?"]}
-            plain = " ".join(_both_ways(sentences, kind))
+            plain = " ".join(_for_solver(sentences, kind))
             found += [_unreadable(plain)] if kind == "schedule" and not found and _unreadable(plain) else []
             proposal = None if found else read(plain, ctx)
         except (MissionError, ValueError, TypeError, KeyError, IndexError, RecursionError):
             break
         if proposal is not None and proposal["status"] == "PROPOSED" and proposal["origin"] == KINDS[kind]:
-            if unused(text, sentences, kind):           # GREG proposes at once only what uses everything he said
-                asked = ask("GREG read your request, and some of it is not in what it would do.", sentences, kind)
-                if "reading" not in asked:
-                    asked["questions"] = [f"{asked['questions'][0]} It did not use: {_listed(unused(text, sentences, kind))}. Say it again without that, or say what it changes."]
-                return asked
-            spec = proposal["spec"]
-            spec["founder_expression"] = " ".join(text.split())
-            spec["provenance"].update({"model": author, "rounds": turn + 1, **({"routes_tried": tried} if tried else {}), **identity})
-            return {**proposal, "origin": f"{proposal['origin']} {origin}", "restated": sentences, "notes": [
-                f"GREG read your words as: {' '.join(sentences)}",
-                "check that reading before you sign: a model rewrote your words into it, and GREG checked that every number in it is "
-                "yours, for the same thing and in the same sense, and that none was left out", *proposal["notes"]]}
+            return ask("GREG read your request.", sentences, kind)       # never a mission yet: no check without a model can tell that nothing he said is missing
         if proposal is not None and proposal["status"] == "NEEDS_INPUT" and proposal["origin"] == KINDS[kind] and kind in (
                 "check_file", "word_limit", "file_search", "repositories"):
             return proposal                             # the sentence was read; what is missing is on this computer

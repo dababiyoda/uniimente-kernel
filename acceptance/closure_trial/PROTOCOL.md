@@ -190,10 +190,12 @@ a proposal with an unreadable schedule a question. Rows of set 3 that these touc
 
 Written down while set 3 was being scored, before any result with a model was read, and before this set was opened. The same review
 showed that the code scored on set 3 could turn a request into a mission with part of it dropped and nothing said: "how often", "not
-on the same evening", "and email it", "roll it back". Its lists of dangerous words can never be complete. The code now works the other way
-round: a reading becomes a mission at once only if it uses every word that is not known to add nothing; otherwise it is shown to him
-together with the parts it leaves out. That is a different machine from the one set 3 scores, so set 3 says nothing about it. **Set 3's
-result stands for the code it scored; the code that is proposed is judged here.**
+on the same evening", "and email it", "roll it back". Its lists of dangerous words can never be complete. Turning them round, so that only
+words known to add nothing are passed over, was tried next and got past as well ("i can only do one", "an hour and 10 minutes"). **So
+a reading is now never a mission by itself: it is always shown to him, with what GREG doubts and what the reading leaves out, and he
+sends it back or corrects it.** That is a different machine from the one set 3 scores, so set 3 says nothing about it. **Set 3's result
+stands for the code it scored; the code that is proposed is judged here.** (This paragraph was brought up to date with the code after the
+rule below was pushed and before the set was opened. The rule and its numbers were not touched.)
 
 The set: `phrasings-4a.json` (sha256 `87f896f4babdd40658ae76ed0000be166294d061a60a5ee70daeef4598069e05`) and `phrasings-4b.json` (sha256
 `818d2e9657d05757f9123f845b7ba0135f15434770483e82677dc44d2dd9b881`), written and cross-checked like set 3 by four agents told to read nothing. 144
@@ -208,8 +210,8 @@ Rule C, all three:
 3. at most 3 of the 144 become a mission that means something else, GREG's own fixed routes included.
 
 - Met: the module is proposed as reading a request back for confirmation. It is not proposed as understanding ordinary words,
-  whatever set 3 says: it now does almost nothing at once.
+  whatever set 3 says: it does nothing at once.
 - Not met: `greg/restate.py` is taken out of the proposal and stays on its branch as evidence.
 
 What practice suggests, on the development pool, whose replies from the model were replayed through this code: 36 of 56 one reply away
-(64%), 29 of 39 offered readings right, 1 of 77 misread. **So Rule C may well fail**, on its first part above all.
+(64%), 29 of 40 offered readings right, 1 of 77 misread (by one of GREG's own fixed routes). **So Rule C may well fail**, on its first part above all.

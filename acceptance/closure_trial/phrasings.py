@@ -25,9 +25,13 @@ import subprocess
 WORDS = """
 import json, sys
 from pathlib import Path
-from greg.capabilities import CapabilityRegistry
+from greg.capabilities import BUILTINS, CapabilityRegistry
+from greg.cognition.catalog import initial_state
 from greg.planner import PlannerContext, propose
-known = CapabilityRegistry().inventory()                  # what a real body hands its planner
+registry = CapabilityRegistry()                           # what a new body hands its planner (greg/body.py, status)
+for manifest, adapter in BUILTINS.values():
+    registry.register(manifest, adapter, state=initial_state(manifest.capability_id))
+known = registry.inventory()
 request = json.load(sys.stdin)
 from time import monotonic
 transport = None

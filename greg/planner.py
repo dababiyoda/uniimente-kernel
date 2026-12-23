@@ -45,7 +45,7 @@ BRIEF = re.compile(r"\b(brief|pull requests?|prs?|ci|checks?|failing|stale|state
 LOOSE_BRIEF = re.compile(r"\bbrief\s+(?:(?:thank[- ]you|cover|follow[- ]up|welcome|intro\w*|\w+ing)\s+)?(?:summary|overview|email|e-mail|note|message|reply|description|explanation|answer|letter)\b|\bchecks?\b", re.I)
 REPOSITORY_WORDS = re.compile(r"\brepo(?:s|sitory|sitories)?\b|\b(?:failing|failed|broken|red|green|required|status|ci)\s+checks?\b|"
                               r"\bchecks?\b[^.?!]{0,24}\b(?:fail\w*|pass\w*|red|green|broken|ok|okay)\b|"
-                              r"\bmy code\b|\bgithub\b|\bbuilds?\b|\bhow are (?:the|my) checks\b|\bdaily check\b(?! (?:of|for|that|the)\b)", re.I)
+                              r"\bmy (?:code|projects?)\b|\bcheck (?:everything|both|all)\b|\bdaily brief\b|\boverview of everything\b|\bgithub\b|\bbuilds?\b|\bhow are (?:the|my) checks\b|\bdaily check\b(?! (?:of|for|that|the)\b)", re.I)
 GUARD = re.compile(r"\b(pins?|pinned|consisten\w*|drift|boundary package|guard)\b", re.I)
 NOTE = re.compile(r"\b(note|write down|remember)\b", re.I)
 SHA256 = re.compile(r"\b([0-9a-fA-F]{64})\b")
@@ -138,7 +138,9 @@ def _proposal(spec: dict, origin: str, *, notes=(), questions=(), status="PROPOS
 
 def _two_files(text: str, ctx: PlannerContext, origin: str) -> dict | None:
     """A question when a request names two files GREG can read: "never mind a.txt: is b.txt ..." does not mean the first."""
-    bare, files = PHRASE.sub(" ", restate.URL.sub(" ", text)), []
+    bare, files = restate.URL.sub(" ", text), []
+    if origin == "template:file-search":                # here quotes hold what to look for, not files
+        bare = PHRASE.sub(" ", bare)
     for m in restate.PATH.finditer(bare):
         try:
             file = Path(m[0].rstrip(".:")).expanduser().resolve()
@@ -1030,6 +1032,8 @@ class _Counted:
                 provenance["model_cost_usd"] = round(self.cost, 6)
             if digest := (getattr(self._transport, "last", None) or {}).get("model_digest"):
                 provenance["model_digest"] = digest
+        elif self.calls:                                         # a question the model helped to ask has a price too
+            proposal = {**proposal, "model_calls": self.calls, **({} if self.cost is None else {"model_cost_usd": round(self.cost, 6)})}
         return proposal
 
     def __getattr__(self, name):
@@ -1059,7 +1063,11 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     if proposal is not None:
         return proposal
     if transport is None:
-        return {"status": "NO_ROUTE", "origin": "planner",
+        loose, repos = re.search(r"\bbrief (?:summary|overview)\b|\bchecks?\b", text, re.I), ctx.repos()
+        reading = f"Give me an engineering brief on {' and '.join(repos)}." if loose and repos and not FILE_PATH.search(text) else ""
+        return {"status": "NEEDS_INPUT" if reading else "NO_ROUTE", "origin": "planner",
+                **({"questions": [f"GREG did not understand that. Do you want an engineering brief on {' and '.join(repos)}? If so, send: {reading}"],
+                    "reading": reading} if reading else {}),
                 "why": "no template matches and no model route is configured",
                 "known_templates": sorted(templates.TEMPLATES),
                 "enable_model_route": "select a locally installed open model: greg model set --route ollama "

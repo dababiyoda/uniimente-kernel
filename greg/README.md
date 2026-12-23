@@ -234,13 +234,14 @@ python -m greg --home ~/.uniimente/greg stop --local            # OS-level stop 
 `greg/planner.py` reads requests written in a controlled form without any model. When a model route exists and a request
 is not in that form, `greg/restate.py` asks the model to rewrite it into those same sentences: is this file intact or
 short enough, does it say a phrase, the shortest route, the most profitable plan or set of projects, the order of jobs on
-one machine, the state of a repository. The model's text is never trusted. GREG checks it without a model (no number,
-name, file or quoted phrase added or lost, no direction, limit or order of work turned round, nothing said about those
-things passed over), gives it one chance to correct a slip, and then its own parser reads it. What the sentences cannot
-say ("either one", "two hours longer", "by noon", "and email it") and what only the founder can settle come back as a
-question. The proposal shows "GREG read your words as: ...", to be read before signing: these checks look for known ways
-to go wrong, and are no proof that the reading is right. Signing, authority and budgets are unchanged. Each such request costs one
-or two extra model calls on whichever route the founder chose.
+one machine, the state of a repository. **That reading is always shown to the founder first and is never a mission by itself:** he
+sends it back as it stands, or corrected, and GREG's own parser then reads what he sent. Signing, authority and budgets are unchanged.
+
+GREG compares the reading with his words, without a model, to show him less that is wrong and to say what to look at: a reading with a
+number, name or file he never gave is not shown; a doubt GREG has is said beside it; and so are the parts of his request that the reading
+takes nothing from, or only some of. None of this proves the reading right. Three outside reviews each found requests whose meaning got
+past the checks, which is why he always sees it. What the sentences cannot say ("either one", "two hours longer", "by noon", "and email it") and
+what only he can settle come back as a question. Each such request costs one or two model calls on whichever route the founder chose.
 
 ### Optional open-weight local cognition
 
@@ -255,9 +256,10 @@ Before creating a **new** body, disable Ollama's cloud features (Ollama's
 Confirm the model appears in `ollama list`, and that the local API is available
 on 127.0.0.1:11434. Choose a model that fits the actual hardware. Ollama opens a
 model with 4,096 tokens of context on most computers. Rewriting ordinary words fits
-in that; drafting a whole mission needs about 7,000, and Ollama refuses it with "the
-prompt is longer than the context length". Start Ollama with
-`OLLAMA_CONTEXT_LENGTH=16384` to allow it. Run:
+in that. Drafting a whole mission does not: with a body's own list of capabilities
+that prompt is about 110,000 characters, by estimate 30,000 tokens or more, and
+Ollama refuses it with "the prompt is longer than the context length". It would need
+`OLLAMA_CONTEXT_LENGTH=49152` and the memory and speed to match, which has not been tried. Run:
 
 ```bash
 python -m greg --home ~/.uniimente/greg init --read-root ~/src --deliver-root ~/GREG \

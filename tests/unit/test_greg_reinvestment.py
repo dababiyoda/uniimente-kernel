@@ -25,6 +25,10 @@ def venture(tmp_path, monkeypatch):
     clock = Clock()
     cases = {"m:case-a": ("audits", "USD", Decimal(300)), "m:case-b": ("audits", "USD", Decimal(300))}
     monkeypatch.setattr(venture_books, "_closed_cases", lambda journal: dict(cases))   # N3 closures, as books reads them
+    # No refund or chargeback since: every case kept its price. While that is undecided the books state no surplus
+    # (#418, S46.A1); test_an_undecided_after_life_leaves_nothing_to_invest holds that.
+    monkeypatch.setattr(venture_books, "_after_life", lambda journal, mids: {
+        m: {"state": "RETAINED", "net": str(cases[m][2])} for m in mids if m in cases})
     body = Body(home, clock=clock).open()
     body.boot()
 
@@ -116,3 +120,13 @@ def test_no_surplus_while_an_obligation_is_unfunded(venture):
                                       "requirements": {TAXES: "500", RESERVES: "200"}}, "treasury2.json")
     with pytest.raises(reinvestment.ReinvestmentError, match="no surplus"):
         ask(body, clock, amount="1")
+
+
+def test_an_undecided_after_life_leaves_nothing_to_invest(venture, monkeypatch):
+    """Refunds or chargebacks not yet known for one case: no surplus can be stated, so no investment is asked for."""
+    body, clock, cases, _ = venture
+    monkeypatch.setattr(venture_books, "_after_life", lambda journal, mids: {
+        m: ({"state": "UNDECIDED", "net": None, "why": "statement missing"} if m == "m:case-b" else
+            {"state": "RETAINED", "net": str(cases[m][2])}) for m in mids})
+    with pytest.raises(reinvestment.ReinvestmentError, match="after-life of m:case-b is undecided"):
+        ask(body, clock)

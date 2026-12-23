@@ -2700,28 +2700,21 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
     never as robust. A run whose answer has another skeleton (other edges cut, other items chosen) changed the
     decision; one whose numbers alone moved changed only the value."""
     from .cortex import _cpu_delta, _cpu_seconds
-    keys = [k for k in sorted(data) if _numbers(data[k])][:4]
-    base = _numbers(baseline)
     # When the requester declared the decision this answer feeds, a re-run starts only while it can still change it
     # (budget.DecisionRule): one flip settles "fragile", and an answer with no decision value informs nothing.
     rule = getattr(budget, "decision_rule", None)
     decided = rule.decide(baseline) if rule is not None else None
-    rows, not_run, flips = {}, {}, []
-    for key in keys:
-        limit = budget.allot(f"sensitivity:{key}", required=False,
-                             no_value=rule.no_value(decided, flips) if rule is not None else None)
-        if limit is None:
-            not_run[key] = budget.stops()[-1]["reason"]
     leaves = _leaves({k: data[k] for k in sorted(data) if _numbers(data[k])})
     in_answer = set(_numbers(baseline))
     order = sorted(leaves, key=lambda leaf: float(leaf[1]) not in in_answer)
     base, base_shape = _numbers(baseline), canonical(_skeleton(baseline))
-    rows, not_run = {}, {}
+    rows, not_run, flips = {}, {}, []
     for n, (path, value) in enumerate(order):
         if n >= SENSITIVITY_RUNS:
             not_run[path] = f"beyond the operator's {SENSITIVITY_RUNS} runs"
             continue
-        limit = budget.allot(f"sensitivity:{path}", required=False)
+        limit = budget.allot(f"sensitivity:{path}", required=False,
+                             no_value=rule.no_value(decided, flips) if rule is not None else None)
         if limit is None:
             not_run[path] = budget.stops()[-1]["reason"]
             continue
@@ -2736,16 +2729,15 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
         now = _numbers(out["output"])
         change = (max((abs(a - b) / max(1e-9, abs(b)) for a, b in zip(now, base)), default=0.0)
                   if len(now) == len(base) else None)
-        rows[key] = {"state": "ANSWERED", "answer_changed": moved, "max_relative_change": change}
-        if rule is not None and decided is not None:
-            now_decided = rule.decide(out["output"])
-            rows[key]["decision"] = now_decided
-            if now_decided is not None and now_decided != decided:   # no decision value leaves it untested
-                flips.append(key)
         rows[path] = {"from": value, "to": moved_to, "state": "ANSWERED",
                       "answer_changed": canonical(out["output"]) != canonical(baseline),
                       "decision_changed": canonical(_skeleton(out["output"])) != base_shape or len(now) != len(base),
                       "max_relative_change": change}
+        if rule is not None and decided is not None:
+            now_decided = rule.decide(out["output"])
+            rows[path]["decision"] = now_decided
+            if now_decided is not None and now_decided != decided:   # no decision value leaves it untested
+                flips.append(path)
     fragile = [k for k, v in rows.items() if v.get("answer_changed")]
     hinges = [k for k, v in rows.items() if v.get("decision_changed")]
     value_only = [k for k in fragile if k not in hinges]
@@ -2763,8 +2755,10 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
                                   f"are beyond the operator's {SENSITIVITY_RUNS} runs and were not challenged; "
                                   "the answer's robustness to them is unknown")
     receipt["resource_use"]["stages"] += len(rows)
-    report = {"perturbation": "+10% on each numeric top-level input (at most four)", "inputs": rows,
-              "fragile_inputs": fragile, "not_run": not_run}
+    report = {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
+                              "integers by at least 1)",
+              "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
+              "numeric_inputs": len(leaves), "not_run": not_run}
     if rule is None:
         report["decision"] = {"state": "UNDECLARED",
                               "note": "no decision declared: re-runs were gated by the budget alone, not by value"}
@@ -2772,7 +2766,7 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
         report["decision"] = {"state": "NO_DECISION", "rule": rule.describe()}
     else:
         tested = [k for k, v in rows.items() if v.get("decision") is not None]
-        unsettled = [k for k in keys if k not in tested and k not in flips]
+        unsettled = [path for path, _ in order if path not in tested and path not in flips]
         state = "FRAGILE" if flips else ("ROBUST_TO_TESTED_INPUTS" if tested else "UNTESTED")
         report["decision"] = {"state": state, "rule": rule.describe(), "baseline": decided, "flips_under": flips,
                               "held_under": [k for k in tested if k not in flips], "untested": unsettled}
@@ -2782,10 +2776,6 @@ def _perturbation_runs(data, baseline, budget, receipt, rerun) -> dict:
             receipt["dissent"].append(f"decision: {decided} held where tested; untested inputs "
                                       f"{', '.join(unsettled)} could still flip it")
     return report
-    return {"perturbation": f"+10% on one numeric input at a time (at most {SENSITIVITY_RUNS} runs; "
-                            "integers by at least 1)",
-            "inputs": rows, "fragile_inputs": fragile, "decision_hinges_on": hinges,
-            "numeric_inputs": len(leaves), "not_run": not_run}
 
 
 def _keys(value) -> set:

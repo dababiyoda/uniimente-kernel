@@ -231,31 +231,32 @@ FLIPS = {"output": "objective_value", "act_if": "at_most", "threshold": 5.5}   #
 
 
 def test_a_rerun_that_cannot_change_the_decision_is_not_started_however_cheap(registry, timed):
-    # 70s holds the answer and all three re-runs (4 x 16s), so the budget never binds: value alone decides
-    r = cortex.reason({"problem_id": "voi", "compile": {"geometry": {**SENSITIVE, "latency_budget": 70},
+    # 90s holds the answer and all four re-runs (5 x 16s), so the budget never binds: value alone decides. One
+    # number is challenged at a time (composed with Mind item 3), so what flips the decision is named exactly
+    r = cortex.reason({"problem_id": "voi", "compile": {"geometry": {**SENSITIVE, "latency_budget": 90},
                                                         "data": MODEL, "decision": FLIPS}}, registry=registry)
     sens, steps = r["sensitivity"], r["resource_use"]["budget"]["steps"]
     assert r["decision"] == {"rule": {**FLIPS, "threshold": 5.5}, "baseline": "ACT", "authority_created": False}
     # the first re-run flips the decision; the finding "fragile" is then settled and nothing more is spent
-    assert sens["decision"]["state"] == "FRAGILE" and sens["decision"]["flips_under"] == ["constraints"]
-    assert list(sens["inputs"]) == ["constraints"] and len(r["intermediate_receipts"]) == 2
-    assert [s["decision"] for s in steps] == ["RUN", "RUN", "STOP", "STOP"]
+    assert sens["decision"]["state"] == "FRAGILE" and sens["decision"]["flips_under"] == ["constraints[0].rhs"]
+    assert list(sens["inputs"]) == ["constraints[0].rhs"] and len(r["intermediate_receipts"]) == 2
+    assert [s["decision"] for s in steps] == ["RUN", "RUN", "STOP", "STOP", "STOP"]
     assert all(s["reason"].startswith("VOI: the decision already flips") for s in steps[2:])
-    assert set(sens["not_run"]) == {"objective", "variables"} and sens["decision"]["untested"] == ["objective",
-                                                                                                   "variables"]
-    assert any(d.startswith("decision: ACT flips when constraints") for d in r["dissent"])
+    assert len(sens["not_run"]) == sens["numeric_inputs"] - 1 == 8
+    assert set(sens["decision"]["untested"]) == set(sens["not_run"])
+    assert any(d.startswith("decision: ACT flips when constraints[0].rhs") for d in r["dissent"])
     assert r["authority_created"] is False and r["result"]["objective_value"] == 5.0
     # a decision far from the threshold keeps its value at every re-run: all run, and it held where tested
     timed.clock.now = 0.0
-    held = cortex.reason({"problem_id": "voi", "compile": {"geometry": {**SENSITIVE, "latency_budget": 70},
+    held = cortex.reason({"problem_id": "voi", "compile": {"geometry": {**SENSITIVE, "latency_budget": 90},
                                                            "data": MODEL, "decision": {**FLIPS, "threshold": 7}}},
                          registry=registry)
     assert held["sensitivity"]["decision"]["state"] == "ROBUST_TO_TESTED_INPUTS"
-    assert held["sensitivity"]["decision"]["held_under"] == ["constraints", "objective", "variables"]
-    assert [s["decision"] for s in held["resource_use"]["budget"]["steps"]] == ["RUN"] * 4
+    assert held["sensitivity"]["decision"]["held_under"] == list(held["sensitivity"]["inputs"])
+    assert [s["decision"] for s in held["resource_use"]["budget"]["steps"]] == ["RUN"] * 5
     # an answer with no value for the declared decision: no re-run can inform it, so none starts
     timed.clock.now = 0.0
-    none = cortex.reason({"problem_id": "voi", "compile": {"geometry": {**SENSITIVE, "latency_budget": 70},
+    none = cortex.reason({"problem_id": "voi", "compile": {"geometry": {**SENSITIVE, "latency_budget": 90},
                                                            "data": MODEL, "decision": {**FLIPS, "output": "cost"}}},
                          registry=registry)
     assert none["decision"]["baseline"] is None and none["sensitivity"]["decision"]["state"] == "NO_DECISION"

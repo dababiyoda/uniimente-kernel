@@ -1,0 +1,2679 @@
+{
+ "schema": "mind-coverage-delta/1",
+ "date": "2026-12-15",
+ "supersedes_nothing": true,
+ "prior": "docs/collaboration/MIND-COVERAGE-2026-10-21.json",
+ "evidence_index": "docs/evidence/greg-mind-evidence-index.json",
+ "rules": [
+  "An item's status is the higher of its 2026-10-21 status and what the genomes built for it now hold.",
+  "ADMITTED only when the genome's admission verdict is DEFAULT_FOR_GEOMETRY or NICHE_CAPABILITY at its current version; any other frozen verdict is BENCHMARKED (a refuted genome still counts as tried).",
+  "ATTACHED and EXERCISED are carried forward, not re-audited. No genome is founder-attached.",
+  "Section 31 verdicts are carried forward unchanged; condition 1's executor list is recomputed below.",
+  "A genome marked PARTIAL covers one facet of a broader item: it is recorded beside the item and never raises its status (ecology: the bidding facet only)."
+ ],
+ "layers": {
+  "1": {
+   "source_label": "PRIMITIVE / BASAL INTELLIGENCE",
+   "counts": {
+    "BENCHMARKED": 2,
+    "ADMITTED": 21
+   },
+   "items": [
+    {
+     "id": "L1.deterministic_reflexes",
+     "requirement": "deterministic reflexes",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.state_machine",
+     "requirement": "state-machine intelligence",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.local_sensing",
+     "requirement": "local sensing",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "basal_cusum_detect",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.basal_cusum_detect",
+       "facet": "change detection on a local signal"
+      }
+     ]
+    },
+    {
+     "id": "L1.threshold_control",
+     "requirement": "threshold control",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.homeostatic_controllers",
+     "requirement": "homeostatic controllers",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.anomaly_response",
+     "requirement": "anomaly response",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.associative_microcircuits",
+     "requirement": "associative microcircuits",
+     "status_2026_10_21": "INVENTORIED",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "basal_hopfield",
+       "rung": "BENCHMARKED",
+       "verdict": "SUPERSEDED",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.basal_hopfield",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L1.simple_adaptive_filters",
+     "requirement": "simple adaptive filters",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.local_error_correction",
+     "requirement": "local error correction",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "basal_hamming_correct",
+       "rung": "ADMITTED",
+       "verdict": "NICHE_CAPABILITY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.basal_hamming_correct",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L1.rule_based_classification",
+     "requirement": "rule-based classification",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.feedback_control",
+     "requirement": "feedback control",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.bounded_memory",
+     "requirement": "bounded memory",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.hysteresis",
+     "requirement": "hysteresis",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.rate_control",
+     "requirement": "rate control",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "basal_token_bucket",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.basal_token_bucket",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L1.resource_regulation",
+     "requirement": "resource regulation",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.pid",
+     "requirement": "evaluate PID",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.finite_state_control",
+     "requirement": "evaluate finite-state control",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.bayesian_filters",
+     "requirement": "evaluate simple Bayesian filters",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.exponential_smoothing",
+     "requirement": "evaluate exponential smoothing",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.kalman",
+     "requirement": "evaluate Kalman-family estimators",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.bandits",
+     "requirement": "evaluate lightweight bandits",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L1.eval.associative_networks",
+     "requirement": "evaluate associative networks",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "basal_hopfield",
+       "rung": "BENCHMARKED",
+       "verdict": "SUPERSEDED",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.basal_hopfield",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L1.eval.small_local_learners",
+     "requirement": "evaluate small local learners",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "basal_nlms",
+       "rung": "ADMITTED",
+       "verdict": "NICHE_CAPABILITY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.basal_nlms",
+       "facet": "normalised LMS, one small local learner"
+      }
+     ]
+    }
+   ]
+  },
+  "2": {
+   "source_label": "DISTRIBUTED / COLLECTIVE INTELLIGENCE",
+   "counts": {
+    "INTEGRATED": 1,
+    "ADMITTED": 7
+   },
+   "items": [
+    {
+     "id": "L2.hive_quorum",
+     "requirement": "Hive / quorum intelligence (alternatives, evidence accumulation, recruitment, cross-inhibition, threshold)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.ant_stigmergy",
+     "requirement": "Ant / stigmergic intelligence (route search, exploration, workflow routing, path discovery)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.slime_mold",
+     "requirement": "Slime-mold / adaptive-network intelligence",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.flock",
+     "requirement": "Flock / local-coordination intelligence",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.immune",
+     "requirement": "Immune intelligence (recognition, tolerance, decoupling, quarantine, challenge, incident memory, recoupling)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.ecological",
+     "requirement": "Ecological intelligence (diversity, niches, succession, extinction, rare-niche preservation)",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED",
+     "mechanisms_since": [
+      {
+       "genome": "collective_auction",
+       "rung": "BENCHMARKED",
+       "verdict": "SUPERSEDED",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.collective_auction",
+       "facet": "PARTIAL: the bidding facet; superseded"
+      },
+      {
+       "genome": "collective_ecology_bidding",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-11-05-v10/results.json#genomes.collective_ecology_bidding",
+       "facet": "PARTIAL: the bidding/niche-allocation facet only; diversity, succession and extinction have no executor"
+      }
+     ]
+    },
+    {
+     "id": "L2.market",
+     "requirement": "Market / resource-allocation intelligence",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L2.human_collective",
+     "requirement": "Human collective intelligence (typed human sources, no majority vote)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    }
+   ]
+  },
+  "3": {
+   "source_label": "SOLVER / MACRO-COGNITIVE INTELLIGENCE",
+   "counts": {
+    "INVENTORIED": 1,
+    "INTEGRATED": 7,
+    "BENCHMARKED": 19,
+    "ADMITTED": 60,
+    "EXERCISED": 6
+   },
+   "items": [
+    {
+     "id": "L3.semantic",
+     "requirement": "Semantic intelligence (LLM interpretation, hypotheses, translation, synthesis, ontology, qualitative)",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L3.fermi",
+     "requirement": "Fermi / reference-class estimation",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.bayesian",
+     "requirement": "Bayesian intelligence (priors, likelihood, posterior, calibration, sequential evidence)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.causal",
+     "requirement": "Causal intelligence (DAGs, confounding, intervention, counterfactual, identification, discriminating evidence)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.sim.monte_carlo",
+     "requirement": "Monte Carlo",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.sim.bootstrap",
+     "requirement": "bootstrap",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.sim.scenario",
+     "requirement": "scenario simulation",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.sim.uncertainty_propagation",
+     "requirement": "uncertainty propagation",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.sim.stochastic_processes",
+     "requirement": "stochastic processes",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.sim.rare_event",
+     "requirement": "rare-event estimation",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.con.smt",
+     "requirement": "SMT",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.con.sat",
+     "requirement": "SAT",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "maxsat_cpsat",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.maxsat_cpsat",
+       "facet": "MaxSAT (weighted); plain SAT is its zero-soft-clause case"
+      }
+     ]
+    },
+    {
+     "id": "L3.con.cpsat",
+     "requirement": "CP-SAT",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.con.csp",
+     "requirement": "CSP",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.con.integer_programming",
+     "requirement": "integer programming",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.con.mip",
+     "requirement": "mixed-integer optimization",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.con.exact_combinatorial",
+     "requirement": "exact or bounded combinatorial solvers",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.linear",
+     "requirement": "linear optimization",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L3.opt.nonlinear",
+     "requirement": "nonlinear optimization",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.convex",
+     "requirement": "convex optimization",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "convex_qp_dual",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v9/results.json#genomes.convex_qp_dual",
+       "facet": "convex QP with a duality certificate"
+      },
+      {
+       "genome": "reconcile_qp",
+       "rung": "ADMITTED",
+       "verdict": "NICHE_CAPABILITY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.reconcile_qp",
+       "facet": "QP reconciliation"
+      }
+     ]
+    },
+    {
+     "id": "L3.opt.integer",
+     "requirement": "integer optimization",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.opt.assignment",
+     "requirement": "assignment",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.opt.matching",
+     "requirement": "matching",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.knapsack",
+     "requirement": "knapsack",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.packing",
+     "requirement": "packing",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "binpack_cpsat",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.binpack_cpsat",
+       "facet": "bin packing"
+      }
+     ]
+    },
+    {
+     "id": "L3.opt.scheduling",
+     "requirement": "scheduling",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.opt.routing",
+     "requirement": "routing",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.opt.resource_allocation",
+     "requirement": "resource allocation",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.shortest_path",
+     "requirement": "shortest path",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.mincut_maxflow",
+     "requirement": "min-cut / max-flow",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.centrality",
+     "requirement": "centrality",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "graph_betweenness_topk",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.graph_betweenness_topk",
+       "facet": "exact top-k betweenness"
+      }
+     ]
+    },
+    {
+     "id": "L3.graph.reachability",
+     "requirement": "reachability",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.matching",
+     "requirement": "matching (graph)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.community_topology",
+     "requirement": "community / topology analysis",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "community_louvain",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.community_louvain",
+       "facet": "communities; other topology analysis not covered"
+      }
+     ]
+    },
+    {
+     "id": "L3.graph.control_point",
+     "requirement": "control-point and dependency analysis",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.dag",
+     "requirement": "DAG reasoning",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.graph.critical_path",
+     "requirement": "critical path",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.dp",
+     "requirement": "dynamic programming",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.queueing",
+     "requirement": "queueing",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.scheduling",
+     "requirement": "scheduling (OR)",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L3.or.inventory",
+     "requirement": "inventory",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.or.capacity",
+     "requirement": "capacity",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.allocation",
+     "requirement": "allocation",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.network_optimization",
+     "requirement": "network optimization",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.or.stochastic_optimization",
+     "requirement": "stochastic optimization",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.or.decision_analysis",
+     "requirement": "decision analysis",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.feedback",
+     "requirement": "feedback control (L3)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.mpc",
+     "requirement": "model-predictive control",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.state_estimation",
+     "requirement": "state estimation",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.ctl.robust",
+     "requirement": "robust control",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "control_robust_tube",
+       "rung": "BENCHMARKED",
+       "verdict": "EXPERIMENTAL",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.control_robust_tube",
+       "facet": "robust tube MPC"
+      }
+     ]
+    },
+    {
+     "id": "L3.search.bnb",
+     "requirement": "branch and bound",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.beam",
+     "requirement": "beam search",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "search_beam",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_beam",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.search.astar",
+     "requirement": "A*",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.search.tree",
+     "requirement": "tree search",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.mcts",
+     "requirement": "Monte Carlo tree search",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "search_mcts",
+       "rung": "BENCHMARKED",
+       "verdict": "EXPERIMENTAL",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_mcts",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.search.heuristic",
+     "requirement": "heuristic search",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.search.iterative_deepening",
+     "requirement": "iterative deepening",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "search_ida_star",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_ida_star",
+       "facet": "IDA*"
+      }
+     ]
+    },
+    {
+     "id": "L3.evo.ga",
+     "requirement": "genetic algorithms",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "evo_ga_factored",
+       "rung": "BENCHMARKED",
+       "verdict": "EXPERIMENTAL",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.evo_ga_factored",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.evo.es",
+     "requirement": "evolutionary strategies",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.evo.program_mutation",
+     "requirement": "program mutation",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.evo.quality_diversity",
+     "requirement": "quality-diversity",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "evo_map_elites",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.evo_map_elites",
+       "facet": "MAP-Elites"
+      }
+     ]
+    },
+    {
+     "id": "L3.evo.novelty",
+     "requirement": "novelty search",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "evo_novelty_search",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.evo_novelty_search",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.evo.hyperheuristics",
+     "requirement": "hyperheuristics",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "hyper_select_lowlevel",
+       "rung": "ADMITTED",
+       "verdict": "NICHE_CAPABILITY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.hyper_select_lowlevel",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.info.entropy",
+     "requirement": "entropy",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.mutual_information",
+     "requirement": "mutual information",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.information_gain",
+     "requirement": "information gain",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.voi",
+     "requirement": "value of information",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.info.mdl",
+     "requirement": "compression / minimum description",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "mdl_model_select",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.mdl_model_select",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.info.experiment_selection",
+     "requirement": "experiment selection",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.game.strategic",
+     "requirement": "strategic interaction / best responses / equilibrium",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.game.repeated",
+     "requirement": "repeated games",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "game_repeated_sustain",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_repeated_sustain",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.game.bargaining",
+     "requirement": "bargaining models",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "game_nash_bargaining",
+       "rung": "BENCHMARKED",
+       "verdict": "SUPERSEDED",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_nash_bargaining",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.game.commitment",
+     "requirement": "credible commitment analysis",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "game_stackelberg_commit",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_stackelberg_commit",
+       "facet": "Stackelberg commitment"
+      }
+     ]
+    },
+    {
+     "id": "L3.mechanism_design",
+     "requirement": "mechanism-design intelligence",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.theorem_proving",
+     "requirement": "theorem proving / proof assistants",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "prove_resolution",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.prove_resolution",
+       "facet": "propositional resolution proofs; no proof assistant"
+      }
+     ]
+    },
+    {
+     "id": "L3.formal.model_checking",
+     "requirement": "model checking",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.temporal_logic",
+     "requirement": "temporal logic",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.formal.type_level",
+     "requirement": "type-level guarantees",
+     "status_2026_10_21": "INVENTORIED",
+     "status": "INVENTORIED"
+    },
+    {
+     "id": "L3.formal.property_based",
+     "requirement": "property-based testing",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "formal_property_search",
+       "rung": "BENCHMARKED",
+       "verdict": "SUPERSEDED",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.formal_property_search",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.formal.exhaustive_state",
+     "requirement": "exhaustive state exploration",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.adv.counterexamples",
+     "requirement": "counterexamples / falsification",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.adv.strongest_opposing",
+     "requirement": "strongest opposing case / steelman",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L3.adv.red_team",
+     "requirement": "red-team / abuse-case / exploit-path search",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L3.adv.assumption_attacks",
+     "requirement": "assumption attacks",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L3.cf.decisions_policies",
+     "requirement": "counterfactual decisions / policies / sequences",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.cf.architectures_stress",
+     "requirement": "alternative architectures and stress scenarios",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L3.fc.time_series",
+     "requirement": "time-series forecasting",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.fc.judgmental",
+     "requirement": "judgmental forecasting",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "forecast_judgment_pool",
+       "rung": "BENCHMARKED",
+       "verdict": "EXPERIMENTAL",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.forecast_judgment_pool",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.fc.reference_class",
+     "requirement": "reference-class forecasts",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L3.fc.probabilistic_event",
+     "requirement": "probabilistic event forecasts",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.fc.scenario",
+     "requirement": "scenario forecasts",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "forecast_scenarios",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.forecast_scenarios",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L3.fc.calibration",
+     "requirement": "forecast calibration",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L3.human_adjudication",
+     "requirement": "Human/expert adjudication: THIS REQUIRES QUALIFIED HUMAN JUDGMENT",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    }
+   ]
+  },
+  "3.mental_models": {
+   "source_label": "Section 6 mental models as executable operators",
+   "counts": {
+    "IMPLEMENTED": 19,
+    "INTEGRATED": 14
+   },
+   "items": [
+    {
+     "id": "MM.first_principles",
+     "requirement": "first principles",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.inversion",
+     "requirement": "inversion",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.reference_class",
+     "requirement": "reference classes",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.bayesian_updating",
+     "requirement": "Bayesian updating",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.fermi_decomposition",
+     "requirement": "Fermi decomposition",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.sensitivity_analysis",
+     "requirement": "sensitivity analysis",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.expected_value",
+     "requirement": "expected value",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.value_of_information",
+     "requirement": "value of information",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.opportunity_cost",
+     "requirement": "opportunity cost",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.optionality",
+     "requirement": "optionality",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.reversibility",
+     "requirement": "reversibility",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.anti_ruin",
+     "requirement": "anti-ruin boundaries",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.premortem",
+     "requirement": "premortem",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.counterfactuals",
+     "requirement": "counterfactuals",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.steelmanning",
+     "requirement": "steelmanning",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.falsification",
+     "requirement": "falsification",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.constraint_analysis",
+     "requirement": "constraint analysis",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.bottleneck",
+     "requirement": "bottleneck analysis",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.systems_thinking",
+     "requirement": "systems thinking",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.second_order_effects",
+     "requirement": "second-order effects",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.feedback_loops",
+     "requirement": "feedback loops",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.game_theory",
+     "requirement": "game theory",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.mechanism_design",
+     "requirement": "mechanism design",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.control_point_analysis",
+     "requirement": "control-point analysis",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.dependency_analysis",
+     "requirement": "dependency analysis",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.backcasting",
+     "requirement": "backcasting",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.weakest_link_reasoning",
+     "requirement": "weakest-link reasoning",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.marginal_analysis",
+     "requirement": "marginal analysis",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.pareto_analysis",
+     "requirement": "Pareto analysis",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "MM.power_law_reasoning",
+     "requirement": "power-law reasoning",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.portfolio_concentration",
+     "requirement": "portfolio/concentration reasoning",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.asymmetry_analysis",
+     "requirement": "asymmetry analysis",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "MM.regenerative_impact_analysis",
+     "requirement": "regenerative-impact analysis",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    }
+   ]
+  },
+  "4": {
+   "source_label": "DEVELOPMENTAL / MORPHOGENETIC INTELLIGENCE",
+   "counts": {
+    "INVENTORIED": 1,
+    "INTEGRATED": 1,
+    "BENCHMARKED": 2,
+    "ADMITTED": 16,
+    "EXERCISED": 1
+   },
+   "items": [
+    {
+     "id": "L4.local_competent_units",
+     "requirement": "local competent units",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.bounded_membranes",
+     "requirement": "bounded membranes",
+     "status_2026_10_21": "INVENTORIED",
+     "status": "INVENTORIED"
+    },
+    {
+     "id": "L4.local_signaling",
+     "requirement": "local signaling",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.shared_target_states",
+     "requirement": "shared target states",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.error_gradients",
+     "requirement": "error gradients",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.distributed_repair",
+     "requirement": "distributed repair",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.differentiation",
+     "requirement": "differentiation",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "develop_differentiate",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.develop_differentiate",
+       "facet": "role differentiation"
+      }
+     ]
+    },
+    {
+     "id": "L4.organ_formation",
+     "requirement": "tissue/organ formation",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L4.topology_change",
+     "requirement": "topology change",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.alternative_path_recovery",
+     "requirement": "alternative-path recovery",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.constraint_release",
+     "requirement": "constraint-release experimentation",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.evolutionary_recombination",
+     "requirement": "evolutionary recombination",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.capability_formation",
+     "requirement": "capability formation",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L4.developmental_lineage",
+     "requirement": "developmental lineage",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L4.unscripted_structural_search",
+     "requirement": "unscripted but bounded structural search",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.target_fields",
+     "requirement": "computational target fields",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.cellular_automata",
+     "requirement": "cellular automata",
+     "status_2026_10_21": "ABSENT",
+     "status": "ADMITTED",
+     "mechanisms_since": [
+      {
+       "genome": "develop_ca_repair",
+       "rung": "ADMITTED",
+       "verdict": "DEFAULT_FOR_GEOMETRY",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.develop_ca_repair",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L4.now.graph_diffusion",
+     "requirement": "graph diffusion",
+     "status_2026_10_21": "ABSENT",
+     "status": "BENCHMARKED",
+     "mechanisms_since": [
+      {
+       "genome": "develop_diffusion",
+       "rung": "BENCHMARKED",
+       "verdict": "REJECTED",
+       "version": "1.0.0",
+       "current_version": "1.0.0",
+       "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.develop_diffusion",
+       "facet": ""
+      }
+     ]
+    },
+    {
+     "id": "L4.now.evolutionary_topology_search",
+     "requirement": "evolutionary topology search",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.simulated_repair",
+     "requirement": "simulated repair",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L4.now.alternative_structural_pathways",
+     "requirement": "alternative structural pathways",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    }
+   ]
+  },
+  "5": {
+   "source_label": "META-INTELLIGENCE / INSTITUTIONAL COLLECTIVE COGNITION",
+   "counts": {
+    "IMPLEMENTED": 6,
+    "INTEGRATED": 19,
+    "BENCHMARKED": 8,
+    "ADMITTED": 2,
+    "EXERCISED": 1
+   },
+   "items": [
+    {
+     "id": "L5.loop.observe_to_geometry",
+     "requirement": "observe discrepancy -> characterize geometry -> decompose epistemic requirements -> uncertainty -> consequence class",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.loop.recruit_compose",
+     "requirement": "recruit candidates -> compose complementary intelligences",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.loop.independent_first_pass",
+     "requirement": "preserve independent first-pass outputs",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.loop.inhibit_weak_routes",
+     "requirement": "inhibit weak routes",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.loop.dissent",
+     "requirement": "preserve dissent",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.loop.evaluators_typed_evidence",
+     "requirement": "select evaluators -> produce typed evidence",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.loop.compare_alternatives",
+     "requirement": "compare alternatives",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.loop.authority_gate",
+     "requirement": "request authority where required -> act through existing Gate",
+     "status_2026_10_21": "EXERCISED",
+     "status": "EXERCISED"
+    },
+    {
+     "id": "L5.loop.observe_outcome_credit",
+     "requirement": "observe real outcome -> attribute credit and error -> update competence",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.loop.residual_gap_genesis",
+     "requirement": "detect residual gap -> build/acquire -> test independently -> add to repertoire",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.problem_geometry",
+     "requirement": "machine-readable ProblemGeometry (section 9)",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.epistemic_vs_authority",
+     "requirement": "epistemic routing separate from authority routing (section 10)",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.high_risk_rule",
+     "requirement": "high consequence raises requirements; never routes to SMT (section 11)",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.cognitive_receipts",
+     "requirement": "cognitive receipts with the 29 section-12 fields",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.p6_composition_gate",
+     "requirement": "Step A: P6 composition lift with a natural family",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.p4_retest",
+     "requirement": "Step B: one decisive P4 retest",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.p8_protected_evolution",
+     "requirement": "Step C: P8 protected evolutionary cognition",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.genome_library",
+     "requirement": "Section 14: executable IntelligenceGenome library",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L5.admission_rule",
+     "requirement": "Section 15: admission rule with seven outcomes",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.vpl",
+     "requirement": "Section 16: Verified Polyintelligence Lift and its tracked metrics",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.leverage_compiler",
+     "requirement": "Section 17: lawful asymmetric advantage compiler (generation, not only ranking)",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.asymmetric_objective",
+     "requirement": "Section 18: eligibility gates before a vector objective",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.goal_gravity",
+     "requirement": "Section 19: Goal Gravity / Infinite Goal Chase",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.asymmetry_production_line",
+     "requirement": "Section 20: every closed cycle leaves a durable asset",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.antifragility",
+     "requirement": "Section 21: resilience and evidence-gated antifragility",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "L5.immune",
+     "requirement": "Section 22: truthful immune system (drift, scope, privilege pressure, quarantine, recoupling, decoupling)",
+     "status_2026_10_21": "ADMITTED",
+     "status": "ADMITTED"
+    },
+    {
+     "id": "L5.community",
+     "requirement": "Section 23: community intelligence through typed evidence",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "L5.new_intelligence",
+     "requirement": "Section 24: generate new intelligence when necessary",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.buildability",
+     "requirement": "Section 25: BUILDABLE_NOW / EXPERIMENTAL_NOW / FRONTIER_RESEARCH / SCIENCE_FICTION_DESCENDANT",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "L5.metrics_distinct",
+     "requirement": "Section 27: VPL and VEPMC kept distinct",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "L5.reality_ledger",
+     "requirement": "Section 31.17 reality ledger",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "L5.interp.meniscus",
+     "requirement": "Section 2: meniscus as the verified-envelope frontier with margins",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.interp.shield",
+     "requirement": "Section 2: impermeable shield as layered prevention/recovery",
+     "status_2026_10_21": "BENCHMARKED",
+     "status": "BENCHMARKED"
+    },
+    {
+     "id": "L5.interp.deterrence",
+     "requirement": "Section 2: lawful deterrence only",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    },
+    {
+     "id": "L5.interp.victim_protection",
+     "requirement": "Section 2: victim protection first-class",
+     "status_2026_10_21": "IMPLEMENTED",
+     "status": "IMPLEMENTED"
+    },
+    {
+     "id": "L5.interp.collateral_vector",
+     "requirement": "Section 2: collateral harm as a vector, hard constraints first",
+     "status_2026_10_21": "INTEGRATED",
+     "status": "INTEGRATED"
+    }
+   ]
+  }
+ },
+ "changes": [
+  {
+   "id": "L1.local_sensing",
+   "requirement": "local sensing",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "basal_cusum_detect",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.basal_cusum_detect",
+     "facet": "change detection on a local signal"
+    }
+   ]
+  },
+  {
+   "id": "L1.associative_microcircuits",
+   "requirement": "associative microcircuits",
+   "status_2026_10_21": "INVENTORIED",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "basal_hopfield",
+     "rung": "BENCHMARKED",
+     "verdict": "SUPERSEDED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.basal_hopfield",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L1.local_error_correction",
+   "requirement": "local error correction",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "basal_hamming_correct",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.basal_hamming_correct",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L1.rate_control",
+   "requirement": "rate control",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "basal_token_bucket",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.basal_token_bucket",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L1.eval.associative_networks",
+   "requirement": "evaluate associative networks",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "basal_hopfield",
+     "rung": "BENCHMARKED",
+     "verdict": "SUPERSEDED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.basal_hopfield",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L1.eval.small_local_learners",
+   "requirement": "evaluate small local learners",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "basal_nlms",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.basal_nlms",
+     "facet": "normalised LMS, one small local learner"
+    }
+   ]
+  },
+  {
+   "id": "L3.con.sat",
+   "requirement": "SAT",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "maxsat_cpsat",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.maxsat_cpsat",
+     "facet": "MaxSAT (weighted); plain SAT is its zero-soft-clause case"
+    }
+   ]
+  },
+  {
+   "id": "L3.opt.convex",
+   "requirement": "convex optimization",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "convex_qp_dual",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v9/results.json#genomes.convex_qp_dual",
+     "facet": "convex QP with a duality certificate"
+    },
+    {
+     "genome": "reconcile_qp",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.reconcile_qp",
+     "facet": "QP reconciliation"
+    }
+   ]
+  },
+  {
+   "id": "L3.opt.packing",
+   "requirement": "packing",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "binpack_cpsat",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.binpack_cpsat",
+     "facet": "bin packing"
+    }
+   ]
+  },
+  {
+   "id": "L3.graph.centrality",
+   "requirement": "centrality",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "graph_betweenness_topk",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.graph_betweenness_topk",
+     "facet": "exact top-k betweenness"
+    }
+   ]
+  },
+  {
+   "id": "L3.graph.community_topology",
+   "requirement": "community / topology analysis",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "community_louvain",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.community_louvain",
+     "facet": "communities; other topology analysis not covered"
+    }
+   ]
+  },
+  {
+   "id": "L3.ctl.robust",
+   "requirement": "robust control",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "control_robust_tube",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.control_robust_tube",
+     "facet": "robust tube MPC"
+    }
+   ]
+  },
+  {
+   "id": "L3.search.beam",
+   "requirement": "beam search",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "search_beam",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_beam",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.search.mcts",
+   "requirement": "Monte Carlo tree search",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "search_mcts",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_mcts",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.search.iterative_deepening",
+   "requirement": "iterative deepening",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "search_ida_star",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_ida_star",
+     "facet": "IDA*"
+    }
+   ]
+  },
+  {
+   "id": "L3.evo.ga",
+   "requirement": "genetic algorithms",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "evo_ga_factored",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.evo_ga_factored",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.evo.quality_diversity",
+   "requirement": "quality-diversity",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "evo_map_elites",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.evo_map_elites",
+     "facet": "MAP-Elites"
+    }
+   ]
+  },
+  {
+   "id": "L3.evo.novelty",
+   "requirement": "novelty search",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "evo_novelty_search",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.evo_novelty_search",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.evo.hyperheuristics",
+   "requirement": "hyperheuristics",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "hyper_select_lowlevel",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.hyper_select_lowlevel",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.info.mdl",
+   "requirement": "compression / minimum description",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "mdl_model_select",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.mdl_model_select",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.game.repeated",
+   "requirement": "repeated games",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "game_repeated_sustain",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_repeated_sustain",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.game.bargaining",
+   "requirement": "bargaining models",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "game_nash_bargaining",
+     "rung": "BENCHMARKED",
+     "verdict": "SUPERSEDED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_nash_bargaining",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.game.commitment",
+   "requirement": "credible commitment analysis",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "game_stackelberg_commit",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_stackelberg_commit",
+     "facet": "Stackelberg commitment"
+    }
+   ]
+  },
+  {
+   "id": "L3.formal.theorem_proving",
+   "requirement": "theorem proving / proof assistants",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "prove_resolution",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.prove_resolution",
+     "facet": "propositional resolution proofs; no proof assistant"
+    }
+   ]
+  },
+  {
+   "id": "L3.formal.property_based",
+   "requirement": "property-based testing",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "formal_property_search",
+     "rung": "BENCHMARKED",
+     "verdict": "SUPERSEDED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.formal_property_search",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.fc.judgmental",
+   "requirement": "judgmental forecasting",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "forecast_judgment_pool",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.forecast_judgment_pool",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L3.fc.scenario",
+   "requirement": "scenario forecasts",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "forecast_scenarios",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.forecast_scenarios",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L4.differentiation",
+   "requirement": "differentiation",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "develop_differentiate",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.develop_differentiate",
+     "facet": "role differentiation"
+    }
+   ]
+  },
+  {
+   "id": "L4.now.cellular_automata",
+   "requirement": "cellular automata",
+   "status_2026_10_21": "ABSENT",
+   "status": "ADMITTED",
+   "mechanisms_since": [
+    {
+     "genome": "develop_ca_repair",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.develop_ca_repair",
+     "facet": ""
+    }
+   ]
+  },
+  {
+   "id": "L4.now.graph_diffusion",
+   "requirement": "graph diffusion",
+   "status_2026_10_21": "ABSENT",
+   "status": "BENCHMARKED",
+   "mechanisms_since": [
+    {
+     "genome": "develop_diffusion",
+     "rung": "BENCHMARKED",
+     "verdict": "REJECTED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.develop_diffusion",
+     "facet": ""
+    }
+   ]
+  }
+ ],
+ "condition_1_families": [
+  {
+   "family": "associative microcircuits/networks",
+   "executors": [
+    {
+     "genome": "basal_hopfield",
+     "rung": "BENCHMARKED",
+     "verdict": "SUPERSEDED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.basal_hopfield"
+    }
+   ],
+   "has_executor": true,
+   "admitted": false
+  },
+  {
+   "family": "small local learners",
+   "executors": [
+    {
+     "genome": "basal_nlms",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.basal_nlms"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "rate control",
+   "executors": [
+    {
+     "genome": "basal_token_bucket",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.basal_token_bucket"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "beam/MCTS/iterative deepening",
+   "executors": [
+    {
+     "genome": "search_beam",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_beam"
+    },
+    {
+     "genome": "search_mcts",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_mcts"
+    },
+    {
+     "genome": "search_ida_star",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.search_ida_star"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "GA/QD/novelty/hyperheuristics",
+   "executors": [
+    {
+     "genome": "evo_ga_factored",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.evo_ga_factored"
+    },
+    {
+     "genome": "evo_map_elites",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.evo_map_elites"
+    },
+    {
+     "genome": "evo_novelty_search",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.evo_novelty_search"
+    },
+    {
+     "genome": "hyper_select_lowlevel",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.hyper_select_lowlevel"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "MDL",
+   "executors": [
+    {
+     "genome": "mdl_model_select",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.mdl_model_select"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "repeated games/bargaining/commitment",
+   "executors": [
+    {
+     "genome": "game_repeated_sustain",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_repeated_sustain"
+    },
+    {
+     "genome": "game_nash_bargaining",
+     "rung": "BENCHMARKED",
+     "verdict": "SUPERSEDED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_nash_bargaining"
+    },
+    {
+     "genome": "game_stackelberg_commit",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.game_stackelberg_commit"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "theorem proving",
+   "executors": [
+    {
+     "genome": "prove_resolution",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.prove_resolution"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "robust control",
+   "executors": [
+    {
+     "genome": "control_robust_tube",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.control_robust_tube"
+    }
+   ],
+   "has_executor": true,
+   "admitted": false
+  },
+  {
+   "family": "centrality",
+   "executors": [
+    {
+     "genome": "graph_betweenness_topk",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.graph_betweenness_topk"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "community/topology analysis",
+   "executors": [
+    {
+     "genome": "community_louvain",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.community_louvain"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "convex optimization",
+   "executors": [
+    {
+     "genome": "convex_qp_dual",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v9/results.json#genomes.convex_qp_dual"
+    },
+    {
+     "genome": "reconcile_qp",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.reconcile_qp"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "judgmental and scenario forecasting",
+   "executors": [
+    {
+     "genome": "forecast_judgment_pool",
+     "rung": "BENCHMARKED",
+     "verdict": "EXPERIMENTAL",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.forecast_judgment_pool"
+    },
+    {
+     "genome": "forecast_scenarios",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.forecast_scenarios"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "global workspace",
+   "executors": [
+    {
+     "genome": "meta_global_workspace",
+     "rung": "ADMITTED",
+     "verdict": "NICHE_CAPABILITY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-11-05-v10/results.json#genomes.meta_global_workspace"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "active inference",
+   "executors": [
+    {
+     "genome": "meta_active_inference",
+     "rung": "BENCHMARKED",
+     "verdict": "SUPERSEDED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-11-05-v10/results.json#genomes.meta_active_inference"
+    }
+   ],
+   "has_executor": true,
+   "admitted": false
+  },
+  {
+   "family": "ecology bidding",
+   "executors": [
+    {
+     "genome": "collective_ecology_bidding",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-11-05-v10/results.json#genomes.collective_ecology_bidding"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "differentiation",
+   "executors": [
+    {
+     "genome": "develop_differentiate",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-22-v8/results.json#genomes.develop_differentiate"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "cellular automata",
+   "executors": [
+    {
+     "genome": "develop_ca_repair",
+     "rung": "ADMITTED",
+     "verdict": "DEFAULT_FOR_GEOMETRY",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v7/results.json#genomes.develop_ca_repair"
+    }
+   ],
+   "has_executor": true,
+   "admitted": true
+  },
+  {
+   "family": "graph diffusion",
+   "executors": [
+    {
+     "genome": "develop_diffusion",
+     "rung": "BENCHMARKED",
+     "verdict": "REJECTED",
+     "version": "1.0.0",
+     "current_version": "1.0.0",
+     "evidence": "docs/evidence/greg-genome-admission/2026-10-21-v5/results.json#genomes.develop_diffusion"
+    }
+   ],
+   "has_executor": true,
+   "admitted": false
+  }
+ ],
+ "condition_1_still_without_executor": [],
+ "condition_1_executor_not_admitted": [
+  "associative microcircuits/networks",
+  "robust control",
+  "active inference",
+  "graph diffusion"
+ ],
+ "section_31_carried": [
+  {
+   "n": 1,
+   "verdict": "PARTLY_MET"
+  },
+  {
+   "n": 2,
+   "verdict": "PARTLY_MET"
+  },
+  {
+   "n": 3,
+   "verdict": "PARTLY_MET"
+  },
+  {
+   "n": 4,
+   "verdict": "MET"
+  },
+  {
+   "n": 5,
+   "verdict": "PARTLY_MET"
+  },
+  {
+   "n": 6,
+   "verdict": "MET"
+  },
+  {
+   "n": 7,
+   "verdict": "PARTLY_MET"
+  },
+  {
+   "n": 8,
+   "verdict": "PARTLY_MET"
+  },
+  {
+   "n": 9,
+   "verdict": "MET"
+  },
+  {
+   "n": 10,
+   "verdict": "MET"
+  },
+  {
+   "n": 11,
+   "verdict": "MET"
+  },
+  {
+   "n": 12,
+   "verdict": "MET"
+  },
+  {
+   "n": 13,
+   "verdict": "MET"
+  },
+  {
+   "n": 14,
+   "verdict": "MET"
+  },
+  {
+   "n": 15,
+   "verdict": "PARTLY_MET"
+  },
+  {
+   "n": 16,
+   "verdict": "MET"
+  },
+  {
+   "n": 17,
+   "verdict": "PARTLY_MET"
+  }
+ ]
+}

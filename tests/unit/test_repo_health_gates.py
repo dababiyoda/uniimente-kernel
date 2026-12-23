@@ -165,6 +165,15 @@ def test_a_list_of_test_paths_is_not_read_as_an_anchor(tmp_path):
     assert review.gate_liveness(root)["check_demo_mutants.py"]["anchors_checked"] == 0
 
 
+@pytest.mark.parametrize("second", ["-k", "--maxfail", "greg/phone/core.js"])
+def test_an_option_or_another_file_after_a_path_is_not_an_anchor(tmp_path, second):
+    (tmp_path / "greg").mkdir()
+    (tmp_path / "greg" / "a.py").write_text("x = 1\n")
+    gate = tmp_path / "check_a_mutants.py"
+    gate.write_text(f'COMMAND = ["python", "greg/a.py", {second!r}, "not slow"]\n')
+    assert review._gate_anchors(gate, tmp_path) == []
+
+
 def test_text_a_mutant_appends_or_creates_is_not_read_as_an_anchor(tmp_path):
     """("append", path, text) and ("create", path, text) add new text; it is not expected in the file. The
     canonical-owner guard gate (#253) uses both, and every one read as stale on the joined tree."""

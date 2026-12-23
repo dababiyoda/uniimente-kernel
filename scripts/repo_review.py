@@ -204,7 +204,7 @@ KEPT_UNWIRED_GATES = {
         "installed' until then. Wiring it into CI is a founder/CI-owner decision (register S-3); unrepaired, expect "
         "it red there",
 }
-_PATHLIKE = re.compile(r"^[\w./-]+\.(py|json|md|ya?ml|txt)(::\S+)?$")
+_PATHLIKE = re.compile(r"^(-{1,2}\w[\w-]*|[\w./-]+\.(py|js|json|md|ya?ml|txt)(::\S+)?)$")      # or a command option
 
 
 # Mutation operations whose text is added rather than found: what follows the path is not an anchor.

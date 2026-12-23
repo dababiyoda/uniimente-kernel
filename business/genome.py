@@ -78,7 +78,7 @@ class BusinessGenome:
         """Why no positioning stands today, or None. Evidence ages, so a compiled genome is asked again on use."""
         return assess_market(self.market, today=today or _now().date())["positioning_refused"]
 
-    def validate(self) -> list[str]:
+    def validate(self, today: date | None = None) -> list[str]:
         problems = []
         for f in ("name", "problem", "buyer", "offer", "distribution",
                   "conversion", "fulfillment", "retention", "regenerative_effect",
@@ -93,7 +93,7 @@ class BusinessGenome:
             problems.append(f"price ${self.price_usd} does not cover marginal cost ${self.marginal_cost_usd}: a donation with paperwork")
         if not self.demand_evidence_refs:
             problems.append("no demand evidence: do not build software before the workflow and demand are proven")
-        unpositioned = self.positioning_problem()
+        unpositioned = self.positioning_problem(today)
         if unpositioned:
             problems.append(f"no positioning stands: {unpositioned}")
         if not self.required_capabilities:

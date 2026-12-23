@@ -130,7 +130,7 @@ def purchases(journal: Journal, venture: str, *, today: date) -> dict:
     """Every reconciled payment of the venture's cases with its refunds, and what could not be used.
 
     A case counts once its payment check last passed, delivered or not: the cash arrived. Fixture evidence and a
-    statement GREG itself wrote never count, as in node N3."""
+    statement GREG itself wrote never count, as in node N3, and one payment that two missions measure counts once."""
     from greg.metrics import _fixture
     from greg.path import _greg_wrote_human_evidence
     if not isinstance(venture, str) or not VENTURE.fullmatch(venture):
@@ -144,16 +144,20 @@ def purchases(journal: Journal, venture: str, *, today: date) -> dict:
             first = seen.get(e.payload["mission_id"], {}).get("first_passed")
             seen[e.payload["mission_id"]] = {"last": e.payload, "first_passed":
                                              first or (e.payload["at"][:10] if e.payload["passed"] else None)}
-    paid, problems = [], []
+    paid, problems, counted = [], [], {}
     for mid, check in sorted(checks.items()):
         spec, observed = specs[mid], seen.get(mid)
-        if spec.get("venture") != venture or not observed or not observed["last"]["passed"]:
+        if spec.get("venture") != venture or not observed or not observed["first_passed"]:
             continue
         params = check["sensor"]["params"]
         amount, currency = parse_amount(str(params["amount"])), str(params["currency"]).strip().upper()
 
         def problem(why, withholds=True):
             problems.append({"mission_id": mid, "currency": currency, "why": why, "withholds": withholds})
+        if not observed["last"]["passed"]:
+            problem(f"the payment matched on {observed['first_passed']} and its latest check fails; it is not counted",
+                    False)
+            continue
         record = journal.ledger.find(observed["last"]["receipt"]) if observed["last"].get("receipt") else None
         if record is None or _fixture((record.payload.get("result") or {}).get("output")):
             problem("the payment rests on no receipt or on fixture evidence; it is not counted", False)
@@ -168,13 +172,21 @@ def purchases(journal: Journal, venture: str, *, today: date) -> dict:
         try:
             postings = _postings(params, references)
         except (CapabilityError, OSError, csv.Error) as exc:
-            problem(f"the statement cannot be read now, so a later refund would not be seen: {exc}", False)
+            problem(f"the statement cannot be read now, so a later refund would not be seen: {exc}")
             paid.append(row)
             continue
         matched = [p for p in postings if p["amount"] == amount and p["currency"] == currency]
         if len(matched) != 1:
             problem(f"the statement now shows {len(matched)} postings of the reconciled payment; it is not counted")
             continue
+        # Another mission on this row, or on another export of the statement with the same reference and date.
+        same = [("row", str(Path(params["path"]).resolve()), matched[0]["row"]),
+                ("posting", canon(str(params["reference"]).strip()), amount, currency, matched[0]["date"])]
+        first = next((counted[k] for k in same if k in counted), None)
+        if first is not None:
+            problem(f"the same payment is already counted for {first}; it is not counted twice", False)
+            continue
+        counted.update(dict.fromkeys(same, mid))
         if matched[0]["date"] is not None and matched[0]["date"] <= today:
             row.update(date=matched[0]["date"], dated_by="statement")
         for p in postings:
@@ -241,6 +253,9 @@ def _projection(venture, currency, flows, opening, problems, undated, today) -> 
         month = months.setdefault(f["date"].isoformat()[:7], {"in": Decimal(0), "out": Decimal(0)})
         month["in" if f["amount"] > 0 else "out"] += abs(f["amount"])
     blocking = [p["why"] for p in problems if p["withholds"]]
+    if opening:       # dated "no later than": it may have arrived on or before the opening balance's day
+        blocking += [f"{f['source']} is dated only by when it was observed, so it may already be inside the opening "
+                     f"balance of {start}" for f in counted if f["kind"] == "payment" and f["dated_by"] != "statement"]
     stated = {"amount": f"{low[0]:.2f}", "date": low[1].isoformat()} if low and not blocking else None
     out = {"venture": venture, "currency": currency, "as_of": today.isoformat(),
            "opening_balance": opening or "unknown",

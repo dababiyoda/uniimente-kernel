@@ -94,14 +94,17 @@
   },
   {
    "role": "adversarial reviewer",
-   "position": "The dangerous outputs are a confident number on bad evidence and a verdict steered by web text. Both are refused in tests.",
+   "position": "Review of the first commit found: Foundry systems 1 and 47 refused every business, because the genome's new requirement had not been carried to them; a payment dated only by observation was added to an opening balance that may already hold it; a figure was still stated when the statement could no longer be read, against the module's own rule; one payment measured by two missions counted twice; and a price quoted in euros passed as dollars. Each is fixed and held by a test and a mutant.",
    "material_concerns": [
-    "A person can still cite a page that was false when captured"
+    "A person can still cite a page that was false when captured",
+    "Obligations due on or before the opening balance's day are taken as paid; the output only counts them"
    ],
    "recommendation": "EXPERIMENT",
    "evidence_refs": [
     "tests/unit/test_greg_venture_figures.py::test_a_figure_resting_on_evidence_that_cannot_be_dated_or_read_is_withheld",
-    "tests/unit/test_greg_venture_figures.py::test_prompt_like_source_text_stays_quoted_data"
+    "tests/unit/test_greg_venture_figures.py::test_prompt_like_source_text_stays_quoted_data",
+    "tests/unit/test_foundry_systems.py::test_a_business_is_compiled_only_while_its_market_evidence_stands_and_the_error_is_located",
+    "tests/unit/test_greg_venture_figures.py::test_one_payment_measured_by_two_missions_is_counted_once"
    ]
   },
   {
@@ -171,8 +174,20 @@
    "tier": "unit_test"
   },
   {
+   "claim": "One payment is not counted twice, by two missions or beside an opening balance that may hold it",
+   "finding": "The same row, the same posting in another export and one row under two references count once; a payment dated only by observation after the balance's day withholds the balance",
+   "reference": "tests/unit/test_greg_venture_figures.py::test_one_payment_measured_by_two_missions_is_counted_once",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Foundry compiles a business with its market evidence and refuses one without",
+   "finding": "Systems 1 and 47 reproduce their re-recorded evidence; at the first commit both raised",
+   "reference": "tests/unit/test_foundry_systems.py::test_a_business_is_compiled_only_while_its_market_evidence_stands_and_the_error_is_located",
+   "tier": "unit_test"
+  },
+  {
    "claim": "Each safeguard is held by a test",
-   "finding": "Every listed mutant is caught and the unmutated tests pass",
+   "finding": "74 of 74 mutants caught, and the unmutated tests pass",
    "reference": "scripts/ci/check_venture_figures_mutants.py",
    "tier": "sandbox_execution"
   }
@@ -188,6 +203,12 @@
    "claim": "A cited page can be wrong or forged",
    "finding": "The digest proves which bytes were read, not that they are true; a person captured them",
    "reference": "business/market.py",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "The first commit's migration note: every caller in the repository supplied market evidence",
+   "finding": "False: foundry/systems/compiler.py and business_compiler.py did not, and five existing Foundry tests failed. Corrected in the second commit",
+   "reference": "foundry/systems/business_compiler.py",
    "tier": "unit_test"
   }
  ],
@@ -225,7 +246,7 @@
     "statement": "Statement files can change or vanish after reconciliation",
     "severity": "medium",
     "response_type": "evidence",
-    "redesigned_response": "A payment no longer found once is not counted and the figure is withheld; a missing file is listed and the date marked as an observation"
+    "redesigned_response": "A payment no longer found once is not counted and the figure is withheld; a missing file withholds it too, since a refund on it could not be seen"
    }
   ],
   "rejected_alternatives": [
@@ -273,7 +294,13 @@
     "id": "W3",
     "category": "other",
     "statement": "A statement dated differently from the signed columns has no usable date",
-    "strengthening_response": "The observation date is used for a payment and labelled; an undated refund withholds the figure"
+    "strengthening_response": "The observation date is used for a payment and labelled, and withholds the balance when the opening balance may already hold the payment; an undated refund withholds the figure"
+   },
+   {
+    "id": "W4",
+    "category": "gaming",
+    "statement": "One payment measured by two missions doubled the inflow and the later purchases of a cohort",
+    "strengthening_response": "The same row or posting counts for the first mission only and is listed for the second; tested"
    }
   ],
   "residual_risks": [
@@ -282,6 +309,12 @@
     "mitigation": "The output states it; the opening balance can be signed again at any time",
     "owner": "Alfonso, as signer of the opening balance",
     "review_trigger": "A signed opening balance that differs from the projection for that day"
+   },
+   {
+    "risk": "A price is checked against its currency only when a symbol or a common code stands beside it in the quote",
+    "mitigation": "A quote without a mark is accepted as recorded, and the memo shows the quote",
+    "owner": "the person who records the evidence",
+    "review_trigger": "A competitor record in a currency its page does not use"
    }
   ],
   "pass_1_disadvantage_dispositions": [
@@ -311,9 +344,18 @@
   "recommendation": "EXPERIMENT"
  },
  "dissent": {
-  "present": false,
-  "handling": "None recorded.",
-  "entries": []
+  "present": true,
+  "handling": "One session wrote all five positions. Another agent of the same workflow, which had not written the change, then reviewed the first commit by running it; its objections and fixes are in the second commit. That is not a review from outside the workflow.",
+  "entries": [
+   {
+    "role": "adversarial reviewer",
+    "position": "A standing market record proves a citation, not a market.",
+    "rationale": "A person captures the page and writes the positioning; a one-word customer quote passes, and no rule checks that the statement follows from what it cites.",
+    "evidence_threshold": "A real memo whose positioning a buyer confirmed or refuted",
+    "owner": "the integrator of this change",
+    "review_trigger": "The first real competitor record"
+   }
+  ]
  },
  "authority_impact": {
   "level": "standard",
@@ -322,7 +364,7 @@
   "approval_status": "not_required",
   "approver": null
  },
- "migration_plan": "None for signed missions: one without a market parameter keeps its earlier rule. Callers that build a BusinessGenome must supply market evidence; the two in this repository do.",
+ "migration_plan": "None for signed missions: one without a market parameter keeps its earlier rule, so it can still say go. Callers that build a BusinessGenome must supply market evidence; closure/commercial_registry.py, foundry/systems/compiler.py (a market section) and foundry/systems/business_compiler.py (a verified market_research record) do. An earlier Foundry business document or evidence list is refused and told what is missing.",
  "rollback_plan": {
   "possible": true,
   "steps": [

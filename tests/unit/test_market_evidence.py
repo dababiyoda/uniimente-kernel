@@ -110,3 +110,14 @@ def test_too_many_records_or_an_unknown_section_refuse_what_would_otherwise_stan
     record = document["competitors"][0]
     document["competitors"] = [{**record, "id": f"r{n}"} for n in range(201)]
     assert assess_market(document, today=TODAY)["competitors"] == []
+
+
+@pytest.mark.parametrize("quote, currency, refused", [
+    ("€1,200.50 per month", "USD", "states 1200.50 in EUR, not USD"), ("€1,200.50 per month", "EUR", None),
+    ("1,200.50 GBP per month", "USD", "in GBP"), ("GBP 1,200.50", "GBP", None),
+    ("$1,200.50 per month", "CAD", None), ("$1,200.50", "EUR", "not EUR"), ("$1,200.50 AUD", "USD", "in AUD"),
+    ("€1,200.50 or $1,200.50", "USD", None), ("1,200.50 PER MONTH", "USD", None), ("1,200.50 a month", "EUR", None),
+])
+def test_a_price_quoted_in_another_currency_is_refused(quote, currency, refused):
+    view = assess_market(changed(source_quote=quote, currency=currency), today=TODAY)
+    assert (view["refused"][0]["why"].find(refused) >= 0) if refused else view["competitors"], view["refused"]

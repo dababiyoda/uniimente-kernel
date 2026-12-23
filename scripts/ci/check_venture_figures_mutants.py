@@ -1,7 +1,8 @@
 """Each venture-figure safeguard must fail a behavioral test when removed (scratch copy; live source never mutated).
 
 The safeguards: market evidence counts only while it is complete, dated, fresh, cited and held by its source; a
-positioning falls with the evidence it cites; the venture memo, the business genome and an outgoing offer read that;
+positioning falls with the evidence it cites; the venture memo, the business genome, the Foundry compilers and an
+outgoing offer read that;
 the cash projection and the cohorts state only what dated, readable evidence supports, per currency."""
 from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
@@ -9,11 +10,14 @@ ROOT=Path(__file__).resolve().parents[2]
 EVIDENCE='tests/unit/test_market_evidence.py'
 FIGURES='tests/unit/test_greg_venture_figures.py'
 BUSINESS='tests/unit/test_business.py'
+FOUNDRY='tests/unit/test_foundry_systems.py'
 K='business/market.py'
 F='greg/venture_figures.py'
 G='business/genome.py'
 L='business/commercial_loop.py'
 V='greg/ventures.py'
+C='foundry/systems/compiler.py'
+BC='foundry/systems/business_compiler.py'
 B='greg/body.py'
 T='greg/templates.py'
 MUTANTS=[
@@ -35,8 +39,10 @@ MUTANTS=[
     ('the source holds the quote',K,FIGURES,'        if quote not in data.decode("utf-8", "replace"):','        if False:'),
     ('a negative price is refused',K,EVIDENCE,'    if price < 0:','    if False:'),
     ('a currency is a three-letter code',K,EVIDENCE,'re.fullmatch(r"[A-Z]{3}", record["currency"])','record["currency"]'),
-    ('the quote states the price',K,EVIDENCE,'    if price not in stated and','    if False and'),
+    ('the quote states the price',K,EVIDENCE,'    if not stated and','    if False and'),
     ('part of a longer number is not the price',K,EVIDENCE,r'(?![.,]?\d)',''),
+    ('a price in another currency is refused',K,EVIDENCE,'    if stated and not any(','    if False and not any('),
+    ('a currency code beside the price is read',K,EVIDENCE,'    named += [{code} & _CODES','    named += [set() & _CODES'),
     ('a record needs a usable id',K,EVIDENCE,'            if not named:','            if False:'),
     ('one id names one record',K,EVIDENCE,'            if ids.count(rid) > 1:','            if False:'),
     ('the record list is bounded',K,EVIDENCE,' or len(records) > MAX_RECORDS:',':'),
@@ -47,6 +53,9 @@ MUTANTS=[
     ('a missing positioning is a gap',K,EVIDENCE,'[] if positioning else ["positioning"]','[]'),
     # business genome and commercial loop
     ('a genome without positioning does not compile',G,BUSINESS,'        if unpositioned:','        if False:'),
+    ('a refused positioning is located in the document',C,FOUNDRY,' ("positioning stands", "market"),',''),
+    ('a compiler dates the evidence by its day',C,FOUNDRY,'g.validate(c.today)','g.validate()'),
+    ('a business needs market research',BC,FOUNDRY,'"required_capabilities", "market")','"required_capabilities")'),
     ('the genome hash covers the market evidence',G,BUSINESS,'            "market": self.market,\n',''),
     ('no offer goes out on stale positioning',L,BUSINESS,'        if unpositioned:','        if False:'),
     # the venture memo
@@ -72,7 +81,14 @@ MUTANTS=[
     ('an obligation is positive',F,FIGURES,'            if amount <= 0:','            if False:'),
     ('the body records the validated declaration',B,FIGURES,'            self.journal.record("venture.cash", {**declared, "command_digest": digest}, key=digest)\n',''),
     # payments, refunds and their dates
-    ('the latest check decides',F,FIGURES,' or not observed["last"]["passed"]:',':'),
+    ('the latest check decides',F,FIGURES,'        if not observed["last"]["passed"]:','        if False:'),
+    ('a payment that never matched is not a problem',F,FIGURES,' or not observed["first_passed"]:',':'),
+    ('an unreadable statement withholds the figure',F,FIGURES,'so a later refund would not be seen: {exc}")','so a later refund would not be seen: {exc}", False)'),
+    ('one payment is counted once',F,FIGURES,'        if first is not None:','        if False:'),
+    ('one row under two references is one payment',F,FIGURES,'("row", str(Path(params["path"]).resolve()), matched[0]["row"])','("row", mid)'),
+    ('another export of the statement is the same payment',F,FIGURES,'("posting", canon(str(params["reference"]).strip()), amount, currency, matched[0]["date"])','("posting", mid)'),
+    ('a later payment with the reference is another payment',F,FIGURES,'amount, currency, matched[0]["date"])','amount, currency)'),
+    ('a payment that the opening balance may hold withholds it',F,FIGURES,'    if opening:       #','    if False:       #'),
     ('fixture evidence is not cash',F,FIGURES,'        if record is None or _fixture((record.payload.get("result") or {}).get("output")):','        if record is None:'),
     ('a statement GREG wrote is not cash',F,FIGURES,'        if _greg_wrote_human_evidence(journal, mid, spec):','        if False:'),
     ('one venture at a time',F,FIGURES,'        if spec.get("venture") != venture or','        if'),
@@ -110,7 +126,8 @@ def main():
             if original.count(old)!=1:
                 print('STALE',name,flush=True);invalid+=1;continue
             path.write_text(original.replace(old,new));purge(repo)
-            run=subprocess.run([sys.executable,'-B','-m','pytest','-q','-x','-p','no:cacheprovider',test],
+            run=subprocess.run([sys.executable,'-B','-m','pytest','-q','-x','-p','no:cacheprovider',test,
+                 *(['-k','business'] if test==FOUNDRY else [])],
                 cwd=repo,env=env,capture_output=True,text=True,timeout=300)
             caught=run.returncode==1 and 'FAILED tests/' in run.stdout and 'ERROR collecting' not in run.stdout
             print('CAUGHT' if caught else 'SURVIVED_OR_INVALID',name,flush=True)

@@ -42,10 +42,10 @@ class Facts:
         self.events.setdefault(kind, []).append(payload)
 
     def case(self, ref: str, buyer, amount: str, rows: str, *, currency="USD", venture="leases", passed=(True,),
-             output=None, at="2026-06-10T00:00:00Z"):
-        path = self.root / f"{ref}.csv"
+             output=None, at="2026-06-10T00:00:00Z", mid=None, file=None):
+        path = self.root / f"{file or ref}.csv"
         path.write_text(HEADER + rows)
-        mid = f"m:{ref}"
+        mid = mid or f"m:{ref}"
         params = {"path": str(path), "amount": amount, "currency": currency, "reference": ref}
         self.add("mission.registered", {"mission_id": mid, "spec": {
             "venture": venture, "provenance": {"inputs": {"buyer": buyer}}, "strategies": [],
@@ -135,9 +135,12 @@ def test_the_newest_declaration_replaces_the_one_before(facts):
     ("2026-05-05,CASE-ALPHA refund,NaN,USD\n", "no readable amount"),
     ("2026-05-05,CASE-ALPHA refund,-50.00,\n", "no readable amount"),
     ("2026-05-05,CASE-ALPHA again,250.00,USD\n", "2 postings"),
+    (None, "cannot be read now"),
 ])
 def test_a_figure_resting_on_evidence_that_cannot_be_dated_or_read_is_withheld(facts, extra, why):
-    facts.case("CASE-ALPHA", "Acme", "250.00", paid("CASE-ALPHA", "2026-05-04", "250.00") + extra)
+    facts.case("CASE-ALPHA", "Acme", "250.00", paid("CASE-ALPHA", "2026-05-04", "250.00") + (extra or ""))
+    if extra is None:       # the statement is gone, so a refund on it cannot be seen
+        (facts.root / "CASE-ALPHA.csv").unlink()
     facts.declare({"on": "2026-05-01", "amount": "0.00"})
     row = usd(facts)
     assert row["lowest_projected_balance"] is None and why in row["why"]
@@ -150,7 +153,41 @@ def test_only_a_payment_whose_latest_check_passed_on_real_evidence_counts(facts,
     facts.case("CASE-GREGS", "Acme", "8.00", paid("CASE-GREGS", "2026-05-04", "8.00"))
     monkeypatch.setattr("greg.path._greg_wrote_human_evidence", lambda j, mid, s: ["x"] if "GREGS" in mid else [])
     out = figures.purchases(facts, "leases", today=TODAY)
-    assert out["paid"] == [] and sorted(p["mission_id"] for p in out["problems"]) == ["m:CASE-BRAVO", "m:CASE-GREGS"]
+    assert out["paid"] == [] and [(p["mission_id"], p["withholds"]) for p in out["problems"]] == [
+        ("m:CASE-ALPHA", False), ("m:CASE-BRAVO", False), ("m:CASE-GREGS", False)]
+    assert "matched on 2026-06-10 and its latest check fails" in out["problems"][0]["why"]
+    facts.case("CASE-NEVER", "Acme", "3.00", paid("CASE-NEVER", "2026-05-04", "3.00"), passed=(False,))
+    assert len(figures.purchases(facts, "leases", today=TODAY)["problems"]) == 3       # nothing arrived, nothing to say
+
+
+@pytest.mark.parametrize("ref, file, rows, cases", [
+    ("CASE-ALPHA", "CASE-ALPHA", paid("CASE-ALPHA", "2026-05-04", "250.00"), 1),            # the same row again
+    ("CASE-ALPHA", "export-2", paid("CASE-ALPHA", "2026-05-04", "250.00"), 1),              # another export of it
+    ("INV-9", "CASE-ALPHA", paid("CASE-ALPHA INV-9", "2026-05-04", "250.00"), 1),           # one row, two references
+    ("CASE-ALPHA", "june", paid("CASE-ALPHA", "2026-06-04", "250.00"), 2),                  # the next month's payment
+])
+def test_one_payment_measured_by_two_missions_is_counted_once(facts, ref, file, rows, cases):
+    facts.case("CASE-ALPHA", "Acme", "250.00", paid("CASE-ALPHA", "2026-05-04", "250.00"))
+    facts.case(ref, "Acme", "250.00", rows, mid="m:second", file=file)
+    facts.declare({"on": "2026-05-01", "amount": "0.00"}, ("rent", "2026-07-01", "500.00"))
+    row = usd(facts)
+    assert row["lowest_projected_balance"]["amount"] == ("-250.00" if cases == 1 else "0.00")
+    assert [p["why"].startswith("the same payment is already counted for m:CASE-ALPHA") for p in row["problems"]] \
+        == [True] * (2 - cases)
+    [group] = figures.cohorts(facts, "leases", today=TODAY)["cohorts"]
+    assert group["later_purchases"] == cases - 1
+
+
+@pytest.mark.parametrize("opened, stated", [("2026-05-20", None), ("2026-06-10", "40.00")])
+def test_a_payment_dated_only_by_observation_is_never_added_to_a_balance_that_may_hold_it(facts, opened, stated):
+    """Seen on 10 June, so it arrived by then: perhaps before the balance of 20 May was read."""
+    facts.case("CASE-ALPHA", "Acme", "250.00", "someday,payment CASE-ALPHA,250.00,USD\n")
+    facts.declare({"on": opened, "amount": "40.00"}, ("rent", "2026-07-01", "0.01"))
+    row = usd(facts)
+    if stated is None:
+        assert row["lowest_projected_balance"] is None and "may already be inside the opening balance" in row["why"]
+    else:
+        assert row["lowest_projected_balance"]["amount"] == "39.99"
 
 
 def test_a_longer_reference_keeps_its_own_refund(facts):

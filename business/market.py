@@ -29,6 +29,9 @@ MAX_TEXT = 1000
 CENT = Decimal("0.01")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,60}")
 _NUMBER = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![.,]?\d)")
+_SYMBOLS = {"€": {"EUR"}, "£": {"GBP"}, "₹": {"INR"}, "¥": {"JPY", "CNY"},
+            "$": {"USD", "CAD", "AUD", "NZD", "SGD", "HKD", "TWD", "MXN", "ARS", "CLP", "COP"}}
+_CODES = {"BRL", "CHF", "DKK", "NOK", "SEK"}.union(*_SYMBOLS.values())
 _SECTIONS = {"competitors", "customer_evidence", "positioning"}
 _COMPETITOR = {"id", "name", "offer", "price", "currency", "observed_on", "source"}
 _CUSTOMER = {"id", "observed_on", "source"}
@@ -105,6 +108,15 @@ def _source(source, read) -> str:
     return quote
 
 
+def _marked(quote: str, number: re.Match) -> set:
+    """The currencies the text next to a number allows; empty when it names none."""
+    before, after = quote[:number.start()].rstrip(), quote[number.end():].lstrip()
+    named = [_SYMBOLS.get(mark, set()) for mark in (before[-1:], after[:1])]
+    named += [{code} & _CODES for code in (*re.findall(r"\b[A-Z]{3}$", before), *re.findall(r"^[A-Z]{3}\b", after))]
+    named = [n for n in named if n]
+    return set.intersection(*named) if named else set()
+
+
 def _competitor(record: dict, today: date, read) -> date:
     _fields(record, _COMPETITOR, "the record")
     _text(record["name"], "name"), _text(record["offer"], "offer")
@@ -115,9 +127,12 @@ def _competitor(record: dict, today: date, read) -> date:
         raise MarketError("currency is a three-letter code such as USD")
     until = _fresh(record, COMPETITOR_MAX_AGE_DAYS, today)
     quote = _source(record["source"], read)
-    stated = {Decimal(n.replace(",", "")) for n in _NUMBER.findall(quote)}
-    if price not in stated and not (price == 0 and re.search(r"\bfree\b", quote, re.I)):
+    stated = [_marked(quote, n) for n in _NUMBER.finditer(quote) if Decimal(n.group().replace(",", "")) == price]
+    if not stated and not (price == 0 and re.search(r"\bfree\b", quote, re.I)):
         raise MarketError(f"the quote does not state the price {price}")
+    if stated and not any(not marks or record["currency"] in marks for marks in stated):
+        raise MarketError(f"the quote states {price} in {' or '.join(sorted(set().union(*stated)))}, "
+                          f"not {record['currency']}")
     return until
 
 

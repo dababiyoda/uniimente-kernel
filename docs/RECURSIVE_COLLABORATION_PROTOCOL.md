@@ -107,6 +107,21 @@ Re-attack the strengthened design as though Pass 1 were already deployed.
 - A Pass-1 downside may not disappear from the record. It must be resolved, accepted with a named owner and threshold, or converted into a kill condition.
 - Attack the claimed **underlying effect** separately from the implementation's internal success metrics.
 
+### Coverage block - what each pass must answer
+
+Directive section 65 names 13 criteria for Pass 1 and 21 risks for Pass 2. A deliberation record whose file name is
+dated 2027-01-05 or later, or holds no date, must answer every one of them:
+
+1. `python tools/deliberation_coverage.py --template` prints an empty block. Copy its `coverage` objects into the
+   record's `pass_1` and `pass_2`.
+2. For each item give a `finding` (a sentence true of this decision) and a `reference` to an entry already in the
+   record, such as `pass_1.D1`, `pass_2.W1` or `evidence[0]`; or replace both with `not_applicable` and the reason.
+   Founder-intent fidelity, evidence quality, hidden authority and inability to reverse always need a finding.
+3. `python tools/deliberation_coverage.py docs/collaboration/deliberation-<name>-<YYYYMMDD>.json` lists what is refused.
+
+Worked example: `docs/collaboration/deliberation-two-pass-coverage-20261223.json`. CI runs the check over every record.
+It refuses missing, copied and stock answers; whether a finding is true is for the reviewer.
+
 ## 4. Merge proof
 
 A material change is mergeable only when the record contains:

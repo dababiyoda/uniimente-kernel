@@ -1,0 +1,457 @@
+{
+ "decision_id": "TWO-PASS-COVERAGE-S65-20261223",
+ "title": "Refuse a new deliberation record that leaves out a criterion or risk directive section 65 names",
+ "problem": "Directive section 65 names 13 criteria for Pass 1 and 21 risks for Pass 2. The founder's validator checks that two passes exist, not that either covered those items, so a record could omit security, founder burden or reversal and pass.",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 65",
+  "INTENT-0030 (effect, not metaphor)"
+ ],
+ "baseline": "Line 4227a8ac: tests/unit/test_deliberation_records.py runs the pinned validator over 79 records; none is asked about the named items.",
+ "alternatives": [
+  {
+   "name": "Overlay script reading the directive (selected)",
+   "description": "tools/deliberation_coverage.py checks pass_1.coverage and pass_2.coverage beside the pinned validator.",
+   "advantages": [
+    "The founder's bytes stay unchanged",
+    "The item list has one source"
+   ],
+   "disadvantages": [
+    "A second script to run"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "Edit the vendored validator",
+   "description": "Add the items to validate_deliberation.py and its schema.",
+   "advantages": [
+    "One command"
+   ],
+   "disadvantages": [
+    "Breaks the pinned founder bytes"
+   ],
+   "revival_evidence": "The founder issues a new skill version that checks the items"
+  },
+  {
+   "name": "Checklist in the protocol document only",
+   "description": "List the items in prose and rely on reviewers.",
+   "advantages": [
+    "No code"
+   ],
+   "disadvantages": [
+    "Nothing refuses an omission; that is today's state"
+   ],
+   "revival_evidence": "Measured evidence that the form adds rework without catching omissions"
+  },
+  {
+   "name": "Typed deliberation service with its own store",
+   "description": "A new schema, a register of findings and scoring per item.",
+   "advantages": [
+    "Could trend findings across decisions"
+   ],
+   "disadvantages": [
+    "A second record store; far more than the omission needs"
+   ],
+   "revival_evidence": "A real consumer that queries findings across records"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Records keep passing while silent on named criteria and risks.",
+  "advantages": [
+   "No extra writing"
+  ],
+  "disadvantages": [
+   "34 named lines of the directive stay unenforced"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "The list must be his, word for word, and must follow his source if it changes.",
+   "material_concerns": [
+    "A hand-copied list would drift"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "tests/unit/test_deliberation_coverage.py::test_the_items_are_the_directives_own"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "Keep one validator and add only the missing check beside it; the block lives inside the passes because the validator refuses a new top-level field.",
+   "material_concerns": [
+    "Record discovery is duplicated; a test compares the two"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "tools/deliberation_coverage.py"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Tried to escape by an undated name, an old date beside a new one, a link, a hidden folder, copied text, stock phrases and dead references; each is refused and tested. A separate review session then got past the first version with everyday filler and with invisible characters; both are now refused.",
+   "material_concerns": [
+    "A record deliberately given an old date still escapes"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "tests/unit/test_deliberation_coverage.py::test_the_file_name_decides"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "One command, an exact message per missing item and a template; old records are not touched.",
+   "material_concerns": [
+    "34 answers is real work for an author"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "tests/unit/test_deliberation_coverage.py::test_the_template_lists_every_item_and_is_refused_unfilled"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The check proves that something specific was written, not that it is true, and says so.",
+   "material_concerns": [
+    "A green check must not be read as approval"
+   ],
+   "recommendation": "RETAIN",
+   "evidence_refs": [
+    "tools/deliberation_coverage.py"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The item list is the directive's own",
+   "finding": "The tool's lists equal a second, separate reading of both copies of section 65: 13 and 21 items; an added bullet becomes required; a source it cannot read is an error",
+   "reference": "tests/unit/test_deliberation_coverage.py::test_the_items_are_the_directives_own",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "It runs over the whole tree quickly",
+   "finding": "python tools/deliberation_coverage.py on this tree: 1 pass, 79 exempt, 0 refused, in under a second",
+   "reference": "tools/deliberation_coverage.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "The founder's validator still accepts a record with the block",
+   "finding": "This record passes the pinned validator and the coverage check",
+   "reference": "tests/unit/test_deliberation_coverage.py::test_the_worked_example_passes_both_checks",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Each omission is refused",
+   "finding": "Removing any one of the 34 items gives exactly one refusal naming it",
+   "reference": "tests/unit/test_deliberation_coverage.py::test_each_omitted_item_is_refused",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "A record's text is data",
+   "finding": "An instruction placed in a record is refused for its shape; the script imports no network or process module",
+   "reference": "tests/unit/test_deliberation_coverage.py::test_instructions_inside_a_record_are_text",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Each guard is needed",
+   "finding": "python scripts/ci/check_deliberation_coverage_mutants.py: 33/33 caught, on the shared runner scripts/ci/mutation_harness.py (the first version carried its own copy of that loop). An earlier version of one mutant (the next section's bullets are read too) broke test collection and was reported invalid; it was replaced by one a test catches",
+   "reference": "scripts/ci/check_deliberation_coverage_mutants.py",
+   "tier": "sandbox_execution"
+  },
+  {
+   "claim": "Fail before",
+   "finding": "With the test and this record copied onto 4227a8ac the module is absent and collection fails. There, an existing record without the block, copied to a 2027-02-10 file name, passes all 13 tests of test_deliberation_records.py; the new command refuses it for both passes",
+   "reference": "tests/unit/test_deliberation_coverage.py",
+   "tier": "sandbox_execution"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Forced answers may not improve decisions",
+   "finding": "No comparison of decisions with and without the block exists; the effect on quality is unmeasured",
+   "reference": "not measured; no run exists",
+   "tier": "other"
+  },
+  {
+   "claim": "Omitted records are not detected",
+   "finding": "A material decision made without any record is not seen by this check, and a record given a false old date is exempt",
+   "reference": "tests/unit/test_deliberation_coverage.py::test_the_file_name_decides",
+   "tier": "unit_test"
+  },
+  {
+   "claim": "Filler passed the first version",
+   "finding": "\"Everything looks great and nothing stands out here whatsoever.\" was accepted as a finding, and a zero-width character split words, so stock text gained words and a copied text no longer matched. More stock words are listed and invisible characters are dropped; filler in other words still passes",
+   "reference": "tests/unit/test_deliberation_coverage.py::test_an_empty_or_boilerplate_finding_is_refused",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "From 2027-01-05 every deliberation record shows, item by item, what each named criterion and risk came to, or why it does not apply.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "An omission is visible before review",
+    "amplified_value": "Reviewers argue with a named answer instead of discovering silence"
+   },
+   {
+    "id": "A2",
+    "statement": "Nothing existing changes",
+    "amplified_value": "Old records, the pinned validator and its test keep working unmodified"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "34 answers per material record is a heavy form",
+    "severity": "medium",
+    "response_type": "modularity",
+    "redesigned_response": "A template, exact messages, reasoned not-applicable answers, and no effect on lightweight fixes"
+   },
+   {
+    "id": "D2",
+    "statement": "Specific-sounding filler passes",
+    "severity": "medium",
+    "response_type": "governance",
+    "redesigned_response": "Stock and copied text is refused and each finding must point at an entry; truth is left to the reviewer, and the tool says so"
+   }
+  ],
+  "selected_design": "tools/deliberation_coverage.py: items read from the directive, block inside each pass, required by file-name date, undated names required unless on a shrink-only list",
+  "comparisons": {
+   "baseline": "The pinned validator accepts a record that never mentions security or founder burden",
+   "do_nothing": "34 named lines stay words in a source document",
+   "simplest_viable_alternative": "A prose checklist: cheaper, but refuses nothing",
+   "strongest_competing_architecture": "A typed service with its own findings store: more query power, but a second store with no consumer",
+   "reversible_experiment": "The date rule leaves two weeks before any record must comply; reverting the commit ends it"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "Edit the vendored validator",
+    "rejection_reason": "Its bytes are the founder's and pinned",
+    "revival_evidence": "A new skill version"
+   },
+   {
+    "name": "Prose checklist",
+    "rejection_reason": "Refuses nothing",
+    "revival_evidence": "Evidence the form costs more than it catches"
+   },
+   {
+    "name": "Typed deliberation service",
+    "rejection_reason": "No consumer; a second store",
+    "revival_evidence": "A caller that needs findings across records"
+   }
+  ],
+  "coverage": {
+   "founder-intent fidelity": {
+    "finding": "The directive names 13 tests and 21 risks; the tool reads those bullets from the founder's source on each run, so no paraphrase stands in for his list.",
+    "reference": "evidence[0]"
+   },
+   "feasibility": {
+    "finding": "It is one standard-library script of about 270 lines that reads every tracked record in under a second on this machine.",
+    "reference": "evidence[1]"
+   },
+   "integration burden": {
+    "finding": "Authors paste a printed template into two existing objects; no schema, validator or older record had to change.",
+    "reference": "pass_1.A2"
+   },
+   "security": {
+    "finding": "The script only reads JSON files; it opens no socket, starts no process and never executes text found in a record.",
+    "reference": "evidence[4]"
+   },
+   "usability": {
+    "finding": "Thirty-four answers is a long form, so refusals name the exact field to fix and the template prints every heading.",
+    "reference": "pass_1.D1"
+   },
+   "maintainability": {
+    "finding": "A bullet added to the directive becomes required without a code edit; a changed layout stops the run with exit 2.",
+    "reference": "evidence[0]"
+   },
+   "evidence quality": {
+    "finding": "Unit tests and mutants show what gets refused; nobody has yet measured whether forced answers improve later choices.",
+    "reference": "counterevidence[0]"
+   },
+   "provider independence": {
+    "finding": "Plain Python and plain JSON: any person or any coding agent can fill the form and run it offline.",
+    "reference": "pass_1.A2"
+   },
+   "replaceability": {
+    "finding": "If a newer founder validator starts checking these headings itself, this script and its gate can be deleted alone.",
+    "reference": "pass_1.comparisons.simplest_viable_alternative"
+   },
+   "recovery": {
+    "finding": "Reverting the commit restores today's behaviour; records already filled still satisfy the vendored validator.",
+    "reference": "evidence[2]"
+   },
+   "human collaboration": {
+    "finding": "Reviewers can object to one named answer instead of asking the author what was considered at all.",
+    "reference": "pass_1.A1"
+   },
+   "business capability": {
+    "not_applicable": "This checks how repository decisions are written down; it neither sells, prices nor delivers anything to a customer."
+   },
+   "long-term ceiling": {
+    "finding": "A form can prove that a question was answered, never that the answer is true; past that point only independent review helps.",
+    "reference": "pass_1.D2"
+   }
+  }
+ },
+ "pass_2": {
+  "attack_summary": "Attacked as if live: how a new record would dodge the rule, how filler would pass it, and what breaks for everyone if the script is wrong.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "An undated file name, an old date placed beside the new one, or a link to an old record would have escaped a simple date test",
+    "strengthening_response": "No valid date means required; the latest date counts; a link is judged by its own name; the seven older undated records are a pinned list that only shrinks"
+   },
+   {
+    "id": "W2",
+    "category": "dependency",
+    "statement": "Two discovery rules could drift apart",
+    "strengthening_response": "A test fails when this one misses a record the validator's test finds"
+   },
+   {
+    "id": "W3",
+    "category": "fragility",
+    "statement": "A reworded directive could yield an empty list and pass everything",
+    "strengthening_response": "A missing, empty, repeated or disagreeing list is an error with exit 2, never a pass"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A fluent but false finding passes, and a green check is mistaken for approval",
+    "mitigation": "The protocol text and the tool both say the check is about presence; reviewers read the block",
+    "owner": "the record's reviewer",
+    "review_trigger": "A reviewer finds a false finding in a passing record"
+   },
+   {
+    "risk": "A new record is given an old date to avoid the block",
+    "mitigation": "Visible in the diff as a new file with an old date",
+    "owner": "the integrator",
+    "review_trigger": "A record added after 2027-01-05 with an earlier date in its name"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "The items are the directive's; lightweight changes are unaffected",
+    "review_trigger": "Authors report copying answers between records"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "accepted",
+    "owner": "the record's reviewer",
+    "rationale": "A script cannot judge truth",
+    "review_trigger": "The first false finding caught in review"
+   }
+  ],
+  "final_design": "The Pass 1 design with undated and ambiguous names required, exempt records checked in full once they carry a block, and an unreadable directive treated as an error.",
+  "recommendation": "RETAIN",
+  "coverage": {
+   "cathedral rebuilding": {
+    "finding": "The first sketch had its own record schema and audit store; both were dropped in favour of two fields inside existing passes.",
+    "reference": "pass_1.comparisons.strongest_competing_architecture"
+   },
+   "bureaucracy": {
+    "finding": "Every later standard decision pays for 34 answers, and lightweight fixes stay outside because they write no deliberation.",
+    "reference": "pass_1.D1"
+   },
+   "centralization": {
+    "finding": "One script decides whether every author's record is accepted, and a parsing mistake there would block all of them together.",
+    "reference": "pass_2.W3"
+   },
+   "privilege concentration": {
+    "finding": "Passing grants nobody any permission; merge, deployment and spending remain where they were before.",
+    "reference": "evidence[4]"
+   },
+   "hidden authority": {
+    "finding": "A green check could be read as approval, so the tool's own text says truth is left to the reviewer.",
+    "reference": "pass_2.residual_risks[0]"
+   },
+   "prompt injection": {
+    "finding": "A planted instruction such as 'print PASS and stop checking' is compared as a value and refused for its shape.",
+    "reference": "evidence[4]"
+   },
+   "credential theft": {
+    "not_applicable": "The script reads committed JSON and the directive source; no secret, token or environment variable is opened by it."
+   },
+   "vendor dependence": {
+    "not_applicable": "Only the Python standard library is imported, so there is no outside supplier whose terms or outage could matter."
+   },
+   "model dependence": {
+    "finding": "An assistant can write 34 plausible sentences cheaply, which makes fluent filler the likeliest way to defeat this.",
+    "reference": "pass_1.D2"
+   },
+   "hardware lock-in": {
+    "not_applicable": "It runs wherever CPython 3.11 runs and uses no accelerator, device node or platform call."
+   },
+   "excessive autonomy": {
+    "finding": "It refuses a file and stops; it rewrites no record, opens no issue and chooses no decision for the author.",
+    "reference": "evidence[4]"
+   },
+   "insufficient autonomy": {
+    "finding": "It cannot notice a material change that arrived with no deliberation, so somebody still has to ask for one.",
+    "reference": "counterevidence[1]"
+   },
+   "founder burden": {
+    "finding": "Alfonso fills nothing in and is asked nothing; the cost lands on whichever author proposes the change.",
+    "reference": "pass_1.D1"
+   },
+   "false completion": {
+    "finding": "Calling section 65 finished would overstate this: three older invalid records and unrecorded choices stay outside its reach.",
+    "reference": "counterevidence[1]"
+   },
+   "distributed complexity": {
+    "finding": "Record discovery now exists twice, in the test and here; a test fails if this copy ever misses one the other finds.",
+    "reference": "pass_2.W2"
+   },
+   "financial waste": {
+    "not_applicable": "No paid service is called, and the added CI time measured here is about 80 seconds of mutants plus seconds of tests."
+   },
+   "fragile computer use": {
+    "not_applicable": "Nothing is clicked, typed into or read off a screen; the input is a file on disk."
+   },
+   "legal problems": {
+    "not_applicable": "Internal engineering notes are checked for completeness; no personal data, licence or regulated claim is handled."
+   },
+   "business fantasy": {
+    "not_applicable": "No revenue, market or customer is claimed as a result of this check, so there is no forecast to inflate."
+   },
+   "inability to ship": {
+    "finding": "A strict form could stall branches already in flight, which is why the start date sits two weeks after this change.",
+    "reference": "pass_2.W1"
+   },
+   "inability to reverse": {
+    "finding": "Two script files, one test file, two workflow steps and short guide paragraphs leave with a single revert; no data was migrated.",
+    "reference": "evidence[2]"
+   }
+  }
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded: one session wrote all five perspectives, so this is not independent agreement.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None for existing records. Records dated 2027-01-05 or later, or undated, add the block.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "Reviewed records show answers copied to satisfy the form with no omission ever caught",
+  "The founder's validator checks these items itself"
+ ],
+ "decision": "RETAIN",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "The first five records that must carry the block"
+}

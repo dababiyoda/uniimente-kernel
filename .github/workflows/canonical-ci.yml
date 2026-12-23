@@ -166,6 +166,8 @@ jobs:
         run: python scripts/ci/check_retained_receipt_mutants.py
       - name: Deliberation record mutations (each check of the founder's two-pass protocol validator fails a test when removed)
         run: python scripts/ci/check_deliberation_record_mutants.py
+      - name: Deliberation coverage mutations (each guard on the criteria and risks directive section 65 names fails a test when removed)
+        run: python scripts/ci/check_deliberation_coverage_mutants.py
 
   mutation_gates_b:
     name: "10b · Mutation gates (B)"
@@ -285,6 +287,8 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Every document-local $ref resolves across contracts/**
         run: python scripts/ci/check_schema_refs.py
+      - name: Every deliberation record dated 2027-01-05 or later, or undated, answers the items directive section 65 names
+        run: python tools/deliberation_coverage.py
 
   authority:
     name: "3 · One source of authority"

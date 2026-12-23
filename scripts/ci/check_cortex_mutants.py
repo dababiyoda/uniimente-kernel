@@ -20,6 +20,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# A copy is reused, and Python trusts cached bytecode whose source has the same size and whole-second mtime: without
+# this a mutant can be judged on the mutant before it (seen in CI: "a look-alike exception counted", -33 bytes twice).
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 TESTS = ["tests/unit/test_cortex_gates_genome.py", "tests/unit/test_cortex_routes.py",
          "tests/unit/test_cortex_pipeline.py"]
 MUTANTS = [
@@ -167,8 +170,8 @@ OSS_MUTANTS = [
      '            if repair and repair.get("capability_id") == manifest.capability_id:',
      "            if False:"),
     ("a package qualified before a kill is skipped on restart, never registered", "greg/genesis.py",
-     'if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):\n'
-     '                self._route(', 'if prior is not None:\n                self._route('),
+     '            if prior is not None and not (prior["passed"] and manifest.capability_id not in self.registry.state):',
+     "            if prior is not None:"),
     ("a binary verified before a kill is skipped on restart, never registered", "greg/genesis.py",
      'unregistered = prior is not None and prior["passed"] and manifest.capability_id not in self.registry.state',
      "unregistered = False"),

@@ -15,7 +15,7 @@
    "advantages": [
     "The restarted supervisor's program stays RUNNING, so it is supervised again the moment the orphan dies",
     "One writer is kept by the existing lock; nothing new arbitrates",
-    "Not tied to one supervisor: supervisord, systemd and launchd all start `greg run` (shown for the first two; launchd not yet run)"
+    "Not tied to one supervisor: supervisord, systemd and launchd all start `greg run` (shown for the first two; not yet for launchd)"
    ],
    "disadvantages": [
     "A founder who runs `greg run` by hand while a Body runs now gets a waiting process instead of an error (it says so once on stderr)",
@@ -85,7 +85,7 @@
    "role": "Adversarial Reviewer",
    "position": "Attacked with a killed supervisor while a non-retry-safe worker runs, a restarted supervisor, the orphan killed later, a STOP file and SIGTERM during the wait, and three mutants (give up at once, ignore the STOP file, announce on every retry); all three caught.",
    "material_concerns": [
-    "The launchd tests have not run. A macOS worker could outlive a killed Body; a watcher now kills its process group, shown on Linux with the parent-death signal turned off"
+    "The first launchd run recovered without repeating work but failed on two wrong expectations, since corrected. A macOS worker could outlive a killed Body; a watcher now kills its process group, shown on Linux with the parent-death signal turned off"
    ],
    "evidence_refs": [
     "tests/unit/test_greg_run_standby.py",
@@ -135,7 +135,7 @@
    "claim": "The standby and the recovery hold under a real systemd user unit",
    "tier": "sandbox_execution",
    "reference": "tests/integration/test_greg_user_supervisor_process.py",
-   "finding": "3 passed on an isolated systemd 255 host; on 4227a8ac's body.py systemd restarts the unit instead of keeping a standby. The other two cases (manager killed, body killed) pin recovery that already worked. The launchd tests are written and have not run"
+   "finding": "3 passed on an isolated systemd 255 host; on 4227a8ac's body.py systemd restarts the unit instead of keeping a standby. The other two cases (manager killed, body killed) pin recovery that already worked. The launchd tests ran once on macOS and failed (job 158656118845); the corrected tests have not run there"
   },
   {
    "claim": "Where the OS has no parent-death signal, a killed Body's worker and its children are killed",

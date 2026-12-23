@@ -2619,7 +2619,9 @@
      ],
      "evidence": [
       "tests/unit/test_greg_missions.py::test_founder_critique_excludes_strategy_without_rewriting_history",
-      "tests/unit/test_greg_learning_heldout_independence.py"
+      "tests/unit/test_greg_learning_heldout_independence.py",
+      "tests/unit/test_greg_critique_regression.py",
+      "tests/integration/test_greg_morning_review_process.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
@@ -2627,7 +2629,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "History is kept and strategies excluded; critiques carry no executable regression check",
+      "reason": "Built and tested in #445 (evidence above); left open there because one change may close at most 5 asks and #445 already closes 8. Close it in a later change",
       "unit": "WU-12"
      }
     },
@@ -2639,15 +2641,18 @@
       "greg/tribunal.py",
       "greg/body.py"
      ],
-     "evidence": [],
+     "evidence": [
+      "tests/integration/test_greg_morning_review_process.py::test_the_morning_cycle_closes_on_a_running_body_with_a_signed_review"
+     ],
      "required_tier": "BODY_VERIFIED",
-     "tier": "INTENDED",
-     "coverage": "gap",
+     "tier": "BODY_VERIFIED",
+     "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "No signed TRIBUNAL_REVIEWED closes the cycle on a running body",
+      "reason": "Built and tested in #445 (evidence above); left open there because one change may close at most 5 asks and #445 already closes 8. Close it in a later change",
       "unit": "WU-12"
-     }
+     },
+     "tests_tier": "BODY_VERIFIED"
     },
     {
      "id": "S30.A4",
@@ -3748,7 +3753,8 @@
      ],
      "evidence": [
       "tests/integration/test_greg_adversarial_machine.py",
-      "tests/unit/test_greg_resilience.py"
+      "tests/unit/test_greg_resilience.py",
+      "tests/unit/test_greg_venture_trust_floor.py"
      ],
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
@@ -3756,7 +3762,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "Local-gain-versus-whole is caught per strategy; ventures have no trust-floored objective vector",
+      "reason": "Built and tested in #445 (evidence above); left open there because one change may close at most 5 asks and #445 already closes 8. Close it in a later change",
       "unit": "S44-A"
      }
     },

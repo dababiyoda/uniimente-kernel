@@ -482,7 +482,7 @@ def main(argv=None) -> int:
     cm.add_argument("--print-only", action="store_true")
 
     for name in ("mission", "decide", "critique", "pause", "resume", "stop", "attach", "detach", "lifecycle",
-                 "accept", "realize"):
+                 "accept", "realize", "reviewed"):
         q = sub.add_parser(name)
         q.add_argument("--key")
         q.add_argument("--no-passphrase", action="store_true")
@@ -540,12 +540,17 @@ def main(argv=None) -> int:
             q.add_argument("event_id"); q.add_argument("--verdict", required=True)
             q.add_argument("--evidence-type", required=True); q.add_argument("--text", required=True)
             q.add_argument("--exclude-strategy", action="store_true"); q.add_argument("--regression")
+            q.add_argument("--regression-check", nargs=2, metavar=("MISSION", "CHECK"), default=None,
+                           help="with --regression: it closes only when this live mission's check fails, then passes")
             q.add_argument("--missed", action="append", default=None,
                            help="brief label: a key the brief should have flagged (owner/repo#N or local:NAME)")
             q.add_argument("--noise", action="append", default=None,
                            help="brief label: a flagged key that was not worth your attention")
             q.add_argument("--claim-failing", action="append", default=None,
                            help="failure claim: owner/repo#N was failing and the brief missed it (GREG verifies it)")
+        if name == "reviewed":
+            q.add_argument("through_event", help="window.through_event of the `greg morning` report you read")
+            q.add_argument("--note", default="")
         if name == "stop":
             q.add_argument("--local", action="store_true")
         if name in ("attach", "detach"):
@@ -1172,11 +1177,20 @@ def main(argv=None) -> int:
                 body["exclude_strategy"] = True
             if args.regression:
                 body["regression"] = args.regression
+            if args.regression_check:
+                body["regression_check"] = dict(zip(("mission_id", "check_id"), args.regression_check))
             if args.missed is not None or args.noise is not None:
                 body["attention"] = {"missed": args.missed or [], "noise": args.noise or []}
             if args.claim_failing:
                 body["failure_claim"] = {"missed_failing": args.claim_failing}
             print(_drop(home, "CRITIQUE", body, args))
+        elif args.cmd == "reviewed":
+            with observe(home) as journal:
+                if not any(e.event_id == args.through_event for e in journal.replay()):
+                    raise BodyError("this body's ledger holds no such event; read `greg morning` again")
+                through_hash = journal.event_hash(args.through_event)
+            print(_drop(home, "TRIBUNAL_REVIEWED", {"through_event": args.through_event, "note": args.note,
+                                                    "through_event_hash": through_hash}, args))
         elif args.cmd in ("pause", "resume"):
             print(_drop(home, "BODY_" + args.cmd.upper(), {}, args))
         elif args.cmd == "stop":
@@ -1463,7 +1477,8 @@ def main(argv=None) -> int:
                         mark_reviewed(body.journal, report)
                 except WriterConflict:
                     raise BodyError("the body is running and owns the ledger; read the report without "
-                                    "--mark-reviewed, or accept/critique the closure (signed) instead")
+                                    "--mark-reviewed, then sign it as read: greg reviewed "
+                                    "THROUGH_EVENT --key K (window.through_event)")
             else:
                 report = morning_projection(home)
             print(json.dumps(report, indent=1, default=str))

@@ -752,6 +752,8 @@ class Body:
             if record.get("epistemic"):   # founder evidence advances the held-out learning loop now
                 improvement.learn(self.journal, self.ledger, self.clock())
             return record
+        if kind == "TRIBUNAL_REVIEWED":          # founder key only (DEVICE_KINDS excludes it)
+            return tribunal.reviewed(self.journal, body, digest, self.clock())
         if kind in ("CAPABILITY_ATTACH", "CAPABILITY_DETACH"):
             cid = body.get("capability_id")
             if cid not in self.registry.manifests:
@@ -1133,6 +1135,7 @@ class Body:
         from greg.cognition.settlement import reconcile as settle_cognition
         settle_cognition(self.journal)
         improvement.learn(self.journal, self.ledger, now)   # held-out evidence from this tick's briefs
+        improvement.settle_check_regressions(self.journal)  # a critique's named check failed before and passes now
         sop.propose(self.journal)
         disposition.propose(self.journal, now)    # proposals and asks only; the registry changes by founder command
         transport = (anchor.relay_transport(self.egress, self.layout.workspace / ".anchor")

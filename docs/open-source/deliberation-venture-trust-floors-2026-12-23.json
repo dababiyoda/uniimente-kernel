@@ -1,0 +1,245 @@
+{
+ "decision_id": "DELIB-20261223-VENTURE-TRUST-FLOORS",
+ "title": "A venture's surplus is withheld while a trust floor is broken (S44.A2)",
+ "problem": "metrics.vepmc counts an acceptance forever, so a case accepted, paid and later rejected, refuted or left undelivered still counted as reinvestable surplus.",
+ "founder_intent_refs": [
+  "INTENT-20261022-OSS-METABOLISM",
+  "INTENT-2026-09-30-MASTER-BUILD-DIRECTIVE"
+ ],
+ "baseline": "#196 at 4227a8ac: venture_books.books reads revenue and the signed waterfall only.",
+ "alternatives": [
+  {
+   "name": "Proposed: two floors from recorded facts",
+   "description": "claims_stand and paid_is_delivered hold back the surplus figure; a separate read-only vector shows every measure",
+   "advantages": [
+    "Uses only facts already on the ledger",
+    "Harm is never averaged against profit"
+   ],
+   "disadvantages": [
+    "Two floors only; refunds, complaints and attention are not measured"
+   ],
+   "revival_evidence": "n/a (selected)"
+  },
+  {
+   "name": "One weighted trust score",
+   "description": "Blend trust and profit into one number",
+   "advantages": [
+    "Easy to sort by"
+   ],
+   "disadvantages": [
+    "A large profit can buy off a broken promise"
+   ],
+   "revival_evidence": "The founder signs explicit exchange rates between trust and profit"
+  },
+  {
+   "name": "Stop the venture's missions when a floor breaks",
+   "description": "Block execution, not only the figure",
+   "advantages": [
+    "Stronger"
+   ],
+   "disadvantages": [
+    "Takes a decision that is the founder's; would also block the delivery that repairs the floor"
+   ],
+   "revival_evidence": "A founder ruling that a broken floor halts new sales"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "Rejected or undelivered outcomes keep funding reinvestment on paper.",
+  "advantages": [
+   "No change"
+  ],
+  "disadvantages": [
+   "The books state a surplus the founder has already refused"
+  ]
+ },
+ "roles": [
+  {
+   "role": "Founder-Intent Steward",
+   "position": "Section 44 asks for trust measured beside profit, as constraints.",
+   "material_concerns": [
+    "Do not claim the unmeasured parts"
+   ],
+   "evidence_refs": [
+    "acceptance/directive-sections.json S44.A2"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Systems Architect",
+   "position": "One module read by the books and the path; no new state.",
+   "material_concerns": [
+    "#418 rewrites the same function"
+   ],
+   "evidence_refs": [
+    "git merge-tree against #418 and #457"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Adversarial Reviewer",
+   "position": "Each floor can be broken, repaired and scoped to one venture.",
+   "material_concerns": [
+    "A floor that never clears would freeze a venture"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_trust_floors.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Operator and Maintainer",
+   "position": "The founder sees which floor broke and why.",
+   "material_concerns": [
+    "An existing CLI output must not change"
+   ],
+   "evidence_refs": [
+    "tests/unit/test_greg_venture_books.py"
+   ],
+   "recommendation": "EXPERIMENT"
+  },
+  {
+   "role": "Evidence and Welfare Guardian",
+   "position": "A buyer who paid and got nothing holds back the surplus.",
+   "material_concerns": [
+    "Outside complaints are not on the ledger, and the vector says so"
+   ],
+   "evidence_refs": [
+    "greg/trust_floors.py NOT_MEASURED"
+   ],
+   "recommendation": "EXPERIMENT"
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "A paid case later rejected no longer shows a surplus",
+   "tier": "sandbox_execution",
+   "reference": "tests/unit/test_greg_trust_floors.py",
+   "finding": "without the hold in books, the surplus is reported as before"
+  },
+  {
+   "claim": "Each part is load-bearing",
+   "tier": "sandbox_execution",
+   "reference": "scripts/ci/check_trust_floors_mutants.py",
+   "finding": "17 of 17 mutants caught"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "The floors cover trust",
+   "tier": "sandbox_execution",
+   "reference": "greg/trust_floors.py NOT_MEASURED",
+   "finding": "refunds, outside complaints, attention cost and repeat intent are not measured; all evidence uses test keys and fixture payments"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "No surplus is reported on an outcome the founder rejected, an appraisal refuted, or a buyer paid for and never got.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The figure that would fund growth depends on kept promises",
+    "amplified_value": "Reinvestment follows delivery, not only payment"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "Only two floors",
+    "severity": "medium",
+    "response_type": "evidence",
+    "redesigned_response": "The vector lists what is not measured instead of implying trust is complete"
+   },
+   {
+    "id": "D2",
+    "statement": "A venture could stay frozen after the fault is repaired",
+    "severity": "medium",
+    "response_type": "protective",
+    "redesigned_response": "The latest signed verdict and a passed requalification clear the floor"
+   }
+  ],
+  "comparisons": {
+   "baseline": "surplus ignores trust",
+   "do_nothing": "surplus ignores trust",
+   "simplest_viable_alternative": "two floors (selected)",
+   "strongest_competing_architecture": "a founder-signed utility with explicit exchange rates",
+   "reversible_experiment": "remove the hold call from books"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "One weighted trust score",
+    "rejection_reason": "lets profit offset harm",
+    "revival_evidence": "founder-signed exchange rates"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Attack: re-signed cases, one payment reused for two cases, another venture's fault, a case still inside its horizon.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "gaming",
+    "statement": "One payment reference recorded on two cases hides an undelivered one",
+    "strengthening_response": "One reference is one obligation"
+   },
+   {
+    "id": "W2",
+    "category": "fragility",
+    "statement": "Every paid case inside its horizon would look broken",
+    "strengthening_response": "It is owed, not broken, until it ends or its horizon passes"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "rationale": "residual listed in NOT_MEASURED",
+    "owner": "session_013k41DnwrjzpXL33r3j9BgB",
+    "review_trigger": "#418 merges, or the first real paid case"
+   },
+   {
+    "disadvantage_id": "D2",
+    "outcome": "resolved",
+    "rationale": "tests cover clearing by a later verdict and by requalification",
+    "owner": "session_013k41DnwrjzpXL33r3j9BgB",
+    "review_trigger": "#418 merges, or the first real paid case"
+   }
+  ],
+  "final_design": "greg/trust_floors.py computes both floors from the journal; books withholds surplus_for_reinvestment and keeps the earlier figure beside it; treasury objectives prints the vector.",
+  "residual_risks": [
+   {
+    "risk": "Refund data arrives only with #418",
+    "mitigation": "The floor reads it once #418 lands",
+    "owner": "session_013k41DnwrjzpXL33r3j9BgB",
+    "review_trigger": "#418 merges"
+   }
+  ],
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "No dissent recorded; no independent reviewer has read this yet.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None; no recorded row changes shape.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Remove the trust_floors.hold call",
+   "Or revert the commit"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A surplus is reported while a floor is broken",
+  "A floor blocks a mission, spends or grants anything"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "Alfonso Lopez (merge); this workstream (implementation)",
+ "review_trigger": "#418 merges, or the first real paid case"
+}

@@ -8,12 +8,13 @@ Two measurements from the body ledger. GREG moves no money and allocates nothing
    (``capital/treasury.py`` over ``capital/allocation-policy.yaml``) against the per-tier amounts
    Alfonso signed with ``TREASURY_REQUIREMENTS``. Surplus for founder-authorized reinvestment
    exists only after every tier above reinvestment is fully funded; with no signed requirements
-   there is no surplus figure at all, not a zero. A venture whose trust floor is broken
-   (``greg/trust_floors.py``) has no surplus figure either, whatever it earned.
+   there is no surplus figure at all, not a zero.
 2. **Transfer.** A procedure ratified from one venture's verified cases (``greg/sop.py``) and run in
    a second venture is a capability transplant. It counts when at least two of its runs there
    closed N3 and they cost fewer founder interventions, less model spend or less time per verified
    outcome than the runs that taught it, with no run failing appraisal or being rejected.
+
+A venture whose trust floor is broken (``greg/trust_floors.py``) has no surplus figure, whatever it earned.
 """
 from __future__ import annotations
 

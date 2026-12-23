@@ -5,8 +5,9 @@ refs/pull/<n>/merge) and every other event gets a group of its own (its run id),
 main, which share github.ref, never cancel each other. The collaboration receipt also runs on a body edit of the same
 head and for workflow_call users, and the close check runs once per close: neither has a group.
 
-The second half drives scripts/ci/obsolete_runs.py against a stand-in for GitHub. How jobs 1 and 9 share the tests is in
-tests/integration/test_every_test_runs_and_counts.py, because job 9 cannot vouch for itself."""
+The second half drives scripts/ci/obsolete_runs.py against a stand-in for GitHub. Jobs 1 and 9 of
+canonical-ci.yml share the tests, and neither can vouch for itself: job 9 runs this file, with the check on job 1, and
+job 1 runs tests/integration/test_every_test_runs_and_counts.py, with the checks on job 9."""
 import copy
 import json
 from pathlib import Path
@@ -57,6 +58,15 @@ def test_the_receipt_and_the_close_check_are_never_cancelled_by_another_run(name
 def test_the_listing_covers_every_workflow_that_runs_on_a_push_to_a_pull_request():
     assert set(obsolete.PER_PR) == {f".github/workflows/{n}.yml" for n in [*CANCELLED, "collaboration-receipt"]}
     assert len(CANCELLED) >= 4
+
+
+def test_job_1_runs_every_test_outside_this_folder_and_its_failure_counts():
+    data = _load("canonical-ci")
+    job = data["jobs"]["tests"]
+    [step] = [s for s in job["steps"] if s.get("run") == "python -m pytest -q --ignore=tests/unit"]
+    assert set(step) == {"name", "run"}, "no condition, no continue-on-error, no environment of its own"
+    assert not {"if", "needs", "continue-on-error"} & set(job)
+    assert not [scope for scope in (data, job) if {"PYTEST_ADDOPTS", "PYTEST_PLUGINS"} & set(scope.get("env") or {})]
 
 
 OURS = "o/r"

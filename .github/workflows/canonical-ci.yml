@@ -109,7 +109,8 @@ jobs:
         run: |
           git archive --format=tar --prefix=release/ HEAD > "$RUNNER_TEMP/release.tar"
           python scripts/check_release_exclusions.py --archive "$RUNNER_TEMP/release.tar"
-      # Job 9's V2 runs tests/unit on this same commit, runner image and packages. Running it here too repeated
+      # Job 9's V2 runs tests/unit on this same commit and runner image, with the same Python packages (the keyring
+      # packages above are here only; their one unit test has its own step above). Running it here too repeated
       # about 12,900 of 13,600 tests, about 90 minutes of every change (runs 50342893091, 50342898738, 50350309827).
       # The root run, not a list of folders, so a test in a new folder is collected here.
       - name: Every test outside tests/unit (job 9 runs those)

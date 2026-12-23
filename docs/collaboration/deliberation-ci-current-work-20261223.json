@@ -221,9 +221,9 @@
   "comparisons": {
    "baseline": "the measurements under problem",
    "do_nothing": "the queue stays longer than the time between pushes",
-   "simplest_viable_alternative": "the cancellation rule alone; it is a commit of its own here and can be taken alone",
+   "simplest_viable_alternative": "the cancellation rule alone",
    "strongest_competing_architecture": "test selection by coverage: saves more, can miss a failure",
-   "reversible_experiment": "this change itself: each commit reverts on its own"
+   "reversible_experiment": "this change itself: it is undone by reverting its merge, or the second half alone by one edit (see the rollback)"
   },
   "rejected_alternatives": [
    {
@@ -245,13 +245,13 @@
     "id": "W1",
     "category": "fragility",
     "statement": "One of the two halves could be made conditional later and its tests would stop running with no red check",
-    "strengthening_response": "A test pins both commands and that neither job has a condition or a dependency"
+    "strengthening_response": "A test in each job pins the other job: its command, and that it has no condition, dependency, continue-on-error or pytest options that could hide a failure"
    },
    {
     "id": "W2",
     "category": "gaming",
     "statement": "A cancelled run could be read as a finished one",
-    "strengthening_response": "None of the repository's scripts reads run conclusions today; the PR states that cancelled means not run"
+    "strengthening_response": "acceptance/final_report.py and greg/briefs.py read run conclusions, and both count a cancelled run as failing; the PR states that cancelled means not run"
    },
    {
     "id": "W3",
@@ -366,17 +366,17 @@
   "approval_status": "not_required",
   "approver": null
  },
- "migration_plan": "Adopt the second commit only after one green run of the new job 1 and job 9 on this PR. Take on the integration line. Then list the obsolete runs once and cancel them if the integrator agrees. PRs pick the rule up when they next merge the line.",
+ "migration_plan": "Adopt it after one green run of the new job 1 and job 9 on this PR. Take it on the integration line. Then list the obsolete runs once and cancel them if the integrator agrees. PRs pick the rule up when they next merge the line.",
  "rollback_plan": {
   "possible": true,
   "steps": [
-   "Revert the second commit to run tests/unit twice again; revert both to return to today's groups"
+   "To run tests/unit twice again: set job 1's last test step back to `python -m pytest -q`. To return to the old groups as well: revert the merge of this pull request"
   ],
   "reason_impossible": null
  },
  "kill_criteria": [
   "A test that runs today is found to run in neither job",
-  "A run of a current head, the line, main or a tag is cancelled by this rule",
+  "A run of a current head, main or a tag is cancelled by this rule, or a run of the line, except a Canonical CI run of the line that is still waiting when the next one comes",
   "Two weeks after adoption the median wait for a PR's final commit has not fallen"
  ],
  "decision": "EXPERIMENT",

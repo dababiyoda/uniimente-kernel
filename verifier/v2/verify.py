@@ -61,7 +61,9 @@ finished = any(re.search(r"\[100%\]$", line) for line in lines)
 tail = next((line for line in reversed(lines) if re.search(r"\d+ (passed|failed|error)", line)), (lines or [""])[-1])
 # Name what failed: a CI log that says only "1 failed" cannot be reproduced or attributed.
 failed = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
-check("V2", proc.returncode == 0 and finished,
+# Nor is the exit code alone: something that ends the process after the last test can replace it. The count must agree.
+clean = re.search(r"\d+ passed", tail) and not re.search(r"\d+ (failed|error)", tail)
+check("V2", bool(proc.returncode == 0 and finished and clean),
       f"pytest tests/unit: {tail}" + ("" if finished else " (stopped before the last test)") + "".join(f"\n    {line}" for line in failed[:20]))
 
 # V3: core plus explicitly integrated organ closures

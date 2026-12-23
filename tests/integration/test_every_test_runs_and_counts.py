@@ -1,7 +1,8 @@
 """Jobs 1 and 9 of canonical-ci.yml run every test once between them, and a failure in job 9 turns it red.
 
 Job 9 is the only run of tests/unit on a change, through verifier/v2/verify.py. These tests are in tests/integration, so
-job 1 runs them: a job 9 that no longer reports failures could not report its own."""
+job 1 runs them: a job 9 that no longer reports failures could not report its own. The check on job 1 is in
+tests/unit/test_superseded_runs.py, which job 9 runs, for the same reason."""
 import os
 from pathlib import Path
 import shutil
@@ -48,6 +49,17 @@ def test_job_9_has_what_the_unit_tests_need():
     assert isolation["env"] == {"GREG_REQUIRE_WORKER_ISOLATION": "1"}, "a skip there is a failure"
 
 
+def test_no_unit_test_file_is_hidden_from_pytest():
+    """A conftest, an option in pyproject.toml or a renamed test can take a file out of every run without a red mark."""
+    asked = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    listed = subprocess.run([sys.executable, "-m", "pytest", "tests/unit", "--collect-only", "-q", "-p", "no:cacheprovider"],
+                            cwd=ROOT, env=asked, capture_output=True, text=True, timeout=600)
+    assert listed.returncode == 0, listed.stdout[-2000:]
+    collected = {line.split("::")[0] for line in listed.stdout.splitlines() if "::" in line}
+    on_disk = {str(p.relative_to(ROOT)) for p in (ROOT / "tests/unit").rglob("test_*.py")}
+    assert on_disk - collected == set()
+
+
 def _tree(tmp_path, body):
     """The verifier alone, with one small unit-test file. Its other checks fail there; V2 is read by its own line."""
     shutil.copytree(ROOT / "verifier", tmp_path / "verifier", ignore=shutil.ignore_patterns("runs"))
@@ -63,7 +75,8 @@ def _tree(tmp_path, body):
     ("FAIL", "import os\n\ndef test_a():\n    os._exit(0)\n\ndef test_b():\n    assert 0\n"),
     ("FAIL", "import pytest\n\ndef test_a():\n    pass\n\ndef test_b():\n    pytest.exit('x', returncode=0)\n\n"
              "def test_c():\n    assert 0\n"),
-], ids=["all pass", "one fails", "import error", "no tests", "process ended with 0", "pytest ended with 0"])
+    ("FAIL", "import atexit, os\n\natexit.register(os._exit, 0)\n\ndef test_a():\n    pass\n\ndef test_b():\n    assert 0\n"),
+], ids=["all pass", "one fails", "import error", "no tests", "process ended with 0", "pytest ended with 0", "exit code lost"])
 def test_v2_passes_only_when_every_unit_test_ran_and_passed(tmp_path, verdict, body):
     _tree(tmp_path, body)
     done = subprocess.run([sys.executable, "verifier/v2/verify.py"], cwd=tmp_path, capture_output=True, text=True,

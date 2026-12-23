@@ -119,6 +119,9 @@ def _vectors_wordcount(seed: int):
 
 # What settles a started builder call (genesis.build_started): a candidate, a billed failure (its bill booked), or
 # a failure. Every reader of the build reservation uses this one set (Genesis, MissionBook, Mission Control, SOPs).
+EARLIER_BUILDS = 4      # rejected builds of a function run again before a builder is paid: each costs up to three runs
+EARLIER_LESSONS = 8     # lines of what they failed that one builder prompt may carry
+REAL_INPUT = "an earlier implementation raised on real input ({}); handle arbitrary text without raising"
 SETTLES_BUILD = ("genesis.built", "genesis.unbuilt", "genesis.build_failed")
 
 
@@ -2565,6 +2568,17 @@ class Genesis:
             raise
         used = max([e.payload.get("attempt") or 0 for kind in ("genesis.built", "genesis.unbuilt", "genesis.build_failed")
                     for e in self.journal.replay(kind) if e.payload["deficit_id"] == deficit_id], default=0)
+        # Before a builder is paid: what this function's earlier rejected builds do on this mission's own contract.
+        reused, taught = None, []
+        if not pending and not ready and used < 2:
+            try:
+                reused, taught = self._earlier_builds(function, deficit_id, contract, corpus)
+            except CapabilityError as exc:
+                self._route(deficit_id, "builder", f"earlier builds not judged: host outage ({str(exc)[:160]})", None)
+                raise
+        if reused is not None:
+            pending = [(reused, 0)]                # no attempt and no spend: nobody is asked for anything
+        feedback = (feedback or []) + taught or None
         slots = [a for _, a in pending] + list(range(used + 1, 3))   # never more than two attempts per deficit
         for attempt in slots:
             again = bool(pending)
@@ -2674,7 +2688,8 @@ class Genesis:
                             None)
                 raise
             report = {"screen": problems, "public": public, "cases": report.get("cases"),
-                      "failed_cases": len(report.get("failures", [])), "isolation": report.get("isolation")}
+                      "failed_cases": len(report.get("failures", [])), "isolation": report.get("isolation"),
+                      **({"reused_from": built["reused_from"]} if built.get("reused_from") else {})}
             if passed and replay is not None:  # must not repeat the predecessor's failure on the live input
                 try:
                     replayed = builders.execute(path, [replay])[0]
@@ -2721,7 +2736,9 @@ class Genesis:
                 self.journal.record("capability.registered", {"manifest": manifest.to_dict(), "state": "VERIFIED",
                                                               "deficit_id": deficit_id, "origin": origin},
                                     key=[manifest.capability_id, manifest.digest()])
-                self._route(deficit_id, "builder", "built and verified", manifest.capability_id)
+                self._route(deficit_id, "builder", "built and verified" if not built.get("reused_from") else
+                            "an earlier rejected build passes this mission's contract; no builder was paid",
+                            manifest.capability_id)
                 return self._attach(mission, manifest, deficit_id, now, offered)
             if (report.get("service_replay", {}).get("passed") is False
                     or (report.get("failure_corpus") or {}).get("failures")) \
@@ -2735,11 +2752,7 @@ class Genesis:
                             f"attempt {attempt} failed the service replay" if not kept else
                             f"attempt {attempt} failed {len(kept)} kept failure input(s) of this function", None)
                 continue
-            feedback = problems or [f"input {json.dumps(contract['examples'][f['case']]['input_text'])[:200]} expected "
-                                    f"{json.dumps(contract['examples'][f['case']]['expected'])} but got "
-                                    f"{f.get('got', f.get('error'))}" for f in public.get("failures", [])
-                                    if isinstance(f.get("case"), int)] or ["fails hidden acceptance cases; "
-                                                                          "re-read the description precisely"]
+            feedback = self._public_lessons(contract, problems, public)
             self._route(deficit_id, "builder", f"attempt {attempt} failed verification", None)
         self._route(deficit_id, "founder", "escalated", None)
         return None
@@ -2836,6 +2849,62 @@ class Genesis:
                 continue                       # unretained or changed: never judged from other bytes
             out.append(({**p, "source": data.decode("utf-8", errors="replace")}, p["attempt"]))
         return out
+
+    @staticmethod
+    def _public_lessons(contract: dict, problems: list[str], public: dict) -> list[str]:
+        """What a builder may be told of a failed candidate: the screen, and this contract's public examples."""
+        return problems or [f"input {json.dumps(contract['examples'][f['case']]['input_text'])[:200]} expected "
+                            f"{json.dumps(contract['examples'][f['case']]['expected'])} but got "
+                            f"{f.get('got', f.get('error'))}" for f in public.get("failures", [])
+                            if isinstance(f.get("case"), int)] or ["fails hidden acceptance cases; "
+                                                                  "re-read the description precisely"]
+
+    def _earlier_builds(self, function: str, deficit_id: str, contract: dict,
+                        corpus: list[dict]) -> tuple[dict | None, list[str]]:
+        """This function's retained rejected builds, run on this mission's contract: (one that passes, lessons).
+
+        A rejection was a verdict under the contract of its day. The newest ``EARLIER_BUILDS`` are run again, for no
+        spend, on this contract: one that passes everything, the kept failure inputs included, is judged and attached
+        like any other candidate. Otherwise the lessons say how they fail this mission's public examples. Another
+        mission's examples, its hidden cases and the kept inputs themselves are never repeated to a builder.
+
+        A build this body registered is left out: it is offered, detached or quarantined under rules of its own. So
+        is one rejected under this very deficit, except for its lessons: that verdict stands."""
+        needs = {e.payload["deficit_id"] for e in self.journal.replay("deficit.opened")
+                 if e.payload["function"] == function}
+        registered = {e.payload["manifest"].get("provenance", {}).get("source_sha256")
+                      for e in self.journal.replay("capability.registered")}
+        rejected = {(e.payload["deficit_id"], e.payload["capability_id"]): e.payload["report"]
+                    for e in self.journal.replay("genesis.verified") if not e.payload["passed"]}
+        lessons, seen = [], set()
+        for event in reversed(list(self.journal.replay("genesis.built"))):
+            p = event.payload
+            digest = p["source_sha256"]
+            if (p["deficit_id"] not in needs or digest in seen or digest in registered
+                    or (p["deficit_id"], f"built:{digest}") not in rejected):
+                continue
+            if len(seen) == EARLIER_BUILDS:
+                break
+            seen.add(digest)
+            try:
+                source = self.objects.read("sha256:" + digest).decode("utf-8", errors="replace")
+            except CapabilityError:
+                # A screened-out source is never stored and a changed one is never run: the recorded screen remains.
+                lessons += [x for x in rejected[p["deficit_id"], f"built:{digest}"].get("screen") or []
+                            if x not in lessons]
+                continue
+            path = self.objects.path("sha256:" + digest)
+            problems = builders.screen(source)
+            public_ok, public = (False, {}) if problems else builders.verify(path, contract["examples"])
+            found = None
+            if public_ok and builders.verify(path, contract["examples"] + contract["held_out"])[0]:
+                broke = self._run_corpus_built(path, corpus)
+                if not broke and (deficit_id, f"built:{digest}") not in rejected:
+                    return {**p, "source": source, "cost_usd": 0.0, "reused_from": p["deficit_id"]}, []
+                found = [REAL_INPUT.format(broke[0]["error"])] if broke else []
+            found = self._public_lessons(contract, problems, public) if found is None else found
+            lessons += [x for x in found if x not in lessons]
+        return None, lessons[:EARLIER_LESSONS]
 
     def _build_spend(self, deficits: set) -> float:
         """What builds charged against the signed build budget of these deficits: each reported cost, and each

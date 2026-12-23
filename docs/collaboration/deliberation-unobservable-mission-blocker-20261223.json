@@ -1,0 +1,236 @@
+{
+ "decision_id": "UNOBSERVABLE-MISSION-BLOCKER-MUE-20261223",
+ "title": "An unobservable mission stays one retained block until its cause is gone",
+ "problem": "Directive section 29 asks that a blocked goal stay durable with its blocker, reason, reconsideration condition, required evidence, required authority and next move. On #196 4227a8ac a mission whose check names a sensor that is not read-only is unblocked and blocked again on every tick (21 blocks and 20 unblocks in 21 ticks), and no founder surface lists it (S29.A3).",
+ "founder_intent_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md section 29, ask S29.A3",
+  "acceptance/directive-sections.json gap-map unit MU-E",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION"
+ ],
+ "baseline": "MissionEngine._blocker_resolved returns True for every no_strategy blocker without looking at its cause; greg/blockers.py therefore hides it",
+ "alternatives": [
+  {
+   "name": "Re-check the blocker's own cause (selected)",
+   "description": "_blocker_resolved asks whether any current check's sensor is still not read-only, the rule _observe blocks on.",
+   "advantages": [
+    "One rule decides blocking, lifting and listing"
+   ],
+   "disadvantages": [
+    "Relies on no_strategy having one cause; a second cause needs its own test"
+   ],
+   "revival_evidence": "Selected"
+  },
+  {
+   "name": "List it in the projection only",
+   "description": "greg/blockers.py lists no_strategy blockers whatever the engine says.",
+   "advantages": [
+    "No engine change"
+   ],
+   "disadvantages": [
+    "The ledger still grows by two rows a tick for as long as the mission stands"
+   ],
+   "revival_evidence": "The engine file becomes unavailable for change"
+  },
+  {
+   "name": "Raise a founder ask for it",
+   "description": "The engine requests a decision and blocks on the answer.",
+   "advantages": [
+    "Reaches the phone as an ask"
+   ],
+   "disadvantages": [
+    "No answer could help: only a new signed MISSION removes the cause"
+   ],
+   "revival_evidence": "Founders shown to miss listed blockers"
+  }
+ ],
+ "do_nothing_option": {
+  "expected_outcome": "A stuck mission stays invisible and writes two ledger rows a tick.",
+  "advantages": [
+   "No engine change"
+  ],
+  "disadvantages": [
+   "Unbounded ledger growth and a silent stall"
+  ]
+ },
+ "roles": [
+  {
+   "role": "founder-intent steward",
+   "position": "A blocked goal stays durable and names the founder's next move.",
+   "material_concerns": [
+    "The record must not promise GREG can fix it"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_blockers.py::test_an_unobservable_mission_is_one_retained_block_the_founder_sees"
+   ]
+  },
+  {
+   "role": "systems architect",
+   "position": "The lifting rule and the blocking rule share one predicate, so they cannot disagree.",
+   "material_concerns": [
+    "The read-only projection engine must answer the same way"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "greg/missions.py MissionEngine._unobservable",
+    "greg/blockers.py resolution_engine"
+   ]
+  },
+  {
+   "role": "adversarial reviewer",
+   "position": "Attacked for a block that never lifts after the cause goes.",
+   "material_concerns": [
+    "A capability that becomes read-only must release the mission"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_blockers.py::test_the_block_lifts_once_every_sensor_is_read_only"
+   ]
+  },
+  {
+   "role": "operator and maintainer",
+   "position": "Fewer ledger rows; no migration.",
+   "material_concerns": [
+    "Old ledgers keep their earlier rows"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "docs/evidence/typed-blockers-2026-10-30/README.md"
+   ]
+  },
+  {
+   "role": "evidence and welfare guardian",
+   "position": "The change is measured on a real body before and after.",
+   "material_concerns": [
+    "Two tests that pinned the old behavior were replaced, not deleted silently"
+   ],
+   "recommendation": "EXPERIMENT",
+   "evidence_refs": [
+    "tests/unit/test_greg_blockers.py::test_a_paused_unobservable_mission_is_listed_with_its_pause"
+   ]
+  }
+ ],
+ "evidence": [
+  {
+   "claim": "The block is one retained fact",
+   "finding": "21 ticks across a restart: 1 block, 0 unblocks; 21 and 20 before",
+   "reference": "tests/unit/test_greg_blockers.py::test_an_unobservable_mission_is_one_retained_block_the_founder_sees",
+   "tier": "unit_test"
+  }
+ ],
+ "counterevidence": [
+  {
+   "claim": "Every field section 29 names is stored",
+   "finding": "The blocker fact is stored; the other fields are derived from it on read",
+   "reference": "greg/blockers.py typed",
+   "tier": "unit_test"
+  }
+ ],
+ "pass_1": {
+  "intended_outcome": "A mission GREG cannot observe is one durable, listed blocker that lifts when its cause is gone.",
+  "advantages": [
+   {
+    "id": "A1",
+    "statement": "The founder sees a mission that can never run",
+    "amplified_value": "A mistake in a signed mission is found the first morning"
+   },
+   {
+    "id": "A2",
+    "statement": "The ledger stops growing for nothing",
+    "amplified_value": "Long-lived bodies stay readable"
+   }
+  ],
+  "disadvantages": [
+   {
+    "id": "D1",
+    "statement": "The rule covers the one cause no_strategy has today",
+    "severity": "low",
+    "response_type": "evidence",
+    "redesigned_response": "The one raising site and the lifting rule share a function; a new site must pass the same tests"
+   }
+  ],
+  "selected_design": "greg/missions.py MissionEngine._unobservable used by _blocker_resolved; greg/blockers.py _no_strategy text",
+  "comparisons": {
+   "baseline": "Lifted and raised every tick",
+   "do_nothing": "Silent stall",
+   "simplest_viable_alternative": "List it in the projection only",
+   "strongest_competing_architecture": "Raise a founder ask",
+   "reversible_experiment": "Revert the commit"
+  },
+  "rejected_alternatives": [
+   {
+    "name": "List it in the projection only",
+    "rejection_reason": "The ledger still grows by two rows a tick for as long as the mission stands",
+    "revival_evidence": "The engine file becomes unavailable for change"
+   },
+   {
+    "name": "Raise a founder ask for it",
+    "rejection_reason": "No answer could help: only a new signed MISSION removes the cause",
+    "revival_evidence": "Founders shown to miss listed blockers"
+   }
+  ]
+ },
+ "pass_2": {
+  "attack_summary": "Re-attacked for a permanent block, disagreement between engine and projection, and lost history.",
+  "new_weaknesses": [
+   {
+    "id": "W1",
+    "category": "fragility",
+    "statement": "A block could outlive its cause",
+    "strengthening_response": "Re-evaluated at every tick from the live registry; tested"
+   },
+   {
+    "id": "W2",
+    "category": "other",
+    "statement": "The projection could judge with a different registry",
+    "strengthening_response": "It rebuilds the body's registry and calls the same engine rule"
+   }
+  ],
+  "residual_risks": [
+   {
+    "risk": "A founder who reads no surface still misses it",
+    "mitigation": "It is in the morning report, Mission Control and greg blockers",
+    "owner": "the #196 integrator",
+    "review_trigger": "A founder report of a missed blocker"
+   }
+  ],
+  "pass_1_disadvantage_dispositions": [
+   {
+    "disadvantage_id": "D1",
+    "outcome": "accepted",
+    "owner": "the #196 integrator",
+    "rationale": "The one raising site and the lifting rule share a function; a new site must pass the same tests",
+    "review_trigger": "A second place in greg/missions.py raises no_strategy"
+   }
+  ],
+  "final_design": "greg/missions.py MissionEngine._unobservable used by _blocker_resolved; greg/blockers.py _no_strategy text",
+  "recommendation": "EXPERIMENT"
+ },
+ "dissent": {
+  "present": false,
+  "handling": "None recorded.",
+  "entries": []
+ },
+ "authority_impact": {
+  "level": "standard",
+  "changes_authority": false,
+  "requires_authorized_human": false,
+  "approval_status": "not_required",
+  "approver": null
+ },
+ "migration_plan": "None: the next tick on an existing body keeps the current block; earlier rows stay as history.",
+ "rollback_plan": {
+  "possible": true,
+  "steps": [
+   "Revert the commit; retained blocks remain valid facts"
+  ],
+  "reason_impossible": null
+ },
+ "kill_criteria": [
+  "A mission whose sensors are all read-only stays blocked as no_strategy",
+  "A no_strategy blocker is again lifted without its cause changing"
+ ],
+ "decision": "EXPERIMENT",
+ "decision_owner": "the #196 integrator, on this draft's evidence; merge remains the founder's",
+ "review_trigger": "A second place in greg/missions.py raises no_strategy"
+}

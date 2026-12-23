@@ -215,7 +215,7 @@ def unobservable_sensor(tmp_path):
 SHOWN = [(paid_approval, "decision"), (over_budget, "decision"), (expired_mandate, "decision"),
          (no_strategy_ask, "decision"), (sensor_failure, "decision"), (sensor_scope, "decision"),
          (interrupted_write, "reconciliation"), (missing_capability, "capability"), (person_step, "human_work"),
-         (host_outage, "outage")]
+         (host_outage, "outage"), (unobservable_sensor, "no_strategy")]
 
 
 # -- fail-before: the outage blocker had no required authority anywhere --------------------------------------
@@ -417,33 +417,59 @@ def test_a_pause_file_is_a_hold_too_and_an_answered_decision_under_it_stays_list
     assert records(home) == []                                                 # the next tick lifts it now
 
 
-def test_a_paused_self_clearing_no_strategy_blocker_is_listed_with_its_pause(tmp_path):
+def test_a_paused_unobservable_mission_is_listed_with_its_pause(tmp_path):
     home, key, body_id, clock, mid = unobservable_sensor(tmp_path)
-    assert records(home) == []
     drop(home, signed(key, body_id, "LIFECYCLE", {"mission_id": mid, "state": "PAUSED", "reason": "not now"}))
     with Body(home, clock=clock) as body:
         body.ingest_inbox()
     [record] = records(home)
     complete(record)
-    assert record["kind"] == "no_strategy" and "re-evaluate strategies at cadence" in record["next_move"]
+    assert record["kind"] == "no_strategy" and "nothing moves until" in record["next_move"]
+    assert record["reconsider_when"].startswith("only once the hold lifts") and "not read-only" in record["reconsider_when"]
 
 
-def test_a_self_clearing_no_strategy_blocker_is_typed_but_not_listed(tmp_path):
-    """greg/missions.py ``_blocker_resolved`` treats no_strategy as resolved ("re-evaluate strategies at cadence"):
-    the next tick lifts it and re-observes, and re-raises it while the sensor is still not read-only. The
-    projection reuses that rule, so the blocker is not listed; its typing is still complete."""
-    from greg import blockers
-    home, *_, mid = unobservable_sensor(tmp_path)
-    assert [r for r in records(home) if r["mission_id"] == mid] == []
+def test_an_unobservable_mission_is_one_retained_block_the_founder_sees(tmp_path):
+    """The engine lifted a no_strategy block at every tick and raised it again, because it never looked at the cause:
+    two ledger rows a tick without end, and a blocker no founder surface listed (directive section 29)."""
+    home, key, body_id, clock, mid = unobservable_sensor(tmp_path)
+    ticks(home, clock, 10)
+    ticks(home, clock, 10)                                                     # and across a restart
     with observe(home, actor="spiffe://uniimente.internal/greg/test-reader") as journal:
-        engine = blockers.resolution_engine(journal, home)
-        m = engine.book.missions[mid]
-        assert m.blocker["type"] == "no_strategy"
-        assert engine._blocker_resolved(m) == (True, "re-evaluate strategies at cadence")
-        event = [e for e in journal.replay("mission.blocked") if e.payload["mission_id"] == mid][-1]
-        record = blockers.typed(m, engine.book, "re-evaluate strategies at cadence", event)
+        blocked = [e for e in journal.replay("mission.blocked") if e.payload["mission_id"] == mid]
+        assert len(blocked) == 1 and not list(journal.replay("mission.unblocked"))
+    [record] = records(home)
     complete(record)
-    assert record["kind"] == "no_strategy" and "not read-only" in record["why"]
+    assert (record["mission_id"], record["source_event"]) == (mid, blocked[0].event_id)
+    assert "fs.write is not read-only" in record["blocker"] and "revised MISSION" in record["next_move"]
+    [shown] = [r for r in morning_projection(home)["blockers"] if r["mission_id"] == mid]
+    assert shown == record
+
+
+def test_the_block_lifts_once_every_sensor_is_read_only(tmp_path):
+    import dataclasses
+    home, key, body_id, clock, mid = unobservable_sensor(tmp_path)
+    with Body(home, clock=clock) as body:
+        registry = body.engine.registry
+        registry.manifests["fs.write"] = dataclasses.replace(registry.manifests["fs.write"],
+                                                             consequence_class="read_only")
+        assert body.engine._blocker_resolved(body.engine.book.missions[mid]) == (
+            True, "every check's sensor is read-only now")
+        body.tick()
+        [lifted] = [e for e in body.journal.replay("mission.unblocked") if e.payload["mission_id"] == mid]
+        assert lifted.payload["resolved"]["type"] == "no_strategy"
+        assert (body.engine.book.missions[mid].blocker or {}).get("type") != "no_strategy"
+
+
+def test_a_revised_mission_clears_the_block(tmp_path):
+    """The next move the record names: a signed revision with a read-only sensor supersedes the stuck mission."""
+    home, key, body_id, clock, mid = unobservable_sensor(tmp_path)
+    check = {"check_id": "c", "description": "d", "predicate": {"op": "exists", "field": "path"},
+             "sensor": {"capability": "fs.read", "params": {"path": "s.txt"}, "target": "workspace:s.txt"}}
+    drop(home, signed(key, body_id, "LIFECYCLE", {"mission_id": mid, "state": "ABANDONED", "reason": "revised"}))
+    drop(home, signed(key, body_id, "MISSION", mission("m:revised", checks=[check], strategies=[],
+                                                       capabilities=["fs.read"])))
+    ticks(home, clock, 2)
+    assert not [r for r in records(home) if r["kind"] == "no_strategy"]
 
 
 # -- a resolved blocker disappears ------------------------------------------------------------------------------

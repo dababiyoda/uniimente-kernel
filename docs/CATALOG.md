@@ -25,7 +25,7 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`release`](#release-records) | 15 | Release records |
 | [`mechanisms`](#mechanism-cards) | 3 | Mechanism Cards |
 | [`developmental`](#developmental-mechanism-research) | 1 | Developmental mechanism research |
-| [`governance`](#governance) | 1 |  |
+| [`governance`](#governance) | 2 |  |
 | Elsewhere (`*.md`) | 86 | READMEs and notes beside code |
 
 ## Doctrine, orders and top-level references
@@ -976,6 +976,12 @@ For the state of every branch, see the newest `collaboration/BRANCH-CATALOG-*.md
 | [`developmental/TARGET_FORM_002_SPEC.md`](developmental/TARGET_FORM_002_SPEC.md) |  | TARGET_FORM_002 — Specification (NOT IMPLEMENTED) |
 
 ## governance
+
+### Review and audit (1)
+
+| File | Date | Title |
+|---|---|---|
+| [`governance/CONSEQUENCE-AUDIT-2026-12-23.md`](governance/CONSEQUENCE-AUDIT-2026-12-23.md) | 2026-12-23 | Who can cause an outside effect, and whose decision it follows |
 
 ### Other (1)
 

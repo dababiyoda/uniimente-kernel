@@ -206,7 +206,9 @@ def test_an_installed_package_is_acquired_before_a_willing_builder_is_commission
     home, key, body_id, _ = make_body(tmp_path)
     drop(home, signed(key, body_id, "MISSION",
                       _with_build_contract(network_in_words(text=ROUTE, auto_attach=True))))
-    builder = builders.StaticBuilder("def run(text):\n    return int(text.split()[-1])\n", identity="would-build")
+    # It answers any text with a number, so the attack stage (greg/builders.py attack) has nothing to refuse.
+    builder = builders.StaticBuilder("import re\n\ndef run(text):\n    last = re.findall(r'[0-9]{1,9}', text)[-1:]\n"
+                                     "    return int(last[0]) if last else 0\n", identity="would-build")
     clock = Clock()
     with Body(home, clock=clock, builder=builder) as body:
         body.boot()

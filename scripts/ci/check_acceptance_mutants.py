@@ -1,8 +1,9 @@
-"""The acceptance report's reality label and runtime property must not drift back to over-claiming.
+"""The acceptance report's reality label and runtime property must not drift back to over-claiming, and a gap
+labelled "cannot be built now" must stay backed by its per-gap dependency analysis.
 
-Each mutant reverts one guard in greg/acceptance.py. Its named test must pass on the unmutated copy and fail on the
-mutant; the verdict is read from pytest's JUnit report, never from its console text. Bytecode is never written, so
-a mutant cannot run stale code.
+Each mutant reverts one guard in greg/acceptance.py or acceptance/__init__.py. Its named test must pass on the
+unmutated copy and fail on the mutant; the verdict is read from pytest's JUnit report, never from its console
+text. Bytecode is never written, so a mutant cannot run stale code.
 """
 from pathlib import Path
 import os, shutil, subprocess, sys, tempfile
@@ -11,6 +12,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 T = "tests/unit/test_greg_acceptance_reality.py::"
 HEARTBEAT = T + "test_a_heartbeat_is_not_a_running_body_when"
+G = "tests/unit/test_acceptance_blocked_gaps.py::"
 MUTANTS = [
     ("a designated test-key run reads FOUNDER-DEVICE", "greg/acceptance.py",
      'if on_body and signature.get("tier") == metrics.FOUNDER_TIER:', "if on_body:",
@@ -38,6 +40,22 @@ MUTANTS = [
      'running = (heartbeat.get("state") in ("RUNNING", "PAUSED") and age is not None',
      "running = (age is not None",
      HEARTBEAT + "[the body is held-<lambda>]"),
+    # acceptance/__init__.py: a gap labelled "cannot be built now" carries its analysis (directive 2026-12-15, XII).
+    ("a blocked gap needs no dependency analysis", "acceptance/__init__.py",
+     'if gap["state"] == "OPEN" and not gap["buildable_now"]:\n            return [', "if False:\n            return [",
+     G + "test_a_blocked_gap_without_an_analysis_is_unsound"),
+    ("engineering work may block a gap", "acceptance/__init__.py",
+     "        if c[\"class\"] in ENGINEERING_CLASSES:", "        if False:",
+     G + "test_engineering_work_is_never_a_blocker"),
+    ("a blocked label needs no blocking component", "acceptance/__init__.py",
+     'if not gap["buildable_now"] and not blocking:', "if False:",
+     G + "test_a_gap_labelled_blocked_needs_a_component_that_is"),
+    ("a buildable label may hide a blocking component", "acceptance/__init__.py",
+     'if gap["buildable_now"] and blocking:', "if False:",
+     G + "test_a_gap_labelled_buildable_has_no_blocking_component"),
+    ("any blocker justifies any dependency", "acceptance/__init__.py",
+     'c["class"] in DEPENDENCY_CLASSES[gap["dependency"]] for c in blocking):', "True for c in blocking):",
+     G + "test_the_declared_dependency_matches_a_blocking_component"),
 ]
 
 

@@ -69,3 +69,27 @@ jobs:
           GREG_TEST_RAILSCOUT: "${{ github.workspace }}/organs/railscout"
           GREG_TEST_WMI: "${{ github.workspace }}/organs/wmi"
         run: python -m pytest -q -rs tests/unit/test_greg_railscout_contract.py tests/unit/test_greg_ventures.py -k "real"
+      # Acceptance E.G1, E.G2 and E.G6 (a)(c): one signed venture mission over the real organs, the same mission killed
+      # inside its dispatch under supervisord, the run-time authority audit, and the repository guardian. No CI job had
+      # all three organs, so these skipped everywhere. The guardian reads each checkout's origin/main.
+      - uses: actions/checkout@v4
+        with:
+          repository: dababiyoda/DALEOBANKS
+          ref: 664ac98c553759ce754bb684cb248225343edd7e
+          path: organs/daleobanks
+          persist-credentials: false
+      - name: One signed mission over the real organs, killed and reconciled (any skip fails)
+        env:
+          GREG_TEST_RAILSCOUT: "${{ github.workspace }}/organs/railscout"
+          GREG_TEST_WMI: "${{ github.workspace }}/organs/wmi"
+          GREG_TEST_DALEOBANKS: "${{ github.workspace }}/organs/daleobanks"
+        run: |
+          set -o pipefail
+          for repo in kernel organs/daleobanks organs/wmi; do
+            git -C "$repo" fetch -q --depth 1 origin +refs/heads/main:refs/remotes/origin/main
+          done
+          cd kernel
+          python -m pytest -q -rs tests/integration/test_greg_cross_organ_mission.py | tee "$RUNNER_TEMP/cross-organ.txt"
+          if grep -q "SKIPPED" "$RUNNER_TEMP/cross-organ.txt"; then
+            echo "::error::a cross-organ test skipped; its evidence would be missing"; exit 1
+          fi

@@ -10,9 +10,10 @@ Directive 2026-10-13, section 33 (Missions A–L) and section 35 (the full-machi
 | `directive-sections.json` | The 2026-10-28 directive (`docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md`) section by section: one record per section 1-77 with the source's exact heading and its testable asks. Each ask has a paraphrase, a verbatim excerpt, owner paths, the evidence it rests on (contract functions, mission requirements, pytest nodes), the tier it requires and the tier that evidence computes, and, while open, its blocker. A gap-map units table orders the buildable residual. Checked by `directive.py`; schema `directive-sections.schema.json`. |
 | `directive-asks.pin.json` | Every ask id ever issued in the directive map, with the blocker class it may claim while open besides BUILDABLE_NOT_BUILT. An ask is retired, never deleted; `directive --against <base>` refuses a pin change that drops an id or moves a class out of the build residual. Schema `directive-asks.pin.schema.json`. |
 | `registers.py`, `status-exceptions.json` | The crosswalk from every status vocabulary of the repository (Foundry states, path evidence, organ lifecycles, requirement and coverage records, intents, deliberation tiers) onto the one ladder, where each is written, and the findings that stand, with reasons (shrink-only). `claims.py` holds the labels themselves. |
+| `sources.py`, `source-exceptions.json` | The directive section-10 validator for the source manifests (`SOURCE-COVERAGE-*.json`, `SOURCE_COVERAGE_LEDGER.json`, the project-source snapshot and the census): the fields each record owes, and no source claimed read that is recorded as unavailable or whose digest is not that of the file in this tree. The second file lists records older than a field (shrink-only). |
 
 ```
-python -m acceptance check                      # static: schemas, nodes, symbols, trace, contract refs, real-process rule, status claims
+python -m acceptance check                      # static: schemas, nodes, symbols, trace, contract refs, real-process rule, status claims, source manifests
 python -m acceptance claims                     # every status claim with its strongest truthful level (--file, --crosswalk)
 python -m acceptance run --out report.json      # run every cited node once and report
 python -m acceptance run --mission H            # one mission

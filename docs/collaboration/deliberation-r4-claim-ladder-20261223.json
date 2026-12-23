@@ -1,9 +1,9 @@
 {
   "decision_id": "R4-CLAIM-LADDER-20261223",
-  "title": "Every machine-readable status claim is held to its evidence on the one acceptance ladder",
-  "problem": "Status words live in about twenty vocabularies (Foundry states, path evidence, lifecycles, coverage and requirement records, intents, deliberation tiers). acceptance/claims.py reads only the ladder's labels, and nothing opened what a claim cites, so a status could stand above its evidence or cite a file that is gone (directive asks S1.A2 and S56.A1).",
+  "title": "Every machine-readable status claim is held to its evidence on the one acceptance ladder, and every source record to section 10",
+  "problem": "Status words live in about twenty vocabularies (Foundry states, path evidence, lifecycles, coverage and requirement records, intents, deliberation tiers). acceptance/claims.py reads only the ladder's labels, and nothing opened what a claim cites, so a status could stand above its evidence or cite a file that is gone (directive asks S1.A2 and S56.A1). The source manifests had no validator either: no check read their fields or whether a source claimed read was available (S10.A1).",
   "founder_intent_refs": [
-    "INTENT-20261028-OPUS-MAXIMUS-REISSUE, sections 1 and 56",
+    "INTENT-20261028-OPUS-MAXIMUS-REISSUE, sections 1, 10 and 56",
     "INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS (reality and evidence discipline)"
   ],
   "baseline": "4227a8ac: the acceptance ladder, the label guard acceptance/claims.py, and separate enforcement inside foundry/completion.py, greg/path.py and the acceptance manifest.",
@@ -124,6 +124,12 @@
       "finding": "25 of 25 mutants are caught",
       "reference": "scripts/ci/check_status_register_mutants.py",
       "tier": "unit_test"
+    },
+    {
+      "claim": "The source manifests are held to section 10",
+      "finding": "Each missing field, unavailable source, digest or size mismatch, false total and unknown shape is refused on a copy of the real manifests; 23 of 23 mutants are caught",
+      "reference": "tests/unit/test_source_manifests.py; scripts/ci/check_source_manifest_mutants.py",
+      "tier": "unit_test"
     }
   ],
   "counterevidence": [
@@ -132,6 +138,12 @@
       "finding": "Not established: the audit runs nothing and cannot tell whether a cited test is about the claim",
       "reference": "acceptance/README.md, Not checked mechanically",
       "tier": "readme_claim"
+    },
+    {
+      "claim": "A source marked read was read",
+      "finding": "Not established: the digest shows which text was meant, and only 10 of the ledger's 45 are in this tree to compare",
+      "reference": "acceptance/sources.py",
+      "tier": "primary_source"
     }
   ],
   "pass_1": {
@@ -182,6 +194,12 @@
         "category": "gaming",
         "statement": "An exception could excuse a later, worse claim at the same place",
         "strengthening_response": "It matches the exact value, and a stale one fails"
+      },
+      {
+        "id": "W3",
+        "category": "gaming",
+        "statement": "A source manifest under a new name or shape would escape the validator",
+        "strengthening_response": "Any JSON file under docs that records an inspection status and is not checked fails"
       }
     ],
     "residual_risks": [

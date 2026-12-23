@@ -1,7 +1,8 @@
 """python -m acceptance {check,run,report,directive,delta,claims}: the whole-machine acceptance harness (Missions A-L).
 
   check      validate missions.json, completion-contract.json and directive-sections.json against this tree, and
-             hold every machine-readable status claim to what it cites (static; no test runs)
+             hold every machine-readable status claim to what it cites and every source record to directive
+             section 10 (static; no test runs)
   run        run every cited test once, then report what each requirement, mission and function attained
   report     the same report from a recorded outcomes file, without running anything
   directive  the 2026-10-28 directive section by section: each section's status computed from its asks, the
@@ -35,7 +36,7 @@ import sys
 import tempfile
 
 from acceptance import CONTRACT, MANIFEST, ROOT, load, minimal_nodes, problems, report, shortfall_names
-from acceptance import directive, registers
+from acceptance import directive, registers, sources
 
 
 def _head() -> str | None:
@@ -198,6 +199,10 @@ def main(argv=None) -> int:
         if found:
             print("status claims are unsound:", *found, sep="\n  ")
             return 2
+        found = sources.problems()
+        if found:
+            print("source manifests are unsound:", *found, sep="\n  ")
+            return 2
         nodes = _nodes(manifest, None)
         print(f"sound: {len(manifest['missions'])} missions, "
               f"{sum(len(m['requirements']) for m in manifest['missions'])} requirements, "
@@ -205,6 +210,7 @@ def main(argv=None) -> int:
         print(directive.summary_line(drep))
         print(f"{len(result['claims'])} status claims on the one ladder, held to what they cite; "
               f"{len(registers.exceptions())} known findings listed in {registers.EXCEPTIONS.name}")
+        print(sources.summary())
         return 0
     if args.cmd == "directive":
         if args.out:

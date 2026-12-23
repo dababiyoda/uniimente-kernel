@@ -148,8 +148,10 @@ VOCABULARIES = {
                                                     "SIMULATED_NOT_AUTHORIZED"))),
     "simulation": Vocabulary({"SIMULATED": "SANDBOX_VERIFIED"}),
     "work": Vocabulary(dict.fromkeys(("active", "deferred", "active_not_complete"))),
-    "read status": Vocabulary(dict.fromkeys(("READ", "PARTIALLY_READ", "UNAVAILABLE"))),
-    "inspection": Vocabulary(dict.fromkeys(("inspected", "partially_inspected", "unavailable"))),
+    "read status": Vocabulary(dict.fromkeys(("READ", "PARTIALLY_READ", "UNAVAILABLE")),
+                              "acceptance.sources:READ_STATUSES"),
+    "inspection": Vocabulary(dict.fromkeys(("inspected", "partially_inspected", "unavailable")),
+                             "acceptance.sources:INSPECTION_STATUSES"),
     "note": Vocabulary({}, prose=True),
 }
 NOTE = "note"                       # prose that describes something other than a level: its labels are read, no more

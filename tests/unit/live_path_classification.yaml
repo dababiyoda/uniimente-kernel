@@ -1,0 +1,275 @@
+# What the body loads from outside greg/, and the existing record that says what each of it is (work unit MU-H,
+# directive 2026-10-28 sections 52 and 66). Read by tests/unit/test_live_path_classification.py, which computes the
+# set itself and fails on anything loaded that no row names.
+#
+# A row rules on nothing. `class` restates what `record` already says; `quote` is text that must still be in that
+# file. Where the records disagree and none settles it, the class is NEEDS_FOUNDER_DECISION, and the test pins which
+# rows may say so. A row attaches, activates, retires and grants nothing.
+#
+#   path       every module under this dotted package. Only for a record that covers the whole package.
+#   modules    exactly these modules. Used where the record names files, or where the package also holds
+#              research, sealed or historical code: a further module that starts to load fails until it is added.
+#   importers  who may load it from outside the row (exact; required for every class that is not an active owner)
+#   overrides  the repository-metabolism disposition a later record replaces, and why (pinned in the test)
+#
+# Classes that may load: CANONICAL, MECHANISM (a preserved package of which GREG uses one named part), ALTERNATE,
+# CANDIDATE (its owner is an open founder decision in ARCHITECTURE-OWNERSHIP-MAP.yaml), RESEARCH, EVIDENCE_READER,
+# NEEDS_FOUNDER_DECISION. HISTORICAL and RETIRED may be written here, and fail as soon as the module loads.
+rows:
+
+  - id: adapters
+    class: CANONICAL
+    path: adapters
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "translation_and_byte_binding: adapters/"
+    why: the typed bridges every organ contract crosses
+
+  - id: events
+    class: CANONICAL
+    path: events
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "transitions_and_claims: events/"
+    why: the one event spine
+
+  - id: provenance
+    class: CANONICAL
+    path: provenance
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "history_integrity: provenance/"
+    why: the one evidence ledger, its witnesses and digests
+
+  - id: policy
+    class: CANONICAL
+    path: policy
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "policy/", "bucket": "A"'
+    why: the Consequence Gate and the policy it evaluates
+
+  - id: identity
+    class: CANONICAL
+    path: identity
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "identity/", "bucket": "A"'
+    why: machine passports
+
+  - id: compiler
+    class: CANONICAL
+    path: compiler
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "compiler/", "bucket": "A"'
+    why: the body compiles the constitution hash at boot
+
+  - id: linker
+    class: CANONICAL
+    path: linker
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "adapters/ + contracts/ + linker/ + organs/", "bucket": "A"'
+    why: the organ manifests and the known contract names the Foundry reads
+
+  - id: capabilities
+    class: CANONICAL
+    modules: [capabilities, capabilities.genome]
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "capabilities/genome.py", "bucket": "A"'
+    why: every GREG capability manifest is registered as a genome
+
+  - id: closure
+    class: CANONICAL
+    modules: [closure, closure.whole_body]
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "closure/ + verifier/", "bucket": "A"'
+    why: the whole-body closure controller; the per-phase registries beside it are verifier code and stay out
+
+  - id: memory
+    class: MECHANISM
+    modules: [memory, memory.causal]
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "memory/causal.py", "bucket": "B"'
+    why: outcome weighting by verification strength, and the precedents sensor; memory/affect.py stays laboratory
+
+  - id: loom
+    class: MECHANISM
+    modules: [loom, loom.ratify]
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "loom/", "bucket": "B"'
+    why: the Foundry's company loop binds the operator's ratification to a content hash with loom.ratify
+
+  - id: evolution
+    class: MECHANISM
+    modules: [evolution, evolution.failure_analysis]
+    record: organs/kernel.manifest.yaml
+    quote: "implementation_path: evolution/"
+    why: >-
+      greg/capabilities.py reads the failure classes only; the cycle, repair and migration packages beside it are
+      laboratory or sealed, and are not listed
+
+  - id: cortex
+    class: CANONICAL
+    path: cortex
+    record: docs/ARCHITECTURE.md
+    quote: "| `cortex/` | Polyintelligence Cortex: eligibility-first routing among solvers/verifiers/organs"
+    why: GREG's routing among competencies
+
+  - id: cortex.evaluation
+    class: EVIDENCE_READER
+    modules: [cortex.evaluation, cortex.evaluation.closure]
+    importers: [greg.cognition.evolution, greg.cognition.genomes.admission]
+    record: cortex/README.md
+    quote: "| `evaluation/` | pre-registered, frozen evaluations"
+    why: >-
+      the static-closure helper that says which files a pre-registered evaluation freezes. The frozen runners and
+      their records under cortex/evaluation/ are evidence; none of them may load
+
+  - id: foundry
+    class: CANONICAL
+    path: foundry
+    record: docs/ARCHITECTURE.md
+    quote: "| `foundry/` | the 55 Foundry systems (`foundry/systems/`), Advantage Foundry, Lawful Leverage Foundry"
+    overrides: >-
+      2026-09-25 bucket E "LAB; method, not product", written before INTENT-2026-09-27-FOUNDRY-55 made all 55
+      systems standing build obligations
+    why: the numbered systems behind foundry.query and foundry.apply
+
+  - id: foundry.alternates
+    class: ALTERNATE
+    modules: [foundry.systems.portal, foundry.systems.community, foundry.systems.journeys, foundry.systems.media,
+              foundry.systems.offers, foundry.systems.media_company]
+    importers: [foundry.systems, greg.venture_rehearsal]
+    record: foundry/systems/__init__.py
+    quote: 'ALTERNATES = {31: ("portal",), 32: ("community",), 34: ("journeys",), 35: ("media",), 37: ("offers",)'
+    why: >-
+      second lineages of a numbered system. The canonical entry in SYSTEMS serves every op it declares; an alternate
+      serves only when named, or for an op it alone declares
+
+  - id: foundry.completion
+    class: CANDIDATE
+    modules: [foundry.completion]
+    importers: [greg.cli]
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "module: foundry.completion"
+    why: side A of the evidence ladder (OWN-FN-STATUS-EVIDENCE-LADDER); `greg` reads its completion audit
+
+  - id: egregore
+    class: CANONICAL
+    modules: [egregore, egregore.attention, egregore.cognition_seam, egregore.contract_check, egregore.contracts,
+              egregore.experience, egregore.gps, egregore.intersections, egregore.interventions, egregore.relevance,
+              egregore.resources, egregore.retained_procedures, egregore.retention, egregore.runtime]
+    record: docs/intent/INTENT-20261013-GOAL-GRAVITY.md
+    quote: "uniimente-kernel canonical runtime (`egregore/`)"
+    why: >-
+      the goal records, world model, relevance, attention and retention GREG's Goal Gravity runs on. The package also
+      holds sealed experiments, benchmarks and the synthetic development session, so its modules are listed one by one
+
+  - id: egregore.goal_gravity
+    class: CANDIDATE
+    modules: [egregore.gravity, egregore.goals]
+    importers: [egregore, egregore.attention, egregore.cognition_seam, egregore.experience, egregore.gps,
+                egregore.intersections, egregore.interventions, egregore.relevance, egregore.retained_procedures,
+                egregore.retention, greg.cli, greg.goal_gravity]
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "module: egregore.gravity"
+    why: side A of the goal runtime (OWN-FN-GOAL-RUNTIME); which runtime is canonical is the founder's open decision
+
+  - id: egregore.leverage
+    class: ALTERNATE
+    modules: [egregore.leverage]
+    importers: [egregore, egregore.runtime, foundry.lawful_leverage, greg.cognition.advantage, greg.gravity]
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "egregore/runtime.py + egregore/leverage.py", "bucket": "C"'
+    why: the first institutional-leverage proposer, kept as a benchmark; its candidate types are reused
+
+  - id: egregore.repository_audit
+    class: CANONICAL
+    modules: [egregore.repository_audit]
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: '"path": "egregore/repository_audit.py", "bucket": "A"'
+    why: the read-only pin audit behind repo.pin_audit
+
+  - id: egregore.local_model
+    class: ALTERNATE
+    modules: [egregore.local_model]
+    importers: [cortex.organs.semantic, greg.cognition.worker]
+    record: docs/collaboration/DEVELOPMENTAL-INHERITANCE-2026-09-30.json
+    quote: '"id": "kernel.local_model_adapter", "lineage": [ "egregore/local_model.py" ]'
+    why: a second local-model transport, to converge onto greg.models (class REQUIRES_ADAPTATION there)
+
+  - id: omnimorph
+    class: RESEARCH
+    modules: [omnimorph, omnimorph.engine]
+    importers: [foundry.pipeline]
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "organization_design: omnimorph/ (subordinate, not activated)"
+    why: loads with the Foundry's pipeline; it composes and simulates a manifest and activates nothing
+
+  - id: developmental
+    class: RESEARCH
+    modules: [developmental, developmental.cdpe, developmental.contracts, developmental.mica]
+    importers: [greg.cognition.genomes.developmental]
+    record: docs/ARCHITECTURE.md
+    quote: "| `developmental/` | sealed mechanism-research laboratory"
+    why: the repair genome builds its benchmark instances on the sealed lattice, inside one function
+
+  - id: business
+    class: CANONICAL
+    modules: [business, business.genome]
+    record: foundry/completion.yaml
+    quote: "- business/genome.py"
+    overrides: >-
+      2026-09-25 bucket F "HISTORICAL design until a real business loop exists"; the completion contract of
+      INTENT-2026-09-27-FOUNDRY-55 names this file as part of system 47
+    why: the Business Genome the Foundry's business compiler emits
+
+  - id: business.commercial_loop
+    class: ALTERNATE
+    modules: [business.commercial_loop]
+    importers: [business, foundry.outcome_bridge, foundry.systems.agent_commerce, foundry.systems.marketplace]
+    record: docs/collaboration/ARCHITECTURE-OWNERSHIP-MAP.yaml
+    quote: "module: business.commercial_loop"
+    overrides: >-
+      2026-09-25 bucket F, as above; the 2026-10-30 owner record OWN-FN-COMMERCE-CLOSURE makes the runner an
+      ALTERNATE and keeps its observation vocabulary importable for the Foundry
+    why: the Foundry reads which verifications count and when a payment is observed
+
+  - id: capital
+    class: CANONICAL
+    modules: [capital, capital.treasury]
+    record: foundry/completion.yaml
+    quote: "- capital/treasury.py"
+    overrides: >-
+      2026-09-25 bucket F, as above; system 55 of the completion contract and node N7 of greg/path.json both name this
+      file as the waterfall in use
+    why: the allocation waterfall behind `greg treasury` and system 55; bookkeeping only
+
+  - id: embassy
+    class: CANONICAL
+    modules: [embassy, embassy.gate]
+    record: foundry/completion.yaml
+    quote: "- embassy/gate.py"
+    overrides: >-
+      2026-09-25 bucket F, as above; system 29 of the completion contract names this file as part of its
+      implementation, and organs/kernel.manifest.yaml lists it ACTIVE
+    why: admission of foreign agents with minimum privilege, behind the Foundry's embassy wire (loopback only)
+
+  - id: tools.offline_test
+    class: CANONICAL
+    modules: [offline_test]
+    record: tools/README.md
+    quote: "`offline_test.py` is a fail-closed Linux launcher that blocks network sockets (seccomp)"
+    why: greg/capabilities.py puts tools/ on sys.path and holds this one module for its network filter
+
+  - id: morphogenesis
+    class: NEEDS_FOUNDER_DECISION
+    modules: [morphogenesis, morphogenesis.contracts, morphogenesis.engine]
+    importers: [egregore.gps]
+    record: docs/collaboration/REPOSITORY-METABOLISM-2026-09-25.json
+    quote: "HISTORICAL; canonical morphogenesis = greg/genesis.py"
+    against:
+      record: docs/intent/INTENT-20261013-GOAL-GRAVITY.md
+      quote: "`capabilities.genome.GenomeRegistry`; `morphogenesis.contracts`; live sensing"
+    decision_needed: >-
+      whether morphogenesis/ is historical, so that egregore/gps.py takes its gap arithmetic from somewhere else, or
+      stays a live mechanism, so that its disposition changes. The 2026-09-25 disposition is itself PROPOSED for
+      founder review; the later active intent record names the package as a dependency
+    why: >-
+      loads with every body. egregore/gps.py uses MetricTarget, Direction and MorphogeneticEngine._error for the
+      distance between a goal's metric and its target, and nothing else

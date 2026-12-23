@@ -26,6 +26,7 @@ FABRIC = 'tests/unit/test_greg_task_fabric.py'
 RESTORE = 'tests/unit/test_greg_restore.py'
 FAILURES = 'tests/unit/test_greg_failure_closure.py'
 GRANT = 'tests/integration/test_greg_method_grant.py'
+ADVERSARIAL = 'tests/integration/test_greg_adversarial_machine.py'
 CONSTRUCTION_SETTLED = 'tests/unit/test_greg_construction_settlement.py'
 CONSTRUCTION_DECISION = 'tests/unit/test_greg_construction_decision.py'
 REDELEGATION = 'tests/unit/test_greg_device_redelegation.py'
@@ -332,8 +333,21 @@ MUTANTS = [
   'if (hedged_support and not hedged_claim) or stronger:', 'if stronger:',
   'test_a_paraphrase_that_drops_a_hedge_is_held_back_with_the_minds_reason', MEDIA),
  ('negation polarity is not compared', 'greg/cognition/evidence.py',
-  'if _negated(cw, claim) != _negated(sw, joined):', 'if False:',
+  '    polarity = _polarity_change(claim, support)\n', '    polarity = None\n',
   'test_each_kind_of_change_is_refuted_and_the_claim_is_not_answered', MEDIA),
+ ('a negator elsewhere in a span masks a negated claim', 'greg/cognition/evidence.py',
+  '        best = max(overlap, default=0)\n', '        best = 0\n',
+  'test_a_negator_elsewhere_in_a_span_does_not_mask_a_negated_claim[nothing_else_changed]', MEDIA),
+ ("the verifier's polarity recheck reads the whole span", 'greg/cognition/verification.py',
+  '        best = max(shared, default=0)\n', '        best = 0\n',
+  'test_a_negator_elsewhere_in_a_span_does_not_mask_a_negated_claim[not_costs]', MEDIA),
+ ('a spelled number switches the verifier figure recheck off', 'greg/cognition/verification.py',
+  '    return bool(numbers(claim) - numbers(spans)), polarity',
+  '    return not any(w in _UNITS for w in words(spans)) and bool(numbers(claim) - numbers(spans)), polarity',
+  'test_the_verifier_rechecks_figures_when_a_span_spells_a_number', MEDIA),
+ ('the verifier reads a spelled figure as missing', 'greg/cognition/verification.py',
+  '        text = spelled(text)\n', '        pass\n',
+  'test_the_verifier_does_not_refute_a_figure_the_span_spells_out', MEDIA),
  ('the verifier trusts the reported changes', 'greg/cognition/verification.py',
   'checks["restatement_rechecked"] = (not figure_gap', 'checks["restatement_rechecked"] = True or (not figure_gap',
   'test_the_verifier_refutes_an_answer_that_hides_a_change', MEDIA),
@@ -442,6 +456,15 @@ MUTANTS = [
   '                elif now_ok is None or now_ok == unmet:',
   '                elif now_ok is None or (now_ok is False and not unmet):',
   'test_a_failure_the_world_no_longer_shows_is_refuted', FAILURES),
+ ('a recurring failure closure is recorded again', 'greg/missions.py',
+  '                if not split and failing - unread and not closed:', '                if not split and failing - unread:',
+  'test_a_failure_closure_that_recurs_after_the_founder_answers_is_the_same_closure', FAILURES),
+ ('an achievement after an appraised failure is never appraised', 'greg/body.py',
+  '                     if not e.payload.get("closure_event")}', '                     }',
+  'test_an_achievement_after_a_verified_failure_is_appraised_on_its_own', FAILURES),
+ ('the appraiser settles a contested check as a failure', 'greg/appraisal.py',
+  '            if unmet and disagreement(receipt.payload["result"].get("output")):', '            if False:',
+  'test_a_failure_closure_on_a_contested_check_is_refuted_by_the_appraiser', ADVERSARIAL),
  ('a verified failure reads as a success', 'greg/appraisal.py',
   '"verdict": ("VERIFIED_UNMET" if unmet else "VERIFIED") if verified else "REFUTED",',
   '"verdict": "VERIFIED" if verified else "REFUTED",',

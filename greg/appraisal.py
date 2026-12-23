@@ -53,7 +53,7 @@ from greg.founder import _signing_bytes
 from greg.journal import Journal
 from greg.lightcone import LightCone
 from greg.missions import INSUFFICIENT, TRUE, evaluate_receipt, judge, judge_receipt, pre_approved, unanswered
-from greg.missions import METERED_SPEND, host_stop, reads_answer
+from greg.missions import METERED_SPEND, disagreement, host_stop, reads_answer
 from greg import retry
 from provenance.ledger import EvidenceLedger, sha256_json
 
@@ -660,6 +660,12 @@ def appraise(request: dict) -> dict:
             # the receipt's kept output, or the whole output it kept in the body's artifact store, re-hashed here
             verdict, detail = judge_receipt(check["predicate"], receipt.payload["result"], artifacts)
             passed = verdict == TRUE
+            if unmet and disagreement(receipt.payload["result"].get("output")):
+                # GREG does not vote: a check two qualified intelligences disagree on closes on neither view, so a
+                # failure closure naming it would settle one view against the other, whichever route wrote it.
+                rederived = False
+                findings.append(f"{check['check_id']}: qualified intelligences disagree on this check; GREG keeps "
+                                "every view and does not vote, so it cannot close on it as a failure")
             if passed == unmet:
                 rederived = False
                 findings.append(f"{check['check_id']}: receipt bytes " + (

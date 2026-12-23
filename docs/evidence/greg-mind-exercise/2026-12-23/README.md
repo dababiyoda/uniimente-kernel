@@ -38,8 +38,8 @@ capability is founder-attached.
 
 - Splitting job 1 alone cuts the mean run from 111.5 to 103.1 minutes, because job 10b (95.9 minutes at the median) is
   nearly as long as job 1 (99.7). Splitting jobs 1, 10 and 10b gives 82.8.
-- Splitting job 1's suite by the five test areas used here does not balance over three runners: `greg-other` alone is 61
-  of about 143 thousand lines.
+- Splitting job 1's suite by the five test areas used here does not balance over three runners: `greg-other` alone is 77
+  of about 170 thousand lines.
 - The release check starts on a tag that is already public, so on its own it cannot stop an uncleared release. This
   comes from the workflow's trigger, encoded by hand; nobody tested it.
 

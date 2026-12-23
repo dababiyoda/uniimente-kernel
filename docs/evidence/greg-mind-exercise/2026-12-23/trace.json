@@ -1,28 +1,28 @@
 {
  "schema": "greg-mind-exercise-trace/1",
- "generated_at": "2026-12-23T16:45:07+00:00",
- "source_commit": "016d172d3b615d71c27c764c063af158a5cd0fd8",
+ "generated_at": "2026-12-23T17:59:13+00:00",
+ "source_commit": "3e0c36ba6240be7653f0945067ccfdbfb856aa14",
  "signer": "TEST FOUNDER KEY, not Alfonso",
  "reality": "temporary body in a container; no founder use; VEPMC 0; no VPL claim; not a benchmark",
  "inputs": {
   "ci_dev_summary": "sha256:b2eee0f4a2394119df4c0dc2e81fdb83919e8f31d0deb53142c324edaa2c9891",
-  "import_graph": "sha256:bb83e350473a287722caa2ae89eaa198d409d87cca4c5151a78a4cfd596ac5db",
+  "import_graph": "sha256:f9e653a6c0d635be1c90399ec75df3871d72f9d745e9e9561ae8de714845581a",
   "test_areas": {
-   "other": 59596,
+   "other": 66199,
    "cortex": 3812,
-   "greg-other": 67250,
-   "greg-cognition": 12002,
-   "greg-missions": 9374
+   "greg-other": 77405,
+   "greg-cognition": 12819,
+   "greg-missions": 10463
   },
-  "test_files": 577
+  "test_files": 648
  },
  "steps": [
   {
    "name": "import-cut",
    "ledger_seq": 252,
-   "ledger_hash": "sha256:8f366344c945b330ae74c3fc660f2137bd801642f3a8ddac348720ff5bce9178",
-   "action_id": "0f959882-d08d-4502-b18b-51717a149e60",
-   "witness_id": "d7350688-df57-432f-bb26-753a6c478f84",
+   "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
+   "action_id": "51a22d0f-b771-44d8-8f60-1ce9069f6279",
+   "witness_id": "28d59e24-ae0e-4054-852b-6fd2688457a5",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:import-cut",
@@ -74,7 +74,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:c29ca74cf693931aa473d2017c3152e76a3bd6022ebc570da7da8e23a983a65b"
+     "sha256:334290de5b3c7dbe53bce63f3df110419aca8f8354e0bb96f79da4d91a262dd7"
     ],
     "proof_artifacts": [
      {
@@ -94,7 +94,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.4261,
+    "latency_s": 0.3632,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -105,32 +105,37 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172785.3328,
-        "grant_expires_at": 899.9864
+        "horizon": 172785.1589,
+        "grant_expires_at": 899.9903
        }
       },
-      "spent_s": 0.4259,
-      "remaining_s": 19.5741,
+      "spent_s": 0.363,
+      "remaining_s": 19.637,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9886,
+        "remaining_s": 19.9906,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9886,
-        "spent_s": 0.4144,
-        "cpu_s": 0.3454
+        "limit_s": 19.9906,
+        "spent_s": 0.3536,
+        "cpu_s": 0.3521
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.4144,
-       "max": 0.4144,
+       "p50": 0.3536,
+       "max": 0.3536,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.3454,
+      "cpu_s": 0.3521,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -241,7 +246,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.988578910999422,
+      "latency_limit": 19.99062073999994,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "read_only",
@@ -283,7 +288,7 @@
      "method": "cognition.flow_maxflow",
      "method_version": "0.2.0",
      "epistemic_class": "optimization",
-     "input_digest": "sha256:b6cc7cdec9c75f9d4b3535f22d4bc2fb1b15b8e1cf4088334927c53a654a2565",
+     "input_digest": "sha256:49d5df3953d52b364c8a14ccc5970f19bc48afccd9db6c2e00113f6d2d7b828a",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -409,10 +414,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.988578910999422,
-       "remaining_seconds": 19.57504305799921,
+       "total_seconds_ceiling": 19.99062073999994,
+       "remaining_seconds": 19.637875074000476,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.994289455499711,
+       "required_verification_reserve_seconds": 9.99531036999997,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -421,13 +426,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "4d001456-ab03-437b-8c9f-649085260593",
-        "grant_digest": "sha256:e9375b1d4a0a9b5cb7843edd7fbea1c4b6af9b55baffa183fafec82ee7993228",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "ed6a523c-6c99-4feb-a4d7-e78abc544d0c",
+        "grant_digest": "sha256:328572cec6931cc75e714a5347c8965b0f9a0480d3d5797a445a3182a9ca037d",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:81955821a7cccd05183d8a6970c34a22b60306be76745f1199b5191e553f4498",
-        "proposal_id": "greg-6d9b8d05404d598594523212a5edab86",
-        "witness_id": "d7350688-df57-432f-bb26-753a6c478f84",
+        "proposal_id": "greg-633ac94be5f74b57ece68a4136d29069",
+        "witness_id": "28d59e24-ae0e-4054-852b-6fd2688457a5",
         "dispatch_effect_digest": "sha256:9a49ab436ede0b2666baa53410fe56d047aa3791c046736d5c1595d1eabc82db"
        },
        "optional_steps": [],
@@ -436,12 +441,12 @@
        "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
        "authority_created": false
       },
-      "cpu_seconds": 0.3454,
+      "cpu_seconds": 0.3521,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.4137957359998836,
+     "latency": 0.3529651669996383,
      "evaluator": "greg.cognition.verification/0.1.0",
      "evaluator_result": {
       "artifact_digest": "sha256:5ccb5dfd381d3d0953224700197b7a2a93d01766c3b0c4e00abbc75e2e53a2d0",
@@ -505,13 +510,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:import-cut",
-      "grant_id": "4d001456-ab03-437b-8c9f-649085260593",
-      "grant_digest": "sha256:e9375b1d4a0a9b5cb7843edd7fbea1c4b6af9b55baffa183fafec82ee7993228",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "ed6a523c-6c99-4feb-a4d7-e78abc544d0c",
+      "grant_digest": "sha256:328572cec6931cc75e714a5347c8965b0f9a0480d3d5797a445a3182a9ca037d",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:81955821a7cccd05183d8a6970c34a22b60306be76745f1199b5191e553f4498",
-      "proposal_id": "greg-6d9b8d05404d598594523212a5edab86",
-      "witness_id": "d7350688-df57-432f-bb26-753a6c478f84",
+      "proposal_id": "greg-633ac94be5f74b57ece68a4136d29069",
+      "witness_id": "28d59e24-ae0e-4054-852b-6fd2688457a5",
       "dispatch_effect_digest": "sha256:9a49ab436ede0b2666baa53410fe56d047aa3791c046736d5c1595d1eabc82db",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -523,7 +528,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:c29ca74cf693931aa473d2017c3152e76a3bd6022ebc570da7da8e23a983a65b"
+     "receipt_id": "sha256:334290de5b3c7dbe53bce63f3df110419aca8f8354e0bb96f79da4d91a262dd7"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -533,6 +538,15 @@
      ],
      "agrees": true
     },
+    "requirements_audit": [
+     {
+      "requirement": "dependency analysis: 'contracts' takes down 25 dependents when it fails; harden it or give it a fallback",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     }
+    ],
+    "overlooked": [],
     "operator_analyses": {
      "control_point_analysis": {
       "kind": "edge",
@@ -731,7 +745,7 @@
       ]
      }
     },
-    "receipt_id": "sha256:6507a9283dcbc11c2474c6c977792e59c5f78b30f67567044284259300f84a70",
+    "receipt_id": "sha256:a24ef29f00aa78b5781747873a070513689fbd0d2fd1ea348cfa6c16fd01945e",
     "reality_ledger": {
      "method": "cognition.flow_maxflow",
      "kind": "genome",
@@ -1350,18 +1364,18 @@
    },
    "demonstration": 1,
    "prev_step_hash": null,
-   "step_hash": "sha256:fbc7179503cd302b692b095ecec76dcf7f87227f5189eb37e1eb3c30d2a39c99"
+   "step_hash": "sha256:4103eb2328072f84fbb354efd7116b2fb0c0e58d1dc031037c8ab75e04eb8528"
   },
   {
    "name": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
-   "action_id": "c3b7da18-d0fc-4c5c-96f2-87d32b4a0a6c",
-   "witness_id": "cf16e785-d5ff-4eca-9d40-7d002d299b29",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+   "action_id": "1406b324-15a6-4ede-980b-381fe18c4289",
+   "witness_id": "4f70d97e-6ba4-484f-b14b-3d154e68b66a",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:shard-suite",
-    "inputs_digest": "sha256:db1e4b4b0f914a794751db56b4fda27b8a50888ffed1fb06c4b78197c29d3948",
+    "inputs_digest": "sha256:54e2cfd948ed1127ab6d09bdea86fc032a605e5d393c09271595026fc4d21a76",
     "geometry": {
      "geometry": "optimization",
      "objective_type": "multi",
@@ -1464,7 +1478,7 @@
       "effect_kind": "evaluation",
       "evidence_type": "decision_analysis",
       "benchmark": "effect benchmark (scripts/compiler_operator_effects.py, dev seeds 0-199, synthetic, predictive, 200 samples, k = sqrt(n)): accuracy flagging alpha <= 2 0.915 with vs 0.710 without (baseline: assume the mean is reliable); delta +0.205; 49-143-8 win-tie-loss; always predicting the majority class scores 0.710",
-      "analysis_digest": "sha256:c8b8648327f38a3e42d849274c8e701cf5ab5fc8764337396039729f725a1c6b"
+      "analysis_digest": "sha256:84c3cd4293ea56efd88e04f01820bf5ccb50ac4b086a7638d7fce884a10fa9f1"
      },
      {
       "operator_id": "portfolio_concentration",
@@ -1476,7 +1490,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:c13fd86dd67721578200611f3f624d262f04af6775f171127e045528cf6d8d95"
+     "sha256:c0d7d3f64476e033b7ac6a4aae01f9268983d921709890c064e8bc4b9d9444c5"
     ],
     "proof_artifacts": [
      {
@@ -1490,7 +1504,8 @@
     },
     "abstentions": [],
     "dissent": [
-     "Formal encoding may omit a material condition. Satisfiability/optimality is conditional on that encoding.; OPTIMAL independently certified: Z3, a different engine from CP-SAT, finds no assignment within the bounds and constraints with objective < 67.",
+     "Formal encoding may omit a material condition. Satisfiability/optimality is conditional on that encoding.; OPTIMAL independently certified: Z3, a different engine from CP-SAT, finds no assignment within the bounds and constraints with objective < 77.",
+     "overlooked: this answer does not meet what its own plan required: inversion (no tested input changed the decision, so no condition is stated)",
      "premortem: the encoded model may omit a binding condition; a world assumption may be false; adversarial actors may respond",
      "inversion: what would have to be true for the opposite conclusion?"
     ],
@@ -1498,7 +1513,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.7717,
+    "latency_s": 0.6111,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -1509,32 +1524,37 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172784.8791,
-        "grant_expires_at": 899.9858
+        "horizon": 172784.7744,
+        "grant_expires_at": 899.9861
        }
       },
-      "spent_s": 0.7714,
-      "remaining_s": 19.2286,
+      "spent_s": 0.6108,
+      "remaining_s": 19.3892,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9878,
+        "remaining_s": 19.9918,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9878,
-        "spent_s": 0.7592,
-        "cpu_s": 0.6187
+        "limit_s": 19.9918,
+        "spent_s": 0.6025,
+        "cpu_s": 0.5985
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.7592,
-       "max": 0.7592,
+       "p50": 0.6025,
+       "max": 0.6025,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.6187,
+      "cpu_s": 0.5985,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -1544,24 +1564,24 @@
     "translation_checks": [],
     "verification_method": "separate verification functions in reviewed Kernel code; no independent external evaluator",
     "result": {
-     "objective_value": 67.0,
+     "objective_value": 77.0,
      "solution": {
       "cortex__0": 0,
       "cortex__1": 0,
       "cortex__2": 1,
       "greg_cognition__0": 0,
-      "greg_cognition__1": 0,
-      "greg_cognition__2": 1,
+      "greg_cognition__1": 1,
+      "greg_cognition__2": 0,
       "greg_missions__0": 0,
-      "greg_missions__1": 0,
-      "greg_missions__2": 1,
-      "greg_other__0": 0,
-      "greg_other__1": 1,
+      "greg_missions__1": 1,
+      "greg_missions__2": 0,
+      "greg_other__0": 1,
+      "greg_other__1": 0,
       "greg_other__2": 0,
-      "longest": 67,
-      "other__0": 1,
+      "longest": 77,
+      "other__0": 0,
       "other__1": 0,
-      "other__2": 0
+      "other__2": 1
      },
      "solver_status": "OPTIMAL"
     },
@@ -1611,7 +1631,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.987843753999186,
+      "latency_limit": 19.991753046000667,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "internal_write",
@@ -1653,31 +1673,31 @@
      "method": "cognition.optimization",
      "method_version": "0.2.0",
      "epistemic_class": "optimization",
-     "input_digest": "sha256:1602573c42a3f2a097e54adeec49a2da803eccd85e8945fc34d727327d3a7a39",
+     "input_digest": "sha256:80027adc274951863d6ab079930695b827a366e5782921d4dce637e14a612ee1",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
      ],
      "excluded_variables": [],
      "output": {
-      "objective_value": 67.0,
+      "objective_value": 77.0,
       "solution": {
        "cortex__0": 0,
        "cortex__1": 0,
        "cortex__2": 1,
        "greg_cognition__0": 0,
-       "greg_cognition__1": 0,
-       "greg_cognition__2": 1,
+       "greg_cognition__1": 1,
+       "greg_cognition__2": 0,
        "greg_missions__0": 0,
-       "greg_missions__1": 0,
-       "greg_missions__2": 1,
-       "greg_other__0": 0,
-       "greg_other__1": 1,
+       "greg_missions__1": 1,
+       "greg_missions__2": 0,
+       "greg_other__0": 1,
+       "greg_other__1": 0,
        "greg_other__2": 0,
-       "longest": 67,
-       "other__0": 1,
+       "longest": 77,
+       "other__0": 0,
        "other__1": 0,
-       "other__2": 0
+       "other__2": 1
       },
       "solver_status": "OPTIMAL"
      },
@@ -1687,7 +1707,7 @@
      },
      "proof_type": "optimization_certificate",
      "proof_artifact": {
-      "bound": 67.0,
+      "bound": 77.0,
       "constraints": [
        {
         "coefficients": {
@@ -1737,11 +1757,11 @@
        {
         "coefficients": {
          "cortex__0": -4,
-         "greg_cognition__0": -12,
-         "greg_missions__0": -9,
-         "greg_other__0": -67,
+         "greg_cognition__0": -13,
+         "greg_missions__0": -10,
+         "greg_other__0": -77,
          "longest": 1,
-         "other__0": -60
+         "other__0": -66
         },
         "op": ">=",
         "rhs": 0
@@ -1749,11 +1769,11 @@
        {
         "coefficients": {
          "cortex__1": -4,
-         "greg_cognition__1": -12,
-         "greg_missions__1": -9,
-         "greg_other__1": -67,
+         "greg_cognition__1": -13,
+         "greg_missions__1": -10,
+         "greg_other__1": -77,
          "longest": 1,
-         "other__1": -60
+         "other__1": -66
         },
         "op": ">=",
         "rhs": 0
@@ -1761,11 +1781,11 @@
        {
         "coefficients": {
          "cortex__2": -4,
-         "greg_cognition__2": -12,
-         "greg_missions__2": -9,
-         "greg_other__2": -67,
+         "greg_cognition__2": -13,
+         "greg_missions__2": -10,
+         "greg_other__2": -77,
          "longest": 1,
-         "other__2": -60
+         "other__2": -66
         },
         "op": ">=",
         "rhs": 0
@@ -1783,18 +1803,18 @@
        "cortex__1": 0,
        "cortex__2": 1,
        "greg_cognition__0": 0,
-       "greg_cognition__1": 0,
-       "greg_cognition__2": 1,
+       "greg_cognition__1": 1,
+       "greg_cognition__2": 0,
        "greg_missions__0": 0,
-       "greg_missions__1": 0,
-       "greg_missions__2": 1,
-       "greg_other__0": 0,
-       "greg_other__1": 1,
+       "greg_missions__1": 1,
+       "greg_missions__2": 0,
+       "greg_other__0": 1,
+       "greg_other__1": 0,
        "greg_other__2": 0,
-       "longest": 67,
-       "other__0": 1,
+       "longest": 77,
+       "other__0": 0,
        "other__1": 0,
-       "other__2": 0
+       "other__2": 1
       },
       "solver_status": "OPTIMAL",
       "solver_version": "9.15.6755",
@@ -1849,7 +1869,7 @@
        ],
        "longest": [
         0,
-        152
+        170
        ],
        "other__0": [
         0,
@@ -1880,7 +1900,7 @@
       }
      ],
      "method_selection_reason": "eligible operation/epistemic class; outcome competence, cost, latency, stable tie-break",
-     "strongest_counterargument": "Formal encoding may omit a material condition. Satisfiability/optimality is conditional on that encoding.; OPTIMAL independently certified: Z3, a different engine from CP-SAT, finds no assignment within the bounds and constraints with objective < 67.",
+     "strongest_counterargument": "Formal encoding may omit a material condition. Satisfiability/optimality is conditional on that encoding.; OPTIMAL independently certified: Z3, a different engine from CP-SAT, finds no assignment within the bounds and constraints with objective < 77.",
      "falsification_condition": "independent recomputation, invalid assumptions, counterexample or observed outcome contradicts this receipt",
      "abstention_state": "NONE",
      "missing_information": [],
@@ -1892,10 +1912,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.987843753999186,
-       "remaining_seconds": 19.230199993000497,
+       "total_seconds_ceiling": 19.991753046000667,
+       "remaining_seconds": 19.391071280000688,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.993921876999593,
+       "required_verification_reserve_seconds": 9.995876523000334,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -1904,14 +1924,14 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "61e24b3f-0f79-4c8f-bbac-115d97dfaa51",
-        "grant_digest": "sha256:d12dab7704a5182c3edd44d226285a6610369e196be68604de2283745cff93ed",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "b5c0e118-178e-4886-92c8-0484d089c777",
+        "grant_digest": "sha256:6bbcee8e2fe23cb7123fc2eef935f7425f5eb11b72bf22735dad3aa082b8592d",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
-        "scope_digest": "sha256:060ed37f4e7ec6bce36c562d917eb5fff649310c4eb8ae597f8c4bcb51b387a1",
-        "proposal_id": "greg-6efd0546442bdc4b105ed890810846d8",
-        "witness_id": "cf16e785-d5ff-4eca-9d40-7d002d299b29",
-        "dispatch_effect_digest": "sha256:7a61f4b814befeb9cf486ba7536da42527e42be86d47fa89972c3865aff1d7c0"
+        "scope_digest": "sha256:467b38a75dccd416b6c8ed7a0b0a935a16d274dd3546ad2d8212202fbcc1b8de",
+        "proposal_id": "greg-b6951eca32004887a022b70a15cd6614",
+        "witness_id": "4f70d97e-6ba4-484f-b14b-3d154e68b66a",
+        "dispatch_effect_digest": "sha256:8af6bf10c47c510209df3078872974eca11fd167aba45f31553da655a2c61684"
        },
        "optional_steps": [],
        "optional_execution_supported": false,
@@ -1919,28 +1939,28 @@
        "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
        "authority_created": false
       },
-      "cpu_seconds": 0.6172,
+      "cpu_seconds": 0.5985,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.7579997069988167,
+     "latency": 0.6010182270001678,
      "evaluator": "greg.cognition.verification/0.1.0",
      "evaluator_result": {
-      "artifact_digest": "sha256:296e16ab67a1e555e77eadd16ed1b04d9f692d0be2f93c80206174fcc8ddb909",
+      "artifact_digest": "sha256:3094557f024dd18a29dedf9fc52abe1a6c6ac95c13fb0c44e28350b505d7ae87",
       "certificate": {
        "binding": {
-        "bound": "67",
-        "candidate": "sha256:296e16ab67a1e555e77eadd16ed1b04d9f692d0be2f93c80206174fcc8ddb909",
+        "bound": "77",
+        "candidate": "sha256:3094557f024dd18a29dedf9fc52abe1a6c6ac95c13fb0c44e28350b505d7ae87",
         "claim": "OPTIMAL",
         "obligation": "no_strictly_better_assignment",
-        "problem": "sha256:bc3153739adc5269fcedd7f618b408d37f8f700e1874e37b423d8e77e85fb49f",
+        "problem": "sha256:0babbaed2721ac2761b783b97ad050fd67efd1f4affeb51697b61c91772d6f30",
         "verifier": {
          "module": "greg.cognition.verification",
-         "source": "sha256:39edc21455cad323f5254297ecdaa9c3072b4ad5b158a736b6999307f91776aa"
+         "source": "sha256:2851a3555393276899484e571fcac62d02d836e411ce565358b2fe8bc41d0f94"
         }
        },
-       "bound": 67,
+       "bound": 77,
        "claim": "OPTIMAL",
        "engine": "z3",
        "independence": "different engine from the solver (Z3 against CP-SAT)",
@@ -1948,7 +1968,7 @@
         "rlimit": 100000,
         "timeout_ms": 1000
        },
-       "question": "assignment within the bounds and constraints with objective < 67",
+       "question": "assignment within the bounds and constraints with objective < 77",
        "status": "CERTIFIED",
        "version": "5.1.0"
       },
@@ -1973,7 +1993,7 @@
       "cross_checks": {},
       "dissent": [
        "Formal encoding may omit a material condition. Satisfiability/optimality is conditional on that encoding.",
-       "OPTIMAL independently certified: Z3, a different engine from CP-SAT, finds no assignment within the bounds and constraints with objective < 67."
+       "OPTIMAL independently certified: Z3, a different engine from CP-SAT, finds no assignment within the bounds and constraints with objective < 77."
       ],
       "execution_contract": "separate network-denied process, scrubbed environment, bounded CPU/RAM",
       "inconclusive": [],
@@ -2017,14 +2037,14 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:shard-suite",
-      "grant_id": "61e24b3f-0f79-4c8f-bbac-115d97dfaa51",
-      "grant_digest": "sha256:d12dab7704a5182c3edd44d226285a6610369e196be68604de2283745cff93ed",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "b5c0e118-178e-4886-92c8-0484d089c777",
+      "grant_digest": "sha256:6bbcee8e2fe23cb7123fc2eef935f7425f5eb11b72bf22735dad3aa082b8592d",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
-      "scope_digest": "sha256:060ed37f4e7ec6bce36c562d917eb5fff649310c4eb8ae597f8c4bcb51b387a1",
-      "proposal_id": "greg-6efd0546442bdc4b105ed890810846d8",
-      "witness_id": "cf16e785-d5ff-4eca-9d40-7d002d299b29",
-      "dispatch_effect_digest": "sha256:7a61f4b814befeb9cf486ba7536da42527e42be86d47fa89972c3865aff1d7c0",
+      "scope_digest": "sha256:467b38a75dccd416b6c8ed7a0b0a935a16d274dd3546ad2d8212202fbcc1b8de",
+      "proposal_id": "greg-b6951eca32004887a022b70a15cd6614",
+      "witness_id": "4f70d97e-6ba4-484f-b14b-3d154e68b66a",
+      "dispatch_effect_digest": "sha256:8af6bf10c47c510209df3078872974eca11fd167aba45f31553da655a2c61684",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
      "contribution_attribution": [
@@ -2035,7 +2055,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:c13fd86dd67721578200611f3f624d262f04af6775f171127e045528cf6d8d95"
+     "receipt_id": "sha256:c0d7d3f64476e033b7ac6a4aae01f9268983d921709890c064e8bc4b9d9444c5"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -2047,6 +2067,53 @@
      ],
      "agrees": true
     },
+    "requirements_audit": [
+     {
+      "requirement": "inversion: state the observable conditions under which this answer would be wrong",
+      "status": "unmet",
+      "why": "no tested input changed the decision, so no condition is stated",
+      "field": "sensitivity"
+     },
+     {
+      "requirement": "falsification: name the observation that would refute this answer; the verifier must not share the solver's code path",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     },
+     {
+      "requirement": "second-order effects and regenerative impact: state who else is affected, how, and whether participants are better off",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     },
+     {
+      "requirement": "pareto analysis: return the non-dominated alternatives with each objective, not a single scalar",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     },
+     {
+      "requirement": "first principles: verify premise 1 of 'splitting job 1 shortens a CI run': job 1 is the longest job of most runs",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     },
+     {
+      "requirement": "first principles: verify premise 2 of 'splitting job 1 shortens a CI run': time grows with test lines",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     },
+     {
+      "requirement": "first principles: analogy 'job 10 was split into 10 and 10b' is not evidence; replace it with a verified premise",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     }
+    ],
+    "overlooked": [
+     "inversion: state the observable conditions under which this answer would be wrong"
+    ],
     "operator_analyses": {
      "first_principles": {
       "claim": "splitting job 1 shortens a CI run",
@@ -2121,13 +2188,13 @@
       "largest_quantity_with_benefit_covering_cost": 5.0
      },
      "power_law_reasoning": {
-      "tail_index": 5.624573962236256,
+      "tail_index": 4.029436029975474,
       "k": 14,
-      "threshold": 1064.0,
+      "threshold": 1093.0,
       "mean_unreliable": false,
       "mean_undefined": false,
-      "top_share": 0.016669469643758098,
-      "top_decile_share": 0.23389689660971677,
+      "top_share": 0.037941613982893266,
+      "top_decile_share": 0.25017664559315733,
       "estimator": "Hill (k largest over the (k+1)-th order statistic)"
      },
      "portfolio_concentration": {
@@ -2158,7 +2225,7 @@
       "threshold": 0.25
      }
     },
-    "receipt_id": "sha256:b9f40f9dd7501767d829e5dca7f1dc82f19d389b1e233297430aea66cb2d542a",
+    "receipt_id": "sha256:10013ca858181828aef86b0c7676f6e8cb4a223e76ecd95020f99a15b493e5d1",
     "reality_ledger": {
      "method": "cognition.optimization",
      "kind": "catalog_family",
@@ -2249,7 +2316,7 @@
        ],
        "longest": [
         0,
-        152
+        170
        ]
       },
       "constraints": [
@@ -2301,11 +2368,11 @@
        {
         "coefficients": {
          "longest": 1,
-         "other__0": -60,
+         "other__0": -66,
          "cortex__0": -4,
-         "greg_other__0": -67,
-         "greg_cognition__0": -12,
-         "greg_missions__0": -9
+         "greg_other__0": -77,
+         "greg_cognition__0": -13,
+         "greg_missions__0": -10
         },
         "op": ">=",
         "rhs": 0
@@ -2313,11 +2380,11 @@
        {
         "coefficients": {
          "longest": 1,
-         "other__1": -60,
+         "other__1": -66,
          "cortex__1": -4,
-         "greg_other__1": -67,
-         "greg_cognition__1": -12,
-         "greg_missions__1": -9
+         "greg_other__1": -77,
+         "greg_cognition__1": -13,
+         "greg_missions__1": -10
         },
         "op": ">=",
         "rhs": 0
@@ -2325,11 +2392,11 @@
        {
         "coefficients": {
          "longest": 1,
-         "other__2": -60,
+         "other__2": -66,
          "cortex__2": -4,
-         "greg_other__2": -67,
-         "greg_cognition__2": -12,
-         "greg_missions__2": -9
+         "greg_other__2": -77,
+         "greg_cognition__2": -13,
+         "greg_missions__2": -10
         },
         "op": ">=",
         "rhs": 0
@@ -2404,15 +2471,16 @@
       },
       "power_law_reasoning": {
        "samples": [
-        1685,
-        1430,
+        4081,
+        1686,
+        1450,
         1429,
         1316,
         1308,
         1292,
         1262,
         1243,
-        1185,
+        1221,
         1185,
         1176,
         1165,
@@ -2422,9 +2490,10 @@
         1009,
         955,
         919,
+        918,
         900,
         890,
-        867,
+        870,
         863,
         814,
         807,
@@ -2434,17 +2503,20 @@
         750,
         735,
         729,
+        725,
         716,
+        684,
         663,
         663,
+        662,
         660,
         660,
         656,
         641,
+        640,
         637,
+        631,
         625,
-        625,
-        618,
         613,
         612,
         609,
@@ -2452,11 +2524,10 @@
         602,
         599,
         597,
-        595,
+        596,
         593,
         592,
         583,
-        575,
         575,
         568,
         567,
@@ -2468,38 +2539,39 @@
         529,
         515,
         514,
+        514,
         513,
         512,
         512,
         509,
         503,
         500,
-        493,
+        492,
         490,
         489,
         485,
         482,
+        481,
         480,
         477,
         477,
         471,
         469,
-        466,
+        468,
         459,
-        448,
         447,
         447,
         443,
         440,
         437,
         437,
+        434,
         431,
         428,
         427,
         427,
         425,
         419,
-        416,
         414,
         414,
         413,
@@ -2508,8 +2580,10 @@
         408,
         406,
         405,
+        405,
         393,
         393,
+        391,
         388,
         384,
         384,
@@ -2525,19 +2599,18 @@
         372,
         371,
         367,
-        364,
         363,
         360,
         359,
         358,
         357,
         356,
+        354,
         350,
+        348,
+        346,
         346,
         345,
-        345,
-        344,
-        342,
         342,
         342,
         341,
@@ -2551,6 +2624,7 @@
         334,
         334,
         333,
+        332,
         330,
         329,
         328,
@@ -2559,51 +2633,44 @@
         326,
         324,
         322,
+        321,
         320,
         318,
         318,
         318,
+        317,
+        317,
+        315,
         312,
+        312,
+        311,
         310,
         310,
         307,
         307,
         306,
+        305,
+        304,
         300,
         300,
         298,
+        298,
+        296,
         296,
         296,
         295,
         295,
+        295,
+        294,
         293,
-        291,
+        293,
         290,
-        288,
-        286,
+        290,
+        287,
         286,
         285,
         284,
-        283,
-        282,
-        277,
-        277,
-        277,
-        276,
-        275,
-        273,
-        272,
-        271,
-        269,
-        269,
-        268,
-        268,
-        267,
-        267,
-        266,
-        264,
-        263,
-        263
+        283
        ]
       },
       "portfolio_concentration": {
@@ -2641,7 +2708,7 @@
     },
     "power_law_reasoning": {
      "recomputed": {
-      "tail_index": 5.6245740258871715
+      "tail_index": 4.029436033429845
      },
      "agrees": true
     },
@@ -2653,21 +2720,21 @@
     },
     "answer": {
      "recomputed": {
-      "objective_value": 67
+      "objective_value": 77
      },
      "agrees": true
     }
    },
    "demonstration": 2,
-   "prev_step_hash": "sha256:fbc7179503cd302b692b095ecec76dcf7f87227f5189eb37e1eb3c30d2a39c99",
-   "step_hash": "sha256:23f5fa281ae6816d8198f2e89b1000659f8cc18050e16c3c46e58e76a7ed0941"
+   "prev_step_hash": "sha256:4103eb2328072f84fbb354efd7116b2fb0c0e58d1dc031037c8ab75e04eb8528",
+   "step_hash": "sha256:fcd03af37701ab36ece6a52f03f55a3cccd9acb0d8436324f78ba83c29221793"
   },
   {
    "name": "split-claim",
    "ledger_seq": 276,
-   "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
-   "action_id": "e5f21000-e504-4c67-bc71-7cd4db96c4d8",
-   "witness_id": "4709d5aa-2c28-4835-a2b9-f7746334ad5d",
+   "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
+   "action_id": "56694c9d-18ee-404e-bf46-fa34ecd15af2",
+   "witness_id": "b4f5ce69-6402-4086-ae27-d1991bfc65b6",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:split-claim",
@@ -2751,8 +2818,8 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:afca556b5e5a79fba748861073db1eb9cd96e8d2746a2034b719f39e7b07fbfe",
-     "sha256:7c867cd55127d36373251a191271ea2806b98bfde28721c0c5e5eed40e504a0b"
+     "sha256:91d43f491fc84172336067fcfe8feb324d733ad7838ed3180697c0cc3d523f8b",
+     "sha256:00717d28b966dfda450b255e21c0630d3336d6b1068307d97fa22df3b40358f0"
     ],
     "proof_artifacts": [
      {
@@ -2767,6 +2834,7 @@
     "abstentions": [],
     "dissent": [
      "Typed artifact verified; solver quality and real-world applicability require separate outcome evidence.; Formal encoding may omit a material condition. Satisfiability/optimality is conditional on that encoding.; UNSAT/core and INFEASIBLE are solver reports; no independent infeasibility certificate is established (the verifier's Z3 re-check finds no assignment, but Z3 is also the solver's engine).; The unsat core was re-checked by a fresh Z3 solver: same engine, so a Z3 defect would be shared (re-checked; minimal).",
+     "overlooked: this answer does not meet what its own plan required: inversion (no tested input changed the decision, so no condition is stated)",
      "premortem: the encoded model may omit a binding condition; a world assumption may be false; adversarial actors may respond",
      "inversion: what would have to be true for the opposite conclusion?",
      "steelman against 'split job 1 first': job 10b is nearly as long: splitting job 1 alone moves the bottleneck"
@@ -2775,7 +2843,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.9084,
+    "latency_s": 0.61,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -2786,45 +2854,50 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172784.0752,
-        "grant_expires_at": 899.9818
+        "horizon": 172784.1389,
+        "grant_expires_at": 899.987
        }
       },
-      "spent_s": 0.9082,
-      "remaining_s": 19.0918,
+      "spent_s": 0.6098,
+      "remaining_s": 19.3902,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9783,
+        "remaining_s": 19.9914,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9783,
-        "spent_s": 0.4808,
-        "cpu_s": 0.3422
+        "limit_s": 19.9914,
+        "spent_s": 0.3242,
+        "cpu_s": 0.3227
        },
        {
         "step": "premises",
         "required": true,
-        "remaining_s": 19.4975,
+        "remaining_s": 19.6672,
         "cost_range_s": [
-         0.4808,
-         0.4808
+         0.3242,
+         0.3242
         ],
         "decision": "RUN",
-        "limit_s": 19.4975,
-        "spent_s": 0.4057,
-        "cpu_s": 0.2733
+        "limit_s": 19.6672,
+        "spent_s": 0.2769,
+        "cpu_s": 0.2715
        }
       ],
       "measured_step_s": {
        "count": 2,
-       "p50": 0.4808,
-       "max": 0.4808,
+       "p50": 0.3242,
+       "max": 0.3242,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.6155,
+      "cpu_s": 0.5942,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -2880,7 +2953,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.97832795300019,
+      "latency_limit": 19.991397089999737,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "internal_write",
@@ -2922,7 +2995,7 @@
      "method": "cognition.formal",
      "method_version": "0.2.0",
      "epistemic_class": "deductive",
-     "input_digest": "sha256:f5338b1af3607f38dd7d6d42fe8152c080a95dd2bb1b99731ce87f86a716b1f2",
+     "input_digest": "sha256:44213b7a0b003351d62dde661c0b748be655d804ff8f0d71647ebd579e7f310a",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -3010,10 +3083,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.97832795300019,
-       "remaining_seconds": 19.498409495001397,
+       "total_seconds_ceiling": 19.991397089999737,
+       "remaining_seconds": 19.668484339001225,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.989163976500095,
+       "required_verification_reserve_seconds": 9.995698544999868,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -3022,13 +3095,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "995d4086-b48e-4434-bdd0-0f78b2e757f1",
-        "grant_digest": "sha256:1926e4fd92b3411b4cc84a25413876e3b9564ef55152ef116ec17a74e76de2b0",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "ba5db852-6ed8-4797-b3ea-b3a501b76431",
+        "grant_digest": "sha256:11183964c947cb856364e42c280243f4b1a2ec8aed4a5c32cfb9aa87607935da",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:066fc5f79b48289eb1d7a5c3737ae5b90e6ac16b5300dcdcf1c562dbdbc009f5",
-        "proposal_id": "greg-a3b9a8404029fba145c467e62179de02",
-        "witness_id": "4709d5aa-2c28-4835-a2b9-f7746334ad5d",
+        "proposal_id": "greg-7a18a6eff64853f0683e60090a57fd1b",
+        "witness_id": "b4f5ce69-6402-4086-ae27-d1991bfc65b6",
         "dispatch_effect_digest": "sha256:1837e2af93cdd0bd5cec9473689bcfc25cb62bbdcb96dc66bdbe404df3ccd730"
        },
        "optional_steps": [],
@@ -3037,12 +3110,12 @@
        "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
        "authority_created": false
       },
-      "cpu_seconds": 0.3422,
+      "cpu_seconds": 0.3217,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.48010809200059157,
+     "latency": 0.3231804799997917,
      "evaluator": "greg.cognition.verification/0.1.0",
      "evaluator_result": {
       "artifact_digest": "sha256:3cec7d64a290994775ed52fc1eef8fb839fcbd8fca6d0bb0c58095d9cf4b60b6",
@@ -3055,7 +3128,7 @@
         "problem": "sha256:3462061ba1b73461245ac5d80034130b7f88f577bf364220e26591f554681f6d",
         "verifier": {
          "module": "greg.cognition.verification",
-         "source": "sha256:39edc21455cad323f5254297ecdaa9c3072b4ad5b158a736b6999307f91776aa"
+         "source": "sha256:2851a3555393276899484e571fcac62d02d836e411ce565358b2fe8bc41d0f94"
         }
        },
        "claim": "UNSAT",
@@ -3134,13 +3207,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:split-claim",
-      "grant_id": "995d4086-b48e-4434-bdd0-0f78b2e757f1",
-      "grant_digest": "sha256:1926e4fd92b3411b4cc84a25413876e3b9564ef55152ef116ec17a74e76de2b0",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "ba5db852-6ed8-4797-b3ea-b3a501b76431",
+      "grant_digest": "sha256:11183964c947cb856364e42c280243f4b1a2ec8aed4a5c32cfb9aa87607935da",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:066fc5f79b48289eb1d7a5c3737ae5b90e6ac16b5300dcdcf1c562dbdbc009f5",
-      "proposal_id": "greg-a3b9a8404029fba145c467e62179de02",
-      "witness_id": "4709d5aa-2c28-4835-a2b9-f7746334ad5d",
+      "proposal_id": "greg-7a18a6eff64853f0683e60090a57fd1b",
+      "witness_id": "b4f5ce69-6402-4086-ae27-d1991bfc65b6",
       "dispatch_effect_digest": "sha256:1837e2af93cdd0bd5cec9473689bcfc25cb62bbdcb96dc66bdbe404df3ccd730",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -3152,7 +3225,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:afca556b5e5a79fba748861073db1eb9cd96e8d2746a2034b719f39e7b07fbfe"
+     "receipt_id": "sha256:91d43f491fc84172336067fcfe8feb324d733ad7838ed3180697c0cc3d523f8b"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -3163,6 +3236,29 @@
      ],
      "agrees": true
     },
+    "requirements_audit": [
+     {
+      "requirement": "inversion: state the observable conditions under which this answer would be wrong",
+      "status": "unmet",
+      "why": "no tested input changed the decision, so no condition is stated",
+      "field": "sensitivity"
+     },
+     {
+      "requirement": "opportunity cost: 'halve_1' forgoes 'halve_all_three', worth 28.7; its economic profit is -20.26",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     },
+     {
+      "requirement": "steelmanning: answer the strongest opposing case to 'split job 1 first' on its merits",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     }
+    ],
+    "overlooked": [
+     "inversion: state the observable conditions under which this answer would be wrong"
+    ],
     "operator_analyses": {
      "expected_value": {
       "expected_value": {
@@ -3214,7 +3310,7 @@
       "answered": false
      }
     },
-    "receipt_id": "sha256:d09be2cfed1a31e6c37b78353672a00d307347db93301b991e3dedf5e8e17769",
+    "receipt_id": "sha256:568b9ce2a7f59934a3d52c0337549adf795a373286142eb0a704b9270e3d6dfb",
     "reality_ledger": {
      "method": "cognition.formal",
      "kind": "catalog_family",
@@ -3413,15 +3509,15 @@
     }
    },
    "demonstration": 3,
-   "prev_step_hash": "sha256:23f5fa281ae6816d8198f2e89b1000659f8cc18050e16c3c46e58e76a7ed0941",
-   "step_hash": "sha256:be4dabf6eb52b71736335c1b9e413b8a592477b11c179f7bb5f103ab90fa247c"
+   "prev_step_hash": "sha256:fcd03af37701ab36ece6a52f03f55a3cccd9acb0d8436324f78ba83c29221793",
+   "step_hash": "sha256:6989e644648bc1d234959680f279060d806316ba6dcaf85ef12f393cb6045fde"
   },
   {
    "name": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
-   "action_id": "a727f9e7-4d79-4964-85d8-a952d835f491",
-   "witness_id": "a30f75bb-bb58-48ab-923b-f2c7e85760bd",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
+   "action_id": "e18f18be-a2a4-4c8a-a94c-153888d7509a",
+   "witness_id": "7873e8b7-944e-4488-b778-7352e1619bf9",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:paid-runners",
@@ -3503,8 +3599,11 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:a693e8817fa70d42b7858945aace6ceeab4e890bce48d12388e7d2b07eb28526",
-     "sha256:ce233cddf6d4295f4df6b6d063bdc5638a5946331ffd0d21a9e12bc712166e43"
+     "sha256:59a1f3176bd13f6a9c981c1e6a1dde5058e9557881a6941ee1c620424063f824",
+     "sha256:5fd2e37753aefafa7a82ebab28763a4f5251d4ffaf346fc520b5f6faf2ca207d",
+     "sha256:9c30574800a0234c7912f88b2146dac76645d658ee8cdb0fac209a822ea11e38",
+     "sha256:f86f3eb238c6e493ff12dfc7f52f7270ea9e9fc57a287e8977379d010607785b",
+     "sha256:2316a5ddd38a67da0c090b4513c6224222a0c5a51f6d3071668d05e1e7b0fe09"
     ],
     "proof_artifacts": [
      {
@@ -3521,7 +3620,9 @@
     ],
     "dissent": [
      "Bounds are assumptions; no calibrated probability or external market proof follows.",
-     "sensitivity: the answer moves when factors change by 10%",
+     "sensitivity: the value, not the decision, moves when factors[0].low, factors[0].central, factors[0].high, factors[1].central moves by 10%",
+     "sensitivity: 5 of 9 numeric inputs are beyond the operator's 4 runs and were not challenged; the answer's robustness to them is unknown",
+     "overlooked: this answer does not meet what its own plan required: fresh external evidence for every world assumption (no fresh evidence for the world assumptions); tail bound (no worst-case or high-quantile figure in the answer); inversion (no tested input changed the decision, so no condition is stated)",
      "premortem: the encoded model may omit a binding condition; a world assumption may be false; adversarial actors may respond",
      "inversion: what would have to be true for the opposite conclusion?"
     ],
@@ -3529,9 +3630,9 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.7983,
+    "latency_s": 1.2863,
     "resource_use": {
-     "stages": 2,
+     "stages": 5,
      "budget": {
       "rule": "one total budget per decision; required steps are never value-gated and stop only below the minimum step; an optional step runs only when the slowest measured step fits in the remaining budget",
       "total_s": 20.0,
@@ -3540,45 +3641,89 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172783.1372,
-        "grant_expires_at": 899.9866
+        "horizon": 172783.4861,
+        "grant_expires_at": 899.9713
        }
       },
-      "spent_s": 0.7982,
-      "remaining_s": 19.2018,
+      "spent_s": 1.2861,
+      "remaining_s": 18.7139,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9891,
+        "remaining_s": 19.9866,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9891,
-        "spent_s": 0.4439,
-        "cpu_s": 0.3324
+        "limit_s": 19.9866,
+        "spent_s": 0.2407,
+        "cpu_s": 0.2383
        },
        {
-        "step": "sensitivity:factors",
+        "step": "sensitivity:factors[0].low",
         "required": false,
-        "remaining_s": 19.5452,
+        "remaining_s": 19.7458,
         "cost_range_s": [
-         0.4439,
-         0.4439
+         0.2407,
+         0.2407
         ],
         "decision": "RUN",
-        "limit_s": 19.5452,
-        "spent_s": 0.3432,
-        "cpu_s": 0.2349
+        "limit_s": 19.7458,
+        "spent_s": 0.2519,
+        "cpu_s": 0.2498
+       },
+       {
+        "step": "sensitivity:factors[0].central",
+        "required": false,
+        "remaining_s": 19.4938,
+        "cost_range_s": [
+         0.2407,
+         0.2519
+        ],
+        "decision": "RUN",
+        "limit_s": 19.4938,
+        "spent_s": 0.289,
+        "cpu_s": 0.2754
+       },
+       {
+        "step": "sensitivity:factors[0].high",
+        "required": false,
+        "remaining_s": 19.2048,
+        "cost_range_s": [
+         0.2407,
+         0.289
+        ],
+        "decision": "RUN",
+        "limit_s": 19.2048,
+        "spent_s": 0.235,
+        "cpu_s": 0.2323
+       },
+       {
+        "step": "sensitivity:factors[1].central",
+        "required": false,
+        "remaining_s": 18.9697,
+        "cost_range_s": [
+         0.235,
+         0.289
+        ],
+        "decision": "RUN",
+        "limit_s": 18.9697,
+        "spent_s": 0.2557,
+        "cpu_s": 0.2433
        }
       ],
       "measured_step_s": {
-       "count": 2,
-       "p50": 0.4439,
-       "max": 0.4439,
+       "count": 5,
+       "p50": 0.2519,
+       "max": 0.289,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.5673,
+      "cpu_s": 1.2391,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -3639,7 +3784,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.98914588400112,
+      "latency_limit": 19.986644175000038,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "financial",
@@ -3681,7 +3826,7 @@
      "method": "cognition.estimation",
      "method_version": "0.2.0",
      "epistemic_class": "estimate",
-     "input_digest": "sha256:4c1524e8e687aa4b75d4a9f629b5600a028411b6846693a81ac006b447643164",
+     "input_digest": "sha256:b56a64b4a09fdcbda2ba216f44b00ae9da3c6c95de9a0100315a5e3cd7d67314",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -3765,10 +3910,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.98914588400112,
-       "remaining_seconds": 19.5464164970017,
+       "total_seconds_ceiling": 19.986644175000038,
+       "remaining_seconds": 19.746984460998647,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.99457294200056,
+       "required_verification_reserve_seconds": 9.993322087500019,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -3777,13 +3922,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "44750e37-158e-4009-a5d4-8c8850a894d3",
-        "grant_digest": "sha256:c4d94f3fdb188ef2fb609287191a4e1cfb76468faef87803dfa7a1a5a6ca31d9",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "4bf0d60f-9cf8-4284-85af-625e2f1deafe",
+        "grant_digest": "sha256:233a29315adf3ab6b3bd8677da0030c94db379459a26a3160442403345a29f7c",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:ee48fbd3b451227c8c1e9cafb58a74be4caa3abb4a6eac408a3344576ac788a0",
-        "proposal_id": "greg-58a41dee8c58989a615a48f9e6466cbe",
-        "witness_id": "a30f75bb-bb58-48ab-923b-f2c7e85760bd",
+        "proposal_id": "greg-d393614f7a5d8801a8fc49da69e32d1c",
+        "witness_id": "7873e8b7-944e-4488-b778-7352e1619bf9",
         "dispatch_effect_digest": "sha256:bcdd05df6d41eb5d8f810460184a2cd3de8c1099c8bfcc5e2bb62414ac482d9c"
        },
        "optional_steps": [],
@@ -3792,12 +3937,12 @@
        "stop_reason": "WORLD_UNVERIFIED: empirical conditions and legitimate consequence authority require separate verification",
        "authority_created": false
       },
-      "cpu_seconds": 0.3324,
+      "cpu_seconds": 0.2383,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.4429952829996182,
+     "latency": 0.2399090899998555,
      "evaluator": "greg.cognition.verification/0.1.0",
      "evaluator_result": {
       "artifact_digest": "sha256:2270efc2b5002bdb7743cfb2890cf6db7ced656816f3141d047278411a5dcfdd",
@@ -3859,13 +4004,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:paid-runners",
-      "grant_id": "44750e37-158e-4009-a5d4-8c8850a894d3",
-      "grant_digest": "sha256:c4d94f3fdb188ef2fb609287191a4e1cfb76468faef87803dfa7a1a5a6ca31d9",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "4bf0d60f-9cf8-4284-85af-625e2f1deafe",
+      "grant_digest": "sha256:233a29315adf3ab6b3bd8677da0030c94db379459a26a3160442403345a29f7c",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:ee48fbd3b451227c8c1e9cafb58a74be4caa3abb4a6eac408a3344576ac788a0",
-      "proposal_id": "greg-58a41dee8c58989a615a48f9e6466cbe",
-      "witness_id": "a30f75bb-bb58-48ab-923b-f2c7e85760bd",
+      "proposal_id": "greg-d393614f7a5d8801a8fc49da69e32d1c",
+      "witness_id": "7873e8b7-944e-4488-b778-7352e1619bf9",
       "dispatch_effect_digest": "sha256:bcdd05df6d41eb5d8f810460184a2cd3de8c1099c8bfcc5e2bb62414ac482d9c",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -3877,7 +4022,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:a693e8817fa70d42b7858945aace6ceeab4e890bce48d12388e7d2b07eb28526"
+     "receipt_id": "sha256:59a1f3176bd13f6a9c981c1e6a1dde5058e9557881a6941ee1c620424063f824"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -3888,19 +4033,110 @@
      "agrees": true
     },
     "sensitivity": {
-     "perturbation": "+10% on each numeric top-level input (at most four)",
+     "perturbation": "+10% on one numeric input at a time (at most 4 runs; integers by at least 1)",
      "inputs": {
-      "factors": {
+      "factors[0].low": {
+       "from": 300,
+       "to": 330,
        "state": "ANSWERED",
        "answer_changed": true,
-       "max_relative_change": 0.33100000000000024
+       "decision_changed": false,
+       "max_relative_change": 0.1
+      },
+      "factors[0].central": {
+       "from": 480,
+       "to": 528,
+       "state": "ANSWERED",
+       "answer_changed": true,
+       "decision_changed": false,
+       "max_relative_change": 0.10000000000000006
+      },
+      "factors[0].high": {
+       "from": 600,
+       "to": 660,
+       "state": "ANSWERED",
+       "answer_changed": true,
+       "decision_changed": false,
+       "max_relative_change": 0.1
+      },
+      "factors[1].central": {
+       "from": 330,
+       "to": 363,
+       "state": "ANSWERED",
+       "answer_changed": true,
+       "decision_changed": false,
+       "max_relative_change": 0.10000000000000006
       }
      },
      "fragile_inputs": [
-      "factors"
+      "factors[0].low",
+      "factors[0].central",
+      "factors[0].high",
+      "factors[1].central"
      ],
-     "not_run": {}
+     "decision_hinges_on": [],
+     "numeric_inputs": 9,
+     "not_run": {
+      "factors[1].high": "beyond the operator's 4 runs",
+      "factors[1].low": "beyond the operator's 4 runs",
+      "factors[2].central": "beyond the operator's 4 runs",
+      "factors[2].high": "beyond the operator's 4 runs",
+      "factors[2].low": "beyond the operator's 4 runs"
+     },
+     "decision": {
+      "state": "UNDECLARED",
+      "note": "no decision declared: re-runs were gated by the budget alone, not by value"
+     }
     },
+    "requirements_audit": [
+     {
+      "requirement": "independent verification by a second method or evidence source",
+      "status": "met",
+      "why": "the answer stands on a certificate checked by separate verification code",
+      "field": "proof_artifacts"
+     },
+     {
+      "requirement": "fresh external evidence for every world assumption",
+      "status": "unmet",
+      "why": "no fresh evidence for the world assumptions",
+      "field": "state"
+     },
+     {
+      "requirement": "legitimate authority through the existing Kernel Gate before any effect",
+      "status": "deferred",
+      "why": "decided by the Kernel Gate or the founder, never by the compile",
+      "field": "authority_state"
+     },
+     {
+      "requirement": "tail bound: report the worst-case/high quantile and refuse plans whose ruin probability is unbounded",
+      "status": "unmet",
+      "why": "no worst-case or high-quantile figure in the answer",
+      "field": "result"
+     },
+     {
+      "requirement": "inversion: state the observable conditions under which this answer would be wrong",
+      "status": "unmet",
+      "why": "no tested input changed the decision, so no condition is stated",
+      "field": "sensitivity"
+     },
+     {
+      "requirement": "fermi: measure the dominant factor 'usd_per_minute' before relying on the central estimate",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     },
+     {
+      "requirement": "asymmetry: 'annual_contract' has the highest expected value but its worst loss 6000 exceeds the ruin bound",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     }
+    ],
+    "overlooked": [
+     "fresh external evidence for every world assumption",
+     "tail bound: report the worst-case/high quantile and refuse plans whose ruin probability is unbounded",
+     "inversion: state the observable conditions under which this answer would be wrong"
+    ],
     "operator_analyses": {
      "fermi_decomposition": {
       "range": {
@@ -3952,7 +4188,7 @@
       "changes_choice": true
      }
     },
-    "receipt_id": "sha256:7b53de2080333d934f031c4ebe1a5f57b9160b29c6c1b672aaae7ba0ebf426f9",
+    "receipt_id": "sha256:30a596a38437130485d5edf083544256b51e5a7ea7ad05b9a427fdfea312ba3f",
     "reality_ledger": {
      "method": "cognition.estimation",
      "kind": "catalog_family",
@@ -4093,15 +4329,15 @@
     }
    },
    "demonstration": 4,
-   "prev_step_hash": "sha256:be4dabf6eb52b71736335c1b9e413b8a592477b11c179f7bb5f103ab90fa247c",
-   "step_hash": "sha256:1e5ebd90de690f38751e84ca98e8095e4920e1f476c417f29e50aefc59c689d6"
+   "prev_step_hash": "sha256:6989e644648bc1d234959680f279060d806316ba6dcaf85ef12f393cb6045fde",
+   "step_hash": "sha256:0434dda3f3bc750f2505f24d36a319a4d551174e673aa5e4197be6e794746f0b"
   },
   {
    "name": "demand-model",
    "ledger_seq": 300,
-   "ledger_hash": "sha256:5c4562b09f16d47886c20f38f8122e2de25ed027d6f776f5ed1958e1a23bbae1",
-   "action_id": "7e0484c1-b45f-4b4a-ab13-218027c99c07",
-   "witness_id": "0175a703-cb70-4645-9dd0-41e6dcf2d385",
+   "ledger_hash": "sha256:ac94c122131e41fa1ccf0878f0a7464030dbe43fbccec7fdb0768aa4424c4952",
+   "action_id": "7ac8931e-517e-4cee-999c-760611db564c",
+   "witness_id": "0dcdb4ea-dc4f-4168-bbd9-849b1b06c8fe",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:demand-model",
@@ -4143,7 +4379,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:57f30e999b8dbb839f6e6d128e2882bf85f6d6d94393bbd0d474743523f87a03"
+     "sha256:9ad35a1d1c4ef48c528b66c92c17909fd34020dfcb9222a92c703760a0255d5f"
     ],
     "proof_artifacts": [
      {
@@ -4158,6 +4394,7 @@
     },
     "abstentions": [],
     "dissent": [
+     "overlooked: this answer does not meet what its own plan required: inversion (no tested input changed the decision, so no condition is stated)",
      "premortem: the encoded model may omit a binding condition; a world assumption may be false; adversarial actors may respond",
      "inversion: what would have to be true for the opposite conclusion?"
     ],
@@ -4165,7 +4402,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.3557,
+    "latency_s": 0.3121,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -4176,31 +4413,36 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172782.311,
-        "grant_expires_at": 899.9825
+        "horizon": 172782.1724,
+        "grant_expires_at": 899.9848
        }
       },
-      "spent_s": 0.3556,
-      "remaining_s": 19.6444,
+      "spent_s": 0.3119,
+      "remaining_s": 19.6881,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9879,
+        "remaining_s": 19.9921,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9879,
-        "spent_s": 0.3435
+        "limit_s": 19.9921,
+        "spent_s": 0.304
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.3435,
-       "max": 0.3435,
+       "p50": 0.304,
+       "max": 0.304,
        "note": "wall time per inner run, solver and verifier included"
       },
       "cpu_s": null,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -4254,7 +4496,7 @@
       "forecasting_question": false,
       "evidence_quality": 0.0,
       "identifiability": "unknown",
-      "latency_limit": 16.98777659299958,
+      "latency_limit": 16.991882910999266,
       "consequence_class": "internal_write",
       "reversibility": "unknown",
       "rights_impact": true,
@@ -4277,7 +4519,7 @@
      "method": "cognition.cortex.estimation.fermi",
      "method_version": "0.1.0",
      "epistemic_class": "estimate",
-     "input_digest": "sha256:a2261a5ae260e1c9cce70190cad95994ec8c47655552ad6a2d592fe8deecc8c3",
+     "input_digest": "sha256:5730acd072ead64bf6b6076c84bd099117c385062777c84d13adfb2909648a45",
      "evidence_refs": [],
      "assumptions": [
       "runs: range 5.0\u201325.0 is a 90% interval (lognormal)",
@@ -4379,7 +4621,7 @@
       },
       "capability_deficit": null,
       "coverage": "complete",
-      "created_at": "2026-12-23T16:44:46Z",
+      "created_at": "2026-12-23T17:58:55Z",
       "disposition": {
        "kind": "recommend",
        "next_step": null,
@@ -4444,7 +4686,7 @@
       "execution_authority": "none",
       "expenditure": {
        "model_calls": 0,
-       "seconds": 0.139741,
+       "seconds": 0.158695,
        "solver_calls": 0,
        "usd": 0.0
       },
@@ -4489,7 +4731,7 @@
        "rejected_proposals": [],
        "resource_limits": {
         "max_cost_usd": 0.0,
-        "max_latency_s": 16.98777659299958,
+        "max_latency_s": 16.991882910999266,
         "max_model_calls": 1,
         "max_solver_calls": 64
        },
@@ -4534,7 +4776,7 @@
         "check": "budget_declared",
         "detail": {
          "max_cost_usd": 0.0,
-         "max_latency_s": 16.98777659299958,
+         "max_latency_s": 16.991882910999266,
          "max_model_calls": 1,
          "max_solver_calls": 64
         },
@@ -4585,7 +4827,7 @@
          ],
          "expenditure": {
           "model_calls": 0,
-          "seconds": 0.138317,
+          "seconds": 0.157428,
           "solver_calls": 0,
           "usd": 0.0
          },
@@ -4655,7 +4897,7 @@
        "state": "OK"
       },
       "problem": {
-       "payload_digest": "sha256:4c263be848cea1e80e5439e9c7f527f50e744e16774e0a533c7fad26f5361c51",
+       "payload_digest": "sha256:2f6d16f893afa175a7d1f2fb42ea08335d869f6962eacedcc7ba0b6c59ca5e4f",
        "problem_id": "ci-relief:demand-model",
        "question_digest": "sha256:c2fb8603898088ddfa04a32570083e3d83ca13c910c9bf58b16030873f8bf030"
       },
@@ -4718,7 +4960,7 @@
       ],
       "protection": null,
       "ranking": null,
-      "receipt_id": "sha256:34655a649c44f8ade722f94a1366542bdc1f994ac06cbad6131fb868a3c3dadc",
+      "receipt_id": "sha256:e6bcea93386adc642ae6762df0186735f87cd5ea687e243adb4878f5e07e2d71",
       "route": {
        "attempts": [],
        "composition": false,
@@ -4883,12 +5125,12 @@
      "compute_cost": {
       "solver_calls": 0,
       "model_calls": 0,
-      "worker_seconds": 0.139741,
+      "worker_seconds": 0.158695,
       "energy": "unmeasured",
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
        "total_seconds_ceiling": 30.0,
-       "remaining_seconds": 19.644806442998743,
+       "remaining_seconds": 19.68843624299916,
        "numeric_execution_fraction": 0.45,
        "required_verification_reserve_seconds": 3.0,
        "mandatory_verification_invoked": true,
@@ -4899,13 +5141,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "7aa73ac0-eaa6-4628-af20-2a8f5e14f443",
-        "grant_digest": "sha256:19d162bd65da8308e744944fc31fc3cef5128380c7921be66a9a3af961ee88e1",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "34f03aa3-0cb2-499a-aaae-401855d34daa",
+        "grant_digest": "sha256:8d579528ccc9643d415365bb383d70e860de31e685aed28d899e506b6b2ecd0d",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:b16f3c1b146ccfb269a1c6afe5e942c4ed0b4b6993b53bba21e18d8736a849d6",
-        "proposal_id": "greg-0e944f141ba7ab5e734bca0d9f793220",
-        "witness_id": "0175a703-cb70-4645-9dd0-41e6dcf2d385",
+        "proposal_id": "greg-9748c9f71eedd098fcb78e3119b11b0b",
+        "witness_id": "0dcdb4ea-dc4f-4168-bbd9-849b1b06c8fe",
         "dispatch_effect_digest": "sha256:20d3b67e8a97bd0d28ce526769f2a2cccb7b1b2603b7bbece785e0498bde88f0"
        },
        "optional_steps": [],
@@ -4917,7 +5159,7 @@
       }
      },
      "money_cost": 0.0,
-     "latency": 0.342183118000321,
+     "latency": 0.30271210799946857,
      "evaluator": "cortex.verifier.adversarial@0.1.0",
      "evaluator_result": {
       "verdict": "STRUCTURALLY_VERIFIED",
@@ -4979,13 +5221,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:demand-model",
-      "grant_id": "7aa73ac0-eaa6-4628-af20-2a8f5e14f443",
-      "grant_digest": "sha256:19d162bd65da8308e744944fc31fc3cef5128380c7921be66a9a3af961ee88e1",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "34f03aa3-0cb2-499a-aaae-401855d34daa",
+      "grant_digest": "sha256:8d579528ccc9643d415365bb383d70e860de31e685aed28d899e506b6b2ecd0d",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:b16f3c1b146ccfb269a1c6afe5e942c4ed0b4b6993b53bba21e18d8736a849d6",
-      "proposal_id": "greg-0e944f141ba7ab5e734bca0d9f793220",
-      "witness_id": "0175a703-cb70-4645-9dd0-41e6dcf2d385",
+      "proposal_id": "greg-9748c9f71eedd098fcb78e3119b11b0b",
+      "witness_id": "0dcdb4ea-dc4f-4168-bbd9-849b1b06c8fe",
       "dispatch_effect_digest": "sha256:20d3b67e8a97bd0d28ce526769f2a2cccb7b1b2603b7bbece785e0498bde88f0",
       "limits": "budget projection is not a grant"
      },
@@ -5005,7 +5247,7 @@
       "would_change": false,
       "estimates": []
      },
-     "receipt_id": "sha256:57f30e999b8dbb839f6e6d128e2882bf85f6d6d94393bbd0d474743523f87a03"
+     "receipt_id": "sha256:9ad35a1d1c4ef48c528b66c92c17909fd34020dfcb9222a92c703760a0255d5f"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -5020,7 +5262,18 @@
      "to": "internal_write",
      "why": "compile geometry.consequence_class"
     },
-    "receipt_id": "sha256:9043cabb15538c0a7cb97010517df2f3cdb35ca9fed62e6bfac71cc2d29dbfeb",
+    "requirements_audit": [
+     {
+      "requirement": "inversion: state the observable conditions under which this answer would be wrong",
+      "status": "unmet",
+      "why": "no tested input changed the decision, so no condition is stated",
+      "field": "sensitivity"
+     }
+    ],
+    "overlooked": [
+     "inversion: state the observable conditions under which this answer would be wrong"
+    ],
+    "receipt_id": "sha256:8a7955c5c11a8ecb23d915b0837447099725c583eeb2e8141c11c74a537e254c",
     "reality_ledger": {
      "method": "cognition.cortex.estimation.fermi",
      "kind": "cortex_organ",
@@ -5081,15 +5334,15 @@
    },
    "independent": {},
    "demonstration": 5,
-   "prev_step_hash": "sha256:1e5ebd90de690f38751e84ca98e8095e4920e1f476c417f29e50aefc59c689d6",
-   "step_hash": "sha256:4779e6bf9992aec96be1ff1f15047b81fb6407e77dfe461935db5f34accb69e7"
+   "prev_step_hash": "sha256:0434dda3f3bc750f2505f24d36a319a4d551174e673aa5e4197be6e794746f0b",
+   "step_hash": "sha256:e18ed62f9fd9b0c5881ad92c48f234493d4798c126422acce9bf7504d4784597"
   },
   {
    "name": "release-check",
    "ledger_seq": 312,
-   "ledger_hash": "sha256:8446277dc97fe20379fe21cac0cb14c0bf86b7ffcd00fcc0369304aa0fa47368",
-   "action_id": "e231d943-049d-4f67-b9d3-eb81b8af1bc4",
-   "witness_id": "8e9cb1ec-5ccd-4584-a7c8-3b1976fd04a2",
+   "ledger_hash": "sha256:c3a8befd2d50ff54ce0de11349e35a1c73d5185c759aa4693594e48c76eba59e",
+   "action_id": "48e1e510-a6ff-4ab8-9804-b0a226e51b01",
+   "witness_id": "82429e5a-55ce-4568-8a14-ece63274f811",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:release-check",
@@ -5147,7 +5400,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:58434aaeb55ab445b90b9e85879e2d0af78899c02a80a9a192c53525d2e29c3c"
+     "sha256:6fb87aa0acf71f367fc0fe23605ed5bb7ce2a0cd138648715d223f2afe3bb791"
     ],
     "proof_artifacts": [
      {
@@ -5164,6 +5417,7 @@
     ],
     "dissent": [
      "Formal encoding may omit a material condition. Satisfiability/optimality is conditional on that encoding.",
+     "overlooked: this answer does not meet what its own plan required: fresh external evidence for every world assumption (no fresh evidence for the world assumptions); inversion (no tested input changed the decision, so no condition is stated)",
      "premortem: the encoded model may omit a binding condition; a world assumption may be false; adversarial actors may respond",
      "inversion: what would have to be true for the opposite conclusion?"
     ],
@@ -5171,7 +5425,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.3516,
+    "latency_s": 0.2896,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -5182,32 +5436,37 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172781.9197,
-        "grant_expires_at": 899.9854
+        "horizon": 172781.8394,
+        "grant_expires_at": 899.9887
        }
       },
-      "spent_s": 0.3514,
-      "remaining_s": 19.6486,
+      "spent_s": 0.2894,
+      "remaining_s": 19.7106,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9879,
+        "remaining_s": 19.9906,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9879,
-        "spent_s": 0.3393,
-        "cpu_s": 0.2658
+        "limit_s": 19.9906,
+        "spent_s": 0.28,
+        "cpu_s": 0.2727
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.3393,
-       "max": 0.3393,
+       "p50": 0.28,
+       "max": 0.28,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.2658,
+      "cpu_s": 0.2727,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -5267,7 +5526,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.987924848999683,
+      "latency_limit": 19.990575018000527,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "irreversible",
@@ -5309,7 +5568,7 @@
      "method": "cognition.formal",
      "method_version": "0.2.0",
      "epistemic_class": "deductive",
-     "input_digest": "sha256:387d8665ae0e782ee66981bfe2800fcb1b110fd1a2b60b44ea055af8a6b150ef",
+     "input_digest": "sha256:262e3bfb8d50d7a01e3351cb1250c044631dc49a5c4f2904b6366bddc9adb989",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -5388,10 +5647,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.987924848999683,
-       "remaining_seconds": 19.64942537999923,
+       "total_seconds_ceiling": 19.990575018000527,
+       "remaining_seconds": 19.711381885001174,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.993962424499841,
+       "required_verification_reserve_seconds": 9.995287509000264,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -5400,13 +5659,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "876e85cc-2908-43e8-8cda-7e34aa4241fc",
-        "grant_digest": "sha256:a490b568554d8cc6b1d9d5f928e0ce2f460a45671d154e8123a46d04509831d1",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "3398699b-a450-406c-acc7-9fdd4d0931b7",
+        "grant_digest": "sha256:d535d41f99ebb061f1d86c0dc3a90eb35909f93c878b442fbaac04b1be1ee932",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:8d03b666a30326269bcbe0275855f969ac7e22f129f6e860b530e90125bd3139",
-        "proposal_id": "greg-2f3dda0b5b81289f10efae688dbc38e2",
-        "witness_id": "8e9cb1ec-5ccd-4584-a7c8-3b1976fd04a2",
+        "proposal_id": "greg-c39bad2b4d52db0e2d3f7afff31cef89",
+        "witness_id": "82429e5a-55ce-4568-8a14-ece63274f811",
         "dispatch_effect_digest": "sha256:ed5b3a8de167baae5e0447d7f7a27255afbafc4888f481f8c970df5af4a77fa3"
        },
        "optional_steps": [],
@@ -5415,12 +5674,12 @@
        "stop_reason": "WORLD_UNVERIFIED: empirical conditions and legitimate consequence authority require separate verification",
        "authority_created": false
       },
-      "cpu_seconds": 0.2658,
+      "cpu_seconds": 0.2727,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.33875833800084365,
+     "latency": 0.2794070340005419,
      "evaluator": "greg.cognition.verification/0.1.0",
      "evaluator_result": {
       "artifact_digest": "sha256:296a762a73f358793426129ee21e128255d3e196048518e0fe97ba253259371e",
@@ -5484,13 +5743,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:release-check",
-      "grant_id": "876e85cc-2908-43e8-8cda-7e34aa4241fc",
-      "grant_digest": "sha256:a490b568554d8cc6b1d9d5f928e0ce2f460a45671d154e8123a46d04509831d1",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "3398699b-a450-406c-acc7-9fdd4d0931b7",
+      "grant_digest": "sha256:d535d41f99ebb061f1d86c0dc3a90eb35909f93c878b442fbaac04b1be1ee932",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:8d03b666a30326269bcbe0275855f969ac7e22f129f6e860b530e90125bd3139",
-      "proposal_id": "greg-2f3dda0b5b81289f10efae688dbc38e2",
-      "witness_id": "8e9cb1ec-5ccd-4584-a7c8-3b1976fd04a2",
+      "proposal_id": "greg-c39bad2b4d52db0e2d3f7afff31cef89",
+      "witness_id": "82429e5a-55ce-4568-8a14-ece63274f811",
       "dispatch_effect_digest": "sha256:ed5b3a8de167baae5e0447d7f7a27255afbafc4888f481f8c970df5af4a77fa3",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -5502,7 +5761,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:58434aaeb55ab445b90b9e85879e2d0af78899c02a80a9a192c53525d2e29c3c"
+     "receipt_id": "sha256:6fb87aa0acf71f367fc0fe23605ed5bb7ce2a0cd138648715d223f2afe3bb791"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -5513,7 +5772,43 @@
      ],
      "agrees": true
     },
-    "receipt_id": "sha256:3095da3fd1c6a1da41ab44666f4119aa66ae8dedfbab530361eb0548a3d25e05",
+    "requirements_audit": [
+     {
+      "requirement": "independent verification by a second method or evidence source",
+      "status": "met",
+      "why": "the answer stands on a certificate checked by separate verification code",
+      "field": "proof_artifacts"
+     },
+     {
+      "requirement": "fresh external evidence for every world assumption",
+      "status": "unmet",
+      "why": "no fresh evidence for the world assumptions",
+      "field": "state"
+     },
+     {
+      "requirement": "legitimate authority through the existing Kernel Gate before any effect",
+      "status": "deferred",
+      "why": "decided by the Kernel Gate or the founder, never by the compile",
+      "field": "authority_state"
+     },
+     {
+      "requirement": "explicit founder decision for an irreversible consequence; prefer a reversible staged alternative or abstain",
+      "status": "deferred",
+      "why": "decided by the Kernel Gate or the founder, never by the compile",
+      "field": "authority_state"
+     },
+     {
+      "requirement": "inversion: state the observable conditions under which this answer would be wrong",
+      "status": "unmet",
+      "why": "no tested input changed the decision, so no condition is stated",
+      "field": "sensitivity"
+     }
+    ],
+    "overlooked": [
+     "fresh external evidence for every world assumption",
+     "inversion: state the observable conditions under which this answer would be wrong"
+    ],
+    "receipt_id": "sha256:ce824298420ece83ab47a8585c90369a8247634a9aac424cc613ae1737db87f1",
     "reality_ledger": {
      "method": "cognition.formal",
      "kind": "catalog_family",
@@ -5569,15 +5864,15 @@
    },
    "independent": {},
    "demonstration": 6,
-   "prev_step_hash": "sha256:4779e6bf9992aec96be1ff1f15047b81fb6407e77dfe461935db5f34accb69e7",
-   "step_hash": "sha256:d93c4ea6d518c05d01b58beb94ad030efdca88beded1e1fe6a934103fac79be2"
+   "prev_step_hash": "sha256:e18ed62f9fd9b0c5881ad92c48f234493d4798c126422acce9bf7504d4784597",
+   "step_hash": "sha256:4394c0d6147daf3b61acfc38619a7e1b90718b019543aba77b887d97614fd953"
   },
   {
    "name": "verifier-rate",
    "ledger_seq": 324,
-   "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
-   "action_id": "97b9653e-42e8-4bec-88ff-8e518884991c",
-   "witness_id": "03a5aa3f-754e-47f2-afb4-94311823c228",
+   "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
+   "action_id": "68034ff9-cf49-4223-8eb6-5603834e67bb",
+   "witness_id": "a664f3c6-9325-4396-bb26-798d3e86ce9b",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:verifier-rate",
@@ -5629,7 +5924,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:43b90ffb0c1337579915821732cf63e7a4ff33961b4f0ce5a43730c81355274f"
+     "sha256:8dee8fa98b39a2ab44e407ceeff0b260cba2782c8b1851f1a8183dd9fe8bddd0"
     ],
     "proof_artifacts": [
      {
@@ -5649,7 +5944,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.3043,
+    "latency_s": 0.3502,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -5660,32 +5955,37 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172781.5393,
-        "grant_expires_at": 899.982
+        "horizon": 172781.5268,
+        "grant_expires_at": 899.9861
        }
       },
-      "spent_s": 0.3042,
-      "remaining_s": 19.6958,
+      "spent_s": 0.35,
+      "remaining_s": 19.65,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9894,
+        "remaining_s": 19.9863,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9894,
-        "spent_s": 0.2935,
-        "cpu_s": 0.2307
+        "limit_s": 19.9863,
+        "spent_s": 0.3362,
+        "cpu_s": 0.3075
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.2935,
-       "max": 0.2935,
+       "p50": 0.3362,
+       "max": 0.3362,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.2307,
+      "cpu_s": 0.3075,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -5740,7 +6040,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.989359090999642,
+      "latency_limit": 19.986278669999592,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "read_only",
@@ -5782,7 +6082,7 @@
      "method": "cognition.probabilistic",
      "method_version": "0.3.0",
      "epistemic_class": "prediction",
-     "input_digest": "sha256:50415ed807e0498df5a9bb47c91b53de7617ad6ecaa3db35225f1110c41b670e",
+     "input_digest": "sha256:2cbae56849a68a995c604675d66af9cb51af96786cb0580f2f5169d001e01761",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -5854,10 +6154,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.989359090999642,
-       "remaining_seconds": 19.696584298000744,
+       "total_seconds_ceiling": 19.986278669999592,
+       "remaining_seconds": 19.651027537000118,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.994679545499821,
+       "required_verification_reserve_seconds": 9.993139334999796,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -5866,13 +6166,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "c7ebc1dc-cd4f-47b0-aeb5-5034c955492c",
-        "grant_digest": "sha256:1adeaa264984f7956676ce88c3ea67ced6c8a77354207e2066723f4109de1674",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "2f2a3ebb-c9d1-442a-8660-55f5a8ab1916",
+        "grant_digest": "sha256:5f3e795f3e7721b89a01d92b0f496ad34cd96affc6fd008f944df9e04c23aca6",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:55188ca8612a9489c57702af504718fb8f9029bc19c48a590f502e61b18583d9",
-        "proposal_id": "greg-14c7bbfdf68f940a075cd820fb4873f0",
-        "witness_id": "03a5aa3f-754e-47f2-afb4-94311823c228",
+        "proposal_id": "greg-adad9703d74258d3472b1791d60c31ac",
+        "witness_id": "a664f3c6-9325-4396-bb26-798d3e86ce9b",
         "dispatch_effect_digest": "sha256:2fb2099443ec3947d9eddac2134a2a0feb00692ef0c34a32ea0742668756da7f"
        },
        "optional_steps": [],
@@ -5881,12 +6181,12 @@
        "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
        "authority_created": false
       },
-      "cpu_seconds": 0.2307,
+      "cpu_seconds": 0.3075,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.2929615829998511,
+     "latency": 0.3355300900002476,
      "evaluator": "greg.cognition.verification/0.3.0",
      "evaluator_result": {
       "artifact_digest": "sha256:f12ea5bbea3cb1f7e00229d0f26af40db288758bd73b4c5ce90188b4b089a847",
@@ -5944,13 +6244,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:verifier-rate",
-      "grant_id": "c7ebc1dc-cd4f-47b0-aeb5-5034c955492c",
-      "grant_digest": "sha256:1adeaa264984f7956676ce88c3ea67ced6c8a77354207e2066723f4109de1674",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "2f2a3ebb-c9d1-442a-8660-55f5a8ab1916",
+      "grant_digest": "sha256:5f3e795f3e7721b89a01d92b0f496ad34cd96affc6fd008f944df9e04c23aca6",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:55188ca8612a9489c57702af504718fb8f9029bc19c48a590f502e61b18583d9",
-      "proposal_id": "greg-14c7bbfdf68f940a075cd820fb4873f0",
-      "witness_id": "03a5aa3f-754e-47f2-afb4-94311823c228",
+      "proposal_id": "greg-adad9703d74258d3472b1791d60c31ac",
+      "witness_id": "a664f3c6-9325-4396-bb26-798d3e86ce9b",
       "dispatch_effect_digest": "sha256:2fb2099443ec3947d9eddac2134a2a0feb00692ef0c34a32ea0742668756da7f",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -5962,7 +6262,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:43b90ffb0c1337579915821732cf63e7a4ff33961b4f0ce5a43730c81355274f"
+     "receipt_id": "sha256:8dee8fa98b39a2ab44e407ceeff0b260cba2782c8b1851f1a8183dd9fe8bddd0"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -5972,6 +6272,15 @@
      ],
      "agrees": true
     },
+    "requirements_audit": [
+     {
+      "requirement": "reference class: anchor on a base rate from comparable cases before case-specific adjustment",
+      "status": "met",
+      "why": "answered by cognition.probabilistic",
+      "field": "method_or_composition_selected"
+     }
+    ],
+    "overlooked": [],
     "operator_analyses": {
      "bayesian_updating": {
       "form": "discrete",
@@ -5992,7 +6301,7 @@
       "series_reliability": 0.40147241099299175
      }
     },
-    "receipt_id": "sha256:89ab6338b0f4df7f18678551f6c5534064c297b9c4a2dbb08c4a7e1fbb58fed1",
+    "receipt_id": "sha256:5f5afc055e7e075fb0720ed8e0c5427a78bfb244ca12819db2b1e259dfd30f69",
     "reality_ledger": {
      "method": "cognition.probabilistic",
      "kind": "catalog_family",
@@ -6080,15 +6389,15 @@
     }
    },
    "demonstration": 7,
-   "prev_step_hash": "sha256:d93c4ea6d518c05d01b58beb94ad030efdca88beded1e1fe6a934103fac79be2",
-   "step_hash": "sha256:4ae314166ad6bfb04fe48ac19eae4ebee431cc6a949b5d9532451c54e9f94f45"
+   "prev_step_hash": "sha256:4394c0d6147daf3b61acfc38619a7e1b90718b019543aba77b887d97614fd953",
+   "step_hash": "sha256:7027b273ca04b25afd3678d4615c2ba535ca9cff1974561d6601a3bc0a112072"
   },
   {
    "name": "pilot-split",
    "ledger_seq": 336,
-   "ledger_hash": "sha256:50d2842aaca5f5041d28f424da03fb4d6e93eae693a48b7f0c633d7bd2a60e5a",
-   "action_id": "6aaa970d-4f04-49ff-958d-406c8a910df5",
-   "witness_id": "ecbc0e85-f62f-496d-bd66-82ed8fc61d2a",
+   "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
+   "action_id": "01d169a0-b075-456f-86b4-72a94f5760a1",
+   "witness_id": "ffbdc01b-bc6e-467d-b8c4-03d5cb313666",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:pilot-split",
@@ -6141,9 +6450,9 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:06291a65f299caf7bbc7ae0c26c4fcbbbb9baac5fd2c07fbd783264b148150b5",
-     "sha256:e04f96784a683a10aa6fe7e3e21a062ba49620e8e063f87ab07a3b88aa99e3cf",
-     "sha256:1838586b31c9d04d0d80ac5ebf12ccad32f05517a4dad796de466ee541e8f754"
+     "sha256:ea528ecdea58e6cb8271ed899bbea3dc48bec3693ef2dd8864a47233e58728cc",
+     "sha256:ca3575c83fca87f1ec179b7ab409e4ea1e1cf1bf2af43a665cc2c257075dbc8d",
+     "sha256:f64678862d1c34ec1c48f52c618e06bf29da5bcc06ac6ecb758e5b09ca203886"
     ],
     "proof_artifacts": [],
     "uncertainty": null,
@@ -6158,7 +6467,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.8168,
+    "latency_s": 0.7264,
     "resource_use": {
      "stages": 3,
      "budget": {
@@ -6169,31 +6478,36 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172781.2101,
-        "grant_expires_at": 899.9822
+        "horizon": 172781.1542,
+        "grant_expires_at": 899.987
        }
       },
-      "spent_s": 0.8167,
-      "remaining_s": 19.1833,
+      "spent_s": 0.7263,
+      "remaining_s": 19.2737,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9902,
+        "remaining_s": 19.9918,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9902,
-        "spent_s": 0.8068
+        "limit_s": 19.9918,
+        "spent_s": 0.7181
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.8068,
-       "max": 0.8068,
+       "p50": 0.7181,
+       "max": 0.7181,
        "note": "wall time per inner run, solver and verifier included"
       },
       "cpu_s": null,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -6233,6 +6547,8 @@
      ],
      "agrees": true
     },
+    "requirements_audit": [],
+    "overlooked": [],
     "operator_analyses": {
      "optionality": {
       "commit_now": "build_shards_now",
@@ -6263,7 +6579,7 @@
       "routes_beside": "greg.path Backcast GPS (the founder's path graph) is not rewritten"
      }
     },
-    "receipt_id": "sha256:5fe36f1ef318a58ef3da3be5bcd42c50956163bf1f8261febe15087faf24c02a",
+    "receipt_id": "sha256:cf1f2fe48e52e9420357894d265804019557c0b1e4d2788ba28745958b37397f",
     "reality_ledger": {
      "method": "composition:bayes_then_voi",
      "kind": "recipe",
@@ -6377,15 +6693,15 @@
     }
    },
    "demonstration": 8,
-   "prev_step_hash": "sha256:4ae314166ad6bfb04fe48ac19eae4ebee431cc6a949b5d9532451c54e9f94f45",
-   "step_hash": "sha256:de21a1f23ecf69f58ed44d5f68e7890c0261a33046363a2b35b6779f521d07bd"
+   "prev_step_hash": "sha256:7027b273ca04b25afd3678d4615c2ba535ca9cff1974561d6601a3bc0a112072",
+   "step_hash": "sha256:23a9f9b036a81742f3a81e8c6b87c35cce59a5973bcd6ff804a7dafe935fd8cf"
   },
   {
    "name": "gate-inspection",
    "ledger_seq": 348,
-   "ledger_hash": "sha256:493bcf7001b5488dd0e016a6b2223fba393a1d948cd8eef8be1412e36e721dce",
-   "action_id": "c00048cc-e067-4dd8-83c0-f4a90da5ebc0",
-   "witness_id": "1c3cd970-dccf-4c3a-9682-ef02641f7167",
+   "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
+   "action_id": "4e248979-bdaa-45d7-96c5-26a0c26b91f7",
+   "witness_id": "d6299ae9-5698-4766-b155-3b5b71d82225",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:gate-inspection",
@@ -6428,7 +6744,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:083aea25081d30bc0a7f38723a40bc1127165f5b2bcfc694cced9f5a2c46bbfb"
+     "sha256:e048eb8d604d86a2381cd0e104aa92d84321af96e25afe469da37ba106a3f117"
     ],
     "proof_artifacts": [
      {
@@ -6448,7 +6764,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.7257,
+    "latency_s": 0.6322,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -6459,32 +6775,37 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172780.3662,
-        "grant_expires_at": 899.9852
+        "horizon": 172780.4059,
+        "grant_expires_at": 899.9879
        }
       },
-      "spent_s": 0.7256,
-      "remaining_s": 19.2744,
+      "spent_s": 0.6321,
+      "remaining_s": 19.3679,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9854,
+        "remaining_s": 19.9869,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9854,
-        "spent_s": 0.7109,
-        "cpu_s": 0.5748
+        "limit_s": 19.9869,
+        "spent_s": 0.6189,
+        "cpu_s": 0.6029
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.7109,
-       "max": 0.7109,
+       "p50": 0.6189,
+       "max": 0.6189,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.5748,
+      "cpu_s": 0.6029,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -6539,7 +6860,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.985390658999677,
+      "latency_limit": 19.98686864100091,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "read_only",
@@ -6581,7 +6902,7 @@
      "method": "cognition.game",
      "method_version": "0.3.0",
      "epistemic_class": "strategic",
-     "input_digest": "sha256:c215d773bd781acfa2ba1338f5a74a7ccf15ecda6f2ef73e8c67e19d98634f2d",
+     "input_digest": "sha256:27f07723dd53e3fecd28c0ed69c961bee72441f7f9956b559da4e6c54fffb97d",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -6623,7 +6944,7 @@
       ],
       "solver_limits": {
        "iterations": 10000,
-       "per_program_seconds": 3.147699028792449
+       "per_program_seconds": 3.1479318109576435
       },
       "solver_version": "1.18.1",
       "source_model": {
@@ -6671,10 +6992,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.985390658999677,
-       "remaining_seconds": 19.27523168999869,
+       "total_seconds_ceiling": 19.98686864100091,
+       "remaining_seconds": 19.36872138200124,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.992695329499838,
+       "required_verification_reserve_seconds": 9.993434320500455,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -6683,13 +7004,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "69d4360c-41a7-43ad-a2bc-3064f26ee7e5",
-        "grant_digest": "sha256:ec4b47a073dd80485390d43263ebe8a990d52e0e79952c3839c71ccaaf413e85",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "c4f39028-77a6-4f0c-b913-1b7fca0a24a2",
+        "grant_digest": "sha256:d10034f1e472d1da5a705a860606d56a6ddce3183a17290f1d7c036d3818db1a",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:25694727c7caaf0c6323875189133e51d02f95df7359ffd82cb5bd6939d1c835",
-        "proposal_id": "greg-4d0c60eeba2b35f7d97520d21d1df090",
-        "witness_id": "1c3cd970-dccf-4c3a-9682-ef02641f7167",
+        "proposal_id": "greg-a1e2e6e5de296b77a48abcc9f411ec2c",
+        "witness_id": "d6299ae9-5698-4766-b155-3b5b71d82225",
         "dispatch_effect_digest": "sha256:b9eec955bf6c8f8f4bde9b48a1cd70bf2393f342cbabcfafa4ae5374bce3e9de"
        },
        "optional_steps": [],
@@ -6698,15 +7019,15 @@
        "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
        "authority_created": false
       },
-      "cpu_seconds": 0.5748,
+      "cpu_seconds": 0.6029,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.7103415630008385,
+     "latency": 0.6183342540007288,
      "evaluator": "greg.cognition.verification/0.3.0",
      "evaluator_result": {
-      "artifact_digest": "sha256:165b0cc8809a37f2fdecd3ffcd200e96085c9c151bdfdcd353231607e0693149",
+      "artifact_digest": "sha256:b96f14c5492a5ed17ad322804a01810937f0ef0d711420af06cd5aaa6c1652d5",
       "checks": {
        "game_candidate_binding": true,
        "game_original_payoffs": true,
@@ -6762,13 +7083,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:gate-inspection",
-      "grant_id": "69d4360c-41a7-43ad-a2bc-3064f26ee7e5",
-      "grant_digest": "sha256:ec4b47a073dd80485390d43263ebe8a990d52e0e79952c3839c71ccaaf413e85",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "c4f39028-77a6-4f0c-b913-1b7fca0a24a2",
+      "grant_digest": "sha256:d10034f1e472d1da5a705a860606d56a6ddce3183a17290f1d7c036d3818db1a",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:25694727c7caaf0c6323875189133e51d02f95df7359ffd82cb5bd6939d1c835",
-      "proposal_id": "greg-4d0c60eeba2b35f7d97520d21d1df090",
-      "witness_id": "1c3cd970-dccf-4c3a-9682-ef02641f7167",
+      "proposal_id": "greg-a1e2e6e5de296b77a48abcc9f411ec2c",
+      "witness_id": "d6299ae9-5698-4766-b155-3b5b71d82225",
       "dispatch_effect_digest": "sha256:b9eec955bf6c8f8f4bde9b48a1cd70bf2393f342cbabcfafa4ae5374bce3e9de",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -6780,7 +7101,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:083aea25081d30bc0a7f38723a40bc1127165f5b2bcfc694cced9f5a2c46bbfb"
+     "receipt_id": "sha256:e048eb8d604d86a2381cd0e104aa92d84321af96e25afe469da37ba106a3f117"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -6818,7 +7139,9 @@
      "state": "RECORDED",
      "scope_digest": "sha256:7da1ceda612b0979489c3abc4f9224ee6ef3c3f476c2b3b132e3721fbc372e45"
     },
-    "receipt_id": "sha256:79036e15f1a37ec99519fd9d53913ce487578699fdfc6206dd2504b5e394f996",
+    "requirements_audit": [],
+    "overlooked": [],
+    "receipt_id": "sha256:8bacaf67e2714879d1740c10ff5c323b887dc9bb96acea73d2defc7a72e44771",
     "reality_ledger": {
      "method": "cognition.game",
      "kind": "catalog_family",
@@ -6869,15 +7192,15 @@
     }
    },
    "demonstration": 9,
-   "prev_step_hash": "sha256:de21a1f23ecf69f58ed44d5f68e7890c0261a33046363a2b35b6779f521d07bd",
-   "step_hash": "sha256:cb05998695c0099e5a66e90541b3197804d66f8924942bdea6e181a1906e5728"
+   "prev_step_hash": "sha256:23a9f9b036a81742f3a81e8c6b87c35cce59a5973bcd6ff804a7dafe935fd8cf",
+   "step_hash": "sha256:74c22c63fef981f05b2e6e16aa065d68ffcddb36190585e912bc3e8678bf1351"
   },
   {
    "name": "slot-allocation",
    "ledger_seq": 360,
-   "ledger_hash": "sha256:4aa05d8724b65315a4010fb99201feee8fec5971bd46552289193ed685214469",
-   "action_id": "6a39eec1-1dd1-4c94-bdd3-282fc6210ab0",
-   "witness_id": "5bf0177b-484f-4c85-9cd4-6906ca45b148",
+   "ledger_hash": "sha256:6333b9c7d864dd514661226573afaa678a70cedc78ef4387deba352be7c79d5e",
+   "action_id": "8cff89e5-d26d-4f66-8b1c-069b90ddc9d3",
+   "witness_id": "34c4f623-7d75-4efc-b253-6fe3430986c8",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:slot-allocation",
@@ -6921,7 +7244,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:219a934046e911eee4b910a87d192e7985fa8b0d4684227d875a987a1258ecce"
+     "sha256:0add3cf0ce2fe87bafc4152bf0257774822165c1d53186c2279ef860f0e60431"
     ],
     "proof_artifacts": [
      {
@@ -6942,7 +7265,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.5709,
+    "latency_s": 0.3084,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -6953,32 +7276,37 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172779.6112,
-        "grant_expires_at": 899.9832
+        "horizon": 172779.7506,
+        "grant_expires_at": 899.9841
        }
       },
-      "spent_s": 0.5708,
-      "remaining_s": 19.4292,
+      "spent_s": 0.3083,
+      "remaining_s": 19.6917,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9903,
+        "remaining_s": 19.9922,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9903,
-        "spent_s": 0.561,
-        "cpu_s": 0.4027
+        "limit_s": 19.9922,
+        "spent_s": 0.3004,
+        "cpu_s": 0.3669
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.561,
-       "max": 0.561,
+       "p50": 0.3004,
+       "max": 0.3004,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.4027,
+      "cpu_s": 0.3669,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -7045,7 +7373,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.9902867339988,
+      "latency_limit": 19.992168587999913,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "read_only",
@@ -7087,7 +7415,7 @@
      "method": "cognition.mech_vcg",
      "method_version": "0.2.0",
      "epistemic_class": "strategic",
-     "input_digest": "sha256:9db74a2c06d288b906b11929923ea8f6ff93296a5ca20d250bc4c96bef37dbed",
+     "input_digest": "sha256:5dc2c3c59565836308ea0a5088cc8a071b7dd446dcea07f18ac2c7b65fe26cfd",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -7168,10 +7496,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.9902867339988,
-       "remaining_seconds": 19.43010142699859,
+       "total_seconds_ceiling": 19.992168587999913,
+       "remaining_seconds": 19.69256265600052,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.9951433669994,
+       "required_verification_reserve_seconds": 9.996084293999957,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -7180,13 +7508,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "3dd2f4f0-5e7b-4cae-a120-ab76138c2fe1",
-        "grant_digest": "sha256:2aac9fd5230118c84a6835def70fce4b7405e360a6ab1802a7ef99b2b076e3a6",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "7c4ec121-10b8-48aa-90f9-62668a4976df",
+        "grant_digest": "sha256:f00acb5af35c5205f4e8c9dccc247011ac45ef333e8c21ab599d0ba6b45a949c",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:a7b1a99e8ab584986e1a9f5a573da5587e376542f81b574f1387e6ccc9b29ecd",
-        "proposal_id": "greg-4a434de8325c71ecad3b9b62bc01bb1d",
-        "witness_id": "5bf0177b-484f-4c85-9cd4-6906ca45b148",
+        "proposal_id": "greg-f54db6519b74b0ab7d90a88f53cac0de",
+        "witness_id": "34c4f623-7d75-4efc-b253-6fe3430986c8",
         "dispatch_effect_digest": "sha256:5ce4504f87a660b7cbcc7a014ff385655bfdf1b3f8d13a55eb9ca9ef19fb9054"
        },
        "optional_steps": [],
@@ -7195,12 +7523,12 @@
        "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
        "authority_created": false
       },
-      "cpu_seconds": 0.4027,
+      "cpu_seconds": 0.3663,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.5603840900002979,
+     "latency": 0.29978976100028376,
      "evaluator": "greg.cognition.verification/0.1.0",
      "evaluator_result": {
       "artifact_digest": "sha256:3aa98a2c1440c6b8a1f4d37256c69b19f4140b4c904e4414b3da33805e1ac74c",
@@ -7265,13 +7593,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:slot-allocation",
-      "grant_id": "3dd2f4f0-5e7b-4cae-a120-ab76138c2fe1",
-      "grant_digest": "sha256:2aac9fd5230118c84a6835def70fce4b7405e360a6ab1802a7ef99b2b076e3a6",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "7c4ec121-10b8-48aa-90f9-62668a4976df",
+      "grant_digest": "sha256:f00acb5af35c5205f4e8c9dccc247011ac45ef333e8c21ab599d0ba6b45a949c",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:a7b1a99e8ab584986e1a9f5a573da5587e376542f81b574f1387e6ccc9b29ecd",
-      "proposal_id": "greg-4a434de8325c71ecad3b9b62bc01bb1d",
-      "witness_id": "5bf0177b-484f-4c85-9cd4-6906ca45b148",
+      "proposal_id": "greg-f54db6519b74b0ab7d90a88f53cac0de",
+      "witness_id": "34c4f623-7d75-4efc-b253-6fe3430986c8",
       "dispatch_effect_digest": "sha256:5ce4504f87a660b7cbcc7a014ff385655bfdf1b3f8d13a55eb9ca9ef19fb9054",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -7283,7 +7611,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:219a934046e911eee4b910a87d192e7985fa8b0d4684227d875a987a1258ecce"
+     "receipt_id": "sha256:0add3cf0ce2fe87bafc4152bf0257774822165c1d53186c2279ef860f0e60431"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -7308,6 +7636,15 @@
      "competitor_deployable": true,
      "evidence": "docs/evidence/greg-genome-admission/2026-10-13-v1/results.json#genomes.mech_vcg"
     },
+    "requirements_audit": [
+     {
+      "requirement": "regenerative impact: 'priority_slots' has the largest total but leaves ['contributors'] worse off; 'first_come' harms no one",
+      "status": "unchecked",
+      "why": "no rule reads this requirement",
+      "field": null
+     }
+    ],
+    "overlooked": [],
     "operator_analyses": {
      "regenerative_impact_analysis": {
       "plans": {
@@ -7339,7 +7676,7 @@
       "changes_choice": true
      }
     },
-    "receipt_id": "sha256:855e3096645024ce762b08689912b48f662fcd78be4a24e44490eae21e9ad1fe",
+    "receipt_id": "sha256:97d68e7c628bda023c94b44851a26e2dbca51111d81e2cfcd07ee124f20eedc5",
     "reality_ledger": {
      "method": "cognition.mech_vcg",
      "kind": "genome",
@@ -7429,15 +7766,15 @@
     }
    },
    "demonstration": 10,
-   "prev_step_hash": "sha256:cb05998695c0099e5a66e90541b3197804d66f8924942bdea6e181a1906e5728",
-   "step_hash": "sha256:31d52d346f17d26a43fc6fc7721a5a669b9abb90701f1f2e83e353eb1b4106c8"
+   "prev_step_hash": "sha256:74c22c63fef981f05b2e6e16aa065d68ffcddb36190585e912bc3e8678bf1351",
+   "step_hash": "sha256:08418cac9226b43c1fcf783a827abb36dbd1fb24188f38eca48cfd4a9d7c084c"
   },
   {
    "name": "duration-control",
    "ledger_seq": 372,
-   "ledger_hash": "sha256:2ae559a5071c1f0bda260ce27177b5869c8350c728cba3b84ad574d5024db65e",
-   "action_id": "8edaef67-2e10-4f16-bafa-2e268dd656c5",
-   "witness_id": "4ce88afe-254a-4291-8c5d-1c15330b7cfa",
+   "ledger_hash": "sha256:0e3a096a8d1222b618f7b769ef1d61fc555563e2b659b88e00ae282117d004a4",
+   "action_id": "b70a8690-c9d3-4dca-a63d-98beb788640d",
+   "witness_id": "9b0fe017-e249-4a26-9774-a6e51a8f0886",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:duration-control",
@@ -7480,7 +7817,7 @@
      }
     ],
     "intermediate_receipts": [
-     "sha256:39ad761dc5927bcca1e552231f8c028715275e174b3cf6191544946ad890faf6"
+     "sha256:7603560ca8fc75ef2366c247937043396452141c6e48fea657ae652b67ef456a"
     ],
     "proof_artifacts": [
      {
@@ -7500,7 +7837,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.2824,
+    "latency_s": 0.2769,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -7511,32 +7848,37 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172779.0059,
-        "grant_expires_at": 899.9807
+        "horizon": 172779.4202,
+        "grant_expires_at": 899.9874
        }
       },
-      "spent_s": 0.2823,
-      "remaining_s": 19.7177,
+      "spent_s": 0.2768,
+      "remaining_s": 19.7232,
       "steps": [
        {
         "step": "answer",
         "required": true,
-        "remaining_s": 19.9872,
+        "remaining_s": 19.9914,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9872,
-        "spent_s": 0.2695,
-        "cpu_s": 0.2291
+        "limit_s": 19.9914,
+        "spent_s": 0.2681,
+        "cpu_s": 0.267
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.2695,
-       "max": 0.2695,
+       "p50": 0.2681,
+       "max": 0.2681,
        "note": "wall time per inner run, solver and verifier included"
       },
-      "cpu_s": 0.2291,
+      "cpu_s": 0.267,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -7590,7 +7932,7 @@
       "novelty_requirement": false,
       "embodiment_requirement": false,
       "time_horizon": 0.0,
-      "latency_limit": 19.987208925000232,
+      "latency_limit": 19.991382569000052,
       "compute_limit": 10000,
       "financial_limit": 0.0,
       "consequence_class": "read_only",
@@ -7632,7 +7974,7 @@
      "method": "cognition.control",
      "method_version": "0.3.0",
      "epistemic_class": "physical",
-     "input_digest": "sha256:04cf3ca87f307f9814ac94cf78d512dadeab2bbf3a69aaeaae247ae4a0324ded",
+     "input_digest": "sha256:ad1a4d5857446b15366f2043db211d8de9715cf81f6a7c88fd5392cc83b1d454",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -7694,10 +8036,10 @@
       "actual_compute_operations": null,
       "budget_plan": {
        "policy_version": "seed-thinking-budget/0.1",
-       "total_seconds_ceiling": 19.987208925000232,
-       "remaining_seconds": 19.71854545000133,
+       "total_seconds_ceiling": 19.991382569000052,
+       "remaining_seconds": 19.724079736999556,
        "numeric_execution_fraction": 0.45,
-       "required_verification_reserve_seconds": 9.993604462500116,
+       "required_verification_reserve_seconds": 9.995691284500026,
        "mandatory_verification_invoked": true,
        "seed_attempted": true,
        "compute_operations_ceiling": 10000,
@@ -7706,13 +8048,13 @@
        "model_calls_attempted": 0,
        "enclosing_limit_source": "canonical_grant_projection",
        "authority_refs": {
-        "grant_id": "55319209-d2e7-4f7e-b8a0-254ad9497b25",
-        "grant_digest": "sha256:c9f9d2b351df33944f4a172388246a9293258bd61d7c3b1caa1d175907f9ce26",
-        "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+        "grant_id": "447659f6-e3ed-4af2-9936-e3f2e5ec3682",
+        "grant_digest": "sha256:d54f86972e4e7544b5dc81ba0f1463beb3336de08be2ecfb46b2dd60a46d8b43",
+        "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
         "mission_id": "m:ci-relief",
         "scope_digest": "sha256:ce702d39063e42afa9d2ce23fd7654bfb4e0e7df484bc5f9a61084c51208bb1e",
-        "proposal_id": "greg-54310004e3234a9eeecc186dd58e6123",
-        "witness_id": "4ce88afe-254a-4291-8c5d-1c15330b7cfa",
+        "proposal_id": "greg-57ce955d77fcdbf3cf168ba69cd8fef2",
+        "witness_id": "9b0fe017-e249-4a26-9774-a6e51a8f0886",
         "dispatch_effect_digest": "sha256:95fb3c2a21685bccdcc09150609f760192f4bfd35620e64ac48fd4be6e89a030"
        },
        "optional_steps": [],
@@ -7721,12 +8063,12 @@
        "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
        "authority_created": false
       },
-      "cpu_seconds": 0.2284,
+      "cpu_seconds": 0.267,
       "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
       "peak_memory": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.26885480800046935,
+     "latency": 0.26750136200098495,
      "evaluator": "greg.cognition.verification/0.3.0",
      "evaluator_result": {
       "artifact_digest": "sha256:07087c1e597eb5102cd9992ed803181f0652c821a3019f36afedfd462cca20dd",
@@ -7784,13 +8126,13 @@
       "live_grant": true,
       "new_authority": false,
       "problem_id": "ci-relief:duration-control",
-      "grant_id": "55319209-d2e7-4f7e-b8a0-254ad9497b25",
-      "grant_digest": "sha256:c9f9d2b351df33944f4a172388246a9293258bd61d7c3b1caa1d175907f9ce26",
-      "authority_ref": "sha256:c0878111d33be814609276fd389ecbe8105dc63d29c79679754f4de108ed2848",
+      "grant_id": "447659f6-e3ed-4af2-9936-e3f2e5ec3682",
+      "grant_digest": "sha256:d54f86972e4e7544b5dc81ba0f1463beb3336de08be2ecfb46b2dd60a46d8b43",
+      "authority_ref": "sha256:b3e28189222a4ed3128c6dc272c51e8a2f56a6d1598d66c5f8f42c930048f675",
       "mission_id": "m:ci-relief",
       "scope_digest": "sha256:ce702d39063e42afa9d2ce23fd7654bfb4e0e7df484bc5f9a61084c51208bb1e",
-      "proposal_id": "greg-54310004e3234a9eeecc186dd58e6123",
-      "witness_id": "4ce88afe-254a-4291-8c5d-1c15330b7cfa",
+      "proposal_id": "greg-57ce955d77fcdbf3cf168ba69cd8fef2",
+      "witness_id": "9b0fe017-e249-4a26-9774-a6e51a8f0886",
       "dispatch_effect_digest": "sha256:95fb3c2a21685bccdcc09150609f760192f4bfd35620e64ac48fd4be6e89a030",
       "limits": "projection only; canonical grant, dispatch and witness establish authority"
      },
@@ -7802,7 +8144,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:39ad761dc5927bcca1e552231f8c028715275e174b3cf6191544946ad890faf6"
+     "receipt_id": "sha256:7603560ca8fc75ef2366c247937043396452141c6e48fea657ae652b67ef456a"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -7812,6 +8154,8 @@
      ],
      "agrees": true
     },
+    "requirements_audit": [],
+    "overlooked": [],
     "operator_analyses": {
      "systems_thinking": {
       "loops": [
@@ -7848,7 +8192,7 @@
       ]
      }
     },
-    "receipt_id": "sha256:e6fa96b90d48c9044d6f3e5e45fd22e000166806d99d8428407d8acafbc0b409",
+    "receipt_id": "sha256:12cee2fcb73c0752329218affbc2ff317ae9be95e9c4f82f0490c42d2850e550",
     "reality_ledger": {
      "method": "cognition.control",
      "kind": "catalog_family",
@@ -7929,19 +8273,19 @@
     }
    },
    "demonstration": 11,
-   "prev_step_hash": "sha256:31d52d346f17d26a43fc6fc7721a5a669b9abb90701f1f2e83e353eb1b4106c8",
-   "step_hash": "sha256:7ebe1218be3ce6880447155d758a2064869255bf1950f12af175320fd1c9a638"
+   "prev_step_hash": "sha256:08418cac9226b43c1fcf783a827abb36dbd1fb24188f38eca48cfd4a9d7c084c",
+   "step_hash": "sha256:b4fe57f8e52f8502fea6d3bd2d7ec8d5b7533162c8b1a9aac7114aac8d06e3f3"
   },
   {
    "name": "area-to-job/deficit",
    "ledger_seq": 165,
-   "ledger_hash": "sha256:9422e148ae7b17011b1fcdc0df83ff0f59b999f7318b16ec8a661eaa2f4b838b",
-   "action_id": "a35eee2d-237b-4d2b-b5de-fe570a4682d0",
-   "witness_id": "6eb40f3e-6d1f-4c1d-b435-0a62dded7c60",
+   "ledger_hash": "sha256:157c5a42205ede13aa34826dc5ff4f2eefd601c8c76f41ed33e7871e29575b6d",
+   "action_id": "f7c477fc-681b-47c5-aeb2-4365a6bb2348",
+   "witness_id": "c2e30541-4e34-426e-9d7a-0e590d01f60e",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:area-to-job",
-    "inputs_digest": "sha256:adcd443b63f16db9a6b3f766346f28ba38e755bd62fda78fd211270108a639a7",
+    "inputs_digest": "sha256:0736cba132a642af4ff0567072f9629f305c5eb1b0761d0be68c00ccbcc7653d",
     "geometry": {
      "geometry": "optimization",
      "subgeometry": "assignment",
@@ -7971,7 +8315,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.0068,
+    "latency_s": 0.0055,
     "resource_use": {
      "stages": 0,
      "budget": {
@@ -7982,12 +8326,12 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172787.9147,
-        "grant_expires_at": 899.9866
+        "horizon": 172787.2493,
+        "grant_expires_at": 899.9922
        }
       },
-      "spent_s": 0.0067,
-      "remaining_s": 19.9933,
+      "spent_s": 0.0054,
+      "remaining_s": 19.9946,
       "steps": [],
       "measured_step_s": {
        "count": 0,
@@ -7997,6 +8341,11 @@
       },
       "cpu_s": null,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 106252,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -8089,22 +8438,24 @@
      "fits_by_inputs": [],
      "agrees": true
     },
-    "receipt_id": "sha256:7c54a68a64f932996e49e53d28304e0e3f722ecdc2503452e76023f51f684c08"
+    "requirements_audit": [],
+    "overlooked": [],
+    "receipt_id": "sha256:07e11c5d1a47384891dbd9dcb67fb5a3550eaefca4479400b24957a597a567c4"
    },
    "demonstration": 12,
-   "prev_step_hash": "sha256:7ebe1218be3ce6880447155d758a2064869255bf1950f12af175320fd1c9a638",
-   "step_hash": "sha256:74930acb3ff118ee4e4e7da610f3fb48b3cabd9d32eebab2f7c306a657803ac8"
+   "prev_step_hash": "sha256:b4fe57f8e52f8502fea6d3bd2d7ec8d5b7533162c8b1a9aac7114aac8d06e3f3",
+   "step_hash": "sha256:934427ee88235dd30f3695257fe4b0bbc706918be3ad585b0c3f5389bae2f56c"
   },
   {
    "name": "area-to-job",
    "ledger_seq": 384,
-   "ledger_hash": "sha256:9eaa82ae122eb429f85faa664cab7d9f047fc670d3cc03e8aab28036c7a9d630",
-   "action_id": "08d8c4cf-23c6-4a74-896d-cc482deb73b3",
-   "witness_id": "3420abc8-1e47-4884-af21-6cb68717e397",
+   "ledger_hash": "sha256:b59111cfe2ad5e9c1e6d2002ecc3f6f59d6898cf798a799203982071c7f80299",
+   "action_id": "738d8848-16f7-4505-9c2f-9448b2f499fa",
+   "witness_id": "faa75f38-c8a4-489c-98a7-95143f7291c5",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:area-to-job",
-    "inputs_digest": "sha256:adcd443b63f16db9a6b3f766346f28ba38e755bd62fda78fd211270108a639a7",
+    "inputs_digest": "sha256:0736cba132a642af4ff0567072f9629f305c5eb1b0761d0be68c00ccbcc7653d",
     "geometry": {
      "geometry": "optimization",
      "subgeometry": "assignment",
@@ -8130,7 +8481,7 @@
     "evidence_refs": [],
     "transformations": [],
     "intermediate_receipts": [
-     "sha256:05f7aca61d4a52b09d2076301431a75fb30ce0d4ef1578d0acdb7feabb56845e"
+     "sha256:0a825cbc7548c8d6f3043c69dc5f732b50ea9c3ee7299b3100bec8226992d2f4"
     ],
     "proof_artifacts": [
      {
@@ -8147,7 +8498,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.4457,
+    "latency_s": 0.4303,
     "resource_use": {
      "stages": 1,
      "budget": {
@@ -8158,31 +8509,36 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172778.6908,
-        "grant_expires_at": 899.9747
+        "horizon": 172779.1199,
+        "grant_expires_at": 899.9863
        }
       },
-      "spent_s": 0.4455,
-      "remaining_s": 19.5545,
+      "spent_s": 0.4302,
+      "remaining_s": 19.5698,
       "steps": [
        {
         "step": "formed:acquired.cognition.mechanism:linear_assignment.scipy",
         "required": true,
-        "remaining_s": 19.9906,
+        "remaining_s": 19.9933,
         "cost_range_s": null,
         "decision": "RUN",
-        "limit_s": 19.9906,
-        "spent_s": 0.4355
+        "limit_s": 19.9933,
+        "spent_s": 0.4228
        }
       ],
       "measured_step_s": {
        "count": 1,
-       "p50": 0.4355,
-       "max": 0.4355,
+       "p50": 0.4228,
+       "max": 0.4228,
        "note": "wall time per inner run, solver and verifier included"
       },
       "cpu_s": null,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -8211,7 +8567,7 @@
        1
       ]
      ],
-     "total": 1095,
+     "total": 1098,
      "objective": "minimize",
      "shape": [
       4,
@@ -8306,7 +8662,7 @@
      "method": "acquired.cognition.mechanism:linear_assignment.scipy",
      "method_version": "1.18.1",
      "epistemic_class": "optimization",
-     "input_digest": "sha256:764f2cc548ca2461a3249d05bb937b8ac53316f53721975b27239319dde109b4",
+     "input_digest": "sha256:ff601be521c8436ec0bccdf81685efb44a1e1d7910db313a8d25416693525a4d",
      "evidence_refs": [],
      "assumptions": [
       "Input and model validity are not established by computation"
@@ -8332,7 +8688,7 @@
         1
        ]
       ],
-      "total": 1095,
+      "total": 1098,
       "objective": "minimize",
       "shape": [
        4,
@@ -8369,7 +8725,7 @@
       "energy": "unmeasured"
      },
      "money_cost": 0.0,
-     "latency": 0.4355104049991496,
+     "latency": 0.4228078519990959,
      "evaluator": "GREG-owned certificate (greg.genesis)",
      "evaluator_result": {
       "verdict": "STRUCTURALLY_VERIFIED",
@@ -8416,7 +8772,7 @@
       }
      ],
      "routing": null,
-     "receipt_id": "sha256:05f7aca61d4a52b09d2076301431a75fb30ce0d4ef1578d0acdb7feabb56845e"
+     "receipt_id": "sha256:0a825cbc7548c8d6f3043c69dc5f732b50ea9c3ee7299b3100bec8226992d2f4"
     },
     "host_stop": null,
     "derived_geometry": {
@@ -8424,7 +8780,9 @@
      "fits_by_inputs": [],
      "agrees": true
     },
-    "receipt_id": "sha256:4024caf53d09319baf6e0c2f562b041ae633c9925490bb84aeb37a08af08c1cf",
+    "requirements_audit": [],
+    "overlooked": [],
+    "receipt_id": "sha256:a04e0d623f16730356b83ede875a520036f618de3419d4c8f3712128dc6ce377",
     "reality_ledger": {
      "method": "acquired.cognition.mechanism:linear_assignment.scipy",
      "kind": "formed",
@@ -8465,11 +8823,11 @@
         1100
        ],
        [
-        28,
-        1500,
-        1167,
-        84,
-        1500
+        31,
+        1550,
+        1184,
+        92,
+        1550
        ],
        [
         2,
@@ -8489,21 +8847,21 @@
    "independent": {
     "answer": {
      "recomputed": {
-      "total": 1095
+      "total": 1098
      },
      "agrees": true
     }
    },
    "demonstration": 13,
-   "prev_step_hash": "sha256:74930acb3ff118ee4e4e7da610f3fb48b3cabd9d32eebab2f7c306a657803ac8",
-   "step_hash": "sha256:b46383d8c68d606364e62148dff8869c764cfe13381fc048086344f1f5ce9945"
+   "prev_step_hash": "sha256:934427ee88235dd30f3695257fe4b0bbc706918be3ad585b0c3f5389bae2f56c",
+   "step_hash": "sha256:ba3315584d60085e0134ded200db340ace7e1bdc4fc4142178bce5d0d952dd29"
   },
   {
    "name": "two-views",
    "ledger_seq": 203,
-   "ledger_hash": "sha256:ab486b9e3399b72a3cc832aa1d9247c1da5c3b6cb730b7027195a31f1171b00f",
-   "action_id": "9eeee596-f935-484c-81b3-4d5a586fd60f",
-   "witness_id": "db6e0cd8-841d-472d-9502-5dcb28b940e6",
+   "ledger_hash": "sha256:7630b580c6eabb94857d2683d56803724adbb4fd65c393959a9c8b67c9759396",
+   "action_id": "2997509f-185f-4390-93d6-1ab754ef19c7",
+   "witness_id": "0352fa88-f3c7-4f1e-aad8-f59e0826a2af",
    "receipt": {
     "receipts": [
      {
@@ -8652,7 +9010,7 @@
        "budget_plan": {
         "policy_version": "seed-thinking-budget/0.1",
         "total_seconds_ceiling": 5.0,
-        "remaining_seconds": 4.64916279299905,
+        "remaining_seconds": 4.74337207499957,
         "numeric_execution_fraction": 0.45,
         "required_verification_reserve_seconds": 2.5,
         "mandatory_verification_invoked": true,
@@ -8663,13 +9021,13 @@
         "model_calls_attempted": 0,
         "enclosing_limit_source": "canonical_grant_projection",
         "authority_refs": {
-         "grant_id": "d48bcf1e-2cbc-46e5-8bf3-1a0c86ae3d16",
-         "grant_digest": "sha256:aa6e125b83ae177401bed1b80296e6575c0aee6d390ab0a74fa58987b5e6e81e",
-         "authority_ref": "sha256:9a96b00be09a137583345ee253c02be2e074b079d0412e90612d3dd9b893c5f1",
+         "grant_id": "7feac76d-2374-45ee-84ed-8b2ca31fd8ad",
+         "grant_digest": "sha256:12fabd865330e7c38491d31552ed342fb6c73ae768401e43e9e3217d7c5ace38",
+         "authority_ref": "sha256:00a46e7547dc5c377c0e1499e0702dda2e19ff452c9b4b9eaa5a7eec9940bae3",
          "mission_id": "m:ci-relief-first-pass",
          "scope_digest": "sha256:436e815cbe5a4fcb84a155301290d9c384a081d736917649b73c6a7b4720b25d",
-         "proposal_id": "greg-51400a263bcf66682af2a783b92357bc",
-         "witness_id": "db6e0cd8-841d-472d-9502-5dcb28b940e6",
+         "proposal_id": "greg-08c7b242c13b5d7343d297d209bb3699",
+         "witness_id": "0352fa88-f3c7-4f1e-aad8-f59e0826a2af",
          "dispatch_effect_digest": "sha256:0bc9b76d5f93203c9676d409f601eef23aa55377c1554ed8b8dee4975c1175f3"
         },
         "optional_steps": [],
@@ -8678,12 +9036,12 @@
         "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
         "authority_created": false
        },
-       "cpu_seconds": 0.2306,
+       "cpu_seconds": 0.2483,
        "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
        "peak_memory": "unmeasured"
       },
       "money_cost": 0.0,
-      "latency": 0.3510191510013101,
+      "latency": 0.25683130600009463,
       "evaluator": "greg.cognition.verification/0.3.0",
       "evaluator_result": {
        "artifact_digest": "sha256:f12ea5bbea3cb1f7e00229d0f26af40db288758bd73b4c5ce90188b4b089a847",
@@ -8741,13 +9099,13 @@
        "live_grant": true,
        "new_authority": false,
        "problem_id": "ci-relief:first-pass",
-       "grant_id": "d48bcf1e-2cbc-46e5-8bf3-1a0c86ae3d16",
-       "grant_digest": "sha256:aa6e125b83ae177401bed1b80296e6575c0aee6d390ab0a74fa58987b5e6e81e",
-       "authority_ref": "sha256:9a96b00be09a137583345ee253c02be2e074b079d0412e90612d3dd9b893c5f1",
+       "grant_id": "7feac76d-2374-45ee-84ed-8b2ca31fd8ad",
+       "grant_digest": "sha256:12fabd865330e7c38491d31552ed342fb6c73ae768401e43e9e3217d7c5ace38",
+       "authority_ref": "sha256:00a46e7547dc5c377c0e1499e0702dda2e19ff452c9b4b9eaa5a7eec9940bae3",
        "mission_id": "m:ci-relief-first-pass",
        "scope_digest": "sha256:436e815cbe5a4fcb84a155301290d9c384a081d736917649b73c6a7b4720b25d",
-       "proposal_id": "greg-51400a263bcf66682af2a783b92357bc",
-       "witness_id": "db6e0cd8-841d-472d-9502-5dcb28b940e6",
+       "proposal_id": "greg-08c7b242c13b5d7343d297d209bb3699",
+       "witness_id": "0352fa88-f3c7-4f1e-aad8-f59e0826a2af",
        "dispatch_effect_digest": "sha256:0bc9b76d5f93203c9676d409f601eef23aa55377c1554ed8b8dee4975c1175f3",
        "limits": "projection only; canonical grant, dispatch and witness establish authority"
       },
@@ -8759,7 +9117,7 @@
        }
       ],
       "routing": null,
-      "receipt_id": "sha256:36d07f517e9e69d3932e290f922eac01e6ed73d5c460322ad52395e6f05534b0"
+      "receipt_id": "sha256:420b181e1f9338fe8ccf7b05c5d022efc077fadf6bfe4baf8cdd227e7c887623"
      },
      {
       "problem_id": "ci-relief:first-pass",
@@ -8907,7 +9265,7 @@
        "budget_plan": {
         "policy_version": "seed-thinking-budget/0.1",
         "total_seconds_ceiling": 5.0,
-        "remaining_seconds": 4.668405749998783,
+        "remaining_seconds": 4.7503151900000375,
         "numeric_execution_fraction": 0.45,
         "required_verification_reserve_seconds": 2.5,
         "mandatory_verification_invoked": true,
@@ -8918,13 +9276,13 @@
         "model_calls_attempted": 0,
         "enclosing_limit_source": "canonical_grant_projection",
         "authority_refs": {
-         "grant_id": "d48bcf1e-2cbc-46e5-8bf3-1a0c86ae3d16",
-         "grant_digest": "sha256:aa6e125b83ae177401bed1b80296e6575c0aee6d390ab0a74fa58987b5e6e81e",
-         "authority_ref": "sha256:9a96b00be09a137583345ee253c02be2e074b079d0412e90612d3dd9b893c5f1",
+         "grant_id": "7feac76d-2374-45ee-84ed-8b2ca31fd8ad",
+         "grant_digest": "sha256:12fabd865330e7c38491d31552ed342fb6c73ae768401e43e9e3217d7c5ace38",
+         "authority_ref": "sha256:00a46e7547dc5c377c0e1499e0702dda2e19ff452c9b4b9eaa5a7eec9940bae3",
          "mission_id": "m:ci-relief-first-pass",
          "scope_digest": "sha256:436e815cbe5a4fcb84a155301290d9c384a081d736917649b73c6a7b4720b25d",
-         "proposal_id": "greg-51400a263bcf66682af2a783b92357bc",
-         "witness_id": "db6e0cd8-841d-472d-9502-5dcb28b940e6",
+         "proposal_id": "greg-08c7b242c13b5d7343d297d209bb3699",
+         "witness_id": "0352fa88-f3c7-4f1e-aad8-f59e0826a2af",
          "dispatch_effect_digest": "sha256:0bc9b76d5f93203c9676d409f601eef23aa55377c1554ed8b8dee4975c1175f3"
         },
         "optional_steps": [],
@@ -8933,12 +9291,12 @@
         "stop_reason": "smallest sufficient computation; optional cognition has no demonstrated marginal value",
         "authority_created": false
        },
-       "cpu_seconds": 0.2291,
+       "cpu_seconds": 0.2436,
        "cpu_scope": "this thread plus child processes waited for during the call: the solver and verifier, and any child another thread reaped meanwhile",
        "peak_memory": "unmeasured"
       },
       "money_cost": 0.0,
-      "latency": 0.3317805610004143,
+      "latency": 0.2498738529993716,
       "evaluator": "greg.cognition.verification/0.3.0",
       "evaluator_result": {
        "artifact_digest": "sha256:ccd22d1a1208ef1efc3c8a130eb1a85240e07cf7a18b71026286c56f6760686d",
@@ -8996,13 +9354,13 @@
        "live_grant": true,
        "new_authority": false,
        "problem_id": "ci-relief:first-pass",
-       "grant_id": "d48bcf1e-2cbc-46e5-8bf3-1a0c86ae3d16",
-       "grant_digest": "sha256:aa6e125b83ae177401bed1b80296e6575c0aee6d390ab0a74fa58987b5e6e81e",
-       "authority_ref": "sha256:9a96b00be09a137583345ee253c02be2e074b079d0412e90612d3dd9b893c5f1",
+       "grant_id": "7feac76d-2374-45ee-84ed-8b2ca31fd8ad",
+       "grant_digest": "sha256:12fabd865330e7c38491d31552ed342fb6c73ae768401e43e9e3217d7c5ace38",
+       "authority_ref": "sha256:00a46e7547dc5c377c0e1499e0702dda2e19ff452c9b4b9eaa5a7eec9940bae3",
        "mission_id": "m:ci-relief-first-pass",
        "scope_digest": "sha256:436e815cbe5a4fcb84a155301290d9c384a081d736917649b73c6a7b4720b25d",
-       "proposal_id": "greg-51400a263bcf66682af2a783b92357bc",
-       "witness_id": "db6e0cd8-841d-472d-9502-5dcb28b940e6",
+       "proposal_id": "greg-08c7b242c13b5d7343d297d209bb3699",
+       "witness_id": "0352fa88-f3c7-4f1e-aad8-f59e0826a2af",
        "dispatch_effect_digest": "sha256:0bc9b76d5f93203c9676d409f601eef23aa55377c1554ed8b8dee4975c1175f3",
        "limits": "projection only; canonical grant, dispatch and witness establish authority"
       },
@@ -9014,7 +9372,7 @@
        }
       ],
       "routing": null,
-      "receipt_id": "sha256:ea97fef4706f62d456469d5195520743a10cad0cf5c955548b009ebad2fba384"
+      "receipt_id": "sha256:e55c6d85a1de8ff527b24046d645bddbcf6c975f19a6e4b2ae2d52d2ed82ffed"
      }
     ],
     "metaconsensus": {
@@ -9030,8 +9388,8 @@
      ],
      "jurisdictions": {
       "prediction": [
-       "sha256:36d07f517e9e69d3932e290f922eac01e6ed73d5c460322ad52395e6f05534b0",
-       "sha256:ea97fef4706f62d456469d5195520743a10cad0cf5c955548b009ebad2fba384"
+       "sha256:420b181e1f9338fe8ccf7b05c5d022efc077fadf6bfe4baf8cdd227e7c887623",
+       "sha256:e55c6d85a1de8ff527b24046d645bddbcf6c975f19a6e4b2ae2d52d2ed82ffed"
       ]
      },
      "questions": [
@@ -9071,15 +9429,15 @@
     "superiority": "unproven until compared with every constituent and strongest simple baseline"
    },
    "demonstration": 14,
-   "prev_step_hash": "sha256:b46383d8c68d606364e62148dff8869c764cfe13381fc048086344f1f5ce9945",
-   "step_hash": "sha256:4f279b53d68e5da29e8d9355e465658e30d37518b57f74292b7443b658c0776a"
+   "prev_step_hash": "sha256:ba3315584d60085e0134ded200db340ace7e1bdc4fc4142178bce5d0d952dd29",
+   "step_hash": "sha256:aa4c3afa9f5f59f825adc8abf79fa3e5912cd56745cd13c391c72ba7e96dbc46"
   },
   {
    "name": "policy",
    "ledger_seq": 397,
-   "ledger_hash": "sha256:b42d9b7b5b91c69e2c947d87bd47a411cf4727bde5f9295aa555a072696dbc7f",
-   "action_id": "13e4955d-d9d5-497a-8b77-f5681ae5e69b",
-   "witness_id": "fa959c5e-37bc-441f-a7b7-0b0fe19ebeb8",
+   "ledger_hash": "sha256:cad9ba4a4f6400261936510c41263f2608d7ca7f3025ae618b9517c3786de1c0",
+   "action_id": "decd3d4d-0a89-4770-a340-31ed477929e2",
+   "witness_id": "d36fb2c9-a310-4dfc-a091-a033b1e55ef5",
    "receipt": {
     "schema": "greg-competency-compilation/0.3",
     "problem_id": "ci-relief:policy",
@@ -9110,7 +9468,7 @@
      "money_usd": 0.0,
      "model_calls": 0
     },
-    "latency_s": 0.0062,
+    "latency_s": 0.0099,
     "resource_use": {
      "stages": 0,
      "budget": {
@@ -9121,12 +9479,12 @@
        "seconds": 30.0,
        "bounds": {
         "latency_ceiling": 30.0,
-        "horizon": 172778.1999,
-        "grant_expires_at": 899.9787
+        "horizon": 172778.6517,
+        "grant_expires_at": 899.9793
        }
       },
-      "spent_s": 0.0061,
-      "remaining_s": 19.9939,
+      "spent_s": 0.0097,
+      "remaining_s": 19.9902,
       "steps": [],
       "measured_step_s": {
        "count": 0,
@@ -9136,6 +9494,11 @@
       },
       "cpu_s": null,
       "stopped": [],
+      "peak_memory": {
+       "self_kib": 114712,
+       "largest_child_kib": 114712,
+       "kind": "high-water mark at the end of the decision, not per run: this process, and the largest solver or verifier process it has waited for since it started"
+      },
       "unmeasured": [
        "peak memory per run",
        "energy"
@@ -9148,7 +9511,7 @@
      "decision": {
       "verdict": "reject",
       "decided_by": "signed decision.answered judgment-b5ceb42b105149f6",
-      "command_digest": "sha256:7c4986041201fcc68b1821e7991db1828c7f216d6df9836e736c6c11968d5674",
+      "command_digest": "sha256:2df9cfc2a15d1ca496eba655830ab7a86a00d2d16bcd384176bb0e53c7b4f502",
       "scope_digest": "sha256:b5ceb42b105149f63af45c1cce5235f4f04c8c366bc4d3e7d5133e20067b268d"
      },
      "acts": "nothing: a recorded human decision still reaches the world only through the Gate"
@@ -9168,7 +9531,7 @@
      "decision": {
       "verdict": "reject",
       "decided_by": "signed decision.answered judgment-b5ceb42b105149f6",
-      "command_digest": "sha256:7c4986041201fcc68b1821e7991db1828c7f216d6df9836e736c6c11968d5674",
+      "command_digest": "sha256:2df9cfc2a15d1ca496eba655830ab7a86a00d2d16bcd384176bb0e53c7b4f502",
       "scope_digest": "sha256:b5ceb42b105149f63af45c1cce5235f4f04c8c366bc4d3e7d5133e20067b268d"
      },
      "request_id": "judgment-b5ceb42b105149f6",
@@ -9181,11 +9544,13 @@
      "decision_authority": "the founder's signed answer to this question's request; no majority of opinions and no judgment's text decides",
      "authority_created": false
     },
-    "receipt_id": "sha256:d552e414f0105891a5aabc4a080550752320a2a8c30627e1d0826df901bfb5b8"
+    "requirements_audit": [],
+    "overlooked": [],
+    "receipt_id": "sha256:f346608f72ece23de59745b379f616ec6927b12daa320b9eb18f54a527045dc1"
    },
    "demonstration": 15,
-   "prev_step_hash": "sha256:4f279b53d68e5da29e8d9355e465658e30d37518b57f74292b7443b658c0776a",
-   "step_hash": "sha256:b2fe626c2fe69f562c4f847a316623656e68f9d0c42d51ec08012d5dd551c2c4"
+   "prev_step_hash": "sha256:aa4c3afa9f5f59f825adc8abf79fa3e5912cd56745cd13c391c72ba7e96dbc46",
+   "step_hash": "sha256:a4517c8a52a0b60a2eb53b16c9db428f871355dc74977d5fc366d2191b9d79a1"
   },
   {
    "name": "governance",
@@ -9320,16 +9685,16 @@
     "cognition.control"
    ],
    "ledger": {
-    "head": "sha256:f471bd090de7e96911a27ab52b13bc9e6407ce42db725bf03ab132af80e4f27c",
+    "head": "sha256:374dd32ad460c9ffb9cc8012006928d2f76cc3332f9e2681050eb567497f9761",
     "records": 416,
     "chain_verified": true
    },
    "demonstration": 16,
-   "prev_step_hash": "sha256:b2fe626c2fe69f562c4f847a316623656e68f9d0c42d51ec08012d5dd551c2c4",
-   "step_hash": "sha256:178798c5f7b1cffaca5e00573f4cb4c005c736d68c7d7d1d73463c8d3a34383e"
+   "prev_step_hash": "sha256:a4517c8a52a0b60a2eb53b16c9db428f871355dc74977d5fc366d2191b9d79a1",
+   "step_hash": "sha256:b022dddb1d7445512d16581d43f7a71673e2a726148b6656fcdd04bae168370c"
   }
  ],
- "trace_head": "sha256:178798c5f7b1cffaca5e00573f4cb4c005c736d68c7d7d1d73463c8d3a34383e",
+ "trace_head": "sha256:b022dddb1d7445512d16581d43f7a71673e2a726148b6656fcdd04bae168370c",
  "reproducible_facts": {
   "states": {
    "import-cut": "ANSWERED",
@@ -9355,343 +9720,343 @@
   "MM.bayesian_updating": {
    "step": "verifier-rate",
    "ledger_seq": 324,
-   "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+   "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
    "path": "operator_analyses.bayesian_updating",
    "value_digest": "sha256:1562444d2ebac69660d7eebddd131160d401151c1e69394c66b4bd4fcc665719"
   },
   "MM.fermi_decomposition": {
    "step": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
    "path": "operator_analyses.fermi_decomposition",
    "value_digest": "sha256:11da56ff695bb2a3e1b19ed8910e9ad6d492ba9403d24f7aaf1688d92933d51a"
   },
   "MM.expected_value": {
    "step": "split-claim",
    "ledger_seq": 276,
-   "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+   "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
    "path": "operator_analyses.expected_value",
    "value_digest": "sha256:25ba270024babdddb70bb50be66a7d03100b2a486c6bbda00c2b5697e663080c"
   },
   "MM.opportunity_cost": {
    "step": "split-claim",
    "ledger_seq": 276,
-   "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+   "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
    "path": "operator_analyses.opportunity_cost",
    "value_digest": "sha256:61515294165f59fc530acfecea556ef076c171a703028d32842813e495af70c1"
   },
   "MM.optionality": {
    "step": "pilot-split",
    "ledger_seq": 336,
-   "ledger_hash": "sha256:50d2842aaca5f5041d28f424da03fb4d6e93eae693a48b7f0c633d7bd2a60e5a",
+   "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
    "path": "operator_analyses.optionality",
    "value_digest": "sha256:04b42ee51b028199966b5b0ac643838d81e8f52aed5dd025e114941c008527e5"
   },
   "MM.counterfactuals": {
    "step": "split-claim",
    "ledger_seq": 276,
-   "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+   "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
    "path": "operator_analyses.counterfactuals",
    "value_digest": "sha256:ffbf4172c7507fff97453dfec395316195c8d620e5afe1929b09ce940cb3d226"
   },
   "MM.constraint_analysis": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "operator_analyses.constraint_analysis",
    "value_digest": "sha256:c88a4083bf278cc9a9052913603bb1f3d32b5bf892e56123e78d778620b14240"
   },
   "MM.systems_thinking": {
    "step": "duration-control",
    "ledger_seq": 372,
-   "ledger_hash": "sha256:2ae559a5071c1f0bda260ce27177b5869c8350c728cba3b84ad574d5024db65e",
+   "ledger_hash": "sha256:0e3a096a8d1222b618f7b769ef1d61fc555563e2b659b88e00ae282117d004a4",
    "path": "operator_analyses.systems_thinking",
    "value_digest": "sha256:3e1215f6b5b753d35490ad204533675fc31df1a1ef7a465b1f3f27ca1baffa92"
   },
   "MM.control_point_analysis": {
    "step": "import-cut",
    "ledger_seq": 252,
-   "ledger_hash": "sha256:8f366344c945b330ae74c3fc660f2137bd801642f3a8ddac348720ff5bce9178",
+   "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
    "path": "operator_analyses.control_point_analysis",
    "value_digest": "sha256:a7c3f435ec71fede5840a510d2435d567d21fcaca5944224723cc10afef7b3e2"
   },
   "MM.dependency_analysis": {
    "step": "import-cut",
    "ledger_seq": 252,
-   "ledger_hash": "sha256:8f366344c945b330ae74c3fc660f2137bd801642f3a8ddac348720ff5bce9178",
+   "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
    "path": "operator_analyses.dependency_analysis",
    "value_digest": "sha256:f1c5b913227d2c831882119994a30604e55bce541b3ebbc7ba06184ec8a762f8"
   },
   "MM.backcasting": {
    "step": "pilot-split",
    "ledger_seq": 336,
-   "ledger_hash": "sha256:50d2842aaca5f5041d28f424da03fb4d6e93eae693a48b7f0c633d7bd2a60e5a",
+   "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
    "path": "operator_analyses.backcasting",
    "value_digest": "sha256:0f720ed2f7f4158bea29872a3725169ee2afb57ae8aa2a64ec36c90a3cf8a0e5"
   },
   "MM.weakest_link_reasoning": {
    "step": "verifier-rate",
    "ledger_seq": 324,
-   "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+   "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
    "path": "operator_analyses.weakest_link_reasoning",
    "value_digest": "sha256:d4bb832862e9547c48a68c0e66c32b32efdb6b7be10451269106d01e02e2e362"
   },
   "MM.marginal_analysis": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "operator_analyses.marginal_analysis",
    "value_digest": "sha256:92967ee9e4b074a10f2212b72e290e9e900d1a98a3b6e187cd12821d7234ed97"
   },
   "MM.power_law_reasoning": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "operator_analyses.power_law_reasoning",
-   "value_digest": "sha256:c8b8648327f38a3e42d849274c8e701cf5ab5fc8764337396039729f725a1c6b"
+   "value_digest": "sha256:84c3cd4293ea56efd88e04f01820bf5ccb50ac4b086a7638d7fce884a10fa9f1"
   },
   "MM.portfolio_concentration": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "operator_analyses.portfolio_concentration",
    "value_digest": "sha256:d13fa9e870ccd383557aed4e68a8edfc55660a1c05994e41c664bd59a4586c99"
   },
   "MM.asymmetry_analysis": {
    "step": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
    "path": "operator_analyses.asymmetry_analysis",
    "value_digest": "sha256:6db980506dac73958a9ad293a3351e61cd9e4a1f84f75681bd52146dead3b74e"
   },
   "MM.regenerative_impact_analysis": {
    "step": "slot-allocation",
    "ledger_seq": 360,
-   "ledger_hash": "sha256:4aa05d8724b65315a4010fb99201feee8fec5971bd46552289193ed685214469",
+   "ledger_hash": "sha256:6333b9c7d864dd514661226573afaa678a70cedc78ef4387deba352be7c79d5e",
    "path": "operator_analyses.regenerative_impact_analysis",
    "value_digest": "sha256:a738d252b47fbfc55384d9f0bb33b1cefe5f462663511b42f3c9f4da4e78a619"
   },
   "MM.first_principles": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "operator_analyses.first_principles",
    "value_digest": "sha256:489555704382fce692431c4dc1a0a6c7e5c2a11dfe5e7c6fd98dfc55bf952eb1"
   },
   "MM.steelmanning": {
    "step": "split-claim",
    "ledger_seq": 276,
-   "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+   "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
    "path": "operator_analyses.steelmanning",
    "value_digest": "sha256:aaeba61e0c0d1a9c1f5dbf0e188016fa27aafa6834db5133db98303e6d80bfab"
   },
   "MM.reversibility": {
    "step": "release-check",
    "ledger_seq": 312,
-   "ledger_hash": "sha256:8446277dc97fe20379fe21cac0cb14c0bf86b7ffcd00fcc0369304aa0fa47368",
+   "ledger_hash": "sha256:c3a8befd2d50ff54ce0de11349e35a1c73d5185c759aa4693594e48c76eba59e",
    "path": "requirements.3",
    "value_digest": "sha256:b5387c6262963df14badda35b607a5e41cbfd6f0a85d410896e263ea72f68384"
   },
   "MM.anti_ruin": {
    "step": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
    "path": "requirements.3",
    "value_digest": "sha256:50e6cb66085720617992c6bd90a32971dfce9c4999edab637f62be6e00eb69d9"
   },
   "MM.premortem": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
-   "path": "dissent.1",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+   "path": "dissent.2",
    "value_digest": "sha256:931dcaf69fad8b7ea56d71674dd8c906dd10105e0b1b0edc0c5d52ed828c3366"
   },
   "MM.inversion": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
-   "path": "dissent.2",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+   "path": "dissent.3",
    "value_digest": "sha256:bdcc88df286d08afc4795338dc618cb84701b08ee59102e240342178273d0ec4"
   },
   "MM.falsification": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "requirements.1",
    "value_digest": "sha256:2cbc2eb73f91b8c65cb87850752f9143b17b3014e260a2f8bfa8c3b225ced1d0"
   },
   "MM.second_order_effects": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "requirements.2",
    "value_digest": "sha256:012bc76fc88a27e68b4e9b4ba80ff34580cd0d23cc350012ac433a9221e32fc9"
   },
   "MM.pareto_analysis": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "requirements.3",
    "value_digest": "sha256:758c5e94be5f2963c42eb74ccbdb9ecb4dd35999e6a50ccc4b24552d348e8813"
   },
   "MM.bottleneck": {
    "step": "import-cut",
    "ledger_seq": 252,
-   "ledger_hash": "sha256:8f366344c945b330ae74c3fc660f2137bd801642f3a8ddac348720ff5bce9178",
+   "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:caba674992a0a2a646c06c6e8afb866f9ebdc58ef689524eed0c1e657ed2ef35"
   },
   "MM.value_of_information": {
    "step": "pilot-split",
    "ledger_seq": 336,
-   "ledger_hash": "sha256:50d2842aaca5f5041d28f424da03fb4d6e93eae693a48b7f0c633d7bd2a60e5a",
+   "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:89bb58694f6a92d2ddb8d69cd3456f158049a0d2ed2007bb54f0992d560bedd3"
   },
   "MM.reference_class": {
    "step": "verifier-rate",
    "ledger_seq": 324,
-   "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+   "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:0cadf0f5d4118397cd6cb40b2bcb200c9ab3e93026010be8ff44855c5137d39b"
   },
   "MM.game_theory": {
    "step": "gate-inspection",
    "ledger_seq": 348,
-   "ledger_hash": "sha256:493bcf7001b5488dd0e016a6b2223fba393a1d948cd8eef8be1412e36e721dce",
+   "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:72ec5c668620c1931628369dc66b1dfebb3ef53ec9aa4be58ef39d18adc13e53"
   },
   "MM.mechanism_design": {
    "step": "slot-allocation",
    "ledger_seq": 360,
-   "ledger_hash": "sha256:4aa05d8724b65315a4010fb99201feee8fec5971bd46552289193ed685214469",
+   "ledger_hash": "sha256:6333b9c7d864dd514661226573afaa678a70cedc78ef4387deba352be7c79d5e",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:782801155135583b5f213bc128827a4549183d0ed9c3da1f562030d6e10e5e4c"
   },
   "MM.feedback_loops": {
    "step": "duration-control",
    "ledger_seq": 372,
-   "ledger_hash": "sha256:2ae559a5071c1f0bda260ce27177b5869c8350c728cba3b84ad574d5024db65e",
+   "ledger_hash": "sha256:0e3a096a8d1222b618f7b769ef1d61fc555563e2b659b88e00ae282117d004a4",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:742112d08cae10e20f8e9e2764ec0ad99db8f998aa3b9ae6a5e95442dbd91e30"
   },
   "MM.sensitivity_analysis": {
    "step": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
    "path": "sensitivity.inputs",
-   "value_digest": "sha256:17190ec7ea247f62c438970b9a73424730db6f30eedfb8276d3cf26fe9c345d8"
+   "value_digest": "sha256:50d8225060c8ee05af7833577359e057d7e9c6fdc36579c423365ec8edcee04d"
   },
   "L3.opt.linear": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "result.objective_value",
-   "value_digest": "sha256:7b748182fb71184597fa298ac16dd73c073b294a85c3623e7f6a79107c7fe221"
+   "value_digest": "sha256:d0436c33cdcd6e0201c68a68a0d30e24cf80ca271b0726d4396783592f6471d4"
   },
   "L3.adv.strongest_opposing": {
    "step": "split-claim",
    "ledger_seq": 276,
-   "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+   "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
    "path": "operator_analyses.steelmanning",
    "value_digest": "sha256:aaeba61e0c0d1a9c1f5dbf0e188016fa27aafa6834db5133db98303e6d80bfab"
   },
   "L3.adv.assumption_attacks": {
    "step": "demand-model",
    "ledger_seq": 300,
-   "ledger_hash": "sha256:5c4562b09f16d47886c20f38f8122e2de25ed027d6f776f5ed1958e1a23bbae1",
+   "ledger_hash": "sha256:ac94c122131e41fa1ccf0878f0a7464030dbe43fbccec7fdb0768aa4424c4952",
    "path": "selected_receipt.evaluator_result.findings.1",
    "value_digest": "sha256:fcc7f330e94fe6d5abfbbffeb107b215fbfdd69c0fba4090c19f5e4a441187c9"
   },
   "L3.fc.reference_class": {
    "step": "verifier-rate",
    "ledger_seq": 324,
-   "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+   "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:0cadf0f5d4118397cd6cb40b2bcb200c9ab3e93026010be8ff44855c5137d39b"
   },
   "L5.loop.observe_to_geometry": {
    "step": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
    "path": "geometry",
    "value_digest": "sha256:3dcffb1b8390f526fc0a3f9ffac0c00b031b28cbe32f9ba507bfd9db7cb0755f"
   },
   "L5.loop.inhibit_weak_routes": {
    "step": "gate-inspection",
    "ledger_seq": 348,
-   "ledger_hash": "sha256:493bcf7001b5488dd0e016a6b2223fba393a1d948cd8eef8be1412e36e721dce",
+   "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
    "path": "methods_rejected.0",
    "value_digest": "sha256:a7ad0611cf4c350a7e854b23f1e0a887ba388e2d3ea8282c30703d2170188847"
   },
   "L5.loop.compare_alternatives": {
    "step": "gate-inspection",
    "ledger_seq": 348,
-   "ledger_hash": "sha256:493bcf7001b5488dd0e016a6b2223fba393a1d948cd8eef8be1412e36e721dce",
+   "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
    "path": "methods_considered",
    "value_digest": "sha256:8c63470d31e588a679e9e9ada83ba1f51ffda70ae32f25363997f1f79fd0da4f"
   },
   "L5.loop.independent_first_pass": {
    "step": "two-views",
    "ledger_seq": 203,
-   "ledger_hash": "sha256:ab486b9e3399b72a3cc832aa1d9247c1da5c3b6cb730b7027195a31f1171b00f",
+   "ledger_hash": "sha256:7630b580c6eabb94857d2683d56803724adbb4fd65c393959a9c8b67c9759396",
    "path": "metaconsensus.questions",
    "value_digest": "sha256:f3836c42ea11548b79dc6febce707696e13db147b45002b60c2977b02bfe3fa3"
   },
   "L5.loop.dissent": {
    "step": "two-views",
    "ledger_seq": 203,
-   "ledger_hash": "sha256:ab486b9e3399b72a3cc832aa1d9247c1da5c3b6cb730b7027195a31f1171b00f",
+   "ledger_hash": "sha256:7630b580c6eabb94857d2683d56803724adbb4fd65c393959a9c8b67c9759396",
    "path": "metaconsensus.dissent",
    "value_digest": "sha256:057bb9c91fca163d3ebb11f9d450f251f1595a63b021a71c83cf6fd5165437cc"
   },
   "L5.problem_geometry": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "geometry",
    "value_digest": "sha256:6455cfdb5a9c2cd3f3f1eb701e6f8c61d0ec897f40ddc91dd5aa6e226a4fc9be"
   },
   "L5.epistemic_vs_authority": {
    "step": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
    "path": "authority_state",
    "value_digest": "sha256:cb96dc5fc234f7fd6995f3ca1d1e4405c40b05881b0018a3a5d13ce0586c84ab"
   },
   "L5.high_risk_rule": {
    "step": "paid-runners",
    "ledger_seq": 288,
-   "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+   "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
    "path": "requirements.1",
    "value_digest": "sha256:9020ba8aaea42cb612103d31635a0fe987df555f5a1d694e8615d828e272f135"
   },
   "L5.cognitive_receipts": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "receipt_id",
-   "value_digest": "sha256:76fcd2461d98d8d51710c50e784a3e94c57a6e761985d78ea56b0efe7439ffa5"
+   "value_digest": "sha256:ca28528e17b940c57e5b7f928649e63f268d6e951b07b8851b83891a7e49d232"
   },
   "L5.reality_ledger": {
    "step": "shard-suite",
    "ledger_seq": 264,
-   "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+   "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
    "path": "reality_ledger",
    "value_digest": "sha256:2aeb1b39098a5ce07e4e35db353a67ce3693e7500411a815f864781f9e5214d9"
   },
   "L5.buildability": {
    "step": "area-to-job/deficit",
    "ledger_seq": 165,
-   "ledger_hash": "sha256:9422e148ae7b17011b1fcdc0df83ff0f59b999f7318b16ec8a661eaa2f4b838b",
+   "ledger_hash": "sha256:157c5a42205ede13aa34826dc5ff4f2eefd601c8c76f41ed33e7871e29575b6d",
    "path": "capability_deficit.buildability",
    "value_digest": "sha256:0704c4c4ea21ede69c356de1d5f83e6c860b1906619412f3a39b447b9ee4fd8b"
   },
   "L5.loop.residual_gap_genesis": {
    "step": "area-to-job",
    "ledger_seq": 384,
-   "ledger_hash": "sha256:9eaa82ae122eb429f85faa664cab7d9f047fc670d3cc03e8aab28036c7a9d630",
+   "ledger_hash": "sha256:b59111cfe2ad5e9c1e6d2002ecc3f6f59d6898cf798a799203982071c7f80299",
    "path": "method_or_composition_selected",
    "value_digest": "sha256:8aa37a4ddea96a0ed965b82f7f21ddb226e36958d232fd33e7774536fd0b3edc"
   }

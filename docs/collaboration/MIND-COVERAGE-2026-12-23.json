@@ -3,7 +3,7 @@
  "date": "2026-12-23",
  "prior": "docs/collaboration/MIND-COVERAGE-2026-12-18.json",
  "trace": "docs/evidence/greg-mind-exercise/2026-12-23/trace.json",
- "trace_head": "sha256:178798c5f7b1cffaca5e00573f4cb4c005c736d68c7d7d1d73463c8d3a34383e",
+ "trace_head": "sha256:b022dddb1d7445512d16581d43f7a71673e2a726148b6656fcdd04bae168370c",
  "signer": "TEST FOUNDER KEY, not Alfonso",
  "reality": "temporary body in a container; no founder use; VEPMC 0; no VPL claim; not a benchmark",
  "layers": {
@@ -324,9 +324,9 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "result.objective_value",
-      "value_digest": "sha256:7b748182fb71184597fa298ac16dd73c073b294a85c3623e7f6a79107c7fe221"
+      "value_digest": "sha256:d0436c33cdcd6e0201c68a68a0d30e24cf80ca271b0726d4396783592f6471d4"
      }
     },
     {
@@ -715,7 +715,7 @@
      "exercised_by": {
       "step": "split-claim",
       "ledger_seq": 276,
-      "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
       "path": "operator_analyses.steelmanning",
       "value_digest": "sha256:aaeba61e0c0d1a9c1f5dbf0e188016fa27aafa6834db5133db98303e6d80bfab"
      }
@@ -735,7 +735,7 @@
      "exercised_by": {
       "step": "demand-model",
       "ledger_seq": 300,
-      "ledger_hash": "sha256:5c4562b09f16d47886c20f38f8122e2de25ed027d6f776f5ed1958e1a23bbae1",
+      "ledger_hash": "sha256:ac94c122131e41fa1ccf0878f0a7464030dbe43fbccec7fdb0768aa4424c4952",
       "path": "selected_receipt.evaluator_result.findings.1",
       "value_digest": "sha256:fcc7f330e94fe6d5abfbbffeb107b215fbfdd69c0fba4090c19f5e4a441187c9"
      }
@@ -772,7 +772,7 @@
      "exercised_by": {
       "step": "verifier-rate",
       "ledger_seq": 324,
-      "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:0cadf0f5d4118397cd6cb40b2bcb200c9ab3e93026010be8ff44855c5137d39b"
      }
@@ -821,7 +821,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "operator_analyses.first_principles",
       "value_digest": "sha256:489555704382fce692431c4dc1a0a6c7e5c2a11dfe5e7c6fd98dfc55bf952eb1"
      }
@@ -834,8 +834,8 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
-      "path": "dissent.2",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "dissent.3",
       "value_digest": "sha256:bdcc88df286d08afc4795338dc618cb84701b08ee59102e240342178273d0ec4"
      }
     },
@@ -847,7 +847,7 @@
      "exercised_by": {
       "step": "verifier-rate",
       "ledger_seq": 324,
-      "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:0cadf0f5d4118397cd6cb40b2bcb200c9ab3e93026010be8ff44855c5137d39b"
      }
@@ -860,7 +860,7 @@
      "exercised_by": {
       "step": "verifier-rate",
       "ledger_seq": 324,
-      "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
       "path": "operator_analyses.bayesian_updating",
       "value_digest": "sha256:1562444d2ebac69660d7eebddd131160d401151c1e69394c66b4bd4fcc665719"
      }
@@ -873,7 +873,7 @@
      "exercised_by": {
       "step": "paid-runners",
       "ledger_seq": 288,
-      "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
       "path": "operator_analyses.fermi_decomposition",
       "value_digest": "sha256:11da56ff695bb2a3e1b19ed8910e9ad6d492ba9403d24f7aaf1688d92933d51a"
      }
@@ -886,9 +886,9 @@
      "exercised_by": {
       "step": "paid-runners",
       "ledger_seq": 288,
-      "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
       "path": "sensitivity.inputs",
-      "value_digest": "sha256:17190ec7ea247f62c438970b9a73424730db6f30eedfb8276d3cf26fe9c345d8"
+      "value_digest": "sha256:50d8225060c8ee05af7833577359e057d7e9c6fdc36579c423365ec8edcee04d"
      }
     },
     {
@@ -899,7 +899,7 @@
      "exercised_by": {
       "step": "split-claim",
       "ledger_seq": 276,
-      "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
       "path": "operator_analyses.expected_value",
       "value_digest": "sha256:25ba270024babdddb70bb50be66a7d03100b2a486c6bbda00c2b5697e663080c"
      }
@@ -912,7 +912,7 @@
      "exercised_by": {
       "step": "pilot-split",
       "ledger_seq": 336,
-      "ledger_hash": "sha256:50d2842aaca5f5041d28f424da03fb4d6e93eae693a48b7f0c633d7bd2a60e5a",
+      "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:89bb58694f6a92d2ddb8d69cd3456f158049a0d2ed2007bb54f0992d560bedd3"
      }
@@ -925,7 +925,7 @@
      "exercised_by": {
       "step": "split-claim",
       "ledger_seq": 276,
-      "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
       "path": "operator_analyses.opportunity_cost",
       "value_digest": "sha256:61515294165f59fc530acfecea556ef076c171a703028d32842813e495af70c1"
      }
@@ -938,7 +938,7 @@
      "exercised_by": {
       "step": "pilot-split",
       "ledger_seq": 336,
-      "ledger_hash": "sha256:50d2842aaca5f5041d28f424da03fb4d6e93eae693a48b7f0c633d7bd2a60e5a",
+      "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
       "path": "operator_analyses.optionality",
       "value_digest": "sha256:04b42ee51b028199966b5b0ac643838d81e8f52aed5dd025e114941c008527e5"
      }
@@ -951,7 +951,7 @@
      "exercised_by": {
       "step": "release-check",
       "ledger_seq": 312,
-      "ledger_hash": "sha256:8446277dc97fe20379fe21cac0cb14c0bf86b7ffcd00fcc0369304aa0fa47368",
+      "ledger_hash": "sha256:c3a8befd2d50ff54ce0de11349e35a1c73d5185c759aa4693594e48c76eba59e",
       "path": "requirements.3",
       "value_digest": "sha256:b5387c6262963df14badda35b607a5e41cbfd6f0a85d410896e263ea72f68384"
      }
@@ -964,7 +964,7 @@
      "exercised_by": {
       "step": "paid-runners",
       "ledger_seq": 288,
-      "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
       "path": "requirements.3",
       "value_digest": "sha256:50e6cb66085720617992c6bd90a32971dfce9c4999edab637f62be6e00eb69d9"
      }
@@ -977,8 +977,8 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
-      "path": "dissent.1",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
+      "path": "dissent.2",
       "value_digest": "sha256:931dcaf69fad8b7ea56d71674dd8c906dd10105e0b1b0edc0c5d52ed828c3366"
      }
     },
@@ -990,7 +990,7 @@
      "exercised_by": {
       "step": "split-claim",
       "ledger_seq": 276,
-      "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
       "path": "operator_analyses.counterfactuals",
       "value_digest": "sha256:ffbf4172c7507fff97453dfec395316195c8d620e5afe1929b09ce940cb3d226"
      }
@@ -1003,7 +1003,7 @@
      "exercised_by": {
       "step": "split-claim",
       "ledger_seq": 276,
-      "ledger_hash": "sha256:877b4c27a0bd3de7102ede311e94d676383462c32a290a306de7c69028a8c176",
+      "ledger_hash": "sha256:44d1d530c4393d54645fa159117d94494b6c26e46c7dee997d127c7c4d0d20f4",
       "path": "operator_analyses.steelmanning",
       "value_digest": "sha256:aaeba61e0c0d1a9c1f5dbf0e188016fa27aafa6834db5133db98303e6d80bfab"
      }
@@ -1016,7 +1016,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "requirements.1",
       "value_digest": "sha256:2cbc2eb73f91b8c65cb87850752f9143b17b3014e260a2f8bfa8c3b225ced1d0"
      }
@@ -1029,7 +1029,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "operator_analyses.constraint_analysis",
       "value_digest": "sha256:c88a4083bf278cc9a9052913603bb1f3d32b5bf892e56123e78d778620b14240"
      }
@@ -1042,7 +1042,7 @@
      "exercised_by": {
       "step": "import-cut",
       "ledger_seq": 252,
-      "ledger_hash": "sha256:8f366344c945b330ae74c3fc660f2137bd801642f3a8ddac348720ff5bce9178",
+      "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:caba674992a0a2a646c06c6e8afb866f9ebdc58ef689524eed0c1e657ed2ef35"
      }
@@ -1055,7 +1055,7 @@
      "exercised_by": {
       "step": "duration-control",
       "ledger_seq": 372,
-      "ledger_hash": "sha256:2ae559a5071c1f0bda260ce27177b5869c8350c728cba3b84ad574d5024db65e",
+      "ledger_hash": "sha256:0e3a096a8d1222b618f7b769ef1d61fc555563e2b659b88e00ae282117d004a4",
       "path": "operator_analyses.systems_thinking",
       "value_digest": "sha256:3e1215f6b5b753d35490ad204533675fc31df1a1ef7a465b1f3f27ca1baffa92"
      }
@@ -1068,7 +1068,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "requirements.2",
       "value_digest": "sha256:012bc76fc88a27e68b4e9b4ba80ff34580cd0d23cc350012ac433a9221e32fc9"
      }
@@ -1081,7 +1081,7 @@
      "exercised_by": {
       "step": "duration-control",
       "ledger_seq": 372,
-      "ledger_hash": "sha256:2ae559a5071c1f0bda260ce27177b5869c8350c728cba3b84ad574d5024db65e",
+      "ledger_hash": "sha256:0e3a096a8d1222b618f7b769ef1d61fc555563e2b659b88e00ae282117d004a4",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:742112d08cae10e20f8e9e2764ec0ad99db8f998aa3b9ae6a5e95442dbd91e30"
      }
@@ -1094,7 +1094,7 @@
      "exercised_by": {
       "step": "gate-inspection",
       "ledger_seq": 348,
-      "ledger_hash": "sha256:493bcf7001b5488dd0e016a6b2223fba393a1d948cd8eef8be1412e36e721dce",
+      "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:72ec5c668620c1931628369dc66b1dfebb3ef53ec9aa4be58ef39d18adc13e53"
      }
@@ -1107,7 +1107,7 @@
      "exercised_by": {
       "step": "slot-allocation",
       "ledger_seq": 360,
-      "ledger_hash": "sha256:4aa05d8724b65315a4010fb99201feee8fec5971bd46552289193ed685214469",
+      "ledger_hash": "sha256:6333b9c7d864dd514661226573afaa678a70cedc78ef4387deba352be7c79d5e",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:782801155135583b5f213bc128827a4549183d0ed9c3da1f562030d6e10e5e4c"
      }
@@ -1120,7 +1120,7 @@
      "exercised_by": {
       "step": "import-cut",
       "ledger_seq": 252,
-      "ledger_hash": "sha256:8f366344c945b330ae74c3fc660f2137bd801642f3a8ddac348720ff5bce9178",
+      "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
       "path": "operator_analyses.control_point_analysis",
       "value_digest": "sha256:a7c3f435ec71fede5840a510d2435d567d21fcaca5944224723cc10afef7b3e2"
      }
@@ -1133,7 +1133,7 @@
      "exercised_by": {
       "step": "import-cut",
       "ledger_seq": 252,
-      "ledger_hash": "sha256:8f366344c945b330ae74c3fc660f2137bd801642f3a8ddac348720ff5bce9178",
+      "ledger_hash": "sha256:4ed92af5e7484b6dd1bf5c8d5d14a6198f90d9a7b672ee9b1051faa8e1b8fa25",
       "path": "operator_analyses.dependency_analysis",
       "value_digest": "sha256:f1c5b913227d2c831882119994a30604e55bce541b3ebbc7ba06184ec8a762f8"
      }
@@ -1146,7 +1146,7 @@
      "exercised_by": {
       "step": "pilot-split",
       "ledger_seq": 336,
-      "ledger_hash": "sha256:50d2842aaca5f5041d28f424da03fb4d6e93eae693a48b7f0c633d7bd2a60e5a",
+      "ledger_hash": "sha256:4923ea5593a5ab7ccb64c846e55255d08065ad701541b50089a1479d82250813",
       "path": "operator_analyses.backcasting",
       "value_digest": "sha256:0f720ed2f7f4158bea29872a3725169ee2afb57ae8aa2a64ec36c90a3cf8a0e5"
      }
@@ -1159,7 +1159,7 @@
      "exercised_by": {
       "step": "verifier-rate",
       "ledger_seq": 324,
-      "ledger_hash": "sha256:e2e30fa917ef7ec1db524c3acea70069395f75b9a0d422bc0a50c5232ec3a633",
+      "ledger_hash": "sha256:6183b9de07189d1400aba70b036d5b0bad5f897b3622424ff8d13083a2360e31",
       "path": "operator_analyses.weakest_link_reasoning",
       "value_digest": "sha256:d4bb832862e9547c48a68c0e66c32b32efdb6b7be10451269106d01e02e2e362"
      }
@@ -1172,7 +1172,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "operator_analyses.marginal_analysis",
       "value_digest": "sha256:92967ee9e4b074a10f2212b72e290e9e900d1a98a3b6e187cd12821d7234ed97"
      }
@@ -1185,7 +1185,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "requirements.3",
       "value_digest": "sha256:758c5e94be5f2963c42eb74ccbdb9ecb4dd35999e6a50ccc4b24552d348e8813"
      }
@@ -1198,9 +1198,9 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "operator_analyses.power_law_reasoning",
-      "value_digest": "sha256:c8b8648327f38a3e42d849274c8e701cf5ab5fc8764337396039729f725a1c6b"
+      "value_digest": "sha256:84c3cd4293ea56efd88e04f01820bf5ccb50ac4b086a7638d7fce884a10fa9f1"
      }
     },
     {
@@ -1211,7 +1211,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "operator_analyses.portfolio_concentration",
       "value_digest": "sha256:d13fa9e870ccd383557aed4e68a8edfc55660a1c05994e41c664bd59a4586c99"
      }
@@ -1224,7 +1224,7 @@
      "exercised_by": {
       "step": "paid-runners",
       "ledger_seq": 288,
-      "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
       "path": "operator_analyses.asymmetry_analysis",
       "value_digest": "sha256:6db980506dac73958a9ad293a3351e61cd9e4a1f84f75681bd52146dead3b74e"
      }
@@ -1237,7 +1237,7 @@
      "exercised_by": {
       "step": "slot-allocation",
       "ledger_seq": 360,
-      "ledger_hash": "sha256:4aa05d8724b65315a4010fb99201feee8fec5971bd46552289193ed685214469",
+      "ledger_hash": "sha256:6333b9c7d864dd514661226573afaa678a70cedc78ef4387deba352be7c79d5e",
       "path": "operator_analyses.regenerative_impact_analysis",
       "value_digest": "sha256:a738d252b47fbfc55384d9f0bb33b1cefe5f462663511b42f3c9f4da4e78a619"
      }
@@ -1396,7 +1396,7 @@
      "exercised_by": {
       "step": "paid-runners",
       "ledger_seq": 288,
-      "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
       "path": "geometry",
       "value_digest": "sha256:3dcffb1b8390f526fc0a3f9ffac0c00b031b28cbe32f9ba507bfd9db7cb0755f"
      }
@@ -1415,7 +1415,7 @@
      "exercised_by": {
       "step": "two-views",
       "ledger_seq": 203,
-      "ledger_hash": "sha256:ab486b9e3399b72a3cc832aa1d9247c1da5c3b6cb730b7027195a31f1171b00f",
+      "ledger_hash": "sha256:7630b580c6eabb94857d2683d56803724adbb4fd65c393959a9c8b67c9759396",
       "path": "metaconsensus.questions",
       "value_digest": "sha256:f3836c42ea11548b79dc6febce707696e13db147b45002b60c2977b02bfe3fa3"
      }
@@ -1428,7 +1428,7 @@
      "exercised_by": {
       "step": "gate-inspection",
       "ledger_seq": 348,
-      "ledger_hash": "sha256:493bcf7001b5488dd0e016a6b2223fba393a1d948cd8eef8be1412e36e721dce",
+      "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
       "path": "methods_rejected.0",
       "value_digest": "sha256:a7ad0611cf4c350a7e854b23f1e0a887ba388e2d3ea8282c30703d2170188847"
      }
@@ -1441,7 +1441,7 @@
      "exercised_by": {
       "step": "two-views",
       "ledger_seq": 203,
-      "ledger_hash": "sha256:ab486b9e3399b72a3cc832aa1d9247c1da5c3b6cb730b7027195a31f1171b00f",
+      "ledger_hash": "sha256:7630b580c6eabb94857d2683d56803724adbb4fd65c393959a9c8b67c9759396",
       "path": "metaconsensus.dissent",
       "value_digest": "sha256:057bb9c91fca163d3ebb11f9d450f251f1595a63b021a71c83cf6fd5165437cc"
      }
@@ -1460,7 +1460,7 @@
      "exercised_by": {
       "step": "gate-inspection",
       "ledger_seq": 348,
-      "ledger_hash": "sha256:493bcf7001b5488dd0e016a6b2223fba393a1d948cd8eef8be1412e36e721dce",
+      "ledger_hash": "sha256:1e3b8c71387b28fd8a53403d1389c4bc40a6e5366d071b7b90dada75e2d4a407",
       "path": "methods_considered",
       "value_digest": "sha256:8c63470d31e588a679e9e9ada83ba1f51ffda70ae32f25363997f1f79fd0da4f"
      }
@@ -1486,7 +1486,7 @@
      "exercised_by": {
       "step": "area-to-job",
       "ledger_seq": 384,
-      "ledger_hash": "sha256:9eaa82ae122eb429f85faa664cab7d9f047fc670d3cc03e8aab28036c7a9d630",
+      "ledger_hash": "sha256:b59111cfe2ad5e9c1e6d2002ecc3f6f59d6898cf798a799203982071c7f80299",
       "path": "method_or_composition_selected",
       "value_digest": "sha256:8aa37a4ddea96a0ed965b82f7f21ddb226e36958d232fd33e7774536fd0b3edc"
      }
@@ -1499,7 +1499,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "geometry",
       "value_digest": "sha256:6455cfdb5a9c2cd3f3f1eb701e6f8c61d0ec897f40ddc91dd5aa6e226a4fc9be"
      }
@@ -1512,7 +1512,7 @@
      "exercised_by": {
       "step": "paid-runners",
       "ledger_seq": 288,
-      "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
       "path": "authority_state",
       "value_digest": "sha256:cb96dc5fc234f7fd6995f3ca1d1e4405c40b05881b0018a3a5d13ce0586c84ab"
      }
@@ -1525,7 +1525,7 @@
      "exercised_by": {
       "step": "paid-runners",
       "ledger_seq": 288,
-      "ledger_hash": "sha256:f417c474e22f33f917d78b852361816b4dfec263daf127bec500e640e383bb9b",
+      "ledger_hash": "sha256:8294430b8a43c91e073b186c85bc554a5643bbfc81f73b09efe04277b478f825",
       "path": "requirements.1",
       "value_digest": "sha256:9020ba8aaea42cb612103d31635a0fe987df555f5a1d694e8615d828e272f135"
      }
@@ -1538,9 +1538,9 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "receipt_id",
-      "value_digest": "sha256:76fcd2461d98d8d51710c50e784a3e94c57a6e761985d78ea56b0efe7439ffa5"
+      "value_digest": "sha256:ca28528e17b940c57e5b7f928649e63f268d6e951b07b8851b83891a7e49d232"
      }
     },
     {
@@ -1642,7 +1642,7 @@
      "exercised_by": {
       "step": "area-to-job/deficit",
       "ledger_seq": 165,
-      "ledger_hash": "sha256:9422e148ae7b17011b1fcdc0df83ff0f59b999f7318b16ec8a661eaa2f4b838b",
+      "ledger_hash": "sha256:157c5a42205ede13aa34826dc5ff4f2eefd601c8c76f41ed33e7871e29575b6d",
       "path": "capability_deficit.buildability",
       "value_digest": "sha256:0704c4c4ea21ede69c356de1d5f83e6c860b1906619412f3a39b447b9ee4fd8b"
      }
@@ -1662,7 +1662,7 @@
      "exercised_by": {
       "step": "shard-suite",
       "ledger_seq": 264,
-      "ledger_hash": "sha256:4a74150b1959e1fa321f043e8fe5f8269ec93ead2f7164fbef0edf37ca2f41c7",
+      "ledger_hash": "sha256:28b3a7f49381e20758b63436e28e015234ea07a3fea0426a9ea0da0b1fe50c32",
       "path": "reality_ledger",
       "value_digest": "sha256:2aeb1b39098a5ce07e4e35db353a67ce3693e7500411a815f864781f9e5214d9"
      }

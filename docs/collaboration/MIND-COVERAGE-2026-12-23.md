@@ -22,7 +22,7 @@ EXERCISED means used inside a GREG mission on the durable mission path, with a r
 | `L3.adv.assumption_attacks` | demand-model | 300 | `selected_receipt.evaluator_result.findings.1` |
 | `L3.fc.reference_class` | verifier-rate | 324 | `method_or_composition_selected` |
 | `MM.first_principles` | shard-suite | 264 | `operator_analyses.first_principles` |
-| `MM.inversion` | shard-suite | 264 | `dissent.2` |
+| `MM.inversion` | shard-suite | 264 | `dissent.3` |
 | `MM.reference_class` | verifier-rate | 324 | `method_or_composition_selected` |
 | `MM.bayesian_updating` | verifier-rate | 324 | `operator_analyses.bayesian_updating` |
 | `MM.fermi_decomposition` | paid-runners | 288 | `operator_analyses.fermi_decomposition` |
@@ -33,7 +33,7 @@ EXERCISED means used inside a GREG mission on the durable mission path, with a r
 | `MM.optionality` | pilot-split | 336 | `operator_analyses.optionality` |
 | `MM.reversibility` | release-check | 312 | `requirements.3` |
 | `MM.anti_ruin` | paid-runners | 288 | `requirements.3` |
-| `MM.premortem` | shard-suite | 264 | `dissent.1` |
+| `MM.premortem` | shard-suite | 264 | `dissent.2` |
 | `MM.counterfactuals` | split-claim | 276 | `operator_analyses.counterfactuals` |
 | `MM.steelmanning` | split-claim | 276 | `operator_analyses.steelmanning` |
 | `MM.falsification` | shard-suite | 264 | `requirements.1` |

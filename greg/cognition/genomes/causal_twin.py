@@ -144,7 +144,8 @@ def verify(data, output, certificate):
     six standard errors of the difference."""
     import numpy as np
     names, parents, X, do, target = parse(data)
-    if not isinstance(output, dict) or output.get("target") != target or type(output.get("mean")) is not float:
+    if not isinstance(output, dict) or output.get("target") != target or output.get("do") != do \
+            or type(output.get("mean")) is not float:
         return {"shape": False}
     if certificate.get("simulations") == 0:
         anc = {target}

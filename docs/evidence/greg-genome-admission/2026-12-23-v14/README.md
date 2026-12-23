@@ -24,3 +24,11 @@ Wins-losses-ties with the sign-test p; quality, seconds and wrong answers are ca
 ## What changed after the result
 
 The pre-registered routing rule applies: the forecast compositions send a counterindicated history with fundamental period 7 or 14 to `cognition.forecast_short_cycle_quantile`. Every other period under 18 stays refused. No genome, generator, score, baseline or competitor was edited. Nothing is attached: attaching is the founder's decision.
+
+## Two verifiers made stricter after the run (disclosed)
+
+The repository's corruption test (`tests/unit/test_genomes_library.py`) changes each field of an answer and requires the verifier to refuse it. It found fields that two verifiers did not check:
+- **`micro_hebbian_decay`:** the verifier recomputed every 25th prediction and never the unit counts. It now recomputes every prediction and both counts.
+- **`simulation_causal_twin`:** the verifier did not compare the intervention echoed in the answer with the one requested. It now does.
+
+No solver, benchmark, score, baseline or competitor changed, so the versions stay. Re-running all 30 held-out seeds with the stricter verifiers reproduces every recorded quality and category in all three arms, and refutes no answer. The verdicts therefore stand.

@@ -115,24 +115,31 @@ def verify(data, output, certificate):
     if not isinstance(preds, list) or len(preds) != len(cues) or lam not in LAMBDAS:
         return {"shape": False}
     # recompute every synapse in closed form, w_iy(t) = sum_{s<t} lam^(t-1-s) x_i(s) [y(s) = y], and every prediction
-    # from those sums with an independently written readout
+    # from those sums with an independently written readout (blocks of trials keep the quadratic form in memory)
+    import numpy as np
     n = len(cues)
+    if not all(type(p) is float and math.isfinite(p) for p in preds):
+        return {"shape": False}
+    x, y = np.asarray(cues, dtype=float), np.asarray(outcomes, dtype=float)
+    paired = {"outcome": x * y[:, None], "no_outcome": x * (1 - y)[:, None]}
+    units = {"outcome": y, "no_outcome": 1 - y}
+
+    def sums(rows):
+        lag = np.asarray(rows)[:, None] - 1 - np.arange(n)[None, :]
+        weight = np.where(lag >= 0, float(lam) ** np.maximum(lag, 0), 0.0)
+        return {k: weight @ paired[k] for k in paired}, {k: weight @ units[k] for k in units}
     ok_pred = True
-    for t in sorted(set(range(0, n, 25)) | {n - 1}):   # the closed form is quadratic: every 25th trial and the last
-        weight = [lam ** (t - 1 - s) for s in range(t)]
-        w1 = [sum(weight[s] * cues[s][i] * outcomes[s] for s in range(t)) for i in range(width)]
-        w0 = [sum(weight[s] * cues[s][i] * (1 - outcomes[s]) for s in range(t)) for i in range(width)]
-        n1 = sum(weight[s] * outcomes[s] for s in range(t))
-        n0 = sum(weight[s] * (1 - outcomes[s]) for s in range(t))
-        odds = (n1 + PRIOR_A) / (n0 + PRIOR_A)
-        for i in range(width):
-            p1, p0 = (w1[i] + PRIOR_A) / (n1 + 2 * PRIOR_A), (w0[i] + PRIOR_A) / (n0 + 2 * PRIOR_A)
-            odds *= p1 / p0 if cues[t][i] else (1 - p1) / (1 - p0)
-        expect = odds / (1 + odds)
-        ok_pred &= type(preds[t]) is float and abs(preds[t] - expect) <= 1e-7
-    weight = [lam ** (n - 1 - s) for s in range(n)]
-    final = {"outcome": [sum(weight[s] * cues[s][i] * outcomes[s] for s in range(n)) for i in range(width)],
-             "no_outcome": [sum(weight[s] * cues[s][i] * (1 - outcomes[s]) for s in range(n)) for i in range(width)]}
+    for a in range(0, n, 256):
+        rows = np.arange(a, min(a + 256, n))
+        w, c = sums(rows)
+        p1 = (w["outcome"] + PRIOR_A) / (c["outcome"][:, None] + 2 * PRIOR_A)
+        p0 = (w["no_outcome"] + PRIOR_A) / (c["no_outcome"][:, None] + 2 * PRIOR_A)
+        odds = (c["outcome"] + PRIOR_A) / (c["no_outcome"] + PRIOR_A) * np.prod(
+            np.where(x[rows] == 1, p1 / p0, (1 - p1) / (1 - p0)), axis=1)
+        ok_pred &= bool(np.all(np.abs(odds / (1 + odds) - np.asarray([preds[t] for t in rows])) <= 1e-7))
+    w, c = sums([n])
+    final, counts = {k: w[k][0] for k in w}, {k: float(c[k][0]) for k in c}
+    told = output.get("unit_counts")
     syn = output.get("synapses")
     grid = {}
     for k in LAMBDAS:
@@ -142,6 +149,8 @@ def verify(data, output, certificate):
             "synapses_recomputed": isinstance(syn, dict) and all(
                 isinstance(syn.get(k), list) and len(syn[k]) == width
                 and max(abs(a - b) for a, b in zip(syn[k], final[k])) <= 1e-7 for k in final),
+            "unit_counts_recomputed": isinstance(told, dict) and set(told) == set(counts) and all(
+                type(told[k]) in (int, float) and abs(told[k] - counts[k]) <= 1e-7 for k in counts),
             "lambda_minimises_prequential_loss": grid[lam] <= min(grid.values()) + 1e-12}
 
 

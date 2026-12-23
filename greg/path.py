@@ -475,6 +475,10 @@ def _commands_at_founder_tier(journal: Journal, digests: list) -> tuple[list, di
     return passed, refused
 
 
+N8_CLOCK_RULE = ("the node's speed is its own claim: the body's clock did not confirm it. Lease fresh work that takes "
+                 "the body longer than sending it and its answer both ways")
+
+
 def infrastructure_scaling(journal: Journal) -> dict:
     """N8: a measured bottleneck, the founder's decision, a node enrolled under its own identity, measured better.
 
@@ -487,6 +491,9 @@ def infrastructure_scaling(journal: Journal) -> dict:
 
     The improvement must be in what was short. A speed benchmark answers a COMPUTE decision; it says nothing about
     BODY_AVAILABILITY, which stays open here until availability is measured before and after the change.
+
+    At the founder tier the node's word is not enough (founder decision, 2026-12-23): the body's own clock must confirm
+    the speed (``timing_evidence``). A closure on the node's claim alone stays structural.
     """
     from greg import node_work as nodes
     from greg.missions import signed_answer
@@ -531,17 +538,22 @@ def infrastructure_scaling(journal: Journal) -> dict:
         missing.append("no node enrolled after the decision was benchmarked and VERIFIED better (RETAIN)"
                        + (f"; {len(regressed)} evaluation(s) were REGRESS" if regressed else ""))
     groups = {c["node_id"]: c["commands"] for c in closures}
+    clock = {c["node_id"]: c["timing_evidence"] for c in closures}
     passed, refused = [], {}
     for name, commands in groups.items():
         ok, why = _commands_at_founder_tier(journal, commands)
-        if len(ok) == len(commands):
+        confirmed = clock[name] == nodes.CLOCK_CONFIRMED
+        if len(ok) == len(commands) and confirmed:
             passed.append(name)
         refused.update(why)
+        if not confirmed:
+            refused[name] = N8_CLOCK_RULE
     return _tiered({"value": len(passed), "structural_value": len(closures), "closures": closures,
                     "asks": sorted(asked), "regressed": [{"node_id": e["node_id"], "lease_id": e["lease_id"],
                                                           "verdict": e["verdict"]["verdict"]} for e in regressed],
                     **({"missing": missing} if missing else {}),
-                    "reality": "the node's timings are its own signed measurement and the body verifies its output; "
+                    "reality": "the body verifies the output and, at the founder tier, that it came back sooner than "
+                               "the body could compute it; how much faster is the node's own signed measurement; "
                                "how the machine was acquired, and its price, is the founder's and not on the ledger"},
                    structural=bool(closures), passed=passed, refused=refused)
 

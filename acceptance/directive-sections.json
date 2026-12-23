@@ -4752,12 +4752,7 @@
      "tests_tier": "SANDBOX_VERIFIED",
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "An enrolled node runs leased, measured work in its own process and signs its receipt. The predicate greg.path.infrastructure_scaling is built and registered in PREDICATES (COMPUTE ask, founder-signed approve, enrollment after it, RETAIN as the latest evaluation of a workload the node had no answer to; founder tier on both commands), but greg/path.json does not name it for N8: every predicated node must have a weakening mutant in scripts/ci/check_path_predicate_mutants.py, a shared gate this unit may not edit. The N8 mutants are proposed in the WU-06 pull request for the owner to apply; then N8's predicate in path.json is one line",
-      "unit": "WU-06"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S58.A5",
@@ -5333,12 +5328,7 @@
      "tests_tier": "UNIT_VERIFIED",
      "required_tier": "UNIT_VERIFIED",
      "tier": "UNIT_VERIFIED",
-     "coverage": "partial",
-     "blocker": {
-      "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The predicate greg.path.infrastructure_scaling is built and registered in PREDICATES (COMPUTE ask, founder-signed approve, enrollment after it, RETAIN as the latest evaluation of a workload the node had no answer to; founder tier on both commands), but greg/path.json does not name it for N8: every predicated node must have a weakening mutant in scripts/ci/check_path_predicate_mutants.py, a shared gate this unit may not edit. The N8 mutants are proposed in the WU-06 pull request for the owner to apply; then N8's predicate in path.json is one line",
-      "unit": "WU-06"
-     }
+     "coverage": "covered"
     },
     {
      "id": "S68.A4",

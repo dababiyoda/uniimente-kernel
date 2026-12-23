@@ -21,7 +21,7 @@ has: not the published seed, not one already answered.
 |---|---|
 | Held-out cases in a work order (`greg/workers.py`, `greg/acceptance_oracle.py`) | safe: the worker is told they exist and not what they are |
 | Held-out vectors for a built capability (`greg/genesis.py`) | safe: `test_greg_genesis_builder.py` asserts they reach neither the request nor the feedback |
-| Node timings (`greg/node_work.py`) | open: still the node's own statement. Each evaluation now records whether the body's clock confirms it. Whether N8 should require that is the founder's decision (#443) |
+| Node timings (`greg/node_work.py`) | decided by the founder on 2026-12-23: N8 counts at the founder tier only when the body's own clock confirms the speed. The node's own statement still shows as structural progress |
 
 Any new check of outside work should be tested with a party that does nothing and returns whatever it was given.
 

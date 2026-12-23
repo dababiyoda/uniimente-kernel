@@ -259,7 +259,7 @@ def _ask(home, clock):
         return compute.recommend(b.journal)["request_id"]
 
 
-def _n8(tmp_path, *, answer=GROW, enroll_first=False, factor=0.25, passphrase=None, monkeypatch=None):
+def _n8(tmp_path, *, answer=GROW, enroll_first=False, factor=0.25, passphrase=None, monkeypatch=None, seconds=None):
     home, key, body_id, _ = make_body(tmp_path, passphrase=passphrase)
     clock = Clock()
     before = steady_benchmark()
@@ -278,7 +278,15 @@ def _n8(tmp_path, *, answer=GROW, enroll_first=False, factor=0.25, passphrase=No
     if not enroll_first:
         enroll(home, clock, key, body_id, node_public)
     with journal_of(home, clock) as b:
-        _evaluate(b, node_key, before, factor)
+        if seconds is None:
+            _evaluate(b, node_key, before, factor)
+        else:                                                      # the answer is back ``seconds`` after the lease
+            before["components_seconds"] = {**before["components_seconds"], "sha256_chain": [5.0] * RUNS}
+            record = nodes.lease(b.journal, NODE, workload=before["workload"], runs=RUNS, before=before)
+            receipt = nodes.perform(nodes.lease_for_node(record), node_key, measure=scaled(before, factor))
+            assert nodes.admit(b.journal, receipt,
+                               now=nodes.instant(record["issued_at"]) + timedelta(seconds=seconds))["admitted"]
+            assert nodes.evaluate(b.journal, record["lease_id"])["decision"] == nodes.RETAIN
         return devpath.infrastructure_scaling(b.journal), None
 
 
@@ -375,13 +383,22 @@ def test_an_evaluation_says_whether_the_bodys_clock_confirms_the_speed(body, sec
 
 
 def test_n8_reaches_the_founder_tier_only_when_the_decision_and_enrollment_are_signed_at_it(tmp_path, monkeypatch):
-    result, _ = _n8(tmp_path, passphrase=TEST_PASSPHRASE, monkeypatch=monkeypatch)
+    result, _ = _n8(tmp_path, passphrase=TEST_PASSPHRASE, monkeypatch=monkeypatch, seconds=4)
     assert result["met"] is True and result["evidence_level"] == "FOUNDER_TIER" and result["value"] == 1
 
 
+def test_n8_on_the_nodes_word_alone_is_structural_even_when_the_founder_signed(tmp_path, monkeypatch):
+    """Founder decision, 2026-12-23. The node claims a quarter of the body's time, but its answer took 6 s where the
+    body's fastest chain takes 5 s: the body cannot tell, so the claim does not move the founder's path."""
+    result, _ = _n8(tmp_path, passphrase=TEST_PASSPHRASE, monkeypatch=monkeypatch, seconds=6)
+    assert result["structurally_met"] is True and result["met"] is False and result["value"] == 0
+    assert result["closures"][0]["timing_evidence"] == nodes.NODE_CLAIM
+    assert result["not_founder_tier"] == {NODE: devpath.N8_CLOCK_RULE}
+
+
 def test_n8_has_a_ledger_predicate_and_a_fresh_body_reports_it_unmet(tmp_path):
-    """The predicate is registered. greg/path.json names it for N8 only once the path-predicate mutation gate lists a
-    live weakening of it (tests/unit/test_path_build_frontier.py: every predicated node is mutation guarded)."""
+    """The predicate is registered and greg/path.json names it for N8."""
+    assert next(n for n in devpath.load()["nodes"] if n["id"] == "N8")["predicate"] == "infrastructure_scaling"
     assert devpath.PREDICATES["infrastructure_scaling"] is devpath.infrastructure_scaling
     home, *_ = make_body(tmp_path)
     with Body(home) as b:

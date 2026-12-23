@@ -504,6 +504,15 @@ jobs:
           ref: 0e80582d6d4f5b4d2477e13d2bb48fb4a57be3e6
           path: organs/wealthmachine
           persist-credentials: false
+      # RailScout's appraiser exists only on draft PR RAILSCOUT #9 (its main has no railscout/ package), so this pins
+      # that draft's commit, the one railscout-consumer.yml pins: a later push to the draft cannot change this run. The
+      # pin moves to RailScout's main when the founder merges #9; until then acceptance gap G.G6 stays open.
+      - uses: actions/checkout@v4
+        with:
+          repository: dababiyoda/RAILSCOUT
+          ref: 232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50
+          path: organs/railscout
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -545,6 +554,21 @@ jobs:
           if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
+      # The venture bridge over the real RailScout, WealthMachine and DALEOBANKS (acceptance E.G3, L.G2). It needs the
+      # DALEOBANKS environment built above, which railscout-consumer.yml does not have; the cross-organ missions run there.
+      # It runs before the steps below, so the organ checkouts it audits for stray ledgers are as checked out.
+      - name: The signed DALEOBANKS venture mission over three real organs (organs required, a skip fails)
+        working-directory: kernel
+        env:
+          UNIIMENTE_REQUIRE_ORGANS: "1"
+          GREG_REQUIRE_SUPERVISOR: "1"
+          GREG_TEST_RAILSCOUT: "${{ github.workspace }}/organs/railscout"
+          GREG_TEST_WMI: "${{ github.workspace }}/organs/wealthmachine"
+          GREG_TEST_DALEOBANKS: "${{ github.workspace }}/organs/daleobanks"
+          GREG_TEST_DALEOBANKS_PYTHON: "${{ github.workspace }}/organs/daleobanks-venv/bin/python"
+        run: |
+          python -m pytest -q -rs tests/integration/test_greg_daleobanks_venture_mission.py --junitxml="$RUNNER_TEMP/job8-ventures.xml"
+          python -c 'import sys, xml.etree.ElementTree as E; n = sum(int(t.get("skipped", 0)) for t in E.parse(sys.argv[1]).getroot().iter("testsuite")); print("skipped:", n); sys.exit(1 if n else 0)' "$RUNNER_TEMP/job8-ventures.xml"
       - name: Whole-machine mission, organ capabilities and hostile cases (organs required, no skips)
         working-directory: kernel
         env:

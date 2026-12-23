@@ -82,7 +82,7 @@
   {
    "file": "tests/integration/test_greg_cross_organ_mission.py",
    "starts": "supervisord",
-   "note": "Only test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch starts a process, and it skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name real organ checkouts (CI job 8 provides no RailScout, so CI skips it). The other tests in the file run in-process."
+   "note": "Only test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch starts a process, and it skips unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name real organ checkouts (railscout-consumer.yml provides both and refuses a skip). The other tests in the file run in-process."
   },
   {
    "file": "tests/integration/test_greg_device_revocation_process.py",
@@ -1702,7 +1702,7 @@
         "component": "Cross-organ mission on a Body over the real organs, RailScout included",
         "class": "missing_integration",
         "buildable_now": true,
-        "detail": "#430 covers two organs; RailScout needs CI provisioning (see G.G6)."
+        "detail": "#430 covers two organs. Since 2026-12-23 railscout-consumer.yml runs the supervised venture mission over RailScout (draft PR #9's commit) and WealthMachine, skips refused (see G.G6)."
        },
        {
         "component": "Alfonso runs the flow on his designated body with his own enrolled founder key and accepts the closure",
@@ -2196,14 +2196,14 @@
     },
     {
      "id": "G6",
-     "gap": "Demand intake with the real organs is SKIPPED: test_real_organs needs GREG_TEST_RAILSCOUT/GREG_TEST_WMI, and the local /home/user/RAILSCOUT checkout contains only AGENTS.md, CLAUDE.md and README.md",
+     "gap": "Demand intake with the canonical RailScout is not shown: RailScout's appraiser exists only on draft PR RAILSCOUT #9, and its main holds AGENTS.md, CLAUDE.md and README.md. The real-organ tests run in CI against that draft's pinned commit, not against RailScout's main.",
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "Check RailScout out in CI at RAILSCOUT PR #9's head (232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50) with WealthMachineIntelligence at CI job 8's pin, and run test_greg_ventures.py's real-organ tests there with skips refused (they passed locally on 2026-12-15 against that revision). The gap closes for the canonical organ only when the founder merges RAILSCOUT #9 and the pin moves to RailScout's main.",
+     "next": "Founder: merge RAILSCOUT #9. Then move the pin in canonical-ci.yml job 8 and railscout-consumer.yml (tests/unit/test_organ_requirement.py holds them equal) to the merged commit on RailScout's main; the gap closes when both pass there. Engineering left: the confined no-network variant (test_real_organs_assess_unchanged_with_no_network) still skips where bubblewrap is unusable.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Status changed. The RailScout organ package (railscout/appraise.py, examples/project-source-packet) exists on RAILSCOUT PR #9 (open draft, head 232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50); RailScout main still lacks it. On 2026-12-15, with GREG_TEST_RAILSCOUT set to that revision and GREG_TEST_WMI to WealthMachineIntelligence ec82b80, test_greg_ventures.py::test_real_organs and ::test_real_organs_consume_the_minds_receipts_on_a_signed_mission passed in this container; ::test_real_organs_assess_unchanged_with_no_network skipped (no bubblewrap here). No CI job checks RailScout out (#430 and #435 say so). The dependency is therefore no longer the source's absence but the founder's merge of RAILSCOUT #9.",
+      "reconciliation": "Status changed. The RailScout organ package (railscout/appraise.py, examples/project-source-packet) exists on RAILSCOUT PR #9 (open draft, head 232f72421e5dbbf4ded6cc58ce5b4fd61cfbbf50); RailScout main still lacks it. On 2026-12-15, with GREG_TEST_RAILSCOUT set to that revision and GREG_TEST_WMI to WealthMachineIntelligence ec82b80, test_greg_ventures.py::test_real_organs and ::test_real_organs_consume_the_minds_receipts_on_a_signed_mission passed in this container; ::test_real_organs_assess_unchanged_with_no_network skipped (no bubblewrap here). The dependency is therefore no longer the source's absence but the founder's merge of RAILSCOUT #9. 2026-12-23: the parts that can be built are built. railscout-consumer.yml (95198aa7) runs the contract gate and the real-organ tests at the pinned draft commit; Canonical CI job 8 now checks the same commit out and runs test_real_organs, the Mind-receipt mission, the in-process and supervised venture missions and the three-organ DALEOBANKS mission with a skip failing the step. Run locally on RailScout 232f7242, WealthMachineIntelligence 0e80582d and DALEOBANKS 664ac98c: 9 passed, 0 skipped. The changed job 8 has not yet been observed on GitHub. The gap stays OPEN: a pinned draft is not the canonical organ.",
       "related": [
        "RAILSCOUT#9",
        "#430",
@@ -2215,13 +2215,13 @@
         "component": "A CI job that checks out RailScout at the pinned PR #9 revision and runs the real-organ tests, never skipping",
         "class": "missing_test_infrastructure",
         "buildable_now": true,
-        "detail": "No CI job checks RailScout out today."
+        "detail": "Built: railscout-consumer.yml (contract gate, real-organ capability tests) and, since 2026-12-23, the signed cross-organ missions there and the DALEOBANKS venture mission in Canonical CI job 8 (an absent checkout or any skip fails both). The pin is a draft PR's commit."
        },
        {
         "component": "A consumer contract: GREG names the receipt fields it reads and refuses a receipt that lacks them, instead of failing with a KeyError",
         "class": "missing_implementation",
         "buildable_now": true,
-        "detail": "greg/ventures.py reads the receipt without checking its shape."
+        "detail": "Built: railscout_receipt_problems (95198aa7) and, since 2026-12-23, its optional fields' types and wealthmachine_assessment_problems, which names every assessment field GREG reads and refuses an assessment of another packet. assess refuses with a stated reason; verify_delivery refutes a stored receipt that lacks a field instead of raising KeyError."
        },
        {
         "component": "RailScout PR #9 merged into RailScout's main",
@@ -2231,8 +2231,7 @@
        }
       ],
       "buildable_around": [
-       "CI provisioning at the pinned revision",
-       "Consumer contract and failure handling in greg/ventures.py"
+       "The confined no-network variant with bubblewrap required, once a runner is seen to provide it"
       ]
      }
     },
@@ -3514,14 +3513,14 @@
     },
     {
      "id": "G2",
-     "gap": "The organ link runs the organs in-process; DALEOBANKS and the real RailScout/WMI checkouts are absent from this environment, so those organ tests skip.",
+     "gap": "The Organs trace link rests on RailScout's draft revision: the link's proofs run the real RailScout and WealthMachine, but RailScout's appraiser is not on its main.",
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
      "next": "Founder: merge RAILSCOUT #9, then move the pin in .github/workflows/railscout-consumer.yml to RailScout's main. Done: that workflow checks out all three organs and runs the cross-organ Body tests with any skip failing, and the Organs trace link cites them.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Partly stale. CI job 8 checks out DALEOBANKS 664ac98c and WealthMachineIntelligence 0e80582d and runs the organ tests with UNIIMENTE_REQUIRE_ORGANS=1, and this container has both checkouts, so 'absent from this environment' no longer holds for them. RailScout is absent from CI (see G.G6). Mission L's Organs trace link still cites a stub-organ unit test (test_assess_caps_the_engine_and_the_appraiser_reproduces_it, UNIT_VERIFIED).",
+      "reconciliation": "Partly stale. CI job 8 checks out DALEOBANKS 664ac98c and WealthMachineIntelligence 0e80582d and runs the organ tests with UNIIMENTE_REQUIRE_ORGANS=1, and this container has both checkouts, so 'absent from this environment' no longer holds for them. RailScout is absent from CI (see G.G6). Mission L's Organs trace link still cites a stub-organ unit test (test_assess_caps_the_engine_and_the_appraiser_reproduces_it, UNIT_VERIFIED). 2026-12-23: superseded in part. railscout-consumer.yml runs the cross-organ missions over all three organs, job 8 the DALEOBANKS venture mission, both at draft PR #9's commit and refusing a skip, and the Organs link now cites the signed in-process mission and the supervised, killed and reconciled mission over the real RailScout and WealthMachine (both passed locally; neither changed job is yet observed on GitHub). On a host without the organ checkouts those proofs skip and the harness reports the link short, as it already does for the real-organ citations of missions E and G.",
       "related": [
        "canonical-ci.yml job 8",
        "G.G6",
@@ -3532,13 +3531,13 @@
         "component": "RailScout checked out in CI at a pinned revision",
         "class": "missing_test_infrastructure",
         "buildable_now": true,
-        "detail": "See G.G6."
+        "detail": "Built, at a draft PR's commit: see G.G6."
        },
        {
         "component": "The Organs trace link cites a proof over the real organs",
         "class": "missing_integration",
         "buildable_now": true,
-        "detail": "Real-organ tests exist (test_real_organs, #430's cross-organ body test)."
+        "detail": "Built 2026-12-23: the link cites both tests of test_greg_cross_organ_mission.py that run a signed mission over the real organs."
        },
        {
         "component": "RailScout PR #9 merged into RailScout's main",
@@ -3548,8 +3547,7 @@
        }
       ],
       "buildable_around": [
-       "RailScout CI provisioning",
-       "Re-cite the Organs link"
+       "The confined no-network variant with bubblewrap required (see G.G6)"
       ]
      }
     },
@@ -3597,11 +3595,11 @@
       "greg/ventures.py::assess"
      ],
      "proof": [
-      "tests/unit/test_greg_ventures.py::test_assess_caps_the_engine_and_the_appraiser_reproduces_it",
-      "tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs"
+      "tests/integration/test_greg_cross_organ_mission.py::test_signed_venture_mission_over_real_organs",
+      "tests/integration/test_greg_cross_organ_mission.py::test_supervised_venture_mission_is_reconciled_after_a_kill_inside_its_dispatch"
      ],
-     "tier": "UNIT_VERIFIED",
-     "note": "Organ verdicts are capped by evidence and reproduced by the appraiser."
+     "tier": "BODY_VERIFIED",
+     "note": "The real RailScout (draft PR #9's commit) and WealthMachine run inside one signed mission, on a supervised Body too; their verdict is capped by evidence and reproduced by the appraiser. The proofs need the organ checkouts and skip, reported short, without them; railscout-consumer.yml provides them and refuses a skip."
     },
     {
      "link": "Body",

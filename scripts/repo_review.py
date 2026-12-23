@@ -211,36 +211,139 @@ _PATHLIKE = re.compile(r"^[\w./-]+\.(py|json|md|ya?ml|txt)(::\S+)?$")
 NEW_TEXT_OPS = ("append", "create")
 
 
-def _gate_anchors(gate: Path, root: Path) -> list[tuple[str, str]]:
-    """(target file, anchor text) pairs written as literals in a mutation gate.
-
-    Conservative: only a literal tuple/list in which a string naming an existing
-    repository .py file is directly followed by a non-path string is read as an
-    anchor. Anything else is not inspected, so this never reports a false stale; text an ``append`` or ``create``
-    operation adds (NEW_TEXT_OPS) is not an anchor.
-    """
-    import warnings
+def _gate_tree(gate: Path) -> ast.Module | None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            tree = ast.parse(gate.read_text(encoding="utf-8"))
+            return ast.parse(gate.read_text(encoding="utf-8"))
         except SyntaxError:
-            return []
-    pairs = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.Tuple, ast.List)):
-            continue
-        vals = [e.value if isinstance(e, ast.Constant) and isinstance(e.value, str) else None
-                for e in node.elts]
+            return None
+
+
+def _text(node, names: dict[str, str]) -> str | None:
+    """The string an expression is, where it is written in the file: a literal, a module constant, or a sum or
+    f-string of those. None for anything else."""
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.Name):
+        return names.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _text(node.left, names), _text(node.right, names)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.JoinedStr):
+        parts = [_text(v.value if isinstance(v, ast.FormattedValue) and v.conversion == -1 and v.format_spec is None
+                       else v, names) for v in node.values]
+        return None if None in parts else "".join(parts)
+    return None
+
+
+def _constants(tree: ast.Module) -> dict[str, str]:
+    """Module-level names bound once, to a string this reader can read."""
+    bound = [n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)]
+    names: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            pairs = [(node.targets[0], node.value)]
+            if isinstance(node.targets[0], ast.Tuple) and isinstance(node.value, ast.Tuple) \
+                    and len(node.targets[0].elts) == len(node.value.elts):
+                pairs = list(zip(node.targets[0].elts, node.value.elts))
+            for target, value in pairs:
+                if isinstance(target, ast.Name) and bound.count(target.id) == 1:
+                    text = _text(value, names)
+                    if text is not None:
+                        names[target.id] = text
+    return names
+
+
+def _uses_runner(tree: ast.Module) -> bool:
+    return any(isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[-1] == "mutation_harness"
+               for n in ast.walk(tree))
+
+
+def _gate_anchors(gate: Path, root: Path) -> list[tuple[str, str]]:
+    """(target file, anchor text) pairs a mutation gate names in text this reader can read (``_text``).
+
+    Conservative: a string naming an existing repository .py file, directly followed in the same tuple or list by a
+    non-path string, is read with it as an anchor. A mutant that starts with its target and has four entries is
+    ``(target, name, old, new)``, the shared runner's order, with the anchor third, unless the gate keeps its own loop
+    and some such mutant's second entry occurs in its target: that gate names it last. Anything else is not inspected,
+    so this never reports a false stale; text an ``append`` or ``create`` operation adds (NEW_TEXT_OPS) is not an
+    anchor.
+    """
+    tree = _gate_tree(gate)
+    if tree is None:
+        return []
+    names, pairs = _constants(tree), []
+    rows = [[_text(e, names) for e in node.elts] for node in ast.walk(tree)
+            if isinstance(node, (ast.Tuple, ast.List)) and isinstance(node.ctx, ast.Load)]
+    targeted = [v for v in rows if len(v) == 4 and v[0] and v[0].endswith(".py") and (root / v[0]).is_file() and v[1]]
+    name_second = _uses_runner(tree) or not any(v[1] in (root / v[0]).read_text(encoding="utf-8") for v in targeted)
+    for vals in rows:
         for i, target in enumerate(vals[:-1]):
-            anchor = vals[i + 1]
             if i and vals[i - 1] in NEW_TEXT_OPS:              # ("append"|"create", path, text): new text, no anchor
                 break
-            if (target and target.endswith(".py") and (root / target).is_file()
-                    and anchor and not _PATHLIKE.match(anchor)):
+            if not (target and target.endswith(".py") and (root / target).is_file()):
+                continue
+            anchor = vals[2] if name_second and i == 0 and len(vals) == 4 else vals[i + 1]
+            if anchor and not _PATHLIKE.match(anchor):
                 pairs.append((target, anchor))
                 break
     return pairs
+
+
+def _mutants_listed(gate: Path) -> int:
+    """How many mutants a gate lists: the entries of every list, tuple or dict display bound to a ``*MUTANTS`` name
+    (added to with ``+=`` included), or handed to the shared runner's ``run`` in place. A list built by code this reader
+    does not follow reads as zero."""
+    tree = _gate_tree(gate)
+    shown = []
+    for node in ast.walk(tree) if tree else ():
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id.endswith("MUTANTS") for t in targets):
+                shown.append(node.value)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "run" and node.args:
+            shown.append(node.args[0])
+    count = 0
+    while shown:
+        node = shown.pop()
+        if isinstance(node, ast.BinOp):
+            shown += [node.left, node.right]
+        elif isinstance(node, (ast.List, ast.Tuple)):
+            count += len(node.elts)
+        elif isinstance(node, ast.Dict):
+            count += len(node.keys)
+        elif isinstance(node, (ast.ListComp, ast.GeneratorExp)):
+            shown.append(node.generators[0].iter)
+    return count
+
+
+# A person has to press the button for these, so a gate only they reach runs on no change.
+MANUAL_TRIGGERS = {"workflow_dispatch"}
+
+
+def _workflow_commands(root: Path) -> str:
+    """Every shell line a workflow runs without being asked: the ``run`` of each step of each job, comments left
+    out, in a workflow with a trigger besides MANUAL_TRIGGERS. A job or step switched off with ``if: false`` runs
+    nothing; any other condition is not judged."""
+    import yaml
+    lines = []
+    for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict):
+            continue
+        on = doc.get("on", doc.get(True))                         # YAML 1.1 reads a bare ``on`` as true
+        if not set([on] if isinstance(on, str) else on or ()) - MANUAL_TRIGGERS:
+            continue
+        for job in (doc.get("jobs") or {}).values():
+            for step in [] if _switched_off(job) else job.get("steps") or []:
+                if not _switched_off(step):
+                    lines += [re.split(r"(?:^|\s)#", x)[0] for x in str(step.get("run") or "").splitlines()]
+    return "\n".join(lines)
+
+
+def _switched_off(part: dict) -> bool:
+    return str(part.get("if", "")).replace("${{", "").replace("}}", "").strip().lower() == "false"
 
 
 def gate_liveness(root: Path = ROOT) -> dict:
@@ -248,10 +351,12 @@ def gate_liveness(root: Path = ROOT) -> dict:
 
     stale: an anchor that no longer occurs in its target, the failure CI reports
     as STALE only after a long run; multi_site: an anchor that occurs more than
-    once (the gate mutates every site; advisory); unwired: no workflow names it.
+    once (the gate mutates every site; advisory); mutants: how many it lists
+    (none proves nothing); wired: a workflow step runs it without being asked
+    (``_workflow_commands``), so a mention in a comment, a step's name or a
+    manual-only workflow is not wiring.
     """
-    workflows = " ".join(p.read_text(encoding="utf-8")
-                         for p in sorted((root / ".github" / "workflows").glob("*.y*ml")))
+    commands = _workflow_commands(root)
     gates = {}
     for gate in sorted((root / "scripts" / "ci").glob("check_*mutant*.py")):
         anchors = _gate_anchors(gate, root)
@@ -260,7 +365,8 @@ def gate_liveness(root: Path = ROOT) -> dict:
             "anchors_checked": len(counts),
             "stale": [{"target": t, "anchor": a[:80]} for t, a, c in counts if c == 0],
             "multi_site": [{"target": t, "anchor": a[:80], "sites": c} for t, a, c in counts if c > 1],
-            "wired": gate.name in workflows,
+            "mutants": max(_mutants_listed(gate), len(counts)),      # an anchor read is a mutant listed
+            "wired": re.search(rf"python3?\b[^\n;&|]*\bscripts/ci/{re.escape(gate.name)}\b", commands) is not None,
         }
     return gates
 
@@ -302,7 +408,7 @@ RECEIPT_BODY_LIMIT = 65536   # characters of a PR body the receipt check reads; 
 
 def receipt_of(body: str | None, version: int = 2) -> dict | None:
     """The receipt in a PR body (docs/collaboration/RECEIPT.md) read as the receipt check reads it
-    (``.github/workflows/collaboration-receipt.yml``): a body of at most ``RECEIPT_BODY_LIMIT`` characters, exactly
+    (``scripts/collaboration_receipt.py``): a body of at most ``RECEIPT_BODY_LIMIT`` characters, exactly
     one start and one end marker, one fenced JSON object between them with no key repeated at any depth, and
     ``version`` equal to the one asked for. None for anything else, including JSON that does not parse, nests too
     deeply or holds NaN or Infinity. A receipt is a declaration the receipt check validated against the PR's head, not

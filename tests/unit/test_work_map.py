@@ -592,17 +592,10 @@ def test_the_receipt_reader_accepts_exactly_the_shape_the_receipt_check_accepts(
 
 
 def _receipt_check() -> dict:
-    """The receipt check's own validator, executed, so that it and the shared reader are kept the same. It is a script
-    once #413 has landed; before that it is written inside the workflow, which runs without a checkout."""
-    import textwrap
-    path, inline = ROOT / "scripts/collaboration_receipt.py", ROOT / ".github/workflows/collaboration-receipt.yml"
-    if path.exists():
-        source = path.read_text()
-    else:
-        path, source = inline, textwrap.dedent(inline.read_text().split("        run: |\n", 1)[1])
-    namespace = {"__name__": "receipt_check_under_test", "__file__": str(path)}
-    exec(compile(source, str(path), "exec"), namespace)
-    return namespace
+    """The validator the receipt check runs, so what the map says about a receipt is compared with the check itself."""
+    workflow = (ROOT / ".github/workflows/collaboration-receipt.yml").read_text()
+    assert "python3 scripts/collaboration_receipt.py check --event" in workflow
+    return vars(w.contract)
 
 
 def _checked_receipt(sha_a: str = "a" * 40, sha_b: str = "b" * 40, sha_c: str = "c" * 40) -> dict:

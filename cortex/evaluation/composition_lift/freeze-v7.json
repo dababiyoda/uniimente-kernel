@@ -1,0 +1,28 @@
+{
+ "distributions": {
+  "numpy": "2.5.3",
+  "ortools": "9.15.6755",
+  "scipy": "1.18.1",
+  "z3-solver": "5.1.0.0"
+ },
+ "files": {
+  "cortex/evaluation/composition_lift/prereg-v7.json": "033ada09d50579b79955f02603e0e9352ba1bb525912043ee388bb600e4d5b61",
+  "cortex/evaluation/composition_lift/run_v7.py": "a3481260a5a402ebf916a823795fd7b50c370abdf29be592fb7924550441461d",
+  "cortex/evaluation/composition_lift/vpl_metrics.py": "16f8a16d1449d4803e4b57bef09c77dd1a8559b2d43f0a1c275976bec17e2526",
+  "cortex/evaluation/data/build_ci_jobs.py": "7f45f6bce0441fd40af2b8ded93ca4b4243d8ac2a3e549403b1e61f532a741fa",
+  "cortex/evaluation/data/ci_jobs_dev.json.gz": "ee663e70ad9526ab9c20681a57719793b70c835898898ba73cae23074c96fb7c",
+  "greg/capabilities.py": "f4e5808f347e0de88b22669f833e6ed114c53ed8dfa1d8c8297ad2763058a03e",
+  "greg/cognition/catalog.py": "380587422a24fda5b763a042bcac7319891462c03913831540486b5548b3fbb9",
+  "greg/cognition/compiler.py": "17b1e34d9fc19e581a511ed593a529b7d4197d851de171a1fb492d6376daeff4",
+  "greg/cognition/composition.py": "8421abfcdefd281b32e05c05ba8ca9c043738d48d9c498f94d486ec146cfacac",
+  "greg/cognition/contracts.py": "4e3ad268e75c43bd53a928bf20e0ab4faaef11b08f705aec9f55e86f8a3bd2eb",
+  "greg/cognition/cortex.py": "3e610ca0e8de1a2d3635a3143afeed1f32cbe8a23916d9e27e12576be3bdacb7",
+  "greg/cognition/genomes/forecasting.py": "e7bdd6f0f2c8ae99242df85341b2c858bad95f7b2f9b77330c51e1e02b18a165",
+  "greg/cognition/genomes/library.py": "4459102a03d4312b9be6ecc89479f1eea3248b66fba5db2ee90f39b021983ff6",
+  "greg/cognition/verification.py": "39edc21455cad323f5254297ecdaa9c3072b4ad5b158a736b6999307f91776aa",
+  "greg/cognition/worker.py": "f587dbb04db7a8b7058657337f8b08d931aa579b063f81f1ff1b8d6065dc3e1f"
+ },
+ "note": "commit this file; the held-out window starts at the commit's committer time",
+ "python": "3.13.18",
+ "schema": "greg-p6-v7-freeze/1"
+}

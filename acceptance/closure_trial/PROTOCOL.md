@@ -186,7 +186,7 @@ Known faults of the scorer that set 3 is scored with, found by an outside review
 notice a schedule whose goal was dropped, reads "at least 500" as "at most 500", counts "dish" for "dishes" as a misreading, and calls
 a proposal with an unreadable schedule a question. Rows of set 3 that these touch are listed by hand beside the machine's score.
 
-**One restart, written down at 20:55 UTC, before the restarted half had given a result.** Set 3 ran as two files. The first half with the
+**One restart, written down at 20:48 UTC, before the restarted half had given a result.** Set 3 ran as two files. The first half with the
 model ran alone from 19:31 to 20:24 and stands. The second half was started twice by mistake: the script that took over from the first
 runner stopped that runner, but not the process it had already launched. From 20:24 to 20:47 two copies of the same 72 requests shared one
 model on four cores (1,350 of 1,400 seconds overlapped in the model's own log), so more calls would have hit their two-minute limit. Both

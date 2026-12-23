@@ -125,6 +125,21 @@ def confined_egress() -> dict:
             if not problems else {"available": False, "why": "; ".join(problems), "fix": fix})
 
 
+def acceptance_isolation() -> dict:
+    """Whether this host can confine the re-run of a code mission's frozen tests (Landlock, a Linux kernel feature).
+
+    Not a prerequisite for the body. Without it the appraiser never accepts a worker's code by itself: it returns
+    NEEDS_FOUNDER_DECISION, and no founder answer accepts such work yet, so the mission does not close."""
+    from greg import isolation
+    status = isolation.available()
+    if status["available"]:
+        return {"code_missions_can_close": True, "mechanism": f"Landlock ABI {status['abi']}"}
+    return {"code_missions_can_close": False,
+            "why": status.get("reason") or (f"Landlock ABI {status['abi']} is older than 3" if status["abi"] is not None
+                                            else "this Linux kernel does not offer Landlock"),
+            "effect": "missions that change code cannot close here; other missions are unaffected"}
+
+
 def chromebook() -> dict:
     checks = {
         "python_3_11": sys.version_info >= (3, 11),
@@ -149,6 +164,7 @@ def chromebook() -> dict:
             "crostini_detected": is_crostini(),
             "engines": engines(),
             "worker_isolation": worker_isolation(),
+            "acceptance_isolation": acceptance_isolation(),
             "confined_egress": confined_egress(),
             **({"fix": {"python_venv_available": "sudo apt install python3-venv"}}
                if "python_venv_available" in missing else {}),

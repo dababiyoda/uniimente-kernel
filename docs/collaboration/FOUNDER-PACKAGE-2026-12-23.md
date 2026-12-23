@@ -36,7 +36,7 @@ sudo apt install -y python3 python3-venv git bubblewrap libseccomp2 &&
 mkdir -p ~/src &&
 git clone -b claude/greg-full-machine-completion-whgiee https://github.com/dababiyoda/uniimente-kernel ~/src/uniimente-kernel &&
 cd ~/src/uniimente-kernel &&
-git checkout -B claude/greg-full-machine-completion-whgiee 7342c18f88944a2bb30ac00117128857c4168ac2 &&
+git reset -q --hard 7342c18f88944a2bb30ac00117128857c4168ac2 &&
 git rev-parse HEAD && git status --short &&
 bash greg/chromebook/install.sh
 ```
@@ -171,7 +171,8 @@ Nothing will be bought, signed up for or requested without a yes to that one lin
 3. Without bubblewrap, workers share the body's user and network.
 4. Python packages are not hash-pinned.
 5. The evidence-freshness register is not switched on.
-6. No supervisor test has passed on macOS yet. macOS also has no equivalent of the Linux file sandbox, so a worker's code there always needs your decision.
+6. No supervisor test has passed on macOS yet. macOS also has no equivalent of the Linux file sandbox, so GREG never accepts a worker's code there by itself, and no answer of yours can accept it yet: a mission that changes code cannot close on a Mac.
+7. The same holds on a Chromebook whose Linux lacks that sandbox. We do not know if yours has it; after step 1 the installer warns you if not. Other missions are unaffected.
 
 **Ask first:** Can anything act without a valid signature? Can a worker reach the key, the ledger or the network? Does a revocation survive restart, restore and clock changes? Can the ledger be rewritten without the appraiser noticing?
 

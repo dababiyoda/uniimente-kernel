@@ -59,7 +59,7 @@
    "role": "Founder-Intent Steward",
    "position": "Turns the incident into a safeguard and does not claim that nothing was lost.",
    "material_concerns": [
-    "This adds no capability to GREG itself"
+    "The only change to GREG itself is a warning before installation when code missions cannot close there"
    ],
    "evidence_refs": [
     "docs/incidents/2026-12-23-shared-tmp-wipe.md"
@@ -68,7 +68,7 @@
   },
   {
    "role": "Systems Architect",
-   "position": "Two scripts and one workflow; nothing in greg/ imports them.",
+   "position": "Two scripts and one workflow; nothing in greg/ imports them. The doctor and installer gain one read-only check.",
    "material_concerns": [
     "cgroup v1, v2 and hybrid hosts behave differently; only the hybrid one was run"
    ],

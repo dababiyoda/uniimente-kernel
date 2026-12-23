@@ -28,6 +28,8 @@ from datetime import datetime, timedelta, timezone
 import re
 from pathlib import Path
 
+from greg.workers import _instant
+
 MAX_QUESTION_CHARS = 500
 SHOWN = 6                           # ids named in a sentence's text; every one is in its evidence
 READ_ONLY = ("read-only: this answer recorded, signed and asked nothing and grants nothing; the question's words "
@@ -197,14 +199,6 @@ def _names(items) -> str:
     items = list(items)
     shown = ", ".join(str(i) for i in items[:SHOWN])
     return shown + (f" and {len(items) - SHOWN} more" if len(items) > SHOWN else "")
-
-
-def _instant(value):
-    try:
-        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return None
-    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
 def _stamp(value: datetime) -> str:

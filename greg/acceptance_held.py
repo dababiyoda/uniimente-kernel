@@ -581,11 +581,12 @@ _DECIDING = ("__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__", "__hash
              "__abs__", "__invert__", "__and__", "__rand__", "__or__", "__ror__", "__xor__", "__rxor__",
              "__lshift__", "__rlshift__", "__rshift__", "__rrshift__", "__matmul__", "__rmatmul__", "__enter__",
              "__exit__", "__await__", "__aiter__", "__anext__", "__next__", "__reversed__", "__round__",
-             "__trunc__", "__floor__", "__ceil__", "__delitem__", "__setitem__", "__delattr__", "__fspath__", "__copy__", "__deepcopy__", "__reduce_ex__", "__reduce__")
-# Plain descriptions the child answers; every other double-underscore attribute of the proxy is Python's own.
+             "__trunc__", "__floor__", "__ceil__", "__delitem__", "__setitem__", "__delattr__", "__fspath__",
+             "__copy__", "__deepcopy__", "__reduce_ex__", "__reduce__")
 # Module attributes the import system looks for on every held module.
 _IMPORTING = frozenset({"__path__", "__spec__", "__file__", "__loader__", "__package__", "__cached__", "__held__",
                         "__warningregistry__"})
+# Plain descriptions the child answers; every other double-underscore attribute of the proxy is Python's own.
 _DESCRIBING = frozenset({"__name__", "__qualname__", "__doc__", "__module__"})
 
 

@@ -1878,10 +1878,10 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "Alfonso rules on standing approval (keep, or require re-approval per execution).",
+     "next": "Alfonso rules on standing approval: keep it (sign nothing), or sign `greg approvals each-run`.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Open and correctly founder-dependent. The line already makes the choice explicit on every goal surface: greg/goal_gravity.py APPROVE_MEANS (standing approval of the exact scope) and APPROVE_MEANS_PAID (one paid run), and greg/autonomy.py withdraws a standing approval on failure evidence.",
+      "reconciliation": "Open and correctly founder-dependent. The line already makes the choice explicit on every goal surface: greg/goal_gravity.py APPROVE_MEANS (standing approval of the exact scope) and APPROVE_MEANS_PAID (one paid run), and greg/autonomy.py withdraws a standing approval on failure evidence. Either ruling is now a configuration: a founder-signed APPROVAL_POLICY (greg/approval_policy.py, tests/unit/test_greg_approval_policy.py; SANDBOX, per-test key) makes every unpaid approve fund one run. It is off by default and only narrows.",
       "related": [
        "greg/goal_gravity.py",
        "greg/autonomy.py"
@@ -1892,17 +1892,9 @@
         "class": "missing_founder_authority",
         "buildable_now": false,
         "detail": "A founder decision by the record's own terms."
-       },
-       {
-        "component": "A per-execution re-approval mode behind a founder-chosen setting that defaults to today's behaviour",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "Narrowing only. It would make either ruling a configuration change with tests already in place."
        }
       ],
-      "buildable_around": [
-       "The per-execution mode, off by default"
-      ]
+      "buildable_around": []
      }
     },
     {
@@ -3444,7 +3436,7 @@
   {
    "id": "L",
    "title": "Whole-machine comprehension",
-   "directive": "From the founder interface, trace a single mission through: Goal \u2192 Mind \u2192 Organs \u2192 Body \u2192 Action \u2192 Evidence \u2192 Outcome \u2192 Learning \u2192 Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
+   "directive": "From the founder interface, trace a single mission through: Goal → Mind → Organs → Body → Action → Evidence → Outcome → Learning → Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
    "requirements": [
     {
      "id": "L1",

@@ -286,6 +286,16 @@ state which applies (`approve_means`); `greg gravity goals` shows both texts.
 A goal links its move to the engine's asks by the move itself (`move_digest`, without the spend), so its open ask, a
 signed reject of it and its evidence stay attached when the mission spends in between.
 
+**The founder's approval setting.** Standing is the default, and an unpaid approve follows it until the founder signs
+otherwise: `greg approvals each-run --key K` (a signed `APPROVAL_POLICY`, founder key only; `greg approvals standing`
+returns to the default, `greg approvals show` reads it). From that command's ledger position every completed run of an
+unpaid out-of-cone act uses its approve up and the next run asks again (`greg/approval_policy.py`). An approve given
+before and not used yet funds one run; one that already ran is used up. A dispatch that is refused, not executed or
+still unknown uses nothing, so the recovery rules decide what follows it. Switching back covers later asks only. Paid
+approves, `SENSOR_SCOPE` observations, acts inside the signed cone and steps the signed mission approves itself are
+unchanged. The ask, `greg gravity goals|evidence`, the console and the phone then say one run. Which setting is right is
+the founder's ruling (acceptance F.G4); nothing here makes it.
+
 **Completion.** Completion is observation-tier and never terminal: a completed goal is reopened when an attributed
 observation shows one of its plan nodes regressed (for a goal of an infinite mission the surfaces say "holding").
 Founder controls still apply to a completed goal: a stop or change pauses it; a narrowing is recorded and it stays

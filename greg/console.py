@@ -353,6 +353,8 @@ def approval_covers(r: dict) -> str:
         ["the capability, target, consequence class and cost above"]
     if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
         parts.append("the mission's spend and budget when it was asked (one paid approval funds one run)")
+    elif r.get("one_run") is True:
+        parts.append("one run of it (your approval setting: every later run is asked again)")
     if isinstance(p, dict) and isinstance(p.get("json"), str):
         whole = p.get("length") == len(p["json"])
         size = _shown(p.get("length")) if whole else f"the first {len(p['json'])} of {_shown(p.get('length'))}"
@@ -361,6 +363,12 @@ def approval_covers(r: dict) -> str:
     else:
         parts.append("params: not recorded with this ask")
     return COVERS + "; ".join(parts) + "." + asked_for(r)
+
+
+def approval_note(st: dict) -> str:
+    """The founder's signed approval setting as a sentence; empty while none is signed (greg/approval_policy.py)."""
+    setting = st.get("approval_setting")
+    return f" Your approval setting: {_e(setting['means'])}." if setting else ""
 
 
 def is_compensation(r: dict) -> bool:
@@ -729,7 +737,8 @@ def home_parts(console: Console) -> dict:
                    "<th>Missions</th><th>Decisions</th></tr>" + rows + "</table><p class=muted>A goal wakes on "
                    "relevant evidence and pulls its missions' next look forward; the missions act, through the "
                    "Gate. Decisions about a goal's moves appear above as the missions' own approvals. Goal "
-                   "completion is observation-tier, not external verification.</p></section>")
+                   "completion is observation-tier, not external verification."
+                   + approval_note(st) + "</p></section>")
     cognitive = snap['status'].get('cognition', {}).get('receipts', [])
     if cognitive:
         rows = []

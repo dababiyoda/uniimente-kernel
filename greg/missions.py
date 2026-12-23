@@ -41,7 +41,7 @@ from greg.authority import RECEIPT_LIST_LIMIT, ActionOutcome, AuthorityOffice, t
 from greg.background import BACKGROUND_CAPABILITIES, BuildHandedOff
 from greg.capabilities import CapabilityError, InvocationContext, ROUTES
 from greg.genesis import is_capability_fault
-from greg import asks, improvement, retry, routing
+from greg import approval_policy, asks, improvement, retry, routing
 from greg.founder import instant
 from greg.journal import Journal, fact_id, iso
 from greg.lightcone import LightCone
@@ -1355,8 +1355,8 @@ class MissionBook:
     # What the fold keeps between rebuilds (#168 bd0c17dc, joined with the verified answer fold). The first seven are
     # handed to callers as copies; the rest are the fold's own.
     _FOLD_SHOWN = ("missions", "requests", "answers", "withdrawn", "consumed", "unverified", "unverified_requests",
-                   "voided")
-    _FOLD_OWN = ("_restore", "_deficit_of", "_admitted", "_refused_commands", "_unverifiable", "_unverifiable_why",
+                   "voided", "approval_setting", "one_run")
+    _FOLD_OWN = ("_ran", "_restore", "_deficit_of", "_admitted", "_refused_commands", "_unverifiable", "_unverifiable_why",
                  "_pending", "_signer_of", "_reconciled", "_lifecycle_signer")
 
     def rebuild(self):
@@ -1379,6 +1379,10 @@ class MissionBook:
             from greg import goal_gravity  # goal_gravity imports this module
             signed = goal_gravity.verified_decisions(self.journal.ledger)
             signed_at = goal_gravity.decision_positions(self.journal.ledger)
+            policies = goal_gravity.approval_policies(self.journal.ledger)
+            if policies:                 # the approval settings the founder signed, folded at their own positions
+                signed = {**signed, **{d: c for d, (c, _) in policies.items()}}
+                signed_at = {**signed_at, **{d: at for d, (_, at) in policies.items()}}
         state, cursor = getattr(self, "_state", None), getattr(self, "_cursor", None)
         if state is None or state["verify"] != verify \
                 or any(signed_at.get(d) != at for d, at in state["signed_at"].items()) \
@@ -1421,6 +1425,7 @@ class MissionBook:
         self.unverified = _own(unverified)
         self.unverified_requests = _own(state["unverified_requests"])
         self.voided = _own(state["voided"])
+        self.one_run = dict(state["one_run"])
 
     @property
     def _requests(self) -> dict:
@@ -1452,6 +1457,9 @@ class MissionBook:
         self._unverifiable_why: dict[str, str] = {}   # digest -> the specific reason, when the fold knows one
         self._pending: dict = {}           # cited digest -> answer rows awaiting that DECISION's signed acceptance
         self.voided: dict[str, dict] = {}  # request_id -> the withdrawal a device revocation made of its unused answer
+        self.approval_setting: dict | None = None   # the founder's signed APPROVAL_POLICY in force (None: default)
+        self.one_run: dict = {}            # APPROVAL request_id that funds one run -> the event it was used at, or None
+        self._ran: set[str] = set()        # APPROVAL request ids whose approve has funded at least one completed run
         self._signer_of: dict = {}         # DECISION digest -> (key id, principal) it was accepted from
         self._reconciled: set[str] = set() # RECONCILIATION answers the engine has recorded (used, never voided)
         self._lifecycle_signer: dict = {}  # LIFECYCLE digest -> (key id, principal) its acceptance record states
@@ -1481,6 +1489,8 @@ class MissionBook:
         time to judge a founder command against the mission state at its own ledger position. ``event_id``
         identifies a ``command.accepted`` record, where a signed DECISION's answer takes effect."""
         if kind == "command.accepted":
+            if data.get("kind") == approval_policy.KIND:
+                approval_policy.accept(self, data, event_id)
             if data.get("kind") == "LIFECYCLE" and isinstance(data.get("digest"), str):
                 # Who ended a mission is read from the acceptance the body recorded for the command, on a verifying
                 # book too: ``mission.lifecycle`` itself is applied as recorded, and this reading can only hold a
@@ -1623,6 +1633,7 @@ class MissionBook:
                     self.consumed |= {rid for rid, r in self.requests.items()
                                       if r.get("mission_id") == m.mission_id and r.get("kind") == "APPROVAL"
                                       and r.get("scope_digest") == data["scope_digest"] and rid in self.answers}
+                approval_policy.ran(self, m, data, event_id)
                 strategy = next((s for s in m.spec["strategies"] if s["action_id"] == aid), None)
                 if strategy:
                     m.pending_effect[aid] = set(strategy["advances"])
@@ -1639,6 +1650,8 @@ class MissionBook:
                 m.failed[aid] = "; ".join(data["reasons"])[:300]
             elif data["status"] == "RECONCILED_NOT_EXECUTED":
                 m.spent_usd += data.get("cost_usd", 0.0)   # a metered run's unmeasured spend; 0.0 otherwise
+        elif kind == "mission.compensated":
+            approval_policy.ran(self, m, data, event_id)
         elif kind == "mission.blocked":
             m.blocker = data["blocker"]
         elif kind == "mission.unblocked":
@@ -1684,6 +1697,7 @@ class MissionBook:
                                                                  "greg.asks records every founder ask under"})
             return
         self.requests[rid] = data
+        approval_policy.asked(self, data)
 
     def _answered(self, data: dict) -> None:
         if not self.verify_answers:
@@ -2230,6 +2244,9 @@ class MissionEngine:
         MissionError saying why not. One predicate for ``request_decision`` and ``ask_refusal``."""
         if m is None or m.status in TERMINAL or m.paused:
             raise MissionError(f"mission {mission_id} is unknown, closed or paused: nothing to ask for it")
+        if approval_policy.each_run(self.book) and self.background is not None and self.background.busy(mission_id):
+            # its completion, recorded later, would use up an approve given meanwhile for the run after it
+            raise MissionError(f"a dispatch of {mission_id} is still running: it asks once that run is recorded")
         scope = self.strategy_scope(mission_id, action_id, now=now)
         if not scope["outside_cone"]:
             raise MissionError(f"{action_id} is inside the mission's light cone: it needs no founder decision")

@@ -47,7 +47,7 @@ from egregore.relevance import GoalRelevanceRouter, RelevanceVerdict, score_sign
 from egregore.resources import ResourceGovernor
 from egregore.retained_procedures import ProceduralRetention, RetainedAsset, attach as attach_retained_procedures
 from events.spine import EventError
-from greg import asks, dataplane, path as devpath
+from greg import approval_policy, asks, dataplane, path as devpath
 from greg.genesis import is_formed as genesis_formed
 from greg.authority import PRINCIPAL, AuthorityOffice
 from greg.capabilities import BUILTINS, CapabilityError, CapabilityManifest
@@ -66,7 +66,7 @@ CONTROL_KINDS = PREFERENCE_KINDS + ("revoke",)
 # revoking it and authorizing a GOAL need the founder key.
 DEVICE_GOAL_CONTROLS = ("stop_pushing", "lower_priority", "never_use_tactic", "do_not_monitor", "ask_before",
                         "forget_route", "revoke_capability")
-VERIFIED_KINDS = ("MISSION", "DECISION", "GOAL", "GOAL_CONTROL")
+VERIFIED_KINDS = ("MISSION", "DECISION", "GOAL", "GOAL_CONTROL", approval_policy.KIND)
 KEY_KINDS = ("ROTATE_FOUNDER_KEY", "DEVICE_ENROLL", "DEVICE_REVOKE")
 # Evidence commands verified like founder facts (envelope, fresh nonce, signed validity) so settlement can bind a
 # REALIZATION fact or resolution to the body the founder signed (review of #210, S1/S9). They set no goal, mission
@@ -93,19 +93,29 @@ APPROVE_MEANS_PAID = ("approval of one paid run at the spend this ask shows: the
                       "the mission spends before you answer, this ask is withdrawn and asked again at the new spend. "
                       "To end it before it runs, exclude the strategy with a signed critique, or pause or abandon the "
                       "mission; a reject after an approve is refused")
+# An unpaid scope under the founder's signed APPROVAL_POLICY "each_run" (greg/approval_policy.py).
+APPROVE_MEANS_EACH_RUN = ("approval of one run of this exact scope, by your signed approval setting: the mission runs it "
+                          "once, when its own loop selects it, and asks you again before any later run (for example "
+                          "after the check regresses). A dispatch that did not complete does not use the approve up. To "
+                          "end it before it runs, exclude the strategy with a signed critique, or pause or abandon the "
+                          "mission; a reject after an approve is refused")
 
 
-def approve_means(cost_usd, budget_usd) -> str:
+def approve_means(cost_usd, budget_usd, one_run: bool = False) -> str:
     """What an approve of a move costing ``cost_usd`` in a mission with budget ``budget_usd`` means: standing for an
-    unpaid scope, one run for a paid one (the engine binds a paid scope to the spend state whenever there is a budget)."""
-    return APPROVE_MEANS_PAID if float(cost_usd or 0.0) > 0 and budget_usd is not None else APPROVE_MEANS
+    unpaid scope (one run when the ask is ``one_run``), one run for a paid one (the engine binds a paid scope to the
+    spend state whenever there is a budget)."""
+    if float(cost_usd or 0.0) > 0 and budget_usd is not None:
+        return APPROVE_MEANS_PAID
+    return APPROVE_MEANS_EACH_RUN if one_run else APPROVE_MEANS
 
 
-def _approve_means_of(r: dict) -> str:
+def _approve_means_of(r: dict, one_run: bool = False) -> str:
     """``approve_means`` for one recorded APPROVAL, from the cost and budget the ask itself shows."""
     evidence = r.get("evidence") if isinstance(r.get("evidence"), dict) else {}
     budget = evidence.get("budget") if isinstance(evidence.get("budget"), dict) else {}
-    return approve_means((r.get("authority_requested") or {}).get("cost_usd", 0.0), budget.get("budget_usd"))
+    return approve_means((r.get("authority_requested") or {}).get("cost_usd", 0.0), budget.get("budget_usd"),
+                         one_run)
 
 
 def asks_for_move(r: dict, scope: dict) -> bool:
@@ -354,7 +364,8 @@ def founder_facts(ledger, *, body_id: str | None = None) -> FounderFacts:
     return facts
 
 
-# verified_decisions memo: ledger -> (records seen, hash of the last one, verified DECISIONs, their acceptance events)
+# verified_decisions memo: ledger -> (records seen, hash of the last one, verified DECISIONs, their acceptance events,
+# verified APPROVAL_POLICY commands with theirs)
 _VERIFIED: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 # The only records a DECISION's verification reads: the key root, key changes, nonces, acceptance times, device
 # revocations and enrollment times, and restores.
@@ -375,16 +386,17 @@ def _decisions(ledger) -> tuple[dict, dict]:
     records = ledger.records
     cached = _VERIFIED.get(ledger)
     if cached is not None:
-        seen, tail, decisions, positions = cached
+        seen, tail, decisions, positions, policies = cached
         if 0 < seen <= len(records) and records[seen - 1].hash == tail \
                 and not any(_founder_record(r) for r in records[seen:]):
-            _VERIFIED[ledger] = (len(records), records[-1].hash, decisions, positions)
+            _VERIFIED[ledger] = (len(records), records[-1].hash, decisions, positions, policies)
             return decisions, positions
     seen, tail = len(records), records[-1].hash        # before the pass: a record landing during it is re-read next
     facts = founder_facts(ledger)
     decisions = {d: c for d, c in facts.signed.items() if c["kind"] == "DECISION"}
     positions = {d: facts.signed_at[d] for d in decisions}
-    _VERIFIED[ledger] = (seen, tail, decisions, positions)
+    policies = {d: (c, facts.signed_at[d]) for d, c in facts.signed.items() if c["kind"] == approval_policy.KIND}
+    _VERIFIED[ledger] = (seen, tail, decisions, positions, policies)
     return decisions, positions
 
 
@@ -401,6 +413,12 @@ def decision_positions(ledger) -> dict[str, str]:
     """digest -> event id of the ``command.accepted`` record each verified DECISION counts at: where its answer
     takes effect."""
     return _decisions(ledger)[1]
+
+
+def approval_policies(ledger) -> dict[str, tuple]:
+    """digest -> (founder-signed APPROVAL_POLICY, the ``command.accepted`` event it counts at), from the same pass."""
+    _decisions(ledger)
+    return _VERIFIED[ledger][4]
 
 
 def _accepted(facts: FounderFacts, p: dict, founders: dict, devices: dict, seen_nonces: set) -> str | None:
@@ -452,7 +470,7 @@ def _founder_fact(facts: FounderFacts, p: dict, env: dict, ckind: str, digest_: 
     """One verified, fresh-nonce command at its position: a key change, or a founder fact (MISSION, DECISION,
     GOAL, GOAL_CONTROL) judged with the command path's own validators."""
     stale = _fresh(env, accepted_at)
-    if stale is None and accepted_at is None and ckind in ("GOAL", "GOAL_CONTROL"):
+    if stale is None and accepted_at is None and ckind in ("GOAL", "GOAL_CONTROL", approval_policy.KIND):
         stale = "no acceptance time on the ledger"
     if stale is None and accepted_at is None and ckind in ("MISSION", "DECISION") and facts.clock_floor is not None:
         # no acceptance time recorded (bodies before accepted_at): it happened no earlier than the latest time an
@@ -847,13 +865,15 @@ class BodyAttentionStore:
                 spec = self.registry.get(item.goal_id)
                 move = next(m for m in _moves(spec) if m.route_hash == item.route_hash)
                 ref = move.payload
-                budget = self.body.engine.book.missions[ref["mission_id"]].cone.budget_usd
+                book = self.body.engine.book
+                budget = book.missions[ref["mission_id"]].cone.budget_usd
                 rid = self.body.engine.request_decision(
                     ref["mission_id"], ref["action_id"], why=item.question, recommendation=item.recommendation,
                     now=datetime.fromisoformat(str(payload.get("routed_at", iso(self.body.clock()))).replace("Z", "+00:00")),
                     evidence={"goal_id": item.goal_id, "goal_item_id": item.item_id, "lane": lane,
                               "evidence_refs": list(item.evidence_refs),
-                              "approve_means": approve_means(move.estimated_cost_usd, budget)},
+                              "approve_means": approve_means(move.estimated_cost_usd, budget,
+                                                             approval_policy.each_run(book))},
                     quoted=tuple(asks.founder_text([spec.founder_intent, spec.desired_state, move.description,
                                                     move.intervention_id, move.expected_outcome,
                                                     [n.gate for n in spec.plan], [n.outcome for n in spec.plan]])))
@@ -1836,7 +1856,8 @@ def projection(journal, *, closure: bool = True) -> dict:
         "how_it_acts": "an awake goal pulls its signed missions' next observation forward (a mission waiting on "
                        "your decision then re-observes and repairs its other checks inside its cone); the missions "
                        "do all execution through the AuthorityOffice and the Consequence Gate",
-        "approve_means": {"free": APPROVE_MEANS, "paid": APPROVE_MEANS_PAID},
+        "approve_means": {"free": approve_means(0.0, None, approval_policy.each_run(book)), "paid": APPROVE_MEANS_PAID},
+        **approval_policy.view(book),
         "completion_tier": "observation: attributed ledger observations recomputed from Gate receipts and "
                            "separate-process appraisals; not external verification",
     }
@@ -1927,7 +1948,7 @@ def evidence(journal, goal_id: str) -> dict:
                   "answer_command": (_answer_row(book, rid) or {}).get("command_digest"),
                   "answer_signature_verified": signed_answer(signed, rid, _answer_row(book, rid)) is not None,
                   "answer_counted": rid in book.answers,
-                  "approve_means": _approve_means_of(book.requests[rid]),
+                  "approve_means": _approve_means_of(book.requests[rid], rid in book.one_run),
                   # counted as history, yet authorizing nothing more: its signer device was revoked
                   **({"answer_voided": book.voided[rid]["why"]} if rid in book.voided else {})}
                  for rid in requests],

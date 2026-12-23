@@ -468,6 +468,7 @@
     "greg/advantage.py",
     "greg/anchor.py",
     "greg/appraisal.py",
+    "greg/approval_policy.py",
     "greg/artifacts.py",
     "greg/asks.py",
     "greg/authority.py",

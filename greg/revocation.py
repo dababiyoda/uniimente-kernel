@@ -149,6 +149,8 @@ def _standing(book: MissionBook, rid, answer: dict | None, digest: str, revocati
     if kind in GATE_SCOPE_ASKS and given == "approve":
         if rid in book.withdrawn:
             return "WITHDRAWN_EARLIER: " + str(book.withdrawn[rid].get("why"))[:200]
+        if book.one_run.get(rid) is not None:
+            return "USED: it ran, and under the approval setting then in force it funds no other run"
         return ("USED: its one paid run happened" if rid in book.consumed else
                 "STANDING: the fold did not attribute this approval to the revoked key; review it first")
     if kind in RECONCILIATION_ASKS:
@@ -264,6 +266,7 @@ def build_review(journal: Journal, revoked) -> dict:
                                  and e.payload.get("scope_digest") == scope
                                  and e.payload.get("cost_cap_usd", 0.0) > 0), None)
                 ends = [x for x in stopped.get(rid, []) + [paid_run] if x in pos] + [revoked.event_id]
+                ends += [x for x in [book.one_run.get(rid)] if x in pos]   # used up under the founder's each_run setting
                 end, end_seq = min(pos[x] for x in ends), min(seq[x] for x in ends)
                 under = [r for r in issued if r.payload.get("founder_approved_scope")
                          and r.payload.get("scope_digest") == scope and seq[event.event_id] < r.seq < end_seq]

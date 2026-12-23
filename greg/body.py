@@ -45,6 +45,7 @@ from greg.founder import FounderAuthError, FounderVerifier, instant, key_id, spe
 from greg.genesis import Genesis
 from greg.journal import Journal, iso, utcnow
 from greg.missions import MissionEngine, MissionError
+from greg import approval_policy
 from greg import revocation   # its own line: the D-LIC-1 draft patch is anchored on the import line above
 from greg import bottlenecks  # its own line, for the same reason
 from greg.workers import WORKER_CONFINEMENT, confinement_mode
@@ -769,7 +770,8 @@ class Body:
                                                   "issued_at": env["issued_at"], "accepted_at": iso(now),
                                                   "envelope": env, "channel": channel,   # body: env["body"]
                                                   "result": result}, key=digest)
-        if kind == "DECISION":   # the answer counts from its acceptance (MissionBook): Goal Gravity reads it this tick
+        # Both count from their acceptance (MissionBook): Goal Gravity reads them this tick.
+        if kind in ("DECISION", approval_policy.KIND):
             self.engine.book.rebuild()
         return {"status": "APPLIED", "digest": digest, "result": result}
 
@@ -910,6 +912,13 @@ class Body:
                 raise MissionError(f"a founder-tier attestation is exactly {FOUNDER_TIER_BODY}")
             # The accepted command (its signer and key id) is the record greg.metrics.founder_tier reads.
             return {**FOUNDER_TIER_BODY, "authority_changed": False}
+        if kind == approval_policy.KIND:         # founder key only (DEVICE_KINDS excludes it)
+            value = approval_policy.validate(body)
+            refused = approval_policy.outdated(self.engine.book, value, envelope["issued_at"])
+            if refused is not None:
+                raise MissionError("this approval setting is outdated: " + refused)
+            # The accepted command is the record: the mission fold applies it at its own ledger position.
+            return {approval_policy.FIELD: value, "means": approval_policy.MEANS[value], "authority_changed": False}
         if kind == "TREASURY_REQUIREMENTS":      # founder key only (DEVICE_KINDS excludes it)
             from greg.venture_books import validate_requirements
             declared = validate_requirements(body)
@@ -1871,7 +1880,8 @@ def status(home: str | Path) -> dict:
                               "Gravity goals",
                      "gravity": "persistent Goal Gravity goals (founder-signed GOAL commands bound to missions)"},
             "gravity": goal_gravity.status_summary(journal),
-            "decisions_required": [asks.surface(r) for r in requests],
+            "decisions_required": [asks.surface(approval_policy.shown(r, book)) for r in requests],
+            **approval_policy.view(book),
             "attach_waiting": _attach_waiting(journal, achieved),
             "capabilities": registry.inventory(), "permissions": {"read_roots": config["read_roots"]},
             "compute": compute.sample(layout.home),

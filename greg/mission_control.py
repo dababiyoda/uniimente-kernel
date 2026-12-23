@@ -277,6 +277,7 @@ def projection(console) -> dict:
         "capabilities": caps, "capability_classes": by_class, "providers": providers,
         "missions": missions, "active_missions": len(active),
         "decisions": st["decisions_required"], "goals": st.get("goals", []),
+        "approval_setting": st.get("approval_setting"),
         "position": st.get("developmental_position", {}), "vepmc": st.get("single_bottleneck_metric", {}),
         "founder_tier": st.get("founder_tier", {}),
         "presence": st.get("presence", {}), "compute": st.get("compute", {}), "devices": st["security"].get("devices", []),
@@ -700,7 +701,8 @@ def _authority(console, p, form) -> str:
              _e(m["cone"]["horizon"])] for m in p["missions"]]
     return ("<section><h2>Who may act, within what envelope</h2>" + _table(["", ""], [
         ["Founder keys enrolled", _e(p["identity"]["founder_keys"])], ["Delegated devices", _e(len(p["devices"]))],
-        ["Read roots", _e(", ".join(p["read_roots"]))], ["Pause file", _e(p["identity"]["pause"])], ["Stop file", _e(p["identity"]["stop"])]])
+        ["Read roots", _e(", ".join(p["read_roots"]))], ["Pause file", _e(p["identity"]["pause"])], ["Stop file", _e(p["identity"]["stop"])],
+        *([["Your approval setting", _e(p["approval_setting"]["means"])]] if p.get("approval_setting") else [])])
             + "<h2>Mission envelopes</h2>" + _table(["Mission", "May use without asking", "Ceiling", "Budget", "Expires"], rows)
             + "<h2>Credentials GREG holds</h2><p class=reality>From this body's secret broker, by name only; values never "
             "leave it. A credential is used only inside an approved call that names it.</p>"

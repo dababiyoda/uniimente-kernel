@@ -24,6 +24,7 @@
     greg device reviews                             read-only: revocations, what each voided, the reviews
     greg node enroll NODE_ID --pubkey HEX --cone CONE.json --key K   admit a node's own key (founder-signed)
     greg node revoke NODE_ID --key K | greg node list   end a node's enrollment; read-only node states
+    greg approvals show | each-run | standing --key K   whether an unpaid approve stands or funds one run
     greg serve                                   loopback remote channel for the phone
     greg anchor configure --tsa-url URL --roots ROOTS.pem --key K   timestamp the ledger head externally
     greg anchor export --roots R.pem --out W.json   witness bundle kept OUTSIDE GREG
@@ -707,6 +708,15 @@ def main(argv=None) -> int:
         q.add_argument("--key", required=True); q.add_argument("--no-passphrase", action="store_true")
         q.add_argument("--ttl-hours", type=int, default=24)
     nds.add_parser("list", help="read-only: each enrolled node and whether it is active, revoked or expired")
+    ap = sub.add_parser("approvals", help="your approval setting: whether an approve of an unpaid ask stands for every "
+                                          "run of its exact scope (the default) or funds one run")
+    aps = ap.add_subparsers(dest="approvals_cmd", required=True)
+    aps.add_parser("show", help="read-only: the setting in force on this body")
+    for name, text in (("each-run", "founder-signed: from now on every run of an unpaid, out-of-cone act asks again"),
+                       ("standing", "founder-signed: back to the default for asks raised from now on")):
+        q = aps.add_parser(name, help=text)
+        q.add_argument("--key", required=True); q.add_argument("--no-passphrase", action="store_true")
+        q.add_argument("--ttl-hours", type=int, default=24)
     an = sub.add_parser("anchor", help="RFC 3161 time anchoring of the ledger head")
     ans = an.add_subparsers(dest="anchor_cmd", required=True)
     ac = ans.add_parser("configure", help="founder-signed: timestamp the ledger head at this TSA")
@@ -1441,6 +1451,17 @@ def main(argv=None) -> int:
             else:
                 data = {"nodes": [], "reality_status": "NO_BODY_LEDGER"}
             print(json.dumps(data, indent=1))
+        elif args.cmd == "approvals":
+            from greg import approval_policy
+            if args.approvals_cmd == "show":
+                setting = status(home).get("approval_setting") if Layout(home).ledger.exists() else None
+                default = approval_policy.STANDING
+                print(json.dumps({**setting, "signed": True} if setting else
+                                 {approval_policy.FIELD: default, "means": approval_policy.MEANS[default],
+                                  "signed": False}, indent=1))
+            else:
+                value = approval_policy.EACH_RUN if args.approvals_cmd == "each-run" else approval_policy.STANDING
+                print(_drop(home, approval_policy.KIND, {approval_policy.FIELD: value}, args))
         elif args.cmd == "anchor" and args.anchor_cmd == "configure":
             print(_drop(home, "ANCHOR_CONFIGURE", {"tsa_url": args.tsa_url,
                                                    "tsa_roots_pem": Path(args.roots).read_text(),

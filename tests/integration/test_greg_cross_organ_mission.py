@@ -2,8 +2,8 @@
 
 The real-organ tests skip unless GREG_TEST_RAILSCOUT and GREG_TEST_WMI name a RailScout checkout with
 ``railscout/appraise.py`` and a WealthMachineIntelligence checkout. RAILSCOUT main (017d9f3) has no
-``railscout/`` package; the appraiser is on RAILSCOUT PR #9 (232f7242). CI job 8 checks out DALEOBANKS and
-WealthMachine only, so these tests skip in CI; their evidence is a local run with both checkouts present.
+``railscout/`` package; the appraiser is on RAILSCOUT PR #9 (232f7242). .github/workflows/railscout-consumer.yml
+checks out all three organs at pinned commits and runs this file with any skip failing; elsewhere they skip.
 
 - ``test_signed_venture_mission_over_real_organs`` (E.G1): an in-process Body with a deterministic clock and a
   per-test founder key runs ``templates.venture_assessment`` on the real organs: it waits for the founder, runs

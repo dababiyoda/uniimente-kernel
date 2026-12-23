@@ -258,8 +258,10 @@ def _stacked_on(pr: dict, canonical_ref: str, by_ref: dict, verdicts: dict | Non
                 judged: set | frozenset = frozenset()) -> str | None:
     """How ``pr`` reaches the canonical branch through its bases, or None.
 
-    Each base is an open PR, or (given ``verdicts``) a branch whose head the canonical head already carries:
-    a parent that was merged leaves its child stacked on what the canonical head holds. A base in ``judged``
+    Each base is an open PR, or (given ``verdicts``) a branch whose head the canonical head already carries
+    by ancestry: a parent that was merged leaves its child stacked on what the canonical head holds. A parent
+    only BEHAVIOUR_CONTAINED (squash-merged or ported) does not: its child sits on commits the canonical head
+    lacks and may need a restack, so the walk stops there and the child waits for a judgment. A base in ``judged``
     (a recorded or inherited placement) ends the walk: a child is not next while its parent awaits a judgment."""
     verdicts = verdicts or {}
     seen, current = set(), pr
@@ -270,7 +272,7 @@ def _stacked_on(pr: dict, canonical_ref: str, by_ref: dict, verdicts: dict | Non
         current = by_ref[current["base"]]
         if current["number"] in judged:
             return None
-        if verdicts.get(current["number"]) in CONTAINED:
+        if verdicts.get(current["number"]) == "CONTAINED_BY_ANCESTRY":
             return f"based on {current['ref']}, whose head {canonical_ref} already carries"
     return f"based, directly or through open PRs, on {canonical_ref}"
 
@@ -312,17 +314,26 @@ def place(live: list[dict], canonical_ref: str, verdicts: dict, inheritance: dic
         if number not in open_numbers:
             violations.append({"pr": number, "kind": "stale_record", "detail": "recorded PR is not open"})
     covered_by = covered_by or {}
+
+    def _derive(pr):
+        n, verdict = pr["number"], verdicts.get(pr["number"], "NOT_AUDITED")
+        if pr["ref"] == canonical_ref:
+            return ("CANONICAL ACTIVE", "head of the canonical integration branch")
+        if verdict in CONTAINED:
+            return ("EVIDENCE ONLY", f"every commit is carried by the canonical head ({verdict})")
+        if pr.get("base") and (route := _stacked_on(pr, canonical_ref, by_ref)):
+            return ("STACKED NEXT", route)
+        if covered_by.get(n):
+            return ("FOLLOWS", f"its head is contained in open #{min(covered_by[n])}; placed with that PR")
+        return None
+
+    derivations = {pr["number"]: _derive(pr) for pr in live}
+    # A parent ends the fallback walk only when its final placement is a judgment: a record that agrees with
+    # what the live facts derive is not one (the row is derived), so it does not hold its child back.
+    judged = {n for n in set(recorded) | set(inherited) if not derivations.get(n)}
     for pr in sorted(live, key=lambda p: _order(p["number"])):
         n, verdict = pr["number"], verdicts.get(pr["number"], "NOT_AUDITED")
-        derived = None
-        if pr["ref"] == canonical_ref:
-            derived = ("CANONICAL ACTIVE", "head of the canonical integration branch")
-        elif verdict in CONTAINED:
-            derived = ("EVIDENCE ONLY", f"every commit is carried by the canonical head ({verdict})")
-        elif pr.get("base") and (route := _stacked_on(pr, canonical_ref, by_ref)):
-            derived = ("STACKED NEXT", route)
-        elif covered_by.get(n):
-            derived = ("FOLLOWS", f"its head is contained in open #{min(covered_by[n])}; placed with that PR")
+        derived = derivations[n]
         row = {"pr": n, "head": pr["sha"][:12], "title": pr.get("title", "")[:100], "intake": verdict}
         entry = recorded.get(n)
         if derived:
@@ -348,8 +359,7 @@ def place(live: list[dict], canonical_ref: str, verdicts: dict, inheritance: dic
                 violations.append({"pr": n, "kind": "incomplete", "detail": "names no founder decision"})
         elif n in inherited:
             row.update(disposition=inherited[n]["disposition"], source="inherited", basis=inherited[n]["basis"])
-        elif pr.get("base") and (route := _stacked_on(pr, canonical_ref, by_ref, verdicts,
-                                                     set(recorded) | set(inherited))):
+        elif pr.get("base") and (route := _stacked_on(pr, canonical_ref, by_ref, verdicts, judged)):
             # Last resort, below every judgment: a stack whose merged parent left only a branch the canonical
             # head carries. A recorded or inherited placement of an older stack is never overridden by this.
             row.update(disposition="STACKED NEXT", source="derived", basis=route)

@@ -65,8 +65,7 @@
     "MW-C",
     "S38-A"
    ],
-   "note": "Depends on S38-A (this map, 2026-10-30): a team of parallel workers needs dispatch that does not freeze other missions",
-   "closed_by": "greg/teams.py worker.team over Foundry #48 (#338, adopted into #196 at d776ca13); tests/unit/test_greg_teams.py. Whether parallelism pays before it is chosen stays with WU-04"
+   "note": "Depends on S38-A (this map, 2026-10-30): a team of parallel workers needs dispatch that does not freeze other missions"
   },
   {
    "id": "WU-04",
@@ -351,8 +350,7 @@
    "title": "Non-blocking worker dispatch: a long worker must not freeze every other mission",
    "source": "gap map of the 77 sections against #196 head 4ec00605 (session 2026-10-30), section 38 (unnamed there)",
    "depends_on": [],
-   "note": "Rewrites dispatch in greg/missions.py: after open PRs #201, #209 and #214",
-   "closed_by": "#273, merged into #196 on 2026-11-13 (d04b2563, df2455ea): a long worker runs off the Body's turn while other missions close; tests/unit/test_greg_background_dispatch.py"
+   "note": "Rewrites dispatch in greg/missions.py: after open PRs #201, #209 and #214"
   },
   {
    "id": "S40-A",
@@ -798,7 +796,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "I.I6 is partial: expired, consumed and rotated-out authority are refused only at UNIT or SANDBOX tier, not in a real Body process"
+      "reason": "I.I6 is partial: expired, consumed and rotated-out authority are refused only at UNIT or SANDBOX tier; A1+ autonomy issuance still names its authorizer by caller string (I.G5)"
      }
     },
     {
@@ -2041,17 +2039,19 @@
      "excerpt": "TEMPORARY ORGANIZATION ↓ BUSINESS",
      "owner_paths": [
       "foundry/systems/teams.py",
-      "greg/teams.py",
       "greg/workers.py"
      ],
      "evidence": [
-      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve",
-      "tests/unit/test_greg_teams.py::test_one_signed_action_fields_two_concurrent_workers_under_one_grant"
+      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Foundry #48 teams exist but no signed GREG action fields a worker organization",
+      "unit": "WU-03"
+     }
     }
    ]
   },
@@ -2305,7 +2305,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "L.L3 is partial: on the one-mission process run the Learning link is a tally; retained learning that improves a later run is shown on a separate process run (J.G10, closed)"
+      "reason": "L.L3 is partial: at BODY tier the Learning link is a tally (J.G10)"
      }
     },
     {
@@ -3238,8 +3238,8 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "worker.team runs two workers at once under one grant; nothing yet measures that running them in parallel materially improves the outcome before it is chosen",
-      "unit": "WU-04"
+      "reason": "No mission runs two WorkOrders; dispatch is sequential",
+      "unit": "WU-03"
      }
     },
     {
@@ -3283,28 +3283,26 @@
   {
    "n": 39,
    "heading": "ORGANIZATIONAL MORPHOGENESIS",
-   "status": "PARTIAL",
+   "status": "OPEN",
    "asks": [
     {
      "id": "S39.A1",
      "ask": "A temporary organization declares mission, workers, tasks, context, tools, data boundaries, budgets, leases, ceilings, outputs, evaluation and termination on GREG's path",
      "excerpt": "A temporary organization should define:",
      "owner_paths": [
-      "foundry/systems/teams.py",
-      "greg/teams.py",
-      "greg/workers.py"
+      "foundry/systems/teams.py"
      ],
      "evidence": [
-      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve",
-      "tests/unit/test_greg_teams.py::test_one_signed_action_fields_two_concurrent_workers_under_one_grant",
-      "tests/unit/test_greg_teams.py::test_members_whose_caps_exceed_the_signed_cap_never_start",
-      "tests/unit/test_greg_teams.py::test_two_members_may_not_share_a_role_or_a_work_order",
-      "tests/unit/test_greg_teams.py::test_a_team_the_founder_ends_mid_work_dissolves_and_keeps_its_cap_until_reconciled"
+      "tests/unit/test_foundry_systems.py::test_teams_intersect_authority_spend_nothing_extra_and_dissolve"
      ],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered",
-     "tests_tier": "SANDBOX_VERIFIED"
+     "tier": "UNIT_VERIFIED",
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "Foundry #48 teams declare most fields but commission no real workers on GREG's path",
+      "unit": "WU-03"
+     }
     },
     {
      "id": "S39.A2",
@@ -3828,7 +3826,11 @@
      ],
      "required_tier": "SANDBOX_VERIFIED",
      "tier": "SANDBOX_VERIFIED",
-     "coverage": "covered"
+     "coverage": "partial",
+     "blocker": {
+      "class": "BUILDABLE_NOT_BUILT",
+      "reason": "B.B5 is partial: epistemic-limit fields are not asserted in a real Body process (B.G6)"
+     }
     },
     {
      "id": "S45.A5",
@@ -4006,7 +4008,7 @@
      "tests_tier": "SANDBOX_VERIFIED",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The inventory is built (greg/black_start.py). The safe shutdown is not: with a ledger that does not verify, `greg run` exits 1 even when a STOP file is present, so a supervisor restarts it for ever (review of #507; a separate PR fixes it)",
+      "reason": "The inventory is built (greg/black_start.py). The safe shutdown is not: with a ledger that does not verify, `greg run` exits 1 even when a STOP file is present, so a supervisor restarts it for ever (#535 fixes it)",
       "unit": "S47-B"
      }
     },
@@ -4054,19 +4056,15 @@
      "owner_paths": [
       "greg/compute.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_compute_closure.py::test_the_ask_names_the_heaviest_workload_only_when_the_journal_timed_steps",
-      "tests/unit/test_greg_compute_closure.py::test_a_clearly_faster_after_is_verified"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "greg/compute.py quantifies the delay as a labelled estimate, puts optimization first and verifies a change by benchmark; the cloud and hardware alternatives carry no price, so they are listed and not compared on cost",
+      "reason": "No quantified cost or optimization benchmark",
       "unit": "WU-05"
-     },
-     "tests_tier": "SANDBOX_VERIFIED"
+     }
     },
     {
      "id": "S48.A3",
@@ -4260,7 +4258,7 @@
      "coverage": "partial",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "C.R7 is partial: hostile attach authorizations are refused in-process (C.G8, closed), not yet in a real Body process"
+      "reason": "C.R7 is partial: refusal paths for hostile attach authorization are untested (C.G8)"
      }
     },
     {
@@ -5678,19 +5676,15 @@
       "greg/compute.py",
       "greg/asks.py"
      ],
-     "evidence": [
-      "tests/unit/test_greg_compute_closure.py::test_after_a_signed_answer_a_still_sustained_cpu_bottleneck_is_asked_again",
-      "tests/unit/test_greg_compute_closure.py::test_a_clearly_faster_after_is_verified"
-     ],
+     "evidence": [],
      "required_tier": "SANDBOX_VERIFIED",
-     "tier": "SANDBOX_VERIFIED",
-     "coverage": "partial",
+     "tier": "INTENDED",
+     "coverage": "gap",
      "blocker": {
       "class": "BUILDABLE_NOT_BUILT",
-      "reason": "The measured bottleneck, optimization first, the founder's decision and bounded enrollment each exist (greg/compute.py); the alternatives carry no price and no one run goes from the bottleneck to an enrolled node",
+      "reason": "No quantified, optimization-first compute closure",
       "unit": "WU-05"
-     },
-     "tests_tier": "SANDBOX_VERIFIED"
+     }
     },
     {
      "id": "S71.A3",

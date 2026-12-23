@@ -53,6 +53,8 @@ def books_for(tmp_path, monkeypatch, revenue: dict, requirements: dict | None):
     home, *_ = make_body(tmp_path)
     monkeypatch.setattr(venture_books, "_closed_cases", lambda journal: {
         f"m:case-{i}": ("audits", "USD", Decimal(v)) for i, v in enumerate(revenue)})
+    monkeypatch.setattr(venture_books, "_after_life", lambda journal, mids: {   # every case kept its price
+        f"m:case-{i}": {"state": "RETAINED", "net": v} for i, v in enumerate(revenue)})
     with Body(home) as body:
         if requirements is not None:
             body.journal.record("treasury.requirements", venture_books.validate_requirements(

@@ -623,3 +623,18 @@ def test_the_cli_collects_every_cited_node_and_ratchets_the_pin(world, monkeypat
         monkeypatch.setattr(d, "pin_at", lambda ref, answer=answer: answer)
         assert cli.main(["directive", "--against", "base"]) == code, said
         assert said in capsys.readouterr().out
+
+
+def test_an_ask_at_its_required_tier_is_not_met_while_its_coverage_is_partial(world):
+    """Reaching the required tier is not enough: an ask whose coverage is partial stays open.
+
+    The ratchet suite used to catch a checker that drops the coverage clause only by accident, through S5.A1 sitting
+    at its tier with partial coverage; S5-A closed S5.A1, so the rule is pinned here on its own.
+    """
+    doc = copy.deepcopy(world[0])
+    aid = first(doc, world, lambda row, a: row["met"])
+    ask(doc, aid)["coverage"] = "partial"
+    rep = d.directive_report(doc, world[1], world[2])
+    row = next(a for s in rep["sections"] for a in s["asks"] if a["id"] == aid)
+    assert d.rank(row["tier"]) >= d.rank(ask(doc, aid)["required_tier"]) and row["tier"] != d.BLOCKED
+    assert not row["met"]

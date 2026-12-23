@@ -1644,6 +1644,7 @@ def _attach_waiting(journal, achieved: set) -> list[dict]:
 
 def status(home: str | Path) -> dict:
     """Read-only projection for the founder; safe while the body runs."""
+    from greg.cognition import adoption
     layout = Layout(home)
     config = layout.read_config()
     ledger = EvidenceLedger(config["constitution_hash"], str(layout.ledger), read_only=True, tail="ignore") \
@@ -1705,7 +1706,7 @@ def status(home: str | Path) -> dict:
             "gravity": goal_gravity.status_summary(journal),
             "decisions_required": [asks.surface(r) for r in requests],
             "attach_waiting": _attach_waiting(journal, achieved),
-            "configuration_adoptions": __import__("greg.cognition.adoption", fromlist=["summary"]).summary(journal),
+            "configuration_adoptions": adoption.summary(journal),
             "capabilities": registry.inventory(), "permissions": {"read_roots": config["read_roots"]},
             "compute": compute.sample(layout.home),
             "secret_handles": SecretBroker(layout.secrets).names(),

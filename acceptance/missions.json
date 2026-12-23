@@ -3169,33 +3169,16 @@
      "state": "OPEN",
      "buildable_now": false,
      "dependency": "founder",
-     "next": "Add a founder-ratified adoption path, a signed decision naming the retained configuration digest, which this package must not self-apply. Then add a canary test on a fresh later split that compares the adopted configuration with the incumbent's loss, with rollback to the recorded incumbent digest.",
+     "next": "Alfonso decides whether to adopt the cycle-6 configuration (random restart measured at least as good); `greg attach cognition.develop_constraint_release --configuration DIGEST --record RECORD` signs it. The canary then runs on his body's later missions.",
      "dependency_analysis": {
       "reconciled_against": "6cc647ac8f8162ec55dd30ec8087128ed5891594",
-      "reconciliation": "Open; mostly buildable. greg/cognition/evolution.py retains configurations and never applies them (P8 cycle 6 is PROPOSED_NOT_APPLIED). The adoption path is code: a founder-signed decision naming the retained configuration digest, applied only on that signature, a canary on a fresh later split, and rollback to the recorded incumbent digest. Tests can sign with a per-test key. Only the real adoption of a real configuration is the founder's. Not claimed by any lane (J.G1/J.G3/J.G8 are session_01Kucyfoabgsg6W8H8xj4qea's; J.G5 is wave-2 lane J).",
+      "reconciliation": "Open for the founder's decision only. The path is built (greg/cognition/adoption.py; tests/unit/test_greg_configuration_adoption.py, SANDBOX, per-test key, synthetic record): a founder-signed adoption naming the retained digest and its record, the running digest in every receipt, a 12-case canary against the incumbent on later mission cases, automatic rollback on harm and a founder-signed rollback. Nothing is adopted.",
       "related": [
        "greg/cognition/evolution.py",
-       "docs/evidence/greg-protected-evolution/2026-10-16-cr-6"
+       "docs/evidence/greg-protected-evolution/2026-10-16-cr-6",
+       "greg/cognition/adoption.py"
       ],
       "components": [
-       {
-        "component": "A founder-signed ADOPT decision naming the retained configuration digest, never self-applied",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "A founder power routed through the existing signed-command path; no new authority."
-       },
-       {
-        "component": "A canary on a fresh later split comparing the adopted configuration with the incumbent's loss",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "The cycle-6 canary design exists as evidence."
-       },
-       {
-        "component": "Rollback to the recorded incumbent digest",
-        "class": "missing_implementation",
-        "buildable_now": true,
-        "detail": "Not built."
-       },
        {
         "component": "Alfonso's decision to adopt a real retained configuration",
         "class": "missing_founder_authority",
@@ -3203,9 +3186,7 @@
         "detail": "Adoption is the founder's by the record's own terms."
        }
       ],
-      "buildable_around": [
-       "The whole adoption path with per-test keys"
-      ]
+      "buildable_around": []
      }
     },
     {
@@ -3418,7 +3399,7 @@
   {
    "id": "L",
    "title": "Whole-machine comprehension",
-   "directive": "From the founder interface, trace a single mission through: Goal \u2192 Mind \u2192 Organs \u2192 Body \u2192 Action \u2192 Evidence \u2192 Outcome \u2192 Learning \u2192 Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
+   "directive": "From the founder interface, trace a single mission through: Goal → Mind → Organs → Body → Action → Evidence → Outcome → Learning → Updated Goal. Every important link must identify its actual owner, code path, proof, and current evidence tier.",
    "requirements": [
     {
      "id": "L1",

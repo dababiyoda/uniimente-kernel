@@ -1174,7 +1174,8 @@ def test_a_recipe_binds_the_function_its_run_called_and_stops_at_cortex_reason(m
 
 def test_a_synthetic_retain_record_changes_no_shipped_configuration(tmp_path):
     """L9 (round-2 review: the cited test did not exist). P8 only proposes: a RETAIN record written through P8's own
-    record path changes no shipped default configuration, and no runtime module applies a P8 proposal."""
+    record path changes no shipped default configuration. The one runtime path that puts a retained configuration to
+    use is the founder's own signed adoption (greg/cognition/adoption.py), which leaves the shipped files unchanged."""
     import importlib
     from greg.cognition import evolution
     before = {name: copy_of(module, constant) for name, (module, constant) in P8_SHIPPED.items()}

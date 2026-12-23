@@ -106,13 +106,13 @@ function renderAlerts(list) {
     return item;
   }));
   $("alerts-status").textContent = list.length ? `${list.length} alert(s) standing` : "No alerts.";
-  document.title = list.length ? `GREG (${list.length})` : "GREG";
+  document.title = list.length ? `{{FOUNDER_FACING_NAME}} (${list.length})` : "{{FOUNDER_FACING_NAME}}";
   const shown = shownIds();
   const canNotify = typeof Notification !== "undefined" && Notification.permission === "granted";
   if (canNotify) {
     for (const a of list) {
       if (shown.has(a.alert_id)) continue;
-      try { new Notification("GREG: " + a.title, { body: a.detail, tag: a.alert_id }); shown.add(a.alert_id); } catch (e) { /* e.g. iOS outside a Home Screen app */ }
+      try { new Notification("{{FOUNDER_FACING_NAME}}: " + a.title, { body: a.detail, tag: a.alert_id }); shown.add(a.alert_id); } catch (e) { /* e.g. iOS outside a Home Screen app */ }
     }
   }
   const standing = new Set(list.map((a) => a.alert_id));   // a cleared alert is forgotten, so its cause raised again shows again

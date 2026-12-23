@@ -269,13 +269,13 @@ DELIVERED_FILE = "alerts-delivered.json"   # this desktop's own note of what it 
 def desktop_notifier():
     """The argv builder for this machine's notifier, or None: notify-send (Linux, ChromeOS Linux), osascript (macOS)."""
     if shutil.which("notify-send"):
-        return "notify-send", lambda a: ["notify-send", "--app-name=GREG",
+        return "notify-send", lambda a: ["notify-send", f"--app-name={NAME}",
                                          "--urgency=" + ("critical" if a["severity"] == "critical" else "normal"),
-                                         "GREG: " + a["title"], (a["detail"] + "\n" + a["action"]).strip()]
+                                         f"{NAME}: " + a["title"], (a["detail"] + "\n" + a["action"]).strip()]
     if shutil.which("osascript"):
         return "osascript", lambda a: ["osascript", "-e", "display notification " + json.dumps(
             (a["detail"] + " " + a["action"]).strip(), ensure_ascii=False) + " with title "
-            + json.dumps("GREG: " + a["title"], ensure_ascii=False)]
+            + json.dumps(f"{NAME}: " + a["title"], ensure_ascii=False)]
     return None
 
 

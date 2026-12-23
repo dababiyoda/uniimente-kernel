@@ -258,8 +258,12 @@ def test_the_phone_page_shows_the_alerts_and_notifies_each_once(tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     harness = tmp_path / "phone.mjs"
     harness.write_text(HARNESS)
+    pages = tmp_path / "served"                                  # as a phone gets them: the name is filled in on serving
+    pages.mkdir()
+    for path, (name, _) in remote.ASSETS.items():
+        (pages / name).write_bytes(remote.handle(home, "GET", path, {}, b"")[2])
     page = subprocess.Popen(["node", str(harness), f"http://127.0.0.1:{server.server_address[1]}",
-                             (ROOT / "greg/phone/app.js").as_uri(), str(ROOT / "greg/phone/index.html")],
+                             (pages / "app.js").as_uri(), str(pages / "index.html")],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         def step(command=None):

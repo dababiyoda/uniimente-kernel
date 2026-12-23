@@ -651,7 +651,6 @@
     "greg/reinvestment.py",
     "greg/remote.py",
     "greg/resilience.py",
-    "greg/restate.py",
     "greg/retry.py",
     "greg/revocation.py",
     "greg/routing.py",

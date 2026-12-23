@@ -31,7 +31,7 @@ import stat
 import subprocess
 import time
 
-from greg import models, restate, templates
+from greg import models, templates, wordgate
 from greg.missions import MissionError, validate_mission
 from greg.textquery import CHUNK_BYTES, MAX_BYTES, MAX_SECONDS, PDF_HEAD, PdfEvidence
 
@@ -45,13 +45,13 @@ NOT_A_BRIEF = re.compile(
     r"\bbrief\s+(?!engineering\b)(?:[\w-]+\s+){0,2}?(?:email|e-mail|note|message|reply|answer|letter|chat|call|meeting|visit|break|moment|pause|history|intro\w*|text|post|caption|card|bio|speech|toast|thanks|talk|stop|word|sentence|paragraph)s?\b|"
     r"\b(?:be|keep (?:it|this|that|them)|make (?:it|this|that)|short and|but|very|nice and|quite|stay)\s+brief\b|\bbrief\s+(?:to|for)\s+(?:the |my |our |a |an )?(?!me\b|us\b|today\b|this\b|tomorrow\b|now\b)(?:\w+er|\w+or|\w+ist|client|team|agency|judge|court|staff|crew)\b|"
     r"\b(?:legal|creative|design|court|amicus)\s+brief\b|"
-    r"\bfailing\s+(?!checks?\b|builds?\b|tests?\b|ci\b|prs?\b|pull\b|jobs?\b|workflows?\b|pipelines?\b|on\b|in\b|at\b|across\b|right\b|now\b|today\b|this\b|and\b|or\b|for\b|since\b|anywhere\b|again\b|repo)\w+|"
-    r"\bstale\s+(?!prs?\b|pull\b|branch|issues?\b|repo|on\b|in\b|at\b|across\b|and\b|or\b|drafts?\b|reviews?\b|work\b|code\b|checks?\b)\w+|"
+    r"\bfailing\s+(?!(?:[\w-]+\s+){0,2}(?:checks?|builds?|tests?|ci|prs?|pull|jobs?|workflows?|pipelines?|deploy\w*|actions?|runs?|suites?)\b|on\b|in\b|at\b|across\b|right\b|now\b|today\b|this\b|and\b|or\b|for\b|since\b|anywhere\b|again\b|repo)\w+|"
+    r"\bstale\s+(?!(?:[\w-]+\s+)?branch|prs?\b|pull\b|issues?\b|repo|on\b|in\b|at\b|across\b|and\b|or\b|drafts?\b|reviews?\b|work\b|code\b|checks?\b)\w+|"
     r"\bpr\s+(?:statement|agency|firm|person|crisis|campaign|stunt|people|manager|team|release|copy|plan|angle|disaster)\b|"
     r"\b(?:payroll|background|health|gut|credit|reference|paper|cashier['\u2019]?s|bank|safety|spell|sound|rain|coat|department|insurance|pay|id|mic)\s+checks?\b|\bchecks?\s+(?:bounced|cleared|to the|for \$|in the mail)\b|"
     r"\b(?:write|cut|cash|mail|deposit|sign)\s+(?:\w+\s+){0,2}(?:an?|the|this|that)?\s*checks?\b(?!\s+(?:that|which|fail))", re.I)
 # "check" and "brief summary" are what anyone says about anything. They ask for an engineering brief when the request says what checks do or
-# names repositories in so many words (REPOSITORY_WORDS), or when every other word of it is one of restate.BRIEF_WORDS.
+# names repositories in so many words (REPOSITORY_WORDS), or when every other word of it is one such a request is made of (wordgate).
 LOOSE_BRIEF = re.compile(r"\bbrief\s+(?:(?!engineering\b|standing\b|daily\b|morning\b)[\w-]+\s+)?(?:summary|overview|description|explanation)\b|\bchecks?\b", re.I)
 REPOSITORY_WORDS = re.compile(r"\brepo(?:s|sitory|sitories)?\b|\b(?:failing|failed|broken|red|green|required|status|ci)\s+checks?\b|"
                               r"\bchecks?\b[^.?!]{0,24}\b(?:fail\w*|pass\w*|red|green)\b|\bmy (?:code|projects?)\b|\bgithub\b", re.I)
@@ -60,19 +60,14 @@ BRIEF_ABOUT = re.compile(r"\bchecks\b|\b(?:the|my|our|any) (?:code|codebase|buil
 GUARD = re.compile(r"\b(pins?|pinned|consisten\w*|drift|boundary package|guard)\b", re.I)
 NOTE = re.compile(r"\b(note|write down|remember)\b", re.I)
 # "don't write down ...", "delete the note that says ...", "did you remember ...?": the word is there and no note is wanted
-NOT_A_NOTE = re.compile(r"\b(?:(?:don|didn|doesn|won)['\u2019]?t|do not|never|delete|remove|erase|throw (?:out|away)|get rid of|stop)\b[^.;?!]{0,30}\b(?:note|write down|remember)|"
-                        r"(?:^|[.!?;,]\s*)(?:did|do|does|have|has|can|what|who|where|when|why|is|was)\b[^.;?!]{0,30}\b(?:note|remember)\b[^.;!]*\?|"
-                        r"\bremember (?:when|how|that (?:time|day)|the (?:time|day))\b|\bnote (?:on|for|to|in|at) (?!self\b|me\b|myself\b)(?:the |my |our |his |her |their )?\w+", re.I)
+NOT_A_NOTE = re.compile(r"\b(?:delete|remove|erase|throw (?:out|away)|get rid of)\b[^.;?!,]{0,30}\b(?:note|write down|remember)|"
+                        r"(?:^|[.!?;,]\s*)(?:did|do|does|have|has|what|who|where|when|why|is|was)\b[^.;?!]{0,30}\b(?:note|remember)\b[^.;!]*\?|"
+                        r"\bremember (?:when|how|that (?:time|day)|the (?:time|day))\b", re.I)
 SHA256 = re.compile(r"\b([0-9a-fA-F]{64})\b")
 WORD_LIMIT = re.compile(r"\b(under|at most|no more than|fewer than|below)\s+(\d{1,7})\s+words?\b", re.I)
 FILE_PATH = re.compile(r"(~?/[^\s'\"“”]+)")
 CODE_WORK = re.compile(r"^\s*(?:improve|change|fix|modify|update|extend)\s+(?:the\s+)?(?P<name>[\w.-]+)"
                        r"(?:\s+(?:repo|repository|code(?:base)?))?\s*[:\u2014-]\s*(?P<objective>\S.*)$", re.I | re.S)
-# "Update billing: Mrs. Alvarez wants her invoices by mail" is about a desk, not a repository: one of these in the change says it is code
-CODE_WORDS = re.compile(r"[`_#{}()=]|\b\w+\.[a-z]{1,4}\b|\b(?:tests?|bugs?|functions?|class(?:es)?|modules?|endpoints?|apis?|pages?|buttons?|links?|typos?|readme|docs?|documentation|css|html|json|sql|scripts?|files?|errors?|crash\w*|"
-                        r"exceptions?|log ?ins?|logs?|logging|imports?|builds?|lint\w*|types?|config\w*|versions?|dependenc\w+|packages?|checkout|forms?|fields?|quer(?:y|ies)|databases?|tables?|migrations?|timeouts?|retr(?:y|ies)|"
-                        r"parsers?|routes?|cli|commands?|flags?|comments?|refactor\w*|renam\w+|code|cod(?:e|ing)|variables?|constants?|caches?|headers?|footers?|menus?|screens?|ui|servers?|clients?|requests?|respons\w+|values?|"
-                        r"strings?|numbers?|totals?|returns?|calculat\w+|round\w*|valid\w+|pars\w+|sort\w*|render\w*|loads?|loading|slow|faster|performance|memory|security|coverage)\b", re.I)
 MENTIONS = re.compile(r"\b(?:mention(?:s|ed)?|contain(?:s|ed)?|include(?:s|d)?)\b", re.I)
 # A phrase to search for: double or curly quotes, or single quotes that stand at word boundaries, so the apostrophe in
 # "doesn't" or "server's" never opens a phrase and one inside 'don't panic' never closes it.
@@ -164,12 +159,12 @@ def _proposal(spec: dict, origin: str, *, notes=(), questions=(), status="PROPOS
 def _two_files(text: str, ctx: PlannerContext, origin: str) -> dict | None:
     """A question when a request names two files: "never mind a.txt: is b.txt ..." does not mean the first, and a second file that is
     not here must not be passed over. A file of checksums beside the file to verify is where the value came from, not a second file."""
-    bare, files, missing = restate.URL.sub(" ", text), [], []
+    bare, files, missing = wordgate.A_LINK.sub(" ", text), [], []
     if origin == "template:file-search":                # here quotes hold what to look for, not files
         bare = PHRASE.sub(" ", bare)
-    for m in restate.PATH.finditer(bare):
+    for m in wordgate.A_PATH.finditer(bare):
         name = m[0].rstrip(".:")
-        if origin == "template:verify-download" and restate.SUMS.search(name):
+        if origin == "template:verify-download" and wordgate.SUM_FILE.search(name):
             continue
         try:
             file = Path(name).expanduser().resolve()
@@ -195,6 +190,10 @@ def _readable_file(text: str, ctx: PlannerContext, origin: str):
         return None, {"status": "NEEDS_INPUT", "origin": origin,
                       "questions": ["Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"]}
     file = Path(path.group(1).rstrip(".,;")).expanduser().resolve()
+    written = path.group(1)
+    while not file.is_file() and written[-1:] and written[-1] in ".,;:?!)]}>*_`":          # "can I open ~/a.txt?", "SHA256 (~/a.txt) = ..."
+        written = written[:-1]
+        file = Path(written).expanduser().resolve() if Path(written).expanduser().is_file() else file
     roots = [Path(r).expanduser().resolve() for r in ctx.read_roots]
     if not any(file == r or r in file.parents for r in roots):
         return None, {"status": "NEEDS_INPUT", "origin": origin,
@@ -647,7 +646,7 @@ def _mcp_act_route(text: str, name: str, server: dict, tool: dict, arguments: di
 def _asks_for_brief(text: str, ctx: PlannerContext) -> bool:
     if (m := re.search(r"\bbrief\s+(?:note|report|update|e-?mail)\s+(?:on|about)\s+(\S.*)", text, re.I | re.S)) and any(_names(m[1], n, r.get("github")) for n, r in ctx.repos().items()):
         return True
-    text = NOT_A_BRIEF.sub(" ", PHRASE.sub(" ", text))
+    text = NOT_A_BRIEF.sub(lambda m: m[0] if m[0].lower().startswith("brief") and re.search(r"\bengineering\s+$", m.string[:m.start()], re.I) else " ", PHRASE.sub(" ", text))
     if not BRIEF.search(text):
         return False
     if BRIEF.search(LOOSE_BRIEF.sub(" ", text)) or REPOSITORY_WORDS.search(text):
@@ -658,7 +657,7 @@ def _asks_for_brief(text: str, ctx: PlannerContext) -> bool:
     rest = re.sub(r"\S*/\S*", " ", text)
     for n in named:
         rest = re.sub(rf"(?<![\w-]){re.escape(n)}(?![\w-])", " ", rest, flags=re.I)
-    return all(w in restate.BRIEF_WORDS for w in re.findall(r"[^\W\d_]+", rest.lower()))
+    return wordgate.brief_words_only(rest)
 
 
 def _names(text: str, repository: str, github: str | None = None) -> bool:
@@ -754,7 +753,7 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
                                   "GREG read? (re-create the body with --read-root, or name them)"]}
         spec = templates.engineering_brief(local={n: r["path"] for n, r in chosen.items()},
                                            github=sorted({r["github"] for r in chosen.values() if r["github"]}),
-                                           daily=bool(DAILY.search(text)), today=ctx.today)
+                                           daily=wordgate.daily(text), today=ctx.today)
         spec["founder_expression"] = text
         notes = [f"repositories: {', '.join(chosen)}" + (" (named in your request)" if named else " (all visible)")]
         if not any(r["github"] for r in chosen.values()):
@@ -765,7 +764,7 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
                 "questions": ["Which Kernel boundary package commit (40 hex) and version must every organ pin? "
                               "Use `greg mission new repo-guardian --pin ... --version ...` once known."]}
     if NOTE.search(text) and not NOT_A_NOTE.search(PHRASE.sub(" ", text)) and not (
-            FILE_PATH.search(text) and PHRASE.search(text) and not re.match(r"\s*(?:please\s+)?(?:note|write down|remember|(?:make|take|leave|add|write|save) (?:me )?a note)\b", text, re.I)):
+            FILE_PATH.search(PHRASE.sub(" ", text)) and not re.match(r"\s*(?:please\s+)?(?:note|write down|remember|(?:make|take|leave|add|write|save) (?:me )?a note)\b", text, re.I)):
         quoted = PHRASE.search(text)
         if not quoted or ctx.workspace is None:
             return {"status": "NEEDS_INPUT", "origin": "template:workspace-note",
@@ -779,16 +778,7 @@ def template_route(text: str, ctx: PlannerContext) -> dict | None:
 
 
 def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
-    name = work.group("name").lower()
-    if m := re.search(r"\b(?:don['\u2019]?t|do not) (?:change|touch|edit|do) (?:anything|a thing|it|that|any of it)\b|\bleave (?:it|that|them) (?:alone|as (?:it|they))\b|\bjust tell me\b|"
-                      r"\bactually,? no\b|\bnever ?mind\b|\bnot yet\b|\bhold off\b", work.group("objective"), re.I):
-        return {"status": "NEEDS_INPUT", "origin": "template:code-change", "questions": [
-            f"You also said \"{m[0]}\". This would send a coding worker to change {work.group('name')}. Say only the change you want, or ask for an engineering brief on it."]}
-    if not CODE_WORDS.search(work.group("objective")) and not re.search(r"\b(?:repo|repository|code|codebase)\b", text[:work.start("objective")], re.I):
-        reading = f"Change {work.group('name')} code: {work.group('objective').strip()}"
-        return {"status": "NEEDS_INPUT", "origin": "template:code-change", "reading": reading, "questions": [
-            f"Do you mean the code of {work.group('name')}? Nothing in the rest says so, and this would send a coding worker to change it. If you do, send: {reading}"]}
-    repos = ctx.repos()
+    name, repos = work.group("name").lower(), ctx.repos()
     chosen = {n: r for n, r in repos.items() if n.lower() == name}
     if not chosen and name in ("greg", "uniimente", "kernel"):   # GREG's own code lives in the Kernel repository
         chosen = {n: r for n, r in repos.items() if (Path(r["path"]) / "greg" / "body.py").is_file()}
@@ -796,6 +786,9 @@ def _code_work_route(text: str, work, ctx: PlannerContext) -> dict:
         return {"status": "NEEDS_INPUT", "origin": "template:code-change",
                 "questions": [f"Which repository is {work.group('name')!r}? Visible: {', '.join(sorted(repos)) or 'none'}"]}
     (repo_name, repo), = chosen.items()
+    said_code = re.search(r"\b(?:repo|repository|code|codebase)\b", text[:work.start("objective")], re.I)
+    if question := wordgate.code_question(text, work.group("name"), work.group("objective"), bool(said_code), repos):
+        return question
     spec = templates.code_change(repo=repo["path"], objective=work.group("objective").strip(),
                                  workspace_root=ctx.workspace, founder_expression=text)
     return _proposal(spec, "template:code-change",
@@ -1072,33 +1065,14 @@ def sop_route(text: str, ctx: PlannerContext) -> dict | None:
 
 
 class _Counted:
-    """The transport as the planner sees it, counting every completion it asks for and what each cost (None once a route
-    did not say)."""
+    """The transport as the planner sees it, counting every completion it asks for (a measured model-call count)."""
 
     def __init__(self, transport):
-        self._transport, self.calls, self.cost = transport, 0, 0.0
+        self._transport, self.calls = transport, 0
 
     def complete(self, system, user):
         self.calls += 1
-        cost, self.cost = self.cost, None                    # a call that fails may still have cost something
-        reply = self._transport.complete(system, user)
-        this = (getattr(self._transport, "last", None) or {}).get("cost_usd")
-        self.cost = None if cost is None or this is None else cost + float(this)
-        return reply
-
-    def stamp(self, proposal: dict) -> dict:
-        """Every call and its cost, whichever route wrote the proposal; the cost is absent, not zero, when it is unknown."""
-        if proposal.get("spec"):
-            provenance = proposal["spec"]["provenance"]
-            provenance["model_calls"] = self.calls
-            provenance.pop("model_cost_usd", None)
-            if self.cost is not None:
-                provenance["model_cost_usd"] = round(self.cost, 6)
-            if digest := (getattr(self._transport, "last", None) or {}).get("model_digest"):
-                provenance["model_digest"] = digest
-        elif self.calls:                                         # a question the model helped to ask has a price too
-            proposal = {**proposal, "model_calls": self.calls, **({} if self.cost is None else {"model_cost_usd": round(self.cost, 6)})}
-        return proposal
+        return self._transport.complete(system, user)
 
     def __getattr__(self, name):
         return getattr(self._transport, name)
@@ -1106,7 +1080,6 @@ class _Counted:
 
 def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     """Cheapest sufficient route first. Returns a proposal; never signs or submits."""
-    lines = "\n".join(" ".join(line.split()) for line in str(text).splitlines() if line.strip())      # a list keeps its lines for the rewriting
     text = " ".join(str(text).split())
     if not text:
         return {"status": "NEEDS_INPUT", "origin": "planner", "questions": ["What should GREG achieve?"]}
@@ -1119,14 +1092,7 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
     proposal = template_route(text, ctx)
     if proposal is not None:
         briefed = ctx.repos() if proposal["origin"] == "template:engineering-brief" else {}
-        proposal = restate.second_look(text, proposal, {n: (r.get("github") or "").rpartition("/")[2] for n, r in briefed.items()})
-    if transport is not None and restate.may_help(text, proposal):      # a job GREG can do, said in other words: rewritten, then read above
-        try:
-            restated = restate.route(lines, ctx, lambda system, user: _complete(counted, system, user), template_route)
-        except models.Refusal as exc:        # a decline is final here too, unless GREG already has its own question to ask
-            return counted.stamp(proposal) if proposal is not None else {"status": "REFUSED", "origin": f"model:{counted.name}", "why": str(exc)[:400], "refusal_class": exc.kind}
-        if restated is not None:
-            return counted.stamp(restated)
+        proposal = wordgate.second_look(text, proposal, {n: (r.get("github") or "").rpartition("/")[2] for n, r in briefed.items()})
     if proposal is not None:
         return proposal
     if transport is None:
@@ -1144,7 +1110,7 @@ def propose(text: str, ctx: PlannerContext, *, transport=None) -> dict:
                 "enable_model_route": "select a locally installed open model: greg model set --route ollama "
                                       "--local-model <name> --key <founder key>; a paid route is used only "
                                       "if your own signed selection names it"}
-    return counted.stamp(model_route(text, ctx, counted))
+    return model_route(text, ctx, counted)
 
 
 def default_transport(secrets=None, *, config: dict | None = None, egress=None):

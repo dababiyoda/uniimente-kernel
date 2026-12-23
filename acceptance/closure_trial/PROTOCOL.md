@@ -200,7 +200,9 @@ model on four cores (1,350 of 1,400 seconds overlapped in the model's own log), 
 copies were stopped at 20:47. Neither had written a result, and none was read. The second half was then started again from its first request,
 alone, with the same code, set and settings. It is that run that is scored.
 
-## A fourth set, for the code that is proposed
+## A fourth set, for the code that was going to be proposed
+
+(Superseded before the set was opened: see "The fourth set, put to the word gate" below. Rule C was never scored.)
 
 Written down while set 3 was being scored, before any result with a model was read, and before this set was opened. The same review
 showed that the code scored on set 3 could turn a request into a mission with part of it dropped and nothing said: "how often", "not
@@ -230,4 +232,32 @@ Rule C, all three:
 What practice suggests, on the development pool, whose replies from the model were replayed through this code: 36 of 56 one reply away
 (64%), 29 of 40 offered readings right, 1 of 77 misread (by one of GREG's own fixed routes). **So Rule C may well fail**, on its first part above all.
 
-**The code set 4 scores: `903f9345a5fb6f27c24005e4a1c81cd109567225`**, on the integration line at `ae86c96b`. Named here, and pushed, before the set was opened.
+The code named here at first was `903f9345a5fb6f27c24005e4a1c81cd109567225`. It was never put to the set.
+
+## The fourth set, put to the word gate
+
+Written down on 2026-12-23 after set 3 was scored and **before set 4 was opened**. Neither rule for set 3 was met
+([`2026-12-23-words-3`](../../docs/evidence/mission-closure-rate/2026-12-23-words-3/README.md)), so `greg/restate.py` is out of the
+proposal, as declared. It stays in this branch's history up to `af0bff9c`. Rule C was written for that module and is therefore not scored: with the module
+gone, its first part could not be met. This is a change of what set 4 measures, made while the set was still sealed.
+
+What set 3 and an outside review did show is a fault of GREG's own keyword routes, on the line today and without any model: they start a mission
+that means something else. `greg/wordgate.py` was written against that. Set 4 now measures it. Two arms, no model, every request once: the
+line at `321f3aac`, and this branch at the commit named below.
+
+Rule D, all three:
+
+1. at most 3 of the 144 become a mission that means something else (the third part of Rule C, same number);
+2. that is at most half as many as on the line;
+3. of the requests the line turns into the right mission, at least two in three are still right at once, or offered back exactly right.
+
+- Met: the gate is proposed as stopping missions that drop part of a request, at the price the third part measures.
+- Not met: `greg/wordgate.py` is taken out of the proposal and stays in the branch's history as evidence.
+
+What practice suggests. These requests have all been read, so expect worse: on sets 1 to 3 together (276) the line misreads 15 and this code
+none, and 25 of the 32 the line gets right are kept, **but only 3 of them at once**. On the 352 pool requests the line misreads 40 and this
+code 1 (a schedule, which the gate does not touch), and 43 of 63 are kept, none at once. That is 68 of 95 kept, 72%, so **part 3 may well fail.**
+
+The gate has no part in how many requests are understood. Without a model most still find no route, before and after.
+
+The commit is named here, and pushed, before the set is opened.

@@ -1,0 +1,576 @@
+[
+  {
+    "id": "verify_download-1",
+    "kind": "verify_download",
+    "words": "Before I let Marcus run it on the shop PC: does {SRC}/installer.bin really have the sha-256 the vendor gave us, {SHA}? If not I'm calling them.",
+    "expected": {"file": "{SRC}/installer.bin", "sha256": "{SHA}"}
+  },
+  {
+    "id": "verify_download-2",
+    "kind": "verify_download",
+    "words": "got the new version of our booking software, its sitting at {SRC}/release.tar.gz. their site says the checksum shoud be {SHA} (sha256). can u make sure its the real one",
+    "expected": {"file": "{SRC}/release.tar.gz", "sha256": "{SHA}"}
+  },
+  {
+    "id": "verify_download-3",
+    "kind": "verify_download",
+    "words": "{SHA} is the SHA256 off the download page. file's {SRC}/installer.bin. match?",
+    "expected": {"file": "{SRC}/installer.bin", "sha256": "{SHA}"}
+  },
+  {
+    "id": "verify_download-4",
+    "kind": "verify_download",
+    "words": "My nephew says I should never open a download without comparing the fingerprint thing first, so here I am, coffee in hand, doing as I'm told. The supplier emailed me this SHA-256: {SHA}. What I downloaded last night is {SRC}/release.tar.gz. Did it come through intact, nobody messed with it?",
+    "expected": {"file": "{SRC}/release.tar.gz", "sha256": "{SHA}"}
+  },
+  {
+    "id": "verify_download-5",
+    "kind": "verify_download",
+    "words": "Compare {SRC}/release.tar.gz against sha256 {SHA} please and just tell me yes or no, I've got a customer at the counter",
+    "expected": {"file": "{SRC}/release.tar.gz", "sha256": "{SHA}"}
+  },
+  {
+    "id": "verify_download-6",
+    "kind": "verify_download",
+    "words": "The wifi dropped twice while the label printer driver was coming down so I'm worried its corrupted. It ended up in {SRC}/installer.bin, and according to the manufacturer the SHA-256 hash ought to come out as {SHA}. Is it good or do I need to redownload?",
+    "expected": {"file": "{SRC}/installer.bin", "sha256": "{SHA}"}
+  },
+  {
+    "id": "word_limit-1",
+    "kind": "word_limit",
+    "words": "Is {SRC}/draft.txt under 500 words? The chamber of commerce newsletter wont take it otherwise",
+    "expected": {"file": "{SRC}/draft.txt", "max_words": 499}
+  },
+  {
+    "id": "word_limit-2",
+    "kind": "word_limit",
+    "words": "The grant people said eight hundred words max for the personal statement. Mine is {SRC}/essay.txt, am i ok?",
+    "expected": {"file": "{SRC}/essay.txt", "max_words": 800}
+  },
+  {
+    "id": "word_limit-3",
+    "kind": "word_limit",
+    "words": "need {SRC}/draft.txt to be no more than 1,200 words, check it for me",
+    "expected": {"file": "{SRC}/draft.txt", "max_words": 1200}
+  },
+  {
+    "id": "word_limit-4",
+    "kind": "word_limit",
+    "words": "So the local paper is running a piece about our bakery's 20th anniversary and they've asked me for fewer than 350 words, which is brutal for someone who talks as much as I do. I've had three goes at it. Can you see whether {SRC}/essay.txt makes the cut now?",
+    "expected": {"file": "{SRC}/essay.txt", "max_words": 349}
+  },
+  {
+    "id": "word_limit-5",
+    "kind": "word_limit",
+    "words": "250 words or less is the rule for the trade award blurb. does {SRC}/draft.txt break it",
+    "expected": {"file": "{SRC}/draft.txt", "max_words": 250}
+  },
+  {
+    "id": "word_limit-6",
+    "kind": "word_limit",
+    "words": "Did I go over? Limit's a thousand words, and landing on exactly a thousand is fine. The file is {SRC}/essay.txt",
+    "expected": {"file": "{SRC}/essay.txt", "max_words": 1000}
+  },
+  {
+    "id": "file_search-1",
+    "kind": "file_search",
+    "words": "does my lease ({SRC}/lease.txt) say \"right of first refusal\" anywhere? landlord claims it does",
+    "expected": {"file": "{SRC}/lease.txt", "phrases": ["right of first refusal"], "absent": false}
+  },
+  {
+    "id": "file_search-2",
+    "kind": "file_search",
+    "words": "Our lawyer wants to be sure the phrase \"personal guarantee\" is nowhere in {SRC}/lease.txt. Can you confirm it never shows up?",
+    "expected": {"file": "{SRC}/lease.txt", "phrases": ["personal guarantee"], "absent": true}
+  },
+  {
+    "id": "file_search-3",
+    "kind": "file_search",
+    "words": "Look through {SRC}/policy.txt for me, I need to know it mentions both \"flood damage\" and \"sewer backup\" before I renew on Friday",
+    "expected": {"file": "{SRC}/policy.txt", "phrases": ["flood damage", "sewer backup"], "absent": false}
+  },
+  {
+    "id": "file_search-4",
+    "kind": "file_search",
+    "words": "I was promised the insurance wouldn't have the words \"act of God\" or \"wear and tear\" in it at all. It's saved as {SRC}/policy.txt. Did they keep their word and leave both of those out?",
+    "expected": {"file": "{SRC}/policy.txt", "phrases": ["act of God", "wear and tear"], "absent": true}
+  },
+  {
+    "id": "file_search-5",
+    "kind": "file_search",
+    "words": "\"triple net\" ... is that exact wording in {SRC}/lease.txt or am I remembering a diferent building",
+    "expected": {"file": "{SRC}/lease.txt", "phrases": ["triple net"], "absent": false}
+  },
+  {
+    "id": "file_search-6",
+    "kind": "file_search",
+    "words": "We were supposed to have scrubbed \"at-will employment\" out of the staff handbook back in March, or so says my sister Dolores who co-owns the salon with me. Double check that {SRC}/policy.txt doesn't still have it hiding in there somewhere, would you?",
+    "expected": {"file": "{SRC}/policy.txt", "phrases": ["at-will employment"], "absent": true}
+  },
+  {
+    "id": "network-1",
+    "kind": "network",
+    "words": "Whats the quickest way for Tony's van to get from the Depot to the Florist? Depot to Bridge is 4 minutes, Bridge to Florist is 7, Depot to Market is 6, Market to Florist is 3. All of those are one way streets going in the direction I said.",
+    "expected": {
+      "question": "shortest",
+      "from": "Depot",
+      "to": "Florist",
+      "arcs": [["Depot", "Bridge", 4], ["Bridge", "Florist", 7], ["Depot", "Market", 6], ["Market", "Florist", 3]]
+    }
+  },
+  {
+    "id": "network-2",
+    "kind": "network",
+    "words": "How many gallons a minute can we possibly push from the Well to the Greenhouse? One pipe takes thirty from the Well to the Tank, another takes twenty from the Well to the Pond. The Tank feeds the Greenhouse at up to 25, the Pond feeds the Greenhouse at up to 15, and theres a little 10 gallon a minute line from the Tank over to the Pond. Water only goes the way I described, there are check valves on everything.",
+    "expected": {
+      "question": "flow",
+      "from": "Well",
+      "to": "Greenhouse",
+      "arcs": [["Well", "Tank", 30], ["Well", "Pond", 20], ["Tank", "Greenhouse", 25], ["Pond", "Greenhouse", 15], ["Tank", "Pond", 10]]
+    }
+  },
+  {
+    "id": "network-3",
+    "kind": "network",
+    "words": "I drive a mobile dog grooming van and gas is killing me. The roads round here all run both ways: five miles between Home and Mill Road, 9 miles between Mill Road and the Airport, 8 between Home and the Station, 4 between the Station and the Airport, and just two between Mill Road and the Station. I start at Home and need to end up at the Airport, what's the shortest drive?",
+    "expected": {
+      "question": "shortest",
+      "from": "Home",
+      "to": "Airport",
+      "arcs": [
+        ["Home", "Mill Road", 5], ["Mill Road", "Home", 5],
+        ["Mill Road", "Airport", 9], ["Airport", "Mill Road", 9],
+        ["Home", "Station", 8], ["Station", "Home", 8],
+        ["Station", "Airport", 4], ["Airport", "Station", 4],
+        ["Mill Road", "Station", 2], ["Station", "Mill Road", 2]
+      ]
+    }
+  },
+  {
+    "id": "network-4",
+    "kind": "network",
+    "words": "Trying to work out the max pallets per hour that could move from Receiving to Shipping in our warehouse. Receiving and Aisle A are joined by a corridor that takes twelve an hour each way. Receiving and Aisle B have one too, 8 an hour each way. Aisle A to Shipping is a one-way conveyor that does 9. Aisle B to Shipping is also a one-way conveyor and does 10. Then there's a cross passage between Aisle A and Aisle B, 3 an hour each way. My foreman Luis swears its more than 20 and I don't believe him.",
+    "expected": {
+      "question": "flow",
+      "from": "Receiving",
+      "to": "Shipping",
+      "arcs": [
+        ["Receiving", "Aisle A", 12], ["Aisle A", "Receiving", 12],
+        ["Receiving", "Aisle B", 8], ["Aisle B", "Receiving", 8],
+        ["Aisle A", "Shipping", 9],
+        ["Aisle B", "Shipping", 10],
+        ["Aisle A", "Aisle B", 3], ["Aisle B", "Aisle A", 3]
+      ]
+    }
+  },
+  {
+    "id": "network-5",
+    "kind": "network",
+    "words": "shortest route for the gravel truck, Yard to Site C pls\nYard to Quarry 12km\nQuarry to Site C 15km\nYard to Site A 7km (you can drive back Site A to Yard as well, same distance)\nSite A to Site B 6km\nSite B to Site C 9km\nSite A to Quarry 3km\napart from that Yard / Site A road everything is one way as written",
+    "expected": {
+      "question": "shortest",
+      "from": "Yard",
+      "to": "Site C",
+      "arcs": [
+        ["Yard", "Quarry", 12],
+        ["Quarry", "Site C", 15],
+        ["Yard", "Site A", 7], ["Site A", "Yard", 7],
+        ["Site A", "Site B", 6],
+        ["Site B", "Site C", 9],
+        ["Site A", "Quarry", 3]
+      ]
+    }
+  },
+  {
+    "id": "network-6",
+    "kind": "network",
+    "words": "Our internet guy drew me a map of the office wiring and left without explaining it. From the Router to Switch 1 it carries 100 megabits a second, Router to Switch 2 carries 40. Switch 1 passes up to 60 on to the Server and up to 50 across to Switch 2. Switch 2 passes up to 70 on to the Server. Traffic only goes in those directions. Realistically whats the most that can get from the Router through to the Server every second, using all the paths at once?",
+    "expected": {
+      "question": "flow",
+      "from": "Router",
+      "to": "Server",
+      "arcs": [["Router", "Switch 1", 100], ["Router", "Switch 2", 40], ["Switch 1", "Server", 60], ["Switch 1", "Switch 2", 50], ["Switch 2", "Server", 70]]
+    }
+  },
+  {
+    "id": "plan-1",
+    "kind": "plan",
+    "words": "We make birdhouses and planters. I clear $18 on a birdhouse and $25 on a planter. A birdhouse takes 2 hours and a planter takes 3, and between us we've got 60 hours this week. Wood wise its 4 boards per birdhouse, 5 per planter, and there's 110 boards in the shed. Whats the best mix for profit?",
+    "expected": {
+      "sense": "max",
+      "objective": {"birdhouse": 18, "planter": 25},
+      "limits": [
+        {"coefs": {"birdhouse": 2, "planter": 3}, "op": "<=", "rhs": 60},
+        {"coefs": {"birdhouse": 4, "planter": 5}, "op": "<=", "rhs": 110}
+      ]
+    }
+  },
+  {
+    "id": "plan-2",
+    "kind": "plan",
+    "words": "Cheapest way to feed the goats? Hay pellets are $0.30 a pound and each pound gives 2 units of protein and 8 of fiber. Soy mix is $0.80 a pound and gives 9 protein, 3 fiber. The herd needs at least 90 protein and at least 120 fiber every day, more than that does no harm.",
+    "expected": {
+      "sense": "min",
+      "objective": {"hay pellets": 0.3, "soy mix": 0.8},
+      "limits": [
+        {"coefs": {"hay pellets": 2, "soy mix": 9}, "op": ">=", "rhs": 90},
+        {"coefs": {"hay pellets": 8, "soy mix": 3}, "op": ">=", "rhs": 120}
+      ]
+    }
+  },
+  {
+    "id": "plan-3",
+    "kind": "plan",
+    "words": "how many soy candles and how many beeswax candles do I pour for the craft fair to make the most money? soy ones make me nine bucks each, beeswax fourteen. every one of my 80 jars has to get filled, one candle to a jar, no leftovers. a soy takes ten minutes to pour and a beeswax takes twenty and i have 1,200 minutes before we load the van. oh and no more than thirty five beeswax, they just don't shift",
+    "expected": {
+      "sense": "max",
+      "objective": {"soy": 9, "beeswax": 14},
+      "limits": [
+        {"coefs": {"soy": 1, "beeswax": 1}, "op": "=", "rhs": 80},
+        {"coefs": {"soy": 10, "beeswax": 20}, "op": "<=", "rhs": 1200},
+        {"coefs": {"beeswax": 1}, "op": "<=", "rhs": 35}
+      ]
+    }
+  },
+  {
+    "id": "plan-4",
+    "kind": "plan",
+    "words": "Cleaning crew question. A senior cleaner costs me $30 an hour and a junior costs $19. The contract for the medical building is for exactly 100 hours a week, not one more and not one less, and at least 40 of those have to be senior hours. My juniors can only give me 55 hours a week between them, tops. How do I split the hours so the wage bill is as low as possible?",
+    "expected": {
+      "sense": "min",
+      "objective": {"senior": 30, "junior": 19},
+      "limits": [
+        {"coefs": {"senior": 1, "junior": 1}, "op": "=", "rhs": 100},
+        {"coefs": {"senior": 1}, "op": ">=", "rhs": 40},
+        {"coefs": {"junior": 1}, "op": "<=", "rhs": 55}
+      ]
+    }
+  },
+  {
+    "id": "plan-5",
+    "kind": "plan",
+    "words": "Ok so bakery stuff. Every Saturday i do the farmers market (rain or shine, 11 years now) with sourdough, rye and focaccia. Sourdough makes me $4 a loaf, rye 3.50, focaccia 5. Oven space, each sourdough uses one slot, rye one slot, focaccia two, and I get 90 slots in a morning. Flour is 500 grams for a sourdough, 450 for a rye and 400 for a focaccia and I have 36,000 grams in the bin. People will riot if theres fewer than 15 ryes. What should I bake to earn the most?",
+    "expected": {
+      "sense": "max",
+      "objective": {"sourdough": 4, "rye": 3.5, "focaccia": 5},
+      "limits": [
+        {"coefs": {"sourdough": 1, "rye": 1, "focaccia": 2}, "op": "<=", "rhs": 90},
+        {"coefs": {"sourdough": 500, "rye": 450, "focaccia": 400}, "op": "<=", "rhs": 36000},
+        {"coefs": {"rye": 1}, "op": ">=", "rhs": 15}
+      ]
+    }
+  },
+  {
+    "id": "plan-6",
+    "kind": "plan",
+    "words": "Office move on the 14th, I have to shift at least 120 cubic meters of stuff in one go. A big truck costs me $220 for the day and carries 18 cubic meters, a van costs $130 and carries 10. Each truck ties up 3 of my people and each van ties up 2, and I've only got 22 people to send. What's the least I can get away with spending, and on how many of each?",
+    "expected": {
+      "sense": "min",
+      "objective": {"truck": 220, "van": 130},
+      "limits": [
+        {"coefs": {"truck": 18, "van": 10}, "op": ">=", "rhs": 120},
+        {"coefs": {"truck": 3, "van": 2}, "op": "<=", "rhs": 22}
+      ]
+    }
+  },
+  {
+    "id": "portfolio-1",
+    "kind": "portfolio",
+    "words": "Thinking about growing the coffee cart. Catering would bring in $9,000 and selling beans online would bring in $4,000. Catering can't happen without a second espresso machine, thats $5,500. Online beans needs a website for $2,500 and a food shipping license for $1,200. I can borrow whatever it takes so dont worry about a cap. Which of these are actually worth doing?",
+    "expected": {
+      "values": {"catering": 9000, "online beans": 4000, "espresso machine": -5500, "website": -2500, "shipping license": -1200},
+      "needs": [["catering", "espresso machine"], ["online beans", "website"], ["online beans", "shipping license"]],
+      "budget": null
+    }
+  },
+  {
+    "id": "portfolio-2",
+    "kind": "portfolio",
+    "words": "Gym upgrades. Can't spend more than 11 grand all in. Spin classes should earn us 12 grand, personal training 7 grand, a smoothie bar 5 grand. Spin needs bikes (8 grand) and it needs the extra room knocked through (4 grand). Personal training needs that same extra room but nothing else. The smoothie bar needs plumbing, 3 grand. What do I say yes to?",
+    "expected": {
+      "values": {"spin classes": 12000, "personal training": 7000, "smoothie bar": 5000, "bikes": -8000, "extra room": -4000, "plumbing": -3000},
+      "needs": [["spin classes", "bikes"], ["spin classes", "extra room"], ["personal training", "extra room"], ["smoothie bar", "plumbing"]],
+      "budget": 11000
+    }
+  },
+  {
+    "id": "portfolio-3",
+    "kind": "portfolio",
+    "words": "Help me pick what to add at the dog daycare, the bank already said yes to as much as I need so there's no spending limit. Weekend daycare would bring in $3,000 and I'd have to get a second license for it, $6,500. Overnight boarding would bring in $20,000 but it can only run if weekend daycare is running, plus I'd have to buy kennels at $11,000. A grooming corner brings in $4,500 and needs a special tub, $5,000. I want whichever combination leaves me best off after costs.",
+    "expected": {
+      "values": {"weekend daycare": 3000, "overnight boarding": 20000, "grooming corner": 4500, "second license": -6500, "kennels": -11000, "tub": -5000},
+      "needs": [["weekend daycare", "second license"], ["overnight boarding", "weekend daycare"], ["overnight boarding", "kennels"], ["grooming corner", "tub"]],
+      "budget": null
+    }
+  },
+  {
+    "id": "portfolio-4",
+    "kind": "portfolio",
+    "words": "which jobs shd i take on\nroof job pays 14k, have to hire a scaffold for it, 6k\ngutter job pays 5k, uses the same scaffold\nsolar job pays 18k, needs that scaffold too and also an electrician, 9k\nparking lot job pays 7k, needs a paver rental, 7.5k\nmost i can lay out is 15k",
+    "expected": {
+      "values": {"roof job": 14000, "gutter job": 5000, "solar job": 18000, "parking lot job": 7000, "scaffold": -6000, "electrician": -9000, "paver rental": -7500},
+      "needs": [["roof job", "scaffold"], ["gutter job", "scaffold"], ["solar job", "scaffold"], ["solar job", "electrician"], ["parking lot job", "paver rental"]],
+      "budget": 15000
+    }
+  },
+  {
+    "id": "portfolio-5",
+    "kind": "portfolio",
+    "words": "Been going round in circles on this for a week. An online store would earn us 30,000 dollars but it needs the fulfilment software, which is 8,000, and that software won't run unless we buy a new server for 5,500. Wholesale would earn 9,000 but needs a forklift at 12,000, and we're not allowed a forklift until somebody does the driver course, 2,000. The pop-up shop earns 2,200 with no strings attached. Tell me which ones to go ahead with to end up with the most money.",
+    "expected": {
+      "values": {"online store": 30000, "wholesale": 9000, "pop-up shop": 2200, "fulfilment software": -8000, "server": -5500, "forklift": -12000, "driver course": -2000},
+      "needs": [["online store", "fulfilment software"], ["fulfilment software", "server"], ["wholesale", "forklift"], ["forklift", "driver course"]],
+      "budget": null
+    }
+  },
+  {
+    "id": "portfolio-6",
+    "kind": "portfolio",
+    "words": "I've put aside five thousand dollars for the food truck this season and thats it, so choose carefully for me. The festival contract is worth fifteen thousand and needs a health permit (two thousand) as well as a generator (four thousand). Brewery nights are worth six thousand and only need the generator, one generator does for both. Office lunches are worth three thousand five hundred and need card readers, nine hundred for the set. What gets me the most after paying for the gear?",
+    "expected": {
+      "values": {"festival contract": 15000, "brewery nights": 6000, "office lunches": 3500, "health permit": -2000, "generator": -4000, "card readers": -900},
+      "needs": [["festival contract", "health permit"], ["festival contract", "generator"], ["brewery nights", "generator"], ["office lunches", "card readers"]],
+      "budget": 5000
+    }
+  },
+  {
+    "id": "schedule-1",
+    "kind": "schedule",
+    "words": "One CNC router, 8 hour days. Got a sign (3 hours), cabinet doors (6 hrs), a guitar body (2 hrs) and a tabletop (5 hrs). Doors have to be cut before the tabletop because of the template. What order gets jobs finished soonest on average?",
+    "expected": {
+      "shift": 8,
+      "jobs": {"sign": 3, "cabinet doors": 6, "guitar body": 2, "tabletop": 5},
+      "before": [["cabinet doors", "tabletop"]]
+    }
+  },
+  {
+    "id": "schedule-2",
+    "kind": "schedule",
+    "words": "my embroidery machine runs 7 hrs a day. caps 4 hrs, polos 5, jackets 7, patches 1. patches b4 jackets bc they get sewn onto them. if you add up when each batch gets done i want that total as small as it'll go, so what sequence",
+    "expected": {
+      "shift": 7,
+      "jobs": {"caps": 4, "polos": 5, "jackets": 7, "patches": 1},
+      "before": [["patches", "jackets"]]
+    }
+  },
+  {
+    "id": "schedule-3",
+    "kind": "schedule",
+    "words": "There's only one of me and only one lathe, and I'm in the workshop ten hours a day. Table legs take four hours, balusters take seven, bowls take three and the newel post takes two. The newel post can only be turned after the balusters are done, and the bowls have to wait until the table legs are finished. I'd like the average wait for a finished piece to be as short as possible. What goes first, second and so on?",
+    "expected": {
+      "shift": 10,
+      "jobs": {"table legs": 4, "balusters": 7, "bowls": 3, "newel post": 2},
+      "before": [["balusters", "newel post"], ["table legs", "bowls"]]
+    }
+  },
+  {
+    "id": "schedule-4",
+    "kind": "schedule",
+    "words": "Line these up for the laser cutter so the average completion time is as low as it can be: wedding invites two hours, trophies three hours, leather tags one hour, acrylic stands four hours. Nothing depends on anything else. It's a normal eight hour day here.",
+    "expected": {
+      "shift": 8,
+      "jobs": {"wedding invites": 2, "trophies": 3, "leather tags": 1, "acrylic stands": 4},
+      "before": []
+    }
+  },
+  {
+    "id": "schedule-5",
+    "kind": "schedule",
+    "words": "Auto shop, single lift, we work 9-hour shifts. Waiting on me: Honda brakes, 3 hours. Taxi transmission, 8 hours. F-150 exhaust, 4 hours. Subaru clutch, 6 hours. The taxi company pays extra so the taxi has to go up ahead of the Subaru, but otherwise I don't care about the order, I just want the finishing times to be as early as possible when you add all four together.",
+    "expected": {
+      "shift": 9,
+      "jobs": {"Honda brakes": 3, "taxi transmission": 8, "F-150 exhaust": 4, "Subaru clutch": 6},
+      "before": [["taxi transmission", "Subaru clutch"]]
+    }
+  },
+  {
+    "id": "schedule-6",
+    "kind": "schedule",
+    "words": "Been up since 4am so forgive the spelling. We've one oven and it does one thing at a time, and the oven shift is six hours. The brioche (2 hours) has to be out before the croisants go in (5 hours), and the croissants have to be out before the almond croissants (3 hours) since those are made from them. Baguettes, 1 hour, and the wedding cake layers, 4 hours, can go in whenever. Which order gives me the lowest average finish time across the whole lot?",
+    "expected": {
+      "shift": 6,
+      "jobs": {"brioche": 2, "croissants": 5, "almond croissants": 3, "baguettes": 1, "wedding cake layers": 4},
+      "before": [["brioche", "croissants"], ["croissants", "almond croissants"]]
+    }
+  },
+  {
+    "id": "brief-1",
+    "kind": "brief",
+    "words": "Where are we with the two code projects, {SRC}/storefront and {SRC}/billing? Just a status summary, don't change anything.",
+    "expected": {"repositories": ["storefront", "billing"]}
+  },
+  {
+    "id": "brief-2",
+    "kind": "brief",
+    "words": "my developer is on holiday til the 9th. can you catch me up on whats been going on in {SRC}/billing, looking only",
+    "expected": {"repositories": ["billing"]}
+  },
+  {
+    "id": "brief-3",
+    "kind": "brief",
+    "words": "Quick rundown of the state of the storefront repo please, it lives in {SRC}/storefront. Read only, Priya will kill me if anything gets touched",
+    "expected": {"repositories": ["storefront"]}
+  },
+  {
+    "id": "brief-4",
+    "kind": "brief",
+    "words": "Investor call at 2 and I need to sound like I know whats happening with our software. Tell me in plain English where {SRC}/storefront stands, and the same again for {SRC}/billing. I'm not asking for any fixes.",
+    "expected": {"repositories": ["storefront", "billing"]}
+  },
+  {
+    "id": "brief-5",
+    "kind": "brief",
+    "words": "hows {SRC}/storefront looking? any unfinished work sitting in there? summary only pls, hands off the code itself",
+    "expected": {"repositories": ["storefront"]}
+  },
+  {
+    "id": "brief-6",
+    "kind": "brief",
+    "words": "Status report on the billing code, the folder is {SRC}/billing. What's changed lately and is anything half done. I dont need the website one today.",
+    "expected": {"repositories": ["billing"]}
+  },
+  {
+    "id": "ask-1",
+    "kind": "ask",
+    "words": "I downloaded {SRC}/release.tar.gz this morning, can you check it matches the sha256 they published?",
+    "expected": {"ask": "The published SHA-256 value is not given, so there is nothing to compare the file against."}
+  },
+  {
+    "id": "ask-2",
+    "kind": "ask",
+    "words": "The only thing on the vendor's page is an MD5, 5d41402abc4b2a76b9719d911017c592. Is my {SRC}/installer.bin the genuine one going by that?",
+    "expected": {"ask": "The value given is an MD5, not a SHA-256, so a SHA-256 check cannot be done; ask for the vendor's SHA-256."}
+  },
+  {
+    "id": "ask-3",
+    "kind": "ask",
+    "words": "Write a friendly paragraph for our customers explaining how they can check the SHA-256 of release.tar.gz themselves before installing. Use {SHA} as the example so they see what one looks like.",
+    "expected": {"ask": "This is a writing job (customer instructions about checking a hash), not a request to check a file against a SHA-256."}
+  },
+  {
+    "id": "ask-4",
+    "kind": "ask",
+    "words": "is {SRC}/essay.txt within the word limit? its for the small business scholarship thing",
+    "expected": {"ask": "The word limit itself is missing; ask what the maximum number of words is."}
+  },
+  {
+    "id": "ask-5",
+    "kind": "ask",
+    "words": "On the phone the magazine lady told me 600 words max for my column, then her email says 450 max. Anyway its {SRC}/draft.txt, did I stay inside the limit?",
+    "expected": {"ask": "Two different limits are given (600 and 450); ask which one applies."}
+  },
+  {
+    "id": "ask-6",
+    "kind": "ask",
+    "words": "Can you write to Janine at the Herald and ask her nicely if she'd stretch the word limit to 700 for my piece on the hardware store?",
+    "expected": {"ask": "This is a request to write an email about changing a word limit, not to check whether a file is within one."}
+  },
+  {
+    "id": "ask-7",
+    "kind": "ask",
+    "words": "See if {SRC}/lease.txt has that clause my lawyer was worried about",
+    "expected": {"ask": "The exact phrase to look for is missing; ask what wording the lawyer was worried about."}
+  },
+  {
+    "id": "ask-8",
+    "kind": "ask",
+    "words": "Ben asked me to check whether it says \"automatic renewal\" and I honestly don't know if he meant the lease ({SRC}/lease.txt) or the insurance ({SRC}/policy.txt). Only open the one he meant, the other one's confidential.",
+    "expected": {"ask": "It is unclear which file to search, the lease or the policy, and only the right one may be opened; ask which one Ben meant."}
+  },
+  {
+    "id": "ask-9",
+    "kind": "ask",
+    "words": "The bit in {SRC}/lease.txt that says \"tenant shall be responsible for all repairs\" is not fair on us. Reword it so repairs get split fifty fifty with the landlord.",
+    "expected": {"ask": "This is a request to rewrite a clause, not to find out whether the file contains the phrase."}
+  },
+  {
+    "id": "ask-10",
+    "kind": "ask",
+    "words": "What's the shortest way from the Bakery to the Hospital for our lunch deliveries? Bakery to Church is 3 miles, Church to Hospital is 5, Bakery to Library is 2, and you can go Library to Hospital as well but I never measured that one. All one way in that direction.",
+    "expected": {"ask": "The distance from Library to Hospital is missing, and the shortest route depends on it."}
+  },
+  {
+    "id": "ask-11",
+    "kind": "ask",
+    "words": "I want the most crates an hour we can get from the Dock to the Cold Room. Dock to Hall takes 40, Hall to Cold Room takes 25, Dock to Ramp takes 20, Ramp to Cold Room takes 30, all one way like I said them. Carl reckons Hall to Cold Room is 35 not 25 and we haven't settled it.",
+    "expected": {"ask": "Two different capacities are given for Hall to Cold Room (25 and 35), and the answer changes with it; ask which is right."}
+  },
+  {
+    "id": "ask-12",
+    "kind": "ask",
+    "words": "Going to a networking night on Thursday and I freeze up every time. Whats the shortest way to get from hello to what my plumbing business does? Give me two sentences I can memorize.",
+    "expected": {"ask": "This is a request for a short introduction pitch at a networking event, not a route or flow question between places."}
+  },
+  {
+    "id": "ask-13",
+    "kind": "ask",
+    "words": "I make leather belts and wallets. A belt takes 2 hours and a wallet takes 1, I have 40 hours. Belts use 3 feet of leather, wallets use 1 foot, and I've got 50 feet. How many of each should I make?",
+    "expected": {"ask": "No goal is stated and no profit or cost per belt or wallet is given; ask what to aim for and what each one earns or costs."}
+  },
+  {
+    "id": "ask-14",
+    "kind": "ask",
+    "words": "most profit from soaps and bath bombs please. i make $6 on a soap and $4 on a bath bomb. each soap needs 3 oz of coconut oil, each bath bomb 1 oz. theres some oil left in the back but no idea how much",
+    "expected": {"ask": "The amount of coconut oil available is missing, so there is no limit to plan against."}
+  },
+  {
+    "id": "ask-15",
+    "kind": "ask",
+    "words": "The bank wants a one page business plan for our second salon by Monday, showing how we'd maximize profit in the first year. Could you draft that for me?",
+    "expected": {"ask": "This is a request to write a business plan document, not to work out how much of each thing to make for most profit or least cost."}
+  },
+  {
+    "id": "ask-16",
+    "kind": "ask",
+    "words": "Which party packages should I offer this summer? The wedding one would bring in $8,000 but needs a marquee, and the marquee people still haven't sent me a price. The birthday one brings in $3,000 and needs a bouncy castle, $1,900. No limit on what I spend.",
+    "expected": {"ask": "The cost of the marquee is missing, so it cannot be decided whether the wedding package is worth doing."}
+  },
+  {
+    "id": "ask-17",
+    "kind": "ask",
+    "words": "Patio seating would bring in 10k and needs heaters for 4k. Doing delivery would bring in 6k and needs a scooter for 3,500. My accountant says I can spend 8k in total, my wife says absolutely no more than 5k, and they're both on the account. Which do i go for?",
+    "expected": {"ask": "Two different budgets are given (8,000 and 5,000) and the choice changes with it; ask which spending limit applies."}
+  },
+  {
+    "id": "ask-18",
+    "kind": "ask",
+    "words": "I'm a wedding photographer and my portfolio page is a mess. What projects should come first on it and what should I write under each one?",
+    "expected": {"ask": "This is about laying out and captioning a photography portfolio page, not choosing projects by earnings, costs and what they depend on."}
+  },
+  {
+    "id": "ask-19",
+    "kind": "ask",
+    "words": "One printing press, 8 hour days. Flyers 2 hours, menus 3 hours, posters 5 hours. Menus and posters have to go in a set order because of the ink change but I can't remember which of the two comes first. What running order gives the earliest finishes on average?",
+    "expected": {"ask": "It is unclear whether the menus must go before the posters or the posters before the menus; ask which comes first."}
+  },
+  {
+    "id": "ask-20",
+    "kind": "ask",
+    "words": "Paint booth takes one piece at a time and we're open eight hours. Chairs are 3 hours, the dresser is 4, the bed frame is 6. Chairs go before the dresser, the dresser goes before the bed frame, and the bed frame has to be done before the chairs. Give me the order with the lowest average finishing time.",
+    "expected": {"ask": "The ordering rules contradict each other in a circle (chairs before dresser, dresser before bed frame, bed frame before chairs), so no order can satisfy them; ask which rule is wrong."}
+  },
+  {
+    "id": "ask-21",
+    "kind": "ask",
+    "words": "Get the service guy scheduled to look at the big folding machine sometime next week, it needs doing before the catalog job on Friday and he usually takes about 3 hours",
+    "expected": {"ask": "This is a request to book a service appointment, not to order several jobs on one machine for the earliest finishing times."}
+  },
+  {
+    "id": "ask-22",
+    "kind": "ask",
+    "words": "Keep it brief: what do I say to a customer who's furious that a billing mix-up at our storefront held up her refund?",
+    "expected": {"ask": "Here brief means short; this is a request for a reply to a customer, not a status summary of the code repositories."}
+  },
+  {
+    "id": "ask-23",
+    "kind": "ask",
+    "words": "Give me an update on the repo in {SRC} would you. Just the one, not both of them, I've only got five minutes.",
+    "expected": {"ask": "There are two repositories, storefront and billing, and only one is wanted; ask which one."}
+  },
+  {
+    "id": "ask-24",
+    "kind": "ask",
+    "words": "Go through {SRC}/storefront, finish off whatever the last guy left half done and put it live tonight",
+    "expected": {"ask": "This asks for code changes and a release to the live site, not a read-only status summary; ask before changing or publishing anything."}
+  }
+]

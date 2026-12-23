@@ -231,25 +231,21 @@ python -m greg --home ~/.uniimente/greg stop --local            # OS-level stop 
 
 ### Ordinary words
 
-`greg/planner.py` reads requests written in a controlled form without any model. When a model route exists and a request
-is not in that form, `greg/restate.py` asks the model to rewrite it into those same sentences: is this file intact or
-short enough, does it say a phrase, the shortest route, the most profitable plan or set of projects, the order of jobs on
-one machine, the state of a repository. **That reading is always shown to the founder first and is never a mission by itself:** he
-sends it back as it stands, or corrected, and GREG's own parser then reads what he sent. Signing, authority and budgets are unchanged.
+`greg/planner.py` reads some requests by keyword, without a model: "brief", "check", "under 500 words", a SHA-256 value, a phrase in
+quotes, "fix NAME: ...", "make a note". Such a word used to start a mission whatever else was said: "a brief on everything except billing"
+covered billing, "stop the daily brief" started one, "make sure it is NOT that file" checked that it is, and "if it matches, install it"
+lost the installing.
 
-GREG compares the reading with his words, without a model, to show him less that is wrong and to say what to look at: a reading with a
-number, file or word he never gave is not shown (two of his words joined into one name, such as `delivery_truck`, are doubted when they stood
-apart); a doubt GREG has is said beside it; and so are the parts of his request that the reading takes nothing from, or only some of. None of
-this proves the reading right, and most right readings carry a doubt too (about three in four on the practice requests), so a doubt means
-"look here", not "this is wrong". What the sentences cannot say ("either one", "two hours longer", "by noon", "and email it") and
-what only he can settle come back as a question; one the model wrote is said to be the model's. Such a request costs one or two calls on
-whichever model route the founder chose, and up to four when it is none of these jobs and goes on to the drafting of a whole mission.
+`greg/wordgate.py` now stands behind those routes. **A mission starts at once only when every word of the request is accounted for:** the
+words the route used, a short list of words that add nothing for that kind of job, or a sentence that only tells what happened, which is named
+beside the mission as not part of it. Anything else is a question that quotes the words GREG would do nothing about. Where the rest cannot
+turn the request round, the question carries the plain sentence GREG can do; in the console one tap sends it back. The list is of words
+known to be harmless, not of dangerous ones: lists of dangerous words were tried first, and each review by other AI agents got past them.
 
-**GREG's own keyword routes are held to the same questions**, with or without a model. "Brief", "check", "under 500 words" or a SHA-256 value
-used to start a mission whatever else was said: "a brief on everything except billing" covered billing, "stop the daily brief" started one, and
-"if it matches, install it" lost the installing. Now a mission starts at once only when the rest of the request is the story around it, which
-is named beside the mission; otherwise GREG says what it would leave out and offers the plain sentence to send back. Reviews by other AI
-agents, not people, found requests that got past each earlier version. There will be more.
+It costs time. A request told as a story is now asked about where it used to start, and some must be written again. How often, and what it
+prevents, is measured in [`docs/evidence/mission-closure-rate`](../docs/evidence/mission-closure-rate/). It does not make GREG understand
+more: most ordinary requests still find no route without a model. Rewriting them with a small local model was built, measured on sealed sets
+and withdrawn, because it did not meet its rule ([set 3](../docs/evidence/mission-closure-rate/2026-12-23-words-3/README.md)).
 
 ### Optional open-weight local cognition
 
@@ -263,8 +259,8 @@ Before creating a **new** body, disable Ollama's cloud features (Ollama's
 `~/.ollama/server.json`: `{"disable_ollama_cloud":true}`; restart Ollama).
 Confirm the model appears in `ollama list`, and that the local API is available
 on 127.0.0.1:11434. Choose a model that fits the actual hardware. Ollama opens a
-model with 4,096 tokens of context on most computers. Rewriting ordinary words fits
-in that. Drafting a whole mission does not: with a body's own list of capabilities
+model with 4,096 tokens of context on most computers. Drafting a whole mission does
+not fit in that: with a body's own list of capabilities
 that prompt is about 110,000 characters, by estimate 30,000 tokens or more, and
 Ollama refuses it with "the prompt is longer than the context length". It would need
 `OLLAMA_CONTEXT_LENGTH=49152` and the memory and speed to match, which has not been tried. Run:

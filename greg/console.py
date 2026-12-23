@@ -808,11 +808,12 @@ def render_proposal(console: Console, pid: str) -> bytes:
         detail = "; ".join(p.get("questions", [])) or p.get("why", "")          # what GREG asks him comes before why no route took it
         problems = "".join(f"<li>{_e(x)}</li>" for x in p.get("problems", []))
         out.append(f"<section><p>{_e(detail)}</p><ul>{problems}</ul><a href=/>Back</a></section>")
-        if p.get("reading"):                 # one tap to accept GREG's reading, or his correction of it; it comes back as his own request
-            out.append("<section><h2>Is this what you mean?</h2><form method=post action=/ask><input type=hidden name=csrf "
-                       f"value='{_e(console.csrf)}'><textarea name=text rows=4 maxlength=4000>{_e(p['reading'])}</textarea>"
+        if p.get("reading") or p["status"] == "NEEDS_INPUT":      # one tap to accept GREG's reading, or his own words to correct; either comes back as his own request
+            asked = "Is this what you mean?" if p.get("reading") else "Say it again"
+            out.append(f"<section><h2>{asked}</h2><form method=post action=/ask><input type=hidden name=csrf "
+                       f"value='{_e(console.csrf)}'><textarea name=text rows=4 maxlength=4000>{_e(p.get('reading') or entry['text'])}</textarea>"
                        "<p class=muted>Change it if it is wrong. You still review and sign before anything runs.</p>"
-                       "<button class=primary>Yes, use this</button></form></section>")
+                       f"<button class=primary>{'Yes, use this' if p.get('reading') else 'Ask again'}</button></form></section>")
             return _page("GREG proposal", "".join(out))
         from greg.discover import discover
         found = discover(entry["text"], limit=6)

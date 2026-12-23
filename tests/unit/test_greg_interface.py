@@ -264,11 +264,11 @@ def test_delivery_pages_cannot_escape_the_delivery_folder(running):
         assert err.value.code == 404
 
 
-def test_a_reading_greg_could_not_confirm_is_one_tap_from_a_proposal_and_still_needs_the_signature(running, monkeypatch):
+def test_a_reading_greg_offers_is_one_tap_from_a_proposal_and_still_needs_the_signature(running, monkeypatch):
     home, key, console, port = running
     token = re.search(r"name=csrf value='([^']+)'", _get(port, "/")).group(1)
     reading = "wedding earns 4000. tent costs 3500. wedding needs tent. Which should I do?"
-    asked = {"status": "NEEDS_INPUT", "origin": "restated:ollama:test", "questions": ["GREG could not confirm its reading."], "reading": reading}
+    asked = {"status": "NEEDS_INPUT", "origin": "template:portfolio-in-words", "questions": ["GREG could not confirm its reading."], "reading": reading}
     real = planner.propose
     monkeypatch.setattr(planner, "propose", lambda text, *a, **k: {**asked, "reading": reading + "</textarea><script>x</script>"} if text == "is the tent worth it?" else real(text, *a, **k))
     _, page = _post(port, "/ask", {"csrf": token, "text": "is the tent worth it?"})
@@ -277,3 +277,11 @@ def test_a_reading_greg_could_not_confirm_is_one_tap_from_a_proposal_and_still_n
     assert offered.startswith(reading)
     _, review = _post(port, "/ask", {"csrf": token, "text": reading})
     assert "What signing lets GREG do" in review and not list(Layout(home).inbox.glob("*-mission-*.json"))
+
+
+def test_a_question_without_a_reading_gives_him_his_own_words_back_to_correct(running):
+    _, _, _, port = running
+    token = re.search(r"name=csrf value='([^']+)'", _get(port, "/")).group(1)
+    _, page = _post(port, "/ask", {"csrf": token, "text": "make a note <b>about the fridge</b>"})
+    assert "Say it again" in page and "Ask again" in page and "What signing lets GREG do" not in page and "<b>about" not in page
+    assert html.unescape(re.search(r"<textarea name=text[^>]*>(.*?)</textarea>", page, re.S).group(1)) == "make a note <b>about the fridge</b>"

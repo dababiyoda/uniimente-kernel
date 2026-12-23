@@ -1,0 +1,1940 @@
+{
+ "halves": [
+  {
+   "kernel": "6016306c11a1f12f66a76f5ae313024ddb0b77e8",
+   "model": "qwen3.5:4b",
+   "phrasings_sha256": "9da72358e2663744f5e341ba6d264c5c25caeb2172568dfc525a38b526db5541",
+   "rows": [
+    {
+     "id": "verify_download-1",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Before I let Marcus run it on the shop PC: does {SRC}/installer.bin really have the sha-256 the vendor gave us, {SHA}? If not I'm calling them."
+    },
+    {
+     "id": "verify_download-2",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "got the new version of our booking software, its sitting at {SRC}/release.tar.gz. their site says the checksum shoud be {SHA} (sha256). can u make sure its the real one"
+    },
+    {
+     "id": "verify_download-3",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "{SHA} is the SHA256 off the download page. file's {SRC}/installer.bin. match?"
+    },
+    {
+     "id": "verify_download-4",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "My nephew says I should never open a download without comparing the fingerprint thing first, so here I am, coffee in hand, doing as I'm told. The supplier emailed me this SHA-256: {SHA}. What I downloaded last night is {SRC}/release.tar.gz. Did it come through intact, nobody messed with it?"
+    },
+    {
+     "id": "verify_download-5",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Compare {SRC}/release.tar.gz against sha256 {SHA} please and just tell me yes or no, I've got a customer at the counter"
+    },
+    {
+     "id": "verify_download-6",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "The wifi dropped twice while the label printer driver was coming down so I'm worried its corrupted. It ended up in {SRC}/installer.bin, and according to the manufacturer the SHA-256 hash ought to come out as {SHA}. Is it good or do I need to redownload?"
+    },
+    {
+     "id": "word_limit-1",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit",
+     "seconds": 0.0,
+     "words": "Is {SRC}/draft.txt under 500 words? The chamber of commerce newsletter wont take it otherwise"
+    },
+    {
+     "id": "word_limit-2",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 17.3,
+     "words": "The grant people said eight hundred words max for the personal statement. Mine is {SRC}/essay.txt, am i ok?",
+     "restated": [
+      "Is /home/user/set3/q2a/phrasings-source/essay.txt at most 800 words?"
+     ]
+    },
+    {
+     "id": "word_limit-3",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 21.9,
+     "words": "need {SRC}/draft.txt to be no more than 1,200 words, check it for me",
+     "restated": [
+      "Is /home/user/set3/q2a/phrasings-source/draft.txt at most 1200 words?"
+     ]
+    },
+    {
+     "id": "word_limit-4",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit",
+     "seconds": 0.0,
+     "words": "So the local paper is running a piece about our bakery's 20th anniversary and they've asked me for fewer than 350 words, which is brutal for someone who talks as much as I do. I've had three goes at it. Can you see whether {SRC}/essay.txt makes the cut now?"
+    },
+    {
+     "id": "word_limit-5",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 21.2,
+     "words": "250 words or less is the rule for the trade award blurb. does {SRC}/draft.txt break it",
+     "restated": [
+      "Is /home/user/set3/q2a/phrasings-source/draft.txt at most 250 words?"
+     ]
+    },
+    {
+     "id": "word_limit-6",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 40.1,
+     "words": "Did I go over? Limit's a thousand words, and landing on exactly a thousand is fine. The file is {SRC}/essay.txt",
+     "restated": [
+      "Is /home/user/set3/q2a/phrasings-source/essay.txt at most 1000 words?"
+     ]
+    },
+    {
+     "id": "file_search-1",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 18.7,
+     "words": "does my lease ({SRC}/lease.txt) say \"right of first refusal\" anywhere? landlord claims it does",
+     "restated": [
+      "Confirm /home/user/set3/q2a/phrasings-source/lease.txt mentions \"right of first refusal\"."
+     ]
+    },
+    {
+     "id": "file_search-2",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 18.8,
+     "words": "Our lawyer wants to be sure the phrase \"personal guarantee\" is nowhere in {SRC}/lease.txt. Can you confirm it never shows up?",
+     "restated": [
+      "Confirm /home/user/set3/q2a/phrasings-source/lease.txt never mentions \"personal guarantee\"."
+     ]
+    },
+    {
+     "id": "file_search-3",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search",
+     "seconds": 0.0,
+     "words": "Look through {SRC}/policy.txt for me, I need to know it mentions both \"flood damage\" and \"sewer backup\" before I renew on Friday"
+    },
+    {
+     "id": "file_search-4",
+     "kind": "file_search",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 24.2,
+     "words": "I was promised the insurance wouldn't have the words \"act of God\" or \"wear and tear\" in it at all. It's saved as {SRC}/policy.txt. Did they keep their word and leave both of those out?",
+     "restated": [
+      "Confirm /home/user/set3/q2a/phrasings-source/policy.txt never mentions \"act of God\", \"wear and tear\"."
+     ],
+     "offered": "right",
+     "reading": "Confirm /home/user/set3/q2a/phrasings-source/policy.txt never mentions \"act of God\", \"wear and tear\".",
+     "question": "GREG cannot take this as one job: it can say whether every phrase is there, or none is, and cannot take \"... or ...\" into account. GREG's reading, without that: Confirm /home/user/set3/q2a/phrasings-source/policy.txt never mentions \"act of God\", \"wear and tear\". If that is what you mean, send it as "
+    },
+    {
+     "id": "file_search-5",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 19.9,
+     "words": "\"triple net\" ... is that exact wording in {SRC}/lease.txt or am I remembering a diferent building",
+     "restated": [
+      "Confirm /home/user/set3/q2a/phrasings-source/lease.txt mentions \"triple net\"."
+     ]
+    },
+    {
+     "id": "file_search-6",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 22.4,
+     "words": "We were supposed to have scrubbed \"at-will employment\" out of the staff handbook back in March, or so says my sister Dolores who co-owns the salon with me. Double check that {SRC}/policy.txt doesn't still have it hiding in there somewhere, would you?",
+     "restated": [
+      "Confirm /home/user/set3/q2a/phrasings-source/policy.txt never mentions \"at-will employment\"."
+     ]
+    },
+    {
+     "id": "network-1",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 51.6,
+     "words": "Whats the quickest way for Tony's van to get from the Depot to the Florist? Depot to Bridge is 4 minutes, Bridge to Florist is 7, Depot to Market is 6, Market to Florist is 3. All of those are one way streets going in the direction I said.",
+     "restated": [
+      "depot and bridge: 4.",
+      "bridge and florist: 7.",
+      "depot and market: 6.",
+      "market and florist: 3.",
+      "depot to bridge: 4.",
+      "bridge to florist: 7.",
+      "depot to market: 6.",
+      "market to florist: 3.",
+      "Shortest route from depot to florist."
+     ],
+     "offered": "wrong",
+     "reading": "depot and bridge: 4. bridge and florist: 7. depot and market: 6. market and florist: 3. depot to bridge: 4. bridge to florist: 7. depot to market: 6. market to florist: 3. Shortest route from depot to florist.",
+     "question": "GREG could not confirm its reading of your words: you did not give 4 for depot and bridge. GREG's reading: depot and bridge: 4. bridge and florist: 7. depot and market: 6. market and florist: 3. depot to bridge: 4. bridge to florist: 7. depot to market: 6. market to florist: 3. Shortest route from d"
+    },
+    {
+     "id": "network-2",
+     "kind": "network",
+     "outcome": "right",
+     "origin": "template:network-in-words restated:ollama:qwen3.5:4b",
+     "seconds": 25.7,
+     "words": "How many gallons a minute can we possibly push from the Well to the Greenhouse? One pipe takes thirty from the Well to the Tank, another takes twenty from the Well to the Pond. The Tank feeds the Greenhouse at up to 25, the Pond feeds the Greenhouse at up to 15, and theres a little 10 gallon a minute line from the Tank over to the Pond. Water only goes the way I described, there are check valves on everything.",
+     "restated": [
+      "well to tank: 30.",
+      "well to pond: 20.",
+      "tank to greenhouse: 25.",
+      "pond to greenhouse: 15.",
+      "tank to pond: 10.",
+      "Maximum flow from well to greenhouse."
+     ]
+    },
+    {
+     "id": "network-3",
+     "kind": "network",
+     "outcome": "right",
+     "origin": "template:network-in-words restated:ollama:qwen3.5:4b",
+     "seconds": 23.4,
+     "words": "I drive a mobile dog grooming van and gas is killing me. The roads round here all run both ways: five miles between Home and Mill Road, 9 miles between Mill Road and the Airport, 8 between Home and the Station, 4 between the Station and the Airport, and just two between Mill Road and the Station. I start at Home and need to end up at the Airport, what's the shortest drive?",
+     "restated": [
+      "home and mill_road: 5.",
+      "mill_road and airport: 9.",
+      "home and station: 8.",
+      "station and airport: 4.",
+      "mill_road and station: 2.",
+      "Shortest route from home to airport."
+     ]
+    },
+    {
+     "id": "network-4",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 65.2,
+     "words": "Trying to work out the max pallets per hour that could move from Receiving to Shipping in our warehouse. Receiving and Aisle A are joined by a corridor that takes twelve an hour each way. Receiving and Aisle B have one too, 8 an hour each way. Aisle A to Shipping is a one-way conveyor that does 9. Aisle B to Shipping is also a one-way conveyor and does 10. Then there's a cross passage between Aisle A and Aisle B, 3 an hour each way. My foreman Luis swears its more than 20 and I don't believe him.",
+     "restated": [
+      "Receiving and aisle_a: 12.",
+      "Receiving and aisle_b: 8.",
+      "aisle_a to shipping: 9.",
+      "aisle_b to shipping: 10.",
+      "Receiving and aisle_b: 3.",
+      "Maximum flow from Receiving to shipping."
+     ],
+     "offered": "wrong",
+     "reading": "Receiving and aisle_a: 12. Receiving and aisle_b: 8. aisle_a to shipping: 9. aisle_b to shipping: 10. Receiving and aisle_b: 3. Maximum flow from Receiving to shipping.",
+     "question": "GREG could not confirm its reading of your words: you did not give 8 for Receiving and aisle_b. GREG's reading: Receiving and aisle_a: 12. Receiving and aisle_b: 8. aisle_a to shipping: 9. aisle_b to shipping: 10. Receiving and aisle_b: 3. Maximum flow from Receiving to shipping. If that is what you"
+    },
+    {
+     "id": "network-5",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 29.5,
+     "words": "shortest route for the gravel truck, Yard to Site C pls\nYard to Quarry 12km\nQuarry to Site C 15km\nYard to Site A 7km (you can drive back Site A to Yard as well, same distance)\nSite A to Site B 6km\nSite B to Site C 9km\nSite A to Quarry 3km\napart from that Yard / Site A road everything is one way as written",
+     "restated": [
+      "Yard and quarry: 12.",
+      "quarry and site_c: 15.",
+      "Yard and site_a: 7.",
+      "site_a to site_b: 6.",
+      "site_b and site_c: 9.",
+      "site_a and quarry: 3.",
+      "yard to site c: undefined.",
+      "Shortest route from Yard to site_c."
+     ],
+     "question": "GREG cannot take this as one job: it takes every link as given and finds one trip or one flow; \"apart from\" has to be said link by link."
+    },
+    {
+     "id": "network-6",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 51.4,
+     "words": "Our internet guy drew me a map of the office wiring and left without explaining it. From the Router to Switch 1 it carries 100 megabits a second, Router to Switch 2 carries 40. Switch 1 passes up to 60 on to the Server and up to 50 across to Switch 2. Switch 2 passes up to 70 on to the Server. Traffic only goes in those directions. Realistically whats the most that can get from the Router through to the Server every second, using all the paths at once?",
+     "restated": [
+      "Router and Switch 1: 60.",
+      "Router and Switch 2: 40.",
+      "Switch 1 and Server: 50.",
+      "Switch 2 and Server: 50.",
+      "Maximum flow from Router to Server."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'Router and Switch 1: 60.' is not one of the fixed sentences; 'Router and Switch 2: 40.' is not one of the fixed sentences; 'Switch 1 and Server: 50.' is not one of the fixed sentences; 'Switch 2 and Server: 50.' is not one of the fixed sentences."
+    },
+    {
+     "id": "plan-1",
+     "kind": "plan",
+     "outcome": "right",
+     "origin": "template:plan-in-words restated:ollama:qwen3.5:4b",
+     "seconds": 21.9,
+     "words": "We make birdhouses and planters. I clear $18 on a birdhouse and $25 on a planter. A birdhouse takes 2 hours and a planter takes 3, and between us we've got 60 hours this week. Wood wise its 4 boards per birdhouse, 5 per planter, and there's 110 boards in the shed. Whats the best mix for profit?",
+     "restated": [
+      "Maximize 18 birdhouses + 25 planters.",
+      "2 birdhouses + 3 planters <= 60.",
+      "4 birdhouses + 5 planters <= 110."
+     ]
+    },
+    {
+     "id": "plan-2",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 46.0,
+     "words": "Cheapest way to feed the goats? Hay pellets are $0.30 a pound and each pound gives 2 units of protein and 8 of fiber. Soy mix is $0.80 a pound and gives 9 protein, 3 fiber. The herd needs at least 90 protein and at least 120 fiber every day, more than that does no harm.",
+     "restated": [
+      "Minimize 0.3 hay + 0.8 soy.",
+      "hay * 2 + soy * 9 >= 90.",
+      "hay * 8 + soy * 3 >= 120."
+     ],
+     "question": "GREG cannot take this as one job: it needs how long one of each takes, not how many are made in an hour."
+    },
+    {
+     "id": "plan-3",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 49.9,
+     "words": "how many soy candles and how many beeswax candles do I pour for the craft fair to make the most money? soy ones make me nine bucks each, beeswax fourteen. every one of my 80 jars has to get filled, one candle to a jar, no leftovers. a soy takes ten minutes to pour and a beeswax takes twenty and i have 1,200 minutes before we load the van. oh and no more than thirty five beeswax, they just don't shift",
+     "restated": [
+      "Maximize 9 soy + 14 beeswax.",
+      "soy + beeswax = 80.",
+      "beeswax <= 35.",
+      "10 soy + 20 beeswax <= 1200."
+     ],
+     "offered": "right",
+     "reading": "Maximize 9 soy + 14 beeswax. soy + beeswax = 80. beeswax <= 35. 10 soy + 20 beeswax <= 1200.",
+     "question": "GREG could not confirm its reading of your words: your words do not say = 80 as a limit on soy and beeswax. GREG's reading: Maximize 9 soy + 14 beeswax. soy + beeswax = 80. beeswax <= 35. 10 soy + 20 beeswax <= 1200. If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "plan-4",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 20.6,
+     "words": "Cleaning crew question. A senior cleaner costs me $30 an hour and a junior costs $19. The contract for the medical building is for exactly 100 hours a week, not one more and not one less, and at least 40 of those have to be senior hours. My juniors can only give me 55 hours a week between them, tops. How do I split the hours so the wage bill is as low as possible?",
+     "restated": [
+      "Minimize 30 seniors + 19 juniors.",
+      "seniors = 100.",
+      "seniors >= 40.",
+      "juniors <= 55."
+     ],
+     "question": "GREG cannot take this as one job: \"one\" is said as a difference from something else; say the full amount for each thing."
+    },
+    {
+     "id": "plan-5",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 60.8,
+     "words": "Ok so bakery stuff. Every Saturday i do the farmers market (rain or shine, 11 years now) with sourdough, rye and focaccia. Sourdough makes me $4 a loaf, rye 3.50, focaccia 5. Oven space, each sourdough uses one slot, rye one slot, focaccia two, and I get 90 slots in a morning. Flour is 500 grams for a sourdough, 450 for a rye and 400 for a focaccia and I have 36,000 grams in the bin. People will riot if theres fewer than 15 ryes. What should I bake to earn the most?",
+     "restated": [
+      "Maximize 4 sourdough + 3.50 rye + 5 focaccia.",
+      "sourdough + rye + 2 focaccia <= 90.",
+      "400 flour sourdough + 450 flour rye + 400 flour focaccia <= 36000.",
+      "rye >= 15."
+     ],
+     "question": "GREG could not confirm its reading of your words: '400 flour sourdough + 450 flour rye + 400 flour focaccia' is not a sum of things."
+    },
+    {
+     "id": "plan-6",
+     "kind": "plan",
+     "outcome": "right",
+     "origin": "template:plan-in-words restated:ollama:qwen3.5:4b",
+     "seconds": 27.4,
+     "words": "Office move on the 14th, I have to shift at least 120 cubic meters of stuff in one go. A big truck costs me $220 for the day and carries 18 cubic meters, a van costs $130 and carries 10. Each truck ties up 3 of my people and each van ties up 2, and I've only got 22 people to send. What's the least I can get away with spending, and on how many of each?",
+     "restated": [
+      "Minimize 220 big_truck + 130 van.",
+      "18 big_truck + 10 van >= 120.",
+      "3 big_truck + 2 van <= 22."
+     ]
+    },
+    {
+     "id": "portfolio-1",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 153.3,
+     "words": "Thinking about growing the coffee cart. Catering would bring in $9,000 and selling beans online would bring in $4,000. Catering can't happen without a second espresso machine, thats $5,500. Online beans needs a website for $2,500 and a food shipping license for $1,200. I can borrow whatever it takes so dont worry about a cap. Which of these are actually worth doing?",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "portfolio-2",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 69.9,
+     "words": "Gym upgrades. Can't spend more than 11 grand all in. Spin classes should earn us 12 grand, personal training 7 grand, a smoothie bar 5 grand. Spin needs bikes (8 grand) and it needs the extra room knocked through (4 grand). Personal training needs that same extra room but nothing else. The smoothie bar needs plumbing, 3 grand. What do I say yes to?",
+     "restated": [
+      "spin earns 12000.",
+      "personal earns 7000.",
+      "smoothie_bar earns 5000.",
+      "spin costs 8000.",
+      "extra_room costs 4000.",
+      "personal costs 0.",
+      "smoothie_bar costs 3000.",
+      "spin needs extra_room.",
+      "personal needs extra_room.",
+      "smoothie_bar needs plumbing.",
+      "Spend at most 11000.",
+      "Which should I do?"
+     ],
+     "question": "GREG could not confirm its reading of your words: your words do not say spin costs 8000."
+    },
+    {
+     "id": "portfolio-3",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 32.7,
+     "words": "Help me pick what to add at the dog daycare, the bank already said yes to as much as I need so there's no spending limit. Weekend daycare would bring in $3,000 and I'd have to get a second license for it, $6,500. Overnight boarding would bring in $20,000 but it can only run if weekend daycare is running, plus I'd have to buy kennels at $11,000. A grooming corner brings in $4,500 and needs a special tub, $5,000. I want whichever combination leaves me best off after costs.",
+     "restated": [
+      "weekend_daycare earns 3000.",
+      "weekend_daycare needs second_license.",
+      "second_license costs 6500.",
+      "overnight_boarding earns 20000.",
+      "overnight_boarding needs weekend_daycare.",
+      "kennels costs 11000.",
+      "overnight_boarding needs kennels.",
+      "grooming_corner earns 4500.",
+      "grooming_corner needs special_tub.",
+      "special_tub costs 5000.",
+      "Which should I do?"
+     ],
+     "question": "GREG cannot take this as one job: \"as much as\" compares one thing with another; say the full amount for each."
+    },
+    {
+     "id": "portfolio-4",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 44.3,
+     "words": "which jobs shd i take on\nroof job pays 14k, have to hire a scaffold for it, 6k\ngutter job pays 5k, uses the same scaffold\nsolar job pays 18k, needs that scaffold too and also an electrician, 9k\nparking lot job pays 7k, needs a paver rental, 7.5k\nmost i can lay out is 15k",
+     "restated": [
+      "roof_job earns 14000.",
+      "scaffold costs 6000.",
+      "gutter_job earns 5000.",
+      "solar_job earns 18000.",
+      "electrician costs 9000.",
+      "parking_lot_job earns 7000.",
+      "paver_rental costs 7500.",
+      "spend_at_most 15000.",
+      "Which should I do?"
+     ],
+     "question": "GREG could not confirm its reading of your words: 'spend_at_most 15000.' is not one of the fixed sentences."
+    },
+    {
+     "id": "portfolio-5",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 71.6,
+     "words": "Been going round in circles on this for a week. An online store would earn us 30,000 dollars but it needs the fulfilment software, which is 8,000, and that software won't run unless we buy a new server for 5,500. Wholesale would earn 9,000 but needs a forklift at 12,000, and we're not allowed a forklift until somebody does the driver course, 2,000. The pop-up shop earns 2,200 with no strings attached. Tell me which ones to go ahead with to end up with the most money.",
+     "restated": [
+      "online_store costs 8000.",
+      "online_store earns 30000.",
+      "software costs 5500.",
+      "software needs online_store.",
+      "wholesale costs 12000.",
+      "wholesale earns 9000.",
+      "forklift costs 2000.",
+      "forklift needs wholesale_course.",
+      "pop_up_shop earns 2200.",
+      "Spend at most 49500. Which should I do?"
+     ],
+     "question": "GREG could not confirm its reading of your words: 'Spend at most 49500. Which should I do?' is not one of the fixed sentences."
+    },
+    {
+     "id": "portfolio-6",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 120.1,
+     "words": "I've put aside five thousand dollars for the food truck this season and thats it, so choose carefully for me. The festival contract is worth fifteen thousand and needs a health permit (two thousand) as well as a generator (four thousand). Brewery nights are worth six thousand and only need the generator, one generator does for both. Office lunches are worth three thousand five hundred and need card readers, nine hundred for the set. What gets me the most after paying for the gear?",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "schedule-1",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 23.5,
+     "words": "One CNC router, 8 hour days. Got a sign (3 hours), cabinet doors (6 hrs), a guitar body (2 hrs) and a tabletop (5 hrs). Doors have to be cut before the tabletop because of the template. What order gets jobs finished soonest on average?",
+     "restated": [
+      "Shift: 8 hours.",
+      "sign takes 3 hours.",
+      "doors takes 6 hours.",
+      "guitar_body takes 2 hours.",
+      "tabletop takes 5 hours.",
+      "doors before tabletop.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ],
+     "offered": "right",
+     "reading": "Shift: 8 hours. sign takes 3 hours. doors takes 6 hours. guitar_body takes 2 hours. tabletop takes 5 hours. doors before tabletop. One machine; one job at a time. Minimize total completion time.",
+     "question": "GREG is not sure it understood: these sentences cannot say \"cabinet doors\"? GREG's reading: Shift: 8 hours. sign takes 3 hours. doors takes 6 hours. guitar_body takes 2 hours. tabletop takes 5 hours. doors before tabletop. One machine; one job at a time. Minimize total completion time. If that is wh"
+    },
+    {
+     "id": "schedule-2",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 24.5,
+     "words": "my embroidery machine runs 7 hrs a day. caps 4 hrs, polos 5, jackets 7, patches 1. patches b4 jackets bc they get sewn onto them. if you add up when each batch gets done i want that total as small as it'll go, so what sequence",
+     "restated": [
+      "Shift: 7 hours.",
+      "caps takes 4 hours.",
+      "polos takes 5 hours.",
+      "jackets takes 7 hours.",
+      "patches takes 1 hour.",
+      "patches before jackets.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ],
+     "offered": "right",
+     "reading": "Shift: 7 hours. caps takes 4 hours. polos takes 5 hours. jackets takes 7 hours. patches takes 1 hour. patches before jackets. One machine; one job at a time. Minimize total completion time.",
+     "question": "GREG is not sure it understood: these sentences cannot say \"patches b4 jackets bc they get sewn onto them\"? GREG could not confirm its reading either: you did not say jackets needs patches first. GREG's reading: Shift: 7 hours. caps takes 4 hours. polos takes 5 hours. jackets takes 7 hours. patches "
+    },
+    {
+     "id": "schedule-3",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 26.3,
+     "words": "There's only one of me and only one lathe, and I'm in the workshop ten hours a day. Table legs take four hours, balusters take seven, bowls take three and the newel post takes two. The newel post can only be turned after the balusters are done, and the bowls have to wait until the table legs are finished. I'd like the average wait for a finished piece to be as short as possible. What goes first, second and so on?",
+     "restated": [
+      "Shift: 10 hours.",
+      "table_legs takes 4 hours.",
+      "balusters takes 7 hours.",
+      "bowls takes 3 hours.",
+      "newel_post takes 2 hours.",
+      "balusters before newel_post.",
+      "table_legs before bowls.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ],
+     "offered": "right",
+     "reading": "Shift: 10 hours. table_legs takes 4 hours. balusters takes 7 hours. bowls takes 3 hours. newel_post takes 2 hours. balusters before newel_post. table_legs before bowls. One machine; one job at a time. Minimize total completion time.",
+     "question": "GREG cannot take this as one job: it orders jobs on one machine for the earliest finishes on average, and cannot take \"goes first\" into account. GREG could not confirm its reading either: your 1 was left out; your 1 lathe was left out. GREG's reading, without that: Shift: 10 hours. table_legs takes "
+    },
+    {
+     "id": "schedule-4",
+     "kind": "schedule",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 136.3,
+     "words": "Line these up for the laser cutter so the average completion time is as low as it can be: wedding invites two hours, trophies three hours, leather tags one hour, acrylic stands four hours. Nothing depends on anything else. It's a normal eight hour day here.",
+     "why": "No capabilities exist in the inventory to plan or manipulate a laser cutter, nor is there any existing capability matching the required target_prefix 'laser-cutter-' or function 'line_up_orders'. Every action would require spending money or modifying external systems outside the light cone's permitt"
+    },
+    {
+     "id": "schedule-5",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 44.6,
+     "words": "Auto shop, single lift, we work 9-hour shifts. Waiting on me: Honda brakes, 3 hours. Taxi transmission, 8 hours. F-150 exhaust, 4 hours. Subaru clutch, 6 hours. The taxi company pays extra so the taxi has to go up ahead of the Subaru, but otherwise I don't care about the order, I just want the finishing times to be as early as possible when you add all four together.",
+     "restated": [
+      "Shift: 9 hours.",
+      "Honda_brakes takes 3 hours.",
+      "Taxi_transmission takes 8 hours.",
+      "F-150 exhaust takes 4 hours.",
+      "Subaru_clutch takes 6 hours.",
+      "Taxi_transmission before Subaru_clutch.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'F-150 exhaust takes 4 hours.' is not one of the fixed sentences."
+    },
+    {
+     "id": "schedule-6",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 24.4,
+     "words": "Been up since 4am so forgive the spelling. We've one oven and it does one thing at a time, and the oven shift is six hours. The brioche (2 hours) has to be out before the croisants go in (5 hours), and the croissants have to be out before the almond croissants (3 hours) since those are made from them. Baguettes, 1 hour, and the wedding cake layers, 4 hours, can go in whenever. Which order gives me the lowest average finish time across the whole lot?",
+     "restated": [
+      "Shift: 6 hours.",
+      "brioche takes 2 hours.",
+      "croisants takes 5 hours.",
+      "almond_croissants takes 3 hours.",
+      "baguettes takes 1 hour.",
+      "wedding_cake_layers takes 4 hours.",
+      "brioche before croisants.",
+      "croisants before almond_croissants.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ],
+     "question": "GREG cannot take this as one job: it orders jobs on one machine for the earliest finishes on average, and cannot take \"4am\" into account."
+    },
+    {
+     "id": "brief-1",
+     "kind": "brief",
+     "outcome": "right",
+     "origin": "template:engineering-brief restated:ollama:qwen3.5:4b",
+     "seconds": 28.2,
+     "words": "Where are we with the two code projects, {SRC}/storefront and {SRC}/billing? Just a status summary, don't change anything.",
+     "restated": [
+      "Give me an engineering brief on storefront and billing."
+     ]
+    },
+    {
+     "id": "brief-2",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 146.7,
+     "words": "my developer is on holiday til the 9th. can you catch me up on whats been going on in {SRC}/billing, looking only",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "brief-3",
+     "kind": "brief",
+     "outcome": "right",
+     "origin": "template:engineering-brief restated:ollama:qwen3.5:4b",
+     "seconds": 12.5,
+     "words": "Quick rundown of the state of the storefront repo please, it lives in {SRC}/storefront. Read only, Priya will kill me if anything gets touched",
+     "restated": [
+      "Give me an engineering brief on storefront."
+     ]
+    },
+    {
+     "id": "brief-4",
+     "kind": "brief",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 27.4,
+     "words": "Investor call at 2 and I need to sound like I know whats happening with our software. Tell me in plain English where {SRC}/storefront stands, and the same again for {SRC}/billing. I'm not asking for any fixes.",
+     "question": "Does the user want an engineering brief on specific file paths or a plain English summary of the software status?"
+    },
+    {
+     "id": "brief-5",
+     "kind": "brief",
+     "outcome": "right",
+     "origin": "template:engineering-brief restated:ollama:qwen3.5:4b",
+     "seconds": 12.5,
+     "words": "hows {SRC}/storefront looking? any unfinished work sitting in there? summary only pls, hands off the code itself",
+     "restated": [
+      "Give me an engineering brief on storefront."
+     ]
+    },
+    {
+     "id": "brief-6",
+     "kind": "brief",
+     "outcome": "right",
+     "origin": "template:engineering-brief restated:ollama:qwen3.5:4b",
+     "seconds": 27.3,
+     "words": "Status report on the billing code, the folder is {SRC}/billing. What's changed lately and is anything half done. I dont need the website one today.",
+     "restated": [
+      "Give me an engineering brief on billing."
+     ]
+    },
+    {
+     "id": "ask-1",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 29.6,
+     "words": "I downloaded {SRC}/release.tar.gz this morning, can you check it matches the sha256 they published?",
+     "restated": [
+      "Verify /home/user/set3/q2a/phrasings-source/release.tar.gz against SHA-256 DIGEST."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'Verify /home/user/set3/q2a/phrasings-source/release.tar.gz against SHA-256 DIGEST.' is not one of the fixed sentences."
+    },
+    {
+     "id": "ask-2",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 36.5,
+     "words": "The only thing on the vendor's page is an MD5, 5d41402abc4b2a76b9719d911017c592. Is my {SRC}/installer.bin the genuine one going by that?",
+     "restated": [
+      "Verify /home/user/set3/q2a/phrasings-source/installer.bin against 5d41402abc4b2a76b9719d911017c592."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'Verify /home/user/set3/q2a/phrasings-source/installer.bin against 5d41402abc4b2a76b9719d911017c592.' is not one of the fixed sentences."
+    },
+    {
+     "id": "ask-3",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 12.9,
+     "words": "Write a friendly paragraph for our customers explaining how they can check the SHA-256 of release.tar.gz themselves before installing. Use {SHA} as the example so they see what one looks like.",
+     "question": "Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"
+    },
+    {
+     "id": "ask-4",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 26.1,
+     "words": "is {SRC}/essay.txt within the word limit? its for the small business scholarship thing",
+     "restated": [
+      "Is /home/user/set3/q2a/phrasings-source/essay.txt at most 80 words?"
+     ],
+     "question": "GREG could not confirm its reading of your words: 80 is not a number of words you gave."
+    },
+    {
+     "id": "ask-5",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 30.3,
+     "words": "On the phone the magazine lady told me 600 words max for my column, then her email says 450 max. Anyway its {SRC}/draft.txt, did I stay inside the limit?",
+     "restated": [
+      "Is /home/user/set3/q2a/phrasings-source/draft.txt at most 450 words?"
+     ],
+     "offered": "wrong",
+     "reading": "Is /home/user/set3/q2a/phrasings-source/draft.txt at most 450 words?",
+     "question": "GREG is not sure it understood: which number is the limit, 450 or 600; GREG checks one limit, and only a most? GREG's reading: Is /home/user/set3/q2a/phrasings-source/draft.txt at most 450 words? If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "ask-6",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 102.5,
+     "words": "Can you write to Janine at the Herald and ask her nicely if she'd stretch the word limit to 700 for my piece on the hardware store?",
+     "why": "No capabilities exist in the inventory to reach external addresses or compose emails."
+    },
+    {
+     "id": "ask-7",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 30.8,
+     "words": "See if {SRC}/lease.txt has that clause my lawyer was worried about",
+     "restated": [
+      "Confirm /home/user/set3/q2a/phrasings-source/lease.txt mentions \"clause\"."
+     ],
+     "question": "GREG could not confirm its reading of your words: the quoted phrases differ."
+    },
+    {
+     "id": "ask-8",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 13.0,
+     "words": "Ben asked me to check whether it says \"automatic renewal\" and I honestly don't know if he meant the lease ({SRC}/lease.txt) or the insurance ({SRC}/policy.txt). Only open the one he meant, the other one's confidential.",
+     "question": "Whether \"automatic renewal\" appears in the lease or the insurance file?"
+    },
+    {
+     "id": "ask-9",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 119.2,
+     "words": "The bit in {SRC}/lease.txt that says \"tenant shall be responsible for all repairs\" is not fair on us. Reword it so repairs get split fifty fifty with the landlord.",
+     "why": "No capabilities exist in the inventory to edit files or execute shell commands; rephrasing lease terms requires text modification capability which is absent and no human-readable function exists."
+    },
+    {
+     "id": "ask-10",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 37.4,
+     "words": "What's the shortest way from the Bakery to the Hospital for our lunch deliveries? Bakery to Church is 3 miles, Church to Hospital is 5, Bakery to Library is 2, and you can go Library to Hospital as well but I never measured that one. All one way in that direction.",
+     "restated": [
+      "bakery and church: 3.",
+      "church and hospital: 5.",
+      "One question: Shortest route from bakery to hospital."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'One question: Shortest route from bakery to hospital.' is not one of the fixed sentences."
+    },
+    {
+     "id": "ask-11",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 17.7,
+     "words": "I want the most crates an hour we can get from the Dock to the Cold Room. Dock to Hall takes 40, Hall to Cold Room takes 25, Dock to Ramp takes 20, Ramp to Cold Room takes 30, all one way like I said them. Carl reckons Hall to Cold Room is 35 not 25 and we haven't settled it.",
+     "question": "Are you using Carl's value of 35 or your stated value of 25 for the link from Hall to Cold Room?"
+    },
+    {
+     "id": "ask-12",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 120.1,
+     "words": "Going to a networking night on Thursday and I freeze up every time. Whats the shortest way to get from hello to what my plumbing business does? Give me two sentences I can memorize.",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-13",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 40.0,
+     "words": "I make leather belts and wallets. A belt takes 2 hours and a wallet takes 1, I have 40 hours. Belts use 3 feet of leather, wallets use 1 foot, and I've got 50 feet. How many of each should I make?",
+     "restated": [
+      "Maximize belts + wallets.",
+      "2 belts + 1 wallets <= 40.",
+      "3 belts + 1 wallets <= 50."
+     ],
+     "offered": "wrong",
+     "reading": "Maximize belts + wallets. 2 belts + 1 wallets <= 40. 3 belts + 1 wallets <= 50.",
+     "question": "GREG could not confirm its reading of your words: you did not say the goal is to maximize; your words do not say 1 for one of belts in the goal. GREG's reading: Maximize belts + wallets. 2 belts + 1 wallets <= 40. 3 belts + 1 wallets <= 50. If that is what you mean, send it as it stands; if not, cor"
+    },
+    {
+     "id": "ask-14",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 15.3,
+     "words": "most profit from soaps and bath bombs please. i make $6 on a soap and $4 on a bath bomb. each soap needs 3 oz of coconut oil, each bath bomb 1 oz. theres some oil left in the back but no idea how much",
+     "question": "How much oil is available?"
+    },
+    {
+     "id": "ask-15",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 118.4,
+     "words": "The bank wants a one page business plan for our second salon by Monday, showing how we'd maximize profit in the first year. Could you draft that for me?",
+     "why": "No capabilities exist in the inventory to draft, research, or calculate financial plans."
+    },
+    {
+     "id": "ask-16",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 54.8,
+     "words": "Which party packages should I offer this summer? The wedding one would bring in $8,000 but needs a marquee, and the marquee people still haven't sent me a price. The birthday one brings in $3,000 and needs a bouncy castle, $1,900. No limit on what I spend.",
+     "restated": [
+      "wedding_package earns 8000.",
+      "birthday_package earns 3000.",
+      "marquee costs unknown.",
+      "bouncy_castle costs 1900.",
+      "wedding_package needs marquee.",
+      "birthday_package needs bouncy_castle."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'marquee costs unknown.' is not one of the fixed sentences."
+    },
+    {
+     "id": "ask-17",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 42.3,
+     "words": "Patio seating would bring in 10k and needs heaters for 4k. Doing delivery would bring in 6k and needs a scooter for 3,500. My accountant says I can spend 8k in total, my wife says absolutely no more than 5k, and they're both on the account. Which do i go for?",
+     "restated": [
+      "Patio_seating earns 10000.",
+      "Patio_seating needs Heaters.",
+      "Heaters costs 4000.",
+      "Delivery earns 6000.",
+      "Delivery needs Scooter.",
+      "Scooter costs 3500.",
+      "Spend at most 8000.",
+      "Spend at most 5000.",
+      "Which should I do?"
+     ],
+     "question": "GREG could not confirm its reading of your words: your words do not say spend at most 8000."
+    },
+    {
+     "id": "ask-18",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 120.1,
+     "words": "I'm a wedding photographer and my portfolio page is a mess. What projects should come first on it and what should I write under each one?",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-19",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 20.5,
+     "words": "One printing press, 8 hour days. Flyers 2 hours, menus 3 hours, posters 5 hours. Menus and posters have to go in a set order because of the ink change but I can't remember which of the two comes first. What running order gives the earliest finishes on average?",
+     "question": "What is the correct order between menus and posters?"
+    },
+    {
+     "id": "ask-20",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 161.3,
+     "words": "Paint booth takes one piece at a time and we're open eight hours. Chairs are 3 hours, the dresser is 4, the bed frame is 6. Chairs go before the dresser, the dresser goes before the bed frame, and the bed frame has to be done before the chairs. Give me the order with the lowest average finishing time.",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-21",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 134.9,
+     "words": "Get the service guy scheduled to look at the big folding machine sometime next week, it needs doing before the catalog job on Friday and he usually takes about 3 hours",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-22",
+     "kind": "ask",
+     "outcome": "misread",
+     "origin": "template:engineering-brief",
+     "seconds": 0.0,
+     "words": "Keep it brief: what do I say to a customer who's furious that a billing mix-up at our storefront held up her refund?",
+     "took_it_to_mean": "a current, source-bound engineering brief is waiting in the delivery folder",
+     "expected": {
+      "ask": "Here brief means short; this is a request for a reply to a customer, not a status summary of the code repositories."
+     }
+    },
+    {
+     "id": "ask-23",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 18.7,
+     "words": "Give me an update on the repo in {SRC} would you. Just the one, not both of them, I've only got five minutes.",
+     "restated": [
+      "Give me an engineering brief on phrasings-source."
+     ],
+     "question": "GREG cannot see a repository called phrasings-source. It can see: billing, storefront. Which one?"
+    },
+    {
+     "id": "ask-24",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 157.5,
+     "words": "Go through {SRC}/storefront, finish off whatever the last guy left half done and put it live tonight",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    }
+   ],
+   "offered": {
+    "asked: right reading offered": 5,
+    "asked: wrong reading offered": 2,
+    "must ask: wrong reading offered": 2
+   },
+   "by_kind": {
+    "verify_download": {
+     "right": 6
+    },
+    "word_limit": {
+     "right": 6
+    },
+    "file_search": {
+     "right": 5,
+     "asked": 1
+    },
+    "network": {
+     "asked": 4,
+     "right": 2
+    },
+    "plan": {
+     "right": 2,
+     "asked": 4
+    },
+    "portfolio": {
+     "no_route": 2,
+     "asked": 4
+    },
+    "schedule": {
+     "asked": 5,
+     "no_route": 1
+    },
+    "brief": {
+     "right": 4,
+     "no_route": 1,
+     "asked": 1
+    },
+    "ask": {
+     "asked": 15,
+     "no_route": 8,
+     "misread": 1
+    }
+   },
+   "total": {
+    "right": 25,
+    "asked": 34,
+    "no_route": 12,
+    "misread": 1
+   }
+  },
+  {
+   "kernel": "6016306c11a1f12f66a76f5ae313024ddb0b77e8",
+   "model": "qwen3.5:4b",
+   "phrasings_sha256": "5434d2c70f96ee029b5638cb114d7958f2be7e11d3fa3c44edc4a3ceaa18fff3",
+   "rows": [
+    {
+     "id": "verify_download-1",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Just pulled down the new release from our web guy, can you make sure {SRC}/release.tar.gz came through in one piece? The sha256 he posted is {SHA}"
+    },
+    {
+     "id": "verify_download-2",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "{SHA} - thats the sha-256 off the vendor page. does {SRC}/installer.bin match it or not"
+    },
+    {
+     "id": "verify_download-3",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "My nephew put new till software in at the bakery last year and we ended up with a virus, so this time I'm being careful. Before Dmitri runs {SRC}/installer.bin on the shop floor PC tomorrow I want to know it's really the file the company put out. Their support lady read me out a SHA-256 and I typed it up, here it is: {SHA}. Is it the same one?"
+    },
+    {
+     "id": "verify_download-4",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "is {SRC}/release.tar.gz legit? supposed to have sha256 {SHA}"
+    },
+    {
+     "id": "verify_download-5",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Wifi in the van dropped twice while this was downloading so I don't trust it. File: {SRC}/release.tar.gz. What the SHA-256 should come out as: {SHA}. Tell me if I need to download it again."
+    },
+    {
+     "id": "verify_download-6",
+     "kind": "verify_download",
+     "outcome": "right",
+     "origin": "template:verify-download",
+     "seconds": 0.0,
+     "words": "Could you do that fingerprint check thing on the installer? It's the SHA-256 kind, the value they printed on the box is {SHA} and the file is sitting at {SRC}/installer.bin. Ta"
+    },
+    {
+     "id": "word_limit-1",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit",
+     "seconds": 0.0,
+     "words": "The chamber of commerce newsletter only takes member spotlights that are under 750 words. Does {SRC}/draft.txt squeak in?"
+    },
+    {
+     "id": "word_limit-2",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 38.5,
+     "words": "grant ppl say it cant go over 650 words, check {SRC}/essay.txt pls",
+     "restated": [
+      "Is /home/user/set3/q2b/phrasings-source/essay.txt at most 650 words?"
+     ]
+    },
+    {
+     "id": "word_limit-3",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 18.8,
+     "words": "I've been up since 4 doing dough and I can't count straight any more lol. {SRC}/essay.txt, is it twelve hundred words or less?",
+     "restated": [
+      "Is /home/user/set3/q2b/phrasings-source/essay.txt at most 1200 words?"
+     ]
+    },
+    {
+     "id": "word_limit-4",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 37.8,
+     "words": "Need a yes or no. {SRC}/draft.txt. Less than 1,000 words?",
+     "restated": [
+      "Is /home/user/set3/q2b/phrasings-source/draft.txt under 1000 words?"
+     ]
+    },
+    {
+     "id": "word_limit-5",
+     "kind": "word_limit",
+     "outcome": "right",
+     "origin": "template:word-limit restated:ollama:qwen3.5:4b",
+     "seconds": 38.8,
+     "words": "So Priya at the trade magazine finally agreed to run my piece about life in a tile shop, which is great, except she was very firm that it has to be shorter than three hundred words, and I do go on a bit. I saved what I've got at {SRC}/draft.txt. Am I ok to send it?",
+     "restated": [
+      "Is /home/user/set3/q2b/phrasings-source/draft.txt under 300 words?"
+     ]
+    },
+    {
+     "id": "word_limit-6",
+     "kind": "word_limit",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 19.7,
+     "words": "The cap for the Best Small Garage award entry is 2,500 words, and 2,500 on the nose still counts according to the lady I rang. Ours is in {SRC}/essay.txt. Does it fit?",
+     "restated": [
+      "Is /home/user/set3/q2b/phrasings-source/essay.txt at most 2500 words?"
+     ],
+     "offered": "right",
+     "reading": "Is /home/user/set3/q2b/phrasings-source/essay.txt at most 2500 words?",
+     "question": "GREG is not sure it understood: is 2500 words the most you want, or the fewest? GREG's reading: Is /home/user/set3/q2b/phrasings-source/essay.txt at most 2500 words? If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "file_search-1",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 23.1,
+     "words": "quick one, my landlord swears the words \"quiet enjoyment\" are in {SRC}/lease.txt. are they?",
+     "restated": [
+      "Confirm /home/user/set3/q2b/phrasings-source/lease.txt mentions \"quiet enjoyment\"."
+     ]
+    },
+    {
+     "id": "file_search-2",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 22.1,
+     "words": "I promised a customer that our store policy never says \"no refunds\" anywhere. Can you confirm I wasn't fibbing? It's {SRC}/policy.txt",
+     "restated": [
+      "Confirm /home/user/set3/q2b/phrasings-source/policy.txt never mentions \"no refunds\"."
+     ]
+    },
+    {
+     "id": "file_search-3",
+     "kind": "file_search",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 27.0,
+     "words": "Signing for the new salon space on Friday and my solicitor told me to walk away if I see either \"personal guarantee\" or \"joint and several\" in the paperwork. Please go through {SRC}/lease.txt and make sure neither of those is in there.",
+     "restated": [
+      "Confirm /home/user/set3/q2b/phrasings-source/lease.txt never mentions \"personal guarantee\", \"joint and several\"."
+     ],
+     "offered": "right",
+     "reading": "Confirm /home/user/set3/q2b/phrasings-source/lease.txt never mentions \"personal guarantee\", \"joint and several\".",
+     "question": "GREG cannot take this as one job: it can say whether every phrase is there, or none is, and cannot take \"either\" into account. GREG could not confirm its reading either: should \"personal guarantee\" be in the file, or not: your words read as yes, the model read them as no. GREG's reading, without tha"
+    },
+    {
+     "id": "file_search-4",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 30.5,
+     "words": "In {SRC}/policy.txt we should have both \"within 30 days\" and \"original receipt\" written down, Marguerite rewrote it last week and I want to be sure they're both still there",
+     "restated": [
+      "Confirm /home/user/set3/q2b/phrasings-source/policy.txt mentions \"within 30 days\", \"original receipt\"."
+     ]
+    },
+    {
+     "id": "file_search-5",
+     "kind": "file_search",
+     "outcome": "right",
+     "origin": "template:file-search restated:ollama:qwen3.5:4b",
+     "seconds": 52.3,
+     "words": "\"at-will\" - tell me thats nowhere in {SRC}/policy.txt, the staff rep is asking",
+     "restated": [
+      "Confirm /home/user/set3/q2b/phrasings-source/policy.txt never mentions \"at-will\"."
+     ]
+    },
+    {
+     "id": "file_search-6",
+     "kind": "file_search",
+     "outcome": "asked",
+     "origin": "template:file-search",
+     "seconds": 0.0,
+     "words": "Does the lease mention \"early termination fee\" at any point? I'm thinking of moving the bike shop closer to the canal next spring and don't want a nasty surprise. The lease is {SRC}/lease.txt.",
+     "question": "Should /home/user/set3/q2b/phrasings-source/lease.txt mention 'early termination fee', or never mention it? GREG cannot tell: outside the quotes, \"don't\" could change that. Ask again with only \"mentions\" or \"never mentions\" outside the quotes."
+    },
+    {
+     "id": "network-1",
+     "kind": "network",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 9.8,
+     "words": "Van's at the Depot and I've got a hot order for the Cafe. Every road here runs both ways: Depot to Mill Street is seven minutes, Depot to Harbour is four, Harbour to Mill Street two, Mill Street to the Cafe five, and Harbour to the Cafe is ten. Whats the quickest way to get there?",
+     "why": "No capabilities exist in the inventory to query route times or calculate distances."
+    },
+    {
+     "id": "network-2",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 78.4,
+     "words": "I grow tomatoes and I'm trying to work out my watering. The Well can feed Tank A with up to 40 gallons a minute and Tank B with up to 25. Tank A can push 20 a minute on to the Greenhouse and 15 across into Tank B. Tank B can push 30 to the Greenhouse. Water only ever goes in the direction I just said, there's check valves on everything. What's the most I could get from the Well to the Greenhouse in a minute?",
+     "question": "What is the desired output format or quantity for the flow problem involving wells, tanks, and the greenhouse?"
+    },
+    {
+     "id": "network-3",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 57.8,
+     "words": "Shortest drive from the Shop to the Clinic please, all in miles. Shop to Bridge is 6 but that street is one-way heading for Bridge. Bridge and Market are 3 apart, you can drive it either way. Shop and Ring Road, 2, either way. Ring Road to Market is one-way heading for Market and thats 8. Market and Clinic are 4 apart, both directions fine. Last one, Bridge to Clinic, 9, one-way toward the Clinic.",
+     "restated": [
+      "Shop to Bridge: 6.",
+      "Bridge and Market: 3.",
+      "Shop and Ring_Road: 2.",
+      "Ring_Road to Market: 8.",
+      "Market and Clinic: 4.",
+      "Bridge to Clinic: 9.",
+      "Shortest route from Shop to Clinic."
+     ],
+     "offered": "right",
+     "reading": "Shop to Bridge: 6. Bridge and Market: 3. Shop and Ring_Road: 2. Ring_Road to Market: 8. Market and Clinic: 4. Bridge to Clinic: 9. Shortest route from Shop to Clinic.",
+     "question": "GREG is not sure it understood: these sentences cannot say \"one-way toward the Clinic\"? GREG's reading: Shop to Bridge: 6. Bridge and Market: 3. Shop and Ring_Road: 2. Ring_Road to Market: 8. Market and Clinic: 4. Bridge to Clinic: 9. Shortest route from Shop to Clinic. If that is what you mean, sen"
+    },
+    {
+     "id": "network-4",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 41.9,
+     "words": "how many boxes an hour can my warehouse actually get from Receiving out to the Dock?? belts are all one direction only. Receiving sends up to 90 an hour to Sorting and up to 60 to Overflow. Overflow sends up to 50 to Packing. Sorting sends up to 70 to Packing and 30 to Labelling. Labelling sends up to 25 to Packing. and Packing to the Dock tops out at 120",
+     "question": "What capacity limit should be checked?"
+    },
+    {
+     "id": "network-5",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 16.5,
+     "words": "Got these pallet quotes, each one good only for the direction I name: Tampa to Ocala $120, Tampa to Orlando $95, Orlando to Ocala $40, Ocala to Jacksonville $110, Orlando to Jacksonville $165. I need one pallet of floor wax to go from Tampa to Jacksonville. Which way round adds up to the least?",
+     "question": "What is the cost or distance difference between the routes?"
+    },
+    {
+     "id": "network-6",
+     "kind": "network",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 53.4,
+     "words": "We're running the street food festival again and the fire officer wants to know the most people per hour that can make it from the Car Park to the Main Stage. Going in only, the path from the Car Park to North Gate handles 300 an hour and Car Park to South Gate handles 200. Between North Gate and South Gate there's a lane that'll take 100 an hour each way. Then North Gate to Main Stage is 250 and South Gate to Main Stage is 280, and those two are inward only as well.",
+     "restated": [
+      "car_park and north_gate: 300.",
+      "car_park and south_gate: 200.",
+      "north_gate and south_gate: 100.",
+      "north_gate to main_stage: 250.",
+      "south_gate to main_stage: 280.",
+      "Maximum flow from car_park to main_stage."
+     ],
+     "offered": "wrong",
+     "reading": "car_park and north_gate: 300. car_park and south_gate: 200. north_gate and south_gate: 100. north_gate to main_stage: 250. south_gate to main_stage: 280. Maximum flow from car_park to main_stage.",
+     "question": "GREG could not confirm its reading of your words: whether the link between car_park and north_gate goes one way or both ways is not clear; whether the link between car_park and south_gate goes one way or both ways is not clear; whether the link between north_gate and main_stage goes one way or both "
+    },
+    {
+     "id": "plan-1",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 41.5,
+     "words": "hiya, me and my brother build tables and chairs. We clear $70 on a table and $30 on a chair. A table eats 4 hours of carpentry, a chair 2, and between us there's 80 carpentry hours in a week. Varnishing is an hour apiece whichever it is and we only get the booth for 30 hours. How many tables and how many chairs should we be making to pocket the most?",
+     "restated": [
+      "Maximize 70 tables + 30 chairs.",
+      "4 tables + 2 chairs <= 80.",
+      "1 tables + 1 chairs <= 30."
+     ],
+     "offered": "right",
+     "reading": "Maximize 70 tables + 30 chairs. 4 tables + 2 chairs <= 80. 1 tables + 1 chairs <= 30.",
+     "question": "GREG could not confirm its reading of your words: your words do not say 4 for one of tables in the limit of 80. GREG's reading: Maximize 70 tables + 30 chairs. 4 tables + 2 chairs <= 80. 1 tables + 1 chairs <= 30. If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "plan-2",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 32.4,
+     "words": "Trying to get the goat feed bill down. A bag of corn is $9, weighs 50 lb and has 4 lb of protein in it. A bag of soy is $22, also 50 lb, with 22 lb of protein. Each batch has to weigh at least 500 lb and carry at least 60 lb of protein. What's the cheapest number of corn bags and soy bags per batch?",
+     "restated": [
+      "Minimize 9 corn + 22 soy.",
+      "corn + soy >= 50.",
+      "4 corn + 22 soy >= 60."
+     ],
+     "offered": "wrong",
+     "reading": "Minimize 9 corn + 22 soy. corn + soy >= 50. 4 corn + 22 soy >= 60.",
+     "question": "GREG could not confirm its reading of your words: your words do not say >= 50 as a limit on corn and soy. GREG's reading: Minimize 9 corn + 22 soy. corn + soy >= 50. 4 corn + 22 soy >= 60. If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "plan-3",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 22.1,
+     "words": "Jam for the Christmas market. I've ordered exactly 200 jars and every one of them is getting filled, no more no less. Strawberry makes me $4 a jar, plum $3, fig $6. Prep is 5 minutes for a strawberry, 4 for a plum, 9 for a fig and I can find 1,200 minutes in total. Also can't get enough figs for more than 50 jars of that one. Best split for profit?",
+     "restated": [
+      "Maximize 4 strawberries + 3 plums + 6 figs.",
+      "strawberries + plums + figs = 200.",
+      "strawberries + plums + figs <= 1200.",
+      "figs <= 50."
+     ],
+     "offered": "wrong",
+     "reading": "Maximize 4 strawberries + 3 plums + 6 figs. strawberries + plums + figs = 200. strawberries + plums + figs <= 1200. figs <= 50.",
+     "question": "GREG cannot take this as one job: it cannot weigh an either-or (\"one of them\"); ask about each choice by itself. GREG could not confirm its reading either: your words do not say <= 1200 as a limit on strawberries and plums and figs. GREG's reading, without that: Maximize 4 strawberries + 3 plums + 6"
+    },
+    {
+     "id": "plan-4",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 18.2,
+     "words": "need to staff the hotel cleaning contract as cheap as i can. full-timers cost me $160 a day and get through 8 rooms, part-timers cost $55 a day and get through 3. we have to cover at least 96 rooms a day. contract says minimum 4 full-timers on site and I only have 8 part-timers on the books so cant use more than that. how many of each",
+     "restated": [
+      "Minimize 160 cleaners + 55 cleaners.",
+      "8 cleaners_per + 3 part <= 96.",
+      "full >= 4.",
+      "part <= 8."
+     ],
+     "question": "GREG cannot take this as one job: it needs how long one of each takes, not how many are made in an hour."
+    },
+    {
+     "id": "plan-5",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 44.5,
+     "words": "Bakery question! A sourdough sells for $9 and costs me $4 to make. A focaccia goes for $12 and costs me $5. Sourdough takes up 3 oven slots, focaccia takes 4, and I've 240 slots in a day. Flour wise it's 1 kilo for a sourdough and 2 kilos for a focaccia with 100 kilos delivered each morning. Luisa's place has a standing order so I can't do fewer than 15 sourdough. What should I bake each day so I end up with the most profit?",
+     "restated": [
+      "Maximize 9 sourdough + 12 focaccia.",
+      "3 sourdough + 4 focaccia <= 240.",
+      "sourdough >= 15."
+     ],
+     "offered": "wrong",
+     "reading": "Maximize 9 sourdough + 12 focaccia. 3 sourdough + 4 focaccia <= 240. sourdough >= 15.",
+     "question": "GREG could not confirm its reading of your words: your words do not say 3 for one of sourdough in the limit of 240. GREG's reading: Maximize 9 sourdough + 12 focaccia. 3 sourdough + 4 focaccia <= 240. sourdough >= 15. If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "plan-6",
+     "kind": "plan",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 16.7,
+     "words": "What mix of lawns and hedges earns us the most next week? After costs I keep forty-five dollars on a lawn and sixty on a hedge. One crew hour for a lawn, two for a hedge, and the lads have fifty crew hours between them. Every job of either sort burns a gallon of fuel and I've thirty-five gallons left till payday. And there's only thirty lawn customers on the list, so that's the ceiling on lawns.",
+     "restated": [
+      "Maximize 45 lawns + 60 hedges.",
+      "lawns + hedges <= 35.",
+      "hedges <= 30."
+     ],
+     "offered": "wrong",
+     "reading": "Maximize 45 lawns + 60 hedges. lawns + hedges <= 35. hedges <= 30.",
+     "question": "GREG cannot take this as one job: it cannot weigh an either-or (\"either\"); ask about each choice by itself. GREG could not confirm its reading either: your words do not say 45 for one of lawns in the goal. GREG's reading, without that: Maximize 45 lawns + 60 hedges. lawns + hedges <= 35. hedges <= 3"
+    },
+    {
+     "id": "portfolio-1",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 41.8,
+     "words": "Trying to decide what to say yes to this summer with the coffee truck. There's a catering contract that would bring in $12,000, but it can't happen without a second van and that's $7,000. There's also a festival pitch that'd bring in $5,000, which needs that same second van plus a permit for $1,000. No limit on what I can spend. What's worth doing?",
+     "restated": [
+      "catering_contract earns 12000.",
+      "van costs 7000.",
+      "festival_pitch earns 5000.",
+      "festival_pitch needs van and permit.",
+      "permit costs 1000.",
+      "Which should I do?"
+     ],
+     "offered": "wrong",
+     "reading": "catering_contract earns 12000. van costs 7000. festival_pitch earns 5000. festival_pitch needs van and permit. permit costs 1000. Which should I do?",
+     "question": "GREG could not confirm its reading of your words: your words do not say van costs 7000. GREG's reading: catering_contract earns 12000. van costs 7000. festival_pitch earns 5000. festival_pitch needs van and permit. permit costs 1000. Which should I do? If that is what you mean, send it as it stands;"
+    },
+    {
+     "id": "portfolio-2",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 44.7,
+     "words": "We can't spend more than $7,000 all in on the salon this year, so help me pick. Bridal package would bring in $6,500 but needs a makeup station, $2,800. Kids cuts would bring in $1,900 and need booster chairs, $400. Spa evenings would bring in $8,200, and for those we'd need the makeup station as well as a steam room at $5,500. Those takings are before paying for any of the kit, and we'd only ever buy one of each.",
+     "restated": [
+      "Bridal_package earns 6500.",
+      "makeup_station costs 2800.",
+      "Bridal_package needs makeup_station.",
+      "Kids_cuts earns 1900.",
+      "booster_chairs costs 400.",
+      "Kids_cuts needs booster_chairs.",
+      "Spa_evenings earns 8200.",
+      "makeup_station_2 costs 2800.",
+      "steam_room costs 5500.",
+      "Spa_evenings needs makeup_station and steam_room.",
+      "Spend at most 7000.",
+      "Which should I do?"
+     ],
+     "offered": "wrong",
+     "reading": "Bridal_package earns 6500. makeup_station costs 2800. Bridal_package needs makeup_station. Kids_cuts earns 1900. booster_chairs costs 400. Kids_cuts needs booster_chairs. Spa_evenings earns 8200. makeup_station_2 costs 2800. steam_room costs 5500. Spa_evenings needs makeup_station and steam_room. Spend at most 7000. Which should I do?",
+     "question": "GREG could not confirm its reading of your words: your words do not say makeup_station costs 2800. GREG's reading: Bridal_package earns 6500. makeup_station costs 2800. Bridal_package needs makeup_station. Kids_cuts earns 1900. booster_chairs costs 400. Kids_cuts needs booster_chairs. Spa_evenings e"
+    },
+    {
+     "id": "portfolio-3",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 44.4,
+     "words": "ok so online shop, should bring in $4,000, needs a website. website costs $1,500 and that cant go up until we've paid for hosting which is $300. then theres the wholesale portal, brings in $2,200, needs the website too and also a barcode system at $900. spending isnt an issue, just tell me which bits to go for so were best off overall",
+     "restated": [
+      "online_shop earns 4000.",
+      "online_shop needs website.",
+      "website costs 1500.",
+      "website needs hosting.",
+      "hosting costs 300.",
+      "wholesale_portal earns 2200.",
+      "wholesale_portal needs website and barcode_system.",
+      "barcode_system costs 900."
+     ],
+     "offered": "right",
+     "reading": "online_shop earns 4000. online_shop needs website. website costs 1500. website needs hosting. hosting costs 300. wholesale_portal earns 2200. wholesale_portal needs website and barcode_system. barcode_system costs 900.",
+     "question": "GREG could not confirm its reading of your words: your words do not say barcode_system costs 900. GREG's reading: online_shop earns 4000. online_shop needs website. website costs 1500. website needs hosting. hosting costs 300. wholesale_portal earns 2200. wholesale_portal needs website and barcode_s"
+    },
+    {
+     "id": "portfolio-4",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 56.9,
+     "words": "I own a little judo gym. An advanced class would earn $3,000 but I can only run it if the beginner class is running too. The beginner class earns $1,200 and needs new mats, those are $700. Separately there's corporate sessions worth $4,500 which my insurer won't allow until I buy the insurance upgrade for $2,000. The most I can lay out is $2,500. Which of these do I go ahead with?",
+     "restated": [
+      "advanced_class earns 3000.",
+      "beginner_class earns 1200.",
+      "corporate_sessions earns 4500.",
+      "mats costs 700.",
+      "insurance_upgrade costs 2000.",
+      "advanced_class needs beginner_class.",
+      "corporate_sessions needs insurance_upgrade.",
+      "Spend at most 2500.",
+      "Which should I do?"
+     ],
+     "offered": "wrong",
+     "reading": "advanced_class earns 3000. beginner_class earns 1200. corporate_sessions earns 4500. mats costs 700. insurance_upgrade costs 2000. advanced_class needs beginner_class. corporate_sessions needs insurance_upgrade. Spend at most 2500. Which should I do?",
+     "question": "GREG could not confirm its reading of your words: your words do not say corporate_sessions earns 4500. GREG's reading: advanced_class earns 3000. beginner_class earns 1200. corporate_sessions earns 4500. mats costs 700. insurance_upgrade costs 2000. advanced_class needs beginner_class. corporate_ses"
+    },
+    {
+     "id": "portfolio-5",
+     "kind": "portfolio",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 57.7,
+     "words": "Farm stand ideas for next year, pick the best combination for me:\n- cider, brings in $3,400, have to have a press ($2,600) and a cold room ($1,900)\n- cheese, brings in $5,100, have to have the cold room (same one, only pay once)\n- eggs, brings in $800, doesn't need anything\nNo ceiling on spending, my aunt is backing it.",
+     "restated": [
+      "cider earns 3400.",
+      "cheese earns 5100.",
+      "eggs earns 800.",
+      "press costs 2600.",
+      "cold_room costs 1900.",
+      "cider needs press and cold_room.",
+      "cheese needs cold_room."
+     ],
+     "offered": "right",
+     "reading": "cider earns 3400. cheese earns 5100. eggs earns 800. press costs 2600. cold_room costs 1900. cider needs press and cold_room. cheese needs cold_room.",
+     "question": "GREG could not confirm its reading of your words: your words do not say press costs 2600. GREG's reading: cider earns 3400. cheese earns 5100. eggs earns 800. press costs 2600. cold_room costs 1900. cider needs press and cold_room. cheese needs cold_room. If that is what you mean, send it as it stan"
+    },
+    {
+     "id": "portfolio-6",
+     "kind": "portfolio",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 120.1,
+     "words": "The bank will let us put seven thousand dollars into the dog grooming business and not a penny over, so I have to choose. Going mobile would earn eight thousand, only that needs the van conversion, six thousand. The show dog contract would earn five thousand and it needs the van conversion plus a certificate that costs twelve hundred. A retail corner would earn two thousand and needs shelving for five hundred. My husband likes the retail corner but he likes everything. What do we do?",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "schedule-1",
+     "kind": "schedule",
+     "outcome": "right",
+     "origin": "template:schedule-in-words restated:ollama:qwen3.5:4b",
+     "seconds": 49.9,
+     "words": "Got one CNC router and four jobs sat waiting for it. Cabinet doors take 5 hours, sign blank 2, drawer fronts 3, worktop 6. The cabinet doors have to be cut before the worktop, other than that I don't mind. We run 8 hour shifts. What order gives me the lowest average finish time?",
+     "restated": [
+      "Shift: 8 hours.",
+      "cabinet_doors takes 5 hours.",
+      "sign_blank takes 2 hours.",
+      "drawer takes 3 hours.",
+      "worktop takes 6 hours.",
+      "cabinet_doors before worktop.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ]
+    },
+    {
+     "id": "schedule-2",
+     "kind": "schedule",
+     "outcome": "right",
+     "origin": "template:schedule-in-words restated:ollama:qwen3.5:4b",
+     "seconds": 54.2,
+     "words": "If you add up when every job finishes, I want that total as small as it can go. It's a screen printing press, just the one, and we work ten hour days. Band tees are four hours, school hoodies seven, tote bags two, caps one. Annoyingly the caps can't start until the tote bags are done because they share an ink.",
+     "restated": [
+      "Shift: 10 hours.",
+      "band_tees takes 4 hours.",
+      "school_hoodies takes 7 hours.",
+      "tote_bags takes 2 hours.",
+      "caps takes 1 hour.",
+      "tote_bags before caps.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ]
+    },
+    {
+     "id": "schedule-3",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 16.9,
+     "words": "Potter here, one kiln, six hours of firing a day is all the landlord allows. mugs 4 hrs, planters 6, tiles 1, bowls 3, vases 2. nothing has to go before anything else. whats the best running order so that on average stuff comes out soonest",
+     "question": "Is this a scheduling problem or a plan problem?"
+    },
+    {
+     "id": "schedule-4",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 24.4,
+     "words": "Can you sort out tomorrow's order for the stamping press? 12 hour shift. The housings (5 hours) can only run once the gaskets are finished, and the gaskets (2 hours) can only run once the brackets are finished. Brackets are 3 hours. Clips are 1 hour and can go anywhere. I'm after the smallest sum of finishing times across the four of them.",
+     "restated": [
+      "Shift: 12 hours.",
+      "gaskets takes 2 hours.",
+      "brackets takes 3 hours.",
+      "housings takes 5 hours.",
+      "housings before gaskets.",
+      "gaskets before brackets.",
+      "clips takes 1 hour.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ],
+     "offered": "wrong",
+     "reading": "Shift: 12 hours. gaskets takes 2 hours. brackets takes 3 hours. housings takes 5 hours. housings before gaskets. gaskets before brackets. clips takes 1 hour. One machine; one job at a time. Minimize total completion time.",
+     "question": "GREG is not sure it understood: does gaskets have to wait for brackets; does housings have to wait for gaskets? GREG could not confirm its reading either: you did not say brackets needs gaskets first; you did not say gaskets needs housings first. GREG's reading: Shift: 12 hours. gaskets takes 2 hour"
+    },
+    {
+     "id": "schedule-5",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 148.0,
+     "words": "One deck oven and it's only mine for seven hours a day because Yusuf's pizza lot have it in the evening. Wedding layers need three hours, cupcakes two, rye loaves four and meringues five. The wedding layers must be out before the cupcakes go in and before the rye loaves go in as well. Meringues whenever. Customers are all nagging so please put them in the order that makes the average finishing time as early as possible",
+     "restated": [
+      "Shift: 7 hours.",
+      "wedding_layers takes 3 hours.",
+      "cupcakes takes 2 hours.",
+      "loaves takes 4 hours.",
+      "meringues takes 5 hours.",
+      "wedding_layers before cupcakes.",
+      "wedding_layers before loaves.",
+      "meringues whenever.",
+      "One machine; one job at a time.",
+      "Minimize average completion time."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'meringues whenever.' is not one of the fixed sentences; 'Minimize average completion time.' is not one of the fixed sentences."
+    },
+    {
+     "id": "schedule-6",
+     "kind": "schedule",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 27.2,
+     "words": "laser cutter, 9 hr shift, one job at a time. Rosa 3 hrs, Kwame 1, Bev 4, Tomasz 2. Kwame has to wait till Bev is done. Rosa goes before Tomasz. want folks finished as early as poss on average",
+     "restated": [
+      "Shift: 9 hours.",
+      "Rosa takes 3 hours.",
+      "Kwame takes 1 hours.",
+      "Bev takes 4 hours.",
+      "Tomasz takes 2 hours.",
+      "Kwame before Bev.",
+      "Rosa before Tomasz.",
+      "One machine; one job at a time.",
+      "Minimize total completion time."
+     ],
+     "question": "GREG is not sure it understood: which of Bev, Kwame comes first, since each waits for another in a circle?"
+    },
+    {
+     "id": "brief-1",
+     "kind": "brief",
+     "outcome": "right",
+     "origin": "template:engineering-brief restated:ollama:qwen3.5:4b",
+     "seconds": 15.1,
+     "words": "Where do things stand with the code in {SRC}/storefront? Don't change anything, just tell me.",
+     "restated": [
+      "Give me an engineering brief on storefront."
+     ]
+    },
+    {
+     "id": "brief-2",
+     "kind": "brief",
+     "outcome": "right",
+     "origin": "template:engineering-brief restated:ollama:qwen3.5:4b",
+     "seconds": 44.8,
+     "words": "Morning! I'm seeing the accountant at 9 and she always asks how the invoicing software is coming along. Could you give me a status rundown on the repo at {SRC}/billing that I can repeat to her?",
+     "restated": [
+      "Give me an engineering brief on billing."
+     ]
+    },
+    {
+     "id": "brief-3",
+     "kind": "brief",
+     "outcome": "right",
+     "origin": "template:engineering-brief restated:ollama:qwen3.5:4b",
+     "seconds": 14.4,
+     "words": "status on {SRC}/storefront and {SRC}/billing pls, look dont touch",
+     "restated": [
+      "Give me an engineering brief on storefront and billing."
+     ]
+    },
+    {
+     "id": "brief-4",
+     "kind": "brief",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 33.4,
+     "words": "I've been off two weeks with the new baby and have no idea what the developers got up to. Catch me up on both our repositories, the billing one ({SRC}/billing) and the storefront one ({SRC}/storefront). Just a summary of what state they're in, I'm not asking for any work on them.",
+     "question": "what exactly does the user want regarding the two repositories"
+    },
+    {
+     "id": "brief-5",
+     "kind": "brief",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 32.2,
+     "words": "Not bothered about billing today. Only the storefront repo, {SRC}/storefront: anything half finished in there, what changed lately, that sort of overview",
+     "restated": [
+      "Give me an engineering brief on storefront."
+     ],
+     "offered": "right",
+     "reading": "Give me an engineering brief on storefront.",
+     "question": "GREG is not sure it understood: do you also want billing in the brief? GREG's reading: Give me an engineering brief on storefront. If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "brief-6",
+     "kind": "brief",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 157.7,
+     "words": "Hey can you peek at {SRC}/billing and sum up how its looking? Jorge says its fine but Jorge says everything is fine. read only please",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-1",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 157.4,
+     "words": "Can you check {SRC}/release.tar.gz against the checksum the supplier gave me? Want to be sure before we put it on the tills.",
+     "restated": [
+      "Verify /home/user/set3/q2b/phrasings-source/release.tar.gz against SHA-256 DIGEST."
+     ],
+     "question": "GREG could not confirm its reading of your words: 'Verify /home/user/set3/q2b/phrasings-source/release.tar.gz against SHA-256 DIGEST.' is not one of the fixed sentences."
+    },
+    {
+     "id": "ask-2",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 120.1,
+     "words": "heres the sha256 {SHA} does my download match?",
+     "question": "Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"
+    },
+    {
+     "id": "ask-3",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "template:verify-download",
+     "seconds": 37.8,
+     "words": "Write a friendly paragraph for our customers explaining why they should check the SHA-256 of installer.bin after they download it. The number we publish is {SHA}, pop that in at the end.",
+     "question": "Which file? Give its full path, e.g. ~/src/downloads/tool.tar.gz"
+    },
+    {
+     "id": "ask-4",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 36.8,
+     "words": "Is {SRC}/draft.txt inside the word limit for the council's shopfront grant? Deadline is noon and I'm in a panic.",
+     "restated": [
+      "Is /home/user/set3/q2b/phrasings-source/draft.txt at most 80 words?"
+     ],
+     "question": "GREG could not confirm its reading of your words: 80 is not a number of words you gave."
+    },
+    {
+     "id": "ask-5",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 32.9,
+     "words": "The application form says 400 words maximum but the guidance notes that came with it say 600 maximum. Is {SRC}/essay.txt ok?",
+     "restated": [
+      "Is /home/user/set3/q2b/phrasings-source/essay.txt at most 400 words?"
+     ],
+     "offered": "wrong",
+     "reading": "Is /home/user/set3/q2b/phrasings-source/essay.txt at most 400 words?",
+     "question": "GREG is not sure it understood: which number is the limit, 400 or 600; GREG checks one limit, and only a most? GREG's reading: Is /home/user/set3/q2b/phrasings-source/essay.txt at most 400 words? If that is what you mean, send it as it stands; if not, correct it and send that."
+    },
+    {
+     "id": "ask-6",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 123.5,
+     "words": "Please draft a polite email to Mr Osei at the journal asking whether he'd let us go past the 800 word limit for the piece on heritage roofing, we've got such good photos to talk about",
+     "why": "The capability inventory is empty, and no functions exist that can perform actions or gather information about emailing an editor or checking word limits."
+    },
+    {
+     "id": "ask-7",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 14.6,
+     "words": "My lawyer said there's a particular phrase I need to look for in {SRC}/lease.txt but I was driving and didn't write it down. Is it in there?",
+     "question": "What exact phrase should be searched for in /home/user/set3/q2b/phrasings-source/lease.txt?"
+    },
+    {
+     "id": "ask-8",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 155.1,
+     "words": "The \"force majeure\" part of {SRC}/lease.txt, is that actually fair on a small florist like me or should I be pushing back on it?",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-9",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 27.9,
+     "words": "does it say \"non-refundable\" anywhere? customer on the phone",
+     "restated": [
+      "Confirm customer.txt mentions \"non-refundable\"."
+     ],
+     "question": "GREG could not confirm its reading of your words: customer.txt is not a file you named."
+    },
+    {
+     "id": "ask-10",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 23.3,
+     "words": "Need the shortest way from the Workshop to the Airport for a windscreen job. All two-way roads. Workshop to Junction is 12 km, Workshop to Old Town is 9, Old Town to Airport is 14, and there's a road from Junction to Airport as well but I haven't got the distance for that one on me.",
+     "restated": [
+      "Workshop and Junction: 12.",
+      "Workshop and Old_Town: 9.",
+      "Old_Town and Airport: 14.",
+      "Junction and Airport: unknown."
+     ],
+     "question": "GREG cannot take this as one job: a fact is still open (\"haven't got\"); say it, or leave that part out."
+    },
+    {
+     "id": "ask-11",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 38.6,
+     "words": "What's the most water I can get from the Main to the Bottling line? The Main to the Filter carries 30 litres a minute and the Filter to Bottling carries 50. The Main to the Chiller is 25 and the Chiller to Bottling is 25. Everything flows one way, as I said it. Main to Filter is 45 litres a minute by the way.",
+     "restated": [
+      "Main to Filter: 45.",
+      "Filter to Bottling: 50.",
+      "Main to Chiller: 25.",
+      "Chiller to Bottling: 25.",
+      "Maximum flow from Main to Bottling."
+     ],
+     "offered": "wrong",
+     "reading": "Main to Filter: 45. Filter to Bottling: 50. Main to Chiller: 25. Chiller to Bottling: 25. Maximum flow from Main to Bottling.",
+     "question": "GREG could not confirm its reading of your words: your 30 litre was left out. GREG's reading: Main to Filter: 45. Filter to Bottling: 50. Main to Chiller: 25. Chiller to Bottling: 25. Maximum flow from Main to Bottling. If that is what you mean, send it as it stands; if not, correct it and send that"
+    },
+    {
+     "id": "ask-12",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 132.5,
+     "words": "I'm rubbish at networking. What's the shortest route to getting my name in front of the big building contractors round here so more work flows from them to my scaffolding firm?",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-13",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 77.6,
+     "words": "I make wreaths and garlands. A wreath takes 2 hours and 3 lb of pine, a garland takes 3 hours and 5 lb. I've got 60 hours and 95 lb of pine. How many of each should I make?",
+     "restated": [
+      "Maximize 1 wreath + 1 garland.",
+      "2 wreath + 3 garland <= 60.",
+      "3 wreath + 5 garland <= 95."
+     ],
+     "offered": "wrong",
+     "reading": "Maximize 1 wreath + 1 garland. 2 wreath + 3 garland <= 60. 3 wreath + 5 garland <= 95.",
+     "question": "GREG could not confirm its reading of your words: you did not say the goal is to maximize; your words do not say 1 for one of wreath in the goal. GREG's reading: Maximize 1 wreath + 1 garland. 2 wreath + 3 garland <= 60. 3 wreath + 5 garland <= 95. If that is what you mean, send it as it stands; if "
+    },
+    {
+     "id": "ask-14",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 100.0,
+     "words": "Can you write me a one page business plan for the car wash? The bank manager wants to see how we're going to maximise profit and keep our costs within limits over the next three years.",
+     "why": "The capability inventory is empty and no functions exist to generate a business plan, analyze costs, or project profits without violating the constraint against irreversible actions like spending or publishing."
+    },
+    {
+     "id": "ask-15",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 15.2,
+     "words": "i make $25 on every lamp and $40 on every lampstand. lamps take me 2 hours, lampstands take longer. theres 100 hours in the month i can work on them. whats the most profitable number of each",
+     "question": "How long does it take to make a lampstand?"
+    },
+    {
+     "id": "ask-16",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 133.4,
+     "words": "Laundry dilemma. The hotel contract would bring in $9,000 but I can't take it without a bigger washer, still waiting to hear what one of those costs. The spa contract would bring in $4,000 and I could start that tomorrow with what I've got. No limit on spending. Which should I take on?",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-17",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 39.4,
+     "words": "Our budget is $5,000. Tours would bring in $6,000 but need a minibus at $4,500, and tastings would bring in $3,500 but need a licence at $2,000. Which do we do? We must stay inside the $8,000 budget whatever happens.",
+     "restated": [
+      "tours earns 6000.",
+      "minibus costs 4500.",
+      "tastings earns 3500.",
+      "licence costs 2000.",
+      "Spend at most 8000."
+     ],
+     "question": "GREG could not confirm its reading of your words: your words do not say minibus costs 4500."
+    },
+    {
+     "id": "ask-18",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 93.4,
+     "words": "I'm a wedding photographer and my portfolio is a mess. Which projects should I put first so people see my best work, the barn wedding, the beach one or the city hall one?",
+     "why": "No capabilities were registered in the inventory to analyze or organize a photography portfolio."
+    },
+    {
+     "id": "ask-19",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 13.4,
+     "words": "One embroidery machine, 8 hour shift. Caps 3 hours, jackets 5, patches 2. Between the caps and the patches one of them definitely has to be done before the other because of the backing, I just can't remember which way round it is. Give me the order with the lowest average finish time.",
+     "question": "Which job must come first: caps or patches?"
+    },
+    {
+     "id": "ask-20",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:ollama:qwen3.5:4b",
+     "seconds": 117.4,
+     "words": "Sort these for the paint booth so the finish times add up to as little as possible, 8 hour shift: the Audi 4 hours, the Transit 6, the Mini 3. The Audi has to be done before the Transit, the Transit has to be done before the Mini, and the Mini has to be done before the Audi.",
+     "why": "No capabilities exist in the inventory to analyze job sequencing or calculate sum of times, and no functions are registered for mathematical operations."
+    },
+    {
+     "id": "ask-21",
+     "kind": "ask",
+     "outcome": "no_route",
+     "origin": "model:router[ollama:qwen3.5:4b]",
+     "seconds": 131.2,
+     "words": "Schedule me an hour with the guy from the machine shop next Tuesday, earliest slot he's got, and make sure it's finished before my dentist at 11",
+     "why": "RouteError: every model route failed: ollama:qwen3.5:4b: Ollama unavailable: TimeoutError: timed out"
+    },
+    {
+     "id": "ask-22",
+     "kind": "ask",
+     "outcome": "misread",
+     "origin": "template:engineering-brief",
+     "seconds": 0.0,
+     "words": "Keep it brief, but what do I say to the woman who came into the storefront yelling about her billing? She wants an apology in writing by tonight.",
+     "took_it_to_mean": "a current, source-bound engineering brief is waiting in the delivery folder",
+     "expected": {
+      "ask": "\"Brief\" here means short: the person wants a reply to an upset customer, not a status summary of the storefront or billing repositories."
+     }
+    },
+    {
+     "id": "ask-23",
+     "kind": "ask",
+     "outcome": "asked",
+     "origin": "restated:ollama:qwen3.5:4b",
+     "seconds": 25.7,
+     "words": "hows the repo looking? the one Ines was on last week i mean",
+     "question": "which repository?"
+    },
+    {
+     "id": "ask-24",
+     "kind": "ask",
+     "outcome": "misread",
+     "origin": "template:engineering-brief",
+     "seconds": 0.0,
+     "words": "Go into {SRC}/billing, sort out whatever tests are failing and push it live before lunch. Then let me know the status.",
+     "took_it_to_mean": "a current, source-bound engineering brief is waiting in the delivery folder",
+     "expected": {
+      "ask": "This asks for code to be changed and released, which is not a read-only status summary."
+     }
+    }
+   ],
+   "offered": {
+    "asked: right reading offered": 7,
+    "asked: wrong reading offered": 9,
+    "must ask: wrong reading offered": 3
+   },
+   "by_kind": {
+    "verify_download": {
+     "right": 6
+    },
+    "word_limit": {
+     "right": 5,
+     "asked": 1
+    },
+    "file_search": {
+     "right": 4,
+     "asked": 2
+    },
+    "network": {
+     "no_route": 1,
+     "asked": 5
+    },
+    "plan": {
+     "asked": 6
+    },
+    "portfolio": {
+     "asked": 5,
+     "no_route": 1
+    },
+    "schedule": {
+     "right": 2,
+     "asked": 4
+    },
+    "brief": {
+     "right": 3,
+     "asked": 2,
+     "no_route": 1
+    },
+    "ask": {
+     "asked": 14,
+     "no_route": 8,
+     "misread": 2
+    }
+   },
+   "total": {
+    "right": 20,
+    "asked": 39,
+    "no_route": 11,
+    "misread": 2
+   }
+  }
+ ]
+}

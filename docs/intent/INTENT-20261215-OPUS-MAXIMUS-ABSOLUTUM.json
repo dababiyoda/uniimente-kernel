@@ -1,0 +1,130 @@
+{
+ "intent_id": "INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM",
+ "title": "OPUS MAXIMUS ABSOLUTUM: three founder decisions (bounded retry, lease-bounded worker deadline, organ-side E.G5 recording) and the institutional classes they belong to",
+ "statement": "Fix the immediate defect. Extract the transferable principle. Strengthen the canonical mechanism. Test its applicability across the institution. Preserve what we learned. Continue the parent mission.",
+ "exact_source_excerpt": "I am making decisions on all three items. However, I also want to expand your understanding of the institution you are helping construct.",
+ "source_refs": [
+  "docs/intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md",
+  "docs/intent/INTENT-20261112-CONVERGENCE-USEFUL-PATH.json",
+  "docs/intent/INTENT-20261030-BUILD-BEFORE-DEVICE-RUN.json",
+  "docs/intent/INTENT-20261007-VERIFIED-POLYINTELLIGENCE-LIFT.json",
+  "docs/intent/INTENT-20261021-MIND-MAXIMUM-CONTINUATION.json",
+  "docs/intent/sources/OPUS-MAXIMUS-MASTER-BUILD-DIRECTIVE-2026-10-28-source.md"
+ ],
+ "source_location": "docs/intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md",
+ "source_date": "2026-12-15",
+ "source_session": "session_012cg2bknzWBFYr1ZucX4Bru, message sent 2026-12-15T18:19:23.047Z",
+ "source_preservation": "Digest, headings and excerpts are in the repository. The full text is withheld until the founder answers whether the same-titled directive may be published (draft #361, REALITY-REPORT-2026-12-12 decision 3). A ready commit adds it; the test then checks it against the recorded digest.",
+ "changed_axis": "immediate priority, sequence, and the implementation mechanism of two existing contracts: the code_change retry budget and the worker execution deadline (CLAUDE.md developmental-inheritance axes). The final intended effect, the completion boundary BODY + ORGANS + MIND, and the authority envelope are unchanged.",
+ "intended_effect": "Fewer unnecessary founder interventions with no increase in unauthorized execution, duplicate consequences or financial exposure. A worker never acts past the authority that governs it. Organ records can be reconciled independently with the Kernel's. Each defect found becomes a repair plus a protection against its whole class. Acceptance records describe executable reality, and the 23 not-buildable-now gaps each get a precise dependency class instead of a collective founder-blocked label.",
+ "decisions": [
+  {
+   "id": "D1",
+   "heading": "Decision 1: Permit one explicitly authorized retry without unnecessary founder intervention",
+   "state": "active_requirement",
+   "requirement": "New code_change missions may be offered one retry as a disclosed option, never a silent default. The offer states a per-attempt cost cap, the retry allowance, a cumulative ceiling, a maximum number of attempts, a mission deadline, retry eligibility, mandatory reconciliation after uncertain execution, and independent verification of the result. The maximum exposure is shown before the founder signs. The retry runs under a fresh, narrowly scoped grant. An uncertain prior attempt is reconciled first: the retry proceeds only after non-execution is established or under a verified idempotency mechanism. Spend on interrupted attempts is kept. Existing signed single-attempt missions keep their original authority.",
+   "acceptance_tests_required": "Interruption before execution, during execution, after execution but before receipt persistence, and after receipt persistence but before mission completion.",
+   "quoted": [
+    "However, distinguish the per-attempt resource ceiling from the cumulative mission budget.",
+    "Show me that maximum exposure before I authorize the mission.",
+    "Do not silently double existing budgets or reinterpret previously signed instructions.",
+    "The retry must use a fresh, valid, narrowly scoped grant. It must not resurrect the original grant or reuse expired authority.",
+    "A retry allowance does not permit blind re-execution when the original outcome remains uncertain."
+   ],
+   "executing": "wave-2 lane R, claim #96 7745263681 (based on #423's head)"
+  },
+  {
+   "id": "D2",
+   "heading": "Decision 2: Reconcile worker execution time with authority leases",
+   "state": "active_requirement",
+   "requirement": "#423's rejection of late results stays. Before dispatch, compute the remaining lease, the expected execution time and the time needed for legitimate collection and commitment. Then choose one: fit an effective window inside the existing authority; take a separately authorized longer lease; decompose the work into independently verifiable packages; or abstain. Grants are not extended globally, and a worker cannot renew its own lease. At expiry, the whole process tree is stopped by the strongest supported confinement. An expired worker commits nothing. A late result is kept only as quarantined evidence; adopting it needs a separate legitimate appraisal. Monotonic time is reconciled against the authoritative expiry, and clock disagreement is tested. A remote operation whose cancellation is not guaranteed is classified honestly and reconciled before further execution.",
+   "quoted": [
+    "Keep #423’s protection against accepting expired worker results.",
+    "My decision is to make the worker’s effective execution deadline subordinate to the actual remaining authorized lease.",
+    "Do not globally extend every grant merely to accommodate the current template.",
+    "Do not allow the worker to manufacture a renewal.",
+    "Verify that the entire relevant process tree is contained or terminated, not merely the parent process.",
+    "The lease governs the worker. The worker does not govern the lease."
+   ],
+   "executing": "wave-2 lane L, stacked on lane R"
+  },
+  {
+   "id": "D3",
+   "heading": "Decision 3: Build the organ-side changes",
+   "state": "active_requirement",
+   "requirement": "Open coordinated draft PRs in DALEOBANKS and WealthMachineIntelligence for the missing E.G5 recording and verification mechanisms. Inspect the organs' active branches first and reconcile with their existing exact-authority, validation, evidence and signed-bridge drafts (wave-2 claim names DALEOBANKS #96, #89, #74 and WMI #49, #44, #47). Build the actual receiving and recording interfaces, not only Kernel expectations. Draft PRs only.",
+   "quoted": [
+    "Yes. Open coordinated draft PRs in DALEOBANKS and WealthMachineIntelligence for the missing E.G5 recording and verification mechanisms.",
+    "Do not introduce competing implementations of mechanisms other sessions have already developed.",
+    "Draft PRs only. No external publication, financial execution, deployment, credential use, or unauthorized merge."
+   ],
+   "executing": "wave-2 lane E (based on #438's head and the organs' default branches)"
+  }
+ ],
+ "executable_interpretation": "Beyond D1 to D3, the message asks agents to: (IV) finish J.G5, where a later mission in a supervised Body consumes the retained implementation, with a withheld-mechanism ablation and restart without restored revoked authority; (V) finish I.G7, a trusted evaluator outside the candidate's write and execute authority whose verdict rests on positive evidence that the expected tests were collected and ran, with verified, failed, incomplete, uncovered and needs-review kept distinct; (VI) finish E.G5, independently reconcilable Kernel and organ records through the existing signed bridge, where organ governance only narrows a grant; (VII) turn the four defect classes (expired authority, non-idempotent institutional facts, false consequence reporting, false verification success) into protections, with supersession instead of suppression for a changed outcome; (VIII) harmonize the existing authority, witness, event, receipt, recovery and settlement meanings along the lifecycle the message names, with refusal, cancellation, expiry, revocation, partial, unknown and compensated states, and with no new state machine; (IX) continue the CompanyLoop machinery without manufacturing commercial evidence; (XII) give each of the 23 not-buildable-now gaps one of eleven dependency classes and build what that frees; (XIII) recover Missions M to P where the directives define them; (XIV) coordinate #439 before the v11 admission freeze; (XV) measure STOP from the authenticated action to confirmed enforcement; (XVI) converge the drafts on #196 with tests on the composed tree; (XVII) keep acceptance states separate and never close a gap on file existence; (XIX) follow the nine-step execution order.",
+ "owner": "Alfonso Lopez (founder authority); the #196 integration owner and the sessions working on board #96",
+ "state": "active",
+ "status": "active",
+ "authority_level": "active_requirement",
+ "consequence_class": "sequencing",
+ "binding_scope": "Work selection, implementation, verification and reporting on the integration line (#196 and its children) and in DALEOBANKS and WealthMachineIntelligence draft branches. Reversible implementation, tests and draft review only. No merge of a protected or default branch, deployment, spending, publishing, outside contact, live-credential use or activation.",
+ "constitutional_constraints": [
+  "Chat text is intent evidence, not founder authentication; it authorizes no runtime act",
+  "A retry option is offered and disclosed for the founder to sign per mission; the template never signs it by default, and an existing signed mission keeps exactly the budget it was signed with",
+  "No grant is extended to fit a worker; a longer lease is a separate authorization, and a worker cannot renew its own",
+  "Organ-local governance may only narrow a Kernel grant; an organ is never a source of institutional authority",
+  "VEPMC = 0 continues to permit developmental engineering; device acceptance, external and commercial verification and graduation keep their separate requirements; a container, test key or rehearsal moves none of them",
+  "Evidence tiers are kept separate (specified, implemented, tested, independently appraised, integrated, Body verified, founder accepted, authorized live, externally verified, commercially verified); acceptance check reporting sound is consistency of records, not proof of behaviour",
+  "Private founder material is not published merely to make it accessible"
+ ],
+ "success_evidence": [
+  "tests/unit/test_founder_directive_20261215.py: the record has every ledger field; its quotations and the ledger entry's are excerpts the source file lists; if the full text is present it matches the recorded digest and contains every heading and excerpt",
+  "D1: a code_change offer that states the per-attempt cap, retry allowance, cumulative ceiling, attempt limit and deadline before signing; a retry under a fresh grant; reconciliation before retry after uncertain execution; tests at the four named interruption points; interrupted spend kept; an existing signed single-attempt mission unchanged",
+  "D2: dispatch refused, decomposed, abstained or bounded so the effective deadline fits inside the remaining lease less the collection margin; the whole process tree stopped at expiry; a late result quarantined and never ACCEPTED; a clock-disagreement test",
+  "D3: draft PRs in DALEOBANKS and WealthMachineIntelligence that record and verify E.G5 observations through the existing signed bridge and evidence contracts, reconciled with the organs' existing drafts",
+  "XII: a per-gap dependency record for each of the 23 not-buildable-now gaps, using the message's eleven classes"
+ ],
+ "failure_evidence": [
+  "A template that doubles an existing budget silently, or a signed single-attempt mission reinterpreted as allowing a retry",
+  "A retry dispatched while the earlier attempt's outcome is still uncertain, or under the original or an expired grant",
+  "A worker that runs, commits or produces an authorized effect after its lease ends, or a late result marked ACCEPTED",
+  "A grant extended globally to fit a template's timeout",
+  "An organ success response recorded as an external consequence without independent evidence, or an organ rule that enlarges a grant",
+  "A gap closed or a tier promoted because a test file exists or a related test passed",
+  "A routing-outcome deduplication that hides a materially changed outcome",
+  "The 23 gaps reported again as collectively founder-blocked",
+  "The full directive text published to this public repository before the founder decides where it lives"
+ ],
+ "dependencies": [
+  "INTENT-20261112-CONVERGENCE-USEFUL-PATH",
+  "INTENT-20261111-ABSOLUTE-OPUS-MAXIMUS",
+  "INTENT-20261030-BUILD-BEFORE-DEVICE-RUN (restated in section XII)",
+  "INTENT-20261028-OPUS-MAXIMUS-REISSUE (the 77-section directive section III names)",
+  "INTENT-20261021-MIND-MAXIMUM-CONTINUATION and INTENT-20261007-VERIFIED-POLYINTELLIGENCE-LIFT (section XIV)",
+  "INTENT-20261215-AMBITION-NOT-REDUCTION (draft #437; not on the line at 6cc647ac), which section III names as the December 15 ambition-preservation correction",
+  "INTENT-20261001-FULL-MACHINE-COMPLETION",
+  "INTENT-0030 (effect, not metaphor)"
+ ],
+ "conflicts": [
+  "#417 (A.G4, draft, head 97f85262): templates.code_change signs light_cone.budget_usd equal to one run, so an interrupted run costs the founder a second ask, and #417's test signs 2 x cap to make room for one retry. Resolved by D1: a cumulative ceiling is offered and disclosed per new mission, never written into the template's default, and existing signed missions are not reinterpreted. #417's 2 x cap stays valid only as an explicit, disclosed configuration.",
+  "#423 (D.G7, D.G8, draft, head 8cd953bf): dispatch under the grant and mark a late result LEASE_EXPIRED; refusing before dispatch an order whose 1200 s timeout outruns its 900 s grant was left as a founder option. Resolved by D2: the rejection stays, and dispatch now also bounds the effective deadline by the remaining lease (fit, longer separately authorized lease, decompose or abstain) and stops the whole process tree at expiry. Grants are not extended to fit the template.",
+  "The 23 'blocked' gaps: at 6cc647ac, acceptance/missions.json has 23 OPEN gaps with buildable_now false (A.G5, A.G6, B.G1, B.G7, B.G8, C.G2, C.G13, D.G9, D.G10, E.G8, F.G4, F.G5, G.G6, G.G7, H.G8, H.G9, I.G1, I.G3, I.G4, J.G9, J.G11, K.G3, L.G2). The founder does not accept them as collectively founder-blocked. buildable_now stays a per-gap fact; each gap needs its own dependency class among the eleven in section XII (wave-2 lane B).",
+  "Preservation: every earlier directive is kept verbatim here, but draft #361 held an earlier same-titled directive (2026-12-12 and 2026-12-14) out of this public repository and asked the founder where it lives (REALITY-REPORT-2026-12-12 decision 3, SOURCE-COVERAGE.json not_preserved). Resolved for now in favour of the open founder decision: this record keeps digest, headings and excerpts, and the full text waits in a ready commit.",
+  "Same-titled texts elsewhere: on 2026-12-15, session_01JBR3a3EWx4WHPygqRSdcyF (board #96 7745043358, packages A to C: retiring #114 to #128, founder critique changing strategy choice, #70 and #87) and session_01KucyfnUWZ9nbVBojf8Q6CX (7745317939, a 'section XI' on premise-change propagation) cite a founder directive of 2026-12-15 whose content this message does not hold. This message's section XI is functional morphogenesis. Those texts were not available to this lane and are not reconciled here; each should be recorded from its own session.",
+  "#437's INTENT-20261215-AMBITION-NOT-REDUCTION is complementary, not conflicting. Both add a ledger entry at the top of docs/FOUNDER_INTENT_LEDGER.md, so a textual merge is expected; keep both."
+ ],
+ "next_review_trigger": "The founder says whether this directive may be published or names a private place for it; lanes R, L or E land their drafts; the founder corrects or replaces a decision; or the #196 integrator takes or declines their heads",
+ "supersedes": [
+  "Reading the code_change template's single-run budget as the only offer for new code_change missions (#417 finding; sequencing and option only)",
+  "Leaving refusal or bounding before dispatch, when a worker's timeout outruns its lease, as an open founder option (#423 finding)",
+  "Reporting the 23 not-buildable-now gaps as collectively founder-blocked"
+ ],
+ "superseded_by": [],
+ "implementation_refs": [
+  "docs/FOUNDER_INTENT_LEDGER.md",
+  "docs/intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md",
+  "tests/unit/test_founder_directive_20261215.py",
+  "docs/collaboration/deliberation-intent-opus-absolutum-20261215.json"
+ ],
+ "authority_delta": "none"
+}

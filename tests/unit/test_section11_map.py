@@ -9,15 +9,19 @@ Fast: no body runs. The map is checked against the connected mission's own sourc
     verbatim in the row's gap;
 (d) a shown row claims no missing part and names no open work; partial and open rows carry both;
 (e) statuses come from the allowed set;
-(f) a section XXV row also names what shows it: each helper must be one the connected test runs, each assertion one it
-    makes (compared as parsed, not as text), each path::name a test that exists. It says what is not shown, and a limit
-    the test records for a cited key stands in the row or in a section 11 row it leans on, so no limit is written twice.
+(f) a section XXV row also names what shows it: each helper must be one the connected test calls, each path::name a test
+    that exists and carries no skip or xfail mark, and either must still assert something. What a helper asserts is not
+    compared, so each row also cites one or more assertions the connected test makes, compared as parsed: loosening
+    those is caught. Code that cannot run (``live``) counts for nothing. The row says what is not shown, and a limit the
+    test records for a cited key stands in the row or in a section 11 row it leans on, so no limit is written twice.
 The fail-before cases run the same checker on deliberately damaged copies of the source, never on the real file.
 """
 from __future__ import annotations
 
 import ast
 import json
+import re
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -71,19 +75,38 @@ def load_map() -> dict:
     return json.loads(MAP.read_text())
 
 
+parsed = lru_cache(maxsize=8)(ast.parse)             # one tree per source; nothing here changes it
+
+
+def live(node: ast.AST):
+    """``ast.walk`` over what can still run: not the body of an ``if`` on a false constant, nor what follows a return,
+    a raise or a bare pytest.skip in the same block."""
+    yield node
+    for name, value in ast.iter_fields(node):
+        if name == "body" and isinstance(node, ast.If) and isinstance(node.test, ast.Constant) and not node.test.value:
+            continue
+        for child in value if isinstance(value, list) else [value]:
+            if isinstance(child, ast.AST):
+                yield from live(child)
+                if isinstance(child, (ast.Return, ast.Raise)) or (
+                        isinstance(child, ast.Expr) and ast.unparse(child).startswith("pytest.skip(")):
+                    break
+
+
 def test_functions(source: str) -> set[str]:
-    return {n.name for n in ast.walk(ast.parse(source)) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    return {n.name for n in live(parsed(source)) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
 
 test_functions.__test__ = False   # a helper, not a pytest test
 
 
+@lru_cache(maxsize=8)
 def written_keys(source: str) -> set[str]:
     """Keys the connected test writes into its step map: steps[<int>] = ... as "<int>", and s11["<W>"] = ... as
     "section11.<W>" when the step map carries s11 under "section11"."""
-    tree = ast.parse(source)
+    tree = parsed(source)
     found = {"steps": set(), "s11": set()}
-    for node in ast.walk(tree):
+    for node in live(tree):
         if isinstance(node, ast.Assign):
             for t in node.targets:
                 if (isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and t.value.id in found
@@ -91,7 +114,7 @@ def written_keys(source: str) -> set[str]:
                     found[t.value.id].add(t.slice.value)
     s11_exported = any(isinstance(n, ast.Dict) and any(
         isinstance(k, ast.Constant) and k.value == "section11" and isinstance(v, ast.Name) and v.id == "s11"
-        for k, v in zip(n.keys, n.values)) for n in ast.walk(tree))
+        for k, v in zip(n.keys, n.values)) for n in live(tree))
     keys = {str(k) for k in found["steps"] if isinstance(k, int)}
     if s11_exported:
         keys |= {f"section11.{k}" for k in found["s11"] if isinstance(k, str)}
@@ -101,7 +124,7 @@ def written_keys(source: str) -> set[str]:
 def recorded_gaps(source: str) -> dict[str, str]:
     """The connected test's own gap texts per step-map key (module-level GAPS and S11_GAPS literals)."""
     out = {}
-    for node in ast.parse(source).body:
+    for node in parsed(source).body:
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
             if name == "GAPS":
@@ -157,15 +180,31 @@ def problems(doc: dict, sources: dict[str, str]) -> list[str]:
 
 
 def run_by(source: str, func: str) -> dict[str, ast.FunctionDef]:
-    """``func`` and every module-level function it names, directly or through another."""
-    defined = {n.name: n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
+    """``func`` and every module-level function it calls, directly or through another."""
+    tree = parsed(source)
+    reached = set(live(tree))
+    defined = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef) and n in reached}
     out, queue = {}, [func]
     while queue:
         name = queue.pop()
         if name in defined and name not in out:
             out[name] = defined[name]
-            queue += [n.id for n in ast.walk(defined[name]) if isinstance(n, ast.Name)]
+            calls = [n.func for n in live(defined[name]) if isinstance(n, ast.Call)]
+            queue += [f.id for f in calls if isinstance(f, ast.Name)]
     return out
+
+
+def asserts(function: ast.FunctionDef) -> bool:
+    return any(isinstance(n, ast.Assert) or (isinstance(n, ast.Call) and ast.unparse(n.func) in
+                                             ("pytest.raises", "pytest.fail")) for n in live(function))
+
+
+def switched_off(source: str, name: str) -> bool:
+    """A skip or xfail mark on the test or its whole module. A skipif stands: it names a host the test cannot run on."""
+    tree = parsed(source)
+    marks = [d for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name for d in n.decorator_list]
+    marks += [n.value for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "pytestmark"]
+    return any(re.search(r"\bmark\.(skip|xfail)\b", ast.unparse(m)) for m in marks)
 
 
 def connected_problems(doc: dict, sources: dict[str, str]) -> list[str]:
@@ -174,8 +213,10 @@ def connected_problems(doc: dict, sources: dict[str, str]) -> list[str]:
     rows = part.get("behaviours", [])
     path, _, func = doc["connected_mission"].partition("::")
     written, gaps, ran = written_keys(sources[path]), recorded_gaps(sources[path]), run_by(sources[path], func)
-    asserted = {ast.unparse(a.test) for f in ran.values() for a in ast.walk(f) if isinstance(a, ast.Assert)}
+    asserted = {ast.unparse(a.test) for f in ran.values() for a in live(f) if isinstance(a, ast.Assert)}
     eleven = {r["number"]: r.get("gap") or "" for r in doc["behaviours"]}
+    if switched_off(sources[path], func):
+        bad.append("the connected mission carries a skip or xfail mark")
     if [r.get("number") for r in rows] != list(range(1, 19)):
         bad.append(f"connected behaviours are {[r.get('number') for r in rows]}, not exactly 1-18 in order")
     if part.get("vepmc") != 0 or not part.get("limits"):
@@ -199,14 +240,23 @@ def connected_problems(doc: dict, sources: dict[str, str]) -> list[str]:
                 bad.append(f"{n}: step-map key {k!r} is not written by {func}")
             elif gaps.get(k, "") not in carried:
                 bad.append(f"{n}: neither it nor a row it leans on carries the test's recorded gap for {k}")
+        if not any(i.startswith("assert ") for i in r.get("shown_by", [])):
+            bad.append(f"{n}: cites no assertion of the connected test")
         for item in r.get("shown_by", []):
-            module, _, name = item.partition("::")
             if item.startswith("assert "):
-                stands = ast.unparse(ast.parse(item).body[0].test) in asserted
-            else:
-                stands = name in test_functions(sources.get(module, "")) if name else item in ran and item != func
-            if not stands:
+                if ast.unparse(ast.parse(item).body[0].test) not in asserted:
+                    bad.append(f"{n}: gone, or no longer run: {item!r}")
+                continue
+            module, _, name = item.partition("::")
+            source = sources.get(module, "")
+            stands = next((f for f in live(parsed(source)) if isinstance(f, ast.FunctionDef) and f.name == name),
+                          None) if name else ran.get(item)
+            if stands is None or item == func:
                 bad.append(f"{n}: gone, or no longer run: {item!r}")
+            elif not asserts(stands):
+                bad.append(f"{n}: asserts nothing: {item!r}")
+            elif name and switched_off(source, name):
+                bad.append(f"{n}: carries a skip or xfail mark: {item!r}")
     return bad
 
 
@@ -309,13 +359,28 @@ CONNECTED_DAMAGE = {
                             "XXV.13: gone, or no longer run: 'check_stale_command'"),
     "a helper is no longer run": (lambda s: s.replace('**check_stale_command(home, MID, "5-stale-detach.json")}', "}"),
                                   "XXV.13: gone, or no longer run: 'check_stale_command'"),
-    "a helper behind another helper is no longer run": (lambda s: s.replace("return arm_facts(home, mid)", "return {}")
-                                                        .replace("arm_facts(home, later_id)", "{}"),
-                                                        "XXV.18: gone, or no longer run: 'arm_facts'"),
+    "a helper behind another helper is no longer run": (lambda s: s.replace("    answered_right(", "    str("),
+                                                        "XXV.18: gone, or no longer run: 'answered_right'"),
     "an assertion is removed": (lambda s: s.replace("    assert spent <= budget, (spent, budget)\n", ""),
                                 "XXV.1: gone, or no longer run: 'assert spent <= budget'"),
     "an assertion is loosened": (lambda s: s.replace("assert spent <= budget,", "assert spent <= 2 * budget,"),
                                  "XXV.1: gone, or no longer run: 'assert spent <= budget'"),
+    "an assertion is switched off": (lambda s: s.replace("    assert spent <= budget, (spent, budget)\n",
+                                                         "    if False:\n        assert spent <= budget\n"),
+                                     "XXV.1: gone, or no longer run: 'assert spent <= budget'"),
+    "a helper is named but not called": (lambda s: s.replace('**check_stale_command(home, MID, "5-stale-detach.json")}',
+                                                             "**({} if check_stale_command else {})}"),
+                                         "XXV.13: gone, or no longer run: 'check_stale_command'"),
+    "the connected test skips before its assertions": (
+        lambda s: s.replace("    index = T.ledger_index(home)\n    assert", '    pytest.skip("off")\n'
+                            "    index = T.ledger_index(home)\n    assert", 1),
+        "XXV.1: gone, or no longer run: 'assert spent <= budget'"),
+    "the connected test's module skips": (lambda s: s.replace('pytest.importorskip("networkx")',
+                                                              'pytest.skip("off", allow_module_level=True)', 1),
+                                          "XXV.13: gone, or no longer run: 'check_stale_command'"),
+    "the connected test is marked skip": (lambda s: s.replace("def test_one_mission_crosses", "@pytest.mark.skip\n"
+                                                              "def test_one_mission_crosses", 1),
+                                          "the connected mission carries a skip or xfail mark"),
     "a step-map key is dropped": (lambda s: s.replace('s11["W8"] =', "w8_unexported =", 1),
                                   "XXV.18: step-map key 'section11.W8' is not written"),
     "the test records a new limit": (lambda s: s.replace('"W1c": "one kind', '"W1c": "NEW LIMIT; one kind', 1),
@@ -328,6 +393,44 @@ def test_section25_fails_when(name):
     edit, why = CONNECTED_DAMAGE[name]
     doc, sources = _damaged(edit)
     assert sources != real_sources(doc) and any(p.startswith(why) for p in connected_problems(doc, sources)), name
+
+
+def _emptied(source: str, names: set[str]) -> str:
+    """``source`` with each named module-level function returning at once, its old body left below the return."""
+    lines = source.splitlines(keepends=True)
+    for f in parsed(source).body:
+        if isinstance(f, ast.FunctionDef) and f.name in names:
+            lines[f.body[0].lineno - 1] = "    return {}\n" + lines[f.body[0].lineno - 1]
+    return "".join(lines)
+
+
+def test_section25_fails_on_every_cited_helper_and_unit_test_that_no_longer_asserts():
+    doc = load_map()
+    path = doc["connected_mission"].partition("::")[0]
+    cited = {i for r in doc["section25"]["behaviours"] for i in r["shown_by"] if not i.startswith("assert ")}
+    helpers, units = {i for i in cited if "::" not in i}, {i for i in cited if "::" in i}
+    assert len(helpers) > 10 and len(units) == 2
+    for one in helpers:                                                  # each alone: the others still stand
+        sources = real_sources(doc)
+        sources[path] = _emptied(sources[path], {one})
+        assert any(p.endswith(f"asserts nothing: {one!r}") for p in connected_problems(doc, sources)), one
+    for item in units:
+        module, _, name = item.partition("::")
+        for how, damage in {"asserts nothing": lambda s: _emptied(s, {name}),
+                            "carries a skip or xfail mark": lambda s: s.replace(
+                                f"def {name}(", f"@pytest.mark.skip\ndef {name}("),
+                            "carries a skip or xfail mark ": lambda s: s + "\npytestmark = [pytest.mark.xfail]\n"
+                            }.items():
+            sources = real_sources(doc)
+            sources[module] = damage(sources[module])
+            assert any(p.endswith(f"{how.strip()}: {item!r}") for p in connected_problems(doc, sources)), (item, how)
+
+
+def test_section25_fails_when_a_row_cites_no_assertion_of_the_connected_test():
+    doc = load_map()
+    row = doc["section25"]["behaviours"][12]
+    row["shown_by"] = [i for i in row["shown_by"] if not i.startswith("assert ")]
+    assert "XXV.13: cites no assertion of the connected test" in connected_problems(doc, real_sources(doc))
 
 
 def test_section25_fails_when_a_cited_unit_test_disappears_and_on_wording_count_and_missing_limits():

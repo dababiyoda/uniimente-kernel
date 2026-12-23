@@ -189,7 +189,7 @@
  ],
  "section25": {
   "source": "founder directive 2026-12-23, section XXV (eighteen connected behaviours, verbatim)",
-  "note": "The same connected mission, status words and evidence tier as above. Each row leans on the section 11 rows it numbers for limits already written there. shown_by names what shows it in the connected test: a helper it runs, an assertion it makes, or a unit test outside it (path::name). not_shown gives the row's limits and what is not shown.",
+  "note": "The same connected mission, status words and evidence tier as above. Each row leans on the section 11 rows it numbers for limits already written there. shown_by names what shows it in the connected test: a helper it calls, an assertion it makes, or a unit test outside it (path::name). The checker sees that each is still run and still asserts something, and compares only the quoted assertions themselves. not_shown gives the row's limits and what is not shown.",
   "limits": [
    "one synthetic staffing problem, one body that kept the capability and two that never had it: an example, not a rate",
    "every signature is by a key made for the run, not the founder's; no row is founder acceptance",
@@ -247,7 +247,9 @@
     ],
     "shown_by": [
      "check_bottleneck",
-     "check_strategy_choice"
+     "check_strategy_choice",
+     "assert named['demand'] - named['capacity'] == result['shortage'] > 0",
+     "assert ranking['expected_value'] >= max(value.values())"
     ],
     "shown": "The answer's certificate names the bottleneck (Dock1 and Dock2 need 7 units; Ana and Ben, the only workers who can serve them, supply 6), and recomputing it from the request gives the same orders, workers and shortage. The mission recorded how it first ranked its four signed strategies for the check (the paid move first, the compile that later ran behind it).",
     "not_shown": "a strategy preferred over a rival that was still open. The founder refused the paid move, the off-site read and the publish request before the compile ran, so the compile won as the last one left and its own action record lists no alternative; the first ranking is found only on the ask for the paid move. The bottleneck is the request's, not one the Mind found in its own work",
@@ -362,6 +364,8 @@
     ],
     "shown_by": [
      "check_qualifications",
+     "assert v['passed'] and report['cases'] > 0 and report['failures'] == []",
+     "assert ran_in == 'no-network interpreter' or ran_in.endswith('(one isolated batch)')",
      "tests/unit/test_greg_organs.py::test_a_child_that_rewrites_the_network_filter_cannot_disable_isolation_for_later_children"
     ],
     "shown": "Every qualification Genesis ran for this mission passed all its cases with no failure, and its report names the isolated run: the engine's no-network interpreter, and the isolated batch the construction's engine answered in. The cited unit test shows that such a child cannot open a socket.",
@@ -379,7 +383,8 @@
      "section11.W6"
     ],
     "shown_by": [
-     "check_resume"
+     "check_resume",
+     "assert pos[attach['event_id']] < pos[r['event_id']] < first_answered_seq"
     ],
     "shown": "Each deficit is closed by its own signed attach, the mission is unblocked by it, and only then does the same mission give its first answer.",
     "not_shown": "a resume after a long wait: the test key attaches within seconds",
@@ -443,7 +448,11 @@
     "shown_by": [
      "check_duplicates",
      "check_intake_duplicate",
-     "check_stale_command"
+     "check_stale_command",
+     "assert after == before",
+     "assert [e['event_id'] for e in same] == [first['event_id']]",
+     "assert refusal['reason'] == 'FounderAuthError: command expired or issued in the future'",
+     "assert [s['state'] for s in states] == ['ATTACHED']"
     ],
     "shown": "Signed commands delivered twice change nothing, an observation delivered twice is kept once, and the founder key's own detach, signed two days ago for one hour and delivered mid-mission, is refused as expired: the capability stays attached and does the later work.",
     "not_shown": "one kind of staleness: a signed command past its signed expiry, judged by the Body's own clock. A command still inside its signed life but overtaken by events is not tried here, and an observation carries no expiry: the data plane records it as untrusted data whenever it arrives",
@@ -545,12 +554,13 @@
     ],
     "shown_by": [
      "check_reuse",
-     "arm_facts",
      "run_control",
+     "answered_right",
      "check_against_control",
      "check_against_presigned",
      "hostile_controls",
-     "best_staffing"
+     "assert not not_lower",
+     "assert later_answer['staffed'] == best_staffing(fresh)"
     ],
     "shown": "The same signed later mission is run to its verdict on the body that kept the capability and on a new one. The first pays less in every cost counted, for the same best answer by the same method (0 against 2 deficits, qualifications, founder asks and signatures, and 1 turn against 3, when this was written); the comparison refuses damaged copies of its own facts.",
     "not_shown": "one pair of bodies and one small synthetic problem, not a rate. The gain is in what the answer cost (deficits, qualifications, founder asks and signatures, turns), never in the answer: every arm returns the same optimum, and an exhaustive search outside GREG finds it in milliseconds. The fresh body lacks the first one's whole history, not the capability alone. Its founder answers every ask before the next turn. No wait is compared: the fresh bodies run on a clock this test moves by hand, so their seconds would restate its step times the turns and say nothing about real waiting. A founder who signs auto_attach with the mission is asked nothing on either body (a third arm, run here): against that simpler baseline only the deficits, the qualifications and the turns they take are saved. The later mission reads no organ, so having the same organs in reach shows an equal configuration, not an organ's contribution",

@@ -54,6 +54,8 @@ from greg.journal import Journal
 from greg.lightcone import LightCone
 from greg.missions import INSUFFICIENT, TRUE, evaluate_receipt, judge, judge_receipt, pre_approved, unanswered
 from greg.missions import METERED_SPEND, disagreement, host_stop, metered_spend, reads_answer, reconciled_booking
+from greg import retry
+from greg.routing import RECONCILIATION_ROUTES
 from provenance.ledger import EvidenceLedger, sha256_json
 
 REOBSERVABLE = {"fs.read", "fs.search", "fs.list", "git.inspect", "repo.pin_audit", "repo.integration_audit",
@@ -955,7 +957,7 @@ def appraise(request: dict) -> dict:
                                 f"dispatched {ran_as}")
             paid_by = ran_as or action.get("capability")
             if dispatch is not None and action["status"] != "DONE" \
-                    and action.get("route") not in ("founder_reconciliation", "standing_reconciliation"):
+                    and action.get("route") not in RECONCILIATION_ROUTES:
                 spend_ok = False
                 findings.append(f"{action['action_id']}: an unknown run was settled as {action['status']} with no "
                                 "reconciliation; its spend is not released")
@@ -969,7 +971,7 @@ def appraise(request: dict) -> dict:
                 inert = (action.get("route") == "standing_reconciliation" and standing
                          and action.get("mandate") == digest and (action.get("proof") or {}).get("holds") is True)
                 expected = worst if action["status"] == "DONE" or (metered and not inert) else 0.0
-                if by_founder and manifest is not None:
+                if (by_founder or action.get("route") == "retry_reconciliation") and manifest is not None:
                     expected = reconciled_booking(
                         manifest.capability_id,
                         "reconcile_executed" if action["status"] == "DONE" else "reconcile_not_executed",
@@ -1076,6 +1078,17 @@ def appraise(request: dict) -> dict:
                     claims_ok = False
                     findings.append(f"{action['action_id']}: a standing reconciliation of grant {gid} without the "
                                     "signed mandate and a proof that holds")
+                    continue
+            elif route == "retry_reconciliation":
+                # The founder-signed bounded retry (greg/retry.py): GREG settles an interrupted attempt itself only
+                # under a retry block the founder signed on that very strategy, against this mission's command, and
+                # with a proof of non-execution that holds. An old signature without the block allows no retry.
+                signed_retry = retry.config(by_id.get(action["action_id"]) or {})
+                if not (action["status"] == "RECONCILED_NOT_EXECUTED" and signed_retry is not None
+                        and action.get("mandate") == digest and (action.get("proof") or {}).get("holds") is True):
+                    claims_ok = False
+                    findings.append(f"{action['action_id']}: a bounded-retry reconciliation of grant {gid} without "
+                                    "the founder-signed retry block, the signed mandate and a proof that holds")
                     continue
             else:
                 continue                  # only a reconciliation settles a claim without its receipt

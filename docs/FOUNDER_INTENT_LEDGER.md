@@ -2,6 +2,15 @@
 
 # Founder Intent Ledger
 
+## Operational embodiment and institutional resilience — 2026-12-23
+
+`INTENT-20261223-OPERATIONAL-EMBODIMENT` ([record](intent/INTENT-20261223-OPERATIONAL-EMBODIMENT.json), [verbatim source](intent/sources/OPERATIONAL-EMBODIMENT-2026-12-23-source.md)): finish #499 on real evidence; turn the `/tmp` wipe into safeguards; keep unfinished work without reviving authority; prepare the device run and each founder decision; reconcile the counts. It is chat intent evidence, not founder authentication.
+
+- **Built:** a containment launcher that proves itself before each destructive experiment, a work checkpoint, the [incident record](incidents/2026-12-23-shared-tmp-wipe.md) and the [founder package](collaboration/FOUNDER-PACKAGE-2026-12-23.md).
+- **Open:** H.G7's launchd run, the real-wipe test in CI, and every item in the founder package.
+
+**Changed axis:** immediate priority and evidence discipline. **State:** active. **Authority delta:** none. **VEPMC:** 0.
+
 ## Full-machine acceptance, operational resilience and institutional completion — 2026-12-15
 
 `INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM` ([record](intent/INTENT-20261215-OPUS-MAXIMUS-ABSOLUTUM.json), [source](intent/sources/OPUS-MAXIMUS-ABSOLUTUM-2026-12-15-source.md)): the founder's directive "OPUS MAXIMUS ABSOLUTUM" of 2026-12-15 in session `session_012cg2bknzWBFYr1ZucX4Bru`. It is chat intent evidence, not founder authentication. The source keeps its digest, headings and excerpts. The full text waits for the founder's answer on publishing a same-titled directive (draft #361).

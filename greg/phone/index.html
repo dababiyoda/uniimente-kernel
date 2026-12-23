@@ -37,7 +37,9 @@
   <h2>Ask GREG</h2>
   <p class="muted">A question is answered from GREG's records, each sentence with the records it rests on. It never starts or approves anything.</p>
   <input id="question" maxlength="500" placeholder="what is m:brief waiting on?" aria-label="question">
-  <div class="row"><button id="ask">Ask</button></div>
+  <div class="row"><button id="ask">Ask</button><button id="speak" disabled>Speak</button></div>
+  <div class="row"><button id="install-speech" hidden>Install on-device speech</button></div>
+  <p id="voice" class="muted">Voice: checking whether this phone can keep speech on the phone…</p>
   <section id="answer"></section>
 
   <h2>Control</h2>
